@@ -36,7 +36,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
-import 'decision_field.dart';
+import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
 import 'decision_text.dart';
@@ -207,9 +207,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
   /// [_viewport] big.
   Rect? _at;
   Size _viewport = Size.zero;
-  bool _sending = false;
   String? _refusal;
-  final _words = TextEditingController();
   final _focus = FocusNode();
 
   /// Where each note's and question's element is, as the page last told,
@@ -303,7 +301,6 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     _surface.dispose();
-    _words.dispose();
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
@@ -730,7 +727,6 @@ class _PagePaneState extends ConsumerState<PagePane> {
       _viewport = click.viewport;
       _refusal = null;
     });
-    _words.clear();
     unawaited(
       _quietly(
         _surface.anchor(click.path, text: click.text),
@@ -785,57 +781,53 @@ class _PagePaneState extends ConsumerState<PagePane> {
     null => null,
   };
 
-  Future<void> _send() async {
+  /// Whether a new note can go: written while its card is open on a click
+  /// at a state the page shows.
+  bool _canSend() => _composing && _note != null && _shown != null;
+
+  /// Sends [words], the new note's, which the box took out as it sent,
+  /// and puts it back if this throws, saying why ([_notSent]).
+  Future<void> _send(String words) async {
     final click = _note;
     final shown = _shown;
-    final words = _words.text.trim();
-    if (!_composing || click == null || shown == null || words.isEmpty) return;
-    if (_sending) return;
-    setState(() {
-      _sending = true;
-      _refusal = null;
-    });
+    if (!_composing || click == null || shown == null) return;
+    setState(() => _refusal = null);
     final backend = ref.read(backendProvider);
-    try {
-      // A note on a question's element goes to that question (pages.md,
-      // *S52's rule review*), with the element you clicked in it, as a
-      // page's note keeps its own (A53).
-      if (_questionOf(click) case final question?) {
-        await backend.noteDecision(
-          question.id,
-          version: question.latestVersion,
-          pin: 'q',
-          text: words,
-          path: click.path,
-          element: click.text,
-          address: click.address,
-          pageVersion: shown,
-        );
-        if (!mounted) return;
-        _sent(PageQuestionShows(question.id));
-      } else {
-        final entry = await backend.noteOnPage(
-          widget.page,
-          version: shown,
-          path: click.path,
-          text: click.text,
-          address: click.address,
-          words: words,
-        );
-        if (!mounted) return;
-        _sent(switch (entry.note) {
-          final note? => PageNoteShows(note),
-          null => null,
-        });
-      }
-    } on Refused catch (refused) {
-      if (mounted) setState(() => _refusal = refused.reason);
-    } catch (error, stack) {
-      if (mounted) setState(() => _refusal = "the server didn't take it");
-      _report(error, stack, 'while sending a note on a page');
-    } finally {
-      if (mounted) setState(() => _sending = false);
+    // A note on a question's element goes to that question (pages.md,
+    // *S52's rule review*), with the element you clicked in it, as a
+    // page's note keeps its own (A53).
+    if (_questionOf(click) case final question?) {
+      await backend.noteDecision(
+        question.id,
+        version: question.latestVersion,
+        pin: 'q',
+        text: words.trim(),
+        path: click.path,
+        element: click.text,
+        address: click.address,
+        pageVersion: shown,
+      );
+      if (!mounted) return;
+      _sent(PageQuestionShows(question.id));
+    } else {
+      final entry = await backend.noteOnPage(
+        widget.page,
+        version: shown,
+        path: click.path,
+        text: click.text,
+        address: click.address,
+        words: words.trim(),
+      );
+      if (!mounted) return;
+      _sent(switch (entry.note) {
+        final note? => PageNoteShows(note),
+        null => null,
+      });
     }
+  }
+
+  void _notSent(String reason) {
+    if (mounted) setState(() => _refusal = reason);
   }
 
   /// Closes the composer on the note just sent, which went to [to], and
@@ -1066,11 +1058,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
                           click: click,
                           name: click.name ?? reading.nameOf(click.address),
                           onQuestion: _questionOf(click),
-                          controller: _words,
+                          page: widget.page,
                           focus: _focus,
-                          sending: _sending,
                           refusal: _refusal,
-                          onSend: () => unawaited(_send()),
+                          ready: _canSend,
+                          onSend: _send,
+                          onNotSent: _notSent,
                           onClose: _closeComposer,
                           boxed: false,
                         ),
@@ -1156,11 +1149,12 @@ class _PagePaneState extends ConsumerState<PagePane> {
                                           click.name ??
                                           reading.nameOf(click.address),
                                       onQuestion: _questionOf(click),
-                                      controller: _words,
+                                      page: widget.page,
                                       focus: _focus,
-                                      sending: _sending,
                                       refusal: _refusal,
-                                      onSend: () => unawaited(_send()),
+                                      ready: _canSend,
+                                      onSend: _send,
+                                      onNotSent: _notSent,
                                       onClose: _closeComposer,
                                     ),
                                   ),
@@ -3116,10 +3110,11 @@ class _VersionEntry extends ConsumerWidget {
 }
 
 /// A note's field, at its card's foot in the margin, or its thread's in the
-/// sheet (design page 9's `.fld`): your words in it, which open it again
-/// once resolved; Enter sends on the desktop. Under it, why the last didn't
-/// go, when it didn't.
-class _NoteField extends HookConsumerWidget {
+/// sheet (design page 9's `.fld`): the one message box (A70), in a card's
+/// look, your words in it, which open the note again once resolved, kept
+/// for the note while the app runs; Enter sends on the desktop. Under it,
+/// why the last didn't go, when it didn't.
+class _NoteField extends HookWidget {
   const _NoteField({
     required this.page,
     required this.note,
@@ -3131,40 +3126,9 @@ class _NoteField extends HookConsumerWidget {
   final bool open;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final controller = useTextEditingController();
-    final focus = useFocusNode();
-    final sending = useState(false);
     final refusal = useState<String?>(null);
-    useListenable(controller);
-    final words = controller.text.trim();
-    Future<void> send() async {
-      if (words.isEmpty || sending.value) return;
-      sending.value = true;
-      refusal.value = null;
-      try {
-        await ref.read(backendProvider).writeInPageNote(page, note, words);
-        if (!context.mounted) return;
-        controller.clear();
-      } on Refused catch (refused) {
-        if (context.mounted) refusal.value = refused.reason;
-      } catch (error, stack) {
-        if (context.mounted) refusal.value = "the server didn't take it";
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription("while writing in a page's note"),
-          ),
-        );
-      } finally {
-        if (context.mounted) sending.value = false;
-      }
-    }
-
-    final canSend = words.isNotEmpty && !sending.value;
     final refused = switch (refusal.value) {
       final reason? => Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -3183,17 +3147,39 @@ class _NoteField extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _CardWords(
-          controller: controller,
-          focus: focus,
-          hint: open ? 'Reply…' : 'Write here and the note opens again',
-          onSend: canSend ? () => unawaited(send()) : null,
+        Consumer(
+          builder: (context, ref, _) => MessageBox(
+            draft: replyDraft(page, note),
+            look: BoxLook.card,
+            takesImages: false,
+            send: BoxSend.whileWritten,
+            growsUp: false,
+            hint: open ? 'Reply…' : 'Write here and the note opens again',
+            onSend: (words, _) async {
+              refusal.value = null;
+              await ref
+                  .read(backendProvider)
+                  .writeInPageNote(page, note, words.trim());
+            },
+            onNotSent: (reason) {
+              if (context.mounted) refusal.value = reason;
+            },
+          ),
         ),
         ?refused,
       ],
     );
   }
 }
+
+/// What the box a reply to [page]'s note [note] is written in is known
+/// by, which keeps it while the app runs.
+Object replyDraft(PageId page, String note) => ('reply', page, note);
+
+/// What the box a new note on [page] is written in is known by, which keeps
+/// it while the app runs, through Escape and a click elsewhere, until it
+/// goes.
+Object newNoteDraft(PageId page) => ('new note', page);
 
 /// A page's question beside the drawing (the decisions page's next version
 /// state): the decision, with Back to the page's list, its replies seen
@@ -4021,100 +4007,6 @@ class _CardThread extends HookConsumerWidget {
   }
 }
 
-/// The words of a card's field (design page 9's `.fld`): on the well, with
-/// [hint] until you write; as you write, in its line, with Send, a round
-/// arrow, at its end.
-class _CardWords extends StatelessWidget {
-  const _CardWords({
-    required this.controller,
-    required this.focus,
-    required this.hint,
-    required this.onSend,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final String hint;
-
-  /// What Send and Enter do, or null while they do nothing.
-  final VoidCallback? onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, field) {
-        final typing = controller.text.isNotEmpty;
-        return StateFade(
-          on: typing,
-          builder: (context, t, field) => Container(
-            constraints: const BoxConstraints(minHeight: 32),
-            padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-            decoration: BoxDecoration(
-              color: palette.well,
-              borderRadius: BorderRadius.circular(8),
-              border: PixelBorder.allOf(
-                context,
-                color: palette.line2.withValues(alpha: palette.line2.a * t),
-              ),
-            ),
-            child: field,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: field,
-                ),
-              ),
-              if (typing)
-                Semantics(
-                  button: true,
-                  label: 'Send',
-                  child: MouseRegion(
-                    cursor: onSend == null
-                        ? MouseCursor.defer
-                        : SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: onSend,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: palette.ink.withValues(
-                            alpha: onSend == null ? .45 : 1,
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Glyph(
-                          Glyphs.send,
-                          size: 12,
-                          color: palette.page,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-      child: DecisionWords(
-        controller: controller,
-        focus: focus,
-        hint: hint,
-        fontSize: 13,
-        onEnter: onSend,
-      ),
-    );
-  }
-}
-
 /// A new note's card in the margin, focused, level with what you clicked
 /// (design page 9, *A new note*), or, not [boxed], the new note on the
 /// sheet itself, on the phone, its field the one box (L55): what it's on
@@ -4124,17 +4016,21 @@ class _CardWords extends StatelessWidget {
 class _NewNoteCard extends StatelessWidget {
   const _NewNoteCard({
     super.key,
+    required this.page,
     required this.click,
     required this.name,
     required this.onQuestion,
-    required this.controller,
     required this.focus,
-    required this.sending,
     required this.refusal,
+    required this.ready,
     required this.onSend,
+    required this.onNotSent,
     required this.onClose,
     this.boxed = true,
   });
+
+  /// The page it notes on, whose new note its box keeps.
+  final PageId page;
 
   final PageNoteClick click;
 
@@ -4144,11 +4040,18 @@ class _NewNoteCard extends StatelessWidget {
   /// The question its note goes to, its element holding the one clicked.
   final Decision? onQuestion;
 
-  final TextEditingController controller;
   final FocusNode focus;
-  final bool sending;
   final String? refusal;
-  final VoidCallback onSend;
+
+  /// Whether what it holds can go now.
+  final bool Function() ready;
+
+  /// Sends the note's words, throwing what didn't go.
+  final Future<void> Function(String words) onSend;
+
+  /// Says why the last didn't go.
+  final void Function(String reason) onNotSent;
+
   final VoidCallback onClose;
 
   /// Whether it is a card, in the margin, rather than on the sheet.
@@ -4169,14 +4072,18 @@ class _NewNoteCard extends StatelessWidget {
       spacing: 8,
       children: [
         CardOn(element: elementTitleOf(click.text, click.path), rest: name),
-        ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) => _CardWords(
-            controller: controller,
-            focus: focus,
-            hint: 'Write a note',
-            onSend: sending || controller.text.trim().isEmpty ? null : onSend,
-          ),
+        // The one message box (A70), its words kept for the page.
+        MessageBox(
+          draft: newNoteDraft(page),
+          look: BoxLook.card,
+          takesImages: false,
+          send: BoxSend.whileWritten,
+          growsUp: false,
+          focus: focus,
+          hint: 'Write a note',
+          ready: ready,
+          onSend: (words, _) => onSend(words),
+          onNotSent: onNotSent,
         ),
         if (meta != null)
           Text(

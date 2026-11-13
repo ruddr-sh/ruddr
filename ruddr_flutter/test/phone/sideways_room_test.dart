@@ -113,7 +113,8 @@ void main() {
           final name = tester.getRect(searchName);
 
           await tester.enterText(draftField, twelveLines.join('\n'));
-          await tester.pump();
+          // The composer glides to its new height (motion.md).
+          await settle(tester);
 
           expect(tester.takeException(), isNull);
           expect(tester.getRect(find.byType(ThreadView)).height, 0);

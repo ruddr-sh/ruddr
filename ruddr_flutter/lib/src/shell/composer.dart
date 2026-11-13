@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -12,6 +13,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -24,7 +26,10 @@ import 'time.dart';
 import 'window_frame.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
-/// chat keeps its own, while it is closed too.
+/// chat keeps its own, while it is closed too. The other message boxes keep
+/// theirs here too, by the key their place is known by, such as a page's
+/// note's reply, on this device while the app runs, since only a chat's
+/// draft goes to the server (A70).
 final composerDraftsProvider =
     NotifierProvider<ComposerDrafts, Map<Object?, String>>(ComposerDrafts.new);
 
@@ -74,27 +79,15 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   }
 }
 
-/// The composer under a chat's thread (app.css's `.composer`): what you
-/// write, and Send as an icon (shell.md, *The composer*). On the desktop,
-/// Enter sends and Shift+Enter starts a new line; on the phone, the
-/// keyboard's Enter starts a new line. Ctrl+Enter sends too, or, with
-/// nothing written, interrupts and sends what you queued (chat.md, *Enter
-/// sends on the desktop, Shift+Enter writes*). On the desktop, Up with
-/// nothing written takes what you queued back to edit (shell.md, *Up takes
-/// the queue back*).
-///
-/// Images wait over what you write as chips, each its picture, its number
-/// and × to drop it (the shell page's chat drawing, A66), and where you put
-/// them in the words as a marker with the same number: Ctrl+V pastes the
-/// clipboard's, with no legend to say so, the clip before Send picks image
-/// files, and the phone's keyboard inserts its own, each where you write.
-/// The numbers follow the markers' order in the words; × takes the marker
-/// away, and deleting the marker drops the image. A draft from another
-/// device that takes the words leaves their images waiting, loose, after
-/// the words, until your × drops one. Send takes them with your words, each
-/// marker its token, or alone, and Up brings back those of what you queued
-/// with its words, each where its token stood. They come and go at once.
-class Composer extends HookConsumerWidget {
+/// The composer under a chat's thread (app.css's `.composer`): the chat's
+/// message box ([MessageBox]), in its look, as wide as the thread's column
+/// at the most (shell.md, *The composer*). On the desktop, Enter sends and
+/// Shift+Enter starts a new line; on the phone, the keyboard's Enter starts
+/// a new line. Ctrl+Enter sends too, or, with nothing written, interrupts
+/// and sends what you queued (chat.md, *Enter sends on the desktop,
+/// Shift+Enter writes*). On the desktop, Up with nothing written takes what
+/// you queued back to edit (shell.md, *Up takes the queue back*).
+class Composer extends StatelessWidget {
   const Composer({
     super.key,
     required this.draft,
@@ -116,8 +109,7 @@ class Composer extends HookConsumerWidget {
   /// What the empty field says.
   final String hint;
 
-  /// Sends what you wrote, with the images waiting, which leave the field at
-  /// once and come back if sending fails, so nothing you wrote is lost.
+  /// Sends what you wrote, with the images waiting.
   final Future<void> Function(String text, List<YourImage> images) onSend;
 
   /// Whether what you wrote can go now. When it can't, it stays, as while a
@@ -152,39 +144,353 @@ class Composer extends HookConsumerWidget {
   /// other one after it, takes the keys.
   final Object? typeIn;
 
-  /// The room inside the composer's edge.
-  static const _padding = EdgeInsets.fromLTRB(13, 9, 10, 9);
-
-  /// The room between what you write and Send.
-  static const _gap = 6.0;
-
-  /// How tall Send is (`.ico.s`).
-  static const _send = 28.0;
-
   /// How tall the composer is at the least, at [context]'s sizes: its edge
   /// and Send, with no room left for what you write, which then scrolls
   /// inside itself. It holds only what you write: what the agent does is the
   /// thread's last line (chat.md, *Thinking*).
   static double least(BuildContext context) =>
       Sizes.of(context).composerMargin.vertical +
-      _padding.vertical +
-      _gap +
-      _send;
+      BoxLook.chat.padding.vertical +
+      BoxLook.chat.gap +
+      BoxLook.chat.send;
+
+  @override
+  Widget build(BuildContext context) {
+    final margin = Sizes.of(context).composerMargin;
+    return Padding(
+      padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
+      child: ComposerColumn(
+        child: MessageBox(
+          draft: draft,
+          hint: hint,
+          onSend: onSend,
+          ready: ready,
+          interrupt: interrupt,
+          queued: queued,
+          pull: pull,
+          beside: beside,
+          autofocus: autofocus,
+          typeIn: typeIn,
+        ),
+      ),
+    );
+  }
+}
+
+/// How a message box is drawn in its place (A70: one box, sized to its
+/// place): the chat's, its words over a row with the clip, what sits beside
+/// Send and Send (app.css's `.composer`), or a thread's, one row of the
+/// clip, what leads, the words, and Send or what stands for it (design page
+/// 9's `.fld`, the decisions page's `.dfield` and its phone's); the images
+/// waiting over the words in either.
+@immutable
+class BoxLook {
+  const BoxLook({
+    required this.padding,
+    required this.radius,
+    required this.fontSize,
+    required this.lines,
+    this.least = 0,
+    this.rows = false,
+    this.line = BoxLine.none,
+    this.send = 24,
+    this.words = const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+    this.wordsFoot = 0,
+    this.sendFoot = 0,
+    this.cursorHeight,
+  });
+
+  /// The chat's (app.css's `.composer`): its words over its row, its edge
+  /// drawn while you're in it.
+  static const chat = BoxLook(
+    padding: EdgeInsets.fromLTRB(13, 9, 10, 9),
+    radius: 14,
+    fontSize: 14,
+    lines: 10,
+    rows: true,
+    line: BoxLine.focused,
+    send: 28,
+    words: EdgeInsets.zero,
+    cursorHeight: 17,
+  );
+
+  /// A card's in a page's margin, or on its sheet (design page 9's
+  /// `.fld`): its edge drawn while it holds words, and Send's arrow then.
+  static const card = BoxLook(
+    padding: EdgeInsets.fromLTRB(11, 5, 5, 5),
+    radius: 8,
+    least: 32,
+    fontSize: 13,
+    lines: 6,
+    line: BoxLine.written,
+    wordsFoot: 2,
+  );
+
+  /// A decision's, at its foot (the decisions page's `.dfield`).
+  static const decision = BoxLook(
+    padding: EdgeInsets.fromLTRB(8, 4, 4, 4),
+    radius: 10,
+    least: 36,
+    fontSize: FontSizes.m,
+    lines: 6,
+    wordsFoot: 1,
+  );
+
+  /// The phone's decision's, round and larger (the decisions page's phone,
+  /// `.phone input.dinp`).
+  static const phone = BoxLook(
+    padding: EdgeInsets.fromLTRB(14, 6, 4, 6),
+    radius: 22,
+    least: 44,
+    fontSize: FontSizes.l,
+    lines: 6,
+    send: 28,
+    wordsFoot: 4,
+    sendFoot: 4,
+  );
+
+  /// The room inside its edge.
+  final EdgeInsets padding;
+
+  /// How round its corners are.
+  final double radius;
+
+  /// How tall it is at the least, its edge included.
+  final double least;
+
+  /// The size of the words you write.
+  final double fontSize;
+
+  /// How many lines it grows to as you write, past which what you write
+  /// scrolls inside it.
+  final int lines;
+
+  /// Whether its words stand over a row of their own, the chat's, rather
+  /// than in one row with Send.
+  final bool rows;
+
+  /// When its edge is drawn.
+  final BoxLine line;
+
+  /// How large Send is.
+  final double send;
+
+  /// The room around the words, inside the field.
+  final EdgeInsets words;
+
+  /// How far the words and Send stand above the row's foot, so that on one
+  /// line they share its middle.
+  final double wordsFoot;
+  final double sendFoot;
+
+  /// How tall the caret is; the type's own when null.
+  final double? cursorHeight;
+
+  /// The room between the words and the row under them, in the chat's.
+  double get gap => 6;
+
+  /// This look with its words at [fontSize], as a place's type asks.
+  BoxLook at(double fontSize) => BoxLook(
+    padding: padding,
+    radius: radius,
+    fontSize: fontSize,
+    lines: lines,
+    least: least,
+    rows: rows,
+    line: line,
+    send: send,
+    words: words,
+    wordsFoot: wordsFoot,
+    sendFoot: sendFoot,
+    cursorHeight: cursorHeight,
+  );
+}
+
+/// When a box's edge is drawn: never, while you're in it, as the chat's, or
+/// while it holds words, as a card's.
+enum BoxLine { none, focused, written }
+
+/// When a box shows Send: always, while it holds words, or never, where
+/// its place's own buttons give what it holds, as a decision's do.
+enum BoxSend { always, whileWritten, none }
+
+/// Where a box keeps what you write in it while the app runs: by default
+/// with every chat's, in [composerDraftsProvider], by the key its place is
+/// known by; a decision's in its field ([decisionFieldProvider]).
+abstract interface class BoxWords {
+  /// What it holds now.
+  String read(WidgetRef ref);
+
+  /// Keeps [text] as what you wrote.
+  void write(WidgetRef ref, String text);
+
+  /// What it holds, as it changes from elsewhere.
+  ProviderListenable<String> get kept;
+}
+
+/// What a box known by [key] holds, among the chats' composers' drafts.
+class DraftWords implements BoxWords {
+  const DraftWords(this.key);
+
+  final Object? key;
+
+  @override
+  String read(WidgetRef ref) => ref.read(composerDraftsProvider)[key] ?? '';
+
+  @override
+  void write(WidgetRef ref, String text) =>
+      ref.read(composerDraftsProvider.notifier).write(key, text);
+
+  @override
+  ProviderListenable<String> get kept =>
+      composerDraftsProvider.select((all) => all[key] ?? '');
+}
+
+/// The one box a message is written in, everywhere one is (A70; the owner,
+/// 2026-11-12: "All message boxes in this app should use the same
+/// component and have the same possibilities"): a chat's composer, a
+/// thread's reply on a page's card or a decision, a new note on a page, a
+/// decision's note and answer, a question on a block of a chat's state,
+/// each in its place's [look]. What you write keeps as you go elsewhere
+/// ([words]), styled as you type ([ComposerText]), and grows the box a line
+/// at a time up to its look's lines, then scrolls inside it, the caret's
+/// line whole at its foot; its free edge glides there, the words still
+/// against the edge that stays ([growsUp]). On the desktop, Enter sends and
+/// Shift+Enter starts a new line; on the phone, the keyboard's Enter starts
+/// a new line; Ctrl+Enter sends on both (chat.md, *Enter sends on the
+/// desktop, Shift+Enter writes*).
+///
+/// Where its place takes images ([takesImages]), they wait over what you write as chips,
+/// each its picture, its number and × to drop it (the shell page's chat
+/// drawing, A66), and where you put them in the words as a marker with the
+/// same number: Ctrl+V pastes the clipboard's, with no legend to say so,
+/// the clip picks image files, and the phone's keyboard inserts its own,
+/// each where you write. The numbers follow the markers' order in the
+/// words; × takes the marker away, and deleting the marker drops the image.
+/// A draft from another device that takes the words leaves their images
+/// waiting, loose, after the words, until your × drops one. Send takes them
+/// with your words, each marker its token, or alone, and Up brings back
+/// those of what you queued with its words, each where its token stood.
+/// They come and go at once. Where it doesn't, there is no clip, and an
+/// image pasted does nothing.
+class MessageBox extends HookConsumerWidget {
+  const MessageBox({
+    super.key,
+    required this.draft,
+    required this.hint,
+    this.look = BoxLook.chat,
+    this.words,
+    this.onSend,
+    this.onEnter,
+    this.onNotSent,
+    this.takesImages = true,
+    this.send = BoxSend.always,
+    this.lead,
+    this.trailing,
+    this.ground,
+    this.growsUp = true,
+    this.focus,
+    this.ready,
+    this.interrupt,
+    this.queued,
+    this.pull,
+    this.beside,
+    this.autofocus = false,
+    this.typeIn,
+  });
+
+  /// What its place is known by, which keeps its images, and its words
+  /// unless [words] keeps them.
+  final Object? draft;
+
+  /// What the empty field says.
+  final String hint;
+
+  final BoxLook look;
+
+  /// Where what you write keeps: [DraftWords] of [draft] when null.
+  final BoxWords? words;
+
+  /// Sends what you wrote, with the images waiting, which leave the box at
+  /// once and come back if sending fails, so nothing you wrote is lost:
+  /// null where its place gives what it holds itself ([onEnter]).
+  final Future<void> Function(String text, List<YourImage> images)? onSend;
+
+  /// What Enter, Ctrl+Enter and Send do where its place gives what it holds
+  /// itself, as a decision's buttons do, with no [onSend]; null while there
+  /// is nothing to give, when they do nothing, a new line included.
+  final VoidCallback? onEnter;
+
+  /// Says why what you sent didn't go: the server's reason as it refuses,
+  /// or that it didn't take it. Without it, a failure is reported alone.
+  final void Function(String reason)? onNotSent;
+
+  /// Whether its place takes images (A66; S84 for a thread's).
+  final bool takesImages;
+
+  /// When it shows Send.
+  final BoxSend send;
+
+  /// What leads its words in a thread's row, as a decision's pin chip.
+  final Widget? lead;
+
+  /// What stands after its words in a thread's row, as a decision's
+  /// buttons do in Send's place.
+  final Widget? trailing;
+
+  /// Its ground, the well's when null.
+  final Color? ground;
+
+  /// Whether it grows upward, its foot standing where it is, as at a
+  /// chat's or a decision's foot, or downward, its top standing, as in a
+  /// card.
+  final bool growsUp;
+
+  /// Its field's focus, which its place asks for the keys with; its own
+  /// when null.
+  final FocusNode? focus;
+
+  /// Whether what you wrote can go now. When it can't, it stays, as while a
+  /// new chat asks for its folder.
+  final bool Function()? ready;
+
+  /// Presses the stop key of the agent it writes to, for Ctrl+Enter with
+  /// nothing written while something you sent waits ([Composer.interrupt]).
+  final Future<void> Function()? interrupt;
+
+  /// Whether anything you sent waits in the agent's queue
+  /// ([Composer.queued]).
+  final bool Function()? queued;
+
+  /// Pulls what you sent back out of the agent's queue, for Up with nothing
+  /// written ([Composer.pull]).
+  final Future<PulledBack?> Function()? pull;
+
+  /// What sits before Send in the chat's row.
+  final Widget? beside;
+
+  final bool autofocus;
+
+  /// An ask to put you in the field ([Composer.typeIn]).
+  final Object? typeIn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final drafts = ref.read(composerDraftsProvider.notifier);
-    final controller = useComposerText(
-      text: ref.read(composerDraftsProvider)[draft] ?? '',
-    );
+    final words = this.words ?? DraftWords(draft);
+    final controller = useComposerText(text: words.read(ref));
     final images = ref.read(composerImagesProvider.notifier);
     // The images whose marks the words hold, in their order there, then
     // the loose ones.
     ref.watch(composerImagesProvider.select((all) => all[draft]));
     useListenableSelector(controller, () => _marksIn(controller.text));
     final waiting = images.waiting(draft, controller.text);
-    final focus = useFocusNode();
+    final typing = useListenableSelector(
+      controller,
+      () => controller.text.isNotEmpty,
+    );
+    final ownFocus = useFocusNode();
+    final focus = this.focus ?? ownFocus;
     final focused = useListenable(focus).hasFocus;
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
@@ -196,10 +502,10 @@ class Composer extends HookConsumerWidget {
     // the desktop, Shift+Enter writes*).
     final desktop = ref.watch(windowFrameProvider) != null;
 
-    // What you write is the chat's, and what comes back to the chat, such
+    // What you write is its place's, and what comes back to the place, such
     // as a message that didn't go, comes into the field.
-    // A mark of no image of the composer's, or one again, as a copy and a
-    // paste of its marker make, goes as it comes (A66).
+    // A mark of no image of the box's, or one again, as a copy and a paste
+    // of its marker make, goes as it comes (A66).
     useEffect(() {
       void wrote() {
         final value = controller.value;
@@ -217,16 +523,13 @@ class Composer extends HookConsumerWidget {
             return;
           }
         }
-        drafts.write(draft, controller.text);
+        words.write(ref, controller.text);
       }
 
       controller.addListener(wrote);
       return () => controller.removeListener(wrote);
     }, [controller, draft]);
-    ref.listen(composerDraftsProvider.select((all) => all[draft] ?? ''), (
-      _,
-      text,
-    ) {
+    ref.listen(words.kept, (_, text) {
       if (text == controller.text) return;
       controller.value = TextEditingValue(
         text: text,
@@ -243,9 +546,13 @@ class Composer extends HookConsumerWidget {
     // can be its Markdown (shell.md, *Formatted messages*), each image's
     // marker its token (A66); spaces alone don't go, and images go alone
     // without them. Whether it went.
-    Future<bool> send() async {
-      if (!written() || !(ready?.call() ?? true)) return false;
-      // The chat the message is from, whichever is open when it fails.
+    Future<bool> sendIt() async {
+      final onSend = this.onSend;
+      if (onSend == null || !written() || !(ready?.call() ?? true)) {
+        return false;
+      }
+      final drafts = ref.read(composerDraftsProvider.notifier);
+      // The place the message is from, whichever is open when it fails.
       final from = draft;
       final (:text, images: going) = images.take(from, controller.text);
       drafts.sent(from);
@@ -255,6 +562,13 @@ class Composer extends HookConsumerWidget {
         return true;
       } catch (error, stack) {
         drafts.restore(from, text, images: going);
+        if (onNotSent case final notSent?) {
+          notSent(switch (error) {
+            Refused(:final reason) => reason,
+            _ => "the server didn't take it",
+          });
+          if (error is Refused) return false;
+        }
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -267,12 +581,18 @@ class Composer extends HookConsumerWidget {
       }
     }
 
+    // Enter, and Send: what you wrote goes, or its place gives what it
+    // holds.
+    void give() => onSend == null ? onEnter?.call() : unawaited(sendIt());
+
     // Ctrl+Enter: what you wrote goes, to wait for the agent's next step
     // while it works; with nothing written, the stop key, if anything you
     // sent waits in its queue, so that the agent takes it as its next turn.
     Future<void> ctrlEnter() async {
-      if (written()) {
-        await send();
+      if (onSend == null) {
+        onEnter?.call();
+      } else if (written()) {
+        await sendIt();
       } else if (queued?.call() ?? false) {
         await interrupt?.call();
       }
@@ -289,16 +609,17 @@ class Composer extends HookConsumerWidget {
           ),
         );
 
-    // The images that come in wait in the composer of the chat they came
-    // to, whichever is open once they are read, their markers where you
-    // write, in place of what you selected, or after the words when the
-    // composer is gone.
+    // The images that come in wait in the box they came to, whichever is
+    // open once they are read, their markers where you write, in place of
+    // what you selected, or after the words when the box is gone.
     void place(Object? to, List<YourImage> came) {
       final marks = [for (final image in images.mark(to, came)) image.mark];
       if (marks.isEmpty) return;
       if (!context.mounted || to != draft) {
         final had = ref.read(composerDraftsProvider)[to] ?? '';
-        drafts.write(to, '$had${marks.join()}');
+        ref
+            .read(composerDraftsProvider.notifier)
+            .write(to, '$had${marks.join()}');
         return;
       }
       final value = controller.value;
@@ -355,7 +676,7 @@ class Composer extends HookConsumerWidget {
     }
 
     // Pasted back here, the tokens Copy or Cut put on the clipboard from
-    // this composer become the markers of their images again, those whose
+    // this box become the markers of their images again, those whose
     // markers aren't in the words; else the field pastes the text as it is.
     // Whether it pasted.
     Future<bool> pasteTokens() async {
@@ -428,7 +749,9 @@ class Composer extends HookConsumerWidget {
       final from = draft;
       try {
         if (await pull!() case (:final text, images: final back)?) {
-          drafts.restore(from, text, images: back);
+          ref
+              .read(composerDraftsProvider.notifier)
+              .restore(from, text, images: back);
         }
       } on Refused {
         // Nothing came back.
@@ -459,202 +782,296 @@ class Composer extends HookConsumerWidget {
       return KeyEventResult.handled;
     }
 
-    final margin = Sizes.of(context).composerMargin;
-    return Padding(
-      padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
-      child: ComposerColumn(
-        child: GestureDetector(
-          // The whole box is the field's.
-          onTap: focus.requestFocus,
-          child: StateFade(
-            on: focused,
-            builder: (context, t, column) => Container(
-              padding: _padding,
-              decoration: BoxDecoration(
-                color: palette.well,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              // app.css's `.composer.focus`: a line inside its edge, drawn
-              // over it as an inset shadow is, so it takes no room.
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: PixelBorder.allOf(
-                  context,
-                  color: palette.line2.withValues(alpha: palette.line2.a * t),
-                ),
-              ),
-              // What you write takes the room the composer is given over
-              // Send, which stays whole under it, under the images waiting.
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (waiting.isNotEmpty) ...[
-                    ImageChips(images: waiting, onDrop: drop),
-                    const SizedBox(height: _gap),
-                  ],
-                  Flexible(child: ComposerMarks(child: column!)),
-                  const SizedBox(height: _gap),
-                  Row(
-                    children: [
-                      // The clip, which picks image files (the shell page's
-                      // `.btn.sm.icon.ghost`).
-                      IconButtonGhost(
-                        glyph: Glyphs.clip,
-                        label: 'Attach an image',
-                        onPressed: () => unawaited(pickImages()),
-                      ),
-                      const Spacer(),
-                      // What sits before Send fades in once there is
-                      // something, and out once there isn't (motion.md).
-                      AnimatedSwitcher(
-                        duration: Motion.of(context).short,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        child: switch (beside) {
-                          final beside? => Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 8),
-                            child: beside,
+    final field = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          return up(event);
+        }
+        final enter =
+            event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter;
+        final keys = HardwareKeyboard.instance;
+        // Shift+Enter goes on to the field, which starts a new line with
+        // it, and so does Enter alone on the phone.
+        if (event is KeyUpEvent ||
+            !enter ||
+            keys.isShiftPressed ||
+            (!desktop && !keys.isControlPressed) ||
+            // Enter that ends a word an input method is composing isn't a
+            // send.
+            controller.value.composing.isValid) {
+          return KeyEventResult.ignored;
+        }
+        // Enter alone sends what you wrote, and with nothing written does
+        // nothing, a new line included.
+        if (keys.isControlPressed) {
+          unawaited(ctrlEnter());
+        } else {
+          give();
+        }
+        return KeyEventResult.handled;
+      },
+      // A touch on the field stays its own, in Send's touch too.
+      child: TouchTarget.only(
+        // Material's field asks for a Material over it; the box draws its
+        // own ground.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Actions(
+            actions: {
+              if (takesImages) PasteTextIntent: PasteImageAction(pasteImage),
+              CopySelectionTextIntent: ClipAction(clip),
+            },
+            child: TextField(
+              controller: controller,
+              focusNode: focus,
+              autofocus: autofocus,
+              // Its menu's Copy, Cut and Paste, a long press's on the
+              // phone, carry the images' tokens as the keys do.
+              contextMenuBuilder: (context, field) =>
+                  AdaptiveTextSelectionToolbar.buttonItems(
+                    anchors: field.contextMenuAnchors,
+                    buttonItems: [
+                      for (final item in field.contextMenuButtonItems)
+                        switch (item.type) {
+                          ContextMenuButtonType.copy ||
+                          ContextMenuButtonType.cut => item.copyWith(
+                            onPressed: () {
+                              clip(cut: item.type == ContextMenuButtonType.cut);
+                              field.hideToolbar();
+                            },
                           ),
-                          null => null,
+                          ContextMenuButtonType.paste when takesImages =>
+                            item.copyWith(
+                              onPressed: () async {
+                                field.hideToolbar();
+                                if (!await pasteTokens()) {
+                                  field.pasteText(
+                                    SelectionChangedCause.toolbar,
+                                  );
+                                }
+                              },
+                            ),
+                          _ => item,
                         },
-                      ),
-                      // On a whole pixel of the screen, as the composer
-                      // is, under the desktop's zoom too.
-                      WholePixelAlign(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: SendButton(
-                          onPressed: () => unawaited(send()),
-                          size: _send,
-                          // Out to the composer's edges beside and below it.
-                          reach: EdgeInsets.only(
-                            right: _padding.right,
-                            bottom: _padding.bottom,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
-                ],
+              minLines: 1,
+              maxLines: look.lines,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              contentInsertionConfiguration: takesImages
+                  ? ContentInsertionConfiguration(
+                      onContentInserted: inserted,
+                      allowedMimeTypes: keyboardImageTypes,
+                    )
+                  : null,
+              cursorColor: palette.ink,
+              cursorWidth: 1.5,
+              cursorHeight: look.cursorHeight,
+              // Material's field starts from its own type, so the window's
+              // is set again in full.
+              style: TextStyle(
+                fontSize: look.fontSize,
+                fontWeight: FontWeight.w400,
+                letterSpacing: 0,
+                height: Fonts.height,
+                leadingDistribution: TextLeadingDistribution.even,
+                color: palette.ink,
               ),
-            ),
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: (node, event) {
-                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-                  return up(event);
-                }
-                final enter =
-                    event.logicalKey == LogicalKeyboardKey.enter ||
-                    event.logicalKey == LogicalKeyboardKey.numpadEnter;
-                final keys = HardwareKeyboard.instance;
-                // Shift+Enter goes on to the field, which starts a new line
-                // with it, and so does Enter alone on the phone.
-                if (event is KeyUpEvent ||
-                    !enter ||
-                    keys.isShiftPressed ||
-                    (!desktop && !keys.isControlPressed) ||
-                    // Enter that ends a word an input method is
-                    // composing isn't a send.
-                    controller.value.composing.isValid) {
-                  return KeyEventResult.ignored;
-                }
-                // Enter alone sends what you wrote, and with nothing
-                // written does nothing, a new line included.
-                unawaited(keys.isControlPressed ? ctrlEnter() : send());
-                return KeyEventResult.handled;
-              },
-              // A touch on the field stays its own, in Send's touch too.
-              child: TouchTarget.only(
-                // Material's field asks for a Material over it; the
-                // composer draws its own ground.
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Actions(
-                    actions: {
-                      PasteTextIntent: PasteImageAction(pasteImage),
-                      CopySelectionTextIntent: ClipAction(clip),
-                    },
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focus,
-                      autofocus: autofocus,
-                      // Its menu's Copy, Cut and Paste, a long press's on
-                      // the phone, carry the images' tokens as the keys do.
-                      contextMenuBuilder: (context, field) =>
-                          AdaptiveTextSelectionToolbar.buttonItems(
-                            anchors: field.contextMenuAnchors,
-                            buttonItems: [
-                              for (final item in field.contextMenuButtonItems)
-                                switch (item.type) {
-                                  ContextMenuButtonType.copy ||
-                                  ContextMenuButtonType.cut => item.copyWith(
-                                    onPressed: () {
-                                      clip(
-                                        cut:
-                                            item.type ==
-                                            ContextMenuButtonType.cut,
-                                      );
-                                      field.hideToolbar();
-                                    },
-                                  ),
-                                  ContextMenuButtonType.paste => item.copyWith(
-                                    onPressed: () async {
-                                      field.hideToolbar();
-                                      if (!await pasteTokens()) {
-                                        field.pasteText(
-                                          SelectionChangedCause.toolbar,
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  _ => item,
-                                },
-                            ],
-                          ),
-                      minLines: 1,
-                      maxLines: 10,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      contentInsertionConfiguration:
-                          ContentInsertionConfiguration(
-                            onContentInserted: inserted,
-                            allowedMimeTypes: keyboardImageTypes,
-                          ),
-                      cursorColor: palette.ink,
-                      cursorWidth: 1.5,
-                      cursorHeight: 17,
-                      // Material's field starts from its own type, so
-                      // the window's is set again in full.
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0,
-                        height: Fonts.height,
-                        leadingDistribution: TextLeadingDistribution.even,
-                        color: palette.ink,
-                      ),
-                      // No label, so nothing floats as it takes the
-                      // focus, and the hint goes as a page's placeholder
-                      // does, at the first key.
-                      decoration: InputDecoration(
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
-                        floatingLabelBehavior: FloatingLabelBehavior.never,
-                        hintText: hint,
-                        hintStyle: TextStyle(color: palette.ink3),
-                        hintFadeDuration: Duration.zero,
-                      ),
-                    ),
-                  ),
-                ),
+              // No label, so nothing floats as it takes the focus, and the
+              // hint goes as a page's placeholder does, at the first key.
+              decoration: InputDecoration(
+                isCollapsed: true,
+                contentPadding: look.words,
+                border: InputBorder.none,
+                floatingLabelBehavior: FloatingLabelBehavior.never,
+                hintText: hint,
+                // A hint longer than a thread's field is cut short on one
+                // line.
+                hintMaxLines: look.rows ? null : 1,
+                hintStyle: TextStyle(color: palette.ink3),
+                hintFadeDuration: Duration.zero,
               ),
             ),
           ),
         ),
+      ),
+    );
+    final sends =
+        send == BoxSend.always || (send == BoxSend.whileWritten && typing);
+    // What you write grows the box a line at a time, its free edge gliding
+    // there, the words still against the edge that stays (motion.md), with
+    // [room] after them, inside the glide.
+    Widget grownWith({double room = 0}) => ComposerMarks(
+      child: GlideSize(
+        alignment: growsUp ? Alignment.bottomLeft : Alignment.topLeft,
+        child: Padding(
+          padding: EdgeInsets.only(right: room),
+          child: field,
+        ),
+      ),
+    );
+    // On a whole pixel of the screen, as the box is, under the desktop's
+    // zoom too.
+    final sendButton = WholePixelAlign(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SendButton(
+        onPressed: give,
+        size: look.send,
+        // Out to the box's edges beside and below it.
+        reach: EdgeInsets.only(
+          right: look.padding.right,
+          bottom: look.padding.bottom,
+        ),
+      ),
+    );
+    // The clip, which picks image files (the shell page's
+    // `.btn.sm.icon.ghost`).
+    final clipButton = IconButtonGhost(
+      glyph: Glyphs.clip,
+      label: 'Attach an image',
+      onPressed: () => unawaited(pickImages()),
+    );
+    final chips = waiting.isEmpty
+        ? null
+        : ImageChips(images: waiting, onDrop: drop);
+
+    final Widget inside;
+    if (look.rows) {
+      // What you write takes the room the box is given over Send, which
+      // stays whole under it, under the images waiting.
+      inside = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (chips != null) ...[chips, SizedBox(height: look.gap)],
+          Flexible(child: grownWith()),
+          SizedBox(height: look.gap),
+          Row(
+            children: [
+              if (takesImages) clipButton,
+              const Spacer(),
+              // What sits before Send fades in once there is something,
+              // and out once there isn't (motion.md).
+              AnimatedSwitcher(
+                duration: Motion.of(context).short,
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.reverseCurve,
+                child: switch (beside) {
+                  final beside? => Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: beside,
+                  ),
+                  null => null,
+                },
+              ),
+              if (sends) sendButton,
+            ],
+          ),
+        ],
+      );
+    } else {
+      // Each part stands on the words' last line, and on one line they
+      // share its middle; nothing after the words, they keep the room
+      // before them after them too. Send stands over the end of the words'
+      // room, which keeps room for it inside their glide while it shows:
+      // coming as you start to write, it narrows the words as the glide
+      // runs, and the box's first lines glide as the rest do (A70's
+      // review).
+      final alone = send == BoxSend.none && trailing == null;
+      final words = Stack(
+        alignment: AlignmentDirectional.bottomStart,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(bottom: look.wordsFoot),
+            child: grownWith(
+              room: sends
+                  ? look.send + 8
+                  : alone
+                  ? look.padding.left - look.padding.right
+                  : 0,
+            ),
+          ),
+          if (sends)
+            Positioned(right: 0, bottom: look.sendFoot, child: sendButton),
+        ],
+      );
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (takesImages)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: clipButton,
+            ),
+          ?lead,
+          Expanded(
+            // As tall as Send at the least, where it can show.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: send == BoxSend.none ? 0 : look.send + look.sendFoot,
+              ),
+              child: words,
+            ),
+          ),
+          if (trailing != null) const SizedBox(width: 8),
+          ?trailing,
+        ],
+      );
+      inside = chips == null
+          ? row
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 2), child: chips),
+                const SizedBox(height: 6),
+                row,
+              ],
+            );
+    }
+
+    return GestureDetector(
+      // The whole box is the field's.
+      onTap: focus.requestFocus,
+      child: StateFade(
+        on: switch (look.line) {
+          BoxLine.none => false,
+          BoxLine.focused => focused,
+          BoxLine.written => typing,
+        },
+        builder: (context, t, inside) => Container(
+          constraints: BoxConstraints(minHeight: look.least),
+          padding: look.padding,
+          // Against the edge that stays, so that the words stay still as
+          // the box grows past its least height (motion.md).
+          alignment: look.rows
+              ? null
+              : growsUp
+              ? Alignment.bottomLeft
+              : Alignment.topLeft,
+          decoration: BoxDecoration(
+            color: ground ?? palette.well,
+            borderRadius: BorderRadius.circular(look.radius),
+          ),
+          // app.css's `.composer.focus`: a line inside its edge, drawn over
+          // it as an inset shadow is, so it takes no room.
+          foregroundDecoration: look.line == BoxLine.none
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(look.radius),
+                  border: PixelBorder.allOf(
+                    context,
+                    color: palette.line2.withValues(alpha: palette.line2.a * t),
+                  ),
+                ),
+          child: inside,
+        ),
+        child: inside,
       ),
     );
   }
@@ -728,7 +1145,8 @@ class SendButton extends HookWidget {
 
   /// Its width and height: 28 px with the small icon (`.ico.s`), or larger
   /// with the regular one (`.ico`), as where you type to an agent's screen
-  /// on the phone draws it, 40 px.
+  /// on the phone draws it, 40 px, or smaller with a smaller icon, as a
+  /// card's field draws it, 24 px (design page 9's `.fld .snd`).
   final double size;
 
   /// How far its touch on the phone reaches past it, out to the edges of
@@ -773,7 +1191,11 @@ class SendButton extends HookWidget {
               ),
               child: Glyph(
                 Glyphs.send,
-                size: size > 28 ? 16 : 14,
+                size: size > 28
+                    ? 16
+                    : size < 28
+                    ? 12
+                    : 14,
                 color: palette.page,
               ),
             ),

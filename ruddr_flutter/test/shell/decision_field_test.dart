@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_size.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
@@ -108,7 +109,13 @@ void main() {
       "then halfway through the field's button is between Send's width and Answer A's, as it glides.",
       (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
-        final button = inFoot(find.byType(GlideSize));
+        // The glide around the field's button, not the field's own.
+        final button = find
+            .ancestor(
+              of: inFoot(find.byType(Button)),
+              matching: find.byType(GlideSize),
+            )
+            .first;
         final send = tester.getSize(button).width;
 
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
@@ -174,37 +181,53 @@ void main() {
       ]);
     });
 
-    testWidgets('when words are written and Enter is pressed, '
-        'then a note on the question goes with them.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
+    testWidgets(
+      'when words are written and Enter is pressed in a desktop window, '
+      'then a note on the question goes with them.',
+      (tester) async {
+        await showDecision(
+          tester,
+          backend,
+          DecisionsPage.p8.id,
+          frame: FakeFrame(),
+        );
 
-      await writeInDecision(tester, 'Which screen is primary?');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await deliver(tester);
+        await writeInDecision(tester, 'Which screen is primary?');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await deliver(tester);
 
-      expect(takenBy(backend), [
-        [
-          DecisionEntryKind.note,
-          <String>[],
-          'q',
-          1,
-          'Which screen is primary?',
-        ],
-      ]);
-    });
+        expect(takenBy(backend), [
+          [
+            DecisionEntryKind.note,
+            <String>[],
+            'q',
+            1,
+            'Which screen is primary?',
+          ],
+        ]);
+      },
+    );
 
-    testWidgets('when words are written and Shift+Enter is pressed, '
-        'then nothing goes, as Shift+Enter starts a new line.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
+    testWidgets(
+      'when words are written and Shift+Enter is pressed in a desktop window, '
+      'then nothing goes, as Shift+Enter starts a new line.',
+      (tester) async {
+        await showDecision(
+          tester,
+          backend,
+          DecisionsPage.p8.id,
+          frame: FakeFrame(),
+        );
 
-      await writeInDecision(tester, 'Which screen');
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      await deliver(tester);
+        await writeInDecision(tester, 'Which screen');
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await deliver(tester);
 
-      expect(backend.decided, isEmpty);
-    });
+        expect(backend.decided, isEmpty);
+      },
+    );
 
     testWidgets('when B is chosen in the chip\'s menu and a note sent, '
         'then the note goes pinned to B.', (tester) async {
@@ -564,11 +587,16 @@ void main() {
       },
     );
 
-    testWidgets('when Enter is pressed in its empty field, '
+    testWidgets('when Enter is pressed in its empty field in a desktop window, '
         'then nothing goes, as an answer of none takes a click.', (
       tester,
     ) async {
-      await showDecision(tester, backend, DecisionsPage.p3.id);
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.p3.id,
+        frame: FakeFrame(),
+      );
 
       await tester.tap(decisionWords);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -577,9 +605,14 @@ void main() {
       expect(backend.decided, isEmpty);
     });
 
-    testWidgets('when 2 is ticked and Enter is pressed, '
+    testWidgets('when 2 is ticked and Enter is pressed in a desktop window, '
         'then your answer of 2 goes.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p3.id);
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.p3.id,
+        frame: FakeFrame(),
+      );
 
       await tester.tap(inPanel(find.text('The B harness in Larch')));
       await settle(tester);
@@ -630,22 +663,35 @@ void main() {
       ]);
     });
 
-    testWidgets('when words are written and Enter is pressed, '
-        'then a note goes, and no answer.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.listCheck.id);
+    testWidgets(
+      'when words are written and Enter is pressed in a desktop window, '
+      'then a note goes, and no answer.',
+      (tester) async {
+        await showDecision(
+          tester,
+          backend,
+          DecisionsPage.listCheck.id,
+          frame: FakeFrame(),
+        );
 
-      await writeInDecision(tester, 'Which month is it on?');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await deliver(tester);
+        await writeInDecision(tester, 'Which month is it on?');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await deliver(tester);
 
-      expect(takenBy(backend), [
-        [DecisionEntryKind.note, <String>[], 'q', 1, 'Which month is it on?'],
-      ]);
-    });
+        expect(takenBy(backend), [
+          [DecisionEntryKind.note, <String>[], 'q', 1, 'Which month is it on?'],
+        ]);
+      },
+    );
 
-    testWidgets('when Enter is pressed in its empty field, '
+    testWidgets('when Enter is pressed in its empty field in a desktop window, '
         'then nothing goes, as Done takes a click.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.listCheck.id);
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.listCheck.id,
+        frame: FakeFrame(),
+      );
 
       await tester.tap(decisionWords);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

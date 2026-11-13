@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/decision.dart';
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -17,7 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'composer_text.dart';
+import 'composer.dart';
 import 'decisions_state.dart';
 
 /// A decision's one field, at its foot (the decisions page's `.dbar`; From
@@ -25,7 +24,8 @@ import 'decisions_state.dart';
 /// button is Answer, and your words go with it; with words and no pick it is
 /// Send, a note pinned to what its chip names; of several, with neither, it
 /// is Answer none; and a check has Send and Done, which takes your words as
-/// its note. On the desktop, Enter or Ctrl+Enter gives what the field holds
+/// its note. The field is the one message box ([MessageBox], A70), in a
+/// decision's look: on the desktop, Enter or Ctrl+Enter gives what it holds
 /// and Shift+Enter starts a new line, as the composer sends; on the phone,
 /// Enter starts a new line (chat.md, *Enter sends on the desktop,
 /// Shift+Enter writes*).
@@ -65,7 +65,6 @@ class DecisionFoot extends HookConsumerWidget {
     final id = decision.id;
     final field = ref.watch(decisionFieldProvider(id));
     final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final controller = useDecisionWords(ref, id);
     final focus = useFocusNode();
     useKeysWhenAsked(context, ref, id, focus);
 
@@ -119,67 +118,48 @@ class DecisionFoot extends HookConsumerWidget {
             ),
           ];
 
-    final well = Container(
-      constraints: const BoxConstraints(minHeight: 36),
-      padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: palette.well,
-        borderRadius: BorderRadius.circular(10),
+    // The decision's message box (A70), its words kept in its field.
+    final well = MessageBox(
+      draft: decisionDraft(id),
+      words: DecisionBoxWords(id),
+      look: BoxLook.decision,
+      takesImages: false,
+      send: BoxSend.none,
+      focus: focus,
+      hint: switch (decision.kind) {
+        // Round 2's: a note for its agent while your answer is with it, an
+        // answer or a note once it replied to yours, and a note with an
+        // answer you picked.
+        _ when locked => 'Add a note for $agent',
+        DecisionKind.one || DecisionKind.several
+            when repliedTo(decision, view) == 'answer' =>
+          'Answer $agent, or pick again',
+        DecisionKind.one || DecisionKind.several when field.picked.isNotEmpty =>
+          'Add a note to your answer, or send it as it is',
+        DecisionKind.one => 'Write a note, or pick an option to answer',
+        DecisionKind.several => 'Write a note, or pick options to answer',
+        DecisionKind.check => 'Write a note',
+      },
+      onEnter: enterGives ? give : null,
+      // The chip folds away as an option is picked, and the field glides
+      // into its place (motion.md).
+      lead: Fold(
+        axis: Axis.horizontal,
+        child: check || field.picked.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(right: 8, bottom: 4),
+                child: _PinChip(
+                  decision: decision,
+                  view: view,
+                  shown: shown,
+                  pin: field.pin,
+                ),
+              )
+            : null,
       ),
-      // Each part stands on the field's last line, and on one line they
-      // share its middle.
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // The chip folds away as an option is picked, and the field
-          // glides into its place (motion.md).
-          Fold(
-            axis: Axis.horizontal,
-            child: check || field.picked.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.only(right: 8, bottom: 4),
-                    child: _PinChip(
-                      decision: decision,
-                      view: view,
-                      shown: shown,
-                      pin: field.pin,
-                    ),
-                  )
-                : null,
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 1),
-              child: DecisionWords(
-                controller: controller,
-                focus: focus,
-                hint: switch (decision.kind) {
-                  // Round 2's: a note for its agent while your answer is
-                  // with it, an answer or a note once it replied to yours,
-                  // and a note with an answer you picked.
-                  _ when locked => 'Add a note for $agent',
-                  DecisionKind.one || DecisionKind.several
-                      when repliedTo(decision, view) == 'answer' =>
-                    'Answer $agent, or pick again',
-                  DecisionKind.one || DecisionKind.several
-                      when field.picked.isNotEmpty =>
-                    'Add a note to your answer, or send it as it is',
-                  DecisionKind.one =>
-                    'Write a note, or pick an option to answer',
-                  DecisionKind.several =>
-                    'Write a note, or pick options to answer',
-                  DecisionKind.check => 'Write a note',
-                },
-                onEnter: enterGives ? give : null,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
-          ),
-        ],
+      trailing: Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
       ),
     );
     final said = switch (field.refusal) {
@@ -258,30 +238,28 @@ String whoWaitsFor(Decision decision, String chat, {String agent = ''}) =>
       _ => 'Not blocking',
     };
 
-/// The words of decision [id]'s one field, in a controller that writes what
-/// you type into the field, as its own, and takes what comes back to it, as
-/// words that didn't go ([decisionFieldProvider]).
-TextEditingController useDecisionWords(WidgetRef ref, DecisionId id) {
-  final notifier = ref.read(decisionFieldProvider(id).notifier);
-  final controller = useComposerText(
-    text: ref.read(decisionFieldProvider(id)).words,
-  );
-  useEffect(() {
-    void wrote() => notifier.write(controller.text);
-    controller.addListener(wrote);
-    return () => controller.removeListener(wrote);
-  }, [controller, notifier]);
-  ref.listen(decisionFieldProvider(id).select((field) => field.words), (
-    _,
-    words,
-  ) {
-    if (words == controller.text) return;
-    controller.value = TextEditingValue(
-      text: words,
-      selection: TextSelection.collapsed(offset: words.length),
-    );
-  });
-  return controller;
+/// What decision [id]'s message box is known by, which keeps its images
+/// once a decision takes them (S84).
+Object decisionDraft(DecisionId id) => ('decision', id);
+
+/// What decision [id]'s message box holds, kept in its field with what you
+/// picked and pinned ([decisionFieldProvider]): what you type goes there,
+/// and what comes back to it, as words that didn't go, comes into the box.
+class DecisionBoxWords implements BoxWords {
+  const DecisionBoxWords(this.id);
+
+  final DecisionId id;
+
+  @override
+  String read(WidgetRef ref) => ref.read(decisionFieldProvider(id)).words;
+
+  @override
+  void write(WidgetRef ref, String text) =>
+      ref.read(decisionFieldProvider(id).notifier).write(text);
+
+  @override
+  ProviderListenable<String> get kept =>
+      decisionFieldProvider(id).select((field) => field.words);
 }
 
 /// Gives [focus] the keys when decision [id]'s field is asked for them, as a
@@ -302,101 +280,6 @@ void useKeysWhenAsked(
   ref.listen(decisionFieldProvider(id), (_, _) {
     if (notifier.takeKeys()) focus.requestFocus();
   });
-}
-
-/// What you write, on as many lines as it takes, up to six, then scrolling
-/// (the decisions page's `.dinp`): styled as the composer styles it, at
-/// [fontSize], the phone's larger (`.phone input.dinp`).
-class DecisionWords extends StatelessWidget {
-  const DecisionWords({
-    super.key,
-    required this.controller,
-    required this.focus,
-    required this.hint,
-    required this.onEnter,
-    this.fontSize = FontSizes.m,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final String hint;
-
-  /// What Enter does, and Ctrl+Enter, or null while they do nothing.
-  final VoidCallback? onEnter;
-
-  final double fontSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final enterGives = FormFactor.of(context) == FormFactor.desktop;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) {
-        final keys = HardwareKeyboard.instance;
-        final enter =
-            event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter;
-        // Shift+Enter goes on to the field, which starts a new line with it,
-        // as Enter alone does on the phone, and so does an Enter that ends a
-        // word being composed.
-        if (event is KeyUpEvent ||
-            !enter ||
-            keys.isShiftPressed ||
-            !(enterGives || keys.isControlPressed) ||
-            controller.value.composing.isValid) {
-          return KeyEventResult.ignored;
-        }
-        // With nothing it can give, it writes nothing either.
-        onEnter?.call();
-        return KeyEventResult.handled;
-      },
-      child: TouchTarget.only(
-        // Material's field asks for a Material over it; the well is the
-        // field's ground.
-        child: Material(
-          type: MaterialType.transparency,
-          child: ComposerMarks(
-            child: TextField(
-              controller: controller,
-              focusNode: focus,
-              minLines: 1,
-              maxLines: 6,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              cursorColor: palette.ink,
-              cursorWidth: 1.5,
-              // Material's field starts from its own type, so the window's
-              // is set again in full.
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
-                height: Fonts.height,
-                leadingDistribution: TextLeadingDistribution.even,
-                color: palette.ink,
-              ),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 2,
-                  vertical: 3,
-                ),
-                border: InputBorder.none,
-                floatingLabelBehavior: FloatingLabelBehavior.never,
-                hintText: hint,
-                // A hint longer than its field is cut short on one line.
-                hintMaxLines: 1,
-                hintStyle: TextStyle(color: palette.ink3),
-                hintFadeDuration: Duration.zero,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The field's button: its words cross-fade as what it gives changes, and

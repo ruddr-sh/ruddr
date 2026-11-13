@@ -1001,7 +1001,7 @@ void main() {
         inState(find.byType(EditableText)),
         'Why not first?',
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await deliver(tester);
 
       final (chat, block, entry) = backend.questions.single;
@@ -1024,7 +1024,7 @@ void main() {
         inState(find.byType(EditableText)),
         'Why not first?',
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await deliver(tester);
       await letMotionEnd(tester);
 
@@ -1064,7 +1064,7 @@ void main() {
           inState(find.byType(EditableText)),
           'Why not first?',
         );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await deliver(tester);
         await tester.pump(midMotion);
 
@@ -1095,7 +1095,7 @@ void main() {
           inState(find.byType(EditableText)),
           'Why not first?',
         );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
         await tester.enterText(inState(find.byType(EditableText)), 'And A25?');
         taken.complete();
@@ -1113,8 +1113,8 @@ void main() {
     );
 
     testWidgets(
-      'when you ask Why not first? and add And A25? after it while it is on its way, '
-      'then And A25? alone stays in the field once the server takes your question.',
+      'when you ask Why not first? and the server has yet to take it, '
+      'then the field is empty while your question is on its way.',
       (tester) async {
         final taken = Completer<void>();
         backend.questionsAfter = taken.future;
@@ -1129,22 +1129,15 @@ void main() {
           inState(find.byType(EditableText)),
           'Why not first?',
         );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
-        await tester.enterText(
-          inState(find.byType(EditableText)),
-          'Why not first? And A25?',
-        );
-        taken.complete();
-        await deliver(tester);
-        await letMotionEnd(tester);
 
         expect(
           tester
               .widget<EditableText>(inState(find.byType(EditableText)))
               .controller
               .text,
-          'And A25?',
+          isEmpty,
         );
       },
     );
@@ -1167,7 +1160,7 @@ void main() {
           inState(find.byType(EditableText)),
           'Why not first?',
         );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await deliver(tester);
         final reported = tester.takeException();
         await letMotionEnd(tester);
@@ -1205,7 +1198,7 @@ void main() {
           inState(find.byType(EditableText)),
           'Why not first?',
         );
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await deliver(tester);
         final reported = tester.takeException();
 
@@ -1229,7 +1222,7 @@ void main() {
         inState(find.byType(EditableText)),
         'Why not first?',
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await deliver(tester);
 
       expect(
@@ -1256,7 +1249,7 @@ void main() {
         inState(find.byType(EditableText)),
         'Why not first?',
       );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await deliver(tester);
       await tester.pump(midMotion);
 

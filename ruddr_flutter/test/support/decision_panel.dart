@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_history.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'app.dart';
@@ -17,18 +18,19 @@ import 'motion.dart';
 // The side panel's decision, as its tests open it, find its parts and give
 // it your words.
 
-/// Starts the app as a desktop drawing on [backend], telling the time by
-/// [clock] when given, and opens [decision] in the side panel, expanded
-/// when asked.
+/// Starts the app as a desktop drawing on [backend], in a desktop window
+/// when it has a [frame], telling the time by [clock] when given, and opens
+/// [decision] in the side panel, expanded when asked.
 Future<void> showDecision(
   WidgetTester tester,
   FakeBackend backend,
   DecisionId decision, {
   bool expanded = false,
   Clock? clock,
+  WindowFrame? frame,
 }) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend, clock: clock);
+  await pumpApp(tester, backend: backend, clock: clock, frame: frame);
   await readDecisions(tester);
   openDecision(tester, decision, expanded: expanded);
   await tester.pump();

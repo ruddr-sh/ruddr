@@ -930,13 +930,11 @@ class _QuestionFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final id = decision.id;
     final notifier = ref.read(decisionFieldProvider(id).notifier);
     final refusal = ref.watch(
       decisionFieldProvider(id).select((field) => field.refusal),
     );
-    final controller = useDecisionWords(ref, id);
     final focus = useFocusNode();
     useKeysWhenAsked(context, ref, id, focus);
     // Only your words go from here, as a note on the question: the phone
@@ -970,32 +968,15 @@ class _QuestionFoot extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        _Well(
-          ground: palette.well,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: DecisionWords(
-                    controller: controller,
-                    focus: focus,
-                    hint: decision.locked
-                        ? 'Add a note for $agent'
-                        : 'Write a note',
-                    onEnter: send,
-                    fontSize: FontSizes.l,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: SendButton(onPressed: send),
-              ),
-            ],
-          ),
+        // The decision's message box (A70), its words kept in its field.
+        MessageBox(
+          draft: decisionDraft(id),
+          words: DecisionBoxWords(id),
+          look: BoxLook.phone,
+          takesImages: false,
+          focus: focus,
+          hint: decision.locked ? 'Add a note for $agent' : 'Write a note',
+          onEnter: send,
         ),
         if (refusal != null) _NotSent(refusal),
         if (decision.kind == DecisionKind.check && !decision.locked)
@@ -1008,27 +989,6 @@ class _QuestionFoot extends HookConsumerWidget {
       ],
     );
   }
-}
-
-/// The phone's field (`.phone .dfield`): a round well, at least as tall as
-/// a touch, on [ground].
-class _Well extends StatelessWidget {
-  const _Well({required this.ground, required this.child});
-
-  final Color ground;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 44),
-    padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-    alignment: Alignment.centerLeft,
-    decoration: BoxDecoration(
-      color: ground,
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: child,
-  );
 }
 
 /// Why what you last gave didn't go, as the desktop's field says it.
@@ -1187,7 +1147,6 @@ class AnswerSheet extends HookConsumerWidget {
       decisionFieldProvider(id).select((field) => field.refusal),
     );
     final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final controller = useDecisionWords(ref, id);
     final focus = useFocusNode();
     final sending = useState(false);
     Future<void> answer() async {
@@ -1278,18 +1237,16 @@ class AnswerSheet extends HookConsumerWidget {
                         Expanded(child: Text(option.title ?? '', style: pick)),
                       ],
                     ),
-                  _Well(
+                  MessageBox(
+                    draft: decisionDraft(id),
+                    words: DecisionBoxWords(id),
+                    look: BoxLook.phone,
                     ground: palette.page,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: DecisionWords(
-                        controller: controller,
-                        focus: focus,
-                        hint: 'Write a note',
-                        onEnter: gives,
-                        fontSize: FontSizes.l,
-                      ),
-                    ),
+                    takesImages: false,
+                    send: BoxSend.none,
+                    focus: focus,
+                    hint: 'Write a note',
+                    onEnter: gives,
                   ),
                 ],
               ),

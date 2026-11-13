@@ -20,6 +20,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'queue_link.dart';
@@ -866,10 +867,12 @@ class _Entry extends StatelessWidget {
 }
 
 /// The field to ask about an open block (quiet.md, *Questions on a block*):
-/// Enter sends your question, which the block's thread gains as the server
-/// takes it, and which then leaves the field, while what you wrote as it
-/// went stays; one the server refuses, or that doesn't reach it, stays in
-/// the field, with why under it.
+/// the one message box (A70), in a thread's look, as the block holds its
+/// thread. Enter sends your question on the desktop, and Send's arrow
+/// anywhere: it leaves the box at once, and the block's thread gains it as
+/// the server takes it; one the server refuses, or that doesn't reach it,
+/// comes back to the box, with why under it. What you write keeps for the
+/// block while the app runs.
 class _Ask extends HookConsumerWidget {
   const _Ask({super.key, required this.chat, required this.block});
 
@@ -880,36 +883,7 @@ class _Ask extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final controller = useTextEditingController();
-    final sending = useState(false);
     final refusal = useState<String?>(null);
-    Future<void> ask() async {
-      final sent = controller.text;
-      final text = sent.trim();
-      if (text.isEmpty || sending.value) return;
-      sending.value = true;
-      refusal.value = null;
-      try {
-        await ref.read(backendProvider).askState(chat, block.id, text);
-        if (context.mounted) _takeOut(controller, sent);
-      } on Refused catch (refused) {
-        if (context.mounted) refusal.value = refused.reason;
-      } catch (error, stack) {
-        // As a decision's words that don't reach the server.
-        if (context.mounted) refusal.value = "the server didn't take it";
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription("while asking about a chat's state"),
-          ),
-        );
-      } finally {
-        if (context.mounted) sending.value = false;
-      }
-    }
-
     final refused = refusal.value;
     return Padding(
       padding: phone
@@ -918,42 +892,22 @@ class _Ask extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: palette.well,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            // Material's field asks for a Material over it; the well is the
-            // field's ground.
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: controller,
-                onSubmitted: (_) => unawaited(ask()),
-                maxLines: 1,
-                cursorColor: palette.ink,
-                cursorWidth: 1.5,
-                // Material's field starts from its own type, so the window's
-                // is set again in full.
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 0,
-                  height: Fonts.height,
-                  leadingDistribution: TextLeadingDistribution.even,
-                  color: palette.ink,
-                ),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  floatingLabelBehavior: FloatingLabelBehavior.never,
-                  hintText: 'Ask about ${block.name}…',
-                  hintStyle: TextStyle(color: palette.ink3),
-                  hintFadeDuration: Duration.zero,
-                ),
-              ),
-            ),
+          MessageBox(
+            draft: ('ask', chat, block.id),
+            look: BoxLook.card.at(FontSizes.s),
+            takesImages: false,
+            send: BoxSend.whileWritten,
+            growsUp: false,
+            hint: 'Ask about ${block.name}…',
+            onSend: (words, _) async {
+              refusal.value = null;
+              await ref
+                  .read(backendProvider)
+                  .askState(chat, block.id, words.trim());
+            },
+            onNotSent: (reason) {
+              if (context.mounted) refusal.value = reason;
+            },
           ),
           // Why it didn't go opens in under your words, and folds away as
           // you send again.
@@ -975,17 +929,4 @@ class _Ask extends HookConsumerWidget {
       ),
     );
   }
-}
-
-/// Takes [sent], the question that went, out of [controller]'s field: the
-/// field empties if it still holds just that, keeps what you wrote after it,
-/// and keeps whole what you wrote in its place.
-void _takeOut(TextEditingController controller, String sent) {
-  final text = controller.text;
-  if (!text.startsWith(sent)) return;
-  final rest = text.substring(sent.length).trimLeft();
-  controller.value = TextEditingValue(
-    text: rest,
-    selection: TextSelection.collapsed(offset: rest.length),
-  );
 }
