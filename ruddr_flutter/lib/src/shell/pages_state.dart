@@ -63,6 +63,64 @@ final pageQuestionsProvider = Provider.autoDispose
       ];
     });
 
+/// Whether your [entry] on decision [question]'s thread waits to be sent with
+/// the notes of [page], the page it is a question of (S81): a note, while
+/// the page's notes go together, that its agent wasn't given.
+bool questionNoteWaits(
+  Decision question,
+  AgentPage? page,
+  DecisionEntry entry,
+) =>
+    entry.kind == DecisionEntryKind.note &&
+    page?.notes == PageNotes.together &&
+    question.unsent(entryNumberOf(entry.id));
+
+/// Page [id]'s questions, open or settled: its project's decisions of its
+/// topic pinned to it, in the order they were opened.
+final _everyQuestionProvider = Provider.autoDispose
+    .family<List<Decision>, PageId>((ref, id) {
+      final page = ref.watch(agentPageProvider(id));
+      if (page == null) return const [];
+      final decisions =
+          ref.watch(decisionsProvider).value ?? const <Decision>[];
+      return [
+        for (final decision in decisions)
+          if (decision.onPage &&
+              decision.project == page.project &&
+              decision.topic == page.topic)
+            decision,
+      ];
+    });
+
+/// How many of your notes wait to be sent on page [id] (S81; decisions.md,
+/// *A page's notes go together or at once*): its notes and writes, and your
+/// notes on its questions, a settled one's too, which waits with them as
+/// the server holds it, each one line its agent gets with Send notes. None
+/// while its notes go at once.
+final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
+  ref,
+  id,
+) {
+  final page = ref.watch(agentPageProvider(id));
+  if (page == null || page.notes != PageNotes.together) return 0;
+  final view = ref.watch(pageViewProvider(id)).value;
+  var waiting = view?.waitingOn(page).length ?? 0;
+  for (final question in ref.watch(_everyQuestionProvider(id))) {
+    final thread =
+        ref.watch(decisionViewProvider(question.id)).value?.thread ??
+        const <DecisionEntry>[];
+    waiting += thread
+        .where((entry) => questionNoteWaits(question, page, entry))
+        .length;
+  }
+  return waiting;
+});
+
+/// What [count], how many notes wait to be sent, says on a page's card and
+/// its row: `2 notes to send`.
+String notesToSendLabel(int count) =>
+    '$count ${count == 1 ? 'note' : 'notes'} to send';
+
 /// What the window read of a page as it showed it (decisions.md, *Notes on
 /// elements and states*): the names of its states by their addresses, and
 /// where each note and question stands in the page, in its order, and what

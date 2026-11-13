@@ -20,10 +20,16 @@ import 'time.dart';
 // navigation.md, *One door per kind*): the list it opens in the side panel.
 
 /// A page as the chat's list shows it: its row, when its latest version
-/// came, and how many of its questions and notes are open.
+/// came, how many of its questions and notes are open, and how many of your
+/// notes on it wait to be sent.
 @immutable
 class ListedPage {
-  const ListedPage({required this.page, required this.at, required this.open});
+  const ListedPage({
+    required this.page,
+    required this.at,
+    required this.open,
+    this.toSend = 0,
+  });
 
   final AgentPage page;
 
@@ -35,15 +41,20 @@ class ListedPage {
   /// How many of its questions and notes are open.
   final int open;
 
+  /// How many of your notes on it wait to be sent (S81), as
+  /// [pageNotesToSendProvider] counts them.
+  final int toSend;
+
   @override
   bool operator ==(Object other) =>
       other is ListedPage &&
       other.page == page &&
       other.at == at &&
-      other.open == open;
+      other.open == open &&
+      other.toSend == toSend;
 
   @override
-  int get hashCode => Object.hash(page, at, open);
+  int get hashCode => Object.hash(page, at, open, toSend);
 }
 
 /// A chat's list of pages (How it behaves 2): its own, then its project's
@@ -84,6 +95,7 @@ final _listedPageProvider = Provider.autoDispose.family<ListedPage?, PageId>((
     open:
         questions +
         (view?.notes ?? const <PageNote>[]).where((note) => note.open).length,
+    toSend: ref.watch(pageNotesToSendProvider(id)),
   );
 });
 
@@ -231,8 +243,9 @@ class _PagesHead extends StatelessWidget {
 }
 
 /// A page's row in the list (design page 9's `.pl-r`): its icon, its title,
-/// version, open threads and, for another chat's, that chat; when its
-/// latest version came; and its file under them.
+/// version, open threads, your notes waiting to be sent on it, in the
+/// accent as what waits on you, and, for another chat's, that chat; when
+/// its latest version came; and its file under them.
 class _PageRow extends HookWidget {
   const _PageRow({
     super.key,
@@ -253,11 +266,10 @@ class _PageRow extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final ListedPage(:page, :at, :open) = listed;
+    final ListedPage(:page, :at, :open, :toSend) = listed;
     final meta = [
       'v${page.latestVersion}',
       if (open > 0) '$open ${open == 1 ? 'thread' : 'threads'}',
-      ?chat,
     ];
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return TouchTarget(
@@ -309,6 +321,22 @@ class _PageRow extends HookWidget {
                                       color: palette.ink3,
                                     ),
                                   ),
+                                  if (toSend > 0)
+                                    TextSpan(
+                                      text: ' · ${notesToSendLabel(toSend)}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: palette.accent,
+                                      ),
+                                    ),
+                                  if (chat case final chat?)
+                                    TextSpan(
+                                      text: ' · $chat',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: palette.ink3,
+                                      ),
+                                    ),
                                 ],
                               ),
                               maxLines: 1,

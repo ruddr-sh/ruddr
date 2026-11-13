@@ -542,9 +542,7 @@ final class ServerBackend implements Backend {
             null => null,
           };
           if (shown == null || entry == null) return const <DecisionView>[];
-          view = shown.copyWith(
-            thread: List.unmodifiable([...shown.thread, entry]),
-          );
+          view = shown.gained(entry);
         case wire.DecisionViewEventKind.captures:
           if (shown == null) return const <DecisionView>[];
           view = shown.copyWith(
@@ -613,6 +611,11 @@ final class ServerBackend implements Backend {
     required List<String> options,
     String? note,
   }) => _taken(() => _api.answerDecision(id.value, version, options, note));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<void> deleteDecisionNote(DecisionId id, String note) =>
+      _refusedIn(() => _api.deleteDecisionNote(id.value, note));
 
   @override
   Future<void> seeDecision(DecisionId id, {int? version}) =>
@@ -728,6 +731,23 @@ final class ServerBackend implements Backend {
   @override
   Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
       _takenOnPage(() => _api.writePage(id.value, note, words));
+
+  @override
+  Future<void> setPageNotes(PageId id, PageNotes notes) => _refusedIn(
+    () => _api.setPageNotes(id.value, switch (notes) {
+      PageNotes.together => wire.PageNotes.together,
+      PageNotes.atOnce => wire.PageNotes.atOnce,
+    }),
+  );
+
+  @override
+  Future<void> sendPageNotes(PageId id) =>
+      _refusedIn(() => _api.sendPageNotes(id.value));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<void> deletePageNote(PageId id, String note) =>
+      _refusedIn(() => _api.deletePageNote(id.value, note));
 
   @override
   Future<void> seeAgentPage(PageId id, {int? version}) =>
@@ -900,6 +920,15 @@ final class ServerBackend implements Backend {
 
   /// The page's entry [call] makes, or the server's refusal of it, as
   /// [Refused].
+  /// What [call] does, the server's refusal as [Refused], in its words.
+  static Future<void> _refusedIn(Future<void> Function() call) async {
+    try {
+      await call();
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+  }
+
   static Future<PageEntry> _takenOnPage(
     Future<wire.PageEntry> Function() call,
   ) async {

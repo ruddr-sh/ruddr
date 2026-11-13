@@ -118,6 +118,9 @@ abstract interface class ServerApi {
     String? note,
   );
 
+  /// `decisions.delete(decisionId, note)`.
+  Future<void> deleteDecisionNote(int decisionId, String note);
+
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
 
@@ -147,6 +150,15 @@ abstract interface class ServerApi {
 
   /// `pages.write(pageId, note, text)`: its entry.
   Future<wire.PageEntry> writePage(int pageId, String note, String text);
+
+  /// `pages.setNotes(pageId, notes)`.
+  Future<void> setPageNotes(int pageId, wire.PageNotes notes);
+
+  /// `pages.sendNotes(pageId)`.
+  Future<void> sendPageNotes(int pageId);
+
+  /// `pages.delete(pageId, note)`.
+  Future<void> deletePageNote(int pageId, String note);
 
   /// `pages.seen(pageId, version:)`.
   Future<void> seenPage(int pageId, {int? version});
@@ -340,6 +352,10 @@ class ClientApi implements ServerApi {
   ) => client.decisions.answer(decisionId, version, options, note);
 
   @override
+  Future<void> deleteDecisionNote(int decisionId, String note) =>
+      client.decisions.delete(decisionId, note);
+
+  @override
   Future<void> seen(int decisionId, {int? version}) =>
       client.decisions.seen(decisionId, version: version);
 
@@ -370,6 +386,17 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.PageEntry> writePage(int pageId, String note, String text) =>
       client.pages.write(pageId, note, text);
+
+  @override
+  Future<void> setPageNotes(int pageId, wire.PageNotes notes) =>
+      client.pages.setNotes(pageId, notes);
+
+  @override
+  Future<void> sendPageNotes(int pageId) => client.pages.sendNotes(pageId);
+
+  @override
+  Future<void> deletePageNote(int pageId, String note) =>
+      client.pages.delete(pageId, note);
 
   @override
   Future<void> seenPage(int pageId, {int? version}) =>

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -250,8 +251,11 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _spots = ref.read(pageSpotsProvider)
       ..tell(widget.page, _spotNow, here: _spotHere);
     HardwareKeyboard.instance.addHandler(_key);
-    ref.listenManual(pageViewProvider(widget.page), (_, next) {
-      if (next.value case final view?) _loadIfNew(view);
+    ref.listenManual(pageViewProvider(widget.page), (last, next) {
+      if (next.value case final view?) {
+        _loadIfNew(view);
+        _forgetDeleted(last?.value, view);
+      }
     }, fireImmediately: true);
   }
 
@@ -303,6 +307,17 @@ class _PagePaneState extends ConsumerState<PagePane> {
     _places.dispose();
     _cards.dispose();
     super.dispose();
+  }
+
+  /// Lets the note it shows go once you deleted it (S81), as [view], after
+  /// [last], no longer holds it: in the margin none is focused, and in the
+  /// sheet the list shows in its thread's place.
+  void _forgetDeleted(AgentPageView? last, AgentPageView view) {
+    if (widget.shows case PageNoteShows(:final note)
+        when (last?.notes.any((each) => each.id == note) ?? false) &&
+            !view.notes.any((each) => each.id == note)) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
   }
 
   /// Loads [view] once it is a version the page doesn't show yet, but while
@@ -952,6 +967,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
               onList: _toggleList,
               onBack: widget.onBack,
               onTitle: toItsCard,
+              toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
           Expanded(
             child: LayoutBuilder(
@@ -1251,7 +1267,9 @@ const _composerKey = 'composer';
 /// and Seen; then Threads, which counts the page's open questions and
 /// threads and brings them up, in the sheet on the phone and as a list over the
 /// page given the window, and puts them away, its icon alone docked
-/// (`#d-docked`), and Note, which turns note mode on and off.
+/// (`#d-docked`), and Note, which turns note mode on and off. Before
+/// Threads, the notes' switch, and on Together Send notes with how many
+/// wait while any does, its words given the window (S81).
 class _PageBar extends StatelessWidget {
   const _PageBar({
     required this.page,
@@ -1267,6 +1285,7 @@ class _PageBar extends StatelessWidget {
     required this.onList,
     required this.onBack,
     required this.onTitle,
+    required this.toSend,
   });
 
   final AgentPage? page;
@@ -1274,6 +1293,9 @@ class _PageBar extends StatelessWidget {
   /// What its title does: go back to the message that brought the page.
   final VoidCallback? onTitle;
   final int? shown;
+
+  /// How many of your notes on the page wait to be sent (S81).
+  final int toSend;
 
   /// Whether the page has the window, its file named in its bar.
   final bool expanded;
@@ -1402,6 +1424,21 @@ class _PageBar extends StatelessWidget {
                 children: [
                   if (canSee)
                     Button(label: 'Seen', small: true, onPressed: onSeen),
+                  // The notes' switch, and Send notes after it while notes
+                  // wait (S81).
+                  if (page != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _NotesSwitch(page: page),
+                        _SendNotes(
+                          page: page,
+                          count: toSend,
+                          shows: expanded,
+                          gap: 8,
+                        ),
+                      ],
+                    ),
                   _BarButton(
                     glyph: Glyphs.thread,
                     label: 'Threads',
@@ -1548,7 +1585,9 @@ class _PhoneBar extends ConsumerWidget {
 /// words while it [shows] them, with its tip while it doesn't, and its
 /// [count], when it has one; on the raised ground, or on none until
 /// hovered as a [ghost] one, and in the ink while [on], as a toggle; 28
-/// points tall, unless given its [height].
+/// points tall, unless given its [height]. A toggle whose look stays is
+/// [toggled] for screen readers alone. A new icon crosses into the old one,
+/// as a small change of state does (motion.md).
 class _BarButton extends StatefulWidget {
   const _BarButton({
     required this.glyph,
@@ -1559,6 +1598,7 @@ class _BarButton extends StatefulWidget {
     this.count,
     this.ghost = false,
     this.height = 28,
+    this.toggled,
   });
 
   final GlyphData glyph;
@@ -1569,6 +1609,10 @@ class _BarButton extends StatefulWidget {
   final bool ghost;
   final double height;
   final VoidCallback onPressed;
+
+  /// Whether it is toggled on, as screen readers tell it, when its look
+  /// doesn't: [on] otherwise.
+  final bool? toggled;
 
   @override
   State<_BarButton> createState() => _BarButtonState();
@@ -1597,7 +1641,7 @@ class _BarButtonState extends State<_BarButton> {
     final button = TouchTarget(
       child: Semantics(
         button: true,
-        toggled: widget.on,
+        toggled: widget.toggled ?? widget.on,
         label: widget.shows ? null : widget.label,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -1620,7 +1664,17 @@ class _BarButtonState extends State<_BarButton> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
-                  Glyph(widget.glyph, size: 14, color: ink),
+                  AnimatedSwitcher(
+                    duration: Motion.of(context).short,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    child: Glyph(
+                      key: ValueKey(widget.glyph),
+                      widget.glyph,
+                      size: 14,
+                      color: ink,
+                    ),
+                  ),
                   if (widget.shows)
                     Text(
                       widget.label,
@@ -1709,23 +1763,50 @@ class _BarLayout extends MultiChildLayoutDelegate {
 
 /// [child], opening down in its place as it comes, what's below gliding
 /// down, and folding away there once not [open], then [onGone] (motion.md,
-/// *The rule*), as a new note's card in the margin does.
+/// *The rule*), as a new note's card in the margin does. One that doesn't
+/// [grow] is there whole from the start, and only folds away, as a deleted
+/// note's card does.
 class _Grow extends StatefulWidget {
-  const _Grow({required this.open, required this.onGone, required this.child});
+  const _Grow({
+    required this.open,
+    required this.onGone,
+    required this.child,
+    this.grows = true,
+  });
 
   final bool open;
   final VoidCallback onGone;
   final Widget child;
+
+  /// Whether it opens as it comes.
+  final bool grows;
 
   @override
   State<_Grow> createState() => _GrowState();
 }
 
 class _GrowState extends State<_Grow> with SingleTickerProviderStateMixin {
-  late final AnimationController _growth = AnimationController(vsync: this)
-    ..addStatusListener((status) {
-      if (status.isDismissed) widget.onGone();
+  late final AnimationController _growth =
+      AnimationController(vsync: this, value: widget.grows ? 0 : 1)
+        ..addStatusListener((status) {
+          if (status.isDismissed) _gone();
+        });
+
+  /// Tells its parent it is gone: at once as its fold ends, and once the
+  /// frame is done when it ends as it builds, as a fold that takes no time
+  /// does under reduced motion, so that what the parent changes comes after
+  /// the build.
+  void _gone() {
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      widget.onGone();
+      return;
+    }
+    binding.addPostFrameCallback((_) {
+      if (mounted) widget.onGone();
     });
+  }
+
   late final CurvedAnimation _growing = Motion.curved(_growth);
 
   @override
@@ -1745,7 +1826,7 @@ class _GrowState extends State<_Grow> with SingleTickerProviderStateMixin {
     }
     unawaited(_growth.reverse());
     // A reverse that takes no time doesn't report it ended.
-    if (_growth.isDismissed) widget.onGone();
+    if (_growth.isDismissed) _gone();
   }
 
   @override
@@ -1836,11 +1917,12 @@ class _PageList extends HookConsumerWidget {
       for (final note in notes)
         if (!note.open) note,
     ];
+    final row = ref.watch(agentPageProvider(page));
     Widget rowOf(PageNote note) => _ListRow(
       key: ValueKey(note.id),
       glyph: Glyphs.thread,
       text: note.words.split('\n').first,
-      stands: repliesOf(note),
+      stands: standsOf(note, row),
       unread: note.unread,
       on: onLineOf(
         elementTitleOf(note.text, note.path),
@@ -1855,6 +1937,11 @@ class _PageList extends HookConsumerWidget {
           ? EdgeInsets.zero
           : const EdgeInsets.fromLTRB(10, 8, 10, 8),
       children: [
+        if (inSheet && row != null)
+          _SheetNotesBar(
+            page: row,
+            toSend: ref.watch(pageNotesToSendProvider(page)),
+          ),
         if (questions.isNotEmpty) ...[
           _Section(label: 'Questions', count: '${questions.length}'),
           for (final question in questions)
@@ -1927,6 +2014,37 @@ class _PageList extends HookConsumerWidget {
   }
 }
 
+/// Where [note] stands, as a list's row and a folded card say it after its
+/// first line: `Waits` while words of yours in it wait for Send notes on
+/// [page], its row (S81), else its replies ([repliesOf]).
+String standsOf(PageNote note, AgentPage? page) =>
+    page != null && note.waitsOn(page) ? 'Waits' : repliesOf(note);
+
+/// The head of the page's list in its sheet, on the phone (S81): the notes'
+/// switch at its start, its tip on a long press, and at its end Send notes
+/// with its words while your notes wait on [page], [toSend] of them.
+class _SheetNotesBar extends StatelessWidget {
+  const _SheetNotesBar({required this.page, required this.toSend});
+
+  final AgentPage page;
+  final int toSend;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 0, 2, _navUnder),
+    child: SizedBox(
+      height: _navHeight,
+      child: Row(
+        children: [
+          _NotesSwitch(page: page),
+          const Spacer(),
+          _SendNotes(page: page, count: toSend, shows: true),
+        ],
+      ),
+    ),
+  );
+}
+
 /// How many replies [note]'s agent wrote in it, as a list's row and a
 /// folded card say it: none for none.
 String repliesOf(PageNote note) {
@@ -1991,6 +2109,125 @@ Set<String> _useReplies(
     return null;
   }, [page, id, reads]);
   return marked.value;
+}
+
+/// Deletes your note or write [note] on [page] as it waits for Send notes
+/// (S81): one the server refuses, as one sent meanwhile, is reported.
+Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
+  if (note == null) return;
+  await _reported(
+    ref.read(backendProvider).deletePageNote(page, note),
+    'while deleting a note',
+  );
+}
+
+/// Turns [page]'s notes the other way, as its switch does (S81): to at
+/// once, what waits goes.
+Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
+  ref
+      .read(backendProvider)
+      .setPageNotes(
+        page.id,
+        page.notes == PageNotes.together
+            ? PageNotes.atOnce
+            : PageNotes.together,
+      ),
+  "while turning a page's notes",
+);
+
+/// Send notes on [page] (S81).
+Future<void> _sendNotes(WidgetRef ref, PageId page) => _reported(
+  ref.read(backendProvider).sendPageNotes(page),
+  "while sending a page's notes",
+);
+
+/// Waits for [future], reporting what it throws, as [doing].
+Future<void> _reported(Future<void> future, String doing) async {
+  try {
+    await future;
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+  }
+}
+
+/// The notes' switch in a page's bar, docked and given the window, and at
+/// the head of its sheet's list on the phone (S81; decisions.md, *A page's
+/// notes go together or at once*): an icon with its tip, as an item's
+/// actions are (shell.md), which shows the page's way with your notes,
+/// Together's layers or At once's bolt, the one crossing into the other as
+/// it turns; a click turns it.
+class _NotesSwitch extends ConsumerWidget {
+  const _NotesSwitch({required this.page});
+
+  final AgentPage page;
+
+  /// Its tips, Together's and At once's.
+  static const together = 'Notes go together, until Send notes';
+  static const atOnce = 'Notes go at once';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goesTogether = page.notes == PageNotes.together;
+    return _BarButton(
+      glyph: goesTogether ? Glyphs.together : Glyphs.faster,
+      label: goesTogether ? together : atOnce,
+      shows: false,
+      on: false,
+      toggled: goesTogether,
+      ghost: true,
+      onPressed: () => unawaited(_turnNotes(ref, page)),
+    );
+  }
+}
+
+/// Send notes, with how many of your notes on [page] wait to be sent,
+/// [count] (S81): on the raised ground, its words while it [shows] them, as
+/// given the window and on the phone, else its icon and count with its tip.
+/// It opens in place as the first note waits, what's beside it giving way,
+/// and folds away once they're sent or the notes go at once (motion.md,
+/// *The rule*); [gap] stands between it and what it follows, and goes with
+/// it.
+class _SendNotes extends ConsumerWidget {
+  const _SendNotes({
+    required this.page,
+    required this.count,
+    required this.shows,
+    this.gap = 0,
+  });
+
+  final AgentPage? page;
+  final int count;
+  final bool shows;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = this.page;
+    return Fold(
+      axis: Axis.horizontal,
+      fades: true,
+      child: page == null || page.notes != PageNotes.together || count == 0
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.only(start: gap),
+              child: _BarButton(
+                glyph: Glyphs.sendUp,
+                label: 'Send notes',
+                shows: shows,
+                count: count,
+                on: false,
+                onPressed: () => unawaited(_sendNotes(ref, page.id)),
+              ),
+            ),
+    );
+  }
 }
 
 /// Tells the server you read note [note]'s replies on [page]: a call it
@@ -3066,7 +3303,7 @@ class _Margin extends StatelessWidget {
 /// newest open note's, while no new note is being written. A click on the
 /// margin around them lets the focused one go. With none, it says how to
 /// pin a note.
-class _MarginCards extends ConsumerWidget {
+class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
     super.key,
     required this.page,
@@ -3097,7 +3334,31 @@ class _MarginCards extends ConsumerWidget {
   final ({double top, Widget child})? composer;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MarginCards> createState() => _MarginCardsState();
+}
+
+class _MarginCardsState extends ConsumerState<_MarginCards> {
+  /// The notes carded as it last built.
+  var _carded = const <PageNote>[];
+
+  /// Each note deleted since its card showed (S81), by its id: its card as
+  /// it was, whole or not, folding away at the top it stood at.
+  final _leaving = <String, ({PageNote note, bool whole, double top})>{};
+  String? _whole;
+
+  @override
+  Widget build(BuildContext context) {
+    final _MarginCards(
+      :page,
+      :shows,
+      :active,
+      :places,
+      :showingNotes,
+      :showingQuestions,
+      :pageWidth,
+      :cards,
+      :onShowVersion,
+    ) = widget;
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final view = ref.watch(pageViewProvider(page)).value;
@@ -3128,15 +3389,35 @@ class _MarginCards extends ConsumerWidget {
     for (final note in written) {
       if (note.open && carded.contains(note.id)) newest = note.id;
     }
-    final composer = this.composer;
+    final composer = widget.composer;
     final whole = composer != null
         ? null
         : focused != null && carded.contains(focused)
         ? focused
         : newest;
+    // A card whose note is gone from the thread, deleted, folds away where
+    // it stood.
+    if (view != null) {
+      final kept = {for (final note in written) note.id};
+      for (final note in _carded) {
+        if (kept.contains(note.id) || _leaving.containsKey(note.id)) continue;
+        _leaving[note.id] = (
+          note: note,
+          whole: note.id == _whole,
+          top: cards.value['$_noteKey${note.id}']?.top ?? 0,
+        );
+      }
+      _carded = notes;
+      _whole = whole;
+    }
+    final leaving = {
+      for (final MapEntry(:key, :value) in _leaving.entries)
+        if (!carded.contains(key)) key: value,
+    };
     final keys = [
       for (final question in questions) '$_questionKey${question.id.value}',
       for (final note in notes) '$_noteKey${note.id}',
+      for (final id in leaving.keys) '$_noteKey$id',
       if (composer != null) _composerKey,
     ];
     return ClipRect(
@@ -3172,6 +3453,10 @@ class _MarginCards extends ConsumerWidget {
                   if (!showingNotes.contains(note.id)) '$_noteKey${note.id}',
               },
               composerTop: composer?.top,
+              held: {
+                for (final MapEntry(:key, :value) in leaving.entries)
+                  '$_noteKey$key': value.top,
+              },
               cards: cards,
             ),
             children: [
@@ -3201,18 +3486,43 @@ class _MarginCards extends ConsumerWidget {
               for (final note in notes)
                 LayoutId(
                   id: '$_noteKey${note.id}',
-                  child: _NoteCard(
-                    page: page,
-                    note: note,
-                    whole: note.id == whole,
-                    active: active,
-                    focused: composer == null && note.id == focused,
-                    onFocus: () {
-                      if (note.id != focused) {
-                        panel.focusOnPage(PageNoteShows(note.id));
-                      }
+                  child: _Grow(
+                    open: true,
+                    grows: false,
+                    onGone: () {},
+                    child: _NoteCard(
+                      page: page,
+                      note: note,
+                      whole: note.id == whole,
+                      active: active,
+                      focused: composer == null && note.id == focused,
+                      onFocus: () {
+                        if (note.id != focused) {
+                          panel.focusOnPage(PageNoteShows(note.id));
+                        }
+                      },
+                      onShowVersion: onShowVersion,
+                    ),
+                  ),
+                ),
+              for (final MapEntry(key: id, value: left) in leaving.entries)
+                LayoutId(
+                  id: '$_noteKey$id',
+                  child: _Grow(
+                    open: false,
+                    grows: false,
+                    onGone: () {
+                      if (mounted) setState(() => _leaving.remove(id));
                     },
-                    onShowVersion: onShowVersion,
+                    child: _NoteCard(
+                      page: page,
+                      note: left.note,
+                      whole: left.whole,
+                      active: false,
+                      focused: false,
+                      onFocus: () {},
+                      onShowVersion: onShowVersion,
+                    ),
                   ),
                 ),
               if (composer != null)
@@ -3237,6 +3547,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.pinned,
     required this.composerTop,
     required this.cards,
+    this.held = const {},
   }) : super(relayout: places);
 
   final ValueListenable<PagePlaces?> places;
@@ -3245,6 +3556,9 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   final Set<String> pinned;
   final double? composerTop;
   final ValueNotifier<Map<String, Rect>> cards;
+
+  /// The cards that fold away, each at the top it stood at, by its key.
+  final Map<String, double> held;
 
   /// How far in from the margin's sides the cards stand (page 9's `.card`),
   /// and apart.
@@ -3258,6 +3572,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         ? pageWidth / placed.viewport.width
         : 1.0;
     double levelOf(String key) {
+      if (held[key] case final top?) return top;
       if (key == _composerKey) return composerTop ?? _side;
       if (pinned.contains(key)) return _side;
       final rect = key.startsWith(_questionKey)
@@ -3284,10 +3599,13 @@ class _MarginLayout extends MultiChildLayoutDelegate {
           maxHeight: math.max(0, size.height - 2 * _side),
         ),
       );
-      final top = math.max(levelOf(key), floor);
+      // A card that folds away holds the top it stood at, whatever the
+      // cards above it do meanwhile, and those below stand clear of both.
+      final held = this.held.containsKey(key);
+      final top = held ? levelOf(key) : math.max(levelOf(key), floor);
       positionChild(key, Offset(_side, top));
       laid[key] = Offset(_side, top) & card;
-      floor = top + card.height + _gap;
+      floor = math.max(floor, top + card.height + _gap);
     }
     // Read as the line paints, after this layout.
     if (!mapEquals(laid, cards.value)) cards.value = laid;
@@ -3300,6 +3618,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       !listEquals(oldDelegate.keys, keys) ||
       !setEquals(oldDelegate.pinned, pinned) ||
       oldDelegate.composerTop != composerTop ||
+      !mapEquals(oldDelegate.held, held) ||
       oldDelegate.cards != cards;
 }
 
@@ -3336,8 +3655,9 @@ class _CardGround extends StatelessWidget {
 }
 
 /// A note's card in the margin (design page 9's `.card`): folded, the first
-/// line of your note and its replies, a dot before them while one is a
-/// reply you haven't read; whole, its thread: what it's on at which state,
+/// line of your note and its replies, or Waits while your words in it wait
+/// for Send notes ([standsOf]), a dot before them while one is a reply you
+/// haven't read; whole, its thread: what it's on at which state,
 /// your words, the agent's replies, a dot before each you hadn't read as it
 /// came whole, each version that answered it, and a field to answer.
 /// Showing whole, its replies are read. Focused, it stands out; a click
@@ -3371,7 +3691,7 @@ class _NoteCard extends HookConsumerWidget {
     final motion = Motion.of(context);
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
-    final replies = repliesOf(note);
+    final replies = standsOf(note, ref.watch(agentPageProvider(page)));
     final unread = _useReplies(ref, page, note, shows: whole, active: active);
     final Widget shown = whole
         ? Column(
@@ -3472,7 +3792,9 @@ class _NoteCard extends HookConsumerWidget {
 
 /// A note's thread in its card (design page 9, *A thread focused*, How it
 /// behaves 2): what it's on at which state, and when; your note and what
-/// you wrote since; its agent's replies, each with its face, its name and
+/// you wrote since, each dimmed while it waits for Send notes, saying so,
+/// with Delete ([WaitingToSend]; S81), a write deleted folding away; its
+/// agent's replies, each with its face, its name and
 /// when, and a dot before each [unread] names; and each version that
 /// answered it, and what resolved it.
 class _CardThread extends HookConsumerWidget {
@@ -3529,14 +3851,20 @@ class _CardThread extends HookConsumerWidget {
             stampLabel(note.first.at, now),
           ].join(' · '),
         ),
-        for (final (index, entry) in entries.indexed)
+        // Each by its own, so that a write deleted leaves alone.
+        for (final entry in entries)
           KeyedSubtree(
-            key: ValueKey('${entry.kind.name}:$index'),
+            key: ValueKey((entry.kind, entry.id, entry.at)),
             child: switch (entry.kind) {
-              PageEntryKind.note ||
-              PageEntryKind.write => DefaultTextStyle.merge(
-                style: yours,
-                child: MessageText(entry.words ?? ''),
+              // Waiting for Send notes, dimmed, saying so, with Delete
+              // (S81).
+              PageEntryKind.note || PageEntryKind.write => WaitingToSend(
+                waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+                onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+                child: DefaultTextStyle.merge(
+                  style: yours,
+                  child: MessageText(entry.words ?? ''),
+                ),
               ),
               PageEntryKind.reply => Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3587,8 +3915,11 @@ class _CardThread extends HookConsumerWidget {
                 glyph: Glyphs.check,
                 what: 'Resolved',
               ),
-              // Your reads join no thread.
-              PageEntryKind.read => const SizedBox.shrink(),
+              // Your reads join no thread, and its view's keeps no
+              // delete and no send ([AgentPageView.gained]).
+              PageEntryKind.read ||
+              PageEntryKind.delete ||
+              PageEntryKind.send => const SizedBox.shrink(),
               PageEntryKind.version => _VersionEntry(
                 page: page,
                 entry: entry,

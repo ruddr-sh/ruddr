@@ -1,0 +1,821 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/chat_pages.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
+
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/system.dart';
+import 'page_margin_test.dart' show n1Card, n4Card, webWith;
+import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
+
+// A page's notes going together or at once (decisions.md, *A page's notes
+// go together or at once*; S81): the notes' switch in the page's bar, Send
+// notes with how many wait while any does, a waiting note dimmed in its
+// card, saying so, with Delete, and the page waiting on you outside it.
+
+/// The notes' switch in the page's bar, by its tip: Together's, and At
+/// once's.
+Finder get togetherSwitch =>
+    inPage(find.byTooltip('Notes go together, until Send notes'));
+Finder get atOnceSwitch => inPage(find.byTooltip('Notes go at once'));
+
+/// Send notes, in the page's bar or its sheet: the button whose icon is its
+/// arrow up.
+Finder get sendNotes => inPage(
+  find.ancestor(
+    of: find.byWidgetPredicate(
+      (widget) => widget is Glyph && widget.data == Glyphs.sendUp,
+    ),
+    matching: find.byType(TouchTarget),
+  ),
+);
+
+/// [text] as Send notes draws it.
+Finder inSendNotes(String text) =>
+    find.descendant(of: sendNotes, matching: find.text(text));
+
+/// The fold around [finder]'s widget, which opens and folds it.
+Finder foldOf(Finder finder) =>
+    find.ancestor(of: finder, matching: find.bySubtype<SizeTransition>()).first;
+
+/// The line under your words waiting for Send notes, in the page's pane.
+Finder get waitsLine => inPage(find.text('Waits for Send notes'));
+
+/// Your words [words] in the page's pane.
+Finder wordsIn(String words) => inPage(find.textContaining(words));
+
+/// Your words [words] in a thread of the page's pane, where they can wait
+/// for Send notes.
+Finder threadWordsIn(String words) => inPage(
+  find.descendant(
+    of: find.byType(WaitingToSend),
+    matching: find.textContaining(words),
+  ),
+);
+
+/// How far [finder]'s words are dimmed: the opacity they're drawn at, 1
+/// with nothing dimming them. Words that aren't drawn, or are drawn twice,
+/// fail it, so that words gone never read as undimmed.
+double drawnAt(WidgetTester tester, Finder finder) {
+  expect(finder, findsOneWidget);
+  final dims = find.ancestor(of: finder, matching: find.byType(Opacity));
+  return dims.evaluate().isEmpty
+      ? 1
+      : tester.widget<Opacity>(dims.first).opacity;
+}
+
+/// Rests the mouse on [finder], and waits out what that moves.
+Future<void> restOn(WidgetTester tester, Finder finder) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: tester.getCenter(finder));
+  addTearDown(mouse.removePointer);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// The Delete beside [words]'s line, where it can be clicked.
+Finder deleteOf(String words) => find
+    .descendant(
+      of: find.ancestor(
+        of: wordsIn(words),
+        matching: find.byWidgetPredicate((widget) => widget is MouseRegion),
+      ),
+      // Its tip on the desktop alone: by the button it is.
+      matching: find.byWidgetPredicate(
+        (widget) => widget is IconButtonGhost && widget.label == 'Delete',
+      ),
+    )
+    .first
+    .hitTestable();
+
+/// [glyph] where it is drawn.
+Finder glyphOf(GlyphData glyph) =>
+    find.byWidgetPredicate((widget) => widget is Glyph && widget.data == glyph);
+
+/// Has the page on [web] tell a click on its rule to note it, and waits out
+/// the new note's card coming.
+Future<void> noteTheRule(WidgetTester tester, FakePageWeb web) async {
+  web.shown.tell(ruleClicked());
+  await letPageSettle(tester);
+}
+
+/// The decisions page going together with two of your words waiting, n4
+/// and your write in it, n5, after n1, talked over and sent: P9 open on it
+/// too, its notes sent.
+FakeBackend waitingBackend() => PagesPage.backend(
+  row: PagesPage.together,
+  view: PagesPage.v1Waiting,
+  questions: [PagesPage.p9],
+);
+
+void main() {
+  group(
+    'Given the decisions page going together, n1 sent and n4 and your write in it, n5, waiting, beside Design pages,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = waitingBackend());
+
+      testWidgets('when it opens docked, '
+          "then its bar has the notes' switch on Together.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageIn(tester);
+
+        expect(togetherSwitch, findsOneWidget);
+      });
+
+      testWidgets('when it opens docked, '
+          'then Send notes counts the two waiting, its icon alone.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageIn(tester);
+
+        expect(inSendNotes('2'), findsOneWidget);
+        expect(inSendNotes('Send notes'), findsNothing);
+      });
+
+      testWidgets('when it opens given the window, '
+          'then Send notes says its words, with the count.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageExpanded(tester);
+
+        expect(inSendNotes('Send notes'), findsOneWidget);
+        expect(inSendNotes('2'), findsOneWidget);
+      });
+
+      testWidgets('when it shows given the window, n4 whole in the margin, '
+          'then n4 and your write in it are dimmed, each saying it waits.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageExpanded(tester);
+
+        expect(
+          [
+            drawnAt(tester, wordsIn(PagesPage.n4.words!)),
+            drawnAt(tester, wordsIn(PagesPage.n4More.words!)),
+          ],
+          [PendingDim.dim, PendingDim.dim],
+        );
+        expect(
+          find.descendant(
+            of: n4Card,
+            matching: find.text('Waits for Send notes'),
+          ),
+          findsNWidgets(2),
+        );
+      });
+
+      testWidgets('when n1 shows whole given the window, '
+          'then nothing in it is dimmed or says it waits.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageExpanded(tester, shows: const PageNoteShows('n1'));
+
+        expect(drawnAt(tester, wordsIn('Add it')), 1);
+        expect(
+          find.descendant(
+            of: n1Card,
+            matching: find.text('Waits for Send notes'),
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets(
+        "when the pointer rests on n4's words, whole given the window, "
+        'then its Delete shows, hidden before.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageExpanded(tester);
+          final before = deleteOf(PagesPage.n4.words!).evaluate().length;
+
+          await restOn(tester, wordsIn(PagesPage.n4.words!));
+
+          expect(
+            [before, deleteOf(PagesPage.n4.words!).evaluate().length],
+            [0, 1],
+          );
+        },
+      );
+
+      testWidgets("when n4's Delete is clicked given the window, "
+          'then the server deletes n4.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageExpanded(tester);
+        await restOn(tester, wordsIn(PagesPage.n4.words!));
+
+        await tester.tap(deleteOf(PagesPage.n4.words!));
+        await letPageSettle(tester);
+
+        expect(backend.pageNotesDeleted, [(PagesPage.id, 'n4')]);
+      });
+
+      testWidgets("when n4's Delete is clicked given the window, "
+          "then n4's card leaves the margin, n1's staying.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageExpanded(tester);
+        await restOn(tester, wordsIn(PagesPage.n4.words!));
+
+        await tester.tap(deleteOf(PagesPage.n4.words!));
+        await letPageSettle(tester);
+
+        expect([n4Card, n1Card].map((card) => card.evaluate().length), [0, 1]);
+      });
+
+      testWidgets(
+        "when n4's Delete is clicked given the window, "
+        "then n4's card folds away within the motion limit, shorter halfway.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageExpanded(tester);
+          await restOn(tester, wordsIn(PagesPage.n4.words!));
+          final whole = tester.getSize(foldOf(n4Card)).height;
+
+          await tester.tap(deleteOf(PagesPage.n4.words!));
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(midMotion);
+          final halfway = tester.getSize(foldOf(n4Card)).height;
+          await tester.pump(motionLimit);
+
+          expect(halfway, inExclusiveRange(0, whole));
+          expect(n4Card, findsNothing);
+        },
+      );
+
+      testWidgets("when your write's Delete is clicked given the window, "
+          'then the server deletes n5, n4 staying.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageExpanded(tester);
+        await restOn(tester, wordsIn(PagesPage.n4More.words!));
+
+        await tester.tap(deleteOf(PagesPage.n4More.words!));
+        await letPageSettle(tester);
+
+        expect(backend.pageNotesDeleted, [(PagesPage.id, 'n5')]);
+        expect(wordsIn(PagesPage.n4.words!), findsOneWidget);
+      });
+
+      testWidgets('when Send notes is clicked, '
+          "then the server sends the page's notes.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+
+        await tester.tap(sendNotes);
+        await letPageSettle(tester);
+
+        expect(backend.notesSent, [PagesPage.id]);
+      });
+
+      testWidgets('when Send notes is clicked, '
+          'then it leaves the bar, nothing waiting.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+
+        await tester.tap(sendNotes);
+        await letPageSettle(tester);
+
+        expect(sendNotes, findsNothing);
+      });
+
+      testWidgets('when Send notes is clicked, '
+          'then it folds away within the motion limit, narrower halfway.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+        final whole = tester.getSize(foldOf(sendNotes)).width;
+
+        await tester.tap(sendNotes);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(midMotion);
+        final halfway = tester.getSize(foldOf(sendNotes)).width;
+        await tester.pump(motionLimit);
+
+        expect(halfway, inExclusiveRange(0, whole));
+        expect(sendNotes, findsNothing);
+      });
+
+      testWidgets(
+        'when Send notes is clicked given the window, '
+        'then n4 and your write in it read as sent, undimmed and not waiting.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageExpanded(tester);
+
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              drawnAt(tester, wordsIn(PagesPage.n4.words!)),
+              drawnAt(tester, wordsIn(PagesPage.n4More.words!)),
+            ],
+            [1, 1],
+          );
+          expect(waitsLine, findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when Send notes is clicked given the window, '
+        "then n4's words come up to full within the motion limit, between halfway.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageExpanded(tester);
+
+          await tester.tap(sendNotes);
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(midMotion);
+          final halfway = drawnAt(tester, wordsIn(PagesPage.n4.words!));
+          await tester.pump(motionLimit);
+
+          expect(halfway, inExclusiveRange(PendingDim.dim, 1));
+          expect(drawnAt(tester, wordsIn(PagesPage.n4.words!)), 1);
+        },
+      );
+
+      testWidgets('when the switch is clicked, '
+          'then the server turns its notes at once.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+
+        await tester.tap(togetherSwitch);
+        await letPageSettle(tester);
+
+        expect(backend.pageNotesSet, [(PagesPage.id, PageNotes.atOnce)]);
+      });
+
+      testWidgets(
+        'when the switch is clicked, '
+        'then it says its notes go at once, Send notes gone with what waited.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
+
+          await tester.tap(togetherSwitch);
+          await letPageSettle(tester);
+
+          expect(atOnceSwitch, findsOneWidget);
+          expect(sendNotes, findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when the switch is clicked, '
+        "then At once's icon fades in as Together's fades out, within the motion limit.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
+
+          await tester.tap(togetherSwitch);
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = opacityOf(tester, inPage(glyphOf(Glyphs.faster)));
+          final going = opacityOf(tester, inPage(glyphOf(Glyphs.together)));
+          await tester.pump(motionLimit);
+
+          expect([coming, going], everyElement(inExclusiveRange(0, 1)));
+          expect(inPage(glyphOf(Glyphs.together)), findsNothing);
+        },
+      );
+
+      testWidgets('when Threads is clicked docked, '
+          "then n4's row says it waits, and n1's says its reply.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith(), size: wideWindow);
+        await openPageIn(tester);
+
+        await openThreads(tester);
+
+        expect(
+          find.descendant(
+            of: inList(
+              find
+                  .ancestor(
+                    of: find.text(PagesPage.n4.words!),
+                    matching: find.byType(Row),
+                  )
+                  .first,
+            ),
+            matching: find.text('Waits'),
+          ),
+          findsOneWidget,
+        );
+        expect(inList(find.text('1 reply')), findsOneWidget);
+      });
+    },
+  );
+
+  group(
+    'Given the decisions page going together with nothing waiting, your notes all sent,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+        ),
+      );
+
+      testWidgets('when it opens docked, '
+          'then its bar has no Send notes.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageIn(tester);
+
+        expect(togetherSwitch, findsOneWidget);
+        expect(sendNotes, findsNothing);
+      });
+
+      testWidgets(
+        'when a note is written on the rule and sent given the window, '
+        'then Send notes counts it.',
+        (tester) async {
+          final web = webWith();
+          await startWithPage(tester, backend, web);
+          await openPageExpanded(tester);
+          await noteTheRule(tester, web);
+
+          await sendNote(tester, 'Shorter?');
+
+          expect(inSendNotes('1'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when a note is written on the rule and sent given the window, '
+        'then its words are dimmed, saying they wait.',
+        (tester) async {
+          final web = webWith();
+          await startWithPage(tester, backend, web);
+          await openPageExpanded(tester);
+          await noteTheRule(tester, web);
+
+          await sendNote(tester, 'Shorter?');
+
+          expect(drawnAt(tester, threadWordsIn('Shorter?')), PendingDim.dim);
+          expect(waitsLine, findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when a note is written on the rule and sent given the window, '
+        'then Send notes opens in place within the motion limit, narrower halfway.',
+        (tester) async {
+          final web = webWith();
+          await startWithPage(tester, backend, web);
+          await openPageExpanded(tester);
+          await noteTheRule(tester, web);
+          await tester.enterText(pageWords, 'Shorter?');
+          await tester.pump();
+
+          await tester.tap(pageSend);
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(midMotion);
+          final halfway = tester.getSize(foldOf(sendNotes)).width;
+          await tester.pump(motionLimit);
+          final whole = tester.getSize(foldOf(sendNotes)).width;
+
+          expect(halfway, inExclusiveRange(0, whole));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together and Where things stand going at once,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = HerdrPages.backend();
+        backend.agentPages = [
+          for (final page in backend.agentPages)
+            page.id == HerdrPages.decisions.id
+                ? page.copyWith(notes: PageNotes.together)
+                : page.copyWith(notes: PageNotes.atOnce),
+        ];
+      });
+
+      testWidgets('when the decisions page opens, '
+          'then its switch says its notes go together.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await openPageIn(tester);
+
+        expect(
+          [togetherSwitch, atOnceSwitch].map((each) => each.evaluate().length),
+          [1, 0],
+        );
+      });
+
+      testWidgets('when Where things stand opens, '
+          'then its switch says its notes go at once.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await openPageIn(tester, id: HerdrPages.state.id);
+
+        expect(
+          [togetherSwitch, atOnceSwitch].map((each) => each.evaluate().length),
+          [0, 1],
+        );
+      });
+    },
+  );
+
+  group(
+    'Given the decisions page going together, P9 open on it with your note on its option A waiting, n2, after the note it came from,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        )..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted);
+      });
+
+      testWidgets('when the page opens docked, '
+          "then Send notes counts P9's note.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageIn(tester);
+
+        expect(inSendNotes('1'), findsOneWidget);
+      });
+
+      testWidgets('when P9 opens beside the page, '
+          'then your note on A is dimmed, saying it waits.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPageIn(tester, shows: PageQuestionShows(PagesPage.p9.id));
+
+        expect(
+          drawnAt(tester, wordsIn(PagesPage.p9Note.text!)),
+          PendingDim.dim,
+        );
+        expect(waitsLine, findsOneWidget);
+      });
+
+      testWidgets(
+        "when P9 opens beside the page and your note's Delete is clicked, "
+        'then the server deletes n2 on P9.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester, shows: PageQuestionShows(PagesPage.p9.id));
+          await restOn(tester, wordsIn(PagesPage.p9Note.text!));
+
+          await tester.tap(deleteOf(PagesPage.p9Note.text!));
+          await letPageSettle(tester);
+
+          expect(backend.decisionNotesDeleted, [(PagesPage.p9.id, 'n2')]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page going together, P9 open on it with your answer A after the note it came from, '
+    'when P9 opens beside the page, '
+    'then your answer is drawn as it is, gone at once, with nothing waiting.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Talked,
+        questions: [PagesPage.p9],
+      )..tellView(PagesPage.p9.id, PagesPage.p9ViewAnswered);
+      await startWithPage(tester, backend, webWith());
+
+      await openPageIn(tester, shows: PageQuestionShows(PagesPage.p9.id));
+
+      expect(drawnAt(tester, inPage(find.text('answered A'))), 1);
+      expect(waitsLine, findsNothing);
+    },
+  );
+
+  group(
+    'Given the decisions page going together, nothing asked on it, with n4 and your write in it waiting,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Waiting,
+        ),
+      );
+
+      testWidgets('when Design pages shows, '
+          "then the page's card says 2 notes to send.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: find.byType(PageCardView),
+            matching: find.text('2 notes to send'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when Pages is clicked, '
+          "then the page's row says 2 notes to send.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await openPages(tester);
+
+        expect(
+          find.descendant(
+            of: find.byType(ChatPagesList),
+            // A row's title and what follows it are one text.
+            matching: find.textContaining('2 notes to send'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when Design pages shows, '
+          'then its Pages counts the page, waiting on you.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: doorTo(PanelKind.pages),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  group(
+    'Given the decisions page going at once with n4 and your write in it after the last sent, nothing asked on it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.atOnce,
+          view: PagesPage.v1Waiting,
+        ),
+      );
+
+      testWidgets('when Design pages shows, '
+          "then the page's card has nothing to send.", (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await tester.pump();
+
+        expect(find.textContaining('to send'), findsNothing);
+      });
+
+      testWidgets('when Design pages shows, '
+          'then its Pages counts nothing waiting on you.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: doorTo(PanelKind.pages),
+            matching: find.text('1'),
+          ),
+          findsNothing,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page going together with n4 and your write in it waiting, and reduced motion, '
+    'when Send notes is clicked, '
+    'then one frame takes it away.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, waitingBackend(), webWith());
+      await openPageIn(tester);
+
+      await tester.tap(sendNotes);
+      await tester.pump();
+      await tester.pump();
+
+      expect(sendNotes, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page going together with n4 and your write in it waiting, and reduced motion, '
+    "when n4's Delete is clicked given the window, "
+    "then two frames take n4's card away, n1's staying.",
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, waitingBackend(), webWith());
+      await openPageExpanded(tester);
+      await restOn(tester, wordsIn(PagesPage.n4.words!));
+
+      await tester.tap(deleteOf(PagesPage.n4.words!));
+      await tester.pump();
+      await tester.pump();
+
+      expect([n4Card, n1Card].map((card) => card.evaluate().length), [0, 1]);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page going together, n1 at 30 and n4 whole at 90 in a crowded margin, n4 waiting, '
+    'when the server deletes n4 as n1 opens whole over it, '
+    "then n4's card holds its top as it folds away.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Waiting,
+      );
+      await startWithPage(
+        tester,
+        backend,
+        webWith(
+          n1: const Rect.fromLTWH(98, 30, 592, 22),
+          n4: const Rect.fromLTWH(98, 90, 592, 22),
+        ),
+      );
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+      final before = tester.getTopLeft(n4Card).dy;
+
+      await backend.deletePageNote(PagesPage.id, 'n4');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(midMotion);
+      final halfway = tester.getTopLeft(n4Card).dy;
+      await tester.pump(motionLimit);
+
+      expect(halfway, before);
+      expect(n4Card, findsNothing);
+    },
+  );
+
+  group(
+    'Given the decisions page going together, P9 on it settled, every note sent,',
+    () {
+      late FakeBackend backend;
+      late Decision settled;
+
+      setUp(() {
+        settled = PagesPage.p9.copyWith(state: DecisionState.settled);
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [settled],
+        );
+      });
+
+      testWidgets(
+        'when your note "Keep this shortcut too." on P9 comes and the page opens given the window, '
+        'then Send notes counts it.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+
+          await backend.noteDecision(
+            settled.id,
+            version: 1,
+            pin: 'q',
+            text: 'Keep this shortcut too.',
+          );
+          await openPageExpanded(tester);
+
+          expect(inSendNotes('1'), findsOneWidget);
+        },
+      );
+    },
+  );
+}

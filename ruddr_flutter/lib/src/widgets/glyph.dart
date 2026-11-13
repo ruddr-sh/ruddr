@@ -570,6 +570,18 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// Layers stacked, one over the next: a page's notes going together,
+  /// held until Send notes (S81), as its notes' switch shows it.
+  static const together = GlyphData([
+    PathMark(
+      'M8 1.9l5.8 3.1L8 8.1 2.2 5zM2.2 8.1L8 11.2l5.8-3.1M2.2 11.1L8 14.2'
+      'l5.8-3.1',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chg` (design page 13): two arrows, each way, for any other change.
   static const changed = GlyphData([
     PathMark(

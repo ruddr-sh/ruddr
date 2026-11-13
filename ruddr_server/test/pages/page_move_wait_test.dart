@@ -16,7 +16,7 @@ void main() {
     'A page moved while its note goes in',
     (sessionBuilder, _) {
       group(
-        'Given the page on "design" held by the coordinator "first", your note n1 going into its agent typed, hc\'s answer held, and a second coordinator in its repository,',
+        'Given the page on "design" held by the coordinator "first", its notes at once, your note n1 going into its agent typed, hc\'s answer held, and a second coordinator in its repository,',
         () {
           late DecisionWorld world;
           late String repository;
@@ -38,6 +38,10 @@ void main() {
               first.token,
               file: '$repository/design/index.html',
               topic: 'design',
+            );
+            await world.pages.setNotes(
+              (await world.pageRowsOf(first)).single.id!,
+              PageNotes.atOnce,
             );
             release = Completer<void>();
             addTearDown(() {

@@ -26,9 +26,10 @@ import 'project_decisions.dart';
 /// Chat [ChatId]'s door to [PanelKind] (navigation.md, *One door per
 /// kind*): how many of what it holds wait on you, as its count says, or
 /// null while the chat has none of it, and so no door to it. Pages counts
-/// the chat's pages with a question waiting on you, as a page stands for
-/// its questions; Decisions, its decisions and its team's waiting on you,
-/// Not blocking ones and a page's questions among them.
+/// the chat's pages that wait on you, as a page stands for its questions
+/// and your notes on it: with a question waiting on you, or notes of yours
+/// to send; Decisions, its decisions and its team's waiting on you, Not
+/// blocking ones and a page's questions among them.
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -42,7 +43,10 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
           if (page.chat != chat) continue;
           any = true;
           final questions = ref.watch(pageQuestionsProvider(page.id));
-          if (questions.any((question) => question.onYou)) waiting++;
+          if (questions.any((question) => question.onYou) ||
+              ref.watch(pageNotesToSendProvider(page.id)) > 0) {
+            waiting++;
+          }
         }
         return any ? waiting : null;
       case PanelKind.decisions:

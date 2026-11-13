@@ -14,13 +14,15 @@ import '../team/support/team_support.dart';
 /// in a closed note opens it again.
 void main() {
   withServerpod('A page\'s round', (sessionBuilder, _) {
-    /// [caller]'s page on "design", its file design/index.html "v1", with
-    /// your note n1 "Too hard?" on #rules; returns the page's row's id.
+    /// [caller]'s page on "design", its file design/index.html "v1",
+    /// taking your notes as [notes] says when given, with your note n1 "Too
+    /// hard?" on #rules; returns the page's row's id.
     Future<int> openWithNote(
       DecisionWorld world,
       String repository,
-      Teammate caller,
-    ) async {
+      Teammate caller, {
+      PageNotes? notes,
+    }) async {
       await writeIn(repository, 'design/index.html', 'v1');
       await world.pages.open(
         caller.token,
@@ -28,6 +30,7 @@ void main() {
         topic: 'design',
       );
       final pageId = (await world.pageRowsOf(caller)).single.id!;
+      if (notes != null) await world.pages.setNotes(pageId, notes);
       await world.pages.note(
         pageId,
         version: 1,
@@ -49,7 +52,7 @@ void main() {
     );
 
     group(
-      'Given the page on "design" with your note n1 its agent was given, the question p1 opened on it since, and your later write n2 in n1\'s thread it wasn\'t,',
+      'Given the page on "design", its notes at once, with your note n1 its agent was given, the question p1 opened on it since, and your later write n2 in n1\'s thread it wasn\'t,',
       () {
         late DecisionWorld world;
         late String repository;
@@ -64,7 +67,12 @@ void main() {
           );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
-          pageId = await openWithNote(world, repository, coordinator);
+          pageId = await openWithNote(
+            world,
+            repository,
+            coordinator,
+            notes: PageNotes.atOnce,
+          );
           await world.decisions.nextNotes(coordinator.token);
           await world.decisions.open(
             coordinator.token,
@@ -155,7 +163,7 @@ void main() {
     );
 
     group(
-      'Given the page on "design" with your note n1 and your write n2 in its thread, both given to its agent,',
+      'Given the page on "design", its notes at once, with your note n1 and your write n2 in its thread, both given to its agent,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
@@ -167,7 +175,12 @@ void main() {
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
-          final pageId = await openWithNote(world, repository, coordinator);
+          final pageId = await openWithNote(
+            world,
+            repository,
+            coordinator,
+            notes: PageNotes.atOnce,
+          );
           await world.pages.write(pageId, 'n1', 'And the App tab?');
           await world.decisions.nextNotes(coordinator.token);
         });
@@ -190,7 +203,7 @@ void main() {
     );
 
     group(
-      'Given the page on "design" with your note n1 resolved, and a later write n2 in its thread,',
+      'Given the page on "design", its notes at once, with your note n1 resolved, and a later write n2 in its thread,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
@@ -202,7 +215,12 @@ void main() {
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
-          final pageId = await openWithNote(world, repository, coordinator);
+          final pageId = await openWithNote(
+            world,
+            repository,
+            coordinator,
+            notes: PageNotes.atOnce,
+          );
           await world.decisions.nextNotes(coordinator.token);
           await world.pages.resolve(coordinator.token, 'design/n1');
           await world.pages.write(pageId, 'n1', 'Not yet');

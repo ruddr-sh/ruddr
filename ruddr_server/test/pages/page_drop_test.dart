@@ -146,10 +146,7 @@ void main() {
       );
 
       group(
-        'Given the page "Picker, round 2" on picker-r2, opened at 09:00 by its coordinator, '
-        'with your note n1 "Isn\'t this picker\'s page again?" its agent replied to, '
-        'its question p1 waiting at "#d-map", p2 not blocking at "#d-list", going on with A, '
-        'and p3 at "#d-key" you answered A and its agent settled on A,',
+        'Given the page "Picker, round 2" on picker-r2, opened at 09:00 by its coordinator, taking your notes at once, with your note n1 "Isn\'t this picker\'s page again?" its agent replied to, its question p1 waiting at "#d-map", p2 not blocking at "#d-list", going on with A, and p3 at "#d-key" you answered A and its agent settled on A,',
         () {
           var clock = DateTime.utc(2026, 11, 12, 9);
           late DecisionWorld world;
@@ -175,6 +172,7 @@ void main() {
               topic: 'picker-r2',
               title: 'Picker, round 2',
             );
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             await world.pages.note(
               pageId,
               version: 1,
@@ -362,7 +360,7 @@ void main() {
       );
 
       group(
-        'Given the page on picker-r2, opened by its coordinator, with its question p1 waiting at "#d-map",',
+        'Given the page on picker-r2, opened by its coordinator, taking your notes at once, with its question p1 waiting at "#d-map",',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -383,6 +381,7 @@ void main() {
               topic: 'picker-r2',
               title: 'Picker, round 2',
             );
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             p1 = await openQuestion(
               world,
               coordinator,

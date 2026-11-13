@@ -34,7 +34,7 @@ void main() {
       }
 
       group(
-        'Given the page on "design" open as v1 by its coordinator, whose watches hold no time,',
+        'Given the page on "design" open as v1 by its coordinator, its notes at once, whose watches hold no time,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -48,6 +48,7 @@ void main() {
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
             pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
           });
 
           group(
@@ -168,7 +169,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" published as v2 by its coordinator, whose watches hold no time,',
+        'Given the page on "design" published as v2 by its coordinator, its notes at once, whose watches hold no time,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -182,6 +183,7 @@ void main() {
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
             pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             await world.pages.publish(coordinator.token, topic: 'design');
           });
 
@@ -207,7 +209,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes typed in with no watch,',
+        'Given the page on "design" open by its coordinator, its notes at once, typed in with no watch,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -222,6 +224,7 @@ void main() {
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
             pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
           });
 
           group('when you note "Too hard?" on #rules,', () {

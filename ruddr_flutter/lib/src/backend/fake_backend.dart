@@ -1163,26 +1163,36 @@ class FakeBackend implements Backend {
   );
 
   /// Takes the entry [made] makes as the server does, once [decidedAfter]
-  /// lets it, numbered after the talk of decision [id]'s thread: its view's
-  /// thread gains it, and its chat a line for it. One [refusals] names is
-  /// refused.
+  /// lets it, numbered after decision [id]'s talk, the notes you deleted
+  /// included: its view's thread gains it, and its chat a line for it. On a
+  /// page's question whose page's notes go together, a note waits, with no
+  /// line and no turn to its agent, and an answer sends what waits before
+  /// it (S81). One [refusals] names is refused.
   Future<DecisionEntry> _take(
     DecisionId id,
     DecisionEntry Function(int number) made,
   ) async {
     await decidedAfter;
     if (refusals[id] case final reason?) throw Refused(reason);
-    final decision = _decisions.where((each) => each.id == id).firstOrNull;
+    var decision = _decisions.where((each) => each.id == id).firstOrNull;
     final view = _views[id];
     if (decision == null || view == null) {
       throw Refused('no decision ${id.value}');
     }
-    final entry = made(view.talk + 1);
+    final number = _nextInDecision(id, view);
+    final entry = made(number);
+    final together = _pageOfQuestion(decision)?.notes == PageNotes.together;
+    if (together && entry.kind == DecisionEntryKind.answer) {
+      _sendQuestionNotes(decision, upTo: number);
+      decision = _decisions.firstWhere((each) => each.id == id);
+    }
     decided.add((id, entry));
-    tellView(
-      id,
-      view.copyWith(thread: List.unmodifiable([...view.thread, entry])),
-    );
+    tellView(id, _views[id]!.gained(entry));
+    if (together &&
+        entry.kind == DecisionEntryKind.note &&
+        decision.unsent(number)) {
+      return entry;
+    }
     // An open decision waits on its agent from then on, with your answer
     // when it is one, which its options' titles name (S76).
     if (decision.open) {
@@ -1223,15 +1233,12 @@ class FakeBackend implements Backend {
   void replyToDecision(DecisionId id, String text) {
     final view = _views[id]!;
     final entry = DecisionEntry(
-      id: 'n${view.talk + 1}',
+      id: 'n${_nextInDecision(id, view)}',
       kind: DecisionEntryKind.reply,
       at: _clock.now(),
       text: text,
     );
-    tellView(
-      id,
-      view.copyWith(thread: List.unmodifiable([...view.thread, entry])),
-    );
+    tellView(id, view.gained(entry));
     decisions = [
       for (final each in _decisions)
         each.id == id
@@ -1243,6 +1250,111 @@ class FakeBackend implements Backend {
               )
             : each,
     ];
+  }
+
+  /// Each note of yours on a decision the window deleted, in order.
+  final decisionNotesDeleted = <(DecisionId, String)>[];
+
+  /// Deletes [note] as the server does while it waits with its page's
+  /// notes (S81): its view's thread loses it. One that doesn't wait is
+  /// refused, in the server's words.
+  @override
+  Future<void> deleteDecisionNote(DecisionId id, String note) async {
+    decisionNotesDeleted.add((id, note));
+    final decision = _decisions.where((each) => each.id == id).firstOrNull;
+    final view = _views[id];
+    if (decision == null || view == null) {
+      throw Refused('no decision ${id.value}');
+    }
+    if (_pageOfQuestion(decision)?.notes != PageNotes.together ||
+        !decision.unsent(entryNumberOf(note))) {
+      throw Refused(
+        '${decision.path}/$note went to its agent: only one that waits is '
+        'deleted',
+      );
+    }
+    _highestInDecision[id] = math.max(
+      _highestInDecision[id] ?? 0,
+      entryNumberOf(note),
+    );
+    tellView(
+      id,
+      view.gained(
+        DecisionEntry(
+          kind: DecisionEntryKind.delete,
+          at: _clock.now(),
+          deletes: note,
+        ),
+      ),
+    );
+  }
+
+  /// The highest number decision [id]'s thread gave, a deleted note's
+  /// included, as the server never gives one twice.
+  final _highestInDecision = <DecisionId, int>{};
+
+  /// The number decision [id]'s next note, answer or reply takes, after
+  /// [view]'s talk and what was deleted.
+  int _nextInDecision(DecisionId id, DecisionView view) {
+    final next =
+        [
+          view.talk,
+          for (final entry in view.thread) entryNumberOf(entry.id),
+          _highestInDecision[id] ?? 0,
+        ].reduce(math.max) +
+        1;
+    _highestInDecision[id] = next;
+    return next;
+  }
+
+  /// The page [decision] is a question of, as the window has it: its
+  /// project's page of its topic; null for none.
+  AgentPage? _pageOfQuestion(Decision decision) => decision.onPage
+      ? _pages
+            .where(
+              (page) =>
+                  page.project == decision.project &&
+                  page.topic == decision.topic,
+            )
+            .firstOrNull
+      : null;
+
+  /// Sends what waits of your notes on [question] up to [upTo], as Send
+  /// notes or an answer does (S81): each that waited its chat's line now,
+  /// the row's sentUpTo at [upTo], and the question waiting on its agent
+  /// once one did.
+  void _sendQuestionNotes(Decision question, {required int upTo}) {
+    final view = _views[question.id];
+    final waited = [
+      for (final entry in view?.thread ?? const <DecisionEntry>[])
+        if (entry.kind == DecisionEntryKind.note &&
+            question.unsent(entryNumberOf(entry.id)) &&
+            entryNumberOf(entry.id) <= upTo)
+          entry,
+    ];
+    final now = _clock.now();
+    decisions = [
+      for (final each in _decisions)
+        each.id == question.id
+            ? each.copyWith(
+                sentUpTo: math.max(each.sentUpTo, upTo),
+                waitsOn: waited.isEmpty || !each.open
+                    ? null
+                    : () => WaitsOn.agent,
+                waitsSince: waited.isEmpty || !each.open ? null : () => null,
+              )
+            : each,
+    ];
+    if (waited.isEmpty) return;
+    write(question.chat, [
+      for (final entry in waited)
+        DecisionLine(
+          id: 'decision:${question.id.value}:${entry.id}',
+          at: now,
+          decision: question.id,
+          entry: entry,
+        ),
+    ]);
   }
 
   /// The chats the window said you saw, in order, as chats.seen takes them.
@@ -1412,9 +1524,10 @@ class FakeBackend implements Backend {
       );
 
   /// Takes the entry [made] makes as the server does, once [notedAfter]
-  /// lets it, numbered after page [id]'s notes, writes and replies: its
-  /// view's thread gains it, and its chat a line for it. One [pageRefusals]
-  /// names is refused.
+  /// lets it, numbered after page [id]'s notes, writes and replies, those
+  /// deleted included: its view's thread gains it, and its chat a line for
+  /// it, but while it waits to be sent (S81). One [pageRefusals] names is
+  /// refused.
   Future<PageEntry> _takeOnPage(
     PageId id,
     PageEntry Function(int number) made,
@@ -1424,18 +1537,133 @@ class FakeBackend implements Backend {
     final page = _pages.where((each) => each.id == id).firstOrNull;
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
-    final entry = made(_lastNumberIn(view) + 1);
+    final number = _nextOnPage(id, view);
+    final entry = made(number);
     pageNotes.add((id, entry));
     tellPage(id, view.gained(entry));
-    write(page.chat, [
-      PageLine(
-        id: 'page:${id.value}:${entry.note}:${view.thread.length}',
-        at: entry.at,
-        page: id,
-        entry: entry,
-      ),
-    ]);
+    if (!page.waits(number)) write(page.chat, [_lineOf(page, entry, entry.at)]);
     return entry;
+  }
+
+  /// [entry]'s line in [page]'s chat, at [at].
+  static PageLine _lineOf(AgentPage page, PageEntry entry, DateTime at) =>
+      PageLine(
+        id: 'page:${page.id.value}:${entry.id}',
+        at: at,
+        page: page.id,
+        entry: entry,
+      );
+
+  /// The highest number page [id]'s thread gave, a deleted note's or
+  /// write's included, as the server never gives one twice.
+  final _highestOnPage = <PageId, int>{};
+
+  /// The number page [id]'s next note, write or reply takes, after [view]'s
+  /// and what was deleted.
+  int _nextOnPage(PageId id, AgentPageView view) {
+    final next = math.max(_lastNumberIn(view), _highestOnPage[id] ?? 0) + 1;
+    _highestOnPage[id] = next;
+    return next;
+  }
+
+  /// Each turn of a page's notes the window asked, in order (S81).
+  final pageNotesSet = <(PageId, PageNotes)>[];
+
+  /// Each Send notes the window asked, by its page, in order (S81).
+  final notesSent = <PageId>[];
+
+  /// Each note or write of yours on a page the window deleted, in order.
+  final pageNotesDeleted = <(PageId, String)>[];
+
+  /// Turns page [id]'s notes to [notes] as the server does: to at once, it
+  /// sends what waits first.
+  @override
+  Future<void> setPageNotes(PageId id, PageNotes notes) async {
+    pageNotesSet.add((id, notes));
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    if (page == null || page.notes == notes) return;
+    _letGo(page, notes: notes);
+  }
+
+  /// Sends what waits of page [id]'s notes as the server does.
+  @override
+  Future<void> sendPageNotes(PageId id) async {
+    notesSent.add(id);
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    if (page == null || page.notes != PageNotes.together) return;
+    _letGo(page);
+  }
+
+  /// Lets go of what waits of your notes on [page] and its questions, with
+  /// [notes], their new way, when given, as the server's `_letGo`: while
+  /// they went together, each that waited takes its chat's line now; then
+  /// the page's sentUpTo moves to the latest of yours, and each question's
+  /// to its latest note.
+  void _letGo(AgentPage page, {PageNotes? notes}) {
+    final view = _pageViews[page.id];
+    final together = page.notes == PageNotes.together;
+    if (together && view != null) {
+      final now = _clock.now();
+      write(page.chat, [
+        for (final entry in view.waitingOn(page)) _lineOf(page, entry, now),
+      ]);
+    }
+    final last = view == null
+        ? 0
+        : view.thread.fold(
+            0,
+            (last, each) =>
+                each.yours ? math.max(last, entryNumberOf(each.id)) : last,
+          );
+    agentPages = [
+      for (final each in _pages)
+        each.id == page.id
+            ? each.copyWith(
+                notes: notes ?? each.notes,
+                sentUpTo: math.max(each.sentUpTo, last),
+              )
+            : each,
+    ];
+    for (final question in _decisions.toList()) {
+      if (_pageOfQuestion(question)?.id != page.id) continue;
+      final noted = (_views[question.id]?.thread ?? const <DecisionEntry>[])
+          .where((entry) => entry.kind == DecisionEntryKind.note)
+          .fold(0, (last, entry) => math.max(last, entryNumberOf(entry.id)));
+      if (noted <= question.sentUpTo) continue;
+      if (together) {
+        _sendQuestionNotes(question, upTo: noted);
+      } else {
+        decisions = [
+          for (final each in _decisions)
+            each.id == question.id ? each.copyWith(sentUpTo: noted) : each,
+        ];
+      }
+    }
+  }
+
+  /// Deletes [note], a note or a write of yours on page [id], as the server
+  /// does while it waits to be sent (S81): its view's thread loses it, a
+  /// note's writes with it. One that doesn't wait is refused, in the
+  /// server's words.
+  @override
+  Future<void> deletePageNote(PageId id, String note) async {
+    pageNotesDeleted.add((id, note));
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final view = _pageViews[id];
+    if (page == null || view == null) throw Refused('no page ${id.value}');
+    if (!page.waits(entryNumberOf(note))) {
+      throw Refused(
+        '${page.topic}/$note went to its agent: only one that waits is '
+        'deleted',
+      );
+    }
+    _highestOnPage[id] = math.max(_highestOnPage[id] ?? 0, _lastNumberIn(view));
+    tellPage(
+      id,
+      view.gained(
+        PageEntry(kind: PageEntryKind.delete, at: _clock.now(), deletes: note),
+      ),
+    );
   }
 
   /// Each page the window told it you saw, in order, with Seen's version
@@ -1473,7 +1701,7 @@ class FakeBackend implements Backend {
         PageEntry(
           kind: PageEntryKind.reply,
           at: _clock.now(),
-          id: 'n${_lastNumberIn(view) + 1}',
+          id: 'n${_nextOnPage(id, view)}',
           note: note,
           words: words,
         ),

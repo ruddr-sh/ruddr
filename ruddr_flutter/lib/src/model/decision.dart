@@ -115,6 +115,8 @@ class Decision {
     this.answered,
     this.waitsSince,
     this.checkAnswer = CheckAnswer.done,
+    this.sentUpTo = 0,
+    this.watchedUpTo = 0,
   });
 
   final DecisionId id;
@@ -217,6 +219,22 @@ class Decision {
   /// list lasts from then until you next see the chat (round 2, rlist 4).
   final DateTime? waitsSince;
 
+  /// A page's question's: the number of the latest of your notes and
+  /// answers on it that may go to its agent, as its page's Send notes, a
+  /// turn of its page's notes or your answer left it, as 3 for `n3` (S81);
+  /// 0 for none.
+  final int sentUpTo;
+
+  /// The number of the latest of your notes and answers its agent was
+  /// given, as 3 for `n3`; 0 for none.
+  final int watchedUpTo;
+
+  /// Whether your note numbered [number] on it, a page's question, waits to
+  /// be sent while its page's notes go together (S81's `_questionWaits`):
+  /// it came after the last Send notes or answer, and its agent wasn't
+  /// given it.
+  bool unsent(int number) => number > sentUpTo && number > watchedUpTo;
+
   /// Whether it is a page's question, pinned to the page of its project and
   /// topic: by the state or the element it decides, or by the note of the
   /// page's it started from alone (A67).
@@ -278,6 +296,8 @@ class Decision {
     ValueGetter<WaitsOn?>? waitsOn,
     ValueGetter<List<TitledOption>?>? answered,
     ValueGetter<DateTime?>? waitsSince,
+    int? sentUpTo,
+    int? watchedUpTo,
   }) => Decision(
     id: id,
     project: project,
@@ -305,6 +325,8 @@ class Decision {
     answered: answered == null ? this.answered : answered(),
     waitsSince: waitsSince == null ? this.waitsSince : waitsSince(),
     checkAnswer: checkAnswer,
+    sentUpTo: sentUpTo ?? this.sentUpTo,
+    watchedUpTo: watchedUpTo ?? this.watchedUpTo,
   );
 
   @override
@@ -335,7 +357,9 @@ class Decision {
       other.waitsOn == waitsOn &&
       listEquals(other.answered, answered) &&
       other.waitsSince == waitsSince &&
-      other.checkAnswer == checkAnswer;
+      other.checkAnswer == checkAnswer &&
+      other.sentUpTo == sentUpTo &&
+      other.watchedUpTo == watchedUpTo;
 
   @override
   int get hashCode => Object.hash(
@@ -366,6 +390,8 @@ class Decision {
       answered == null ? null : Object.hashAll(answered!),
       waitsSince,
       checkAnswer,
+      sentUpTo,
+      watchedUpTo,
     ),
   );
 
@@ -479,6 +505,16 @@ enum DecisionEntryKind {
 
   /// Commits its agent linked to it.
   link,
+
+  /// Your delete of a note of yours on a page's question while it waited to
+  /// be sent (S81): it never reaches its agent. A view's thread keeps
+  /// neither it nor the note ([DecisionView.gained]).
+  delete,
+
+  /// On a page's question, the Send notes, the turn to at once or the
+  /// answer that sent your notes that waited (S81). A view's thread doesn't
+  /// keep it: the decision's row says how far your notes were sent.
+  send,
 }
 
 /// One entry of a decision's thread, in the order the server took it.
@@ -498,6 +534,7 @@ class DecisionEntry {
     this.options = const [],
     this.block,
     this.commits = const [],
+    this.deletes,
   });
 
   /// A note's, an answer's or a reply's id, as `n2`.
@@ -540,6 +577,9 @@ class DecisionEntry {
   /// A link's commits.
   final List<String> commits;
 
+  /// A delete's: the note it deletes, as `n3`.
+  final String? deletes;
+
   /// Whether it is talk, as a thread counts it: your note or answer, or its
   /// agent's reply.
   bool get talk => switch (kind) {
@@ -548,7 +588,9 @@ class DecisionEntry {
     DecisionEntryKind.reply => true,
     DecisionEntryKind.patch ||
     DecisionEntryKind.settle ||
-    DecisionEntryKind.link => false,
+    DecisionEntryKind.link ||
+    DecisionEntryKind.delete ||
+    DecisionEntryKind.send => false,
   };
 
   @override
@@ -566,7 +608,8 @@ class DecisionEntry {
       other.text == text &&
       listEquals(other.options, options) &&
       other.block == block &&
-      listEquals(other.commits, commits);
+      listEquals(other.commits, commits) &&
+      other.deletes == deletes;
 
   @override
   int get hashCode => Object.hash(
@@ -583,6 +626,7 @@ class DecisionEntry {
     Object.hashAll(options),
     block,
     Object.hashAll(commits),
+    deletes,
   );
 }
 
@@ -744,6 +788,25 @@ class DecisionView {
 
   DecisionBlock? _block(String id) =>
       blocks.where((block) => block.id == id).firstOrNull;
+
+  /// It with [entry], the next of its thread, as the server streams it. Your
+  /// delete takes the note it deletes out of the thread, and is kept no
+  /// more than a send is (S81).
+  DecisionView gained(DecisionEntry entry) => switch (entry) {
+    DecisionEntry(kind: DecisionEntryKind.delete, :final deletes) => copyWith(
+      thread: List.unmodifiable([
+        for (final each in thread)
+          if (each.id != deletes || each.kind != DecisionEntryKind.note) each,
+      ]),
+    ),
+    DecisionEntry(kind: DecisionEntryKind.send) => this,
+    _ => copyWith(thread: List.unmodifiable([...thread, entry])),
+  };
+
+  /// It with each of [entries] after its thread, in their order, as
+  /// [gained] takes each.
+  DecisionView gainedAll(Iterable<DecisionEntry> entries) =>
+      entries.fold(this, (view, entry) => view.gained(entry));
 
   DecisionView copyWith({
     List<String>? captures,

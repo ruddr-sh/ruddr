@@ -60,9 +60,10 @@ final class PageService {
   /// The most of an element's text a watch's line quotes.
   static const _elementChars = 60;
 
-  /// How a page opened from now on takes your notes (S81): at once until
-  /// the app has Send notes (A68), whose landing turns it to together.
-  static const newPageNotes = PageNotes.atOnce;
+  /// How a page opened from now on takes your notes (S81): together, as
+  /// decisions.md settled ("starting on Together"), since the app has the
+  /// notes' switch and Send notes (A68). A page opened before keeps its own.
+  static const newPageNotes = PageNotes.together;
 
   String get _directory => _decisions.directory;
 

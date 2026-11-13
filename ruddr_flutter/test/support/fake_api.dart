@@ -405,6 +405,12 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<void> deleteDecisionNote(int decisionId, String note) async {
+    calls.add(['deleteDecisionNote', decisionId, note]);
+    if (decisionRefusal case final refusal?) throw refusal;
+  }
+
+  @override
   Future<void> seen(int decisionId, {int? version}) async =>
       calls.add(['seen', decisionId, version]);
 
@@ -504,6 +510,20 @@ class FakeApi implements ServerApi {
       note: note,
       text: text,
     );
+  }
+
+  @override
+  Future<void> setPageNotes(int pageId, wire.PageNotes notes) async =>
+      calls.add(['setPageNotes', pageId, notes]);
+
+  @override
+  Future<void> sendPageNotes(int pageId) async =>
+      calls.add(['sendPageNotes', pageId]);
+
+  @override
+  Future<void> deletePageNote(int pageId, String note) async {
+    calls.add(['deletePageNote', pageId, note]);
+    if (pageRefusal case final refusal?) throw refusal;
   }
 
   @override

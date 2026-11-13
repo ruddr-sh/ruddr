@@ -9,6 +9,19 @@ import 'project.dart';
 /// A page's id: its row's on the server.
 extension type const PageId(int value) {}
 
+/// How your notes on a page reach its agent, as the notes' switch in its
+/// bar sets it (decisions.md, *A page's notes go together or at once*;
+/// S81).
+enum PageNotes {
+  /// Your notes and writes on it, and your notes on its questions, wait
+  /// until you send them, then reach its agent in one turn. An answer goes
+  /// at once.
+  together,
+
+  /// Each reaches its agent as you write it.
+  atOnce,
+}
+
 /// A page its agent draws (decisions.md, *The agent's pages live in the
 /// repo*): a file in its project's repository that `ruddr page open` put on
 /// its chat, with its versions and notes in the server's data directory
@@ -26,6 +39,9 @@ class AgentPage {
     this.seenVersion = 0,
     this.replyUnseen = false,
     this.title,
+    this.notes = PageNotes.atOnce,
+    this.sentUpTo = 0,
+    this.watchedUpTo = 0,
   });
 
   final PageId id;
@@ -64,6 +80,25 @@ class AgentPage {
   /// folder: null for none.
   final String? title;
 
+  /// How your notes on it and its questions reach its agent (S81): a page
+  /// from a server before S81 takes them at once.
+  final PageNotes notes;
+
+  /// The number of the latest of your notes and writes on it that may go to
+  /// its agent, as Send notes or a turn of [notes] left it, as 3 for `n3`;
+  /// 0 for none.
+  final int sentUpTo;
+
+  /// The number of the latest of your notes and writes on it its agent was
+  /// given, as 3 for `n3`; 0 for none.
+  final int watchedUpTo;
+
+  /// Whether your note or write numbered [number] on it waits to be sent,
+  /// as the server holds it (S81's `_waits`): its notes go together, it came
+  /// after the last Send notes, and its agent wasn't given it.
+  bool waits(int number) =>
+      notes == PageNotes.together && number > sentUpTo && number > watchedUpTo;
+
   /// Its topic as its bar and its card say it, as `Decisions page`.
   String get topicLabel => topicLabelOf(topic);
 
@@ -80,6 +115,9 @@ class AgentPage {
     int? seenVersion,
     bool? replyUnseen,
     String? title,
+    PageNotes? notes,
+    int? sentUpTo,
+    int? watchedUpTo,
   }) => AgentPage(
     id: id,
     project: project,
@@ -91,6 +129,9 @@ class AgentPage {
     seenVersion: seenVersion ?? this.seenVersion,
     replyUnseen: replyUnseen ?? this.replyUnseen,
     title: title ?? this.title,
+    notes: notes ?? this.notes,
+    sentUpTo: sentUpTo ?? this.sentUpTo,
+    watchedUpTo: watchedUpTo ?? this.watchedUpTo,
   );
 
   @override
@@ -105,7 +146,10 @@ class AgentPage {
       other.openedAt == openedAt &&
       other.seenVersion == seenVersion &&
       other.replyUnseen == replyUnseen &&
-      other.title == title;
+      other.title == title &&
+      other.notes == notes &&
+      other.sentUpTo == sentUpTo &&
+      other.watchedUpTo == watchedUpTo;
 
   @override
   int get hashCode => Object.hash(
@@ -119,6 +163,9 @@ class AgentPage {
     seenVersion,
     replyUnseen,
     title,
+    notes,
+    sentUpTo,
+    watchedUpTo,
   );
 
   @override
@@ -147,6 +194,17 @@ enum PageEntryKind {
   /// (S63): the replies in its thread up to its `upTo` are no longer ones
   /// you haven't read.
   read,
+
+  /// Your delete of a note or a write of yours while it waited to be sent
+  /// (S81): it never reaches its agent, and a note's writes go with it. A
+  /// view's thread keeps neither it nor what it deletes
+  /// ([AgentPageView.gained]).
+  delete,
+
+  /// Your Send notes, or the switch to at once, that sent what waited
+  /// (S81). A view's thread doesn't keep it: the page's row says how far
+  /// your notes were sent ([AgentPage.sentUpTo]).
+  send,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -165,6 +223,7 @@ class PageEntry {
     this.answers = const [],
     this.opened = const [],
     this.upTo,
+    this.deletes,
   });
 
   final PageEntryKind kind;
@@ -209,6 +268,9 @@ class PageEntry {
   /// the latest reply in its note's thread it reads, as 5 for `n5`.
   final int? upTo;
 
+  /// A delete's: the note or write it deletes, as `n3`.
+  final String? deletes;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -227,7 +289,8 @@ class PageEntry {
       other.address == address &&
       listEquals(other.answers, answers) &&
       listEquals(other.opened, opened) &&
-      other.upTo == upTo;
+      other.upTo == upTo &&
+      other.deletes == deletes;
 
   @override
   int get hashCode => Object.hash(
@@ -243,6 +306,7 @@ class PageEntry {
     Object.hashAll(answers),
     Object.hashAll(opened),
     upTo,
+    deletes,
   );
 
   @override
@@ -287,26 +351,54 @@ class AgentPageView {
 
   /// It with [entry], the next of its thread, as the server streams it: a
   /// reply marks its note as one with a reply you haven't read, and a read
-  /// of yours that reaches the note's latest reply clears the mark.
+  /// of yours that reaches the note's latest reply clears the mark. Your
+  /// delete takes the note or write it deletes out of the thread, a note's
+  /// writes with it, and is kept no more than a send is (S81).
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
+    var thread = [...this.thread];
     switch (entry) {
       case PageEntry(kind: PageEntryKind.reply, :final note?):
         unread.add(note);
+        thread.add(entry);
       case PageEntry(kind: PageEntryKind.read, :final note?)
           when (entry.upTo ?? 0) >= _latestReplyIn(note):
         unread.remove(note);
+        thread.add(entry);
+      case PageEntry(kind: PageEntryKind.delete, :final deletes?):
+        thread = [
+          for (final each in thread)
+            if (each.id != deletes &&
+                !(each.kind == PageEntryKind.write && each.note == deletes))
+              each,
+        ];
+        unread.remove(deletes);
+      case PageEntry(kind: PageEntryKind.delete || PageEntryKind.send):
+        break;
       default:
+        thread.add(entry);
     }
     return AgentPageView(
       page: page,
       version: version,
       file: file,
       missing: missing,
-      thread: List.unmodifiable([...thread, entry]),
+      thread: List.unmodifiable(thread),
       unread: Set.unmodifiable(unread),
     );
   }
+
+  /// It with each of [entries] after its thread, in their order, as
+  /// [gained] takes each.
+  AgentPageView gainedAll(Iterable<PageEntry> entries) =>
+      entries.fold(this, (view, entry) => view.gained(entry));
+
+  /// Your notes and writes in its thread that wait to be sent on [page],
+  /// its row, in the order you wrote them (S81).
+  List<PageEntry> waitingOn(AgentPage page) => [
+    for (final entry in thread)
+      if (entry.yours && page.waits(entryNumberOf(entry.id))) entry,
+  ];
 
   /// The number of the latest reply in [note]'s thread, as 5 for `n5`; 0
   /// for none.
@@ -376,6 +468,11 @@ class PageNote {
   final int readUpTo;
 
   bool get open => resolvedIn == null;
+
+  /// Whether words of yours in it, its note or a write, wait to be sent on
+  /// [page], its page's row (S81).
+  bool waitsOn(AgentPage page) =>
+      thread.any((entry) => entry.yours && page.waits(entryNumberOf(entry.id)));
 
   /// The ids of the replies a mark for one you haven't read is on, while
   /// it is [unread]: those after the latest your reads reached.
@@ -477,6 +574,9 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
+      // A view's thread keeps neither ([AgentPageView.gained]).
+      case PageEntryKind.delete || PageEntryKind.send:
+        continue;
     }
   }
   return [

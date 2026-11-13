@@ -22,8 +22,7 @@ void main() {
     'A note on a page\'s question keeps the element you clicked',
     (sessionBuilder, _) {
       group(
-        'Given design/p1 "Where does Try it open?", a question on the page on "design" at "#d-anew" on "#flags", waited for, '
-        'and watches that hold no time,',
+        'Given design/p1 "Where does Try it open?", a question on the page on "design" at "#d-anew" on "#flags", waited for, its page taking your notes at once, and watches that hold no time,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -41,6 +40,10 @@ void main() {
               coordinator.token,
               file: '$repository/design/index.html',
               topic: 'design',
+            );
+            await world.pages.setNotes(
+              (await world.pageRowsOf(coordinator)).single.id!,
+              PageNotes.atOnce,
             );
             await world.decisions.open(
               coordinator.token,

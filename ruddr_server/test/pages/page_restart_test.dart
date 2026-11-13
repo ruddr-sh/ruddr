@@ -10,7 +10,7 @@ import '../team/support/team_support.dart';
 void main() {
   withServerpod('A page across a restart', (sessionBuilder, _) {
     group(
-      'Given the page "Decisions" on "design" with your note n1 given to its agent, and a later write n2 in its thread not,',
+      'Given the page "Decisions" on "design", its notes at once, with your note n1 given to its agent, and a later write n2 in its thread not,',
       () {
         late DecisionWorld world;
         late Teammate coordinator;
@@ -33,6 +33,7 @@ void main() {
             topic: 'design',
           );
           final pageId = (await world.pageRowsOf(coordinator)).single.id!;
+          await world.pages.setNotes(pageId, PageNotes.atOnce);
           await world.pages.note(
             pageId,
             version: 1,

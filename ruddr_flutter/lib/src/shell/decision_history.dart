@@ -206,7 +206,9 @@ class DecisionHistory extends HookConsumerWidget {
           return _Cause.answer;
         case DecisionEntryKind.reply ||
             DecisionEntryKind.settle ||
-            DecisionEntryKind.link:
+            DecisionEntryKind.link ||
+            DecisionEntryKind.delete ||
+            DecisionEntryKind.send:
           continue;
       }
     }

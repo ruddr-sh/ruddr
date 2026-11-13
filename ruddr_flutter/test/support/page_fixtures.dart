@@ -143,6 +143,37 @@ abstract final class PagesPage {
     words: 'It could, on its line: who opened it, and when.',
   );
 
+  /// The page with its notes going together (S81), your words up to your
+  /// Add it, n3, sent and given its agent, and seen at v1.
+  static final together = page.copyWith(
+    notes: PageNotes.together,
+    sentUpTo: 3,
+    watchedUpTo: 3,
+    seenVersion: 1,
+  );
+
+  /// The page as [together], with its notes going at once instead.
+  static final atOnce = together.copyWith(notes: PageNotes.atOnce);
+
+  /// Your write in n4, after it, which waits with it on a page going
+  /// together.
+  static final n4More = PageEntry(
+    kind: PageEntryKind.write,
+    at: DateTime(2026, 11, 6, 14, 13),
+    id: 'n5',
+    note: 'n4',
+    words: 'And when, on the same line.',
+  );
+
+  /// v1 with n1 talked over and sent, and n4 and your write in it, n5,
+  /// after the last you sent: two to send on a page going together.
+  static final v1Waiting = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note, reply, addIt, n4, n4More],
+  );
+
   /// v2, which answered your note.
   static final v2 = AgentPageView(
     page: id,
@@ -165,6 +196,8 @@ abstract final class PagesPage {
     pageAt: '#d-card',
     pageOn: '#rule-tryit',
     fromNote: 'n1',
+    // As the server opens one from a note: its copy, n1, given its agent.
+    watchedUpTo: 1,
   );
 
   static const p9Question = 'Where does Try it open?';
@@ -204,6 +237,36 @@ abstract final class PagesPage {
         text: "One instance, but the option's build replaces what's running.",
       ),
     ],
+  );
+
+  /// Your note on P9's option A after the note it came from: n2, which
+  /// waits with its page's notes while they go together.
+  static final p9Note = DecisionEntry(
+    kind: DecisionEntryKind.note,
+    at: DateTime(2026, 11, 6, 14, 24),
+    id: 'n2',
+    pin: 'A',
+    version: 1,
+    text: 'Would the overlay keep its own window size?',
+  );
+
+  /// P9's view with [p9Note] after the note it came from.
+  static final p9ViewNoted = p9View.copyWith(
+    thread: [...p9View.thread, p9Note],
+  );
+
+  /// Your answer to P9, A, after the note it came from: n2.
+  static final p9Answer = DecisionEntry(
+    kind: DecisionEntryKind.answer,
+    at: DateTime(2026, 11, 6, 14, 24),
+    id: 'n2',
+    version: 1,
+    options: const ['A'],
+  );
+
+  /// P9's view with [p9Answer] after the note it came from.
+  static final p9ViewAnswered = p9View.copyWith(
+    thread: [...p9View.thread, p9Answer],
   );
 
   /// P10, a second question v2 opened, at the page's Try it state.

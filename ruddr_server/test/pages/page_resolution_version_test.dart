@@ -10,7 +10,7 @@ void main() {
     'A note resolved without another publish',
     (builder, _) {
       group(
-        'Given design at v2, its agent given note n1, and a newer write n2 still owed,',
+        'Given design at v2, its notes at once, its agent given note n1, and a newer write n2 still owed,',
         () {
           late DecisionWorld world;
           late Teammate caller;
@@ -28,6 +28,7 @@ void main() {
               topic: 'design',
             );
             pageId = (await world.pageRowsOf(caller)).single.id!;
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             await world.pages.note(
               pageId,
               version: 1,

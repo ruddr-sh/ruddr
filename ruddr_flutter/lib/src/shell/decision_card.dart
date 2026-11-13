@@ -536,7 +536,9 @@ class DecisionLineView extends ConsumerWidget {
         );
       case DecisionEntryKind.reply ||
           DecisionEntryKind.settle ||
-          DecisionEntryKind.link:
+          DecisionEntryKind.link ||
+          DecisionEntryKind.delete ||
+          DecisionEntryKind.send:
         return const SizedBox.shrink();
     }
   }

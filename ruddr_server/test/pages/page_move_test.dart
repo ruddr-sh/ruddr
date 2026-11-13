@@ -22,7 +22,7 @@ const tryIt =
 void main() {
   withServerpod('A page moved', (sessionBuilder, _) {
     group(
-      'Given the page on "design" opened by the coordinator "first" at 9:00, its question p1 on it, your note n1 not yet given, and a second coordinator in its repository,',
+      'Given the page on "design" opened by the coordinator "first" at 9:00, its notes at once, its question p1 on it, your note n1 not yet given, and a second coordinator in its repository,',
       () {
         late DateTime clock;
         late DecisionWorld world;
@@ -44,6 +44,10 @@ void main() {
             first.token,
             file: '$repository/design/index.html',
             topic: 'design',
+          );
+          await world.pages.setNotes(
+            (await world.pageRowsOf(first)).single.id!,
+            PageNotes.atOnce,
           );
           await world.decisions.open(
             first.token,
@@ -147,7 +151,7 @@ void main() {
     );
 
     group(
-      'Given the page on "design" held by the coordinator "first", your note n1 going into its agent typed, hc\'s answer held, and a second coordinator in its repository,',
+      'Given the page on "design" held by the coordinator "first", its notes at once, your note n1 going into its agent typed, hc\'s answer held, and a second coordinator in its repository,',
       () {
         late DecisionWorld world;
         late String repository;
@@ -170,6 +174,10 @@ void main() {
             first.token,
             file: '$repository/design/index.html',
             topic: 'design',
+          );
+          await world.pages.setNotes(
+            (await world.pageRowsOf(first)).single.id!,
+            PageNotes.atOnce,
           );
           release = Completer<void>();
           addTearDown(() {

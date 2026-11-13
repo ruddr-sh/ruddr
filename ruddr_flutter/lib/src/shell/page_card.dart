@@ -23,7 +23,8 @@ import 'time.dart';
 /// in the app*; A43's default 8): the decision card's frame, with Page, its
 /// topic and version, and when it opened; its file; and at its foot, as a
 /// decision's card says whom it waits on, how many of its questions wait on
-/// you, with Open page. It stands for its questions, which get no card each
+/// you and how many of your notes wait to be sent on it (S81), with Open
+/// page. It stands for its questions, which get no card each
 /// (round 2 of design page 2, rnext 4). It is kept current from the page.
 /// Open page opens it in the side panel, or on the phone full screen (L56),
 /// at the first question waiting on you in page order, or at its list with
@@ -72,24 +73,38 @@ class PageCardView extends ConsumerWidget {
           );
     }
 
-    // How many wait on you comes and goes as a decision's card's foot does
-    // ([CardFoot]); the count itself changes with no motion (round 2's
+    // What waits on you comes and goes as a decision's card's foot does
+    // ([CardFoot]); the counts themselves change with no motion (round 2's
     // motion).
     final count = waiting.length;
+    final toSend = ref.watch(pageNotesToSendProvider(card.page));
+    final waits = count > 0 || toSend > 0;
     final foot = Row(
-      key: ValueKey(count > 0),
+      key: ValueKey(waits),
       spacing: 8,
       children: [
         Expanded(
-          child: count == 0
+          child: !waits
               ? const SizedBox.shrink()
               : Align(
                   alignment: Alignment.centerLeft,
-                  child: DecisionPill(
-                    words:
-                        '$count ${count == 1 ? 'question waits' : 'questions wait'}'
-                        ' on you',
-                    look: DecisionStands.waits,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (count > 0)
+                        DecisionPill(
+                          words:
+                              '$count ${count == 1 ? 'question waits' : 'questions wait'}'
+                              ' on you',
+                          look: DecisionStands.waits,
+                        ),
+                      if (toSend > 0)
+                        DecisionPill(
+                          words: notesToSendLabel(toSend),
+                          look: DecisionStands.waits,
+                        ),
+                    ],
                   ),
                 ),
         ),
@@ -220,7 +235,9 @@ class PageLineView extends ConsumerWidget {
       ),
       PageEntryKind.reply ||
       PageEntryKind.resolve ||
-      PageEntryKind.read => null,
+      PageEntryKind.read ||
+      PageEntryKind.delete ||
+      PageEntryKind.send => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run; on the phone, a page opens from its

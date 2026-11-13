@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
@@ -12,7 +13,7 @@ void main() {
     'An owed note moves to a ready agent',
     (builder, _) {
       group(
-        'Given design held by a paused chat, its note n1 still owed, and another ready coordinator,',
+        'Given design held by a paused chat, its notes at once, its note n1 still owed, and another ready coordinator,',
         () {
           late DecisionWorld world;
           late String repository;
@@ -35,6 +36,10 @@ void main() {
               first.token,
               file: '$repository/design/index.html',
               topic: 'design',
+            );
+            await world.pages.setNotes(
+              (await world.pageRowsOf(first)).single.id!,
+              PageNotes.atOnce,
             );
             await world.pause(first, session: 's52-paused-page');
             final page = (await world.pageRowsOf(first)).single;

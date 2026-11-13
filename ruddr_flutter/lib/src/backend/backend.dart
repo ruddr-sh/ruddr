@@ -199,6 +199,12 @@ abstract interface class Backend {
     String? note,
   });
 
+  /// Deletes your [note], as `n3`, on decision [id], a page's question,
+  /// while it waits to be sent with its page's notes (S81's
+  /// decisions.delete): it never reaches its agent, and the decision's view
+  /// loses it. One the server refuses, as one already sent, is [Refused].
+  Future<void> deleteDecisionNote(DecisionId id, String note);
+
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
   /// does once it shows you the decision, and with [version], the version it
   /// shows, keeps the newest you've seen on its row, never moved back.
@@ -243,6 +249,23 @@ abstract interface class Backend {
   /// Your [words] in page [id]'s note [note], as `n3`, which open it again
   /// once resolved. Returns its entry. One the server refuses is [Refused].
   Future<PageEntry> writeInPageNote(PageId id, String note, String words);
+
+  /// Sets how your notes on page [id] and its questions reach its agent, as
+  /// its bar's switch does (S81's pages.setNotes): together keeps each until
+  /// [sendPageNotes]; at once sends what waits. Every device's page row
+  /// takes it.
+  Future<void> setPageNotes(PageId id, PageNotes notes);
+
+  /// Send notes (S81's pages.sendNotes): what waits of your notes and
+  /// writes on page [id] and your notes on its questions reaches its agent,
+  /// in one turn, each its chat's line at that time.
+  Future<void> sendPageNotes(PageId id);
+
+  /// Deletes your [note], a note or a write as `n3`, on page [id] while it
+  /// waits to be sent (S81's pages.delete): a note's writes go with it, and
+  /// neither reaches its agent; the page's thread loses them. One the
+  /// server refuses, as one already sent, is [Refused].
+  Future<void> deletePageNote(PageId id, String note);
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
   /// [version], Seen's, keeps it as the newest you've seen, never moved

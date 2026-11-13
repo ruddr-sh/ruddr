@@ -264,6 +264,7 @@ void main() {
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
             pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
             await world.pages.note(
               pageId,
               version: 1,
@@ -302,23 +303,23 @@ void main() {
 
         test(
           'when its row is read, '
-          'then its notes go at once, as a new page\'s do until the app has Send notes.',
+          'then its notes go together, as a new page\'s do.',
           () async {
             expect(
               (await world.pageRowsOf(coordinator)).single.notes,
-              PageNotes.atOnce,
+              PageNotes.together,
             );
           },
         );
 
         test(
-          'when you set its notes together, '
-          'then the pages\' stream tells every device its row with its notes together.',
+          'when you set its notes at once, '
+          'then the pages\' stream tells every device its row with its notes at once.',
           () async {
             final told = world.pages.watch().firstWhere(
-              (event) => event.page?.notes == PageNotes.together,
+              (event) => event.page?.notes == PageNotes.atOnce,
             );
-            await world.pages.setNotes(pageId, PageNotes.together);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
 
             expect((await told).page?.id, pageId);
           },

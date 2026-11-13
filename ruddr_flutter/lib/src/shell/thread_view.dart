@@ -25,9 +25,9 @@ import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
-import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
@@ -1363,20 +1363,11 @@ class _BubbleViewState extends State<BubbleView> {
                 // The agent's across the whole column, as the chat page
                 // stretches its `.msg.agent .bubble`.
                 : BoxConstraints.tightFor(width: constraints.maxWidth),
-            // app.css's `.pending .bubble`: the whole bubble, its ground and
-            // its words, at the page's dim while it is on its way or queued,
-            // which comes up to full once the agent takes it. An Opacity
-            // takes a layer of its own even at
-            // full, so only a bubble under its dim has one, and the others
-            // are drawn as they were.
-            child: StateFade(
+            // The whole bubble, its ground and its words, at the page's dim
+            // while it is on its way or queued, which comes up to full once
+            // the agent takes it.
+            child: PendingDim(
               on: queued || sending != null,
-              builder: (context, t, drawn) => t == 0
-                  ? drawn!
-                  : Opacity(
-                      opacity: lerpDouble(1, _queuedDim, t)!,
-                      child: drawn,
-                    ),
               child: KeyedSubtree(
                 key: _drawn,
                 child: yours
@@ -1476,10 +1467,6 @@ class _BubbleViewState extends State<BubbleView> {
     );
   }
 }
-
-/// How much of a message waiting in the agent's queue shows, its ground and
-/// words alike: app.css's `.pending .bubble`.
-const _queuedDim = .45;
 
 /// The text of a message's [block], as written.
 String _textOf(ThreadItem block) => switch (block) {

@@ -1,22 +1,32 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/pending_dim.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'info_run.dart';
 import 'message_text.dart';
+import 'pages_state.dart';
 import 'time.dart';
 
 /// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
@@ -26,7 +36,10 @@ import 'time.dart';
 /// agent's replies under its chat's avatar and name, a line for each patch,
 /// with the version it made, and one for the settle. Links show only under
 /// Commits. With nothing yet, it says so, and, while you can [write], where a
-/// note goes. What arrives opens in at its end (motion.md).
+/// note goes. On a page's question, a note of yours waiting for its page's
+/// Send notes is dimmed, saying so, and can be deleted ([WaitingToSend]).
+/// What arrives opens in at its end, and what's deleted folds away
+/// (motion.md).
 class DecisionThread extends HookConsumerWidget {
   const DecisionThread({
     super.key,
@@ -89,6 +102,36 @@ class DecisionThread extends HookConsumerWidget {
     );
     // The note it came from counts once, copied or not.
     final talk = view.talk + (from != null && copied == null ? 1 : 0);
+    // A page's question's notes wait with its page's while they go
+    // together (S81).
+    final page = decision.onPage
+        ? pageOfQuestion(
+            ref.watch(agentPagesProvider).value ?? const <AgentPage>[],
+            decision,
+          )
+        : null;
+    Widget entryOf(DecisionEntry entry) {
+      final drawn = _EntryOf(
+        decision: decision,
+        view: view,
+        entry: entry,
+        chat: chat,
+        now: now,
+      );
+      return switch (entry) {
+        DecisionEntry(kind: DecisionEntryKind.note, :final id?)
+            when decision.onPage =>
+          WaitingToSend(
+            waits: questionNoteWaits(decision, page, entry),
+            // Under the words, past who wrote them ([ThreadTalk]).
+            indent: 28,
+            onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
+            child: drawn,
+          ),
+        _ => drawn,
+      };
+    }
+
     final column = GlideColumn(
       gap: 12,
       children: [
@@ -132,16 +175,11 @@ class DecisionThread extends HookConsumerWidget {
             key: const ValueKey('none'),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
-        for (final (index, entry) in entries)
+        // Each by its own, so that one deleted leaves alone.
+        for (final (_, entry) in entries)
           KeyedSubtree(
-            key: ValueKey(entry.id ?? '${entry.kind.name}:$index'),
-            child: _EntryOf(
-              decision: decision,
-              view: view,
-              entry: entry,
-              chat: chat,
-              now: now,
-            ),
+            key: ValueKey(entry.id ?? (entry.kind, entry.at)),
+            child: entryOf(entry),
           ),
       ],
     );
@@ -152,6 +190,23 @@ class DecisionThread extends HookConsumerWidget {
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
       child: column,
+    );
+  }
+}
+
+/// Deletes your [note] on decision [id] as it waits with its page's notes
+/// (S81): one the server refuses, as one sent meanwhile, is reported.
+Future<void> _deleteNote(WidgetRef ref, DecisionId id, String note) async {
+  try {
+    await ref.read(backendProvider).deleteDecisionNote(id, note);
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while deleting a note'),
+      ),
     );
   }
 }
@@ -233,7 +288,11 @@ class _EntryOf extends StatelessWidget {
           what: settledLabel(decision, entry.options),
         ),
       ),
-      DecisionEntryKind.link => const SizedBox.shrink(),
+      // A view's thread keeps no delete and no send
+      // ([DecisionView.gained]).
+      DecisionEntryKind.link ||
+      DecisionEntryKind.delete ||
+      DecisionEntryKind.send => const SizedBox.shrink(),
     };
   }
 }
@@ -374,6 +433,95 @@ class ThreadTalk extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Your words in a thread, a page's note or write or a note on a page's
+/// question, as they wait for their page's Send notes (S81; decisions.md,
+/// *A page's notes go together or at once*): [child], dimmed as a message
+/// you queued is ([PendingDim]), over a line [indent] in that says it
+/// waits, with Delete, an icon with its tip, shown on hover or once you
+/// click or tap them (shell.md, *An item's actions are icons*). Sent, the
+/// dim lifts and the line folds away; while they don't wait, it is [child]
+/// as it was.
+class WaitingToSend extends HookWidget {
+  const WaitingToSend({
+    super.key,
+    required this.waits,
+    required this.onDelete,
+    required this.child,
+    this.indent = 0,
+  });
+
+  final bool waits;
+  final VoidCallback onDelete;
+  final Widget child;
+
+  /// How far in its line stands, under the words rather than who wrote
+  /// them.
+  final double indent;
+
+  /// What its line says.
+  static const line = 'Waits for Send notes';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final tapped = useState(false);
+    final delete = IconButtonGhost(
+      glyph: Glyphs.trash,
+      label: 'Delete',
+      onPressed: onDelete,
+    );
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: waits ? () => tapped.value = !tapped.value : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PendingDim(on: waits, child: child),
+            Fold(
+              child: waits
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: indent,
+                        top: 2,
+                      ),
+                      child: Row(
+                        spacing: 6,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              line,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: FontSizes.xs,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ),
+                          ShownFade(
+                            shown: hovered.value || tapped.value,
+                            child: FormFactor.of(context) == FormFactor.phone
+                                ? delete
+                                : Tooltip(message: 'Delete', child: delete),
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
