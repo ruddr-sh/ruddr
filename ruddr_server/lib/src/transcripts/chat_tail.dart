@@ -198,23 +198,34 @@ final class ChatTail {
 
   /// Moves to the transcript at [path], from its last whole line, or from
   /// its start once it appears. Messages still queued go, and those still
-  /// queued in the new transcript come as new items.
+  /// queued in the new transcript come as new items. The tail's first
+  /// transcript is read from its start, unless it is [resumed].
   /// Switches run one at a time, in the order asked.
-  Future<void> switchTo({required String key, required String path}) =>
-      _switching = _switching.then((_) async {
-        if (_closed || path == _path) return;
-        await _stopFile();
-        if (_closed) return;
-        if (queued.isNotEmpty) {
-          _events.add(TailItems(const [], [for (final q in queued) q.id]));
-        }
-        _queued.clear();
-        _events.add(TailSwitched(key: key, path: path));
-        // A session's first transcript is read from its start: its first
-        // lines may already be there when its label arrives.
-        _follow(key, path, fromStart: _path == null, announce: true);
-        await _ready;
-      });
+  Future<void> switchTo({
+    required String key,
+    required String path,
+    bool resumed = false,
+  }) => _switching = _switching.then((_) async {
+    if (_closed || path == _path) return;
+    await _stopFile();
+    if (_closed) return;
+    if (queued.isNotEmpty) {
+      _events.add(TailItems(const [], [for (final q in queued) q.id]));
+    }
+    _queued.clear();
+    _events.add(TailSwitched(key: key, path: path));
+    // A session's first transcript is read from its start: its first
+    // lines may already be there when its label arrives. A resumed
+    // session's holds its earlier runs, up to 1.3 GiB of the owner's (S91),
+    // which its pages have: it is read from its end, as a later one is.
+    _follow(
+      key,
+      path,
+      fromStart: _path == null && !resumed,
+      announce: true,
+    );
+    await _ready;
+  });
 
   /// The transcript it follows; null before the first.
   String? get path => _path;

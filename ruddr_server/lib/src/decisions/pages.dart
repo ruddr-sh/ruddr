@@ -1216,11 +1216,15 @@ final class PageService {
   /// or write that waited has its line at the time it was sent, and one
   /// that waits, or that you deleted, none (S81).
   Future<List<ChatItem>> _chatLinesOf(int chatId) async {
+    final rows = [
+      for (final row in _rows.values)
+        if (row.chatId == chatId) row,
+    ];
+    final threads = await _eachRead(rows, _threadOf);
     final lines = <ChatItem>[];
-    for (final row in _rows.values.toList()) {
-      if (row.chatId != chatId) continue;
+    for (final (index, row) in rows.indexed) {
       lines.add(_cardOf(row));
-      final thread = await _threadOf(row);
+      final thread = threads[index];
       final gone = _deletedIn(thread);
       final sends = DecisionService._sendsIn(thread);
       final told = <PageEntryKind, int>{};

@@ -14,9 +14,13 @@ Future<T> next<T extends HcChange>(
     .first
     .timeout(const Duration(seconds: 5));
 
-/// Waits until [condition] holds, checking every 10 ms, for up to 5 s.
-Future<void> until(bool Function() condition) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+/// Waits until [condition] holds, checking every 10 ms, for up to
+/// [within].
+Future<void> until(
+  bool Function() condition, {
+  Duration within = const Duration(seconds: 5),
+}) async {
+  final deadline = DateTime.now().add(within);
   while (!condition()) {
     if (DateTime.now().isAfter(deadline)) {
       throw TimeoutException('the condition never held');

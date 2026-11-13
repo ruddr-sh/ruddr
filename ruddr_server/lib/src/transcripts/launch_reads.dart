@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
@@ -98,8 +103,13 @@ typedef BackgroundCommand = ({String command, DateTime since});
 /// Read as the file grows, each read going on from where the last stopped,
 /// a line still being written read whole the next time; reads run one at a
 /// time.
+///
+/// The first read of a chat's transcript reads it whole, which the owner's
+/// hold up to 1.3 GiB of (S91): a stretch longer than [inlineBytes] is read
+/// in an isolate of its own, so the server's loop answers meanwhile, and
+/// only the lines whose bytes hold what the reader looks for are decoded.
 sealed class BackgroundReader {
-  BackgroundReader(this.path);
+  BackgroundReader(this.path, this._scan);
 
   /// The reader of a [kind] agent's transcript at [path]; null for an
   /// unknown kind.
@@ -109,54 +119,170 @@ sealed class BackgroundReader {
     AgentKind.unknown => null,
   };
 
+  /// The longest stretch read on the server's own loop: about 6 ms of it.
+  static const inlineBytes = 1024 * 1024;
+
   final String path;
-  var _offset = 0;
+
+  /// What the lines read so far told, and where the next read starts.
+  _Scan _scan;
   Future<void> _reading = Future.value();
 
   /// The ones running now, oldest first, by the transcript as it is now.
   Future<List<BackgroundCommand>> running() {
     final read = _reading.then((_) => _readOn());
     _reading = read.then<void>((_) {}, onError: (Object _) {});
-    return read.then((_) => List.unmodifiable(_commands));
+    return read.then((_) => List.unmodifiable(_scan.commands));
   }
 
   /// Whether one still runs, by the transcript as it is now.
   Future<bool> anyRunning() async => (await running()).isNotEmpty;
 
-  /// The ones running, oldest first.
-  Iterable<BackgroundCommand> get _commands;
-
-  /// Reads one whole [line] of the transcript.
-  void _read(String line);
-
   Future<void> _readOn() async {
     final file = File(path);
     if (!await file.exists()) return;
+    final end = await file.length();
+    final scan = _scan;
+    if (end <= scan.offset) return;
+    if (end - scan.offset > inlineBytes) {
+      _scan = await _readApart(scan, path, end);
+      return;
+    }
     final raf = await file.open();
     try {
-      final end = await raf.length();
-      await raf.setPosition(_offset);
-      final pending = <int>[];
-      var lineStart = _offset;
-      while (lineStart + pending.length < end) {
-        final chunk = await raf.read(1024 * 1024);
-        if (chunk.isEmpty) break;
-        var from = 0;
-        for (var i = 0; i < chunk.length; i++) {
-          if (chunk[i] != 0x0a) continue;
-          pending.addAll(chunk.sublist(from, i));
-          _read(utf8.decode(pending, allowMalformed: true));
-          lineStart += pending.length + 1;
-          pending.clear();
-          from = i + 1;
-        }
-        pending.addAll(chunk.sublist(from));
-      }
-      // A partial line is read again, whole, next time.
-      _offset = lineStart;
+      await raf.setPosition(scan.offset);
+      scan.take(await raf.read(end - scan.offset));
     } finally {
       await raf.close();
     }
+  }
+
+  /// The reads [_readApart] makes at once, at most: each holds a core while
+  /// it lasts, and more would take those the server's loop and the agents
+  /// need (S91's probe: twelve at once on four cores held a page 2.4 s).
+  static const readsApart = 2;
+  static var _apart = 0;
+  static final _waiting = Queue<Completer<void>>();
+
+  /// [scan] once it has read [path] up to [end], in an isolate of its own,
+  /// after the reads before it: a copy goes there, and comes back.
+  static Future<_Scan> _readApart(_Scan scan, String path, int end) async {
+    if (_apart < readsApart) {
+      _apart++;
+    } else {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await Isolate.run(() => scan.readTo(path, end));
+    } finally {
+      if (_waiting.isEmpty) {
+        _apart--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+}
+
+/// What a [BackgroundReader] has read of its transcript: where its next
+/// read starts, the start of a line, and what the lines before told. Plain
+/// data, so that an isolate can read on with a copy and hand it back.
+sealed class _Scan {
+  /// Where the next read starts: a line's start, as a line still being
+  /// written is read again, whole, the next time.
+  var offset = 0;
+
+  /// The ones running, oldest first.
+  Iterable<BackgroundCommand> get commands;
+
+  /// What a line holds when it may tell [read] anything: none of the
+  /// others is read.
+  _Needles get needles;
+
+  /// Reads one whole [line] of the transcript.
+  void read(String line);
+
+  /// Reads the whole lines of [bytes], which start at [offset], and moves
+  /// [offset] past the last of them.
+  void take(Uint8List bytes) {
+    final needles = this.needles;
+    var start = 0;
+    while (true) {
+      final end = bytes.indexOf(0x0a, start);
+      if (end < 0) break;
+      if (needles.inBytes(bytes, start, end)) {
+        read(
+          utf8.decode(
+            Uint8List.sublistView(bytes, start, end),
+            allowMalformed: true,
+          ),
+        );
+      }
+      start = end + 1;
+    }
+    offset += start;
+  }
+
+  /// This scan once it has read the transcript at [path] from [offset] up
+  /// to [end], a megabyte at a time.
+  _Scan readTo(String path, int end) {
+    final raf = File(path).openSync();
+    try {
+      raf.setPositionSync(offset);
+      // The bytes read past [offset]: a line not ended yet.
+      final pending = BytesBuilder(copy: false);
+      var position = offset;
+      while (position < end) {
+        final chunk = raf.readSync(min(1024 * 1024, end - position));
+        if (chunk.isEmpty) break;
+        position += chunk.length;
+        pending.add(chunk);
+        // A line longer than a chunk waits for its end.
+        if (chunk.lastIndexOf(0x0a) < 0) continue;
+        final bytes = pending.takeBytes();
+        final from = offset;
+        take(bytes);
+        pending.add(Uint8List.sublistView(bytes, offset - from));
+      }
+      return this;
+    } finally {
+      raf.closeSync();
+    }
+  }
+}
+
+/// The ASCII texts a reader looks for in a line, as bytes: a line's UTF-8
+/// holds one exactly when its text does.
+final class _Needles {
+  _Needles(List<String> texts)
+    : _needles = [for (final text in texts) ascii.encode(text)] {
+    for (final needle in _needles) {
+      _first[needle.first] = 1;
+    }
+  }
+
+  final List<Uint8List> _needles;
+
+  /// Whether a byte is one of the needles' first.
+  final _first = Uint8List(256);
+
+  /// Whether `bytes[from, to)` holds one of the needles.
+  bool inBytes(Uint8List bytes, int from, int to) {
+    for (var i = from; i < to; i++) {
+      final byte = bytes[i];
+      if (_first[byte] == 0) continue;
+      for (final needle in _needles) {
+        if (needle[0] != byte || i + needle.length > to) continue;
+        var j = 1;
+        while (j < needle.length && bytes[i + j] == needle[j]) {
+          j++;
+        }
+        if (j == needle.length) return true;
+      }
+    }
+    return false;
   }
 }
 
@@ -174,8 +300,11 @@ sealed class BackgroundReader {
 /// newest Bash calls when its result names the task, at once for one run in
 /// the background, and once Ctrl+B sends a running one there.
 final class BackgroundTasks extends BackgroundReader {
-  BackgroundTasks(super.path);
+  BackgroundTasks(String path) : super(path, _TaskScan());
+}
 
+/// What [BackgroundTasks] has read.
+final class _TaskScan extends _Scan {
   /// The tasks that haven't ended, by task id, oldest first.
   final _running = <String, BackgroundCommand>{};
 
@@ -188,11 +317,22 @@ final class BackgroundTasks extends BackgroundReader {
 
   static final _taskId = RegExp(r'<task-id>([^<]+)</task-id>');
 
-  @override
-  Iterable<BackgroundCommand> get _commands => _running.values;
+  static final _needles = _Needles([
+    '"name":"Bash"',
+    'backgroundTaskId',
+    '<task-notification>',
+    '"TaskStop"',
+    '"task_id"',
+  ]);
 
   @override
-  void _read(String line) {
+  Iterable<BackgroundCommand> get commands => _running.values;
+
+  @override
+  _Needles get needles => _needles;
+
+  @override
+  void read(String line) {
     final calls = line.contains('"name":"Bash"');
     final starts = line.contains('backgroundTaskId');
     final ends = line.contains('<task-notification>');
@@ -301,8 +441,11 @@ final class BackgroundTasks extends BackgroundReader {
 /// CommandExecution. A call that only polls a session
 /// (CodexAdapter.pollsOnly) starts nothing.
 final class CodexCommands extends BackgroundReader {
-  CodexCommands(super.path);
+  CodexCommands(String path) : super(path, _CommandScan());
+}
 
+/// What [CodexCommands] has read.
+final class _CommandScan extends _Scan {
   /// The agent's newest calls whose output hasn't come, by call id, at most
   /// [_keptCalls].
   final _calls = <String, BackgroundCommand>{};
@@ -318,14 +461,23 @@ final class CodexCommands extends BackgroundReader {
 
   static final _session = RegExp(r'"session_id"\s*:\s*"?(\d+)');
 
+  static final _needles = _Needles([
+    '_tool_call',
+    'function_call',
+    'CommandExecution',
+  ]);
+
   @override
-  Iterable<BackgroundCommand> get _commands => [
+  Iterable<BackgroundCommand> get commands => [
     for (final command in _sessions.values)
       (command: oneLine(command.command), since: command.since),
   ];
 
   @override
-  void _read(String line) {
+  _Needles get needles => _needles;
+
+  @override
+  void read(String line) {
     if (!line.contains('_tool_call') &&
         !line.contains('function_call') &&
         !line.contains('CommandExecution')) {

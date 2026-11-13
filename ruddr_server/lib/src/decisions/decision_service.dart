@@ -1128,11 +1128,15 @@ final class DecisionService {
   /// one's in its thread's order.
   Future<List<ChatItem>> chatLinesOf(int chatId) async {
     await _read.future;
+    final rows = [
+      for (final row in _rows.values)
+        if (row.chatId == chatId) row,
+    ];
+    final threads = await _eachRead(rows, _threadOf);
     final lines = <ChatItem>[];
-    for (final row in _rows.values.toList()) {
-      if (row.chatId != chatId) continue;
+    for (final (index, row) in rows.indexed) {
       if (_cardOf(row) case final card?) lines.add(card);
-      final thread = await _threadOf(row);
+      final thread = threads[index];
       final gone = _deletedIn(thread);
       final sends = _sendsIn(thread);
       for (final line in thread) {
@@ -2643,6 +2647,28 @@ final class DecisionService {
 /// A caller of the CLI: its chat, its project and folder, and whether
 /// it's a member, whose questions go to its coordinator (S55).
 typedef _Caller = ({int chatId, int projectId, String folder, bool member});
+
+/// [read] of each of [rows], in their order, [_readsAtOnce] under way at a
+/// time. Read one after another, a page of a chat of many decisions and
+/// pages waited at each read for whatever else the server's loop ran
+/// meanwhile (S91).
+Future<List<T>> _eachRead<R, T>(
+  List<R> rows,
+  Future<T> Function(R row) read,
+) async {
+  final all = <T>[];
+  for (var start = 0; start < rows.length; start += _readsAtOnce) {
+    all.addAll(
+      await Future.wait([
+        for (final row in rows.skip(start).take(_readsAtOnce)) read(row),
+      ]),
+    );
+  }
+  return all;
+}
+
+/// The reads [_eachRead] has under way at once: each holds a file open.
+const _readsAtOnce = 32;
 
 /// How the decisions follow one project's main: a watch on its ref, or a
 /// timer that reads it, and whether a read waits to run.

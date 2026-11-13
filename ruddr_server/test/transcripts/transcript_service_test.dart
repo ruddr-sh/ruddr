@@ -758,6 +758,143 @@ void main() {
           },
         );
       });
+
+      /// The items [events] brought, in order.
+      List<ChatItem> itemsIn(List<TailEvent> events) => [
+        for (final event in events)
+          if (event is TailItems) ...event.items,
+      ];
+
+      group(
+        'Given a chat whose resumed agent\'s terminal has no transcript yet, '
+        'its tail, '
+        'and its session\'s transcript holding its earlier runs\' turns,',
+        () {
+          late FakeHcCore core;
+          late Chat chat;
+          late String path;
+          late List<String> lines;
+          late ChatTail tail;
+          late List<TailEvent> events;
+
+          setUpAll(() async {
+            core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            path = '${(await scratchFolder()).path}/s-1.jsonl';
+            lines = fixtureLines('claude/main.jsonl');
+            await writeLines(
+              path,
+              lines.take(
+                lines.lastIndexWhere((l) => l.contains('"assistant"')),
+              ),
+            );
+            chat = await chatIn('t9');
+            core.terminals = [
+              terminalRecord('t9', labels: labelsOf(chat, [])),
+            ];
+            final service = await started(core, [chat]);
+            tail = (await service.follow(chat.id!))!;
+            events = [];
+            final subscription = tail.events.listen(events.add);
+            addTearDown(subscription.cancel);
+          });
+
+          test(
+            'when its agent labels that transcript as a resume and writes a '
+            'line there, '
+            'then only that new line comes, after the switch.',
+            () async {
+              core.push(
+                event(++core.seq, 'labels', 't9', {
+                  'labels': labelsOf(chat, [
+                    (
+                      id: 's-1',
+                      path: path,
+                      source: 'resume',
+                      at: 1794034700000,
+                    ),
+                  ]),
+                }),
+              );
+              await until(() => events.whereType<TailSwitched>().isNotEmpty);
+              // The new line comes once the tail found where it starts in
+              // that transcript, which it does after telling the switch.
+              await tail.ready;
+              await appendLines(path, [
+                lines[lines.lastIndexWhere((l) => l.contains('"assistant"'))],
+              ]);
+              await until(() => itemsIn(events).isNotEmpty);
+
+              expect(events.first, isA<TailSwitched>());
+              expect(
+                [for (final item in itemsIn(events)) item.text],
+                [
+                  'after',
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat whose new agent\'s terminal has no transcript yet, '
+        'its tail, '
+        'and its first session\'s transcript holding its first turn already,',
+        () {
+          late FakeHcCore core;
+          late Chat chat;
+          late String path;
+          late List<TailEvent> events;
+
+          setUpAll(() async {
+            core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            path = '${(await scratchFolder()).path}/s-1.jsonl';
+            await File(fixture('claude/cleared.jsonl')).copy(path);
+            chat = await chatIn('t10');
+            core.terminals = [
+              terminalRecord('t10', labels: labelsOf(chat, [])),
+            ];
+            final service = await started(core, [chat]);
+            final tail = (await service.follow(chat.id!))!;
+            events = [];
+            final subscription = tail.events.listen(events.add);
+            addTearDown(subscription.cancel);
+          });
+
+          test(
+            'when its agent labels that transcript as its startup, '
+            'then that turn\'s items come, after the switch.',
+            () async {
+              core.push(
+                event(++core.seq, 'labels', 't10', {
+                  'labels': labelsOf(chat, [
+                    (
+                      id: 's-1',
+                      path: path,
+                      source: 'startup',
+                      at: 1794034700000,
+                    ),
+                  ]),
+                }),
+              );
+              await until(
+                () => events.whereType<TailTurnFinished>().isNotEmpty,
+              );
+
+              expect(events.first, isA<TailSwitched>());
+              expect(
+                [for (final item in itemsIn(events)) item.text],
+                [
+                  'Reply with one word: cleared.',
+                  'cleared.',
+                ],
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

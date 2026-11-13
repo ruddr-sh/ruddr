@@ -540,10 +540,17 @@ final class TranscriptService {
         unawaited(tail.close());
       } else if (path != null && path != tail.path) {
         final key = terminal.labels['ruddr.session'] ?? path;
-        unawaited(tail.switchTo(key: key, path: path));
+        unawaited(
+          tail.switchTo(key: key, path: path, resumed: _resumed(terminal)),
+        );
       }
     }
   }
+
+  /// Whether [terminal]'s current transcript is a resumed session's, as its
+  /// SessionStart hook labels it.
+  static bool _resumed(HcTerminal terminal) =>
+      terminal.labels['ruddr.source'] == 'resume';
 
   /// [chatId]'s agent's terminal among [terminals]: the one its row names,
   /// else the live one labelled with it, as during a launch, before the row
@@ -564,7 +571,9 @@ final class TranscriptService {
     if (chatId == null || _secondOnChat(chatId, terminal)) return;
     final key = terminal.labels['ruddr.session'] ?? path;
     for (final tail in _tails[chatId]?.toList() ?? <ChatTail>[]) {
-      unawaited(tail.switchTo(key: key, path: path));
+      unawaited(
+        tail.switchTo(key: key, path: path, resumed: _resumed(terminal)),
+      );
     }
   }
 
