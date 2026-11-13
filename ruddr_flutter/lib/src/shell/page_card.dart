@@ -213,7 +213,7 @@ class PageLineView extends ConsumerWidget {
     final page = ref.watch(agentPageProvider(line.page));
     final label = page?.topicLabel ?? 'the page';
     final entry = line.entry;
-    final words = (entry.words ?? '').trim().split('\n').first;
+    final words = (entry.words ?? '').trim();
     final row = switch (entry.kind) {
       PageEntryKind.note => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.pin,

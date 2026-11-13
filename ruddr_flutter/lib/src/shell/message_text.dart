@@ -116,28 +116,275 @@ class _Mention extends md.InlineSyntax {
 }
 
 /// The first line of a message's words as its Markdown reads them, with no
-/// marks: those of its first block that has any, such as a paragraph, a
-/// heading, a list's item or a code block's code, up to their first line
-/// break. A block's words are all those of its own line, formatted or not,
-/// and none of a block it holds, such as a list in a list's item. Where its
-/// Markdown reads none, its first line as written.
-String firstLineOf(String text) {
-  String? wordsIn(List<md.Node> nodes) {
-    final own = StringBuffer();
-    for (final node in nodes) {
+/// marks: those its line draws ([MessageLine]).
+String firstLineOf(String text) =>
+    _linesOf(text, first: true).map((run) => run.words).join();
+
+/// A message's words where they show on a line, or a title's few, as its
+/// bubble reads them (A69): their bold, italic, struck and code words drawn
+/// so, a link as its words and an image as its own, and never a mark as
+/// written; after [lead], the app's own words before them, as written.
+///
+/// Its [first] line alone, by default where it shows on one, as [maxLines]
+/// or the [DefaultTextStyle]'s holds it: the words of the first block that
+/// has any, such as a paragraph, a heading, a list's item or a code block's
+/// code, up to their first line break. A block's words are all those of its
+/// own line, formatted or not, and none of a block it holds, such as a list
+/// in a list's item. Otherwise every block's words, each block on lines of
+/// its own, a list's item after its disc or its number. Where Markdown reads
+/// none, its first line, or its words, as written. Words that hold no
+/// blocks, [inline], as a table's cell's, are read as GitHub reads a cell.
+class MessageLine extends StatelessWidget {
+  const MessageLine(
+    this.text, {
+    super.key,
+    this.lead = '',
+    this.style,
+    this.maxLines,
+    this.overflow,
+    this.softWrap,
+    this.textAlign,
+    this.first,
+    this.inline = false,
+  });
+
+  final String text;
+  final String lead;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final bool? softWrap;
+  final TextAlign? textAlign;
+  final bool? first;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final around = DefaultTextStyle.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (lead.isNotEmpty) TextSpan(text: lead),
+          ...messageLineSpans(
+            text,
+            palette: Palette.of(context),
+            fontSize: around.style.merge(style).fontSize ?? FontSizes.m,
+            first: first ?? (maxLines ?? around.maxLines) == 1,
+            inline: inline,
+          ),
+        ],
+      ),
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      softWrap: softWrap,
+      textAlign: textAlign,
+    );
+  }
+}
+
+/// [text]'s words as [MessageLine] draws them, in a type of [fontSize]: its
+/// [first] line alone, or else all its blocks', a block a line; read as a
+/// table's cell where [inline].
+List<TextSpan> messageLineSpans(
+  String text, {
+  required Palette palette,
+  required double fontSize,
+  bool first = true,
+  bool inline = false,
+}) => [
+  for (final run in _linesOf(text, first: first, inline: inline))
+    TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
+];
+
+/// The runs of [text]'s line, or of its lines, as [MessageLine] reads them,
+/// which each text keeps once read: a long message is read once, however
+/// often its row is drawn.
+List<_Run> _linesOf(String text, {required bool first, bool inline = false}) {
+  final key = (text, first, inline);
+  if (_read.remove(key) case final runs?) return _read[key] = runs;
+  if (_read.length == _readMost) _read.remove(_read.keys.first);
+  return _read[key] = inline
+      ? _readCell(text, first: first)
+      : _readLines(text, first: first);
+}
+
+final _read = <(String, bool, bool), List<_Run>>{};
+
+/// How many texts' lines are kept read: more than a screen shows at once.
+const _readMost = 512;
+
+/// The runs of [text] read as GitHub reads a table's cell, its words alone.
+List<_Run> _readCell(String text, {required bool first}) {
+  final runs = <_Run>[];
+  _runsOf(
+    md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+    ).parseInline(text),
+    const _Marks(),
+    runs,
+    first: first,
+  );
+  return runs.any((run) => run.words.trim().isNotEmpty)
+      ? _trimmed(runs)
+      : [_Run(text.trim())];
+}
+
+List<_Run> _readLines(String text, {required bool first}) {
+  final lines = <List<_Run>>[];
+  // What the next line leads with on lines of their own: its list item's
+  // disc, or its number and a stop, as the bubble draws them.
+  String? item;
+  void visit(List<md.Node> nodes, {md.Element? list}) {
+    var own = <md.Node>[];
+    void close() {
+      if (first && lines.isNotEmpty) return;
+      final runs = <_Run>[];
+      _runsOf(own, const _Marks(), runs, first: first);
+      own = [];
+      if (!runs.any((run) => run.words.trim().isNotEmpty)) return;
+      lines.add([if (item case final lead? when !first) _Run(lead), ...runs]);
+      item = null;
+    }
+
+    for (final (index, node) in nodes.indexed) {
       if (node is md.Element && _blocks.contains(node.tag)) {
-        if (own.toString().trim().isNotEmpty) return own.toString();
-        own.clear();
-        if (wordsIn(node.children ?? const []) case final words?) return words;
+        close();
+        if (node.tag == 'li' && list != null) {
+          item = list.tag == 'ol'
+              ? '${(int.tryParse(list.attributes['start'] ?? '') ?? 1) + index}. '
+              : '• ';
+        }
+        visit(node.children ?? const [], list: node);
+        item = null;
       } else {
-        own.write(node.textContent);
+        own.add(node);
       }
     }
-    return own.toString().trim().isNotEmpty ? own.toString() : null;
+    close();
   }
 
-  final words = wordsIn(_parseMessage(text))?.trim() ?? '';
-  return (words.isEmpty ? text.trim() : words).split('\n').first.trim();
+  visit(_parseMessage(text));
+  if (lines.isEmpty) {
+    final written = text.trim();
+    return [_Run(first ? written.split('\n').first.trim() : written)];
+  }
+  return [
+    for (final (index, line) in lines.indexed) ...[
+      if (index > 0) const _Run('\n'),
+      ..._trimmed(line),
+    ],
+  ];
+}
+
+/// [line]'s runs without the room before its first words and after its
+/// last, such as the line break that ends a code block's code.
+List<_Run> _trimmed(List<_Run> line) {
+  final runs = [...line];
+  while (runs.first.words.trim().isEmpty) {
+    runs.removeAt(0);
+  }
+  while (runs.last.words.trim().isEmpty) {
+    runs.removeLast();
+  }
+  final start = runs.first;
+  runs.first = _Run(start.words.trimLeft(), start.marks);
+  final end = runs.last;
+  runs.last = _Run(end.words.trimRight(), end.marks);
+  return runs;
+}
+
+/// Adds the runs of [nodes], a block's own, with [marks] and each node's
+/// own, to [runs]: up to the first line break past its first words when
+/// [first], which it returns whether it reached.
+bool _runsOf(
+  List<md.Node> nodes,
+  _Marks marks,
+  List<_Run> runs, {
+  required bool first,
+}) {
+  bool add(String words) {
+    final begun = runs.any((run) => run.words.trim().isNotEmpty);
+    final from = first && !begun ? words.trimLeft() : words;
+    final end = first ? from.indexOf('\n') : -1;
+    runs.add(_Run(end < 0 ? from : from.substring(0, end), marks));
+    return end >= 0;
+  }
+
+  for (final node in nodes) {
+    final ended = switch (node) {
+      md.Text(:final text) => add(text),
+      md.Element(tag: 'br') => add('\n'),
+      md.Element(tag: 'img') => add(node.attributes['alt'] ?? ''),
+      md.Element(:final tag, :final children?) => _runsOf(
+        children,
+        marks.and(tag),
+        runs,
+        first: first,
+      ),
+      _ => false,
+    };
+    if (ended) return true;
+  }
+  return false;
+}
+
+/// Some of a line's words, and the [marks] they are drawn with.
+@immutable
+class _Run {
+  const _Run(this.words, [this.marks = const _Marks()]);
+
+  final String words;
+  final _Marks marks;
+}
+
+/// The marks a line draws: bold, italic, struck and code, as the bubble's
+/// own (MessageText's sheet and its code spans).
+@immutable
+class _Marks {
+  const _Marks({
+    this.bold = false,
+    this.italic = false,
+    this.struck = false,
+    this.code = false,
+  });
+
+  final bool bold;
+  final bool italic;
+  final bool struck;
+  final bool code;
+
+  /// These marks and [tag]'s, a Markdown element's.
+  _Marks and(String tag) => _Marks(
+    bold: bold || tag == 'strong',
+    italic: italic || tag == 'em',
+    struck: struck || tag == 'del',
+    code: code || tag == 'code',
+  );
+
+  /// Their style on words of [fontSize]: code in the bubble's code type, as
+  /// much smaller than the words as a bubble's, its weight and slant its own.
+  TextStyle? style(Palette palette, double fontSize) =>
+      !(bold || italic || struck || code)
+      ? null
+      : TextStyle(
+          fontFamily: code ? Fonts.code : null,
+          fontFamilyFallback: code ? Fonts.fallback : null,
+          fontSize: code ? fontSize * _CodeSpan._size / FontSizes.m : null,
+          color: code ? palette.code : null,
+          fontWeight: code
+              ? FontWeight.w400
+              : bold
+              ? FontWeight.w600
+              : null,
+          fontStyle: code
+              ? FontStyle.normal
+              : italic
+              ? FontStyle.italic
+              : null,
+          decoration: struck ? TextDecoration.lineThrough : null,
+        );
 }
 
 /// The tags of the blocks Markdown parses to, which hold lines of their own;

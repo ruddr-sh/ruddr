@@ -2036,7 +2036,7 @@ class _PageList extends HookConsumerWidget {
     Widget rowOf(PageNote note) => _ListRow(
       key: ValueKey(note.id),
       glyph: Glyphs.thread,
-      text: note.words.split('\n').first,
+      text: note.words,
       stands: standsOf(note, row),
       unread: note.unread,
       on: onLineOf(
@@ -2067,9 +2067,8 @@ class _PageList extends HookConsumerWidget {
                 key: ValueKey(question.id),
                 glyph: Glyphs.decide,
                 accent: true,
-                text:
-                    '${question.codeLabel} · '
-                    '${listed[question.id] ?? question.topicLabel}',
+                lead: '${question.codeLabel} · ',
+                text: listed[question.id] ?? question.topicLabel,
                 stands: stands,
                 on: [
                   onLineOf(
@@ -2401,7 +2400,9 @@ class _Section extends StatelessWidget {
 
 /// A row of the list (design page 9's `.dl-r`): its icon, its words and
 /// where it stands, a thread's led by a dot while a reply in it is one you
-/// haven't read, and under them what it's on at which state.
+/// haven't read, and under them what it's on at which state. Its words are
+/// the first line of [text], a note's or a question's, as its bubble reads
+/// it (A69), after [lead].
 class _ListRow extends HookWidget {
   const _ListRow({
     super.key,
@@ -2410,6 +2411,7 @@ class _ListRow extends HookWidget {
     required this.stands,
     required this.on,
     required this.onTap,
+    this.lead = '',
     this.unread = false,
     this.accent = false,
     this.faded = false,
@@ -2417,6 +2419,7 @@ class _ListRow extends HookWidget {
 
   final GlyphData glyph;
   final String text;
+  final String lead;
   final String stands;
   final String on;
   final VoidCallback onTap;
@@ -2481,8 +2484,10 @@ class _ListRow extends HookWidget {
                           spacing: 10,
                           children: [
                             Expanded(
-                              child: Text(
+                              child: MessageLine(
                                 text,
+                                lead: lead,
+                                first: true,
                                 style: TextStyle(
                                   fontSize: FontSizes.s,
                                   height: 1.45,
@@ -4792,8 +4797,8 @@ class _NoteCard extends HookConsumerWidget {
                   spacing: 10,
                   children: [
                     Expanded(
-                      child: Text(
-                        note.words.split('\n').first,
+                      child: MessageLine(
+                        note.words,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -5273,8 +5278,9 @@ class _QuestionCard extends ConsumerWidget {
                                 : palette.accent,
                           ),
                           Expanded(
-                            child: Text(
-                              '${question.codeLabel} · $text',
+                            child: MessageLine(
+                              text,
+                              lead: '${question.codeLabel} · ',
                               style: TextStyle(
                                 fontSize: FontSizes.s,
                                 height: 1.45,
@@ -5375,9 +5381,18 @@ Widget? _questionMore(
           TextSpan(
             style: text,
             children: [
+              // Its title as its bubble reads it (A69).
               TextSpan(
-                text: '${option.id} · $title',
                 style: option.recommended ? bold : null,
+                children: [
+                  TextSpan(text: '${option.id} · '),
+                  ...messageLineSpans(
+                    title,
+                    palette: palette,
+                    fontSize: FontSizes.s,
+                    first: false,
+                  ),
+                ],
               ),
               if (option.recommended) const TextSpan(text: ' · recommended'),
             ],

@@ -17,6 +17,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'time.dart';
@@ -511,18 +512,20 @@ class StripRow extends HookConsumerWidget {
           : null,
     );
     final step = switch (member) {
-      Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
-        stop,
-        kind,
+      Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
+        stopReason(stop, kind),
       ),
-      _ when pausedAt != null => sinceLabel(pausedAt, now),
+      _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
       // A call in its turn, or a command it left running in the background
       // (the shell page, failed, note 1).
-      Chat(running: true, :final command?) => [
-        command,
-        if (commandSince != null) spanLabel(now.difference(commandSince)),
-      ].join(' · '),
-      _ => member.status ?? '',
+      Chat(running: true, :final command?) => Text(
+        [
+          command,
+          if (commandSince != null) spanLabel(now.difference(commandSince)),
+        ].join(' · '),
+      ),
+      // What it says it does, as its bubble reads it (A69).
+      _ => MessageLine(member.status ?? ''),
     };
     return TouchTarget(
       child: MouseRegion(
@@ -612,7 +615,7 @@ class StripRow extends HookConsumerWidget {
                             ? null
                             : StatusWord(member: member, ended: ended),
                       ),
-                      Text(step),
+                      step,
                     ],
                   ),
                 ),

@@ -13,6 +13,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'message_text.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'team.dart';
@@ -87,12 +88,22 @@ class ChatList extends ConsumerWidget {
   }
 }
 
-/// What a chat's row says under its name: why its agent stopped, while it
-/// is stopped, else its latest message.
-String latestOf(Chat chat) => switch (chat) {
-  Chat(state: AgentState.stopped, :final stop?, :final kind) =>
+/// What a chat's row says under its name, on one line in [style]: why its
+/// agent stopped, while it is stopped, else its latest message, as its
+/// bubble reads it (A69).
+Widget latestOf(Chat chat, TextStyle style) => switch (chat) {
+  Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
     '${stopReason(stop, kind)}.',
-  _ => chat.latest ?? '',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  _ => MessageLine(
+    chat.latest ?? '',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
 };
 
 /// The selected row's ground, drawn under it.
@@ -274,11 +285,9 @@ class ChatRow extends HookConsumerWidget {
                             padding: const EdgeInsets.only(top: 1),
                             child: LineBox(
                               fontSize: sizes.rowText,
-                              child: Text(
-                                latestOf(chat),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: muted.copyWith(fontSize: sizes.rowText),
+                              child: latestOf(
+                                chat,
+                                muted.copyWith(fontSize: sizes.rowText),
                               ),
                             ),
                           ),

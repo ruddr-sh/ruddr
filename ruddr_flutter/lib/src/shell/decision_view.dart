@@ -29,6 +29,7 @@ import 'copy_button.dart';
 import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
+import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
@@ -1535,14 +1536,14 @@ DateTime? answeredWhenChanges(DateTime at, DateTime now) =>
 enum _BandKind { goes, answered, back, settled }
 
 /// The question (the decisions page's `.dq`), over the decision and over
-/// its history.
+/// its history, as its bubble reads it (A69).
 class DecisionQuestion extends StatelessWidget {
   const DecisionQuestion(this.question, {super.key});
 
   final String question;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => MessageLine(
     question,
     style: TextStyle(
       fontSize: 16,
@@ -1889,7 +1890,7 @@ class _OptionState extends State<_Option> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ExcludeSemantics(
-                child: Text(
+                child: MessageLine(
                   option.title ?? '',
                   style: TextStyle(
                     fontSize: column ? FontSizes.l : FontSizes.m,

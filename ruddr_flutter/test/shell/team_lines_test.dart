@@ -44,7 +44,7 @@ List<String?> wordsOf(WidgetTester tester, String what) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(of: lineOf(what), matching: find.byType(Text)),
   ))
-    text.data,
+    text.data ?? text.textSpan?.toPlainText(),
 ];
 
 /// The ground under the thread's line with [words], which a line that copies

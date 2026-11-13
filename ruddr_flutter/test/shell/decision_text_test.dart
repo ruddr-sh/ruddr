@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/decision_text.dart';
 
+import '../support/marks.dart';
+
 void main() {
   test(
     "Given a context of words with .wslconfig's lines 1 to 2 on a line of their own after them, "
@@ -36,7 +38,7 @@ void main() {
 
   test("Given a table of Windows' and WSL's figures between two sentences, "
       'when its parts are read, '
-      'then the table stands between them, its cells as their words read.', () {
+      'then the table stands between them, its cells as written.', () {
     final parts = decisionPartsOf(
       'The figures:\n'
       '\n'
@@ -52,7 +54,7 @@ void main() {
       TablePart(
         head: ['', 'Windows', 'WSL'],
         rows: [
-          ['RAM in use', '53 of 80 GB', '13 of 58.9 GB'],
+          ['RAM in use', '**53 of 80 GB**', '13 of 58.9 GB'],
         ],
       ),
       MarkdownPart('Windows is the limit.'),
@@ -72,11 +74,56 @@ void main() {
       TablePart(
         head: ['Pattern', 'Meaning'],
         rows: [
-          ['yes|no', 'Either answer'],
+          ['`yes|no`', 'Either answer'],
         ],
       ),
     ]);
   });
+
+  test(
+    'Given a table whose first cell ends with an escaped backslash before its separator, '
+    'when its parts are read, '
+    'then the backslash stays in its cell as written and the next cell keeps its words.',
+    () {
+      final parts = decisionPartsOf(
+        '| Path | State |\n'
+        '| --- | --- |\n'
+        r'| C:\\| ready |',
+      );
+
+      expect(parts, const [
+        TablePart(
+          head: ['Path', 'State'],
+          rows: [
+            [r'C:\\', 'ready'],
+          ],
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given a table whose first cell ends with an escaped backslash before its separator, '
+    'when the decision draws it, '
+    'then its first cell reads the backslash and the next cell its words.',
+    (tester) async {
+      await showLine(
+        tester,
+        const DecisionText(
+          '| Path | State |\n'
+          '| --- | --- |\n'
+          r'| C:\\| ready |',
+        ),
+      );
+
+      expect(drawnMarks(tester, find.byType(DecisionTable)), [
+        'Path',
+        'State',
+        r'C:\',
+        'ready',
+      ]);
+    },
+  );
 
   test(
     'Given a table whose last row is followed at once by a line without pipes, with a blank line and a sentence after it, '

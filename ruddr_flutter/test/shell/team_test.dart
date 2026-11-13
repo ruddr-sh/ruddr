@@ -649,7 +649,7 @@ void main() {
               matching: find.byType(Text),
             ),
           ))
-            text.data,
+            text.data ?? text.textSpan?.toPlainText(),
         ],
         ['implementer', 'Codex', 'idle', 'Waiting for the decision'],
       );
@@ -760,7 +760,7 @@ void main() {
             matching: find.byType(Text),
           ),
         ))
-          text.data,
+          text.data ?? text.textSpan?.toPlainText(),
       ],
       ['reviewer', 'Codex', ''],
     );

@@ -579,15 +579,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         way: Glyphs.messageIn,
       ),
       what: 'From $name',
-      detail: text.isEmpty ? null : InfoDetail.quote(text.split('\n').first),
+      detail: text.isEmpty ? null : InfoDetail.quote(text),
     );
   }
 
   /// [item]'s line, the agent's words in a turn you didn't start (quiet.md,
   /// *Only your words and the agent's replies to them are bubbles*): led by
   /// this chat's face, as another agent's message leads with its sender's,
-  /// then its first line as quoted words, its Markdown read as text. A
-  /// resting line keeps the face after its chevron.
+  /// then its first line as quoted words, as its bubble reads it. A resting
+  /// line keeps the face after its chevron.
   Widget _wordsLine(AgentMessage item) => InfoLineRow(
     glyph: widget.resting ? Glyphs.chevronRight : null,
     face: _Face(
@@ -595,7 +595,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       colors: AvatarPalettes.of(widget.chat.palette),
     ),
     what: '',
-    detail: InfoDetail.quote(firstLineOf(item.text)),
+    detail: InfoDetail.quote(item.text),
   );
 
   /// [item]'s line, led by the face of the member or chat it reaches, as the
@@ -621,6 +621,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       null => item.toName ?? '',
     };
     final first = item.text.trim().split('\n').first;
+    final label = member?.kind.label;
     final reason = item.reason;
     final face = item.kind == TeamCallKind.worktree
         ? null
@@ -646,11 +647,13 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       },
       detail: switch ((item.kind, reason)) {
         (_, final reason?) => InfoDetail.plain(reason),
-        (TeamCallKind.started, null) => InfoDetail.plain(
-          [?member?.kind.label, if (first.isNotEmpty) first].join(' · '),
+        (TeamCallKind.started, null) when first.isNotEmpty => InfoDetail.words(
+          item.text,
+          lead: label == null ? '' : '$label · ',
         ),
+        (TeamCallKind.started, null) => InfoDetail.plain(label ?? ''),
         (TeamCallKind.sent, null) when first.isNotEmpty => InfoDetail.quote(
-          first,
+          item.text,
         ),
         (TeamCallKind.worktree, null) when first.isNotEmpty => InfoDetail.code(
           first,
@@ -737,9 +740,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             ? InfoDetail.code(summary)
             : InfoDetail.plain(summary),
       Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
-        text.trim().split('\n').first,
+        text,
       ),
-      StateChange(line: final line?) => InfoDetail.plain(line),
+      StateChange(line: final line?) => InfoDetail.words(line),
       _ => null,
     };
   }
@@ -797,25 +800,48 @@ class _Face extends StatelessWidget {
 
 /// What an information line says after what happened: code, a quote, plain
 /// words, or a file's name and its folder (app.css's `.info code`, `q` and
-/// `span`, and the chat page's `.info.file`).
+/// `span`, and the chat page's `.info.file`). A quote, and [InfoDetail.words],
+/// are words an agent or you wrote, whose first line it draws as their
+/// bubble reads it ([MessageLine]); code and plain words are drawn as
+/// written.
 @immutable
 class InfoDetail {
-  const InfoDetail.code(this.text) : _kind = _Detail.code, folder = null;
-  const InfoDetail.quote(this.text) : _kind = _Detail.quote, folder = null;
-  const InfoDetail.plain(this.text) : _kind = _Detail.plain, folder = null;
+  const InfoDetail.code(this.text)
+    : _kind = _Detail.code,
+      folder = null,
+      lead = '';
+  const InfoDetail.quote(this.text)
+    : _kind = _Detail.quote,
+      folder = null,
+      lead = '';
+  const InfoDetail.plain(this.text)
+    : _kind = _Detail.plain,
+      folder = null,
+      lead = '';
+
+  /// Words an agent wrote, [text], in the line's own type, after [lead], the
+  /// app's own words, as written.
+  const InfoDetail.words(this.text, {this.lead = ''})
+    : _kind = _Detail.words,
+      folder = null;
 
   /// A file's name, [text], and the [folder] after it, if it shows one.
-  const InfoDetail.file(this.text, {this.folder}) : _kind = _Detail.file;
+  const InfoDetail.file(this.text, {this.folder})
+    : _kind = _Detail.file,
+      lead = '';
 
   final String text;
 
   /// The folder a file's line shows after its name.
   final String? folder;
 
+  /// The app's words before an agent's.
+  final String lead;
+
   final _Detail _kind;
 }
 
-enum _Detail { code, quote, plain, file }
+enum _Detail { code, quote, plain, words, file }
 
 /// The type of a line's code, a path or a command (app.css's `.info code`).
 const _code = TextStyle(fontFamily: Fonts.code, fontSize: 11.5);
@@ -1072,11 +1098,15 @@ class InfoLineRow extends StatelessWidget {
                     child: switch (detail._kind) {
                       _Detail.file => _File(detail),
                       _Detail.code => Text(detail.text, style: _code),
-                      _Detail.quote => Text(
+                      _Detail.quote => MessageLine(
                         detail.text,
                         style: quoted(context),
                       ),
                       _Detail.plain => Text(detail.text),
+                      _Detail.words => MessageLine(
+                        detail.text,
+                        lead: detail.lead,
+                      ),
                     },
                   ),
                 ),

@@ -14,6 +14,7 @@ import 'chat_avatar.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
 import 'info_run.dart';
+import 'message_text.dart';
 import 'time.dart';
 
 /// What the line says while an agent's pause or compaction is at [step], in
@@ -103,12 +104,21 @@ class LiveLine extends HookConsumerWidget {
     final stop = onStop;
     final stops =
         stop != null && underway == null && chat.state == AgentState.working;
+    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
     Widget words(String text) => Text(
       text,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+      style: style,
+    );
+    // What its agent says it does, as its bubble reads it (A69).
+    Widget says(String text) => MessageLine(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
     // Words that name a file's path show it as the run draws a file: the
     // verb, then the file's name and its folder, the whole path its tip on
@@ -150,7 +160,7 @@ class LiveLine extends HookConsumerWidget {
                 file(command) ??
                     InfoLineRow(what: '', detail: InfoDetail.plain(command)),
               _ => switch (chat.status) {
-                final status? => file(status) ?? words(status),
+                final status? => file(status) ?? says(status),
                 null => words('Working'),
               },
             },

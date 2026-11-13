@@ -24,7 +24,7 @@ List<String> needsShown(WidgetTester tester) => [
         .widgetList<Text>(
           find.descendant(of: find.byWidget(row), matching: find.byType(Text)),
         )
-        .map((text) => text.data)
+        .map((text) => text.data ?? text.textSpan?.toPlainText())
         .join(' | '),
 ];
 

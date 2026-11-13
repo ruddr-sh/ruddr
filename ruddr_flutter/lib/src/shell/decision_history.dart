@@ -11,6 +11,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_text.dart';
+import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -405,19 +406,34 @@ class _Muted extends StatelessWidget {
   );
 }
 
-/// Your words, quoted under what you did, two lines at the most.
+/// Your words, quoted under what you did, two lines at the most, as their
+/// bubble reads them (A69).
 class _Quoted extends StatelessWidget {
   const _Quoted(this.words);
 
   final String words;
 
   @override
-  Widget build(BuildContext context) => Text(
-    '“$words”',
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
-  );
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: '“'),
+          ...messageLineSpans(
+            words,
+            palette: palette,
+            fontSize: FontSizes.s,
+            first: false,
+          ),
+          const TextSpan(text: '”'),
+        ],
+      ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+    );
+  }
 }
 
 /// What a patch changed in a block (the history state's `.diff`): the
@@ -456,11 +472,11 @@ class _Diff extends StatelessWidget {
       decorationColor: palette.ink4,
     );
     final kept = type.copyWith(color: palette.ink);
-    // The question is plain words; the context and an option's are
-    // Markdown, drawn as the panel draws them.
+    // The question is a title, drawn as its bubble reads it (A69); the
+    // context and an option's are Markdown, drawn as the panel draws them.
     Widget words(String text, List<DecisionCode> code, TextStyle style) =>
         block == 'q'
-        ? Text(text, style: style)
+        ? MessageLine(text, style: style)
         : DefaultTextStyle.merge(
             style: style,
             child: DecisionText(text, code: code),
@@ -487,8 +503,8 @@ class _Diff extends StatelessWidget {
             ),
           ),
           if (old?.title case final was? when was != title)
-            Text(was, style: struck),
-          if (title != null) Text(title, style: kept),
+            MessageLine(was, style: struck),
+          if (title != null) MessageLine(title, style: kept),
           if (old != null && old.text != made.text && old.text.isNotEmpty)
             words(old.text, oldCode, struck),
           if (made.text.isNotEmpty) words(made.text, madeCode, kept),

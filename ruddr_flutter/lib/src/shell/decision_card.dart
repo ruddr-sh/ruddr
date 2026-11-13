@@ -19,6 +19,7 @@ import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
+import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -288,7 +289,7 @@ class DecisionCardView extends ConsumerWidget {
                 alignment: Alignment.topLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: Text(
+                  child: MessageLine(
                     view.question,
                     style: TextStyle(
                       fontSize: 14,
@@ -439,7 +440,7 @@ class _CardOption extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
+            child: MessageLine(
               option.title ?? '',
               style: TextStyle(
                 fontSize: FontSizes.m,
@@ -508,7 +509,7 @@ class DecisionLineView extends ConsumerWidget {
     switch (entry.kind) {
       case DecisionEntryKind.note:
         final pin = entry.pin ?? 'q';
-        final words = (entry.text ?? '').trim().split('\n').first;
+        final words = (entry.text ?? '').trim();
         return InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.message,
           what: 'Your note on $code${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',

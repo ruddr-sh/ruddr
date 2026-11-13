@@ -14,6 +14,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'info_run.dart';
+import 'message_text.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
 import 'thread_state.dart';
@@ -613,14 +614,15 @@ class _Forward extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
           ],
+          // As its bubble reads it (A69).
           Expanded(
-            child: Text(
-              note,
+            child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontSize: _size,
                 height: _height,
                 color: palette.ink2,
               ),
+              child: MessageText(note, onPage: true),
             ),
           ),
         ],

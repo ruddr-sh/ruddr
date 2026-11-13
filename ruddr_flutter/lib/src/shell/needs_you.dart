@@ -25,6 +25,7 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'decisions_state.dart';
+import 'message_text.dart';
 import 'news.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
@@ -257,28 +258,31 @@ List<Need> _sorted(List<Need> needs, int Function(Need, Need) order) {
 /// and 9; A67b's answer 3): its one decision's question, as a Decision or a
 /// Check, its page's name and how many of its questions wait, or for more,
 /// Decisions and the oldest's.
-String needsWords(Need need) {
-  final lead = need.lead!;
-  final what = switch (lead) {
-    NeedEntry(:final page?, :final questions) =>
-      '${page.topicLabel}, ${questions.length} '
-          '${questions.length == 1 ? 'question' : 'questions'}',
-    NeedEntry(:final decision?) => decision.question,
-    _ => '',
-  };
-  final kind = switch (need.entries) {
-    [NeedEntry(page: _?)] => 'Page',
-    [
-      NeedEntry(
-        decision: ListedDecision(decision: Decision(kind: DecisionKind.check)),
-      ),
-    ] =>
-      'Check',
-    [_] => 'Decision',
-    _ => 'Decisions',
-  };
-  return '$kind · $what';
-}
+String needsWords(Need need) => '${needsKind(need)} · ${_needsWhat(need)}';
+
+/// What the lead of a chat's row of Needs you is ([needsWords]): its page's
+/// name and how many of its questions wait, or its decision's question.
+String _needsWhat(Need need) => switch (need.lead!) {
+  NeedEntry(:final page?, :final questions) =>
+    '${page.topicLabel}, ${questions.length} '
+        '${questions.length == 1 ? 'question' : 'questions'}',
+  NeedEntry(:final decision?) => decision.question,
+  _ => '',
+};
+
+/// The kind of what a chat's row of Needs you says under the chat
+/// ([needsWords]): Decision, Check, Page or Decisions.
+String needsKind(Need need) => switch (need.entries) {
+  [NeedEntry(page: _?)] => 'Page',
+  [
+    NeedEntry(
+      decision: ListedDecision(decision: Decision(kind: DecisionKind.check)),
+    ),
+  ] =>
+    'Check',
+  [_] => 'Decision',
+  _ => 'Decisions',
+};
 
 /// What a chat's row of Not blocking says its agent goes on with (round 2,
 /// rlist 3; A67b's answer 4): the options its decisions go on with, each
@@ -504,6 +508,13 @@ class NeedRow extends HookConsumerWidget {
 
     final approval = need.approval;
     final muted = TextStyle(color: palette.ink3);
+    // A decision's question ends the line under the chat, as its bubble
+    // reads it (A69).
+    final question = switch (need.lead) {
+      NeedEntry(page: null, :final decision?) when !need.notBlocking =>
+        decision.question,
+      _ => null,
+    };
     final (what, under) = switch ((approval, need.lead)) {
       (_, _?) => (
         chat.name,
@@ -625,12 +636,24 @@ class NeedRow extends HookConsumerWidget {
                             padding: const EdgeInsets.only(top: 1),
                             child: LineBox(
                               fontSize: sizes.rowText,
-                              child: Text(
-                                under,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: muted.copyWith(fontSize: sizes.rowText),
-                              ),
+                              child: question == null
+                                  ? Text(
+                                      under,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: muted.copyWith(
+                                        fontSize: sizes.rowText,
+                                      ),
+                                    )
+                                  : MessageLine(
+                                      question,
+                                      lead: '${needsKind(need)} · ',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: muted.copyWith(
+                                        fontSize: sizes.rowText,
+                                      ),
+                                    ),
                             ),
                           ),
                           if (decides)
@@ -655,7 +678,7 @@ class NeedRow extends HookConsumerWidget {
                               padding: const EdgeInsets.only(top: 1),
                               child: LineBox(
                                 fontSize: sizes.rowText,
-                                child: Text(
+                                child: MessageLine(
                                   forward,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -928,7 +951,7 @@ class _CardEntry extends HookConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             )
-                          : Text(
+                          : MessageLine(
                               decision!.question,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

@@ -152,6 +152,14 @@ class Call {
   /// What it is, in words: Ready to check for a check.
   String get kind => kindOf(item.type, decisionKind);
 
+  /// Whether its [title] is words an agent wrote, in Markdown: a decision's
+  /// question, or a reply's or a turn's first line. An Allow?'s summary, a
+  /// stop's and the rest are a command or the app's words, as written.
+  bool get titleWritten => switch (item.type) {
+    CallType.decision || CallType.reply || CallType.finished => true,
+    _ => false,
+  };
+
   /// What a system notification of it is titled: its chat and its kind
   /// (calls.md, *A42's answers*), or the kind alone for a chat with no name.
   String get heading => switch (chatName) {

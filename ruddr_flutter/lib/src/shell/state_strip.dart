@@ -14,6 +14,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
@@ -95,12 +96,24 @@ class OpenState extends Notifier<ChatId?> {
 /// *No state, no strip*).
 bool stateShows(StateView? state) => state != null && !state.isEmpty;
 
-/// [headline]'s lead, its words up to and with its first colon, which the
-/// strip sets in bold, and the rest; no lead when it has no colon.
-(String, String) headlineLead(String headline) {
-  final colon = headline.indexOf(':');
-  if (colon < 0) return ('', headline);
-  return (headline.substring(0, colon + 1), headline.substring(colon + 1));
+/// [words], a headline's drawn as its bubble reads it, with its lead, its
+/// words up to and with their first colon, in [bold]; no lead when they
+/// have no colon.
+List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
+  TextSpan inBold(String text, TextStyle? style) =>
+      TextSpan(text: text, style: bold.merge(style));
+  for (final (at, span) in words.indexed) {
+    final colon = span.text?.indexOf(':') ?? -1;
+    if (colon < 0) continue;
+    final text = span.text!;
+    return [
+      for (final before in words.take(at)) inBold(before.text!, before.style),
+      inBold(text.substring(0, colon + 1), span.style),
+      TextSpan(text: text.substring(colon + 1), style: span.style),
+      ...words.skip(at + 1),
+    ];
+  }
+  return words;
 }
 
 /// Where things stand, under a chat's header (quiet.md, *The state under the
@@ -169,12 +182,9 @@ class StateStrip extends HookConsumerWidget {
       final since = opened.value
           ? const <String>[]
           : came.value ?? const <String>[];
-      final (lead, rest) = since.isNotEmpty
-          ? ('Since you looked:', ' ${since.join(' · ')}')
-          : headlineLead(state.headline ?? '');
       line = _Line(
-        lead: lead,
-        rest: rest,
+        headline: state.headline ?? '',
+        since: since,
         count: state.changedSince(state.seenAt).length,
         open: open,
         onTap: () => ref.read(openStateProvider.notifier).toggle(chat),
@@ -197,19 +207,22 @@ class StateStrip extends HookConsumerWidget {
 
 /// The strip's line: the state's glyph, its words, how many blocks changed
 /// since you last looked while the state is closed, and the chevron, which
-/// turns as it opens. Its words cross-fade as they change.
+/// turns as it opens. Its words cross-fade as they change: the headline, or
+/// Since you looked and the lines listed, each as its bubble reads it (A69).
 class _Line extends HookWidget {
   const _Line({
-    required this.lead,
-    required this.rest,
+    required this.headline,
+    required this.since,
     required this.count,
     required this.open,
     required this.onTap,
   });
 
-  /// Its words in bold, and the rest.
-  final String lead;
-  final String rest;
+  final String headline;
+
+  /// The newest lines of the blocks changed since you last looked, which
+  /// the line lists in the headline's place.
+  final List<String> since;
 
   /// How many blocks changed since you last looked.
   final int count;
@@ -226,18 +239,23 @@ class _Line extends HookWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
     final size = phone ? 13.5 : FontSizes.s;
+    final bold = TextStyle(fontWeight: FontWeight.w600, color: palette.ink);
+    List<TextSpan> line(String text) =>
+        messageLineSpans(text, palette: palette, fontSize: size);
     final words = Text.rich(
       TextSpan(
-        children: [
-          if (lead.isNotEmpty)
-            TextSpan(
-              text: lead,
-              style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
-            ),
-          TextSpan(text: rest),
-        ],
+        children: since.isEmpty
+            ? _withLead(line(headline), bold)
+            : [
+                TextSpan(text: 'Since you looked:', style: bold),
+                const TextSpan(text: ' '),
+                for (final (index, each) in since.indexed) ...[
+                  if (index > 0) const TextSpan(text: ' · '),
+                  ...line(each),
+                ],
+              ],
       ),
-      key: ValueKey((lead, rest)),
+      key: ValueKey((headline, since.join('\n'))),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

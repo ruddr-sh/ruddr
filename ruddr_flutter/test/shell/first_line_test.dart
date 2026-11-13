@@ -86,11 +86,11 @@ void main() {
 
   test('Given words that are an image alone, '
       'when their first line is read, '
-      'then it reads the line as written.', () {
+      "then it reads the image's words, as its bubble shows them.", () {
     const text = '![The empty state](empty.png)';
 
     final line = firstLineOf(text);
 
-    expect(line, '![The empty state](empty.png)');
+    expect(line, 'The empty state');
   });
 }

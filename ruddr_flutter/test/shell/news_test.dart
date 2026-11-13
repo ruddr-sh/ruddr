@@ -55,7 +55,9 @@ FontWeight nameWeightOf(WidgetTester tester, String name) => tester
       find.descendant(
         of: chatRowNamed(name),
         matching: find.byWidgetPredicate(
-          (widget) => widget is Text && widget.textSpan != null,
+          (widget) =>
+              widget is Text &&
+              (widget.textSpan as TextSpan?)?.text?.trim() == name,
         ),
       ),
     )

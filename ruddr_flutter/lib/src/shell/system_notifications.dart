@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import 'message_text.dart' show firstLineOf;
 
 /// The desktop's notifications, for the calls made while its window is
 /// behind (shell page, Calls; calls.md, *A42's answers*).
@@ -42,7 +43,7 @@ String toastXml(Call call) {
   final opened = _escaped(
     jsonEncode({'call': '${call.id}', ...call.item.data}),
   );
-  final title = call.title;
+  final title = notifiedTitle(call);
   return '<toast launch="$opened">'
       '<visual><binding template="ToastGeneric">'
       '<text>${_escaped(call.heading)}</text>'
@@ -54,6 +55,14 @@ String toastXml(Call call) {
       '</actions>'
       '</toast>';
 }
+
+/// [call]'s title as a system notification says it, which draws no marks:
+/// words its agent wrote as their first line's words, as their bubble reads
+/// them (A69); any other as written.
+String? notifiedTitle(Call call) => switch (call.title) {
+  final title? when call.titleWritten => firstLineOf(title),
+  final title => title,
+};
 
 /// [text] as XML's text and attributes take it.
 String _escaped(String text) => text

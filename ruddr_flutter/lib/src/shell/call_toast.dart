@@ -18,6 +18,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'calls.dart';
 import 'chat_avatar.dart';
+import 'message_text.dart';
 import 'open_item.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -209,15 +210,28 @@ class _Toast extends ConsumerWidget {
                     ),
                   ],
                 ),
-                Text(
-                  title == null ? call.kind : '${call.kind} · $title',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: sizes.rowText,
-                    color: palette.ink3,
+                // Words its agent wrote as their bubble reads them (A69).
+                if (title != null && call.titleWritten)
+                  MessageLine(
+                    title,
+                    lead: '${call.kind} · ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: sizes.rowText,
+                      color: palette.ink3,
+                    ),
+                  )
+                else
+                  Text(
+                    title == null ? call.kind : '${call.kind} · $title',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: sizes.rowText,
+                      color: palette.ink3,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

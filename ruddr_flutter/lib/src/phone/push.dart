@@ -12,6 +12,7 @@ import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
 import '../model/call.dart';
+import '../shell/system_notifications.dart' show notifiedTitle;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
 /// that a test stands in: FCM's token, Android's permission to notify, and
@@ -63,7 +64,7 @@ Future<Call?> readCallWithin(Backend backend, CallItem item) async {
 /// chat and kind over its title, as Windows' does; without, its kind alone.
 ({String title, String? body}) pushedWords(CallItem item, Call? call) =>
     switch (call) {
-      final call? => (title: call.heading, body: call.title),
+      final call? => (title: call.heading, body: notifiedTitle(call)),
       null => (title: item.kind, body: null),
     };
 

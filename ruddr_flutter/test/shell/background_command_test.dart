@@ -30,7 +30,7 @@ List<String?> stripTextsOf(WidgetTester tester, String name) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(of: stripRowOf(name), matching: find.byType(Text)),
   ))
-    text.data,
+    text.data ?? text.textSpan?.toPlainText(),
 ];
 
 void main() {

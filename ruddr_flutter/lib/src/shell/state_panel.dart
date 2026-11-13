@@ -557,7 +557,7 @@ class _Row extends HookWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
+                    child: MessageLine(
                       title,
                       maxLines: 1,
                       softWrap: false,
@@ -748,13 +748,14 @@ class _Line extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: Text(
-                line.text,
+              // As its bubble reads it (A69).
+              child: DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: phone ? 13 : FontSizes.s,
                   height: 1.4,
                   color: muted ? palette.ink3 : palette.ink2,
                 ),
+                child: MessageText(line.text, onPage: true),
               ),
             ),
           ),

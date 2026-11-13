@@ -16,6 +16,7 @@ import '../shell/decision_seen.dart';
 import '../shell/decision_text.dart';
 import '../shell/decision_thread.dart';
 import '../shell/decision_view.dart';
+import '../shell/message_text.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/phone_decision.dart';
@@ -387,7 +388,7 @@ class _Question extends StatelessWidget {
   final String question;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => MessageLine(
     question,
     style: TextStyle(
       fontSize: 20,
@@ -603,7 +604,7 @@ class _OptionBrief extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
+                      child: MessageLine(
                         option.title ?? '',
                         style: TextStyle(
                           fontSize: 15,
@@ -695,7 +696,7 @@ class _OptionPage extends StatelessWidget {
                 color: palette.ink2,
               ),
             ),
-            Text(
+            MessageLine(
               option.title ?? '',
               style: TextStyle(
                 fontSize: 17,
@@ -1223,7 +1224,9 @@ class AnswerSheet extends HookConsumerWidget {
                             color: palette.ink2,
                           ),
                         ),
-                        Expanded(child: Text(option.title ?? '', style: pick)),
+                        Expanded(
+                          child: MessageLine(option.title ?? '', style: pick),
+                        ),
                       ],
                     ),
                   MessageBox(

@@ -24,6 +24,7 @@ import 'chat_avatar.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
+import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
@@ -387,16 +388,17 @@ class TreeRow extends HookConsumerWidget {
           : changes.reduce((a, b) => a.isBefore(b) ? a : b);
     });
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
-    final step = switch (chat) {
-      Chat(state: AgentState.stopped, :final stop?, :final kind) => stopReason(
-        stop,
-        kind,
-      ),
-      _ when pausedAt != null => sinceLabel(pausedAt, now),
-      _ => chat.status ?? '',
-    };
     final cache = overviewCacheLabel(chat, now);
     final muted = TextStyle(color: palette.ink3);
+    final step = switch (chat) {
+      Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
+        stopReason(stop, kind),
+        style: muted,
+      ),
+      _ when pausedAt != null => Text(sinceLabel(pausedAt, now), style: muted),
+      // What it says it does, as its bubble reads it (A69).
+      _ => MessageLine(chat.status ?? '', style: muted),
+    };
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = TreeColumns.at(constraints.maxWidth);
@@ -499,7 +501,7 @@ class TreeRow extends HookConsumerWidget {
                             SizedBox(width: 56, child: Text(word)),
                           ],
                           const SizedBox(width: 10),
-                          Expanded(child: Text(step, style: muted)),
+                          Expanded(child: step),
                           if (columns.context) ...[
                             const SizedBox(width: 10),
                             SizedBox(

@@ -21,6 +21,7 @@ import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
+import 'message_text.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'team.dart';
@@ -1052,14 +1053,37 @@ String? _whereOf(DecisionMatch match) => switch (match.where) {
   MatchedIn.reply => 'in a reply',
 };
 
-/// [line] from a little before [find]'s first match, case aside, cut at a
-/// word with … where it was cut, so that the match shows on one line.
-String _excerpt(String line, String find) {
+/// [line]'s words, drawn as their bubble reads them, from a little before
+/// [find]'s first match, case aside, cut at a word with … where it was
+/// cut, so that the match shows on one line.
+List<TextSpan> _excerpt(List<TextSpan> line, String find) {
   const before = 40;
-  final at = line.toLowerCase().indexOf(find.toLowerCase());
+  final words = _wordsOf(line);
+  final at = words.toLowerCase().indexOf(find.toLowerCase());
   if (at <= before) return line;
-  final start = line.indexOf(' ', at - before) + 1;
-  return '…${line.substring(start <= 0 || start > at ? at : start)}';
+  final start = words.indexOf(' ', at - before) + 1;
+  final from = start <= 0 || start > at ? at : start;
+  return [
+    const TextSpan(text: '…'),
+    for (final (span, (begin, end)) in _placed(line))
+      if (end > from)
+        TextSpan(
+          text: span.text!.substring(begin < from ? from - begin : 0),
+          style: span.style,
+        ),
+  ];
+}
+
+/// The words [spans] draw.
+String _wordsOf(List<TextSpan> spans) =>
+    spans.map((span) => span.text ?? '').join();
+
+/// Each of [spans] with where its words start and end in theirs.
+List<(TextSpan, (int, int))> _placed(List<TextSpan> spans) {
+  var at = 0;
+  return [
+    for (final span in spans) (span, (at, at += (span.text ?? '').length)),
+  ];
 }
 
 /// Whether [unit] is part of a word, a letter or a figure, as a mark runs
@@ -1067,13 +1091,14 @@ String _excerpt(String line, String find) {
 bool _inWord(String unit) =>
     RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(unit);
 
-/// [text] in spans, with each match of [find], case aside, marked in
-/// [mark] to the end of its word (the find state's `mark`).
-List<TextSpan> _markedSpans(String text, String find, TextStyle mark) {
+/// [words], drawn in spans, with each match of [find] in them, case aside,
+/// marked in [mark] to the end of its word (the find state's `mark`).
+List<TextSpan> _markedSpans(List<TextSpan> words, String find, TextStyle mark) {
   final wanted = find.toLowerCase();
-  if (wanted.isEmpty) return [TextSpan(text: text)];
+  if (wanted.isEmpty) return words;
+  final text = _wordsOf(words);
   final lower = text.toLowerCase();
-  final spans = <TextSpan>[];
+  final marked = <(int, int)>[];
   var from = 0;
   while (from < text.length) {
     final at = lower.indexOf(wanted, from);
@@ -1082,16 +1107,39 @@ List<TextSpan> _markedSpans(String text, String find, TextStyle mark) {
     while (end < text.length && _inWord(text[end])) {
       end++;
     }
-    if (at > from) spans.add(TextSpan(text: text.substring(from, at)));
-    spans.add(TextSpan(text: text.substring(at, end), style: mark));
+    marked.add((at, end));
     from = end;
   }
-  if (from < text.length) spans.add(TextSpan(text: text.substring(from)));
-  return spans;
+  // Each span cut where a match starts or ends within it.
+  return [
+    for (final (span, (begin, end)) in _placed(words))
+      for (final (cut, next) in _cuts(begin, end, marked))
+        TextSpan(
+          text: span.text!.substring(cut - begin, next - begin),
+          style: marked.any((match) => match.$1 <= cut && next <= match.$2)
+              ? span.style?.merge(mark) ?? mark
+              : span.style,
+        ),
+  ];
 }
 
-/// [text] on one line, ending in … where it runs out of room, with what
-/// Find looks for, [find], marked on the accent's tint.
+/// The pieces from [begin] to [end] that the starts and ends of [marked]
+/// cut it in.
+List<(int, int)> _cuts(int begin, int end, List<(int, int)> marked) {
+  final at = {
+    begin,
+    end,
+    for (final (start, stop) in marked) ...[start, stop],
+  }.where((at) => at >= begin && at <= end).toList()..sort();
+  return [
+    for (var index = 0; index + 1 < at.length; index++)
+      (at[index], at[index + 1]),
+  ];
+}
+
+/// [text] on one line as its bubble reads it (A69), ending in … where it
+/// runs out of room, with what Find looks for, [find], marked on the
+/// accent's tint.
 class _Marked extends StatelessWidget {
   const _Marked(this.text, {required this.find, required this.style});
 
@@ -1100,19 +1148,26 @@ class _Marked extends StatelessWidget {
   final TextStyle style;
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: _markedSpans(
-        text,
-        find,
-        TextStyle(backgroundColor: Palette.of(context).accentSoft),
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        children: _markedSpans(
+          messageLineSpans(
+            text,
+            palette: palette,
+            fontSize: style.fontSize ?? FontSizes.m,
+          ),
+          find,
+          TextStyle(backgroundColor: palette.accentSoft),
+        ),
       ),
-    ),
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: style,
-  );
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
 }
 
 /// A decision's row in the view (the decisions page's `.dv-r`): the asking
@@ -1235,7 +1290,14 @@ class _DecisionRow extends HookConsumerWidget {
                 if (line != null && match?.where != MatchedIn.question) ...[
                   const TextSpan(text: ' · '),
                   ..._markedSpans(
-                    _excerpt(line, look.find),
+                    _excerpt(
+                      messageLineSpans(
+                        line,
+                        palette: palette,
+                        fontSize: FontSizes.xs,
+                      ),
+                      look.find,
+                    ),
                     look.find,
                     TextStyle(backgroundColor: palette.accentSoft),
                   ),

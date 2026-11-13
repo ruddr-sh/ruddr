@@ -31,8 +31,8 @@ final class MarkdownPart extends DecisionPart {
   int get hashCode => text.hashCode;
 }
 
-/// A Markdown table: its heading's cells and its rows', as written, their
-/// marks taken out.
+/// A Markdown table: its heading's cells and its rows', each its Markdown as
+/// the table reads it, an escaped pipe standing in it as a pipe.
 final class TablePart extends DecisionPart {
   const TablePart({required this.head, required this.rows});
 
@@ -144,36 +144,41 @@ final _delimiter = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
 /// The table that GitHub's Markdown reads in [lines] from [at], as bubbles
 /// read Markdown, and how many lines it takes: its heading's, its
 /// delimiter row's and a line for each row. Null where it reads none there.
-/// Each cell is its words, marks taken out; a pipe escaped in a cell stays
-/// in it, and a row with fewer cells than the heading is filled out.
+/// Each cell is its Markdown as the table reads it, before the words in it,
+/// which the table draws as a message's line reads a cell (A69): a pipe
+/// escaped in a cell stands in it, and a row with fewer cells than the
+/// heading is filled out.
 (TablePart, int)? _tableAt(List<String> lines, int at) {
   var end = at;
   while (end < lines.length && lines[end].trim().isNotEmpty) {
     end++;
   }
-  final table = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    encodeHtml: false,
-  ).parseLines(lines.sublist(at, end)).firstOrNull;
+  // Markdown's blocks alone, its words left unread: each cell holds its
+  // Markdown as the table split its row, whose words [MessageLine] reads
+  // as the whole document's reading would next.
+  final table = md.BlockParser(
+    [for (final line in lines.sublist(at, end)) md.Line(line)],
+    md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+    ),
+  ).parseLines().firstOrNull;
   if (table is! md.Element || table.tag != 'table') return null;
-  List<md.Node> rowsIn(String part) => [
+  List<List<String>> rowsIn(String part) => [
     for (final each in table.children ?? const <md.Node>[])
-      if (each is md.Element && each.tag == part) ...?each.children,
+      if (each is md.Element && each.tag == part)
+        for (final row in each.children ?? const <md.Node>[])
+          [
+            for (final cell
+                in (row as md.Element).children ?? const <md.Node>[])
+              cell.textContent,
+          ],
   ];
-  List<String> cellsOf(md.Node row) => [
-    for (final cell in (row as md.Element).children ?? const <md.Node>[])
-      cell.textContent.trim(),
-  ];
+
   final head = rowsIn('thead').firstOrNull;
   if (head == null) return null;
   final rows = rowsIn('tbody');
-  return (
-    TablePart(
-      head: cellsOf(head),
-      rows: [for (final row in rows) cellsOf(row)],
-    ),
-    2 + rows.length,
-  );
+  return (TablePart(head: head, rows: rows), 2 + rows.length);
 }
 
 /// A decision's Markdown, its context's or an option's, as its panel draws
@@ -214,8 +219,9 @@ class DecisionText extends StatelessWidget {
 
 /// A table in a decision (the decisions page's `.etbl`): as wide as the
 /// panel, each column's share as its words', its heading muted and small,
-/// a line over each row, and the first column's words in ink. It scrolls
-/// sideways when its words need more room than the panel has.
+/// a line over each row, and the first column's words in ink, each cell's
+/// as its bubble reads them (A69). It scrolls sideways when its words need
+/// more room than the panel has.
 class DecisionTable extends StatelessWidget {
   const DecisionTable(this.table, {super.key});
 
@@ -260,7 +266,12 @@ class DecisionTable extends StatelessWidget {
                   for (final words in table.head)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                      child: Text(words, softWrap: false, style: head),
+                      child: MessageLine(
+                        words,
+                        inline: true,
+                        softWrap: false,
+                        style: head,
+                      ),
                     ),
                 ],
               ),
@@ -272,8 +283,9 @@ class DecisionTable extends StatelessWidget {
                         height: 26,
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         alignment: AlignmentDirectional.centerStart,
-                        child: Text(
+                        child: MessageLine(
                           row[column],
+                          inline: true,
                           softWrap: false,
                           style: column == 0 ? first : cell,
                         ),
