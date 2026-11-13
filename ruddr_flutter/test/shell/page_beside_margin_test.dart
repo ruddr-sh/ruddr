@@ -441,60 +441,66 @@ void main() {
     });
   });
 
-  group('Given v1 given the window in a full-HD desktop window, P9 and your '
-      'two open notes,', () {
-    late FakePageWeb web;
+  group(
+    'Given v1 given the window in a full-HD desktop window, its threads beside it, P9 and your two open notes,',
+    () {
+      late FakePageWeb web;
 
-    setUp(() => web = webWith(n4: n4Docked));
+      setUp(() => web = webWith(n4: n4Docked));
 
-    Future<void> showWhole(WidgetTester tester) async {
-      await startWithPage(
-        tester,
-        twoNotesBackend(),
-        web,
-        frame: FakeFrame(),
-        size: wideWindow,
+      // Given the window, the margin stands beside the page from Threads
+      // (A78).
+      Future<void> showWhole(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          twoNotesBackend(),
+          web,
+          frame: FakeFrame(),
+          size: wideWindow,
+        );
+        await openPageExpanded(tester);
+        await openThreads(tester);
+      }
+
+      testWidgets(
+        'when the line between the page and its margin is dragged 40 px left, '
+        'then the margin is 40 px wider, and the page 40 px narrower.',
+        (tester) async {
+          await showWhole(tester);
+          final margin = tester.getRect(theMargin).width;
+          final page = tester.getRect(thePage).width;
+
+          await dragMouse(tester, marginLineOf(tester), -40);
+
+          expect(
+            tester.getRect(theMargin).width,
+            moreOrLessEquals(margin + 40, epsilon: 1e-6),
+          );
+          expect(
+            tester.getRect(thePage).width,
+            moreOrLessEquals(page - 40, epsilon: 1e-6),
+          );
+        },
       );
-      await openPageExpanded(tester);
-    }
 
-    testWidgets('when the line between the page and its margin is dragged '
-        '40 px left, '
-        'then the margin is 40 px wider, and the page 40 px narrower.', (
-      tester,
-    ) async {
-      await showWhole(tester);
-      final margin = tester.getRect(theMargin).width;
-      final page = tester.getRect(thePage).width;
+      testWidgets(
+        'when the line between the page and its margin is dragged 40 px left and double-clicked, '
+        'then within the motion limit the margin is as wide as it is drawn.',
+        (tester) async {
+          await showWhole(tester);
 
-      await dragMouse(tester, marginLineOf(tester), -40);
+          await dragMouse(tester, marginLineOf(tester), -40);
+          await doubleClickAt(tester, marginLineOf(tester));
+          await letPageSettle(tester);
 
-      expect(
-        tester.getRect(theMargin).width,
-        moreOrLessEquals(margin + 40, epsilon: 1e-6),
+          expect(
+            tester.getRect(theMargin).width,
+            moreOrLessEquals(drawn(SideWidths.drawnMargin)),
+          );
+        },
       );
-      expect(
-        tester.getRect(thePage).width,
-        moreOrLessEquals(page - 40, epsilon: 1e-6),
-      );
-    });
-
-    testWidgets('when the line between the page and its margin is dragged '
-        '40 px left and double-clicked, '
-        'then within the motion limit the margin is as wide as it is '
-        'drawn.', (tester) async {
-      await showWhole(tester);
-
-      await dragMouse(tester, marginLineOf(tester), -40);
-      await doubleClickAt(tester, marginLineOf(tester));
-      await letPageSettle(tester);
-
-      expect(
-        tester.getRect(theMargin).width,
-        moreOrLessEquals(drawn(SideWidths.drawnMargin)),
-      );
-    });
-  });
+    },
+  );
 
   group('Given v2 given a full-HD window, 500 px tall, P9 open in the '
       'margin, taller than the margin,', () {

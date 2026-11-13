@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -156,7 +157,7 @@ void main() {
 
       Future<void> show(WidgetTester tester) async {
         await startWithPage(tester, twoNotesBackend(), web);
-        await openPageExpanded(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
       }
 
       testWidgets('when it shows, '
@@ -234,7 +235,7 @@ void main() {
       });
 
       testWidgets(
-        "when 'Half a reply' is written in n4's box, n1's card clicked and then the margin around it, "
+        "when 'Half a reply' is written in n4's box, n1's card clicked and then n4's again, "
         "then n4's box holds 'Half a reply' again.",
         (tester) async {
           await show(tester);
@@ -243,7 +244,7 @@ void main() {
 
           await tester.tap(n1Card);
           await letPageSettle(tester);
-          await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
+          await tester.tap(n4Card);
           await letPageSettle(tester);
 
           expect(heldIn(tester, n4Field), 'Half a reply');

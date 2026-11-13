@@ -32,7 +32,8 @@ void main() {
       setUp(() => backend = waitingBackend());
 
       /// Opens Design pages and taps the page's card's Open page, which
-      /// opens the page at P9, its threads up in the sheet.
+      /// opens the page at P9, whole in the sheet, and its ‹ Threads, which
+      /// takes the sheet to the page's threads.
       Future<void> openFromCard(WidgetTester tester) async {
         await startPhoneWithPage(
           tester,
@@ -42,9 +43,10 @@ void main() {
         await showChat(tester, PagesPage.chat.id);
         await tester.tap(find.text('Open page'));
         await letPageSettle(tester);
+        await backToTheList(tester);
       }
 
-      testWidgets("when its card's Open page is tapped, "
+      testWidgets("when its card's Open page and ‹ Threads are tapped, "
           "then the sheet's list has the notes' switch on Together.", (
         tester,
       ) async {
@@ -53,7 +55,7 @@ void main() {
         expect(inSheet(togetherSwitch), findsOneWidget);
       });
 
-      testWidgets("when its card's Open page is tapped, "
+      testWidgets("when its card's Open page and ‹ Threads are tapped, "
           'then the sheet has Send notes, its words and the two waiting.', (
         tester,
       ) async {
@@ -69,7 +71,7 @@ void main() {
       });
 
       testWidgets(
-        "when its card's Open page and the sheet's Send notes are tapped, "
+        "when its card's Open page, ‹ Threads and the sheet's Send notes are tapped, "
         "then the server sends the page's notes.",
         (tester) async {
           await openFromCard(tester);
@@ -82,7 +84,7 @@ void main() {
       );
 
       testWidgets(
-        "when its card's Open page, n4's row and n4's words are tapped, "
+        "when its card's Open page, ‹ Threads, n4's row and n4's words are tapped, "
         "then n4's Delete shows beside its line.",
         (tester) async {
           await openFromCard(tester);
@@ -102,7 +104,7 @@ void main() {
       );
 
       testWidgets(
-        "when its card's Open page, n4's row, n4's words and its Delete are tapped, "
+        "when its card's Open page, ‹ Threads, n4's row, n4's words and its Delete are tapped, "
         'then the server deletes n4.',
         (tester) async {
           await openFromCard(tester);
@@ -124,7 +126,7 @@ void main() {
       );
 
       testWidgets(
-        "when its card's Open page, n4's row, n4's words and its Delete are tapped, "
+        "when its card's Open page, ‹ Threads, n4's row, n4's words and its Delete are tapped, "
         "then the sheet shows the page's list in n4's place.",
         (tester) async {
           await openFromCard(tester);

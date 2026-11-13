@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -15,7 +16,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
-import 'page_docked_test.dart' show n4Docked, n4Row;
+import 'page_docked_test.dart' show n4Docked;
 import 'page_margin_test.dart' show n4Card, webWith;
 import 'page_pane_test.dart' show sendNote;
 
@@ -143,7 +144,7 @@ void main() {
 
     Future<void> show(WidgetTester tester) async {
       await startWithPage(tester, backend, webWith());
-      await openPageExpanded(tester);
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
       await scrollToFoot(tester, n4Card);
     }
 
@@ -227,7 +228,7 @@ void main() {
     setReducedMotion(tester);
     final backend = n4TalkedBackend();
     await startWithPage(tester, backend, webWith());
-    await openPageExpanded(tester);
+    await openPageExpanded(tester, shows: const PageNoteShows('n4'));
     await scrollToFoot(tester, n4Card);
 
     backend.replyInPageNote(PagesPage.id, 'n4', n4Reply);
@@ -252,7 +253,7 @@ void main() {
 
     Future<void> show(WidgetTester tester) async {
       await startWithPage(tester, backend, webWith());
-      await openPageExpanded(tester);
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
       await scrollUpFromFoot(tester, n4Card);
     }
 
@@ -298,7 +299,7 @@ void main() {
       questions: [PagesPage.p9],
     );
     await startWithPage(tester, backend, webWith());
-    await openPageExpanded(tester);
+    await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
     backend.replyInPageNote(
       PagesPage.id,
@@ -319,38 +320,39 @@ void main() {
     );
   });
 
-  testWidgets('Given v1 docked beside the chat in a window wide enough for '
-      "its margin, n4 picked in Threads, its talk longer than its card "
-      'holds, scrolled to its foot, '
-      'when its agent replies, '
-      "then the reply ends at the card's foot, in sight.", (tester) async {
-    final backend = n4TalkedBackend();
-    await startWithPage(
-      tester,
-      backend,
-      webWith(n4: n4Docked),
-      size: wideWindow,
-    );
-    await openPageIn(tester);
-    await openThreads(tester);
-    await tester.tap(n4Row);
-    await letPageSettle(tester);
-    await scrollToFoot(tester, n4Card);
+  testWidgets(
+    "Given v1 docked beside the chat in a window wide enough for its margin, n4's card clicked in Threads, its talk longer than its card holds, scrolled to its foot, "
+    'when its agent replies, '
+    "then the reply ends at the card's foot, in sight.",
+    (tester) async {
+      final backend = n4TalkedBackend();
+      await startWithPage(
+        tester,
+        backend,
+        webWith(n4: n4Docked),
+        size: wideWindow,
+      );
+      await openPageIn(tester);
+      await openThreads(tester);
+      await tester.tap(n4Card);
+      await letPageSettle(tester);
+      await scrollToFoot(tester, n4Card);
 
-    backend.replyInPageNote(PagesPage.id, 'n4', n4Reply);
-    await deliver(tester);
-    await settle(tester);
+      backend.replyInPageNote(PagesPage.id, 'n4', n4Reply);
+      await deliver(tester);
+      await settle(tester);
 
-    expect(
-      tester.getRect(
-        find.descendant(
-          of: n4Card,
-          matching: find.text(n4Reply, findRichText: true),
+      expect(
+        tester.getRect(
+          find.descendant(
+            of: n4Card,
+            matching: find.text(n4Reply, findRichText: true),
+          ),
         ),
-      ),
-      endsIn(tester.getRect(talkIn(n4Card))),
-    );
-  });
+        endsIn(tester.getRect(talkIn(n4Card))),
+      );
+    },
+  );
 
   group('Given P8 at v2 in the side panel, with your note on A and the '
       'patch it brought, scrolled to its foot,', () {

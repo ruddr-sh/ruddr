@@ -498,10 +498,11 @@ Future<void> openPageExpanded(
   await letPageSettle(tester);
 }
 
-/// The bar's Threads, which opens the page's questions and threads, in a
-/// sheet docked and as a list over the page given the window: by its words
-/// given the window, by its tip docked, where it shows its icon alone, and
-/// a thread's ‹ Threads in the sheet stands after it.
+/// The bar's Threads, which opens the page's questions and threads in the
+/// margin beside it, docked and given the window, and in the sheet on the
+/// phone: by its words given the window, by its tip docked, where it shows
+/// its icon alone, and the margin's or the sheet's ‹ Threads stands after
+/// it.
 Finder get threadsButton => inPage(
   find.byWidgetPredicate(
     (widget) =>
@@ -516,20 +517,29 @@ Finder get theSheet => inPage(find.bySemanticsLabel("The page's sheet"));
 /// The page itself, in its pane.
 Finder get thePage => inPage(find.bySemanticsLabel('The page'));
 
-/// The page's margin beside it, given the window or docked with its
+/// Taps ‹ Threads at the head of what the phone's sheet holds, a thread or a
+/// question whole, which takes the sheet to the page's list, and waits out
+/// what that moves.
+Future<void> backToTheList(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: theSheet,
+      matching: find.bySemanticsLabel('Back to the threads'),
+    ),
+  );
+  await letPageSettle(tester);
+}
+
+/// The page's margin beside it, docked or given the window, with its
 /// threads.
 Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
 
-/// The list of the page's questions and threads over the page, beside the
-/// margin.
+/// A list in the page's pane, as the list of its questions and threads
+/// once lay over the page beside the margin: none does since A78.
 Finder get listOverPage => inPage(find.byType(ListView));
 
 /// A full-HD screen's window, wider than the drawing's.
 const wideWindow = Size(1920, 1080);
-
-/// [finder]'s widgets in the list over the page.
-Finder inList(Finder finder) =>
-    find.descendant(of: listOverPage, matching: finder);
 
 /// The bar's Note, which turns note mode on and off.
 Finder get noteButton => inPage(find.text('Note'));

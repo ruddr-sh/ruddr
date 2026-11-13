@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -16,7 +17,8 @@ import 'page_pane_test.dart' show sendNote;
 
 // A page's notes as threads in a margin beside it, given the window, each
 // a card level with its element, and its questions too (design page 9,
-// *The window's page*; decisions.md, *A note is its thread*; L47).
+// *The window's page*; decisions.md, *A note is its thread*; L47), once
+// Threads stands them there (A78).
 
 /// v1 seen, P9 open on it, and your two notes, both open: n1, which its
 /// agent replied to once, and n4, newer, with no reply.
@@ -27,7 +29,7 @@ FakeBackend twoNotesBackend() => PagesPage.backend(
 );
 
 /// Where n4's element, P9's and n1's are in the page's window.
-const n4Rule = Rect.fromLTWH(98, 30, 592, 22);
+const n4Rule = Rect.fromLTWH(98, 60, 592, 22);
 const p9Rule = Rect.fromLTWH(98, 300, 592, 22);
 const n1Rule = Rect.fromLTWH(98, 420, 592, 22);
 
@@ -106,348 +108,204 @@ Matcher endsBeside(Rect element) => predicate<Offset>(
 );
 
 void main() {
-  group('Given v1 given the window, P9 and your two open notes, n4 the newer, '
-      "their elements 30, 300 and 420 points down the page's window,", () {
-    late FakePageWeb web;
+  group(
+    "Given v1 given the window, its threads beside it, P9 and your two open notes, n4 the newer, their elements 60, 300 and 420 points down the page's window,",
+    () {
+      late FakePageWeb web;
 
-    setUp(() => web = webWith());
+      setUp(() => web = webWith());
 
-    Future<void> show(WidgetTester tester) async {
-      await startWithPage(tester, twoNotesBackend(), web);
-      await openPageExpanded(tester);
-    }
-
-    testWidgets('when it shows, '
-        'then each card stands level with its element.', (tester) async {
-      await show(tester);
-
-      expect(
-        [
-          tester.getTopLeft(n4Card).dy,
-          tester.getTopLeft(p9Card).dy,
-          tester.getTopLeft(n1Card).dy,
-        ],
-        [
-          onScreen(tester, n4Rule).top,
-          onScreen(tester, p9Rule).top,
-          onScreen(tester, n1Rule).top,
-        ],
-      );
-    });
-
-    testWidgets('when it shows, '
-        'then each card stands in the margin, beside the page.', (
-      tester,
-    ) async {
-      await show(tester);
-
-      final pageEnd = tester.getTopRight(thePage).dx;
-      expect([
-        for (final card in [n4Card, p9Card, n1Card]) tester.getTopLeft(card).dx,
-      ], everyElement(greaterThan(pageEnd)));
-    });
-
-    testWidgets('when the page scrolls 120 points down, '
-        'then each card moves up with its element, level with it.', (
-      tester,
-    ) async {
-      await show(tester);
-
-      web.shown.scrollBy(120);
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        [
-          tester.getTopLeft(n4Card).dy,
-          tester.getTopLeft(p9Card).dy,
-          tester.getTopLeft(n1Card).dy,
-        ],
-        [
-          onScreen(tester, n4Rule).top - 120,
-          onScreen(tester, p9Rule).top - 120,
-          onScreen(tester, n1Rule).top - 120,
-        ],
-      );
-    });
-
-    testWidgets('when the page goes where none of their elements shows, '
-        'then no card stands in the margin.', (tester) async {
-      await show(tester);
-
-      web.shown
-        ..notePlaces.clear()
-        ..questionPlaces.clear()
-        ..tellPlaces();
-      await letPageSettle(tester);
-
-      expect([n4Card, p9Card, n1Card].map((card) => card.evaluate().length), [
-        0,
-        0,
-        0,
-      ]);
-    });
-
-    testWidgets('when it shows, '
-        'then n4, the newest open note, shows whole, with its field.', (
-      tester,
-    ) async {
-      await show(tester);
-
-      expect(
-        find.descendant(of: n4Card, matching: find.text('Reply…')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('when it shows, '
-        'then n1 shows only the first line of your note and its reply.', (
-      tester,
-    ) async {
-      await show(tester);
-
-      expect(
-        find.descendant(of: n1Card, matching: find.text(PagesPage.noteWords)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: n1Card, matching: find.text('1 reply')),
-        findsOneWidget,
-      );
-      expect(
-        inPage(find.text(PagesPage.reply.words!, findRichText: true)),
-        findsNothing,
-      );
-    });
-
-    testWidgets("when it shows, then P9's card names it and its question, "
-        'and where it stands.', (tester) async {
-      await show(tester);
-
-      expect(
-        [
-          find.descendant(
-            of: p9Card,
-            matching: find.text('P9 · ${PagesPage.p9Question}'),
-          ),
-          find.descendant(of: p9Card, matching: find.text('Waits on you')),
-        ].map((text) => text.evaluate().length),
-        [1, 1],
-      );
-    });
-
-    testWidgets('when it shows, '
-        "then the bar's Threads counts P9 and your two notes.", (tester) async {
-      await show(tester);
-
-      expect(threadsButton, findsOneWidget);
-      expect(inPage(find.text('3')), findsOneWidget);
-    });
-
-    testWidgets("when n1's card is clicked, "
-        "then n1 shows whole, its agent's reply in it, "
-        'and n4 folds to its first line.', (tester) async {
-      await show(tester);
-
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
-
-      expect(
-        find.descendant(
-          of: n1Card,
-          matching: find.text(PagesPage.reply.words!, findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: n4Card, matching: find.text('Reply…')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: n4Card, matching: find.text(PagesPage.n4.words!)),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets("when n1's card is clicked, "
-        'then it opens within the motion limit.', (tester) async {
-      await show(tester);
-      final folded = tester.getSize(n1Card).height;
-
-      await tester.tap(n1Card);
-      await tester.pump();
-      await tester.pump(midMotion);
-      final opening = tester.getSize(n1Card).height;
-      await tester.pump(motionLimit - midMotion);
-      final open = tester.getSize(n1Card).height;
-
-      expect(opening, inExclusiveRange(folded, open));
-    });
-
-    testWidgets("when n1's card is clicked, "
-        'then the page rings its element.', (tester) async {
-      await show(tester);
-
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
-
-      expect(web.shown.layers.last.ring, (
-        path: PagesPage.rulePath,
-        text: PagesPage.ruleText,
-      ));
-    });
-
-    testWidgets('when it shows, '
-        'then no line goes from a card to the page.', (tester) async {
-      await show(tester);
-
-      expect(find.byType(PageThreadLine), paintsNothing);
-    });
-
-    testWidgets("when n4's card is clicked, "
-        'then a line fades in from it to its element within the motion '
-        'limit.', (tester) async {
-      await show(tester);
-
-      await tester.tap(n4Card);
-      await tester.pump();
-      await tester.pump(midMotion);
-      final coming = lineOf(tester);
-      await tester.pump(motionLimit);
-      final come = lineOf(tester);
-
-      expect(coming?.shown, inExclusiveRange(0, 1));
-      expect(come?.shown, closeTo(1, 1e-6));
-      expect(come?.end, endsBeside(onScreen(tester, n4Rule)));
-    });
-
-    testWidgets("when n4's card is clicked and then n1's, "
-        "then the line glides from n4's element to n1's within the motion "
-        'limit, whole all the way.', (tester) async {
-      await show(tester);
-      await tester.tap(n4Card);
-      await letPageSettle(tester);
-
-      await tester.tap(n1Card);
-      await tester.pump();
-      await tester.pump(midMotion);
-      final gliding = lineOf(tester);
-      await tester.pump(motionLimit - midMotion);
-      final glided = lineOf(tester);
-
-      expect(gliding?.shown, closeTo(1, 1e-6));
-      expect(
-        gliding?.end.dy,
-        inExclusiveRange(
-          onScreen(tester, n4Rule).bottom,
-          onScreen(tester, n1Rule).top,
-        ),
-      );
-      expect(glided?.end, endsBeside(onScreen(tester, n1Rule)));
-    });
-
-    testWidgets("when n4's card is clicked and Escape is pressed, "
-        'then the line goes.', (tester) async {
-      await show(tester);
-      await tester.tap(n4Card);
-      await letPageSettle(tester);
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await letPageSettle(tester);
-
-      expect(find.byType(PageThreadLine), paintsNothing);
-    });
-
-    testWidgets("when n4's card is clicked and then the page, "
-        'then the line goes.', (tester) async {
-      await show(tester);
-      await tester.tap(n4Card);
-      await letPageSettle(tester);
-
-      await tester.tapAt(tester.getBottomLeft(thePage) + const Offset(40, -40));
-      await letPageSettle(tester);
-
-      expect(find.byType(PageThreadLine), paintsNothing);
-    });
-
-    testWidgets("when n1's card is clicked and then the margin around it, "
-        'then n4 shows whole again.', (tester) async {
-      await show(tester);
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
-
-      await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
-      await letPageSettle(tester);
-
-      expect(
-        find.descendant(of: n4Card, matching: find.text('Reply…')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets("when P9's card is clicked, "
-        'then the margin shows P9, with Back to the threads.', (tester) async {
-      await show(tester);
-
-      await tester.tap(p9Card);
-      await letPageSettle(tester);
-
-      final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
-      expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
-      expect(
-        find.bySemanticsLabel("The page's questions and notes"),
-        findsOneWidget,
-      );
-    });
-
-    group('when the page tells a click to note the rule 200 points down,', () {
-      Future<void> click(WidgetTester tester) async {
-        web.shown.tell(
-          PageNoteClick(
-            path: PagesPage.rulePath,
-            tag: 'li',
-            text: PagesPage.ruleText,
-            rect: const Rect.fromLTWH(98, 200, 592, 22),
-            viewport: web.shown.sizes.last,
-            address: '#d-card',
-            name: 'From the card',
-          ),
-        );
-        await letPageSettle(tester);
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, twoNotesBackend(), web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
       }
 
-      testWidgets('then a new note opens as a card in the margin, level '
-          'with the rule.', (tester) async {
+      testWidgets('when it shows, '
+          'then each card stands level with its element.', (tester) async {
         await show(tester);
 
-        await click(tester);
-
         expect(
-          tester.getTopLeft(newNoteCard),
-          Offset(
-            tester.getTopLeft(p9Card).dx,
-            onScreen(tester, const Rect.fromLTWH(98, 200, 592, 22)).top,
-          ),
+          [
+            tester.getTopLeft(n4Card).dy,
+            tester.getTopLeft(p9Card).dy,
+            tester.getTopLeft(n1Card).dy,
+          ],
+          [
+            onScreen(tester, n4Rule).top,
+            onScreen(tester, p9Rule).top,
+            onScreen(tester, n1Rule).top,
+          ],
         );
       });
 
-      testWidgets('then a line goes from the new note to the rule.', (
+      testWidgets('when it shows, '
+          'then each card stands in the margin, beside the page.', (
         tester,
       ) async {
         await show(tester);
 
-        await click(tester);
+        final pageEnd = tester.getTopRight(thePage).dx;
+        expect([
+          for (final card in [n4Card, p9Card, n1Card])
+            tester.getTopLeft(card).dx,
+        ], everyElement(greaterThan(pageEnd)));
+      });
+
+      testWidgets(
+        'when the page scrolls 120 points down, '
+        "then P9's and n1's cards move up with their elements, level with them, and n4's goes up under the margin's head with its element's foot.",
+        (tester) async {
+          await show(tester);
+
+          web.shown.scrollBy(120);
+          await tester.pump();
+          await tester.pump();
+
+          expect(
+            [
+              tester.getTopLeft(n4Card).dy,
+              tester.getTopLeft(p9Card).dy,
+              tester.getTopLeft(n1Card).dy,
+            ],
+            [
+              onScreen(tester, n4Rule).bottom - 120,
+              onScreen(tester, p9Rule).top - 120,
+              onScreen(tester, n1Rule).top - 120,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when the page goes where none of their elements shows, '
+        "then each card stands at the margin's top under its head, P9's first and n1's and n4's after it in page order.",
+        (tester) async {
+          await show(tester);
+
+          web.shown
+            ..notePlaces.clear()
+            ..questionPlaces.clear()
+            ..tellPlaces();
+          await letPageSettle(tester);
+
+          final head = tester
+              .getBottomLeft(
+                inPage(find.bySemanticsLabel('Put the threads away')),
+              )
+              .dy;
+          final tops = [
+            for (final card in [p9Card, n1Card, n4Card])
+              tester.getTopLeft(card).dy,
+          ];
+          expect(tops.first, greaterThan(head));
+          expect(tops, orderedEquals([...tops]..sort()));
+          expect(tops.toSet(), hasLength(3));
+        },
+      );
+
+      testWidgets('when it shows, '
+          'then n1 shows only the first line of your note and its reply.', (
+        tester,
+      ) async {
+        await show(tester);
 
         expect(
-          lineOf(tester)?.end,
-          endsBeside(onScreen(tester, const Rect.fromLTWH(98, 200, 592, 22))),
+          find.descendant(of: n1Card, matching: find.text(PagesPage.noteWords)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: n1Card, matching: find.text('1 reply')),
+          findsOneWidget,
+        );
+        expect(
+          inPage(find.text(PagesPage.reply.words!, findRichText: true)),
+          findsNothing,
         );
       });
 
-      testWidgets('then the page rings the rule.', (tester) async {
+      testWidgets('when it shows, '
+          "then P9's card names it and its question, and where it stands.", (
+        tester,
+      ) async {
         await show(tester);
 
-        await click(tester);
+        expect(
+          [
+            find.descendant(
+              of: p9Card,
+              matching: find.text('P9 · ${PagesPage.p9Question}'),
+            ),
+            find.descendant(of: p9Card, matching: find.text('Waits on you')),
+          ].map((text) => text.evaluate().length),
+          [1, 1],
+        );
+      });
+
+      testWidgets(
+        'when it shows, '
+        "then the bar's Threads counts P9 alone, the one that waits on you.",
+        (tester) async {
+          await show(tester);
+
+          expect(
+            tester.getBottomLeft(inPage(find.text('1'))).dy,
+            lessThanOrEqualTo(tester.getTopLeft(thePage).dy),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n1's card is clicked, "
+        "then n1 shows whole, its agent's reply in it, and n4 stays folded to its first line.",
+        (tester) async {
+          await show(tester);
+
+          await tester.tap(n1Card);
+          await letPageSettle(tester);
+
+          expect(
+            find.descendant(
+              of: n1Card,
+              matching: find.text(PagesPage.reply.words!, findRichText: true),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: n4Card, matching: find.text('Reply…')),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: n4Card,
+              matching: find.text(PagesPage.n4.words!),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets("when n1's card is clicked, "
+          'then it opens within the motion limit.', (tester) async {
+        await show(tester);
+        final folded = tester.getSize(n1Card).height;
+
+        await tester.tap(n1Card);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final opening = tester.getSize(n1Card).height;
+        await tester.pump(motionLimit - midMotion);
+        final open = tester.getSize(n1Card).height;
+
+        expect(opening, inExclusiveRange(folded, open));
+      });
+
+      testWidgets("when n1's card is clicked, "
+          'then the page rings its element.', (tester) async {
+        await show(tester);
+
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
 
         expect(web.shown.layers.last.ring, (
           path: PagesPage.rulePath,
@@ -455,80 +313,209 @@ void main() {
         ));
       });
 
-      testWidgets('then no other card shows whole.', (tester) async {
+      testWidgets('when it shows, '
+          'then no line goes from a card to the page.', (tester) async {
         await show(tester);
 
-        await click(tester);
-
-        expect(inPage(find.text('Reply…')), findsNothing);
+        expect(find.byType(PageThreadLine), paintsNothing);
       });
-    });
 
-    testWidgets(
-      'when the page tells a click to note the rule 200 points down and '
-      'words are sent, '
-      'then the page stays where it was.',
-      (tester) async {
+      testWidgets(
+        "when n4's card is clicked, "
+        'then a line fades in from it to its element within the motion limit.',
+        (tester) async {
+          await show(tester);
+
+          await tester.tap(n4Card);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = lineOf(tester);
+          await tester.pump(motionLimit);
+          final come = lineOf(tester);
+
+          expect(coming?.shown, inExclusiveRange(0, 1));
+          expect(come?.shown, closeTo(1, 1e-6));
+          expect(come?.end, endsBeside(onScreen(tester, n4Rule)));
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked and then n1's, "
+        "then the line glides from n4's element to n1's within the motion limit, whole all the way.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+
+          await tester.tap(n1Card);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final gliding = lineOf(tester);
+          await tester.pump(motionLimit - midMotion);
+          final glided = lineOf(tester);
+
+          expect(gliding?.shown, closeTo(1, 1e-6));
+          expect(
+            gliding?.end.dy,
+            inExclusiveRange(
+              onScreen(tester, n4Rule).bottom,
+              onScreen(tester, n1Rule).top,
+            ),
+          );
+          expect(glided?.end, endsBeside(onScreen(tester, n1Rule)));
+        },
+      );
+
+      testWidgets("when n4's card is clicked and Escape is pressed, "
+          'then the line goes.', (tester) async {
         await show(tester);
-        web.shown.tell(
-          PageNoteClick(
-            path: PagesPage.rulePath,
-            tag: 'li',
-            text: PagesPage.ruleText,
-            rect: const Rect.fromLTWH(98, 200, 592, 22),
-            viewport: web.shown.sizes.last,
-            address: '#d-card',
-            name: 'From the card',
-          ),
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(find.byType(PageThreadLine), paintsNothing);
+      });
+
+      testWidgets("when n4's card is clicked and then the page, "
+          'then the line goes.', (tester) async {
+        await show(tester);
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+
+        await tester.tapAt(
+          tester.getBottomLeft(thePage) + const Offset(40, -40),
         );
         await letPageSettle(tester);
 
-        await sendNote(tester, 'Could it say who wrote it?');
+        expect(find.byType(PageThreadLine), paintsNothing);
+      });
 
-        expect(web.shown.wentTo, isEmpty);
-        expect(web.shown.scrolledTo, isEmpty);
-      },
-    );
+      testWidgets("when n1's card is clicked and then the margin around it, "
+          'then n1 folds to its line, no card whole.', (tester) async {
+        await show(tester);
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
 
-    testWidgets('when Threads is clicked, '
-        'then the list lies over the page, beside the margin.', (tester) async {
-      await show(tester);
+        await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
+        await letPageSettle(tester);
 
-      await openThreads(tester);
+        expect(inPage(find.text('Reply…')), findsNothing);
+      });
 
-      expect(
-        tester.getTopRight(inPage(find.text('THREADS'))).dx,
-        lessThan(tester.getTopLeft(n4Card).dx),
+      testWidgets("when P9's card is clicked, "
+          "then the margin shows P9, ‹ Threads at the margin's head.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        await tester.tap(p9Card);
+        await letPageSettle(tester);
+
+        final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
+        expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
+        expect(
+          inPage(find.bySemanticsLabel('Back to the threads')),
+          findsOneWidget,
+        );
+      });
+
+      group('when the page tells a click to note the rule 200 points down,', () {
+        Future<void> click(WidgetTester tester) async {
+          web.shown.tell(
+            PageNoteClick(
+              path: PagesPage.rulePath,
+              tag: 'li',
+              text: PagesPage.ruleText,
+              rect: const Rect.fromLTWH(98, 200, 592, 22),
+              viewport: web.shown.sizes.last,
+              address: '#d-card',
+              name: 'From the card',
+            ),
+          );
+          await letPageSettle(tester);
+        }
+
+        testWidgets(
+          'then a new note opens as a card in the margin, level with the rule.',
+          (tester) async {
+            await show(tester);
+
+            await click(tester);
+
+            expect(
+              tester.getTopLeft(newNoteCard),
+              Offset(
+                tester.getTopLeft(p9Card).dx,
+                onScreen(tester, const Rect.fromLTWH(98, 200, 592, 22)).top,
+              ),
+            );
+          },
+        );
+
+        testWidgets('then a line goes from the new note to the rule.', (
+          tester,
+        ) async {
+          await show(tester);
+
+          await click(tester);
+
+          expect(
+            lineOf(tester)?.end,
+            endsBeside(onScreen(tester, const Rect.fromLTWH(98, 200, 592, 22))),
+          );
+        });
+
+        testWidgets('then the page rings the rule.', (tester) async {
+          await show(tester);
+
+          await click(tester);
+
+          expect(web.shown.layers.last.ring, (
+            path: PagesPage.rulePath,
+            text: PagesPage.ruleText,
+          ));
+        });
+
+        testWidgets('then no other card shows whole.', (tester) async {
+          await show(tester);
+
+          await click(tester);
+
+          expect(inPage(find.text('Reply…')), findsNothing);
+        });
+      });
+
+      testWidgets(
+        'when the page tells a click to note the rule 200 points down and words are sent, '
+        'then the page stays where it was.',
+        (tester) async {
+          await show(tester);
+          web.shown.tell(
+            PageNoteClick(
+              path: PagesPage.rulePath,
+              tag: 'li',
+              text: PagesPage.ruleText,
+              rect: const Rect.fromLTWH(98, 200, 592, 22),
+              viewport: web.shown.sizes.last,
+              address: '#d-card',
+              name: 'From the card',
+            ),
+          );
+          await letPageSettle(tester);
+
+          await sendNote(tester, 'Could it say who wrote it?');
+
+          expect(web.shown.wentTo, isEmpty);
+          expect(web.shown.scrolledTo, isEmpty);
+        },
       );
-    });
-
-    testWidgets("when Threads is clicked and n1's row is picked, "
-        "then the list folds away and n1's card shows whole, focused.", (
-      tester,
-    ) async {
-      await show(tester);
-      await openThreads(tester);
-
-      await tester.tap(
-        inPage(find.text('On “${PagesPage.ruleText}” · From the card')),
-      );
-      await letPageSettle(tester);
-
-      expect(inPage(find.text('THREADS')), findsNothing);
-      expect(
-        find.descendant(
-          of: n1Card,
-          matching: find.text(PagesPage.reply.words!, findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n1Rule)));
-    });
-  });
+    },
+  );
 
   testWidgets(
-    "Given v1 given the window, n1's element 420 points down the page's "
-    "window and P9's 440, "
+    "Given v1 given the window, its threads beside it, n1's element 420 points down the page's window and P9's 440, "
     "when n1's card is clicked, "
     "then P9's card is pushed down past it, not under it.",
     (tester) async {
@@ -538,6 +525,7 @@ void main() {
         webWith(p9: const Rect.fromLTWH(98, 440, 592, 22)),
       );
       await openPageExpanded(tester);
+      await openThreads(tester);
 
       await tester.tap(n1Card);
       await letPageSettle(tester);
@@ -549,64 +537,74 @@ void main() {
     },
   );
 
-  testWidgets('Given v1 given the window and reduced motion, '
-      "when n4's card is clicked, "
-      'then one frame shows the line whole.', (tester) async {
-    setReducedMotion(tester);
-    await startWithPage(tester, twoNotesBackend(), webWith());
-    await openPageExpanded(tester);
+  testWidgets(
+    'Given v1 given the window, its threads beside it, and reduced motion, '
+    "when n4's card is clicked, "
+    'then one frame shows the line whole.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, twoNotesBackend(), webWith());
+      await openPageExpanded(tester);
+      await openThreads(tester);
 
-    await tester.tap(n4Card);
-    await tester.pump();
+      await tester.tap(n4Card);
+      await tester.pump();
 
-    expect(lineOf(tester)?.shown, closeTo(1, 1e-6));
-  });
+      expect(lineOf(tester)?.shown, closeTo(1, 1e-6));
+    },
+  );
 
-  testWidgets('Given v1 given the window, P9 open on it, its element showing, '
-      'which the page finds as its Try it rule, '
-      "when it shows, then P9's card says it is on that rule, at its state.", (
-    tester,
-  ) async {
-    final web = webWith()..questionsOn['9'] = PagesPage.ruleText;
-    await startWithPage(tester, twoNotesBackend(), web);
+  testWidgets(
+    'Given v1 given the window, P9 open on it, its element showing, which the page finds as its Try it rule, '
+    'when its threads stand beside it, '
+    "then P9's card says it is on that rule, at its state.",
+    (tester) async {
+      final web = webWith()..questionsOn['9'] = PagesPage.ruleText;
+      await startWithPage(tester, twoNotesBackend(), web);
+      await openPageExpanded(tester);
 
-    await openPageExpanded(tester);
+      await openThreads(tester);
 
-    expect(
-      find.descendant(
-        of: p9Card,
-        matching: find.text('On “${PagesPage.ruleText}” · From the card'),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.descendant(
+          of: p9Card,
+          matching: find.text('On “${PagesPage.ruleText}” · From the card'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('Given v1 given the window, P9 open on it, its element showing, '
-      'which the page finds nothing for, '
-      "when it shows, then P9's card says its state alone.", (tester) async {
-    await startWithPage(tester, twoNotesBackend(), webWith());
+  testWidgets(
+    'Given v1 given the window, P9 open on it, its element showing, which the page finds nothing for, '
+    'when its threads stand beside it, '
+    "then P9's card says its state alone.",
+    (tester) async {
+      await startWithPage(tester, twoNotesBackend(), webWith());
+      await openPageExpanded(tester);
 
-    await openPageExpanded(tester);
+      await openThreads(tester);
 
-    expect(
-      find.descendant(of: p9Card, matching: find.text('From the card')),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.descendant(of: p9Card, matching: find.text('From the card')),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('Given v1 docked beside the chat, P9 and your two open notes, '
-      "when it shows, then the bar's Threads shows its icon and how many are "
-      'open, but not its word.', (tester) async {
-    await startWithPage(tester, twoNotesBackend(), webWith());
+  testWidgets(
+    'Given v1 docked beside the chat, P9 and your two open notes, '
+    'when it shows, '
+    "then the bar's Threads shows its icon and how many wait on you, P9 alone, but not its word.",
+    (tester) async {
+      await startWithPage(tester, twoNotesBackend(), webWith());
 
-    await openPageIn(tester);
+      await openPageIn(tester);
 
-    expect(inPage(find.text('Threads')), findsNothing);
-    expect(
-      find.descendant(of: threadsButton, matching: find.text('3')),
-      findsOneWidget,
-    );
-  });
+      expect(inPage(find.text('Threads')), findsNothing);
+      expect(inPage(find.text('1')), findsOneWidget);
+    },
+  );
 
   testWidgets('Given v1 docked beside the chat, P9 and your two open notes, '
       'when it shows, then no card stands beside the page.', (tester) async {
@@ -621,147 +619,163 @@ void main() {
     ]);
   });
 
-  group('Given v1 given the window, P9 and your two open notes, '
-      "n1's reply one you haven't read, n4 the newer with none,", () {
-    late FakeBackend backend;
-    late FakePageWeb web;
+  group(
+    "Given v1 given the window, its threads beside it, P9 and your two open notes, n1's reply one you haven't read, n4 the newer with none,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
 
-    setUp(() {
-      backend = unreadBackend(
+      setUp(() {
+        backend = unreadBackend(
+          thread: PagesPage.v1TwoNotes.thread,
+          unread: {'n1'},
+        );
+        web = webWith();
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+      }
+
+      testWidgets('when it shows, '
+          "then the dot marks n1's folded card alone.", (tester) async {
+        await show(tester);
+
+        expect(
+          find.descendant(of: n1Card, matching: unreadDot),
+          findsOneWidget,
+        );
+        expect(unreadDots, findsOneWidget);
+      });
+
+      testWidgets('when it shows, '
+          "then the window doesn't read n1's replies.", (tester) async {
+        await show(tester);
+
+        expect(backend.pageReads, isEmpty);
+      });
+
+      testWidgets("when n1's card is clicked, "
+          "then the window reads n1's replies.", (tester) async {
+        await show(tester);
+
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
+
+        expect(backend.pageReads, [(PagesPage.id, 'n1')]);
+      });
+
+      testWidgets("when n1's card is clicked, "
+          'then the dot marks its reply in its whole card.', (tester) async {
+        await show(tester);
+
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
+
+        expect(
+          find.descendant(
+            of: n1Card,
+            matching: find.text(PagesPage.reply.words!, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: n1Card, matching: unreadDot),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("when n1's card is clicked and then the margin around it, "
+          'then n1 folds with no dot.', (tester) async {
+        await show(tester);
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
+
+        await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
+        await letPageSettle(tester);
+
+        expect(
+          find.descendant(of: n1Card, matching: find.text('1 reply')),
+          findsOneWidget,
+        );
+        expect(unreadDots, findsNothing);
+      });
+
+      testWidgets("when another device reads n1's replies, "
+          "then n1's card carries no dot.", (tester) async {
+        await show(tester);
+
+        await backend.readPageNote(PagesPage.id, 'n1');
+        await letPageSettle(tester);
+
+        expect(unreadDots, findsNothing);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given v1 given the window, its threads beside it, P9 and your two open notes, every reply in them read, '
+    "when n1's agent replies in it again, "
+    "then the dot marks n1's folded card.",
+    (tester) async {
+      final backend = unreadBackend(
         thread: PagesPage.v1TwoNotes.thread,
-        unread: {'n1'},
+        unread: const {},
       );
-      web = webWith();
-    });
-
-    Future<void> show(WidgetTester tester) async {
-      await startWithPage(tester, backend, web);
+      await startWithPage(tester, backend, webWith());
       await openPageExpanded(tester);
-    }
+      await openThreads(tester);
 
-    testWidgets('when it shows, '
-        "then the dot marks n1's folded card alone.", (tester) async {
-      await show(tester);
+      backend.replyInPageNote(PagesPage.id, 'n1', 'And on the phone, a sheet.');
+      await letPageSettle(tester);
 
       expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
-      expect(unreadDots, findsOneWidget);
-    });
+    },
+  );
 
-    testWidgets('when it shows, '
-        "then the window doesn't read n1's replies.", (tester) async {
-      await show(tester);
+  group(
+    "Given v1 given the window, P9 and your two open notes, n4 the newer with a reply you haven't read, focused in the margin,",
+    () {
+      late FakeBackend backend;
 
-      expect(backend.pageReads, isEmpty);
-    });
+      setUp(() {
+        backend = unreadBackend(
+          thread: [...PagesPage.v1TwoNotes.thread, PagesPage.n4Reply],
+          unread: {'n4'},
+        );
+      });
 
-    testWidgets("when n1's card is clicked, "
-        "then the window reads n1's replies.", (tester) async {
-      await show(tester);
+      testWidgets('when it shows, '
+          "then the window reads n4's replies.", (tester) async {
+        await startWithPage(tester, backend, webWith());
 
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
-      expect(backend.pageReads, [(PagesPage.id, 'n1')]);
-    });
+        expect(backend.pageReads, [(PagesPage.id, 'n4')]);
+      });
 
-    testWidgets("when n1's card is clicked, "
-        'then the dot marks its reply in its whole card.', (tester) async {
-      await show(tester);
+      testWidgets('when it shows, '
+          "then the dot marks n4's reply in its whole card.", (tester) async {
+        await startWithPage(tester, backend, webWith());
 
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
-      expect(
-        find.descendant(
-          of: n1Card,
-          matching: find.text(PagesPage.reply.words!, findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
-    });
-
-    testWidgets("when n1's card is clicked and then the margin around it, "
-        'then n1 folds with no dot.', (tester) async {
-      await show(tester);
-      await tester.tap(n1Card);
-      await letPageSettle(tester);
-
-      await tester.tapAt(tester.getTopLeft(n1Card) + const Offset(0, -20));
-      await letPageSettle(tester);
-
-      expect(
-        find.descendant(of: n1Card, matching: find.text('1 reply')),
-        findsOneWidget,
-      );
-      expect(unreadDots, findsNothing);
-    });
-
-    testWidgets("when another device reads n1's replies, "
-        "then n1's card carries no dot.", (tester) async {
-      await show(tester);
-
-      await backend.readPageNote(PagesPage.id, 'n1');
-      await letPageSettle(tester);
-
-      expect(unreadDots, findsNothing);
-    });
-  });
-
-  testWidgets('Given v1 given the window, P9 and your two open notes, '
-      'every reply in them read, '
-      "when n1's agent replies in it again, "
-      "then the dot marks n1's folded card.", (tester) async {
-    final backend = unreadBackend(
-      thread: PagesPage.v1TwoNotes.thread,
-      unread: const {},
-    );
-    await startWithPage(tester, backend, webWith());
-    await openPageExpanded(tester);
-
-    backend.replyInPageNote(PagesPage.id, 'n1', 'And on the phone, a sheet.');
-    await letPageSettle(tester);
-
-    expect(find.descendant(of: n1Card, matching: unreadDot), findsOneWidget);
-  });
-
-  group('Given v1 given the window, P9 and your two open notes, '
-      "n4 the newer with a reply you haven't read,", () {
-    late FakeBackend backend;
-
-    setUp(() {
-      backend = unreadBackend(
-        thread: [...PagesPage.v1TwoNotes.thread, PagesPage.n4Reply],
-        unread: {'n4'},
-      );
-    });
-
-    testWidgets("when it shows, then the window reads n4's replies.", (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, webWith());
-
-      await openPageExpanded(tester);
-
-      expect(backend.pageReads, [(PagesPage.id, 'n4')]);
-    });
-
-    testWidgets('when it shows, '
-        "then the dot marks n4's reply in its whole card.", (tester) async {
-      await startWithPage(tester, backend, webWith());
-
-      await openPageExpanded(tester);
-
-      expect(
-        find.descendant(
-          of: n4Card,
-          matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      expect(find.descendant(of: n4Card, matching: unreadDot), findsOneWidget);
-    });
-  });
+        expect(
+          find.descendant(
+            of: n4Card,
+            matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: n4Card, matching: unreadDot),
+          findsOneWidget,
+        );
+      });
+    },
+  );
 
   group('Given v1 docked beside the chat, P9 and your two open notes, '
       "n1's reply one you haven't read,", () {
@@ -771,30 +785,6 @@ void main() {
       backend = unreadBackend(
         thread: PagesPage.v1TwoNotes.thread,
         unread: {'n1'},
-      );
-    });
-
-    /// n1's row in the list, by what it's on.
-    Finder n1Row() =>
-        inPage(find.text('On “${PagesPage.ruleText}” · From the card'));
-
-    testWidgets('when Threads is opened, '
-        "then in the list over the page the dot marks n1's row alone.", (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, webWith());
-      await openPageIn(tester);
-
-      await openThreads(tester);
-
-      final dots = inList(unreadDot);
-      expect(dots, findsOneWidget);
-      expect(
-        tester.getCenter(dots).dy,
-        inInclusiveRange(
-          tester.getTopLeft(inList(find.text(PagesPage.noteWords))).dy,
-          tester.getBottomLeft(n1Row()).dy,
-        ),
       );
     });
 
@@ -812,25 +802,25 @@ void main() {
       expect(find.descendant(of: n4Card, matching: unreadDot), findsNothing);
     });
 
-    testWidgets("when Threads is opened and n1's row is picked, "
+    testWidgets("when Threads is opened and n1's card is clicked, "
         "then the window reads n1's replies.", (tester) async {
       await startWithPage(tester, backend, webWith());
       await openPageIn(tester);
       await openThreads(tester);
 
-      await tester.tap(n1Row());
+      await tester.tap(n1Card);
       await letPageSettle(tester);
 
       expect(backend.pageReads, [(PagesPage.id, 'n1')]);
     });
 
-    testWidgets("when Threads is opened and n1's row is picked, "
+    testWidgets("when Threads is opened and n1's card is clicked, "
         'then the dot marks its reply in its thread.', (tester) async {
       await startWithPage(tester, backend, webWith());
       await openPageIn(tester);
       await openThreads(tester);
 
-      await tester.tap(n1Row());
+      await tester.tap(n1Card);
       await letPageSettle(tester);
 
       final dot = tester.getCenter(unreadDots);

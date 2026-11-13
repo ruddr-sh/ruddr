@@ -65,14 +65,16 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) async {
     ..tellPlaces();
   await openThreads(tester);
   await tester.tap(
-    inPage(find.text('On “${PagesPage.n4.text}” · From the card')),
+    inPage(
+      find.bySemanticsLabel(RegExp('^Your note on A decision opens from its')),
+    ),
   );
   await letPageSettle(tester);
 }
 
-/// On the phone: the page at P9 from its card, its list up in the sheet,
-/// its head the switch on Together and Send notes with its words and
-/// count.
+/// On the phone: the page at P9 from its card, and its ‹ Threads, its
+/// list up in the sheet, its head the switch on Together and Send notes
+/// with its words and count.
 Future<void> drawPhone(WidgetTester tester, Brightness brightness) async {
   await drawPhonePage(
     tester,
@@ -81,6 +83,7 @@ Future<void> drawPhone(WidgetTester tester, Brightness brightness) async {
     notePlaces: {'n4': phoneRule(0), 'n1': phoneRule(2)},
     questionPlaces: {'9': phoneRule(2)},
   );
+  await backToTheList(tester);
 }
 
 void main() {

@@ -54,7 +54,6 @@ import 'message_text.dart';
 import 'open_item.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
-import 'phone_decision.dart';
 import 'queue_link.dart';
 import 'side_panel.dart';
 import 'side_widths.dart';
@@ -234,9 +233,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// told, for the scrollbar beside its margin (L95).
   final _scroll = ValueNotifier<PageScroll>(const PageScroll());
 
-  /// How far in the margin stands beside the docked page as its threads
-  /// come and go (L95): it slides in from the panel's end over the page's
-  /// end, which gave it its width.
+  /// How far in the margin stands beside the page as its threads come and
+  /// go, docked and given the window (L95, A78): it slides in from the
+  /// panel's end over the page's end, which gave it its width (motion.md,
+  /// *The page's margin*).
   late final _marginIn = AnimationController(vsync: this);
   late final _marginInCurved = Motion.curved(_marginIn);
   bool _marginInSet = false;
@@ -255,30 +255,23 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// not while the app draws one beside the margin (L95).
   bool _ownBarShows = true;
 
-  /// Whether the page's questions and notes show as a list over the page,
-  /// beside the margin; on the phone, in the sheet, or a question over the
-  /// whole page. Once Threads opens them, or, in the sheet, a note or a
-  /// question is picked to show, or as it was handed over.
+  /// Whether, on the phone, the sheet is up, with the page's questions and
+  /// threads, or the one picked to show: once Threads brings it, or a note
+  /// or a question is picked to show, or as it was handed over. Beside the
+  /// margin, nothing lies over the page (A78).
   late bool _listOpen =
-      _handed?.listOpen ?? (_sheeted && widget.shows is! PageList);
+      _sheeted && (_handed?.listOpen ?? widget.shows is! PageList);
 
   /// Whether the threads come up in the sheet, as on the phone (L55), with
   /// no room for the margin.
   bool get _sheeted =>
       !widget.expanded && FormFactor.of(context) == FormFactor.phone;
 
-  /// Whether the margin stands beside the page: given the window, or
-  /// docked while its threads do (L57); never in the sheet.
-  bool get _margin => !_sheeted && (widget.expanded || widget.threads);
-
-  /// Whether it is docked beside the chat on a desktop's window, where its
-  /// threads take the margin's width from the page.
-  bool get _docked => !widget.expanded && !_sheeted;
-
-  /// Whether the margin stands beside the docked page for its threads, or
-  /// comes in to, given the window too, so that it stays as the panel
-  /// docks again.
-  bool get _threadsBeside => !_sheeted && widget.threads;
+  /// Whether the margin stands beside the page, docked or given the
+  /// window, while its threads do: from Threads, a thread or a question
+  /// picked to show, or a new note, until Threads again or Escape (L57,
+  /// A78); never in the sheet.
+  bool get _margin => !_sheeted && widget.threads;
 
   @override
   void initState() {
@@ -322,16 +315,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     // It stands as it opens, and moves as it changes after.
     if (!_marginInSet) {
       _marginInSet = true;
-      _marginIn.value = _threadsBeside ? 1 : 0;
+      _marginIn.value = _margin ? 1 : 0;
     } else {
       _moveMargin();
     }
   }
 
-  /// Brings the margin in beside the docked page as its threads come, or
-  /// takes it out as they go.
+  /// Brings the margin in beside the page as its threads come, or takes it
+  /// out as they go, docked and given the window.
   void _moveMargin() {
-    if (_threadsBeside) {
+    if (_margin) {
       if (_marginIn.status != AnimationStatus.forward &&
           !_marginIn.isCompleted) {
         unawaited(_marginIn.forward());
@@ -361,14 +354,10 @@ class _PagePaneState extends ConsumerState<PagePane>
       _ctrl = false;
       unawaited(_quietly(_surface.ctrl(false), 'while letting Ctrl go'));
     }
-    // What's picked for it to show opens in the sheet, or a question over
-    // the page; beside the page, the margin shows it, and the list gives way
-    // to it, as it does to the threads put away.
+    // What's picked for it to show opens in the sheet; beside the page, the
+    // margin shows it.
     if (widget.goes != oldWidget.goes) {
       _listOpen = _sheeted && widget.shows is! PageList;
-    } else if ((widget.expanded && !oldWidget.expanded) ||
-        (oldWidget.threads && !_margin)) {
-      _listOpen = false;
     }
     _moveMargin();
   }
@@ -596,23 +585,22 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Tells the page Ctrl is held alone, or not, while it shows: the page
   /// itself may not hear it, under the window's keys. Another key with it
   /// makes it a shortcut's, which notes nothing. Escape puts the threads
-  /// away: docked, the margin and the list, on the phone the sheet, and the
-  /// list over the page given the window,
-  /// or else lets the focused card go, wherever the focus is, while no note
-  /// is being written.
+  /// away: docked, the margin, and on the phone the sheet; given the window,
+  /// it lets the focused card go first, then puts the margin away;
+  /// wherever the focus is, while no note is being written.
   bool _key(KeyEvent event) {
     if (!mounted) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (event is! KeyDownEvent || !widget.active || _composing) return false;
-      if (_docked && (widget.threads || _listOpen)) {
-        _putThreadsAway();
-        return true;
-      }
-      if (_listOpen) {
+      if (_sheeted) {
+        if (!_listOpen) return false;
         _putListAway();
         return true;
       }
-      return _unfocus();
+      if (widget.expanded && _unfocus()) return true;
+      if (!_margin) return false;
+      _putThreadsAway();
+      return true;
     }
     final ctrl =
         event.logicalKey == LogicalKeyboardKey.controlLeft ||
@@ -648,13 +636,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!_composing) _unfocus();
   }
 
-  /// Threads: docked, stands the threads in the margin with their list over
-  /// the page, widening the panel, or puts them away (L57); otherwise brings
-  /// the list, or the sheet, or puts it away.
+  /// Threads: stands the threads in the margin beside the page, docked
+  /// widening the panel (L57), or puts them away (A78); on the phone,
+  /// brings the sheet, or puts it away.
   void _toggleList() {
-    if (_docked) {
-      if (widget.threads || _listOpen) return _putThreadsAway();
-      setState(() => _listOpen = true);
+    if (!_sheeted) {
+      if (widget.threads) return _putThreadsAway();
       ref.read(sidePanelProvider.notifier).openPageThreads();
     } else if (_listOpen) {
       _putListAway();
@@ -663,18 +650,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
   }
 
-  /// Docked, puts the threads away with their list, giving the panel's
-  /// width back: nothing stays focused, and the ring goes.
-  void _putThreadsAway() {
-    setState(() => _listOpen = false);
-    ref.read(sidePanelProvider.notifier).closePageThreads();
-  }
+  /// Puts the margin away, docked giving the panel's width back: nothing
+  /// stays focused, and the ring goes.
+  void _putThreadsAway() =>
+      ref.read(sidePanelProvider.notifier).closePageThreads();
 
-  /// Puts the sheet, or the list over the page, away. In the sheet, what it
-  /// showed goes with it: nothing stays focused, and the ring goes.
+  /// Puts the phone's sheet away: what it showed goes with it, nothing
+  /// stays focused, and the ring goes.
   void _putListAway() {
     setState(() => _listOpen = false);
-    if (_sheeted && widget.shows is! PageList) {
+    if (widget.shows is! PageList) {
       ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     }
   }
@@ -833,8 +818,16 @@ class _PagePaneState extends ConsumerState<PagePane>
         'while following a note',
       ),
     );
-    // Docked, the threads stand beside the page for it (L57).
-    if (_docked) ref.read(sidePanelProvider.notifier).openPageThreads();
+    // The threads stand beside the page for it (L57), the margin turning to
+    // its cards from whatever it showed (navigation.md, *A note starts on
+    // the page*; A78).
+    if (!_sheeted) {
+      final panel = ref.read(sidePanelProvider.notifier);
+      if (widget.shows is PageQuestionShows) {
+        panel.focusOnPage(const PageList());
+      }
+      panel.openPageThreads();
+    }
     // In the sheet, an element it would cover is taken above it first, as a
     // picked thread's is, so you see what you note as you write (L55).
     if (_sheeted &&
@@ -1018,10 +1011,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     _scheduleSync();
 
-    final motion = Motion.of(context);
     void showVersion() =>
         unawaited(_quietly(_surface.firstChange(), 'while showing a change'));
-    final threads = questions.length + notes.where((note) => note.open).length;
+    // Threads counts what waits on you: the page's questions and threads
+    // (navigation.md, *One door per kind*; A78).
+    final standing = ref.watch(pageStandingProvider(widget.page));
+    final threads = standing.questions + standing.threads;
     // Its title goes back to the message that brought it, its newest card
     // in the chat it belongs to (navigation.md, *A thing's head carries its
     // links*).
@@ -1059,8 +1054,8 @@ class _PagePaneState extends ConsumerState<PagePane>
               canSee: shown != null && seen > 0 && seen < shown,
               noting: _noting,
               threads: threads,
-              // Docked, it is on while the threads stand beside the page.
-              listOpen: _docked ? widget.threads || _listOpen : _listOpen,
+              // On while the threads stand beside the page.
+              listOpen: widget.threads,
               onSeen: shown == null
                   ? null
                   : () => unawaited(_seeIn(version: shown)),
@@ -1109,25 +1104,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                     _marginWidth.value,
                     room: room.maxWidth,
                   );
-                  // Docked, the margin slides in from the panel's end as its
-                  // threads come, and out as they go; given the window, it
-                  // comes in from there as the panel grows, and goes as the
-                  // panel docks again without them.
-                  final threadsIn = _sheeted ? 0.0 : _marginInCurved.value;
-                  final growsIn = !expanded
-                      ? 0.0
-                      : whole - docked > 1
-                      ? clampDouble(
-                          (room.maxWidth - docked) / (whole - docked),
-                          0,
-                          1,
-                        )
-                      : 1.0;
-                  final grown = math.max(threadsIn, growsIn);
+                  // The margin slides in from the panel's end as its threads
+                  // come, and out as they go, docked and given the window
+                  // alike (A78).
+                  final grown = _sheeted ? 0.0 : _marginInCurved.value;
                   // The page keeps the width it gave the margin until the
                   // margin is out.
-                  final besideMargin =
-                      expanded || (!_sheeted && (margin || threadsIn > 0));
+                  final besideMargin = !_sheeted && (margin || grown > 0);
                   final pageWidth = besideMargin ? held - marginAtRest : rest;
                   final marginLeft = room.maxWidth - marginWidth * grown;
                   // The line between them, once the margin stands whole, on
@@ -1167,12 +1150,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                     ),
                   );
                   // In the sheet, what it holds: a new note, as it's written,
-                  // else the list or a note's thread from Threads, and the
-                  // list under a question picked to show.
+                  // else the list, a note's thread or a question whole.
                   final list = _PageList(
                     key: const ValueKey(PageList()),
                     page: widget.page,
-                    inSheet: true,
                   );
                   final Widget? sheet = !_sheeted
                       ? null
@@ -1200,15 +1181,24 @@ class _PagePaneState extends ConsumerState<PagePane>
                             active: widget.active,
                             onShowVersion: showVersion,
                           ),
-                          PageQuestionShows() => list,
+                          PageQuestionShows(:final question) => _SheetQuestion(
+                            key: ValueKey(widget.shows),
+                            page: widget.page,
+                            id: question,
+                            active: widget.active,
+                            maxHeight: room.maxHeight * _sheetShare,
+                          ),
                         };
-                  // In the sheet, the thread it holds draws its line.
-                  final sheetThread = switch (widget.shows) {
-                    PageNoteShows(:final note)
-                        when _sheeted && _listOpen && !_composing =>
-                      '$_noteKey$note',
-                    _ => null,
-                  };
+                  // In the sheet, the thread or the question it holds draws
+                  // its line.
+                  final sheetThread = !_sheeted || !_listOpen || _composing
+                      ? null
+                      : switch (widget.shows) {
+                          PageNoteShows(:final note) => '$_noteKey$note',
+                          PageQuestionShows(:final question) =>
+                            '$_questionKey${question.value}',
+                          PageList() => null,
+                        };
                   return Stack(
                     fit: StackFit.expand,
                     children: [
@@ -1276,6 +1266,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                               laidWidth: marginAtRest,
                               cards: _cards,
                               onShowVersion: showVersion,
+                              onClose: _putThreadsAway,
                               composer: click == null || element == null
                                   ? null
                                   : (
@@ -1306,7 +1297,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                         Positioned.fill(
                           child: IgnorePointer(
                             child: PageThreadLine(
-                              card: _focusedCard(element),
+                              card: margin ? _focusedCard(element) : null,
                               cards: _cards,
                               places: _places,
                               element: element,
@@ -1315,51 +1306,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             ),
                           ),
                         ),
-                      // Beside the margin, the list over the page, from Threads
-                      // at the bar's end, what's picked from it showing in
-                      // the margin; in the sheet, a question over the whole page.
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: math.max(0, marginLeft),
-                        child: AnimatedSwitcher(
-                          duration: motion.medium,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          layoutBuilder: (current, previous) => Stack(
-                            fit: StackFit.expand,
-                            children: [...previous, ?current],
-                          ),
-                          transitionBuilder: (child, shows) => FadeTransition(
-                            opacity: shows,
-                            child: ScaleTransition(
-                              scale: Tween(begin: .96, end: 1.0).animate(shows),
-                              alignment: Alignment.topRight,
-                              child: child,
-                            ),
-                          ),
-                          child: switch (widget.shows) {
-                            _ when !_listOpen => const SizedBox.shrink(),
-                            _ when margin => _ListOver(
-                              key: const ValueKey('list'),
-                              child: _PageList(page: widget.page),
-                            ),
-                            PageQuestionShows(:final question) when !phone =>
-                              _ListOver(
-                                key: ValueKey(widget.shows),
-                                child: _PageQuestion(
-                                  page: widget.page,
-                                  id: question,
-                                  active: widget.active,
-                                ),
-                              ),
-                            _ => const SizedBox.shrink(),
-                          },
-                        ),
-                      ),
-                      // The line between the page and its margin (L95), over
-                      // the list beside it.
+                      // The line between the page and its margin (L95).
                       if (marginLine)
                         Positioned(
                           left: marginLeft - SideLine.reach,
@@ -1390,13 +1337,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     if (!phone) return pane;
     // On the phone, Back puts the sheet away first, a note's with it, as it
-    // closes what's over a screen, and the next Back leaves the page.
+    // closes what's over a screen, and the next Back leaves the page; a
+    // question in it goes back to the sheet's list first (A78).
     return PopScope(
       canPop: !_listOpen && !_composing,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_composing) {
           _closeComposer();
+        } else if (widget.shows is PageQuestionShows) {
+          ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
         } else {
           _putListAway();
         }
@@ -1409,14 +1359,18 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (mounted && !_composing) setState(() => _note = null);
   }
 
-  /// The card the light line goes from, given the window: the composer's
-  /// while you write a note, else the focused note's while its element
-  /// shows.
+  /// The card the light line goes from, in the margin: the composer's
+  /// while you write a note, else the focused note's, or the question
+  /// whole in the margin, while its element shows (design page 14, v9's
+  /// step 3).
   String? _focusedCard(Rect? element) {
     if (_composing) return element == null ? null : _composerKey;
     return switch (widget.shows) {
       PageNoteShows(:final note) when _showingNotes.contains(note) =>
         '$_noteKey$note',
+      PageQuestionShows(:final question)
+          when _showingQuestions.contains('${question.value}') =>
+        '$_wholeKey${question.value}',
       _ => null,
     };
   }
@@ -1428,15 +1382,19 @@ const _noteKey = 'n:';
 const _questionKey = 'q:';
 const _composerKey = 'composer';
 
+/// The light line's key for a question whole in the margin, as `whole:9`.
+const _wholeKey = 'whole:';
+
 /// The page's bar (design page 9's `.pbar`): its topic, given the window
 /// its file, and the version it shows, cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
-/// and Seen; then Threads, which counts the page's open questions and
-/// threads and brings them up, in the sheet on the phone and as a list over the
-/// page given the window, and puts them away, its icon alone docked
-/// (`#d-docked`), and Note, which turns note mode on and off. Before
-/// Threads, the notes' switch, and on Together Send notes with how many
-/// wait while any does, its words given the window (S81).
+/// and Seen; then Threads, the page's one (navigation.md, *A page's
+/// questions are among its threads*), which counts its questions and
+/// threads that wait on you, in the accent, and opens the margin and puts
+/// it away, its icon alone docked (`#d-docked`), and Note, which turns note
+/// mode on and off. Before Threads, the notes' switch, and on Together Send
+/// notes with how many wait while any does, its words given the window
+/// (S81).
 class _PageBar extends StatelessWidget {
   const _PageBar({
     required this.page,
@@ -1471,10 +1429,10 @@ class _PageBar extends StatelessWidget {
   final bool canSee;
   final bool noting;
 
-  /// How many of the page's questions and threads are open.
+  /// How many of the page's questions and threads wait on you.
   final int threads;
 
-  /// Whether the sheet, or the list over the page, shows.
+  /// Whether the margin shows.
   final bool listOpen;
 
   final VoidCallback? onSeen;
@@ -1612,7 +1570,8 @@ class _PageBar extends StatelessWidget {
                       label: 'Threads',
                       // Docked, its icon and its count alone.
                       shows: expanded,
-                      count: threads,
+                      count: threads == 0 ? null : threads,
+                      you: true,
                       on: listOpen,
                       ghost: true,
                       onPressed: onList,
@@ -1656,9 +1615,9 @@ class _TitleLink extends StatelessWidget {
 
 /// The page's bar on the phone (design page 9 v3, *Phone*): the phone's app
 /// bar, with ←, which goes Back; the page's title over the version it shows
-/// and its chat, muted; and Threads, its icon and its count, as docked,
-/// which brings the page's questions and threads up in the sheet and puts
-/// them away.
+/// and its chat, muted; and Threads, its icon and how many of the page's
+/// questions and threads wait on you, as docked, which brings them up in
+/// the sheet and puts them away.
 class _PhoneBar extends ConsumerWidget {
   const _PhoneBar({
     required this.page,
@@ -1737,7 +1696,8 @@ class _PhoneBar extends ConsumerWidget {
           glyph: Glyphs.thread,
           label: 'Threads',
           shows: false,
-          count: threads,
+          count: threads == 0 ? null : threads,
+          you: true,
           on: listOpen,
           ghost: true,
           // As tall as the phone's other bar buttons (`.phone .appbar
@@ -1754,9 +1714,11 @@ class _PhoneBar extends ConsumerWidget {
 /// words while it [shows] them, with its tip while it doesn't, and its
 /// [count], when it has one; on the raised ground, or on none until
 /// hovered as a [ghost] one, and in the ink while [on], as a toggle; 28
-/// points tall, unless given its [height]. A toggle whose look stays is
-/// [toggled] for screen readers alone. A new icon crosses into the old one,
-/// as a small change of state does (motion.md).
+/// points tall, unless given its [height]. A count of what waits on [you]
+/// is in the accent, as a chat's door's is (design page 14's `.n.you`). A
+/// toggle whose look stays is [toggled] for screen readers alone. A new
+/// icon crosses into the old one, as a small change of state does
+/// (motion.md).
 class _BarButton extends StatefulWidget {
   const _BarButton({
     required this.glyph,
@@ -1765,6 +1727,7 @@ class _BarButton extends StatefulWidget {
     required this.onPressed,
     this.shows = true,
     this.count,
+    this.you = false,
     this.ghost = false,
     this.height = 28,
     this.toggled,
@@ -1774,6 +1737,9 @@ class _BarButton extends StatefulWidget {
   final String label;
   final bool shows;
   final int? count;
+
+  /// Whether [count] is of what waits on you.
+  final bool you;
   final bool on;
   final bool ghost;
   final double height;
@@ -1861,7 +1827,11 @@ class _BarButtonState extends State<_BarButton> {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: widget.on ? palette.page : palette.hoverRaised,
+                        color: widget.you
+                            ? palette.accent
+                            : widget.on
+                            ? palette.page
+                            : palette.hoverRaised,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -1870,7 +1840,7 @@ class _BarButtonState extends State<_BarButton> {
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
                           height: 1,
-                          color: palette.ink,
+                          color: widget.you ? palette.onAccent : palette.ink,
                         ),
                       ),
                     ),
@@ -2024,48 +1994,24 @@ class _GrowState extends State<_Grow> with SingleTickerProviderStateMixin {
 String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
 
-/// What lies over the page (design page 9's `.dlist`): the page's whole
-/// room, raised over it, holding the list from the bar's Threads given the
-/// window or docked, or, on the phone, a question picked from the sheet.
-class _ListOver extends StatelessWidget {
-  const _ListOver({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.page,
-        boxShadow: palette.shadow2,
-      ),
-      // Over the page, it takes every tap.
-      child: GestureDetector(behavior: HitTestBehavior.opaque, child: child),
-    );
-  }
-}
-
-/// What's on the page, as the list over it, or [inSheet], on the phone, in the
-/// sheet, as tall as it is up to the sheet's room (design page 9, *Its
-/// threads*): its open questions first, each with its code and its
-/// question, where it stands, and what it's on at which state; then its
-/// threads in page order, each with its first line, its replies, a dot
-/// before them while one is a reply you haven't read, and what it's on at
-/// which state, those whose element is gone last; then Resolved, folded to
-/// how many, which a click opens. Picking one shows it, and takes the page
-/// to it. With no threads, it says how to pin one.
+/// What's on the page, in the phone's sheet, as tall as it is up to the
+/// sheet's room (design page 9, *Its threads*): its open questions first,
+/// each with its code and its question, where it stands, and what it's on
+/// at which state; then its threads in page order, each with its first
+/// line, its replies, a dot before them while one is a reply you haven't
+/// read, and what it's on at which state, those whose element is gone
+/// last; then Resolved, folded to how many, which a tap opens. Picking one
+/// shows it in the sheet, a question whole (A78), and takes the page to
+/// it. With no threads, it says how to pin one.
 class _PageList extends HookConsumerWidget {
-  const _PageList({super.key, required this.page, this.inSheet = false});
+  const _PageList({super.key, required this.page});
 
   final PageId page;
-  final bool inSheet;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final reading = ref.watch(pageReadingProvider(page));
     final view = ref.watch(pageViewProvider(page)).value;
     final resolvedOpen = useState(false);
@@ -2101,12 +2047,10 @@ class _PageList extends HookConsumerWidget {
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
     );
     return ListView(
-      shrinkWrap: inSheet,
-      padding: inSheet
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
       children: [
-        if (inSheet && row != null)
+        if (row != null)
           _SheetNotesBar(
             page: row,
             toSend: ref.watch(pageNotesToSendProvider(page)),
@@ -2134,13 +2078,8 @@ class _PageList extends HookConsumerWidget {
                   ),
                   ?after,
                 ].where((part) => part.isNotEmpty).join(' · '),
-                // On the phone, a question opens on its own screen, as Needs
-                // you opens it.
-                onTap: phone
-                    ? () => ref
-                          .read(phoneDecisionProvider.notifier)
-                          .open(question.id)
-                    : () => panel.showOnPage(PageQuestionShows(question.id)),
+                // Whole in the sheet, as Needs you opens it (A78).
+                onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
               ),
         ],
         _Section(
@@ -2151,10 +2090,7 @@ class _PageList extends HookConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Text(
-              phone
-                  ? 'Long-press anything on the page to pin a note to it.'
-                  : 'Turn Note on and click anything on the page to pin a '
-                        'note to it, or Ctrl+click it.',
+              'Long-press anything on the page to pin a note to it.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,
@@ -2858,7 +2794,7 @@ class _PageSheetState extends State<_PageSheet>
                 child: SlideTransition(
                   position: _slide,
                   child: _LaidOut(
-                    onLaidOut: () => _laidOut.value++,
+                    onLaidOut: (_) => _laidOut.value++,
                     child: ConstrainedBox(
                       key: _panel,
                       constraints: BoxConstraints(
@@ -2944,11 +2880,11 @@ class _AboveFoot extends CustomClipper<Rect> {
 /// rest of [_grabRoom] under it.
 const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
 
-/// [child], telling [onLaidOut] each time it is laid out.
+/// [child], telling [onLaidOut] its size each time it is laid out.
 class _LaidOut extends SingleChildRenderObjectWidget {
   const _LaidOut({required this.onLaidOut, super.child});
 
-  final VoidCallback onLaidOut;
+  final ValueChanged<Size> onLaidOut;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -2963,12 +2899,12 @@ class _LaidOut extends SingleChildRenderObjectWidget {
 class _RenderLaidOut extends RenderProxyBox {
   _RenderLaidOut(this.onLaidOut);
 
-  VoidCallback onLaidOut;
+  ValueChanged<Size> onLaidOut;
 
   @override
   void performLayout() {
     super.performLayout();
-    onLaidOut();
+    onLaidOut(size);
   }
 }
 
@@ -3058,20 +2994,83 @@ class _SheetThread extends HookConsumerWidget {
   }
 }
 
-/// A thread's head in the sheet (page 9's `.ps-nav`): ‹ Threads, back to
-/// the list; and, for an open thread, which it is of the open ones in page
-/// order, as `1 of 3`, with ‹ and › to the one before and the one after,
-/// round from the last to the first; for a resolved one, in their place,
-/// what resolved it.
+/// A page's question whole in the sheet, on the phone (A78; navigation.md,
+/// *The phone*): its head, ‹ Threads back to the sheet's list, and which it
+/// is of the page's open questions in page order, with ‹ and ›; then the
+/// question as the margin holds it, the decision's header without its ‹,
+/// [maxHeight] tall at the most, the sheet's share of the room, as it
+/// cross-fades out too.
+class _SheetQuestion extends ConsumerWidget {
+  const _SheetQuestion({
+    super.key,
+    required this.page,
+    required this.id,
+    required this.active,
+    required this.maxHeight,
+  });
+
+  final PageId page;
+  final DecisionId id;
+  final double maxHeight;
+
+  /// Whether the pane shows: only then are its replies seen.
+  final bool active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final panel = ref.read(sidePanelProvider.notifier);
+    final open = [
+      for (final question in questionsInPageOrder(
+        ref.watch(pageQuestionsProvider(page)),
+        ref.watch(pageReadingProvider(page)),
+      ))
+        question.id,
+    ];
+    final at = open.indexOf(id);
+    final question = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SheetNav(
+          kind: 'question',
+          onBack: () => panel.showOnPage(const PageList()),
+          at: at < 0 ? null : (at, open.length),
+          resolved: null,
+          onStep: (by) => panel.showOnPage(
+            PageQuestionShows(open[(at + by) % open.length]),
+          ),
+        ),
+        const SizedBox(height: _sheetGap),
+        Flexible(
+          child: _PageQuestion(page: page, id: id, active: active),
+        ),
+      ],
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: question,
+    );
+  }
+}
+
+/// A thread's head in the sheet (page 9's `.ps-nav`), or a question's
+/// (A78): ‹ Threads, back to the list; and, for an open one, which it is of
+/// the open ones of its [kind] in page order, as `1 of 3`, with ‹ and › to
+/// the one before and the one after, round from the last to the first; for
+/// a resolved thread, in their place, what resolved it.
 class _SheetNav extends StatelessWidget {
   const _SheetNav({
     required this.onBack,
     required this.at,
     required this.resolved,
     required this.onStep,
+    this.kind = 'thread',
   });
 
   final VoidCallback onBack;
+
+  /// What it steps through, as ‹ and › say it: `thread` or `question`.
+  final String kind;
 
   /// Which it is, from 0, and of how many; null for one that isn't open.
   final (int, int)? at;
@@ -3100,11 +3099,11 @@ class _SheetNav extends StatelessWidget {
             if (at case (final index, final count)) ...[
               Text('${index + 1} of $count', style: small),
               _StepButton(
-                label: 'The thread before',
+                label: 'The $kind before',
                 back: true,
                 onTap: () => onStep(-1),
               ),
-              _StepButton(label: 'The thread after', onTap: () => onStep(1)),
+              _StepButton(label: 'The $kind after', onTap: () => onStep(1)),
             ],
           ],
         ),
@@ -3160,12 +3159,14 @@ class _BackToThreads extends StatelessWidget {
 }
 
 /// ‹ or › in a thread's head in the sheet (page 9's `.ps-nav .ib`): its
-/// chevron on the raised ground, with its tip.
+/// chevron on the raised ground, with its tip; [small] in the margin's
+/// head (design page 14's `.mh .ib`), on no ground until hovered.
 class _StepButton extends HookWidget {
   const _StepButton({
     required this.label,
     required this.onTap,
     this.back = false,
+    this.small = false,
   });
 
   final String label;
@@ -3173,6 +3174,8 @@ class _StepButton extends HookWidget {
 
   /// Whether it is ‹, its chevron turned back.
   final bool back;
+
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -3193,15 +3196,19 @@ class _StepButton extends HookWidget {
               child: StateFade(
                 on: hovered.value,
                 builder: (context, t, glyph) => Container(
-                  width: _navHeight,
-                  height: _navHeight,
+                  width: small ? 24 : _navHeight,
+                  height: small ? 24 : _navHeight,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Color.lerp(
-                      palette.hoverRaised,
-                      palette.accentSoft,
-                      t,
-                    ),
+                    color: small
+                        ? palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * t,
+                          )
+                        : Color.lerp(
+                            palette.hoverRaised,
+                            palette.accentSoft,
+                            t,
+                          ),
                     borderRadius: BorderRadius.circular(Radii.control),
                   ),
                   child: glyph,
@@ -3211,7 +3218,7 @@ class _StepButton extends HookWidget {
                   child: Glyph(
                     Glyphs.chevronRight,
                     size: 13,
-                    color: palette.ink2,
+                    color: small ? palette.ink3 : palette.ink2,
                   ),
                 ),
               ),
@@ -3448,9 +3455,14 @@ class _FromNote extends StatelessWidget {
   }
 }
 
-/// The page's margin, given the window (design page 9's `.margin`; L47):
-/// the cards of what shows at the page's state, or the question one of
-/// them opened, cross-fading in.
+/// How tall the margin's head is (design page 14's `.mh`).
+const _marginHead = 40.0;
+
+/// The page's margin beside it, docked or given the window, while its
+/// threads stand there (design page 9's `.margin`; L47, L57; design page
+/// 14, v9's step 3; A78): its head, and under it the cards of the page's
+/// open questions and threads, or the question one of them opened, the one
+/// cross-fading into the other, the head with them.
 class _Margin extends StatelessWidget {
   const _Margin({
     required this.page,
@@ -3463,6 +3475,7 @@ class _Margin extends StatelessWidget {
     required this.laidWidth,
     required this.cards,
     required this.onShowVersion,
+    required this.onClose,
     this.composer,
   });
 
@@ -3480,6 +3493,9 @@ class _Margin extends StatelessWidget {
   final ValueNotifier<Map<String, Rect>> cards;
 
   final VoidCallback onShowVersion;
+
+  /// Puts the margin away, as its head's × does.
+  final VoidCallback onClose;
 
   /// A new note's card, level with what you clicked, [top] down the page's
   /// room.
@@ -3512,41 +3528,172 @@ class _Margin extends StatelessWidget {
             alignment: Alignment.topLeft,
             minWidth: laidWidth,
             maxWidth: laidWidth,
-            child: AnimatedSwitcher(
-              duration: motion.medium,
-              switchInCurve: Motion.curve,
-              switchOutCurve: Motion.reverseCurve,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
-              ),
-              child: switch (shows) {
-                PageQuestionShows(:final question) => ColoredBox(
-                  key: ValueKey(shows),
-                  color: palette.page,
-                  child: _PageQuestion(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedSwitcher(
+                  duration: motion.medium,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  child: switch (shows) {
+                    // Under the head, the decision's own header without its ‹.
+                    PageQuestionShows(:final question) => Padding(
+                      key: ValueKey(shows),
+                      padding: const EdgeInsets.only(top: _marginHead),
+                      child: ColoredBox(
+                        color: palette.page,
+                        child: _PageQuestion(
+                          page: page,
+                          id: question,
+                          active: active,
+                        ),
+                      ),
+                    ),
+                    _ => _MarginCards(
+                      key: const ValueKey(PageList),
+                      page: page,
+                      shows: shows,
+                      active: active,
+                      places: places,
+                      showingNotes: showingNotes,
+                      showingQuestions: showingQuestions,
+                      pageWidth: pageWidth,
+                      cards: cards,
+                      onShowVersion: onShowVersion,
+                      composer: composer,
+                    ),
+                  },
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  height: _marginHead,
+                  child: _MarginHead(
                     page: page,
-                    id: question,
-                    active: active,
+                    shows: shows,
+                    onClose: onClose,
                   ),
                 ),
-                _ => _MarginCards(
-                  key: const ValueKey(PageList),
-                  page: page,
-                  shows: shows,
-                  active: active,
-                  places: places,
-                  showingNotes: showingNotes,
-                  showingQuestions: showingQuestions,
-                  pageWidth: pageWidth,
-                  cards: cards,
-                  onShowVersion: onShowVersion,
-                  composer: composer,
-                ),
-              },
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The margin's head (design page 14's `.mh`), on the surface with its line
+/// under it: over the cards, Threads and how many questions and threads
+/// they are, and ×, which puts the margin away; over a question, ‹
+/// Threads, back to the cards, which it is of the page's open questions in
+/// page order, as `1 of 2`, ‹ and › to the one before and the one after,
+/// round from the last to the first, and ×. The one cross-fades into the
+/// other.
+class _MarginHead extends ConsumerWidget {
+  const _MarginHead({
+    required this.page,
+    required this.shows,
+    required this.onClose,
+  });
+
+  final PageId page;
+  final PageShows shows;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final questions = questionsInPageOrder(
+      ref.watch(pageQuestionsProvider(page)),
+      ref.watch(pageReadingProvider(page)),
+    );
+    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    const closing = 'Put the threads away';
+    final close = Tooltip(
+      message: closing,
+      child: IconButtonGhost(
+        glyph: Glyphs.x,
+        label: closing,
+        color: palette.ink3,
+        onPressed: onClose,
+      ),
+    );
+    final Widget parts;
+    if (shows case PageQuestionShows(:final question)) {
+      final open = [for (final each in questions) each.id];
+      final at = open.indexOf(question);
+      void step(int by) =>
+          panel.showOnPage(PageQuestionShows(open[(at + by) % open.length]));
+      parts = Row(
+        key: const ValueKey('question'),
+        spacing: 6,
+        children: [
+          _BackToThreads(onTap: () => panel.focusOnPage(const PageList())),
+          const Spacer(),
+          if (at >= 0) ...[
+            Text('${at + 1} of ${open.length}', style: small),
+            _StepButton(
+              label: 'The question before',
+              back: true,
+              small: true,
+              onTap: () => step(-1),
+            ),
+            _StepButton(
+              label: 'The question after',
+              small: true,
+              onTap: () => step(1),
+            ),
+          ],
+          close,
+        ],
+      );
+    } else {
+      final notes =
+          ref.watch(pageViewProvider(page)).value?.notes ?? const <PageNote>[];
+      final count = questions.length + notes.where((note) => note.open).length;
+      parts = Row(
+        key: const ValueKey('cards'),
+        spacing: 6,
+        children: [
+          Text(
+            'Threads',
+            style: small.copyWith(
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            ),
+          ),
+          Text('$count', style: small),
+          const Spacer(),
+          close,
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: AnimatedSwitcher(
+        duration: motion.medium,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.centerLeft,
+          children: [...previous, ?current],
+        ),
+        child: parts,
       ),
     );
   }
@@ -3775,15 +3922,20 @@ class _BarPosition extends ScrollPositionWithSingleContext {
   void pointerScroll(double delta) => onWheel(delta);
 }
 
-/// The margin's cards (design page 9, *At rest*, How it behaves 1 to 3):
-/// each open question and note whose element shows at the page's state, a
-/// card level with it, pushed down past the one above rather than over it,
-/// moving with the page as it scrolls; the focused note's, kept at the top
-/// while its element doesn't show; and a new note's card, level with what
-/// you clicked. One card shows whole at a time: the focused one, else the
-/// newest open note's, while no new note is being written. A click on the
-/// margin around them lets the focused one go. With none, it says how to
-/// pin a note.
+/// The margin's cards (design page 9, *At rest*; design page 14, v9's step
+/// 3 and v10's rule 3; A78): each of the page's open questions and threads,
+/// a card level with its element where that shows at the page's state,
+/// pushed down past the one above rather than over it, moving with the
+/// page as it scrolls, and staying under the head while its element still
+/// shows there; those whose element doesn't show at the page's state, or
+/// is gone, at the margin's top under the head, saying their state, where
+/// a click takes the page to them; and a new note's card, level with what
+/// you clicked. The focused note's card shows whole, a resolved one's too;
+/// every other folds to its line, and resting on one unfolds it over the
+/// cards below, a thread to its last reply and a question to its options
+/// or where it stands, raised as it unfolds, until the pointer leaves it.
+/// Resolved threads wait at the margin's foot. A click on the margin around
+/// them lets the focused one go. With none, it says how to pin a note.
 class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
     super.key,
@@ -3818,14 +3970,109 @@ class _MarginCards extends ConsumerStatefulWidget {
   ConsumerState<_MarginCards> createState() => _MarginCardsState();
 }
 
-class _MarginCardsState extends ConsumerState<_MarginCards> {
+class _MarginCardsState extends ConsumerState<_MarginCards>
+    with SingleTickerProviderStateMixin {
   /// The notes carded as it last built.
   var _carded = const <PageNote>[];
+
+  /// How far the cards at the top have scrolled within their room, half the
+  /// margin's at the most, as a wheel over them moves them (A78), and where
+  /// that room is as the margin last laid them out.
+  final _pinnedScroll = ValueNotifier<double>(0);
+  final _pinnedRoom = ValueNotifier<_PinnedRoom?>(null);
+
+  /// A wheel's notch over them, gliding from [_glideFrom] to [_glideTo]
+  /// with a short ease, as the thread's does (chat.md, *Fixes you asked
+  /// for*, 2).
+  late final AnimationController _glide = AnimationController(vsync: this)
+    ..addListener(
+      () => _pinnedScroll.value =
+          _glideFrom +
+          (_glideTo - _glideFrom) * Motion.curve.transform(_glide.value),
+    );
+  var _glideFrom = 0.0;
+  var _glideTo = 0.0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _glide.duration = Motion.of(context).short;
+  }
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    _pinnedScroll.dispose();
+    _pinnedRoom.dispose();
+    super.dispose();
+  }
+
+  /// A wheel over the cards at the top scrolls them while they can move
+  /// that way, before anything under them or around them hears it: what is
+  /// under the pointer, as a card's own scroll, hears it first, and once
+  /// they can't move, it is the page's (L95).
+  void _wheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    final room = _pinnedRoom.value;
+    if (room == null || !room.area.contains(event.localPosition)) return;
+    final from = _glide.isAnimating ? _glideTo : room.scrolled;
+    final to = clampDouble(from + event.scrollDelta.dy, room.least, room.most);
+    if (to == from) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!mounted) return;
+      _glideFrom = _pinnedRoom.value?.scrolled ?? _pinnedScroll.value;
+      _glideTo = to;
+      if (_glide.duration == Duration.zero) {
+        _pinnedScroll.value = to;
+        return;
+      }
+      unawaited(_glide.forward(from: 0));
+    });
+  }
+
+  /// [card], keyed [key]: [atTop], one of those at the top, what of it
+  /// stands past their room is cut, but for what unfolds below the one
+  /// raised. Every card has the same wrapping, cut or not, so that one
+  /// coming to stand at the top or leaving it keeps what it holds, as the
+  /// replies it marked as new.
+  Widget _inRoom(String key, Widget card, {required bool atTop}) => ClipRect(
+    clipBehavior: atTop ? Clip.hardEdge : Clip.none,
+    clipper: _PinnedClip(
+      card: key,
+      cards: widget.cards,
+      room: _pinnedRoom,
+      atTop: atTop,
+      resting: key == _resting,
+      overhangs: _overhangs,
+    ),
+    child: card,
+  );
 
   /// Each note deleted since its card showed (S81), by its id: its card as
   /// it was, whole or not, folding away at the top it stood at.
   final _leaving = <String, ({PageNote note, bool whole, double top})>{};
   String? _whole;
+
+  /// The card the pointer rests on, by its key, and the one drawn over the
+  /// others: the last rested on, as it folds back too.
+  String? _resting;
+  String? _raised;
+
+  /// How far each card's unfolding reaches past its line, by its key, as
+  /// it last laid out: the cards below stand clear of its line alone.
+  final _overhangs = <String, double>{};
+
+  /// [card], keyed [key], unfolding while the pointer rests on it.
+  Widget _rests(String key, Widget card) => MouseRegion(
+    onEnter: (_) => setState(() {
+      _resting = key;
+      _raised = key;
+    }),
+    onExit: (_) {
+      if (_resting == key) setState(() => _resting = null);
+    },
+    child: card,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -3853,29 +4100,22 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       PageNoteShows(:final note) => note,
       _ => null,
     };
+    final ordered = notesInPageOrder(written, reading);
     final notes = [
-      for (final note in notesInPageOrder(written, reading))
-        if (note.id == focused || (note.open && showingNotes.contains(note.id)))
-          note,
+      for (final note in ordered)
+        if (note.open || note.id == focused) note,
     ];
-    final questions = [
-      for (final question in questionsInPageOrder(
-        ref.watch(pageQuestionsProvider(page)),
-        reading,
-      ))
-        if (showingQuestions.contains('${question.id.value}')) question,
+    final resolved = [
+      for (final note in ordered)
+        if (!note.open && note.id != focused) note,
     ];
+    final questions = questionsInPageOrder(
+      ref.watch(pageQuestionsProvider(page)),
+      reading,
+    );
     final carded = {for (final note in notes) note.id};
-    String? newest;
-    for (final note in written) {
-      if (note.open && carded.contains(note.id)) newest = note.id;
-    }
     final composer = widget.composer;
-    final whole = composer != null
-        ? null
-        : focused != null && carded.contains(focused)
-        ? focused
-        : newest;
+    final whole = composer == null && carded.contains(focused) ? focused : null;
     // A card whose note is gone from the thread, deleted, folds away where
     // it stood.
     if (view != null) {
@@ -3895,120 +4135,345 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       for (final MapEntry(:key, :value) in _leaving.entries)
         if (!carded.contains(key)) key: value,
     };
+    // Those whose element doesn't show at the page's state, at the top.
+    final pinned = {
+      for (final question in questions)
+        if (!showingQuestions.contains('${question.id.value}'))
+          '$_questionKey${question.id.value}',
+      for (final note in notes)
+        if (!showingNotes.contains(note.id)) '$_noteKey${note.id}',
+    };
     final keys = [
       for (final question in questions) '$_questionKey${question.id.value}',
       for (final note in notes) '$_noteKey${note.id}',
       for (final id in leaving.keys) '$_noteKey$id',
       if (composer != null) _composerKey,
     ];
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: focused == null
-                ? null
-                : () => panel.focusOnPage(const PageList()),
+    void overhang(String key, Size size) => _overhangs[key] = size.height;
+    // Those at the top, scrolling within their room.
+    Widget placed(String key, Widget card) =>
+        _inRoom(key, card, atTop: pinned.contains(key));
+    final children = [
+      for (final question in questions)
+        if ('$_questionKey${question.id.value}' case final key)
+          LayoutId(
+            id: key,
+            child: switch (pageStandsOf(
+              question,
+              ref.watch(agentNameProvider(question.chat)),
+            )) {
+              (:final stands, :final after) => placed(
+                key,
+                _rests(
+                  key,
+                  _QuestionCard(
+                    question: question,
+                    text: listed[question.id] ?? question.topicLabel,
+                    stands: stands,
+                    on: [
+                      onLineOf(
+                        reading.questionsOn[question.id],
+                        reading.nameOf(question.pageAt ?? ''),
+                      ),
+                      ?after,
+                    ].where((part) => part.isNotEmpty).join(' · '),
+                    unfolded: _resting == key,
+                    onOverhang: (size) => overhang(key, size),
+                    onOpen: () =>
+                        panel.showOnPage(PageQuestionShows(question.id)),
+                  ),
+                ),
+              ),
+            },
           ),
-          if (keys.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Text(
-                'Turn Note on and click anything on the page to pin a note '
-                'to it, or Ctrl+click it.',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  height: 1.4,
-                  color: palette.ink3,
+      for (final note in notes)
+        if ('$_noteKey${note.id}' case final key)
+          LayoutId(
+            id: key,
+            child: placed(
+              key,
+              _Grow(
+                open: true,
+                grows: false,
+                onGone: () {},
+                child: _rests(
+                  key,
+                  _NoteCard(
+                    page: page,
+                    note: note,
+                    whole: note.id == whole,
+                    active: active,
+                    focused: composer == null && note.id == focused,
+                    unfolded: _resting == key && note.id != whole,
+                    on: pinned.contains(key)
+                        ? onLineOf(
+                            elementTitleOf(note.text, note.path),
+                            reading.gone(note.id)
+                                ? 'Gone'
+                                : reading.nameOf(note.address),
+                          )
+                        : null,
+                    onOverhang: (size) => overhang(key, size),
+                    // One whose element shows is focused where the page is;
+                    // one at the top takes the page to it.
+                    onFocus: note.id == focused
+                        ? () {}
+                        : pinned.contains(key)
+                        ? () => panel.showOnPage(PageNoteShows(note.id))
+                        : () => panel.focusOnPage(PageNoteShows(note.id)),
+                    onShowVersion: onShowVersion,
+                  ),
                 ),
               ),
             ),
-          CustomMultiChildLayout(
-            delegate: _MarginLayout(
-              places: places,
-              pageWidth: pageWidth,
-              keys: keys,
-              pinned: {
-                for (final note in notes)
-                  if (!showingNotes.contains(note.id)) '$_noteKey${note.id}',
+          ),
+      for (final MapEntry(key: id, value: left) in leaving.entries)
+        LayoutId(
+          id: '$_noteKey$id',
+          // Wrapped as it was carded, so that it folds away from there.
+          child: _inRoom(
+            '$_noteKey$id',
+            _Grow(
+              open: false,
+              grows: false,
+              onGone: () {
+                if (mounted) setState(() => _leaving.remove(id));
               },
-              composerTop: composer?.top,
-              held: {
-                for (final MapEntry(:key, :value) in leaving.entries)
-                  '$_noteKey$key': value.top,
-              },
-              cards: cards,
+              child: _NoteCard(
+                page: page,
+                note: left.note,
+                whole: left.whole,
+                active: false,
+                focused: false,
+                onFocus: () {},
+                onShowVersion: onShowVersion,
+              ),
             ),
+            atTop: false,
+          ),
+        ),
+      if (composer != null) LayoutId(id: _composerKey, child: composer.child),
+    ];
+    // The card rested on last is drawn over the others.
+    final raised = children.indexWhere((child) => child.id == _raised);
+    if (raised >= 0) children.add(children.removeAt(raised));
+    return ClipRect(
+      child: LayoutBuilder(
+        builder: (context, room) => Listener(
+          onPointerSignal: _wheel,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              for (final question in questions)
-                LayoutId(
-                  id: '$_questionKey${question.id.value}',
-                  child: switch (pageStandsOf(
-                    question,
-                    ref.watch(agentNameProvider(question.chat)),
-                  )) {
-                    (:final stands, :final after) => _QuestionCard(
-                      question: question,
-                      text: listed[question.id] ?? question.topicLabel,
-                      stands: stands,
-                      on: [
-                        onLineOf(
-                          reading.questionsOn[question.id],
-                          reading.nameOf(question.pageAt ?? ''),
-                        ),
-                        ?after,
-                      ].where((part) => part.isNotEmpty).join(' · '),
-                      onOpen: () =>
-                          panel.showOnPage(PageQuestionShows(question.id)),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: focused == null
+                    ? null
+                    : () => panel.focusOnPage(const PageList()),
+              ),
+              if (keys.isEmpty && resolved.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    _marginHead + 16,
+                    20,
+                    0,
+                  ),
+                  child: Text(
+                    'Turn Note on and click anything on the page to pin a note '
+                    'to it, or Ctrl+click it.',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      height: 1.4,
+                      color: palette.ink3,
                     ),
+                  ),
+                ),
+              CustomMultiChildLayout(
+                delegate: _MarginLayout(
+                  places: places,
+                  pageWidth: pageWidth,
+                  keys: keys,
+                  pinned: pinned,
+                  composerTop: composer?.top,
+                  held: {
+                    for (final MapEntry(:key, :value) in leaving.entries)
+                      '$_noteKey$key': value.top,
                   },
+                  overhangs: _overhangs,
+                  cards: cards,
+                  pinnedScroll: _pinnedScroll,
+                  pinnedRoom: _pinnedRoom,
+                  whole: whole == null ? null : '$_noteKey$whole',
                 ),
-              for (final note in notes)
-                LayoutId(
-                  id: '$_noteKey${note.id}',
-                  child: _Grow(
-                    open: true,
-                    grows: false,
-                    onGone: () {},
-                    child: _NoteCard(
-                      page: page,
-                      note: note,
-                      whole: note.id == whole,
-                      active: active,
-                      focused: composer == null && note.id == focused,
-                      onFocus: () {
-                        if (note.id != focused) {
-                          panel.focusOnPage(PageNoteShows(note.id));
-                        }
-                      },
-                      onShowVersion: onShowVersion,
-                    ),
+                children: children,
+              ),
+              if (resolved.isNotEmpty)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _ResolvedFoot(
+                    page: page,
+                    notes: resolved,
+                    maxHeight: room.maxHeight / 2,
+                    onShowVersion: onShowVersion,
                   ),
                 ),
-              for (final MapEntry(key: id, value: left) in leaving.entries)
-                LayoutId(
-                  id: '$_noteKey$id',
-                  child: _Grow(
-                    open: false,
-                    grows: false,
-                    onGone: () {
-                      if (mounted) setState(() => _leaving.remove(id));
-                    },
-                    child: _NoteCard(
-                      page: page,
-                      note: left.note,
-                      whole: left.whole,
-                      active: false,
-                      focused: false,
-                      onFocus: () {},
-                      onShowVersion: onShowVersion,
-                    ),
-                  ),
-                ),
-              if (composer != null)
-                LayoutId(id: _composerKey, child: composer.child),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the margin's cards at the top stand (A78): their [area], under its
+/// head, half the margin's height at the most unless one of them shows
+/// whole; whether they fill it and are [cut] to it; how far they have
+/// [scrolled] in it, and the [least] and [most] they can, those that keep
+/// the whole one in it.
+typedef _PinnedRoom = ({
+  Rect area,
+  bool cut,
+  double scrolled,
+  double least,
+  double most,
+});
+
+/// Cuts one of the cards at the top, [card], to their room, as the margin
+/// last laid them out in [room] and told where each went in [cards]: none
+/// while they fit it; one the pointer is [resting] on keeps what unfolds of
+/// it below, over the cards there, until it has folded back to its line, as
+/// [overhangs] tell, and is cut with the others again.
+class _PinnedClip extends CustomClipper<Rect> {
+  _PinnedClip({
+    required this.card,
+    required this.cards,
+    required this.room,
+    required this.atTop,
+    required this.resting,
+    required this.overhangs,
+  }) : super(reclip: Listenable.merge([cards, room]));
+
+  final String card;
+  final ValueListenable<Map<String, Rect>> cards;
+  final ValueListenable<_PinnedRoom?> room;
+
+  /// Whether [card] stands at the top; one that doesn't is never cut.
+  final bool atTop;
+  final bool resting;
+
+  /// How far each card's unfolding reaches past its line, as it last laid
+  /// out: [card]'s shrinks as it folds, and once it is none the card is cut
+  /// again.
+  final Map<String, double> overhangs;
+
+  /// How far past its sides a card's shadow may fall.
+  static const _shadow = 24.0;
+
+  @override
+  Rect getClip(Size size) {
+    final at = cards.value[card];
+    final room = this.room.value;
+    if (!atTop || at == null || room == null || !room.cut) {
+      return Rect.largest;
+    }
+    return Rect.fromLTRB(
+      -_shadow,
+      room.area.top - at.top,
+      size.width + _shadow,
+      resting || (overhangs[card] ?? 0) > 0
+          ? Rect.largest.bottom
+          : room.area.bottom - at.top,
+    );
+  }
+
+  // What it leaves, as what reads it without painting it sees it.
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_PinnedClip oldClipper) =>
+      oldClipper.card != card ||
+      oldClipper.cards != cards ||
+      oldClipper.room != room ||
+      oldClipper.atTop != atTop ||
+      oldClipper.resting != resting ||
+      oldClipper.overhangs != overhangs;
+}
+
+/// The margin's foot while the page has resolved threads (A78): Resolved
+/// and how many, as the phone's list has it, folded until a click opens
+/// their cards under it as the foot rises, each folded to its line and
+/// muted, scrolling past [maxHeight]; a click on one focuses it, whole
+/// among the others, the page going to it.
+class _ResolvedFoot extends HookConsumerWidget {
+  const _ResolvedFoot({
+    required this.page,
+    required this.notes,
+    required this.maxHeight,
+    required this.onShowVersion,
+  });
+
+  final PageId page;
+  final List<PageNote> notes;
+  final double maxHeight;
+  final VoidCallback onShowVersion;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final open = useState(false);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: _ResolvedRow(
+              count: notes.length,
+              open: open.value,
+              onTap: () => open.value = !open.value,
+            ),
+          ),
+          Fold(
+            child: open.value
+                ? ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(
+                        _MarginLayout._side,
+                        0,
+                        _MarginLayout._side,
+                        _MarginLayout._side,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: _MarginLayout._gap,
+                        children: [
+                          for (final note in notes)
+                            _NoteCard(
+                              key: ValueKey(note.id),
+                              page: page,
+                              note: note,
+                              whole: false,
+                              active: false,
+                              focused: false,
+                              onFocus: () =>
+                                  panel.showOnPage(PageNoteShows(note.id)),
+                              onShowVersion: onShowVersion,
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                : null,
           ),
         ],
       ),
@@ -4016,10 +4481,16 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
   }
 }
 
-/// Lays the margin's cards out by [keys], each level with its element as
-/// [places] has it, the page laid out [pageWidth] wide; a card [pinned] at
-/// the top; the new note's at [composerTop]: in the order they stand, each
-/// pushed down past the one above, [cards] told where each went.
+/// Lays the margin's cards out by [keys], under its head (A78): those
+/// [pinned] first, at its top, one under the other in a room half the
+/// margin's height at the most, scrolled [pinnedScroll] within it once
+/// they fill it; then each level with its element as [places] has it, the
+/// page laid out [pageWidth] wide, staying under the head while its element
+/// still shows there; the new note's at [composerTop]: in the order they
+/// stand, each pushed down past the line of the one above, or of the room
+/// at the top, what unfolds of a card past its line, its [overhangs],
+/// standing over the cards below; [cards] told where each went, and
+/// [pinnedRoom] where the room is.
 class _MarginLayout extends MultiChildLayoutDelegate {
   _MarginLayout({
     required this.places,
@@ -4028,8 +4499,15 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.pinned,
     required this.composerTop,
     required this.cards,
+    required this.pinnedScroll,
+    required this.pinnedRoom,
+    this.whole,
     this.held = const {},
-  }) : super(relayout: places);
+    this.overhangs = const {},
+  }) : super(relayout: Listenable.merge([places, pinnedScroll]));
+
+  /// The card that shows whole, focused, by its key; null for none.
+  final String? whole;
 
   final ValueListenable<PagePlaces?> places;
   final double pageWidth;
@@ -4037,14 +4515,20 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   final Set<String> pinned;
   final double? composerTop;
   final ValueNotifier<Map<String, Rect>> cards;
+  final ValueListenable<double> pinnedScroll;
+  final ValueNotifier<_PinnedRoom?> pinnedRoom;
 
   /// The cards that fold away, each at the top it stood at, by its key.
   final Map<String, double> held;
 
+  /// How far each card's unfolding reaches past its line, by its key.
+  final Map<String, double> overhangs;
+
   /// How far in from the margin's sides the cards stand (page 9's `.card`),
-  /// and apart.
+  /// and apart; and how far down the first stands, under the head.
   static const _side = 14.0;
   static const _gap = 8.0;
+  static const _top = _marginHead + _side;
 
   @override
   void performLayout(Size size) {
@@ -4054,42 +4538,104 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         : 1.0;
     double levelOf(String key) {
       if (held[key] case final top?) return top;
-      if (key == _composerKey) return composerTop ?? _side;
-      if (pinned.contains(key)) return _side;
+      if (key == _composerKey) return math.max(composerTop ?? _top, _top);
+      if (pinned.contains(key)) return _top;
       final rect = key.startsWith(_questionKey)
           ? placed?.questions[key.substring(_questionKey.length)]
           : placed?.notes[key.substring(_noteKey.length)];
-      return rect == null ? _side : rect.top * scale;
+      if (rect == null) return _top;
+      // Level with its element, under the head while it still shows there,
+      // and up under it with its foot.
+      return math.max(rect.top * scale, math.min(_top, rect.bottom * scale));
     }
 
     final order = [for (final (index, key) in keys.indexed) (index, key)]
       ..sort((a, b) {
+        final byPin = (pinned.contains(a.$2) ? 0 : 1).compareTo(
+          pinned.contains(b.$2) ? 0 : 1,
+        );
+        if (byPin != 0) return byPin;
         final byLevel = levelOf(a.$2).compareTo(levelOf(b.$2));
         return byLevel != 0 ? byLevel : a.$1.compareTo(b.$1);
       });
     final width = math.max(0.0, size.width - 2 * _side);
+    final constraints = BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: math.max(0, size.height - _top - _side),
+    );
     final laid = <String, Rect>{};
-    var floor = double.negativeInfinity;
+    // Those at the top, one under the other in their room, half the
+    // margin's height under its head at the most, scrolled within it once
+    // they fill it; one of them whole, focused, has the room it takes, and
+    // stays whole in it as they scroll.
+    final atTop = [
+      for (final (_, key) in order)
+        if (pinned.contains(key) && hasChild(key)) key,
+    ];
+    final sizes = {for (final key in atTop) key: layoutChild(key, constraints)};
+    double lineOf(String key) => sizes[key]!.height - (overhangs[key] ?? 0);
+    final down = <String, double>{};
+    var tall = 0.0;
+    for (final key in atTop) {
+      down[key] = tall;
+      tall += lineOf(key) + _gap;
+    }
+    tall = math.max(0.0, tall - _gap);
+    final whole = switch (this.whole) {
+      final whole? when down.containsKey(whole) => (
+        top: down[whole]!,
+        line: lineOf(whole),
+      ),
+      _ => null,
+    };
+    final room = math.min(
+      tall,
+      math.max(
+        math.max(0.0, (size.height - _marginHead) / 2),
+        whole?.line ?? 0,
+      ),
+    );
+    final most = math.max(0.0, tall - room);
+    final (least, furthest) = switch (whole) {
+      (:final top, :final line) => (
+        clampDouble(top + line - room, 0, most),
+        clampDouble(top, 0, most),
+      ),
+      null => (0.0, most),
+    };
+    final scrolled = clampDouble(pinnedScroll.value, least, furthest);
+    for (final key in atTop) {
+      final at = Offset(_side, _top + down[key]! - scrolled);
+      positionChild(key, at);
+      laid[key] = at & sizes[key]!;
+    }
+    final told = atTop.isEmpty
+        ? null
+        : (
+            area: Rect.fromLTWH(0, _top, size.width, room),
+            cut: tall > room,
+            scrolled: scrolled,
+            least: least,
+            most: furthest,
+          );
+    var floor = atTop.isEmpty ? double.negativeInfinity : _top + room + _gap;
     for (final (_, key) in order) {
-      if (!hasChild(key)) continue;
-      final card = layoutChild(
-        key,
-        BoxConstraints(
-          minWidth: width,
-          maxWidth: width,
-          maxHeight: math.max(0, size.height - 2 * _side),
-        ),
-      );
+      if (!hasChild(key) || sizes.containsKey(key)) continue;
+      final card = layoutChild(key, constraints);
       // A card that folds away holds the top it stood at, whatever the
       // cards above it do meanwhile, and those below stand clear of both.
       final held = this.held.containsKey(key);
       final top = held ? levelOf(key) : math.max(levelOf(key), floor);
       positionChild(key, Offset(_side, top));
       laid[key] = Offset(_side, top) & card;
-      floor = math.max(floor, top + card.height + _gap);
+      final line = card.height - (overhangs[key] ?? 0);
+      floor = math.max(floor, top + line + _gap);
     }
-    // Read as the line paints, after this layout.
+    // Read as the line paints and as the cards at the top are cut, after
+    // this layout.
     if (!mapEquals(laid, cards.value)) cards.value = laid;
+    if (told != pinnedRoom.value) pinnedRoom.value = told;
   }
 
   @override
@@ -4100,16 +4646,26 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       !setEquals(oldDelegate.pinned, pinned) ||
       oldDelegate.composerTop != composerTop ||
       !mapEquals(oldDelegate.held, held) ||
-      oldDelegate.cards != cards;
+      oldDelegate.overhangs != overhangs ||
+      oldDelegate.cards != cards ||
+      oldDelegate.pinnedScroll != pinnedScroll ||
+      oldDelegate.pinnedRoom != pinnedRoom ||
+      oldDelegate.whole != whole;
 }
 
 /// A card's ground in the margin (page 9's `.card`): the page's, in its
 /// line; focused, in the stronger line and raised (`.card.focus`), the one
-/// fading into the other.
+/// fading into the other; [raised] alone, as a card rested on unfolds over
+/// the others, its shadow rising (design page 14's `.mc.fold:hover`).
 class _CardGround extends StatelessWidget {
-  const _CardGround({required this.focused, required this.child});
+  const _CardGround({
+    required this.focused,
+    this.raised = false,
+    required this.child,
+  });
 
   final bool focused;
+  final bool raised;
   final Widget child;
 
   @override
@@ -4117,16 +4673,24 @@ class _CardGround extends StatelessWidget {
     final palette = Palette.of(context);
     return StateFade(
       on: focused,
-      builder: (context, t, child) => Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: palette.page,
-          borderRadius: BorderRadius.circular(Radii.card),
-          border: PixelBorder.allOf(
-            context,
-            color: Color.lerp(palette.line, palette.line2, t)!,
+      builder: (context, t, child) => StateFade(
+        on: raised,
+        builder: (context, up, child) => Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: palette.page,
+            borderRadius: BorderRadius.circular(Radii.card),
+            border: PixelBorder.allOf(
+              context,
+              color: Color.lerp(palette.line, palette.line2, t)!,
+            ),
+            boxShadow: BoxShadow.lerpList(
+              const [],
+              palette.shadow2,
+              math.max(t, up),
+            ),
           ),
-          boxShadow: BoxShadow.lerpList(const [], palette.shadow2, t),
+          child: child,
         ),
         child: child,
       ),
@@ -4138,14 +4702,19 @@ class _CardGround extends StatelessWidget {
 /// A note's card in the margin (design page 9's `.card`): folded, the first
 /// line of your note and its replies, or Waits while your words in it wait
 /// for Send notes ([standsOf]), a dot before them while one is a reply you
-/// haven't read; whole, its thread: what it's on at which state,
-/// your words, the agent's replies, a dot before each you hadn't read as it
-/// came whole, each version that answered it, and a field to answer.
-/// Showing whole, its replies are read. Focused, it stands out; a click
-/// anywhere on it focuses it. Folding and opening, it glides to its new
-/// height as what it shows cross-fades.
+/// haven't read, and what it's [on] at which state, when given, as a card
+/// at the margin's top says it; whole, its thread: what it's on at which
+/// state, your words, the agent's replies, a dot before each you hadn't
+/// read as it came whole, each version that answered it, and a field to
+/// answer. Showing whole, its replies are read. Focused, it stands out; a
+/// pointer down anywhere on it calls [onFocus]. Folding and opening, it
+/// glides to its new height as what it shows cross-fades. Folded and
+/// [unfolded], as the pointer rests on it, it opens down to its last reply,
+/// or your last words with none, raised (design page 14's v10, rule 3),
+/// telling [onOverhang] how far that reaches past its line.
 class _NoteCard extends HookConsumerWidget {
   const _NoteCard({
+    super.key,
     required this.page,
     required this.note,
     required this.whole,
@@ -4153,6 +4722,9 @@ class _NoteCard extends HookConsumerWidget {
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
+    this.unfolded = false,
+    this.on,
+    this.onOverhang,
   });
 
   final PageId page;
@@ -4165,6 +4737,9 @@ class _NoteCard extends HookConsumerWidget {
   final bool focused;
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
+  final bool unfolded;
+  final String? on;
+  final ValueChanged<Size>? onOverhang;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -4172,8 +4747,10 @@ class _NoteCard extends HookConsumerWidget {
     final motion = Motion.of(context);
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
-    final replies = standsOf(note, ref.watch(agentPageProvider(page)));
+    final row = ref.watch(agentPageProvider(page));
+    final replies = standsOf(note, row);
     final unread = _useReplies(ref, page, note, shows: whole, active: active);
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final Widget shown = whole
         ? Column(
             key: const ValueKey('whole'),
@@ -4202,30 +4779,38 @@ class _NoteCard extends HookConsumerWidget {
         : Padding(
             key: const ValueKey('folded'),
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Row(
-              spacing: 10,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
               children: [
-                Expanded(
-                  child: Text(
-                    note.words.split('\n').first,
+                Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        note.words.split('\n').first,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          height: 1.45,
+                          color: faded ? palette.ink3 : palette.ink,
+                        ),
+                      ),
+                    ),
+                    if (replies.isNotEmpty)
+                      _Replies(replies, unread: note.unread, style: small),
+                  ],
+                ),
+                if (on case final on?)
+                  Text(
+                    on,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      height: 1.45,
-                      color: faded ? palette.ink3 : palette.ink,
-                    ),
-                  ),
-                ),
-                if (replies.isNotEmpty)
-                  _Replies(
-                    replies,
-                    unread: note.unread,
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
+                    style: small,
                   ),
               ],
             ),
@@ -4244,6 +4829,53 @@ class _NoteCard extends HookConsumerWidget {
       ),
       child: shown,
     );
+    // What it unfolds to: its last reply, or your last words with none.
+    final last = note.thread
+        .where((entry) => entry.kind == PageEntryKind.reply)
+        .lastOrNull;
+    final lastYours = note.thread
+        .where(
+          (entry) =>
+              entry.kind == PageEntryKind.note ||
+              entry.kind == PageEntryKind.write,
+        )
+        .lastOrNull;
+    final told = last ?? lastYours;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => told == null ? null : stampLabelChanges(told.at, now),
+    );
+    final chat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == row?.chat).firstOrNull,
+      ),
+    );
+    final more = told == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Text(
+                  '${last == null ? 'You' : chat?.memberName ?? 'coordinator'}'
+                  ' · ${stampLabel(told.at, now)}',
+                  style: small,
+                ),
+                DefaultTextStyle.merge(
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    height: 1.45,
+                    color: palette.ink,
+                  ),
+                  child: DecisionText(told.words ?? ''),
+                ),
+              ],
+            ),
+          );
     return Semantics(
       container: true,
       label: 'Your note on ${elementTitleOf(note.text, note.path)}',
@@ -4254,16 +4886,30 @@ class _NoteCard extends HookConsumerWidget {
           cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
           child: _CardGround(
             focused: focused,
-            // Reduced motion folds it at once: an AnimatedSize given no
-            // time lays itself out again as it lays out.
-            child: motion.medium == Duration.zero
-                ? content
-                : AnimatedSize(
-                    duration: motion.medium,
-                    curve: Motion.curve,
-                    alignment: Alignment.topCenter,
-                    child: content,
-                  ),
+            raised: unfolded && more != null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Whole, its thread scrolls in the room the margin gives
+                // it. Reduced motion folds it at once: an AnimatedSize given
+                // no time lays itself out again as it lays out.
+                Flexible(
+                  child: motion.medium == Duration.zero
+                      ? content
+                      : AnimatedSize(
+                          duration: motion.medium,
+                          curve: Motion.curve,
+                          alignment: Alignment.topCenter,
+                          child: content,
+                        ),
+                ),
+                _LaidOut(
+                  onLaidOut: (size) => onOverhang?.call(size),
+                  child: Fold(child: unfolded && !whole ? more : null),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -4541,14 +5187,19 @@ class _NewNoteCard extends StatelessWidget {
 
 /// A question's card in the margin (design page 9's `.card.q`): its code
 /// and its question, where it stands, and what it's on at which state; a
-/// click opens it in the margin, as the list does.
-class _QuestionCard extends HookWidget {
+/// click opens it whole in the margin. [unfolded], as the pointer rests on
+/// it, it opens down to its options, or where it stands once answered,
+/// raised ([_questionMore]; design page 14's v10, rule 3), telling
+/// [onOverhang] how far that reaches past its line.
+class _QuestionCard extends ConsumerWidget {
   const _QuestionCard({
     required this.question,
     required this.text,
     required this.stands,
     required this.on,
     required this.onOpen,
+    this.unfolded = false,
+    this.onOverhang,
   });
 
   final Decision question;
@@ -4558,65 +5209,78 @@ class _QuestionCard extends HookWidget {
   final String stands;
   final String on;
   final VoidCallback onOpen;
+  final bool unfolded;
+  final ValueChanged<Size>? onOverhang;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final more = _questionMore(
+      question,
+      ref.watch(decisionViewProvider(question.id)).value,
+      ref.watch(agentNameProvider(question.chat)),
+      palette,
+    );
     final card = MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onOpen,
-        child: StateFade(
-          on: hovered.value,
-          builder: (context, t, child) => Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            decoration: BoxDecoration(
-              color: Color.lerp(palette.page, palette.hover, t),
-              borderRadius: BorderRadius.circular(Radii.card),
-              border: PixelBorder.allOf(context, color: palette.line),
-            ),
-            child: child,
-          ),
-          child: DefaultTextStyle.merge(
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 2,
-              children: [
-                Row(
-                  spacing: 10,
-                  children: [
-                    // Muted once it waits on its agent (round 2's `.ico.dim`).
-                    Glyph(
-                      Glyphs.decide,
-                      size: 13,
-                      color: question.onAgent ? palette.ink3 : palette.accent,
-                    ),
-                    Expanded(
-                      child: Text(
-                        '${question.codeLabel} · $text',
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          height: 1.45,
-                          fontWeight: FontWeight.w500,
-                          color: palette.ink,
-                        ),
+        child: _CardGround(
+          focused: false,
+          raised: unfolded && more != null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: DefaultTextStyle.merge(
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 2,
+                    children: [
+                      Row(
+                        spacing: 10,
+                        children: [
+                          // Muted once it waits on its agent (round 2's
+                          // `.ico.dim`).
+                          Glyph(
+                            Glyphs.decide,
+                            size: 13,
+                            color: question.onAgent
+                                ? palette.ink3
+                                : palette.accent,
+                          ),
+                          Expanded(
+                            child: Text(
+                              '${question.codeLabel} · $text',
+                              style: TextStyle(
+                                fontSize: FontSizes.s,
+                                height: 1.45,
+                                fontWeight: FontWeight.w500,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ),
+                          Text(stands, style: small),
+                        ],
                       ),
-                    ),
-                    Text(stands, style: small),
-                  ],
+                      Text(on, style: small),
+                    ],
+                  ),
                 ),
-                Text(on, style: small),
-              ],
-            ),
+              ),
+              _LaidOut(
+                onLaidOut: (size) => onOverhang?.call(size),
+                child: Fold(child: unfolded ? more : null),
+              ),
+            ],
           ),
         ),
       ),
@@ -4628,6 +5292,93 @@ class _QuestionCard extends HookWidget {
       child: card,
     );
   }
+}
+
+/// What a page's [question] card unfolds to as you rest on it (design page
+/// 14's v10, rule 3), with its version's [view]: while it waits on you,
+/// its options, each by its letter and title, the recommended one's bold
+/// with `recommended` after it; once you answered it, what you answered,
+/// and that it waits on its agent, called [agent], to settle it; with a
+/// note of yours alone, whom it waits on. Nothing for a check waiting on
+/// you, whose answer its card says, nor while its view hasn't come.
+Widget? _questionMore(
+  Decision question,
+  DecisionView? view,
+  String agent,
+  Palette palette,
+) {
+  final text = TextStyle(
+    fontSize: FontSizes.s,
+    height: 1.45,
+    color: palette.ink,
+  );
+  final by = TextStyle(
+    fontSize: FontSizes.xs,
+    height: 1.35,
+    color: palette.ink3,
+  );
+  const bold = TextStyle(fontWeight: FontWeight.w600);
+  final List<Widget> lines;
+  if (question.onAgent) {
+    final answered = question.answered;
+    lines = [
+      if (answered != null && question.kind == DecisionKind.check)
+        Text('You ${question.checkAnswer.youGave}.', style: text)
+      else if (answered != null)
+        Text.rich(
+          TextSpan(
+            style: text,
+            children: [
+              const TextSpan(text: 'You answered '),
+              TextSpan(
+                text: answered.isEmpty
+                    ? 'none'
+                    : [
+                        for (final option in answered)
+                          '${option.id} · ${option.title}',
+                      ].join(', '),
+                style: bold,
+              ),
+              const TextSpan(text: '.'),
+            ],
+          ),
+        ),
+      Text(
+        answered == null ? 'Waits on $agent.' : 'Waits on $agent to settle it.',
+        style: by,
+      ),
+    ];
+  } else {
+    final options = [
+      for (final block in view?.blocks ?? const <DecisionBlock>[])
+        if (block.title case final title?) (block, title),
+    ];
+    if (question.kind == DecisionKind.check || options.isEmpty) return null;
+    lines = [
+      for (final (option, title) in options)
+        Text.rich(
+          TextSpan(
+            style: text,
+            children: [
+              TextSpan(
+                text: '${option.id} · $title',
+                style: option.recommended ? bold : null,
+              ),
+              if (option.recommended) const TextSpan(text: ' · recommended'),
+            ],
+          ),
+        ),
+    ];
+  }
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 2,
+      children: lines,
+    ),
+  );
 }
 
 /// The light line a focused card draws to its element on the page, only
@@ -4745,6 +5496,9 @@ class _PageThreadLineState extends State<PageThreadLine>
   /// pixels (the script's ring).
   static const _firstLine = 16.0;
   static const _ring = 6.0;
+
+  /// How tall a question's header is in the margin ([DecisionHeader]).
+  static const _questionHeader = 40.0;
   static const _ringFoot = 4.0;
 
   /// The room a line rising from the sheet keeps to turn to the ring
@@ -4762,8 +5516,12 @@ class _PageThreadLineState extends State<PageThreadLine>
     Rect? to;
     if (card == _composerKey) {
       to = line.element;
-    } else if (card.startsWith(_noteKey)) {
-      final rect = placed?.notes[card.substring(_noteKey.length)];
+    } else {
+      final rect = card.startsWith(_noteKey)
+          ? placed?.notes[card.substring(_noteKey.length)]
+          : card.startsWith(_wholeKey)
+          ? placed?.questions[card.substring(_wholeKey.length)]
+          : placed?.questions[card.substring(_questionKey.length)];
       if (rect != null) {
         to = Rect.fromLTRB(
           rect.left * scale,
@@ -4791,7 +5549,16 @@ class _PageThreadLineState extends State<PageThreadLine>
       if (end.dy >= sheet.top) return null;
       return (from: start, to: end, rising: true);
     }
-    final from = line.cards.value[card];
+    // A question whole goes from its header's middle, under the margin's
+    // head.
+    final from = card.startsWith(_wholeKey)
+        ? Rect.fromLTWH(
+            _MarginLayout._side,
+            _marginHead + _questionHeader / 2 - _firstLine,
+            0,
+            0,
+          )
+        : line.cards.value[card];
     if (from == null) return null;
     final start = Offset(line.marginLeft + from.left, from.top + _firstLine);
     final end = Offset(

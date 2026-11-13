@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 
@@ -64,7 +65,7 @@ Future<void> drawChat(WidgetTester tester, Brightness brightness) async {
 Future<void> drawReply(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await startWithPage(tester, twoNotesBackend(), webWith());
-  await openPageExpanded(tester);
+  await openPageExpanded(tester, shows: const PageNoteShows('n4'));
   await writeThree(
     tester,
     find.descendant(of: n4Card, matching: find.byType(EditableText)),

@@ -19,7 +19,7 @@ import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 
 void main() {
   testWidgets(
-    'Given the decisions page full screen on the phone from its card, n4 picked in the threads it brings up, its sheet holding all of its thread, '
+    "Given the decisions page full screen on the phone from its card, n4 picked in the threads its sheet's ‹ Threads brings up, its sheet holding all of its thread, "
     'when its agent replies at more length than the sheet holds, '
     "then the reply ends at the sheet's foot, in sight.",
     (tester) async {
@@ -32,6 +32,7 @@ void main() {
       await showChat(tester, PagesPage.chat.id);
       await tester.tap(find.text('Open page'));
       await letPageSettle(tester);
+      await backToTheList(tester);
       await tester.tap(n4Row);
       await letPageSettle(tester);
 

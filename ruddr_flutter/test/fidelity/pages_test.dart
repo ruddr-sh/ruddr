@@ -32,13 +32,15 @@ const thirdRule = Rect.fromLTWH(98, 138, 592, 22);
 /// on [backend], and the page given the window, beside its margin showing
 /// [shows], or [docked] beside the chat, as wide as the panel, with the
 /// page's [still] where the WebView goes, [stillWidth] wide, or as wide as
-/// the page is laid out. The page tells its notes' elements and its
+/// the page is laid out; its [threads] beside it in the margin, as Threads
+/// stands them, or not. The page tells its notes' elements and its
 /// questions' are at [notePlaces] and [questionPlaces].
 Future<FakePageWeb> drawPage(
   WidgetTester tester,
   Brightness brightness, {
   required FakeBackend backend,
   PageShows shows = const PageList(),
+  bool threads = false,
   int still = 1,
   bool docked = false,
   Size window = desktopDrawing,
@@ -69,6 +71,7 @@ Future<FakePageWeb> drawPage(
   } else {
     await openPageExpanded(tester, shows: shows);
   }
+  if (threads) await openThreads(tester);
   await decodeStill(tester);
   return web;
 }
@@ -184,14 +187,16 @@ Future<void> drawQuestionNote(
   await letPageSettle(tester);
 }
 
-/// The page's list drawing: v2 given the window, its margin holding P9's
-/// card at the rule it's on; your note, answered, has no card, and P10's
-/// element is at another state.
+/// The page's list drawing: v2 given the window, its threads beside it,
+/// its margin holding P9's card at the rule it's on and P10's at its top,
+/// its element at another state; your note, answered, folded under
+/// Resolved at its foot.
 Future<void> drawList(WidgetTester tester, Brightness brightness) => drawPage(
   tester,
   brightness,
   backend: waitingBackend(),
   still: 2,
+  threads: true,
   notePlaces: {'n1': thirdRule},
   questionPlaces: {'9': thirdRule},
 );
@@ -204,13 +209,15 @@ FakeBackend twoNotesBackend() => PagesPage.backend(
   questions: [PagesPage.p9],
 );
 
-/// The margin at rest (design page 9, *At rest*): v1 given the window, n4's
-/// card whole as the newest open note, level with the first rule, then
-/// P9's and n1's folded, pushed down from the Try it rule.
+/// The margin at rest (design page 9, *At rest*; A78): v1 given the
+/// window, its threads beside it, every card folded to its line, n4's
+/// level with the first rule, then P9's and n1's, pushed down from the Try
+/// it rule.
 Future<void> drawMargin(WidgetTester tester, Brightness brightness) => drawPage(
   tester,
   brightness,
   backend: twoNotesBackend(),
+  threads: true,
   notePlaces: {'n4': firstRule, 'n1': thirdRule},
   questionPlaces: {'9': thirdRule},
 );
@@ -223,9 +230,9 @@ Future<void> drawFocus(WidgetTester tester, Brightness brightness) async {
   await letPageSettle(tester);
 }
 
-/// The margin's page with Threads open over it given the window: P9 first,
-/// then n1 and n4 in page order.
-Future<void> drawMarginList(WidgetTester tester, Brightness brightness) async {
+/// The margin's page with its threads put away again with Threads, given
+/// the window: the page takes the window's width (A78).
+Future<void> drawMarginAway(WidgetTester tester, Brightness brightness) async {
   await drawMargin(tester, brightness);
   await openThreads(tester);
 }
@@ -245,21 +252,22 @@ FakeBackend repliedBackend(Set<String> unread) => PagesPage.backend(
 );
 
 /// The margin at rest with replies you haven't read (design page 9, *At
-/// rest*, How it behaves 2): n4's card whole, the dot on its reply, and
-/// n1's folded, the dot before its reply.
+/// rest*, How it behaves 2): its threads beside it, n4's card and n1's
+/// folded, the dot before each one's replies.
 Future<void> drawUnread(WidgetTester tester, Brightness brightness) => drawPage(
   tester,
   brightness,
   backend: repliedBackend({'n1', 'n4'}),
+  threads: true,
   notePlaces: {'n4': firstRule, 'n1': thirdRule},
   questionPlaces: {'9': thirdRule},
 );
 
-/// The page docked, its list from Threads with n1's reply one you haven't
-/// read (design page 9, *Its threads*; L57, L95): in the drawing's window,
-/// the panel docked as it stood, the page laid out at what the margin
-/// leaves it, and the list over the page beside the margin: P9, then n4,
-/// then n1, the dot before its reply.
+/// The page docked, its threads from Threads with n1's reply one you
+/// haven't read (design page 9, *Its threads*; L57, A78, L95): in the
+/// drawing's window, the panel docked as it stood, the page laid out at
+/// what the margin leaves it, and the margin beside it: n4, then P9 and
+/// n1, the dot before n1's replies.
 Future<void> drawUnreadList(WidgetTester tester, Brightness brightness) async {
   await drawPage(
     tester,
@@ -285,10 +293,10 @@ Future<void> drawDocked(WidgetTester tester, Brightness brightness) => drawPage(
 );
 
 /// The page docked, its questions and threads from Threads (design page
-/// 9, *Its threads*; L57, L95): in the drawing's window, the panel docked
-/// as it stood, the page laid out at what the margin leaves it, and the
-/// list over the page beside the margin, P9's card in it at its rule, as
-/// given the window: P9 and P10, then Resolved.
+/// 9, *Its threads*; L57, A78, L95): in the drawing's window, the panel
+/// docked as it stood, the page laid out at what the margin leaves it, and
+/// the margin beside it, P9's card in it at its rule, as given the window,
+/// P10's at its top, and Resolved at its foot.
 Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
   await drawPage(
     tester,
@@ -303,14 +311,16 @@ Future<void> drawDockedList(WidgetTester tester, Brightness brightness) async {
   await openThreads(tester);
 }
 
-/// n4's row in the list over the page.
-Finder get n4Row =>
-    inList(find.text('On “${PagesPage.n4.text}” · From the card'));
+/// n4's card in the margin.
+Finder get n4InMargin => inPage(
+  find.bySemanticsLabel(RegExp('^Your note on A decision opens from its')),
+);
 
 /// A thread docked (design page 9, *A thread focused*; L57): v1, your two
-/// notes each with its agent's reply, n4 picked from Threads, in the
-/// drawing's window, the panel docked as it stood (L95): n4's card whole in
-/// the margin, level with its rule, the light line to it, the list gone.
+/// notes each with its agent's reply, n4's card clicked in the margin
+/// Threads brings, in the drawing's window, the panel docked as it stood
+/// (L95): n4's card whole in the margin, level with its rule, the light
+/// line to it.
 Future<void> drawDockedThread(
   WidgetTester tester,
   Brightness brightness,
@@ -325,7 +335,7 @@ Future<void> drawDockedThread(
     questionPlaces: {'9': marginRule(2)},
   );
   await openThreads(tester);
-  await tester.tap(n4Row);
+  await tester.tap(n4InMargin);
   await letPageSettle(tester);
 }
 
@@ -371,8 +381,9 @@ Rect marginRule(int index) =>
 
 /// The page docked in a full-HD window (L57, L95): v2, your answered note
 /// and P9 on its Try it rule, the panel docked as it stood, the page laid
-/// out at what the margin leaves it, and the list over the page beside
-/// the margin from Threads, P9's card in it at its rule.
+/// out at what the margin leaves it, and the margin beside it from
+/// Threads: P9's card in it at its rule, P10's at its top, and Resolved at
+/// its foot (A78).
 Future<void> drawWideList(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -391,9 +402,9 @@ Future<void> drawWideList(WidgetTester tester, Brightness brightness) async {
 }
 
 /// A thread docked in a full-HD window (L57, L95): v1, your two notes each
-/// with its agent's reply, n4 picked from Threads, its card whole in the
-/// margin beside the page, level with the page's first rule, the light
-/// line to it, then P9's and n1's folded, pushed down from the Try it rule.
+/// with its agent's reply, n4's card clicked, whole in the margin beside
+/// the page, level with the page's first rule, the light line to it, then
+/// P9's and n1's folded, pushed down from the Try it rule.
 Future<void> drawWideThread(WidgetTester tester, Brightness brightness) async {
   final web = await drawPage(
     tester,
@@ -409,7 +420,7 @@ Future<void> drawWideThread(WidgetTester tester, Brightness brightness) async {
     ..questionPlaces['9'] = marginRule(2)
     ..tellPlaces();
   await openThreads(tester);
-  await tester.tap(n4Row);
+  await tester.tap(n4InMargin);
   await letPageSettle(tester);
 }
 
@@ -625,12 +636,15 @@ Future<FakePageWeb> drawPhonePage(
 /// its still, as wide as the phone, draws it.
 Rect phoneRule(int index) => Rect.fromLTWH(24, 86.0 + 26 * index, 326, 16);
 
-/// Puts away the threads Open page brought up at P9, the question waiting
-/// on you (A67c), as ← does, and waits out what that moves: the page bare,
-/// as v3 draws it.
+/// Puts away the sheet Open page brought up at P9, the question waiting
+/// on you (A67c), as ← does twice, the question going back to the sheet's
+/// list first (A78), and waits out what that moves: the page bare, as v3
+/// draws it.
 Future<void> putThreadsAway(WidgetTester tester) async {
-  await tester.tap(inPage(find.bySemanticsLabel('Back')));
-  await letPageSettle(tester);
+  for (var back = 0; back < 2; back++) {
+    await tester.tap(inPage(find.bySemanticsLabel('Back')));
+    await letPageSettle(tester);
+  }
 }
 
 /// The page on the phone (v3's *The page*): v1, P9 and your two notes open
@@ -838,25 +852,31 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given the margin's page with Threads open in the light theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawMarginList(tester, Brightness.light);
+  testWidgets(
+    "Given the margin's page with its threads put away in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawMarginAway(tester, Brightness.light);
 
-    final size = await captureWindow(tester, 'pmargin-list.light');
+      final size = await captureWindow(tester, 'pmargin-away.light');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
-  testWidgets("Given the margin's page with Threads open in the dark theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawMarginList(tester, Brightness.dark);
+  testWidgets(
+    "Given the margin's page with its threads put away in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawMarginAway(tester, Brightness.dark);
 
-    final size = await captureWindow(tester, 'pmargin-list.dark');
+      final size = await captureWindow(tester, 'pmargin-away.dark');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets(
     "Given the margin with replies you haven't read in the light theme, "

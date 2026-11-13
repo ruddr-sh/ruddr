@@ -84,8 +84,8 @@ class DecisionPane extends HookConsumerWidget {
   final int? seenAtOpen;
 
   /// Whether it is a page's question beside the drawing (the decisions
-  /// page's next version state): Back to the page's questions and notes in
-  /// its header, which has nothing after its pill.
+  /// page's next version state): its header, under the margin's head that
+  /// goes back (A78), has no ‹ of its own and nothing after its pill.
   final bool onPage;
 
   /// The line its thread starts with, as a page's question has the note it
@@ -249,14 +249,8 @@ class DecisionPane extends HookConsumerWidget {
             DecisionHeader(
               decision: decision,
               expanded: expanded,
-              back: onPage
-                  ? BackButtonGhost(
-                      label: "The page's questions and notes",
-                      onPressed: () => ref
-                          .read(sidePanelProvider.notifier)
-                          .showOnPage(const PageList()),
-                    )
-                  : null,
+              // On its page, the margin's head goes back (A78).
+              back: null,
               // Its head's links (navigation.md, *A thing's head carries
               // its links*): its code and topic go back to where it was
               // asked, its card in the chat, or its page for a page's

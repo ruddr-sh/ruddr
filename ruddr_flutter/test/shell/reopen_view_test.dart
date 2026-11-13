@@ -124,9 +124,9 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page given the window, its questions and threads listed over it, in a desktop window with another build installed, '
+    'Given the decisions page given the window, its threads beside it, in a desktop window with another build installed, '
     'when Reopen is clicked and the app it starts comes up, '
-    'then its list lies over the page, given the window.',
+    'then its margin stands beside the page, given the window.',
     (tester) async {
       final backend = HerdrPages.backend();
       final install = FakeInstall(build: 'b2');
@@ -150,14 +150,17 @@ void main() {
       );
 
       expect(tester.widget<PagePane>(find.byType(PagePane)).expanded, isTrue);
-      expect(inPage(find.text('THREADS')), findsOneWidget);
+      expect(
+        inPage(find.bySemanticsLabel('Put the threads away')),
+        findsOneWidget,
+      );
     },
   );
 
   testWidgets(
-    'Given the decisions page docked beside Design pages, its questions and threads listed over it and its margin beside it, in a full-HD window, with another build installed, '
+    'Given the decisions page docked beside Design pages, its threads beside it in its margin, in a full-HD window, with another build installed, '
     'when Reopen is clicked and the app it starts comes up, '
-    'then the panel stands docked, as wide as it was, the list over the page.',
+    'then the panel stands docked, as wide as it was, the margin beside the page.',
     (tester) async {
       final backend = HerdrPages.backend();
       final install = FakeInstall(build: 'b2');
@@ -187,7 +190,10 @@ void main() {
         tester.getSize(find.byType(SidePanelView)).width,
         moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
       );
-      expect(inPage(find.text('THREADS')), findsOneWidget);
+      expect(
+        inPage(find.bySemanticsLabel('Put the threads away')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -206,6 +212,7 @@ void main() {
         overrides: runningBuild('b1', install: install),
       );
       await openPageExpanded(tester);
+      await openThreads(tester);
       await tester.tap(n1Card);
       await letPageSettle(tester);
 

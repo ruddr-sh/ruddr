@@ -165,7 +165,7 @@ void main() {
       ) async {
         await startWithPage(tester, backend, webWith());
 
-        await openPageExpanded(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
         expect(
           [
@@ -204,7 +204,7 @@ void main() {
         'then its Delete shows, hidden before.',
         (tester) async {
           await startWithPage(tester, backend, webWith());
-          await openPageExpanded(tester);
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
           final before = deleteOf(PagesPage.n4.words!).evaluate().length;
 
           await restOn(tester, wordsIn(PagesPage.n4.words!));
@@ -219,7 +219,7 @@ void main() {
       testWidgets("when n4's Delete is clicked given the window, "
           'then the server deletes n4.', (tester) async {
         await startWithPage(tester, backend, webWith());
-        await openPageExpanded(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
         await restOn(tester, wordsIn(PagesPage.n4.words!));
 
         await tester.tap(deleteOf(PagesPage.n4.words!));
@@ -231,7 +231,7 @@ void main() {
       testWidgets("when n4's Delete is clicked given the window, "
           "then n4's card leaves the margin, n1's staying.", (tester) async {
         await startWithPage(tester, backend, webWith());
-        await openPageExpanded(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
         await restOn(tester, wordsIn(PagesPage.n4.words!));
 
         await tester.tap(deleteOf(PagesPage.n4.words!));
@@ -245,7 +245,7 @@ void main() {
         "then n4's card folds away within the motion limit, shorter halfway.",
         (tester) async {
           await startWithPage(tester, backend, webWith());
-          await openPageExpanded(tester);
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
           await restOn(tester, wordsIn(PagesPage.n4.words!));
           final whole = tester.getSize(foldOf(n4Card)).height;
 
@@ -264,7 +264,7 @@ void main() {
       testWidgets("when your write's Delete is clicked given the window, "
           'then the server deletes n5, n4 staying.', (tester) async {
         await startWithPage(tester, backend, webWith());
-        await openPageExpanded(tester);
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
         await restOn(tester, wordsIn(PagesPage.n4More.words!));
 
         await tester.tap(deleteOf(PagesPage.n4More.words!));
@@ -320,7 +320,7 @@ void main() {
         'then n4 and your write in it read as sent, undimmed and not waiting.',
         (tester) async {
           await startWithPage(tester, backend, webWith());
-          await openPageExpanded(tester);
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
           await tester.tap(sendNotes);
           await letPageSettle(tester);
@@ -341,7 +341,7 @@ void main() {
         "then n4's words come up to full within the motion limit, between halfway.",
         (tester) async {
           await startWithPage(tester, backend, webWith());
-          await openPageExpanded(tester);
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
 
           await tester.tap(sendNotes);
           await tester.pump();
@@ -402,7 +402,7 @@ void main() {
       );
 
       testWidgets('when Threads is clicked docked, '
-          "then n4's row says it waits, and n1's says its reply.", (
+          "then n4's folded card says it waits, and n1's says its reply.", (
         tester,
       ) async {
         await startWithPage(tester, backend, webWith(), size: wideWindow);
@@ -411,20 +411,13 @@ void main() {
         await openThreads(tester);
 
         expect(
-          find.descendant(
-            of: inList(
-              find
-                  .ancestor(
-                    of: find.text(PagesPage.n4.words!),
-                    matching: find.byType(Row),
-                  )
-                  .first,
-            ),
-            matching: find.text('Waits'),
-          ),
+          find.descendant(of: n4Card, matching: find.text('Waits')),
           findsOneWidget,
         );
-        expect(inList(find.text('1 reply')), findsOneWidget);
+        expect(
+          find.descendant(of: n1Card, matching: find.text('1 reply')),
+          findsOneWidget,
+        );
       });
     },
   );
@@ -589,6 +582,10 @@ void main() {
         (tester) async {
           await startWithPage(tester, backend, webWith());
           await openPageIn(tester, shows: PageQuestionShows(PagesPage.p9.id));
+          // Under the margin's head, in the margin the page leaves it
+          // docked (L95), the note stands below the thread's fold.
+          await tester.ensureVisible(wordsIn(PagesPage.p9Note.text!));
+          await letPageSettle(tester);
           await restOn(tester, wordsIn(PagesPage.p9Note.text!));
 
           await tester.tap(deleteOf(PagesPage.p9Note.text!));
@@ -741,7 +738,7 @@ void main() {
     (tester) async {
       setReducedMotion(tester);
       await startWithPage(tester, waitingBackend(), webWith());
-      await openPageExpanded(tester);
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
       await restOn(tester, wordsIn(PagesPage.n4.words!));
 
       await tester.tap(deleteOf(PagesPage.n4.words!));

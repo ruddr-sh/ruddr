@@ -54,7 +54,7 @@ PageNoteClick ruleClicked200Down(Size viewport) => PageNoteClick(
   name: 'From the card',
 );
 
-/// n4's row in the list over the page.
+/// n4's row in the list in the phone's sheet.
 Finder get n4Row =>
     inPage(find.text('On “${PagesPage.n4.text}” · From the card'));
 
@@ -112,16 +112,14 @@ void main() {
     });
 
     testWidgets('when Threads is clicked, '
-        'then the list lies over the page, beside the margin, and no sheet '
-        'comes up.', (tester) async {
+        'then nothing lies over the page, and no sheet comes up.', (
+      tester,
+    ) async {
       await show(tester);
 
       await openThreads(tester);
 
-      expect(
-        tester.getTopRight(listOverPage).dx,
-        lessThanOrEqualTo(tester.getTopLeft(n4Card).dx),
-      );
+      expect(inPage(find.text('QUESTIONS')), findsNothing);
       expect(theSheet, findsNothing);
     });
 
@@ -186,31 +184,33 @@ void main() {
       expect(theMargin, findsNothing);
     });
 
-    testWidgets("when Threads is clicked and n4's row is picked, "
-        "then the list gives way and n4's card shows whole, focused, with "
-        'the light line to its element.', (tester) async {
-      await show(tester);
-      await openThreads(tester);
+    testWidgets(
+      "when Threads is clicked and n4's card is clicked, "
+      "then n4's card shows whole, focused, with the light line to its element.",
+      (tester) async {
+        await show(tester);
+        await openThreads(tester);
 
-      await tester.tap(n4Row);
-      await letPageSettle(tester);
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
 
-      expect(listOverPage, findsNothing);
-      expect(
-        find.descendant(of: n4Card, matching: find.text('Reply…')),
-        findsOneWidget,
-      );
-      expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n4Docked)));
-    });
+        expect(
+          find.descendant(of: n4Card, matching: find.text('Reply…')),
+          findsOneWidget,
+        );
+        expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n4Docked)));
+      },
+    );
 
-    testWidgets("when Threads is clicked and n4's row is picked, "
-        'then the margin stays beside the page, the panel as wide as it '
-        'was.', (tester) async {
+    testWidgets("when Threads is clicked and n4's card is clicked, "
+        'then the margin stays beside the page, the panel as wide as it was.', (
+      tester,
+    ) async {
       await show(tester);
       final before = widthsOf(tester);
       await openThreads(tester);
 
-      await tester.tap(n4Row);
+      await tester.tap(n4Card);
       await letPageSettle(tester);
 
       expect(theMargin, findsOneWidget);
@@ -293,17 +293,20 @@ void main() {
       );
     });
 
-    testWidgets('when the page tells a click to note its rule and words '
-        'are sent, then Threads counts one more.', (tester) async {
-      await clickRule(tester);
+    testWidgets(
+      'when the page tells a click to note its rule and words are sent, '
+      "then the margin's head counts one more.",
+      (tester) async {
+        await clickRule(tester);
 
-      await sendNote(tester, 'Could it say who wrote it?');
+        await sendNote(tester, 'Could it say who wrote it?');
 
-      expect(
-        find.descendant(of: threadsButton, matching: find.text('1')),
-        findsOneWidget,
-      );
-    });
+        final count = tester.getTopLeft(inPage(find.text('1')));
+        final page = tester.getTopRight(thePage);
+        expect(count.dx, greaterThanOrEqualTo(page.dx));
+        expect(count.dy, greaterThanOrEqualTo(page.dy));
+      },
+    );
   });
 
   testWidgets('Given your note\'s line in the chat, in a window wide enough '

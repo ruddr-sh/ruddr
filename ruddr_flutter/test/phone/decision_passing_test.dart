@@ -50,9 +50,8 @@ Future<void> answerP13Until(WidgetTester tester, DecisionId to) async {
 
 /// Starts the phone on [backend], its pages on [web], opens Design pages
 /// and taps its page's card's Open page, which opens the page full screen
-/// at P9, its threads up in the sheet (A67c), and then P9's row there,
-/// which opens P9 on its own screen over the page.
-Future<void> showP9OverItsPage(
+/// at P9, whole in the page's sheet (A67c, A78).
+Future<void> showP9InItsSheet(
   WidgetTester tester,
   FakeBackend backend,
   FakePageWeb web,
@@ -61,17 +60,20 @@ Future<void> showP9OverItsPage(
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(find.text('Open page'));
   await letPageSettle(tester);
-  await tester.tap(
-    find.descendant(of: theSheet, matching: find.textContaining('P9 · ')),
-  );
-  await letPageSettle(tester);
 }
 
-/// Chooses A on P9's screen, and taps Answer on its sheet, and waits out
-/// what that moves.
-Future<void> answerP9(WidgetTester tester) async {
-  await chooseOn(tester, option: 'A', pages: 1);
-  await tapAndSettle(tester, inSheet(find.text('Answer')));
+/// [finder]'s widgets in the page's sheet.
+Finder inPageSheet(Finder finder) =>
+    find.descendant(of: theSheet, matching: finder);
+
+/// Picks P9's A in the page's sheet, and then Answer A, and waits out what
+/// that moves.
+Future<void> answerP9InItsSheet(WidgetTester tester) async {
+  final option = inPageSheet(find.text('An overlay with its own instance'));
+  await tester.ensureVisible(option);
+  await tester.tap(option);
+  await settle(tester);
+  await tapAndSettle(tester, inPageSheet(find.text('Answer A')));
 }
 
 void main() {
@@ -336,7 +338,7 @@ void main() {
   );
 
   group(
-    'Given P9 and P10 waiting on you on the decisions page, and P8, opened before them, in Design pages, P9 on its own screen over the page,',
+    "Given P9 and P10 waiting on you on the decisions page, and P8, opened before them, in Design pages, P9 whole in the page's sheet,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -366,19 +368,22 @@ void main() {
       });
 
       testWidgets('when you answer A, '
-          "then no decision's screen shows over the page.", (tester) async {
-        await showP9OverItsPage(tester, backend, web);
+          "then the sheet shows P10, 2 of 2, on no decision's screen.", (
+        tester,
+      ) async {
+        await showP9InItsSheet(tester, backend, web);
 
-        await answerP9(tester);
+        await answerP9InItsSheet(tester);
 
+        expect(inPageSheet(find.text('2 of 2')), findsOneWidget);
         expect(find.byType(DecisionScreen), findsNothing);
       });
 
       testWidgets('when you answer A, '
           "then the page goes to P10's element.", (tester) async {
-        await showP9OverItsPage(tester, backend, web);
+        await showP9InItsSheet(tester, backend, web);
 
-        await answerP9(tester);
+        await answerP9InItsSheet(tester);
 
         final went = web.shown.wentTo.last;
         expect(
@@ -390,7 +395,7 @@ void main() {
   );
 
   group(
-    'Given P9 the one question waiting on you on the decisions page, and P8 in Design pages, P9 on its own screen over the page,',
+    "Given P9 the one question waiting on you on the decisions page, and P8 in Design pages, P9 whole in the page's sheet,",
     () {
       late FakeBackend backend;
 
@@ -402,22 +407,25 @@ void main() {
         ),
       );
 
-      testWidgets('when you answer A, '
-          "then the page shows with no decision's screen over it.", (
-        tester,
-      ) async {
-        await showP9OverItsPage(tester, backend, FakePageWeb());
+      testWidgets(
+        'when you answer A, '
+        "then the page shows with no decision's screen over it, P9 staying in its sheet.",
+        (tester) async {
+          await showP9InItsSheet(tester, backend, FakePageWeb());
 
-        await answerP9(tester);
+          await answerP9InItsSheet(tester);
 
-        expect(
-          [
-            find.byType(PagePane),
-            find.byType(DecisionScreen),
-          ].map((shown) => shown.evaluate().length),
-          [1, 0],
-        );
-      });
+          expect(inPageSheet(find.text('1 of 1')), findsOneWidget);
+
+          expect(
+            [
+              find.byType(PagePane),
+              find.byType(DecisionScreen),
+            ].map((shown) => shown.evaluate().length),
+            [1, 0],
+          );
+        },
+      );
     },
   );
 }

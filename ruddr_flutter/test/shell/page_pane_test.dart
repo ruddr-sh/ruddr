@@ -171,18 +171,20 @@ void main() {
       ]);
     });
 
-    testWidgets('when Open page is clicked, '
-        'then the bar shows its topic and the version it shows, '
-        'but not its file.', (tester) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when Open page is clicked, '
+      'then the bar shows its topic and the version it shows, but not its file.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
 
-      await tester.tap(find.widgetWithText(Button, 'Open page'));
-      await letPageSettle(tester);
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
 
-      expect(inPage(find.text('Decisions page')), findsOneWidget);
-      expect(inPage(find.text('v1')), findsOneWidget);
-      expect(inPage(find.text(PagesPage.file)), findsNothing);
-    });
+        expect(inPage(find.text('Decisions page')), findsOneWidget);
+        expect(inPage(find.text('v1')), findsOneWidget);
+        expect(inPage(find.text(PagesPage.file)), findsNothing);
+      },
+    );
 
     testWidgets('when Open page is clicked, '
         'then the server is told you saw its v1.', (tester) async {
@@ -248,7 +250,7 @@ void main() {
 
     testWidgets(
       'when the page opens and Threads is clicked, '
-      'then its list says how to pin a note, with Note on or with Ctrl+click.',
+      'then its margin says how to pin a note, with Note on or with Ctrl+click.',
       (tester) async {
         await startWithPage(tester, backend, web);
         await openPageIn(tester);
@@ -256,9 +258,8 @@ void main() {
         await openThreads(tester);
 
         expect(
-          find.descendant(
-            of: listOverPage,
-            matching: find.text(
+          inPage(
+            find.text(
               'Turn Note on and click anything on the page to pin a note to '
               'it, or Ctrl+click it.',
             ),
@@ -317,24 +318,26 @@ void main() {
       },
     );
 
-    testWidgets('when the page tells a click to note the rule, '
-        "then a new note's card comes up beside the page on the rule, at its "
-        'state.', (tester) async {
-      await startWithPage(tester, backend, web);
-      await openPageIn(tester);
+    testWidgets(
+      'when the page tells a click to note the rule, '
+      "then a new note's card comes up beside the page on the rule, at its state.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
 
-      web.shown.tell(ruleClicked());
-      await letPageSettle(tester);
+        web.shown.tell(ruleClicked());
+        await letPageSettle(tester);
 
-      final head = inPage(
-        find.text('On “${PagesPage.ruleText}” · From the card'),
-      );
-      expect(head, findsOneWidget);
-      expect(
-        tester.getTopLeft(head).dx,
-        greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
-      );
-    });
+        final head = inPage(
+          find.text('On “${PagesPage.ruleText}” · From the card'),
+        );
+        expect(head, findsOneWidget);
+        expect(
+          tester.getTopLeft(head).dx,
+          greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
+        );
+      },
+    );
 
     testWidgets('when the page tells a click to note the rule, '
         'then the page rings the rule.', (tester) async {
@@ -376,8 +379,7 @@ void main() {
     });
 
     testWidgets(
-      "when the page tells a click to note the rule 600 points down its "
-      '720-point window, low in it, '
+      'when the page tells a click to note the rule 600 points down its 720-point window, low in it, '
       'then the page stays where it was, with no sheet to clear.',
       (tester) async {
         await startWithPage(tester, backend, web);
@@ -463,15 +465,15 @@ void main() {
     });
 
     testWidgets('when words are written and sent, '
-        'then Threads counts one more.', (tester) async {
+        "then the margin's head counts one more.", (tester) async {
       await compose(tester);
 
       await sendNote(tester, 'Too hard for real projects?');
 
-      expect(
-        find.descendant(of: threadsButton, matching: find.text('1')),
-        findsOneWidget,
-      );
+      final count = tester.getTopLeft(inPage(find.text('1')));
+      final page = tester.getTopRight(thePage);
+      expect(count.dx, greaterThanOrEqualTo(page.dx));
+      expect(count.dy, greaterThanOrEqualTo(page.dy));
     });
 
     testWidgets('when Escape is pressed, '
@@ -715,17 +717,17 @@ void main() {
 
       testWidgets(
         'when Threads is clicked, '
-        'then the list holds the questions in page order, then the open notes, the gone one last, then Resolved.',
+        'then the margin holds the questions in page order at its top, the gone note under them, the open one next and Resolved at its foot.',
         (tester) async {
           await show(tester);
 
           double top(String text) =>
-              tester.getTopLeft(inList(find.text(text))).dy;
+              tester.getTopLeft(inPage(find.text(text))).dy;
           final tops = [
             top('P10 · ${PagesPage.p10Question}'),
             top('P9 · ${PagesPage.p9Question}'),
-            top(secondNote.words!),
             top(thirdNote.words!),
+            top(secondNote.words!),
             top('Resolved · 1'),
           ];
           expect(tops, orderedEquals([...tops]..sort()));
@@ -755,21 +757,12 @@ void main() {
       });
 
       testWidgets('when Threads is clicked, '
-          "then each open note's row says what it's on and at which state, "
-          'the gone one Gone.', (tester) async {
+          "then the gone note's card says what it was on, and Gone.", (
+        tester,
+      ) async {
         await show(tester);
 
-        expect(
-          [
-            inPage(
-              find.text(
-                "On “A decision opens from its chat's card.” · From the card",
-              ),
-            ),
-            inPage(find.text('On “Gone row” · Gone')),
-          ].map((row) => row.evaluate().length),
-          [1, 1],
-        );
+        expect(inPage(find.text('On “Gone row” · Gone')), findsOneWidget);
       });
 
       testWidgets(
@@ -816,13 +809,11 @@ void main() {
         );
       });
 
-      testWidgets("when the open note's row is picked, "
-          'then its card shows whole beside the page, focused.', (
-        tester,
-      ) async {
+      testWidgets("when the open note's card is clicked, "
+          'then it shows whole beside the page, focused.', (tester) async {
         await show(tester);
 
-        await tester.tap(inList(find.text(secondNote.words!)));
+        await tester.tap(inPage(find.text(secondNote.words!)));
         await letPageSettle(tester);
 
         final card = threadOn(secondNote.text!);
@@ -836,60 +827,46 @@ void main() {
         );
       });
 
-      testWidgets("when the open note's row is picked, "
-          'then the page goes to its state and element, under no sheet.', (
-        tester,
-      ) async {
-        await show(tester);
+      testWidgets(
+        "when the gone note's card is clicked, "
+        'then the page goes to its state and where its element was, under no sheet.',
+        (tester) async {
+          await show(tester);
 
-        await tester.tap(inList(find.text(secondNote.words!)));
-        await letPageSettle(tester);
+          await tester.tap(inPage(find.text(thirdNote.words!)));
+          await letPageSettle(tester);
 
-        final went = web.shown.wentTo.last;
-        expect(
-          (went.address, went.path, went.text, went.covered),
-          ('#d-card', secondNote.path, secondNote.text, 0),
-        );
-      });
+          final went = web.shown.wentTo.last;
+          expect(
+            (went.address, went.path, went.text, went.covered),
+            ('#d-tryit', thirdNote.path, thirdNote.text, 0),
+          );
+        },
+      );
 
-      testWidgets("when the open note's row is picked, "
-          'then the list fades away within the motion limit.', (tester) async {
-        await show(tester);
+      testWidgets(
+        "when P9's card is clicked, "
+        "then P9 opens in the margin beside the page, ‹ Threads at the margin's head.",
+        (tester) async {
+          await show(tester);
 
-        await tester.tap(inList(find.text(secondNote.words!)));
-        await tester.pump();
-        await tester.pump(midMotion);
-        final going = opacityOf(
-          tester,
-          inList(find.text('P9 · ${PagesPage.p9Question}')),
-        );
-        await tester.pump(motionLimit - midMotion);
+          await tester.tap(inPage(find.text('P9 · ${PagesPage.p9Question}')));
+          await letPageSettle(tester);
 
-        expect(going, inExclusiveRange(0, 1));
-        expect(listOverPage, findsNothing);
-      });
+          final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
+          expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
+          expect(
+            tester.getTopLeft(find.byType(DecisionPane)).dx,
+            greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
+          );
+          expect(
+            inPage(find.bySemanticsLabel('Back to the threads')),
+            findsOneWidget,
+          );
+        },
+      );
 
-      testWidgets("when P9's row is picked, "
-          'then P9 opens in the margin beside the page, with Back to the '
-          'threads.', (tester) async {
-        await show(tester);
-
-        await tester.tap(inPage(find.text('P9 · ${PagesPage.p9Question}')));
-        await letPageSettle(tester);
-
-        final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
-        expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
-        expect(
-          tester.getTopLeft(find.byType(DecisionPane)).dx,
-          greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
-        );
-        expect(
-          find.bySemanticsLabel("The page's questions and notes"),
-          findsOneWidget,
-        );
-      });
-
-      testWidgets("when P9's row is picked, "
+      testWidgets("when P9's card is clicked, "
           "then the page rings P9's element.", (tester) async {
         await show(tester);
 
@@ -1038,7 +1015,7 @@ void main() {
         await openPageIn(tester);
       }
 
-      /// P9's row in the list, and its card in the margin.
+      /// P9's line in its card in the margin.
       const p9Row = 'P9 · ${PagesPage.p9Question}';
 
       testWidgets('when it shows, '
@@ -1050,16 +1027,19 @@ void main() {
         expect(inPage(find.text(p9Row)), findsNothing);
       });
 
-      testWidgets('when Threads is clicked, '
-          'then its questions and threads show in the list over the page, '
-          'your note folded under Resolved.', (tester) async {
-        await show(tester);
+      testWidgets(
+        'when Threads is clicked, '
+        'then its questions and threads show in the margin, your note folded under Resolved at its foot, and nothing over the page.',
+        (tester) async {
+          await show(tester);
 
-        await openThreads(tester);
+          await openThreads(tester);
 
-        expect(inList(find.text(p9Row)), findsOneWidget);
-        expect(inList(find.text('Resolved · 1')), findsOneWidget);
-      });
+          expect(inPage(find.text(p9Row)), findsOneWidget);
+          expect(inPage(find.text('Resolved · 1')), findsOneWidget);
+          expect(inPage(find.text('QUESTIONS')), findsNothing);
+        },
+      );
 
       testWidgets('when Threads is clicked, '
           "then P9's card stands in the margin beside the page, level with "
@@ -1068,7 +1048,7 @@ void main() {
 
         await openThreads(tester);
 
-        // P9's card alone, not its row in the list, is named P9 and no more.
+        // P9's card is named P9 and no more.
         final card = tester.getTopLeft(
           inPage(
             find.byWidgetPredicate(
@@ -1085,9 +1065,7 @@ void main() {
       });
 
       testWidgets('when Threads is clicked twice, '
-          'then neither the list nor the margin shows its questions.', (
-        tester,
-      ) async {
+          'then the margin no longer shows its questions.', (tester) async {
         await show(tester);
         await openThreads(tester);
 
@@ -1097,9 +1075,7 @@ void main() {
       });
 
       testWidgets('when Threads is clicked and Escape is pressed, '
-          'then neither the list nor the margin shows its questions.', (
-        tester,
-      ) async {
+          'then the margin no longer shows its questions.', (tester) async {
         await show(tester);
         await openThreads(tester);
 
@@ -1109,54 +1085,57 @@ void main() {
         expect(inPage(find.text(p9Row)), findsNothing);
       });
 
-      testWidgets('when Expand is clicked, '
-          "then the margin comes in from the panel's end within the motion "
-          "limit, P9's card in it, to stand beside the page.", (tester) async {
-        await show(tester);
+      testWidgets(
+        'when Threads is clicked, '
+        "then the margin comes in from the panel's end within the motion limit as the panel takes the window, P9's card in it, to stand beside the page.",
+        (tester) async {
+          await show(tester);
 
-        await tester.tap(find.bySemanticsLabel('Expand'));
-        await tester.pump();
-        await tester.pump(midMotion);
-        final coming = tester.getTopLeft(inPage(find.text(p9Row))).dx;
-        await tester.pump(motionLimit);
-        final standing = tester.getTopLeft(inPage(find.text(p9Row))).dx;
+          await tester.tap(threadsButton);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = tester.getTopLeft(inPage(find.text(p9Row))).dx;
+          await tester.pump(motionLimit);
+          final standing = tester.getTopLeft(inPage(find.text(p9Row))).dx;
 
-        expect(coming, greaterThan(standing));
-        expect(
-          tester.getTopRight(inPage(find.bySemanticsLabel('The page'))).dx,
-          lessThanOrEqualTo(standing),
-        );
-      });
+          expect(coming, greaterThan(standing));
+          expect(
+            tester.getTopRight(inPage(find.bySemanticsLabel('The page'))).dx,
+            lessThanOrEqualTo(standing),
+          );
+        },
+      );
     },
   );
 
-  testWidgets('Given v2 docked beside the chat in the drawing\'s window, and '
-      'reduced motion, '
-      'when Threads is clicked, '
-      'then one frame shows the panel docked as it stood, the list over the '
-      'page whole.', (tester) async {
-    setReducedMotion(tester);
-    await startWithPage(
-      tester,
-      PagesPage.backend(
-        row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
-        view: PagesPage.v2,
-        questions: [PagesPage.p9],
-      ),
-      FakePageWeb(),
-    );
-    await openPageIn(tester);
-    final docked = tester.getRect(find.byType(PagePane));
+  testWidgets(
+    "Given v2 docked beside the chat in the drawing's window, and reduced motion, "
+    'when Threads is clicked, '
+    "then one frame shows the panel docked as it stood, P9's card beside the page.",
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: PagesPage.v2,
+          questions: [PagesPage.p9],
+        ),
+        FakePageWeb(),
+      );
+      await openPageIn(tester);
+      final docked = tester.getRect(find.byType(PagePane));
 
-    await tester.tap(threadsButton);
-    await tester.pump();
+      await tester.tap(threadsButton);
+      await tester.pump();
 
-    expect(tester.getRect(find.byType(PagePane)), docked);
-    expect(
-      opacityOf(tester, inList(find.text('P9 · ${PagesPage.p9Question}'))),
-      1,
-    );
-  });
+      expect(tester.getRect(find.byType(PagePane)), docked);
+      expect(
+        tester.getTopLeft(inPage(find.text('P9 · ${PagesPage.p9Question}'))).dx,
+        greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
+      );
+    },
+  );
 
   group('Given the page given the window,', () {
     late FakeBackend backend;
@@ -1301,37 +1280,38 @@ void main() {
     });
   });
 
-  testWidgets('Given the page given a window wide enough for its margin '
-      'beside the chat, '
-      "when Collapse is clicked, Threads, and the note's row picked, "
-      "then the panel stays docked, as wide as it is drawn, the note's card "
-      'in the margin.', (tester) async {
-    await startWithPage(
-      tester,
-      PagesPage.backend(
-        row: PagesPage.page.copyWith(seenVersion: 1),
-        view: PagesPage.v1,
-      ),
-      FakePageWeb(),
-      size: wideWindow,
-    );
-    await openPageExpanded(tester);
-    await tester.tap(find.bySemanticsLabel('Collapse'));
-    await letPageSettle(tester);
-    await openThreads(tester);
+  testWidgets(
+    'Given the page given a window wide enough for its margin beside the chat, '
+    "when Collapse is clicked, Threads, and the note's card clicked, "
+    "then the panel stays docked, as wide as it is drawn, the note's card in the margin.",
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(seenVersion: 1),
+          view: PagesPage.v1,
+        ),
+        FakePageWeb(),
+        size: wideWindow,
+      );
+      await openPageExpanded(tester);
+      await tester.tap(find.bySemanticsLabel('Collapse'));
+      await letPageSettle(tester);
+      await openThreads(tester);
 
-    await tester.tap(inList(find.text(PagesPage.noteWords)));
-    await letPageSettle(tester);
+      await tester.tap(threadOn(PagesPage.ruleText));
+      await letPageSettle(tester);
 
-    expect(
-      tester.getRect(find.byType(SidePanelView)).width,
-      SideWidths.drawnPanel,
-    );
-    expect(
-      tester.getTopLeft(threadOn(PagesPage.ruleText)).dx,
-      greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
-    );
-  });
+      expect(
+        tester.getRect(find.byType(SidePanelView)).width,
+        SideWidths.drawnPanel,
+      );
+      expect(
+        tester.getTopLeft(threadOn(PagesPage.ruleText)).dx,
+        greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
+      );
+    },
+  );
 
   testWidgets("Given your note's line in the chat, "
       'when it is clicked, '
