@@ -72,7 +72,9 @@ class ChatList extends ConsumerWidget {
       selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
       children: [
-        for (final chat in listedChats(byActivity([...chats, ?drafted])))
+        // A new chat's row opens at the top, where you made it, until its
+        // chat comes and takes its place.
+        for (final chat in [?drafted, ...listedChats(workingFirst(chats))])
           ChatRow(
             key: keyOf(chat),
             chat: chat,

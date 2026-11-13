@@ -752,3 +752,18 @@ List<Chat> byActivity(List<Chat> chats) {
     });
   return [for (final (_, chat) in ordered) chat];
 }
+
+/// [chats] as the rail lists them (L101; the owner, 2026-11-13: "top chats
+/// must be the ones working, and then sort again only on those rules we
+/// defined earlier"): those whose own agent is at work first, then the
+/// others, each part [byActivity]. A team's row works while its own agent
+/// does, whatever its members do (shell/p1).
+List<Chat> workingFirst(List<Chat> chats) {
+  final ordered = byActivity(chats);
+  return [
+    for (final chat in ordered)
+      if (chat.atWork) chat,
+    for (final chat in ordered)
+      if (!chat.atWork) chat,
+  ];
+}

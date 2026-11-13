@@ -399,6 +399,16 @@ class FakeBackend implements Backend {
     sent.add((chat, text));
     final kept = _keepImages(chat, images);
     _storeDraft(chat, '');
+    // Yours is news, typed, queued or held, as the server tells it (L101).
+    final sentAt = _clock.now();
+    if (_chats.any(
+      (each) => each.id == chat && !(each.newsAt?.isAfter(sentAt) ?? false),
+    )) {
+      chats = [
+        for (final each in _chats)
+          each.id == chat ? each.copyWith(newsAt: sentAt) : each,
+      ];
+    }
     final to = _chats.where((each) => each.id == chat).firstOrNull;
     final named = to == null ? null : _pausedNamedIn(to, text);
     final waiting =

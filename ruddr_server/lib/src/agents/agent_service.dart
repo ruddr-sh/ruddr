@@ -1127,7 +1127,8 @@ final class AgentService {
   /// or patched it while it waits on you (DecisionService); a page of it
   /// was opened, published or brought back, or its agent replied to your
   /// note on one (PageService); an Allow? or a stop that needs you came
-  /// (ChatList). The chat's made with it (_launch).
+  /// (ChatList); you sent it a message, typed, queued or held, as the
+  /// server took it (_tookYours; L101). The chat's made with it (_launch).
   ///
   /// It moves only forward, from [newsOf]: news older than the chat's
   /// last tells nothing. The chat row takes it at once, and every device's
@@ -1328,9 +1329,12 @@ final class AgentService {
   /// calls): what you write in it, never a launch's task.
   Stream<int> get yoursIn => _yoursIn.stream;
 
-  /// Clears [chatId]'s draft, and tells [yoursIn], as it took yours.
+  /// Clears [chatId]'s draft, tells [yoursIn], and moves its chat up once,
+  /// as it took yours: your message is news (L101; the owner, 2026-11-13:
+  /// "chats that I sent a message should sort up once").
   void _tookYours(int chatId) {
     _clearDraftFor(chatId);
+    news(chatId);
     if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
 

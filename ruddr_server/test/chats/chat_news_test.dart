@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/held_messages.dart';
 import '../approvals/support/approval_world.dart'
     show claudeBashCall, claudeCallResult;
 import '../hc/support/fake_core.dart';
@@ -13,16 +15,41 @@ import '../state/support/state_world.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
-    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeCompaction,
+        claudeDequeue,
+        claudeEnqueue,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd;
+
+/// Each time chat [chatId]'s row on a rail of [list] says it last had
+/// something for you, as that rail watches from now: the row's first, then
+/// each change of it.
+Future<List<DateTime>> newsSeenBy(ChatList list, int chatId) async {
+  final ready = Completer<void>();
+  final times = <DateTime>[];
+  final watching = list.watchList().listen((event) {
+    for (final row in [...?event.rows, ?event.row]) {
+      if (row.chatId != chatId) continue;
+      if (times.isEmpty || times.last != row.newsAt) times.add(row.newsAt!);
+      if (!ready.isCompleted) ready.complete();
+    }
+  });
+  addTearDown(watching.cancel);
+  await ready.future;
+  return times;
+}
 
 /// A chat's row says when it last had something for you (S89; the owner,
 /// 2026-11-12: "Chats should only reorder when they have an update for
 /// me"): as it's made, then as its agent answers you, an Allow? or a stop
-/// of its agent comes, never going back. A working agent's lines, its
-/// calls and its statuses, a turn you didn't start, your own message, a
-/// compaction, its headline and its state's blocks, a pause and a resume
-/// leave it. Kept across restarts; a chat from before it reads when its
-/// agent last answered you, else when it was made.
+/// of its agent comes, or you send it a message through the app (L101),
+/// never going back. A working agent's lines, its calls and its statuses,
+/// a turn you didn't start, another agent's message, a compaction, its
+/// headline and its state's blocks, a pause and a resume leave it. Kept
+/// across restarts; a chat from before it reads when its agent last
+/// answered you, else when it was made.
 void main() {
   withServerpod(
     'When a chat last had something for you',
@@ -230,6 +257,103 @@ void main() {
               expect(
                 rowOf(world, agent.chatId).newsAt,
                 DateTime.utc(2026, 11, 12, 9, 5),
+              );
+            },
+          );
+
+          test(
+            'when you send "Is the parser done?" through the app at 09:05, '
+            'then its row says it last had something for you at 09:05.',
+            () async {
+              clock = DateTime.utc(2026, 11, 12, 9, 5);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Is the parser done?',
+              );
+              await until(
+                () =>
+                    rowOf(world, agent.chatId).newsAt !=
+                    DateTime.utc(2026, 11, 12, 9),
+              );
+
+              expect(
+                rowOf(world, agent.chatId).newsAt,
+                DateTime.utc(2026, 11, 12, 9, 5),
+              );
+            },
+          );
+
+          test(
+            'when two rails watch it, its agent works, you send "Run the parser tests." through the app at 09:05, which Claude queues then, '
+            'and Claude takes it at 09:10, its agent writing its words, '
+            'then each rail says it last had something for you at 09:00, then at 09:05, and no later.',
+            () async {
+              final first = await newsSeenBy(world.list, agent.chatId);
+              final second = await newsSeenBy(world.list, agent.chatId);
+              world.terminals.status(agent.id, 'working');
+              clock = DateTime.utc(2026, 11, 12, 9, 5);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Run the parser tests.',
+              );
+              await appendLines(path, [
+                claudeEnqueue('Run the parser tests.', clock),
+              ]);
+              clock = DateTime.utc(2026, 11, 12, 9, 10);
+              await appendLines(path, [
+                claudeDequeue(clock),
+                claudePrompt('p2', 'Run the parser tests.', clock),
+                claudeReply(
+                  'r2',
+                  'They pass; reading the lexer next.',
+                  clock,
+                  tokens: 41000,
+                ),
+              ]);
+              await until(
+                () =>
+                    rowOf(world, agent.chatId).latestMessageAt ==
+                    DateTime.utc(2026, 11, 12, 9, 10),
+              );
+
+              expect(
+                [first, second],
+                [
+                  [
+                    DateTime.utc(2026, 11, 12, 9),
+                    DateTime.utc(2026, 11, 12, 9, 5),
+                  ],
+                  [
+                    DateTime.utc(2026, 11, 12, 9),
+                    DateTime.utc(2026, 11, 12, 9, 5),
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when another agent\'s message "Tests pass on main." comes through the server at 09:05, '
+            'then its row still says it last had something for you at 09:00.',
+            () async {
+              final other = await world.launch();
+              clock = DateTime.utc(2026, 11, 12, 9, 5);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Tests pass on main.',
+                caller: other.id,
+              );
+              await until(
+                () => world.core.calls.any(
+                  (call) =>
+                      call.$1 == 'terminal.send' &&
+                      call.$2['terminal'] == agent.id,
+                ),
+              );
+
+              expect(
+                rowOf(world, agent.chatId).newsAt,
+                DateTime.utc(2026, 11, 12, 9),
               );
             },
           );
@@ -443,6 +567,71 @@ void main() {
             expect(
               rowOf(world, agent.chatId).newsAt,
               DateTime.utc(2026, 11, 12, 9),
+            );
+          },
+        );
+
+        group(
+          'when two rails watch it, it pauses at 09:05, you send "Is the parser done?" through the app at 09:10, which waits for it, '
+          'it resumes at 09:20 and your message is typed in, and the server starts again,',
+          () {
+            late List<DateTime> first;
+            late List<DateTime> second;
+            late DateTime restarted;
+
+            setUp(() async {
+              first = await newsSeenBy(world.list, agent.chatId);
+              second = await newsSeenBy(world.list, agent.chatId);
+              clock = DateTime.utc(2026, 11, 12, 9, 5);
+              await world.pause(agent.chatId, session: 'paused-session');
+              await until(() => rowOf(world, agent.chatId).pausedAt != null);
+              clock = DateTime.utc(2026, 11, 12, 9, 10);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Is the parser done?',
+              );
+              clock = DateTime.utc(2026, 11, 12, 9, 20);
+              await world.readyBack(agent.chatId);
+              await untilHeld(sessionBuilder, agent.chatId, [
+                ('Is the parser done?', HeldState.typed),
+              ]);
+              final terminals = world.terminals.records.values.toList();
+              await world.close();
+              final after = await ChatWorld.start(
+                sessionBuilder,
+                now: () => clock,
+                hcTerminals: terminals,
+              );
+              addTearDown(after.close);
+              restarted = (await after.list.watchList().first).rows!
+                  .singleWhere((row) => row.chatId == agent.chatId)
+                  .newsAt!;
+            });
+
+            test(
+              'then each rail said it last had something for you at 09:00, then at 09:10, and no later.',
+              () {
+                expect(
+                  [first, second],
+                  [
+                    [
+                      DateTime.utc(2026, 11, 12, 9),
+                      DateTime.utc(2026, 11, 12, 9, 10),
+                    ],
+                    [
+                      DateTime.utc(2026, 11, 12, 9),
+                      DateTime.utc(2026, 11, 12, 9, 10),
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then the restarted server says it last had something for you at 09:10.',
+              () {
+                expect(restarted, DateTime.utc(2026, 11, 12, 9, 10));
+              },
             );
           },
         );
