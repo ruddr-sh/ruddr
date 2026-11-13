@@ -144,9 +144,11 @@ final class QueuePulls {
       final yours = [
         for (final message in pulled) ?message.item,
       ];
+      // Another agent's, and what Claude's box joined to yours of another
+      // agent's or the server's (L103), go back into the agent.
       await agents.typeBack(chatId, agentId, [
         for (final message in pulled)
-          if (message.item == null) message.text,
+          if (message.item == null) message.text else ?message.joined,
       ]);
       return yours.isEmpty
           ? null

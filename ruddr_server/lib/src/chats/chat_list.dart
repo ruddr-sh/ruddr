@@ -520,10 +520,17 @@ final class ChatList {
     }
     final running = _running[chatId] ??= {};
     switch (event) {
-      case TailItems(:final items, :final removedIds, :final noCommandIds):
+      case TailItems(
+        :final items,
+        :final removedIds,
+        :final pulledIds,
+        :final noCommandIds,
+      ):
         // What the server held for the agent goes once its transcript
         // holds it (§21).
         agents.transcriptHolds(chatId, items);
+        // What Up pulled back from Claude's queue brings no line (L103).
+        if (pulledIds.isNotEmpty) agents.queueLeft(chatId, ids: pulledIds);
         var next = row;
         for (final item in items) {
           switch (item.kind) {
@@ -578,6 +585,8 @@ final class ChatList {
         _setRunning(chatId);
       case TailSwitched():
         running.clear();
+        // Claude's queue is read anew from the new transcript (L103).
+        agents.queueLeft(chatId);
         // The last transcript's go with it.
         _background.remove(chatId);
         _setRunning(chatId);

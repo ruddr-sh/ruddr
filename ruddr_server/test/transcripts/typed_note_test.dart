@@ -143,15 +143,19 @@ void main() {
   test(
     'Given a message of yours that quotes a typed note and goes on after it, '
     'when Claude\'s user line for it is read, '
-    'then it stays yours, as written.',
+    'then it draws your words after the note alone, as Claude\'s box joins them (L103).',
     () {
       const text = '$typed\nWhy did this come in?';
 
       final entry = claude.parse(claudePrompt(lineId, text, at));
 
       expect(
-        ((entry as ItemEntry).item.kind, entry.item.text),
-        (ChatItemKind.userText, text),
+        (
+          (entry as ItemEntry).item.kind,
+          entry.item.text,
+          entry.after,
+        ),
+        (ChatItemKind.userText, 'Why did this come in?', null),
       );
     },
   );

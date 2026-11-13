@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
@@ -15,13 +16,15 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
-import '../transcripts/adapter.dart' show skillsNote, withImageMarks;
+import '../transcripts/adapter.dart'
+    show leadingImagePlaceholders, skillsNote, withImageMarks;
 import '../transcripts/launch_reads.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
+import 'queue_pulls.dart' show claudeBox;
 import 'screen_keys.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
@@ -51,6 +54,9 @@ final class AgentService {
     this.stopWait = const Duration(seconds: 10),
     this.firstTaskRetry = const Duration(milliseconds: 250),
     this.settleAfter = const Duration(seconds: 10),
+    this.pasteHold = const Duration(seconds: 10),
+    this.pasteEvery = const Duration(milliseconds: 250),
+    this.enterAgainEvery = const Duration(seconds: 1),
     this.runTimeout = const Duration(seconds: 60),
     this.dialogAfter = defaultDialogAfter,
     this.movedPastAfter = defaultMovedPastAfter,
@@ -88,6 +94,21 @@ final class AgentService {
   /// How long after the server or its connection came back a message left
   /// going is settled, its agent idle (§21): hc types within 3 s of quiet.
   final Duration settleAfter;
+
+  /// How long a message of yours with images holds its Claude agent's lane
+  /// at most, until its line or its enqueue is in the transcript (L103):
+  /// Claude Code 2.1.323 loses the Enter of one whose image is big while
+  /// it pastes it, 3.4 to 5.4 s, and keeps it in its box, where what's
+  /// typed next would join it (docs/probes/l103-probe.txt).
+  final Duration pasteHold;
+
+  /// How often Claude's screen is read while a message holds the lane
+  /// ([pasteHold]), for its box still holding it.
+  final Duration pasteEvery;
+
+  /// The least time between two Enters pressed again for a message whose
+  /// box still holds it ([pasteHold]).
+  final Duration enterAgainEvery;
 
   /// How long a launch waits for hc's answer to `terminal.run`.
   final Duration runTimeout;
@@ -242,6 +263,32 @@ final class AgentService {
   /// Each agent's newest pull of its queue (S57), by agent id: its end,
   /// which what the server types into the agent after it waits for.
   final _pulls = <String, Future<void>>{};
+
+  /// Each agent's newest message of yours with images going in (L103), by
+  /// agent id: its end, once its transcript holds it or [pasteHold] has
+  /// passed, which what the server types into the agent after it waits
+  /// for.
+  final _pastes = <String, Future<void>>{};
+
+  /// The messages of yours with images going in, by chat id, until their
+  /// transcript holds them ([pasteHold]).
+  final _goingIn = <int, List<_GoingIn>>{};
+
+  /// By chat id, the words and images of each such message its enqueue let
+  /// go, by its queued item's id, oldest first, while Claude still has it:
+  /// until its dequeued line comes, which then takes no other
+  /// ([_goingHolds]), or it leaves Claude's queue with no line to come
+  /// ([queueLeft]).
+  final _goneQueued = <int, Map<String, String>>{};
+
+  /// How many of chat [chatId]'s messages this server keeps waiting for
+  /// their dequeued line ([_goneQueued]).
+  @visibleForTesting
+  int dueLinesOf(int chatId) => _goneQueued[chatId]?.length ?? 0;
+
+  /// By chat id, the lines of yours read while such a message goes in or
+  /// one is due its dequeued line, each counted once ([_goingHolds]).
+  final _goingRead = <int, Set<String>>{};
 
   /// What went to hc for each agent, by agent id, until hc answers it.
   final _sentUnanswered = <String, Set<Future<void>>>{};
@@ -681,22 +728,35 @@ final class AgentService {
   ///
   /// While a pull of the agent's queue runs (S57), it waits for the pull's
   /// end, after what came before it, unless it is the pull's own
-  /// ([pulling]): Claude's box is empty again then.
+  /// ([pulling]): Claude's box is empty again then. So it does while a
+  /// message of yours with images goes in (L103), until [going] says it's
+  /// in; with [going], it is such a message, and what comes after it
+  /// waits for it so.
   Future<T> _inLane<T>(
     String agentId,
     Future<T> Function() type, {
     bool startsTurn = true,
     bool pulling = false,
+    _GoingIn? going,
   }) {
     _unanswered[agentId] = (_unanswered[agentId] ?? 0) + 1;
     final typing = _Typing(_now());
     if (startsTurn) (_typings[agentId] ??= []).add(typing);
     // Up to its first wait now: the call is written to hc in this order,
-    // after a pull that came first.
-    final pull = pulling ? null : _pulls[agentId];
-    final typed = pull == null
+    // after a pull or a message going in that came first.
+    final before = pulling ? null : _laneHeld(agentId);
+    final typed = before == null
         ? _sent(agentId, type)
-        : pull.then((_) => _sent(agentId, type));
+        : before.then((_) => _sent(agentId, type));
+    if (going != null) {
+      final end = _goIn(agentId, going, typed);
+      _pastes[agentId] = end;
+      unawaited(
+        end.whenComplete(() {
+          if (identical(_pastes[agentId], end)) _pastes.remove(agentId);
+        }),
+      );
+    }
     unawaited(
       typed
           .then<void>(
@@ -725,6 +785,94 @@ final class AgentService {
           }),
     );
     return typed;
+  }
+
+  /// What [agentId]'s lane waits for before the server types into it now:
+  /// a pull of its queue (S57) and a message of yours with images going in
+  /// (L103); null for nothing.
+  Future<void>? _laneHeld(String agentId) =>
+      switch ([?_pulls[agentId], ?_pastes[agentId]]) {
+        [] => null,
+        [final one] => one,
+        final both => Future.wait(both),
+      };
+
+  /// [going], typed into [agentId] as [typed] answers, holds the lane
+  /// until [going]'s chat's transcript holds its line or its enqueue
+  /// ([transcriptHolds]), [pasteHold] at most (L103). Meanwhile, every
+  /// [pasteEvery], the agent's screen is read: once Claude no longer shows
+  /// `Pasting…` and its box still holds the message, its `[Image #N]` and
+  /// its words, its Enter was lost, and Enter is pressed again, at most
+  /// once every [enterAgainEvery] (docs/probes/l103-probe.txt). Nothing in
+  /// by then lets go: the message stays as it is, and its chat says Not
+  /// sent. Refused, it holds nothing.
+  Future<void> _goIn(
+    String agentId,
+    _GoingIn going,
+    Future<Object?> typed,
+  ) async {
+    final chatId = going.chatId;
+    (_goingIn[chatId] ??= []).add(going);
+    try {
+      try {
+        await typed;
+      } on Object {
+        return;
+      }
+      final held = Stopwatch()..start();
+      Stopwatch? pressed;
+      while (!going.isIn && !_closed) {
+        final left = pasteHold - held.elapsed;
+        if (left <= Duration.zero) break;
+        await Future.any([
+          going.inTranscript,
+          Future<void>.delayed(left < pasteEvery ? left : pasteEvery),
+        ]);
+        if (going.isIn || _closed) break;
+        if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
+        // What hc answers late, a read or the keys, holds the lane no
+        // longer than the hold.
+        Duration rest() => pasteHold - held.elapsed;
+        if (rest() <= Duration.zero) break;
+        final String screen;
+        try {
+          screen = (await gateway.read(agentId).timeout(rest())).text;
+        } on Object {
+          continue;
+        }
+        if (going.isIn || !going.heldIn(screen)) continue;
+        if (rest() <= Duration.zero) break;
+        pressed = Stopwatch()..start();
+        _log('pressing Enter again for chat $chatId\'s message in its box');
+        try {
+          await gateway.keys(agentId, const ['enter']).timeout(rest());
+        } on Object catch (error) {
+          _log('could not press Enter again in $agentId: $error');
+        }
+      }
+      if (!going.isIn && !_closed) {
+        _log('chat $chatId\'s message with images isn\'t in its transcript');
+      }
+    } finally {
+      final goings = _goingIn[chatId];
+      goings?.remove(going);
+      if (goings?.isEmpty ?? false) _goingIn.remove(chatId);
+    }
+  }
+
+  /// What holds the lane for [text], typed into [agentId] now, when it is a
+  /// message of yours naming chat [chatId]'s images and its agent is
+  /// Claude, whose Enter a paste can lose (L103); null otherwise. Codex
+  /// keeps an image's path as text, and took every one (the probe).
+  _GoingIn? _goingInFor(String agentId, int chatId, String text) {
+    if (_views[agentId]?.kind != AgentKind.claude) return null;
+    final back = images?.readBack(chatId, text);
+    if (back == null || back.ids.isEmpty) return null;
+    return _GoingIn(
+      chatId: chatId,
+      form: withImageMarks(back.text, back.ids.length).trim(),
+      words: back.text,
+    );
   }
 
   /// Whether an agent whose status is [state] has ended its turn, as hc
@@ -759,13 +907,17 @@ final class AgentService {
   /// the pull's own typing goes in at once ([typeBack]).
   Future<T> pulling<T>(String agentId, Future<T> Function() pull) async {
     final before = _pulls[agentId];
+    // A message of yours going in that came before the pull, which Up would
+    // pull back from the box (L103). One that comes after waits for the
+    // pull, so the pull never waits for it.
+    final going = _pastes[agentId];
     final done = Completer<void>();
     final mine = done.future;
     _pulls[agentId] = mine;
     try {
       // What waited for the pull before it goes first.
       if (before != null) await before;
-      await Future.wait([...?_sentUnanswered[agentId]]);
+      await Future.wait([...?_sentUnanswered[agentId], ?going]);
       return await pull();
     } finally {
       if (identical(_pulls[agentId], mine)) _pulls.remove(agentId)?.ignore();
@@ -2692,6 +2844,7 @@ final class AgentService {
     final typed = _inLane(
       agentId,
       () => gateway.send(agentId, text, caller: caller),
+      going: caller == null ? _goingInFor(agentId, view.chatId, text) : null,
     );
     // Read as it was sent: readiness that overtakes the refusal changes
     // nothing.
@@ -4524,6 +4677,9 @@ final class AgentService {
             await _inLane(
               address,
               () => gateway.send(address, message.text, caller: message.caller),
+              going: message.caller == null
+                  ? _goingInFor(address, chatId, message.text)
+                  : null,
             );
           } on HcException catch (error) {
             if (error.kind == 'unavailable' && _now().isBefore(until)) {
@@ -4642,7 +4798,12 @@ final class AgentService {
   /// that line takes nothing. Each line takes one, in the order they were
   /// typed: a line up to the last that took one, its chat's mark, read
   /// again, as a settle or a restart reads, takes nothing.
+  ///
+  /// A message of yours with images going in (L103) is in once a line or
+  /// an enqueue of yours with its words and as many images comes, each
+  /// taking the oldest.
   void transcriptHolds(int chatId, List<ChatItem> items) {
+    _goingHolds(chatId, items);
     final markId = _chats[chatId]?.heldLineId;
     final mark = markId == null
         ? -1
@@ -4670,6 +4831,61 @@ final class AgentService {
       // Gone from memory now, so a second line can't take it too.
       unawaited(_takenBy(match, item));
     }
+  }
+
+  /// Lets go each message of yours with images going into chat [chatId]
+  /// (L103) whose line or enqueue of yours, with its words and as many
+  /// images, is among [items], each taking the oldest. Each line counts
+  /// once, however often it's read. One taken by its enqueue is read again
+  /// as it's dequeued, a line of yours with the same words: that line
+  /// takes no other, so one dequeued while a later one with the same words
+  /// still pastes doesn't let that one go.
+  void _goingHolds(int chatId, List<ChatItem> items) {
+    final goings = _goingIn[chatId] ?? const <_GoingIn>[];
+    final dues = _goneQueued[chatId] ?? const <String, String>{};
+    if (goings.isEmpty && dues.isEmpty) {
+      _goingRead.remove(chatId);
+      return;
+    }
+    final read = _goingRead[chatId] ??= {};
+    for (final item in items) {
+      if (item.kind != ChatItemKind.userText || item.text == null) continue;
+      if (!read.add(item.id)) continue;
+      final text = withImageMarks(item.text!, item.images?.length ?? 0).trim();
+      if (!item.queued) {
+        final due = _goneQueued[chatId]?.entries
+            .where((each) => each.value == text)
+            .firstOrNull
+            ?.key;
+        if (due != null) {
+          _goneQueued[chatId]!.remove(due);
+          continue;
+        }
+      }
+      final going = goings
+          .where((going) => !going.isIn && going.form == text)
+          .firstOrNull;
+      if (going == null) continue;
+      going.cameIn();
+      if (item.queued) (_goneQueued[chatId] ??= {})[item.id] = text;
+    }
+    if (_goneQueued[chatId]?.isEmpty ?? false) _goneQueued.remove(chatId);
+  }
+
+  /// Takes out of chat [chatId]'s messages due their dequeued line
+  /// ([_goneQueued]) those whose queued items, by [ids], left Claude's queue
+  /// with no line to come: pulled back by Up (S57); all of them, for null,
+  /// as the queue is read anew from another transcript or goes with its
+  /// terminal.
+  void queueLeft(int chatId, {Iterable<String>? ids}) {
+    if (ids == null) {
+      _goneQueued.remove(chatId);
+      return;
+    }
+    final dues = _goneQueued[chatId];
+    if (dues == null) return;
+    ids.forEach(dues.remove);
+    if (dues.isEmpty) _goneQueued.remove(chatId);
   }
 
   /// [message] as its line reads (S72): its words, then `[image]` for each
@@ -4865,6 +5081,7 @@ final class AgentService {
       }
     }
     // Its queue went with its terminal.
+    queueLeft(chatId);
     if (_chats[chatId] case final chat?
         when chat.heldDequeues?.isNotEmpty ?? false) {
       _chats[chatId] = chat.copyWith(heldDequeues: const []);
@@ -5254,6 +5471,8 @@ final class AgentService {
           // A chat whose terminal ended never types what it held; one a lost
           // launch kept may still get its terminal (§12.3), and keeps it.
           if (_chats[chatId]?.hcAddress != null) _dropHeld(chatId!);
+          // Its queue went with its terminal: no dequeued line comes.
+          queueLeft(chatId!);
           try {
             await withSession(
               // Only the end: a launch may still be writing the address.
@@ -5269,7 +5488,7 @@ final class AgentService {
           final current = _chats[chatId];
           if (current == null || current.endedAt != null) return;
           final ended = current.copyWith(endedAt: at);
-          _chats[chatId!] = ended;
+          _chats[chatId] = ended;
           _announce(ended);
           // What waited for it to be ready waits no more (§21).
           _typeWaitingOn(chatId);
@@ -5425,6 +5644,51 @@ final class _Typing {
   _Typing(this.at);
 
   final DateTime at;
+}
+
+/// A message of yours with images going into chat [chatId]'s Claude agent
+/// (L103): [form] as its line or its enqueue reads ([transcriptHolds]),
+/// and its [words].
+final class _GoingIn {
+  _GoingIn({required this.chatId, required this.form, required this.words});
+
+  final int chatId;
+  final String form;
+  final String words;
+  final _in = Completer<void>();
+
+  /// Completes once its chat's transcript holds it.
+  Future<void> get inTranscript => _in.future;
+
+  bool get isIn => _in.isCompleted;
+
+  /// Its chat's transcript holds it.
+  void cameIn() {
+    if (!_in.isCompleted) _in.complete();
+  }
+
+  /// Whether Claude's [screen] shows it in its box, its Enter lost: no
+  /// `Pasting…` under the box, which holds the message's `[Image #N]`, then
+  /// its words, or a paste of them, as it does once a paste ends
+  /// (docs/probes/l103-probe.txt).
+  bool heldIn(String screen) {
+    if (screen.contains('Pasting…')) return false;
+    final box = claudeBox(screen);
+    if (box == null) return false;
+    final marks = leadingImagePlaceholders.matchAsPrefix(box);
+    if (marks == null) return false;
+    final rest = _flat(box.substring(marks.end));
+    final said = _flat(words);
+    if (said.isEmpty) return rest.isEmpty;
+    return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said) ||
+        rest.startsWith('[Pasted text #');
+  }
+
+  /// [text] with each run of white space as one space, and none at its
+  /// ends: as Claude's box wraps it.
+  static String _flat(String text) => text.replaceAll(_spaces, ' ').trim();
+
+  static final _spaces = RegExp(r'\s+');
 }
 
 /// A member's place in its team (§19, §20): its coordinator's chat, its

@@ -368,6 +368,23 @@ String claudeTakenMidTurn(String id, String text, DateTime at) => jsonEncode({
   },
 });
 
+/// Claude's line taking your [prompt], with an image, mid-turn as delivery
+/// [id] at [at] (S56, S72).
+String takenWithImage(String id, String prompt, DateTime at) => jsonEncode({
+  'type': 'attachment',
+  'uuid': 'line-$id',
+  'timestamp': at.toIso8601String(),
+  'attachment': {
+    'type': 'queued_command',
+    'prompt': [
+      {'type': 'text', 'text': prompt},
+      {'type': 'image'},
+    ],
+    'delivery_id': id,
+    'commandMode': 'prompt',
+  },
+});
+
 /// Claude Code's notice of a background task's end, its summary
 /// [summary], as Claude takes one at rest.
 String claudeTaskNotice(String id, String summary, DateTime at) => jsonEncode({

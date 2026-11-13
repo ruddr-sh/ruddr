@@ -94,14 +94,20 @@ void main() {
   test(
     'Given a message that opens with hc\'s wrapper and goes on after it, '
     'when Claude\'s line for it is read, '
-    'then it stays yours, as written.',
+    'then it draws your words after it as yours, and t7\'s message after them, as Claude\'s box joins them (L103).',
     () {
       const text = '<hc from="t7 review">Two bugs</hc> and my own note';
-      final item = itemOf(const ClaudeAdapter().parse(claudeLine(text)));
+      final entry = const ClaudeAdapter().parse(claudeLine(text)) as ItemEntry;
 
       expect(
-        (item.kind, item.fromTerminal, item.text),
-        (ChatItemKind.userText, null, text),
+        [
+          for (final item in [entry.item, ?entry.after])
+            (item.kind, item.fromTerminal, item.text),
+        ],
+        [
+          (ChatItemKind.userText, null, 'and my own note'),
+          (ChatItemKind.fromAgent, 't7', 'Two bugs'),
+        ],
       );
     },
   );
@@ -136,10 +142,31 @@ void main() {
   test(
     'Given a message with your words before hc\'s wrapper, '
     'when Claude\'s line for it is read, '
-    'then it stays yours, as written.',
+    'then it draws your words as yours, and t7\'s message after them, as Claude\'s box joins them (L103).',
     () {
       const text = 'Forwarding: <hc from="t7 review">Two bugs in x.rs</hc>';
-      final item = itemOf(const ClaudeAdapter().parse(claudeLine(text)));
+      final entry = const ClaudeAdapter().parse(claudeLine(text)) as ItemEntry;
+
+      expect(
+        [
+          for (final item in [entry.item, ?entry.after])
+            (item.kind, item.fromTerminal, item.text),
+        ],
+        [
+          (ChatItemKind.userText, null, 'Forwarding:'),
+          (ChatItemKind.fromAgent, 't7', 'Two bugs in x.rs'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a message with your words before hc\'s wrapper, '
+    'when Codex\'s line for it is read, '
+    'then it stays yours, as written: Codex never joins two messages (L103).',
+    () {
+      const text = 'Forwarding: <hc from="t7 review">Two bugs in x.rs</hc>';
+      final item = itemOf(const CodexAdapter().parse(codexLine(text)));
 
       expect((item.kind, item.text), (ChatItemKind.userText, text));
     },

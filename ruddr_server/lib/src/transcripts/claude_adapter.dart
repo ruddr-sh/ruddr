@@ -83,7 +83,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     if (content is String) {
       if (_isLocalCommand(content)) return const Skipped();
-      return messageEntry(id: id, at: at, text: sentText(content));
+      return messageEntry(id: id, at: at, text: sentText(content), joins: true);
     }
     if (content is! List) return const Skipped();
     final blocks = content.whereType<Map>().toList();
@@ -103,7 +103,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final images = blocks.where((b) => b['type'] == 'image').length;
     if (text.isEmpty && images == 0) return const Skipped();
     if (images == 0) {
-      return messageEntry(id: id, at: at, text: sentText(text));
+      return messageEntry(id: id, at: at, text: sentText(text), joins: true);
     }
     return _withImages(
       id,
@@ -128,8 +128,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
     int images, {
     String? prompt,
   }) {
-    final words = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
-    if (isTypedNote(words)) return const Skipped();
+    final sent = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
+    // Joined in Claude's box to another agent's message or the server's
+    // typed note (L103): your words, their placeholders before them when
+    // the note came first, or your images alone, with no words.
+    final joined = joinedNote(sent, withImages: images > 0);
+    if (joined == null && isTypedNote(sent)) return const Skipped();
+    final words =
+        joined?.words.replaceFirst(leadingImagePlaceholders, '') ?? sent;
     return ItemEntry(
       chatItem(
         id: id,
@@ -142,6 +148,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
         paths: List.filled(images, null),
         prompt: prompt,
       ),
+      after: joined == null
+          ? null
+          : joinedItem(id: id, at: at, note: joined.note),
     );
   }
 
@@ -363,8 +372,18 @@ final class ClaudeAdapter implements TranscriptAdapter {
         final recorded = _promptText(json['content']);
         final text = sentText(recorded);
         final task = _wholeNotification.hasMatch(text);
+        // Your words joined in Claude's box to another agent's message or
+        // the server's typed note (L103) show queued alone, their
+        // placeholders first.
+        final marks = leadingImagePlaceholders.matchAsPrefix(text)?[0] ?? '';
+        final joined = joinedNote(
+          text.substring(marks.length),
+          withImages: marks.isNotEmpty,
+        );
         return Enqueued(
           text: text,
+          yourWords: joined == null ? null : '$marks${joined.words}',
+          joined: joined?.note,
           at: at,
           fromAgent: hcMessageIn(text) != null || peerMessageIn(text) != null,
           // Its enqueue names no origin: only its text tells it.
@@ -421,7 +440,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
         : 0;
     // Taken mid-turn: its images' paths are named nowhere.
     if (images > 0) return _withImages(id, at, _promptText(prompt), images);
-    return messageEntry(id: id, at: at, text: sentText(_promptText(prompt)));
+    return messageEntry(
+      id: id,
+      at: at,
+      text: sentText(_promptText(prompt)),
+      joins: true,
+    );
   }
 
   TranscriptEntry _frameLink(Map<String, Object?> json, DateTime at) {

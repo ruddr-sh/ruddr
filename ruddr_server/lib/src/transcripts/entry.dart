@@ -20,9 +20,15 @@ final class ItemEntry extends TranscriptEntry {
     this.peer,
     this.runsNoCommand = false,
     this.images,
+    this.after,
   });
 
   final ChatItem item;
+
+  /// The item drawn right after [item], from the same line: another
+  /// agent's message that Claude's box joined to yours (L103), when [item]
+  /// is your words of it.
+  final ChatItem? after;
 
   /// The images a message of yours holds, when it holds any (S72): [item]
   /// draws each as `[image]` after its words until the server finds the
@@ -37,6 +43,18 @@ final class ItemEntry extends TranscriptEntry {
     peer: peer,
     runsNoCommand: runsNoCommand,
     images: images,
+    after: after,
+  );
+
+  /// This entry, drawing [after] after its item.
+  ItemEntry followedBy(ChatItem after) => ItemEntry(
+    item,
+    transient: transient,
+    context: context,
+    peer: peer,
+    runsNoCommand: runsNoCommand,
+    images: images,
+    after: after,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -171,10 +189,22 @@ final class Enqueued extends TranscriptEntry {
     this.taskNotice = false,
     this.typedNote = false,
     this.boxLines = 1,
+    this.yourWords,
+    this.joined,
   });
 
   final String text;
   final DateTime at;
+
+  /// Your words alone, Claude's placeholders before them, when Claude's
+  /// box joined another agent's message or the server's typed note to them
+  /// (L103): what its queued item shows then, in place of [text].
+  final String? yourWords;
+
+  /// What Claude's box joined to your words then, another agent's message
+  /// or the server's typed note, as it was sent: what Up types back into
+  /// the agent, as it would that message alone (L103, S57).
+  final String? joined;
 
   /// Whether another agent sent it.
   final bool fromAgent;

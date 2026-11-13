@@ -49,10 +49,16 @@ final class QueuedMessage {
     this.item,
     this.taskNotice = false,
     this.boxLines = 1,
+    this.joined,
   });
 
   /// Its text as it was sent (SPEC §9.4), another agent's wrapper and all.
   final String text;
+
+  /// For one of yours that Claude's box joined to another agent's message
+  /// or the server's typed note (L103), that message or note as it was
+  /// sent, which Up types back into the agent as it would that one alone.
+  final String? joined;
 
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note.
@@ -352,6 +358,7 @@ final class ChatTail {
           item: queuedImages?.queued(item) ?? item,
           taskNotice: message.taskNotice,
           boxLines: message.boxLines,
+          joined: message.joined,
         );
       }
     }
@@ -361,7 +368,7 @@ final class ChatTail {
   /// yours, [showing] its images.
   QueuedMessage _queue(Enqueued enqueued, {bool showing = true}) {
     final item = enqueued.yours
-        ? _queuedItem(enqueued.text, enqueued.at)
+        ? _queuedItem(enqueued.yourWords ?? enqueued.text, enqueued.at)
         : null;
     final message = QueuedMessage(
       text: enqueued.text,
@@ -370,6 +377,7 @@ final class ChatTail {
           : queuedImages?.queued(item) ?? item,
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
+      joined: enqueued.yours ? enqueued.joined : null,
     );
     _queued.add(message);
     return message;
@@ -414,9 +422,18 @@ final class ChatTail {
         continue;
       }
       switch (adapter.parse(text)) {
-        case ItemEntry(:final item, :final context, :final runsNoCommand):
+        case ItemEntry(
+          :final item,
+          :final after,
+          :final context,
+          :final runsNoCommand,
+        ):
           items.add(item);
           _turn.take(item);
+          if (after != null) {
+            items.add(after);
+            _turn.take(after);
+          }
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
         case ContextEntry(reading: final read):

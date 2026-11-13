@@ -49,7 +49,8 @@ final class ChatWorld {
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// An agent with no status [attentionAfter] after its launch has stopped.
   /// With [outside], sessions come in from its homes (§8.5). With
-  /// [images], your messages' images are kept there (S72). With [pager],
+  /// [images], your messages' images are kept there (S72), and one with
+  /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
   /// pages are read as it reads them. [hcTerminals] are the terminals hc
   /// holds as the server starts, as hc sends their records.
   static Future<ChatWorld> start(
@@ -62,6 +63,7 @@ final class ChatWorld {
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     Duration attentionAfter = const Duration(seconds: 20),
+    Duration pasteHold = const Duration(seconds: 10),
     OutsideSessions? outside,
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
@@ -94,6 +96,7 @@ final class ChatWorld {
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
       attentionAfter: attentionAfter,
+      pasteHold: pasteHold,
       outside: outside,
       images: images,
     );

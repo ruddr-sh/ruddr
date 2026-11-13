@@ -1206,6 +1206,15 @@ final class _WithSenderChats implements TranscriptAdapter {
         transient: transient,
         context: context,
       ),
+    // Another agent's message joined to your words (L103).
+    final ItemEntry entry
+        when entry.after?.kind == ChatItemKind.fromAgent &&
+            entry.after?.fromTerminal != null =>
+      entry.followedBy(
+        entry.after!.copyWith(
+          fromChatId: senderChat(entry.after!.fromTerminal!, entry.after!.at),
+        ),
+      ),
     final entry => entry,
   };
 

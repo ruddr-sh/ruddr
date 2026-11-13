@@ -17,14 +17,20 @@ final class PullWorld {
   /// Starts the chat services, launches an agent of [kind], working, its
   /// transcript labelled; its pulls count a message unaccounted for
   /// [accountWait] after Up as pulled. Your messages' images are kept by
-  /// [images].
+  /// [images], and one with images holds the agent's lane for [pasteHold]
+  /// at most (L103).
   static Future<PullWorld> start(
     TestSessionBuilder sessionBuilder, {
     AgentKind kind = AgentKind.claude,
     Duration accountWait = const Duration(seconds: 2),
     ChatImages? images,
+    Duration pasteHold = const Duration(seconds: 10),
   }) async {
-    final chats = await ChatWorld.start(sessionBuilder, images: images);
+    final chats = await ChatWorld.start(
+      sessionBuilder,
+      images: images,
+      pasteHold: pasteHold,
+    );
     final agent = await chats.launch(kind: kind);
     chats.terminals.status(agent.id, 'working');
     await until(

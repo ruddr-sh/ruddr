@@ -284,13 +284,88 @@ bool isQuietEnd(String text) => text.trim() == '\u00b7';
 /// none for the server's typed note, which draws no bubble of yours, since
 /// the decision's lines in the chat stand for it ([isTypedNote]); else its
 /// item ([messageItem]).
+///
+/// With [joins], for Claude, whose box joins what's typed into it while it
+/// holds a message whose Enter it lost, your words joined to another
+/// agent's message or the server's typed note ([joinedNote]) are yours,
+/// followed by that agent's message; the note draws nothing. Codex took
+/// every Enter (L103's probe), and its such text stays yours, as written.
 TranscriptEntry messageEntry({
   required String id,
   required DateTime at,
   required String text,
-}) => isTypedNote(text)
-    ? const Skipped()
-    : ItemEntry(messageItem(id: id, at: at, text: text));
+  bool joins = false,
+}) {
+  if (!joins) {
+    return isTypedNote(text)
+        ? const Skipped()
+        : ItemEntry(messageItem(id: id, at: at, text: text));
+  }
+  if (joinedNote(text) case (:final words, :final note)) {
+    return ItemEntry(
+      chatItem(id: id, kind: ChatItemKind.userText, at: at, text: words),
+      after: joinedItem(id: id, at: at, note: note),
+    );
+  }
+  return isTypedNote(text)
+      ? const Skipped()
+      : ItemEntry(messageItem(id: id, at: at, text: text));
+}
+
+/// Your words and what hc or the server typed into Claude's box while it
+/// held them, as one message (L103; docs/probes/l103-probe.txt): Claude
+/// Code loses the Enter of a message whose image is big while it pastes
+/// it, and what's typed next joins it, with nothing between, so its next
+/// Enter takes both. [text] as it was sent: another agent's whole message
+/// in hc's wrapper ([hcMessageIn]) or the server's whole typed note
+/// ([isTypedNote]), before or after your words, its two tags the only
+/// ones of hc or the server in the message. Null for any other text, such
+/// a wrapper or note alone, but for another agent's message joined to a
+/// message [withImages], your images with no words, whose words are then
+/// empty.
+({String words, String note})? joinedNote(
+  String text, {
+  bool withImages = false,
+}) {
+  if (_noteTags.allMatches(text).length != 2) return null;
+  for (final (open, close) in const [
+    ('<hc from="', '</hc>'),
+    ('<ruddr-watch>\n', '\n</ruddr-watch>'),
+  ]) {
+    final start = text.indexOf(open);
+    final end = text.indexOf(close);
+    if (start < 0 || end < start) continue;
+    final note = text.substring(start, end + close.length);
+    final words =
+        (text.substring(0, start) + text.substring(note.length + start)).trim();
+    // Before your words or after them, never inside.
+    final whole = start == 0 || start + note.length == text.length;
+    if (!whole) continue;
+    // Images alone, with no words, joined to another agent's message:
+    // the server's typed note carries its own images first (S84).
+    if (words.isEmpty && !(withImages && hcMessageIn(note) != null)) {
+      continue;
+    }
+    if (hcMessageIn(note) != null || isTypedNote(note)) {
+      return (words: words, note: note);
+    }
+  }
+  return null;
+}
+
+/// The tags of hc's wrapper and notices and of the server's typed note.
+final _noteTags = RegExp(r'</?(?:hc|ruddr-watch)[\s>]');
+
+/// The item of [note], joined to your words in message [id] ([joinedNote]):
+/// another agent's message, drawn after yours; none for the server's typed
+/// note, which the decision's lines in the chat stand for.
+ChatItem? joinedItem({
+  required String id,
+  required DateTime at,
+  required String note,
+}) => isTypedNote(note)
+    ? null
+    : messageItem(id: '$id:joined', at: at, text: note);
 
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
