@@ -48,9 +48,8 @@ import 'app_bar.dart';
 /// agent settles it. While it shows, a reply in it is seen, so that none
 /// calls you as you read it, but not as it slides out; the versions you
 /// saw stay as they were, since it marks no patch. Once the server takes
-/// your answer, Answer's or a check's Done, it passes on to the next
-/// decision waiting on you, or with none, closes back to what it was
-/// opened over, as ← does ([_passOn]).
+/// your answer, Answer's or a check's Done, it passes on to the next one
+/// on you where you opened it, or with none, stays, answered ([_passOn]).
 class DecisionScreen extends HookConsumerWidget {
   const DecisionScreen({super.key, required this.id});
 
@@ -127,15 +126,16 @@ class DecisionScreen extends HookConsumerWidget {
 
 /// Passes on from [answered]'s screen in [navigator], the one it shows in,
 /// once the server took your answer [answer] to it (design page 2's round
-/// 2, the phone's You answer): to the next decision waiting on you, as the
-/// desktop's panel passes ([nextWaiting]), which slides in over it with a
-/// line for what you answered; with none left, back to what it was opened
-/// over, with the slide ← gives (the owner, 2026-11-10: "The decision on
-/// the phone is not closing when i choose"). A question of the page full
-/// screen beneath passes on over its page, as the desktop's panel does
-/// (rpage): back to the page, with that slide, which goes to its next
-/// question waiting on you, or stays, with none left. It goes as the
-/// server takes the answer, though the sheet went down meanwhile, but not
+/// 2, the phone's You answer): to the next one on you where you opened it,
+/// Not blocking ones included, as the desktop's panel passes ([placeOf],
+/// [nextOnYou]; navigation.md, *Your answer passes on where you opened
+/// it*), which slides in over it with a line for what you answered; with
+/// none left there, it stays, answered, as the desktop's panel does (note
+/// n5). A question of the page full screen beneath passes on over its
+/// page, as the desktop's panel does (rpage): back to the page, with the
+/// slide ← gives, which goes to its next question on you, or stays, with
+/// none left. It goes as the server takes the answer, though the sheet
+/// went down meanwhile, but not
 /// once the screen no longer shows that decision, as after ←. The answer
 /// sheet goes down first, so the screen is the one ← would close, and the
 /// two go together: taken off the shell's pages with the sheet still over
@@ -156,27 +156,16 @@ void _passOn(
     panel.passOnPage(answered, answer);
     return;
   }
-  final decisions =
-      container.read(decisionsProvider).value ?? const <Decision>[];
-  final next = nextWaiting(decisions, answered);
-  if (next == null) {
-    unawaited(navigator.maybePop());
-    return;
-  }
+  final place = placeOf(container.read, answered);
+  final next = nextOnYou(place, answered);
+  if (next == null) return;
   openOnPhoneWith(container.read, next.id);
   // Once it shows, as the line goes once another does.
   container.read(passedOnProvider.notifier).state = PassedOn(
     answered: answered,
     answer: answer,
     to: next.id,
-    left: waitingIn(
-      [
-        for (final decision in decisions)
-          if (decision.id != answered.id) decision,
-      ],
-      next.chat,
-      container.read(agentPagesProvider).value,
-    ).length,
+    left: leftOnYou(place, answered, container.read(agentPagesProvider).value),
   );
 }
 
@@ -1164,7 +1153,7 @@ class AnswerSheet extends HookConsumerWidget {
         }
       }
       // What it ticked is unticked once the answer goes, and the screen
-      // closes, though the sheet closed meanwhile.
+      // passes on, though the sheet closed meanwhile.
       final container = ProviderScope.containerOf(context, listen: false);
       final navigator = Navigator.of(context);
       final answer = await notifier.give(decision, view);

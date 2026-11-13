@@ -350,11 +350,11 @@ void main() {
   });
 
   group(
-    "Given Observações's list, a check, in the side panel, nothing waiting on you, at 14:41,",
+    "Given Observações's list, a check, in the side panel, nothing else on you, at 14:41,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = backendWith(onlyWaiting(const []), at: at1441));
+      setUp(() => backend = backendWith([DecisionsPage.listCheck], at: at1441));
 
       testWidgets('when you click Done, '
           'then its pill reads Done · waits on Observações.', (tester) async {
@@ -400,15 +400,12 @@ void main() {
   );
 
   group(
-    "Given Observações's release, a check asking for a go, in the side panel, nothing waiting on you, at 14:41,",
+    "Given Observações's release, a check asking for a go, in the side panel, nothing else on you, at 14:41,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = backendWith(
-          onlyWaiting([DecisionsPage.releaseCheck]),
-          at: at1441,
-        ),
+        () => backend = backendWith([DecisionsPage.releaseCheck], at: at1441),
       );
 
       testWidgets('when it shows, '

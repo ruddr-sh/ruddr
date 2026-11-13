@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -12,6 +13,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
+import 'project_decisions.dart' show chatDecisionsProvider;
 import 'rail_state.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
@@ -586,23 +588,24 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Passes on from [answered], a question of the page the panel shows,
   /// which the server just took your answer [answer] to (design page 2's
-  /// round 2, rpage): the panel stays on the page, at the question after
-  /// it in page order that waits on you, or past the last, the first, as
-  /// the page goes to it. With none left it stays where it is. What passed
-  /// shows as a band over the next one ([passedOnProvider]).
+  /// round 2, rpage; navigation.md, *Your answer passes on where you opened
+  /// it*): the panel stays on the page, at the question after it in page
+  /// order that is on you, Not blocking ones included, or past the last,
+  /// the first, as the page goes to it. With none left it stays where it
+  /// is. What passed shows as a band over the next one ([passedOnProvider]).
   void passOnPage(Decision answered, String answer) {
     final page = state.pageShown;
     if (page == null) return;
     final order = ref.read(pageReadingProvider(page)).questions;
-    int placeOf(DecisionId id) => order[id] ?? 1 << 30;
+    int inOrder(DecisionId id) => order[id] ?? 1 << 30;
     final left = [
       for (final question in ref.read(pageQuestionsProvider(page)))
-        if (question.needsYou && question.id != answered.id) question,
-    ]..sort((a, b) => placeOf(a.id).compareTo(placeOf(b.id)));
+        if (question.onYou && question.id != answered.id) question,
+    ]..sort((a, b) => inOrder(a.id).compareTo(inOrder(b.id)));
     if (left.isEmpty) return;
-    final at = placeOf(answered.id);
+    final at = inOrder(answered.id);
     final next = left.firstWhere(
-      (question) => placeOf(question.id) > at,
+      (question) => inOrder(question.id) > at,
       orElse: () => left.first,
     );
     showOnPage(PageQuestionShows(next.id));
@@ -617,9 +620,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Passes on from [answered], which the server just took your answer
   /// [answer] to (design page 2's round 2, p2), while the panel shows it:
-  /// to the next decision waiting on you ([nextWaiting]), which opens its
-  /// chat when another; on a page, as [passOnPage] does. With none left it
-  /// stays. What passed shows as a band over the next one
+  /// to the next one on you in the place you opened it ([placeOf],
+  /// [nextOnYou]), in this same panel; on a page, as [passOnPage] does.
+  /// With none left there it stays (navigation.md, *Your answer passes on
+  /// where you opened it*). What passed shows as a band over the next one
   /// ([passedOnProvider]).
   void passOn(Decision answered, String answer) {
     final shown = state;
@@ -632,35 +636,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       return;
     }
     final passed = ref.read(passedOnProvider.notifier);
-    final decisions = ref.read(decisionsProvider).value ?? const <Decision>[];
-    final next = nextWaiting(decisions, answered);
+    final place = placeOf(ref.read, answered);
+    final next = nextOnYou(place, answered);
     if (next == null) return;
-    final chat = next.chat == answered.chat
-        ? null
-        : ref
-              .read(chatsProvider)
-              .value
-              ?.where((each) => each.id == next.chat)
-              .firstOrNull;
-    if (next.chat != answered.chat) {
-      ref.read(openChatIdProvider.notifier).open(next.chat);
-    }
-    // In the panel of the chat it opened, if another.
     open(next.id);
     // Once the panel shows it, as the band goes once it shows another.
     passed.state = PassedOn(
       answered: answered,
       answer: answer,
       to: next.id,
-      left: waitingIn(
-        [
-          for (final decision in decisions)
-            if (decision.id != answered.id) decision,
-        ],
-        next.chat,
-        ref.read(agentPagesProvider).value,
-      ).length,
-      inChat: chat?.name,
+      left: leftOnYou(place, answered, ref.read(agentPagesProvider).value),
     );
   }
 
@@ -1626,10 +1611,9 @@ String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
 
 /// What the side panel passed on from as you answered (design page 2's
 /// round 2, p2): the decision you [answered], with what, [answer], as `A`;
-/// the one it passed [to]; how many waited on you there as it did, [left],
-/// in its chat, a page's questions counted once, or on its page, [onPage];
-/// and the chat it passed to, [inChat], when another. Its band stands over
-/// [to] while it shows.
+/// the one it passed [to]; and how many were on you there as it did,
+/// [left], where you answered it, a page's questions counted once, or on
+/// its page, [onPage]. Its band stands over [to] while it shows.
 @immutable
 class PassedOn {
   const PassedOn({
@@ -1637,7 +1621,6 @@ class PassedOn {
     required this.answer,
     required this.to,
     required this.left,
-    this.inChat,
     this.onPage = false,
   });
 
@@ -1645,7 +1628,6 @@ class PassedOn {
   final String answer;
   final DecisionId to;
   final int left;
-  final String? inChat;
   final bool onPage;
 }
 
@@ -1686,13 +1668,26 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
 }
 
 /// What of [decisions] waits on you, the oldest first, as Needs you lists
-/// it: by when each opened, one whose time isn't known after those whose
-/// is, and of two at once by id, the order the server opens them in.
-List<Decision> waitingOnYou(Iterable<Decision> decisions) =>
-    [
-      for (final decision in decisions)
-        if (decision.needsYou) decision,
-    ]..sort((a, b) {
+/// it ([_oldestFirst]).
+List<Decision> waitingOnYou(Iterable<Decision> decisions) => _oldestFirst([
+  for (final decision in decisions)
+    if (decision.needsYou) decision,
+]);
+
+/// What of [decisions] is on you, the oldest first ([_oldestFirst]), as a
+/// list's Waiting on you holds it (navigation.md, *Every list in three
+/// groups*): what waits on you, and what its agent goes on without meanwhile,
+/// Not blocking, among them.
+List<Decision> onYouOldestFirst(Iterable<Decision> decisions) => _oldestFirst([
+  for (final decision in decisions)
+    if (decision.onYou) decision,
+]);
+
+/// [decisions], the oldest first: by when each opened, one whose time isn't
+/// known after those whose is, and of two at once by id, the order the
+/// server opens them in.
+List<Decision> _oldestFirst(List<Decision> decisions) =>
+    decisions..sort((a, b) {
       final opened = switch ((a.openedAt, b.openedAt)) {
         (final a?, final b?) => a.compareTo(b),
         (null, null) => 0,
@@ -1702,17 +1697,54 @@ List<Decision> waitingOnYou(Iterable<Decision> decisions) =>
       return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
     });
 
-/// Where answering [answered] passes on to, of [decisions] (design page
-/// 2's round 2, p2): the oldest that waits on you in its chat, else the
-/// oldest of another chat's; null with none left.
-Decision? nextWaiting(Iterable<Decision> decisions, Decision answered) {
-  final waiting = waitingOnYou([
-    for (final decision in decisions)
-      if (decision.id != answered.id) decision,
-  ]);
-  return waiting.where((each) => each.chat == answered.chat).firstOrNull ??
-      waiting.firstOrNull;
+/// The decisions of the place you answered [answered] in, which your answer
+/// passes on within (navigation.md, *Your answer passes on where you opened
+/// it*), as [read] reads what the chat area shows ([panelOwnerProvider]): a
+/// project's view, its project's; a chat, the chat's, as its Decisions
+/// lists them ([chatDecisionsProvider]); and elsewhere, as Home under the
+/// phone's screen, or where [answered] isn't among them, its own chat's.
+List<Decision> placeOf(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Decision answered,
+) {
+  switch (read(panelOwnerProvider)) {
+    case (final ProjectId project, ProjectPage _)
+        when answered.project == project:
+      return [
+        for (final decision
+            in read(decisionsProvider).value ?? const <Decision>[])
+          if (decision.project == project) decision,
+      ];
+    case final ChatId chat:
+      final decisions = read(chatDecisionsProvider(chat));
+      if (decisions.any((decision) => decision.id == answered.id)) {
+        return decisions;
+      }
+  }
+  return read(chatDecisionsProvider(answered.chat));
 }
+
+/// Where answering [answered] passes on to, of [place], the decisions of
+/// where you answered it ([placeOf]): the oldest one there that is on you,
+/// Not blocking ones included; null with none left.
+Decision? nextOnYou(Iterable<Decision> place, Decision answered) =>
+    onYouOldestFirst([
+      for (final decision in place)
+        if (decision.id != answered.id) decision,
+    ]).firstOrNull;
+
+/// How many of [place], the decisions of where you answered [answered]
+/// ([placeOf]), are left on you, as its list's Waiting on you holds them:
+/// a decision as one, and with [pages], a page's questions as one
+/// ([entryOf]).
+int leftOnYou(
+  Iterable<Decision> place,
+  Decision answered,
+  List<AgentPage>? pages,
+) => {
+  for (final decision in onYouOldestFirst(place))
+    if (decision.id != answered.id) entryOf(decision, pages),
+}.length;
 
 /// What of [decisions] waits on you in chat [chat], the oldest first, as
 /// its entries in Needs you: a decision by its id, and with [pages], a

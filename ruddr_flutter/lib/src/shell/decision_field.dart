@@ -79,9 +79,10 @@ class DecisionFoot extends HookConsumerWidget {
     // (design page 2's round 2).
     final locked = decision.locked;
     final giving = givingOf(field, decision, view);
-    // An answer the server takes passes the panel on to the next decision
-    // waiting on you, while it still shows this one (design page 2's round
-    // 2, p2).
+    // An answer the server takes passes the panel on to the next one on
+    // you where you opened it, while it still shows this one (design page
+    // 2's round 2, p2; navigation.md, *Your answer passes on where you
+    // opened it*).
     final panel = ref.read(sidePanelProvider.notifier);
     void give({bool done = false}) => unawaited(
       notifier.give(decision, view, done: done).then((answer) {

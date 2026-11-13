@@ -20,15 +20,12 @@ import '../support/phone_decision_fixtures.dart';
 import '../support/system.dart';
 
 // The phone's decision screen in round 2 of design page 2 (round2.html, On
-// the phone): Answer slides on to the next decision waiting on you, with a
-// line for what you answered, and the app bar says how many still wait in
-// the chat; an answered one opened again shows your pick and whom it waits
-// on, its options locked, its field for a note.
-
-/// The screen of decision [id].
-Finder screenOf(DecisionId id) => find.byWidgetPredicate(
-  (widget) => widget is DecisionScreen && widget.id == id,
-);
+// the phone): Answer slides on to the next one on you where you opened it,
+// Not blocking ones included, and never another chat's (navigation.md,
+// *Your answer passes on where you opened it*; A80), with a line for what
+// you answered, and the app bar says how many still wait in the chat; an
+// answered one opened again shows your pick and whom it waits on, its
+// options locked, its field for a note.
 
 /// The brief of the option titled [title] on the question's page.
 Finder briefOf(String title) => find
@@ -37,6 +34,13 @@ Finder briefOf(String title) => find
       matching: find.byType(Container),
     )
     .first;
+
+/// Chooses A on P13's screen, and taps Answer on its sheet, and waits out
+/// what that moves.
+Future<void> answerP13(WidgetTester tester) async {
+  await chooseOn(tester, option: 'A', pages: 1);
+  await tapAndSettle(tester, inSheet(find.text('Answer')));
+}
 
 /// Chooses A on P13's screen, and taps Answer on its sheet, then pumps
 /// frames, with no time passing, until decision [to]'s screen comes.
@@ -92,16 +96,11 @@ void main() {
         ),
       );
 
-      Future<void> answerA(WidgetTester tester) async {
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
-      }
-
       testWidgets('when you answer A, '
           "then P8's screen shows in its place.", (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
-        await answerA(tester);
+        await answerP13(tester);
 
         expect(
           [
@@ -118,7 +117,7 @@ void main() {
         (tester) async {
           await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
-          await answerA(tester);
+          await answerP13(tester);
 
           expect(wordsIn(tester, onDecision(find.byType(PageView))).take(2), [
             'P13 answered with A, and it waits on Design pages.',
@@ -133,7 +132,7 @@ void main() {
         (tester) async {
           await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
-          await answerA(tester);
+          await answerP13(tester);
 
           expect(
             onDecision(find.text('Design pages · 1 of 2 waiting on you')),
@@ -145,7 +144,7 @@ void main() {
       testWidgets('when you answer A, and then tap ←, '
           'then Home shows again.', (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-        await answerA(tester);
+        await answerP13(tester);
 
         await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
 
@@ -200,6 +199,60 @@ void main() {
         await tester.pump();
 
         expect(tester.getTopLeft(screenOf(DecisionsPage.p8.id)).dx, 0);
+      });
+    },
+  );
+
+  group(
+    'Given P13 waiting on you and P17, Not blocking, on you in Design pages, and P3 waiting on you in Brief, P13 on its screen over Home,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneDecisionPage.backend(
+          decisions: [
+            ...PhoneDecisionPage.p13Alone,
+            DecisionsPage.p3,
+            DecisionsPage.p17,
+          ],
+        ),
+      );
+
+      testWidgets('when you answer A, '
+          "then P17's screen shows in its place.", (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await answerP13(tester);
+
+        expect(
+          [
+            screenOf(DecisionsPage.p17.id),
+            screenOf(PhoneDecisionPage.p13.id),
+          ].map((screen) => screen.evaluate().length),
+          [1, 0],
+        );
+      });
+    },
+  );
+
+  group(
+    'Given P13 the one decision on you in Design pages, and P3 waiting on you in Brief, P13 on its screen over Home,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneDecisionPage.backend(
+          decisions: [...PhoneDecisionPage.p13Alone, DecisionsPage.p3],
+        ),
+      );
+
+      testWidgets('when you answer A, '
+          "then P13's screen stays.", (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        await answerP13(tester);
+
+        expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
       });
     },
   );
@@ -377,6 +430,39 @@ void main() {
 
         expect(inPageSheet(find.text('2 of 2')), findsOneWidget);
         expect(find.byType(DecisionScreen), findsNothing);
+      });
+
+      testWidgets('when you answer A, '
+          "then the page goes to P10's element.", (tester) async {
+        await showP9InItsSheet(tester, backend, web);
+
+        await answerP9InItsSheet(tester);
+
+        final went = web.shown.wentTo.last;
+        expect(
+          (went.address, went.path),
+          (PagesPage.p10.pageAt, PagesPage.p10.pageOn),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given P9 waiting on you and P10, Not blocking, on you on the decisions page, P9 whole in the page's sheet,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2),
+          view: PagesPage.v2,
+          questions: [
+            PagesPage.p9,
+            PagesPage.p10.copyWith(state: DecisionState.notBlocking),
+          ],
+        );
+        web = FakePageWeb();
       });
 
       testWidgets('when you answer A, '

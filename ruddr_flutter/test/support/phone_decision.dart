@@ -17,6 +17,11 @@ import 'phone_decision_fixtures.dart';
 Finder onDecision(Finder finder) =>
     find.descendant(of: find.byType(DecisionScreen), matching: finder);
 
+/// The screen of decision [id].
+Finder screenOf(DecisionId id) => find.byWidgetPredicate(
+  (widget) => widget is DecisionScreen && widget.id == id,
+);
+
 /// Finds what [finder] finds in the answer sheet.
 Finder inSheet(Finder finder) =>
     find.descendant(of: find.byType(AnswerSheet), matching: finder);

@@ -31,7 +31,6 @@ import 'decision_field.dart';
 import 'decision_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
-import 'open_chat.dart';
 import 'open_item.dart';
 import 'side_panel.dart';
 import 'team.dart';
@@ -1446,9 +1445,9 @@ class _Band extends HookConsumerWidget {
 
 /// The band over the decision the panel passed on to as you answered
 /// another (design page 2's round 2, `.dband.ans`): what you answered,
-/// with what, whom it waits on, and how many are left; with Open and its
-/// code, which brings it back, in its chat. On a page, what you answered
-/// and how many of its questions are left.
+/// with what, whom it waits on, and how many are left where you answered
+/// it; with Open and its code, which brings it back in the same panel. On a
+/// page, what you answered and how many of its questions are left.
 class _PassedBand extends ConsumerWidget {
   const _PassedBand({required this.passed});
 
@@ -1460,19 +1459,16 @@ class _PassedBand extends ConsumerWidget {
     final answered = passed.answered;
     final code = answered.codeLabel;
     final left = passed.left;
-    final there = passed.inChat == null ? 'here' : 'in ${passed.inChat}';
     final words = passed.onPage
         ? '$code answered with ${passed.answer}. Next here, '
               '${left == 1 ? 'the one left' : '1 of the $left left'}.'
         : '$code answered with ${passed.answer}, and it waits on '
               '${ref.watch(agentNameProvider(answered.chat))}. Next, '
-              '${left == 1 ? 'the one left $there' : 'the oldest of the $left left $there'}.';
-    void openAnswered() {
-      if (ref.read(openChatIdProvider) != answered.chat) {
-        ref.read(openChatIdProvider.notifier).open(answered.chat);
-      }
-      ref.read(sidePanelProvider.notifier).open(answered.id);
-    }
+              '${left == 1 ? 'the one left here' : 'the oldest of the $left left here'}.';
+    // In the same panel, as passing on kept you where you answered it
+    // (navigation.md, *Your answer passes on where you opened it*).
+    void openAnswered() =>
+        ref.read(sidePanelProvider.notifier).open(answered.id);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
