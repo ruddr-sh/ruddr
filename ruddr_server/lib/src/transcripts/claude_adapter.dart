@@ -117,7 +117,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// Your message [id] whose [text] holds [images] image blocks after its
   /// words (S72): each drawn `[image]` until the server finds it, its
   /// placeholders gone. One taken at rest is named by its [prompt], which
-  /// the line of its images' paths names too.
+  /// the line of its images' paths names too. The server's typed note
+  /// whose notes carried images (S84) is none of yours: behind its
+  /// placeholders and a paste's marks, it is the note as typed, its paths'
+  /// lines gone (S84's probe), and draws nothing ([messageEntry]).
   static TranscriptEntry _withImages(
     String id,
     DateTime at,
@@ -126,6 +129,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     String? prompt,
   }) {
     final words = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
+    if (isTypedNote(words)) return const Skipped();
     return ItemEntry(
       chatItem(
         id: id,
@@ -366,7 +370,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
           // Its enqueue names no origin: only its text tells it.
           notice: task || hcNoticeIn(text) != null,
           taskNotice: task,
-          typedNote: isTypedNote(text),
+          // One whose notes carried images holds their placeholders first
+          // (S84's probe).
+          typedNote: isTypedNote(
+            text.replaceFirst(leadingImagePlaceholders, ''),
+          ),
           boxLines: boxLines(recorded),
         );
       case 'dequeue':

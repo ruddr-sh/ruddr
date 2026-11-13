@@ -131,6 +131,34 @@ final class ChatImages {
     }
   }
 
+  /// Moves chat [from]'s images [ids] into chat [to]'s folder, by the same
+  /// ids, as the words that carried them move there (S84): a page and its
+  /// questions, to the chat whose agent opened it last. One gone, or one
+  /// [to] holds by that id already, stays as it is; [from]'s folder goes
+  /// once it is empty.
+  void move(int from, int to, List<String> ids) {
+    if (from == to || ids.isEmpty) return;
+    for (final id in ids) {
+      final source = File('${_folderOf(from)}/$id');
+      final target = File('${_folderOf(to)}/$id');
+      if (!_id.hasMatch(id) || !source.existsSync() || target.existsSync()) {
+        continue;
+      }
+      try {
+        target.parent.createSync(recursive: true);
+        source.renameSync(target.path);
+      } on FileSystemException {
+        // Gone already.
+      }
+    }
+    final folder = Directory(_folderOf(from));
+    try {
+      if (folder.listSync().isEmpty) folder.deleteSync();
+    } on FileSystemException {
+      // Gone, or not empty.
+    }
+  }
+
   /// Notes that a message of yours with chat [chatId]'s images [ids] goes
   /// into its agent now; one noted before with them, typed again, as one
   /// refused while its agent started, is noted once, now.
@@ -240,6 +268,10 @@ final class ChatImages {
 
   static bool _same(List<String> a, List<String> b) =>
       a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
+
+  /// Where chat [chatId]'s image [id] is kept, as [save] returned it.
+  /// Reads nothing.
+  String pathOf(int chatId, String id) => '${_folderOf(chatId)}/$id';
 
   /// The id of the image of chat [chatId] at [path], when [path] is one of
   /// its folder's images; else null. Reads nothing.

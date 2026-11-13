@@ -231,19 +231,27 @@ final class PageService {
   }
 
   /// Moves [row] to chat [chatId], with its questions, open and settled:
-  /// their notes, answers, replies and calls follow it. Its card stands in
-  /// that chat from now on, and what it owes goes to that chat's agent as
-  /// any note does: through its watch, else typed in. Returns its row.
+  /// their notes, answers, replies and calls follow it, your notes' images
+  /// into that chat's folder (S84). Its card stands in that chat from now
+  /// on, and what it owes goes to that chat's agent as any note does:
+  /// through its watch, else typed in. Returns its row.
   Future<Page> _moveTo(Page row, int chatId) async {
     final moved = await _update(
       row.copyWith(chatId: chatId, heldSince: _decisions._now().toUtc()),
       (t) => [t.chatId, t.heldSince],
     );
+    // Your notes' images go with the words that carried them (S84).
+    _decisions._moveImages(row.chatId, chatId, await _threadOf(row));
     for (final question in _decisions._rows.values.toList()) {
       if (_isQuestionOf(question, moved) && question.chatId != chatId) {
         await _decisions._update(
           question.copyWith(chatId: chatId),
           (t) => [t.chatId],
+        );
+        _decisions._moveImages(
+          question.chatId,
+          chatId,
+          await _decisions._threadOf(question),
         );
       }
     }
@@ -595,12 +603,15 @@ final class PageService {
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
-  /// [address] with its state, null for none; your [text]. It takes the
-  /// page's next id, as `n3`, starts its own thread, and goes to the
-  /// chat's agent once. Returns the entry.
+  /// [address] with its state, null for none; your [text], with its
+  /// [images], kept with the page's chat's as a message's are (S84): [text]
+  /// holds `[image 1]` where each stood, and its agent gets each one's
+  /// path after the words. It takes the page's next id, as `n3`, starts
+  /// its own thread, and goes to the chat's agent once. Returns the entry.
   ///
   /// Throws [AgentException]: `notFound` for no such page or version;
-  /// `invalid` for blank [text] or [path], or a page its agent dropped.
+  /// `invalid` for blank [text] with no image, an image refused, a blank
+  /// [path], or a page its agent dropped.
   Future<PageEntry> note(
     int pageId, {
     required int version,
@@ -608,19 +619,23 @@ final class PageService {
     required String element,
     String? address,
     required String text,
+    List<ChatImage> images = const [],
   }) async {
     final words = text.trim();
-    if (words.isEmpty) throw DecisionService._invalid('a note needs its text');
+    if (words.isEmpty && images.isEmpty) {
+      throw DecisionService._invalid('a note needs its text');
+    }
     if (path.trim().isEmpty) {
       throw DecisionService._invalid('a note needs its element\'s path');
     }
+    _decisions._checkImages(images);
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
       if (version < 1 || version > row.latestVersion) {
         throw DecisionService._notFound('${row.topic} has no v$version');
       }
       final thread = await _threadOf(row);
-      return _addToThread(row, {
+      return _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
         'version': version,
@@ -632,15 +647,24 @@ final class PageService {
     });
   }
 
-  /// Your [text] in [note]'s thread on page [pageId], after its note: it
-  /// opens a resolved note again, and goes to the chat's agent once.
-  /// Returns the entry.
+  /// Your [text] in [note]'s thread on page [pageId], after its note, with
+  /// its [images], as [this.note] takes them (S84): it opens a resolved
+  /// note again, and goes to the chat's agent once. Returns the entry.
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such
-  /// note on it; `invalid` for blank [text], or a page its agent dropped.
-  Future<PageEntry> write(int pageId, String note, String text) async {
+  /// note on it; `invalid` for blank [text] with no image, an image
+  /// refused, or a page its agent dropped.
+  Future<PageEntry> write(
+    int pageId,
+    String note,
+    String text, {
+    List<ChatImage> images = const [],
+  }) async {
     final words = text.trim();
-    if (words.isEmpty) throw DecisionService._invalid('a write needs its text');
+    if (words.isEmpty && images.isEmpty) {
+      throw DecisionService._invalid('a write needs its text');
+    }
+    _decisions._checkImages(images);
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
       final thread = await _threadOf(row);
@@ -648,13 +672,33 @@ final class PageService {
       if (starter == null) {
         throw DecisionService._notFound('${row.topic} has no note $note');
       }
-      return _addToThread(row, {
+      return _addWithImages(row, images, {
         'kind': 'write',
         'id': 'n${_nextNumber(thread)}',
         'note': starter,
         'text': words,
       });
     });
+  }
+
+  /// Adds [entry], your note or write, to [row]'s thread, as
+  /// [_addToThread] does, with [images] kept with the page's chat's
+  /// (S84): none stays when the thread wasn't written.
+  Future<PageEntry> _addWithImages(
+    Page row,
+    List<ChatImage> images,
+    Map<String, Object?> entry,
+  ) async {
+    final kept = _decisions._keepImages(row.chatId, images);
+    try {
+      return await _addToThread(row, {
+        ...entry,
+        if (kept.isNotEmpty) 'images': kept,
+      });
+    } on FileSystemException {
+      _decisions._dropImages(row.chatId, kept);
+      rethrow;
+    }
   }
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
@@ -740,7 +784,7 @@ final class PageService {
   /// while it waits to be sent (S81): an entry of its thread, which every
   /// device's [get] streams take. A note's writes go with it. Neither ever
   /// reaches its agent, nor its chat, which a waiting note's line reaches
-  /// only once it's sent.
+  /// only once it's sent. The images of what goes go too (S84).
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such note
   /// or write of yours on it; `invalid` for one that doesn't wait.
@@ -769,7 +813,13 @@ final class PageService {
       'note': yours['kind'] == 'note' ? note : yours['note'],
       'deletes': note,
     });
-    _lastYours[row.id!] = _lastYoursIn(await _threadOf(row));
+    final after = await _threadOf(row);
+    final goneNow = _deletedIn(after).difference(gone);
+    _decisions._dropImages(row.chatId, [
+      for (final entry in after)
+        if (goneNow.contains(entry['id'])) ...DecisionService._imagesIn(entry),
+    ]);
+    _lastYours[row.id!] = _lastYoursIn(after);
   });
 
   /// Lets go of what waits of your notes on [row] and its questions, with
@@ -1154,7 +1204,11 @@ final class PageService {
         lines.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
-          line: _watchedLineOf(row, entry),
+          line: _decisions._withPaths(
+            row.chatId,
+            _watchedLineOf(row, entry),
+            entry,
+          ),
         ));
         if (number > last) last = number;
       }
@@ -1178,9 +1232,13 @@ final class PageService {
   /// `decisions page note n3 on #rules > li:nth-of-type(7) “Try it opens…”
   /// in #d-card · “…”`, its element's path, then its text, at most 60
   /// characters, with `at v1` when you saw an older version than the
-  /// latest; or `decisions page note n5 in n3 · “…”`.
+  /// latest; or `decisions page note n5 in n3 · “…”`. One of images alone
+  /// has no words (S84).
   static String _watchedLineOf(Page row, Map<String, Object?> entry) {
-    final said = ' · “${entry['text']}”';
+    final said = switch (entry['text']) {
+      final String text when text.isNotEmpty => ' · “$text”',
+      _ => '',
+    };
     if (entry['kind'] == 'write') {
       return '${row.topic} page note ${entry['id']} in ${entry['note']}$said';
     }
@@ -1364,6 +1422,7 @@ final class PageService {
     element: line['element'] as String?,
     address: line['address'] as String?,
     text: line['text'] as String?,
+    images: (line['images'] as List?)?.cast<String>(),
     answers: (line['answers'] as List?)?.cast<String>(),
     questions: (line['questions'] as List?)?.cast<String>(),
     missing: (line['missing'] as List?)?.cast<String>(),

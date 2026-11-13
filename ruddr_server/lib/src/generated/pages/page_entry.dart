@@ -29,6 +29,7 @@ abstract class PageEntry
     this.element,
     this.address,
     this.text,
+    this.images,
     this.answers,
     this.questions,
     this.missing,
@@ -46,6 +47,7 @@ abstract class PageEntry
     String? element,
     String? address,
     String? text,
+    List<String>? images,
     List<String>? answers,
     List<String>? questions,
     List<String>? missing,
@@ -66,6 +68,11 @@ abstract class PageEntry
       element: jsonSerialization['element'] as String?,
       address: jsonSerialization['address'] as String?,
       text: jsonSerialization['text'] as String?,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       answers: jsonSerialization['answers'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
@@ -117,6 +124,12 @@ abstract class PageEntry
   /// Your words in a note or a write, or a reply's Markdown.
   String? text;
 
+  /// The images your note or write carried (S84), kept with the page's
+  /// chat's: their ids, in order, the names `chat.image` serves them by.
+  /// Its text holds `[image 1]` where each stood, and its agent got each
+  /// one's path after the words. Null for none.
+  List<String>? images;
+
   /// A version's notes it answers, by id, each resolving its thread.
   List<String>? answers;
 
@@ -150,6 +163,7 @@ abstract class PageEntry
     String? element,
     String? address,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? answers = const _is.$UndefinedList<String>(),
     List<String>? questions = const _is.$UndefinedList<String>(),
     List<String>? missing = const _is.$UndefinedList<String>(),
@@ -169,6 +183,7 @@ abstract class PageEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (text != null) 'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (answers != null) 'answers': answers?.toJson(),
       if (questions != null) 'questions': questions?.toJson(),
       if (missing != null) 'missing': missing?.toJson(),
@@ -190,6 +205,7 @@ abstract class PageEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (text != null) 'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (answers != null) 'answers': answers?.toJson(),
       if (questions != null) 'questions': questions?.toJson(),
       if (missing != null) 'missing': missing?.toJson(),
@@ -217,6 +233,7 @@ class _PageEntryImpl extends PageEntry {
     String? element,
     String? address,
     String? text,
+    List<String>? images,
     List<String>? answers,
     List<String>? questions,
     List<String>? missing,
@@ -232,6 +249,7 @@ class _PageEntryImpl extends PageEntry {
          element: element,
          address: address,
          text: text,
+         images: images,
          answers: answers,
          questions: questions,
          missing: missing,
@@ -253,6 +271,7 @@ class _PageEntryImpl extends PageEntry {
     Object? element = _Undefined,
     Object? address = _Undefined,
     Object? text = _Undefined,
+    List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? answers = const _is.$UndefinedList<String>(),
     List<String>? questions = const _is.$UndefinedList<String>(),
     List<String>? missing = const _is.$UndefinedList<String>(),
@@ -269,6 +288,9 @@ class _PageEntryImpl extends PageEntry {
       element: element is String? ? element : this.element,
       address: address is String? ? address : this.address,
       text: text is String? ? text : this.text,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       answers: answers is _is.UndefinedSentinel
           ? this.answers?.map((e0) => e0).toList()
           : answers,

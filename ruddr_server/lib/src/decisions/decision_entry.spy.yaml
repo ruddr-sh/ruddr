@@ -30,6 +30,11 @@ fields:
   ### reason (S83); null for an answer with no note, and for a withdraw by
   ### its page's drop.
   text: String?
+  ### The images your note or your answer's note carried (S84), kept with
+  ### the decision's chat's: their ids, in order, the names `chat.image`
+  ### serves them by. Its text holds `[image 1]` where each stood, and its
+  ### agent got each one's path after the words. Null for none.
+  images: List<String>?
   ### An answer's options, or the settle's: none for a check's Done, or a
   ### several-choice answered with none.
   options: List<String>?

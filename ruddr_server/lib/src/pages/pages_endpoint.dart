@@ -74,9 +74,10 @@ class PagesEndpoint extends Endpoint {
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
-  /// [address] with its state, null for none; your [text]. Returns its
-  /// entry. An agent's process is refused (§20, Only the app speaks for
-  /// you).
+  /// [address] with its state, null for none; your [text], with its
+  /// [images], kept with the page's chat's, as a message's are (S84); an
+  /// app built before S84 calls without them. Returns its entry. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -84,8 +85,9 @@ class PagesEndpoint extends Endpoint {
     String path,
     String element,
     String? address,
-    String text,
-  ) async {
+    String text, {
+    List<ChatImage>? images,
+  }) async {
     await RuddrServices.ownerVoice.check(session);
     return RuddrServices.pages.note(
       pageId,
@@ -94,19 +96,27 @@ class PagesEndpoint extends Endpoint {
       element: element,
       address: address,
       text: text,
+      images: images ?? const [],
     );
   }
 
-  /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
-  /// An agent's process is refused (§20, Only the app speaks for you).
+  /// Your [text] in [note]'s thread on page [pageId], with its [images]
+  /// (S84), as [note] takes them. Returns its entry. An agent's process is
+  /// refused (§20, Only the app speaks for you).
   Future<PageEntry> write(
     Session session,
     int pageId,
     String note,
-    String text,
-  ) async {
+    String text, {
+    List<ChatImage>? images,
+  }) async {
     await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.pages.write(pageId, note, text);
+    return RuddrServices.pages.write(
+      pageId,
+      note,
+      text,
+      images: images ?? const [],
+    );
   }
 
   /// Sets how your notes on page [pageId] and its questions reach its

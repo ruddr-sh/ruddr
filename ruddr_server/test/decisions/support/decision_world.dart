@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -24,6 +26,7 @@ final class DecisionWorld {
     this.chats,
     this.projects,
     this.directory,
+    this.images,
     this._sessionBuilder,
     this._now,
     this._hold,
@@ -33,7 +36,8 @@ final class DecisionWorld {
 
   /// Starts the services; the decisions write their rows through
   /// [decisionSessions] when given, as a test that stops the server
-  /// mid-write does, read the time from [now], hold a watch's call for
+  /// mid-write does, read the time from [now], as the images they keep
+  /// name theirs by (S84), hold a watch's call for
   /// [hold] and read a main they can't watch every [mainEvery] when given,
   /// else as the server does. With [typesNotes],
   /// they type your notes into the agents no watch of whose waits, and
@@ -57,23 +61,26 @@ final class DecisionWorld {
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
     );
+    final directory = await Directory.systemTemp.createTemp('data.');
+    addTearDown(() => directory.delete(recursive: true));
+    final images = ChatImages(directory: '${directory.path}/images', now: now);
     final chats = await ChatWorld.start(
       sessionBuilder,
       now: chatsNow,
       projects: projects,
       roles: roles,
       attentionAfter: attentionAfter,
+      images: images,
       recordedLines: (chatId) async => [
         ...world.chats.agents.pauseLinesOf(chatId),
         ...await world.decisions.chatLinesOf(chatId),
       ],
     );
-    final directory = await Directory.systemTemp.createTemp('data.');
-    addTearDown(() => directory.delete(recursive: true));
     world = DecisionWorld._(
       chats,
       projects,
       directory.path,
+      images,
       sessionBuilder,
       now,
       hold,
@@ -93,6 +100,11 @@ final class DecisionWorld {
 
   /// The server's data directory.
   final String directory;
+
+  /// The chats' images, in the data directory's `images/`, as `run` keeps
+  /// them: your messages' (S72), and your notes', answers' and writes'
+  /// (S84).
+  final ChatImages images;
 
   /// What the decisions logged, across restarts.
   final logLines = <String>[];
@@ -120,6 +132,7 @@ final class DecisionWorld {
       team: chats.team,
       agents: _typesNotes ? chats.agents : null,
       asks: chats.asks,
+      images: images,
       environment: scratchGit,
       hold: _hold,
       mainEvery: _mainEvery,
@@ -284,6 +297,13 @@ List<int> pngBytes(String body) => [
   137, 80, 78, 71, 13, 10, 26, 10, //
   ...utf8.encode(body),
 ];
+
+/// An image the app sends with a note (S84), as with a message (S72): a
+/// PNG named [name], its signature then [name] as its body ([pngBytes]).
+ChatImage pngImage(String name) => ChatImage(
+  name: name,
+  bytes: ByteData.sublistView(Uint8List.fromList(pngBytes(name))),
+);
 
 /// Commits [message] in [repository], on [branch], made from the commit
 /// checked out when it is new, and returns the commit's hash. With

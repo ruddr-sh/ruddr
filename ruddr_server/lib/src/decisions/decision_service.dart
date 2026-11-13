@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:serverpod/serverpod.dart' show Column;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../team/member_asks.dart';
 import '../team/team_service.dart';
@@ -59,6 +60,7 @@ final class DecisionService {
     required this.team,
     this.agents,
     this.asks,
+    this.images,
     this.git = 'git',
     this.environment,
     Duration? hold,
@@ -89,6 +91,11 @@ final class DecisionService {
   /// The members' asks (S55), whose lines their coordinators are owed as
   /// your notes are; none without it.
   final MemberAsks? asks;
+
+  /// The chats' images (S72): your notes' and answers' images, and your
+  /// writes' on pages, are kept with those of the decision's or the
+  /// page's chat (S84). Without it, one that carries images is refused.
+  final ChatImages? images;
 
   /// The git executable that reads the projects' commits, and the
   /// environment it runs in.
@@ -472,8 +479,9 @@ final class DecisionService {
 
   /// Writes [draft]'s folder with [markdown] as its v1.md, its code
   /// references' [lines] before it, and the page's note [copied] as its
-  /// thread's first note, already given, under the topic's next code; then
-  /// its row, and tells the watchers.
+  /// thread's first note, already given, its images with it (S84), the
+  /// chat's that holds the page and so the question, under the topic's
+  /// next code; then its row, and tells the watchers.
   Future<Decision> _open(
     Decision draft,
     String markdown,
@@ -496,6 +504,8 @@ final class DecisionService {
         'pin': 'q',
         'version': 1,
         'text': copied['text'],
+        if (_imagesIn(copied) case final images when images.isNotEmpty)
+          'images': images,
       };
       await _writeOnce(
         '$directory/$folder/thread.jsonl',
@@ -1445,9 +1455,15 @@ final class DecisionService {
   /// showing [element], at the page's [address] with its state, null for
   /// none. A note with no [path] has none.
   ///
+  /// Its [images] are kept with the decision's chat's (S84), as a
+  /// message's are: [text] holds `[image 1]` where each stood, and its
+  /// agent gets each one's path after the words. A note of images alone
+  /// has no words.
+  ///
   /// Throws [AgentException]: `notFound` as [get], or for a [pageVersion]
-  /// its topic's page hasn't; `invalid` for blank [text], a [pin] that is
-  /// none of those, or a blank [path] or one with no [pageVersion].
+  /// its topic's page hasn't; `invalid` for blank [text] with no image, an
+  /// image refused, a [pin] that is none of those, or a blank [path] or
+  /// one with no [pageVersion].
   Future<DecisionEntry> note(
     int decisionId, {
     required int version,
@@ -1457,9 +1473,13 @@ final class DecisionService {
     String? element,
     String? address,
     int? pageVersion,
+    List<ChatImage> images = const [],
   }) async {
     final words = text.trim();
-    if (words.isEmpty) throw _invalid('a note needs its text');
+    if (words.isEmpty && images.isEmpty) {
+      throw _invalid('a note needs its text');
+    }
+    _checkImages(images);
     if (path != null && path.trim().isEmpty) {
       throw _invalid('a note\'s element needs its path');
     }
@@ -1487,7 +1507,7 @@ final class DecisionService {
         }
       }
       final thread = await _threadOf(row);
-      final added = await _addToThread(row, {
+      final added = await _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
         'pin': pin,
@@ -1513,18 +1533,21 @@ final class DecisionService {
   /// page's notes go together, taking the notes on it that wait with it
   /// (S81). The decision is answered
   /// then, and waits on its agent: it takes no other answer until its
-  /// agent replies, and one after the reply stands in its place. Returns
+  /// agent replies, and one after the reply stands in its place. Its
+  /// note's [images] are kept as a note's are ([this.note], S84). Returns
   /// the entry.
   ///
   /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
-  /// decision, an answered one, an option [version] hasn't, or a count of
-  /// options its kind doesn't take.
+  /// decision, an answered one, an option [version] hasn't, a count of
+  /// options its kind doesn't take, or an image refused.
   Future<DecisionEntry> answer(
     int decisionId, {
     required int version,
     required List<String> options,
     String? note,
+    List<ChatImage> images = const [],
   }) => _write(() async {
+    _checkImages(images);
     final row = _unsettled(await _decisionOf(decisionId));
     final thread = await _threadOf(row);
     if (_turnIn(row, thread).answered != null) {
@@ -1552,7 +1575,7 @@ final class DecisionService {
       await _sendNotesOf(row, number);
     }
     final answering = _rows[row.id]!;
-    final added = await _addToThread(answering, {
+    final added = await _addWithImages(answering, images, {
       'kind': 'answer',
       'id': 'n$number',
       'version': version,
@@ -1569,17 +1592,17 @@ final class DecisionService {
   /// question, while it waits to be sent with its page's notes (S81): an
   /// entry of its thread, which every device's [get] streams take. It never
   /// reaches its agent, nor its chat, which a waiting note's line reaches
-  /// only once it's sent.
+  /// only once it's sent. Its images go (S84).
   ///
   /// Throws [AgentException]: `notFound` as [get], or for no such note of
   /// yours on it; `invalid` for one that doesn't wait.
   Future<void> delete(int decisionId, String note) => _write(() async {
     final row = await _decisionOf(decisionId);
     final thread = await _threadOf(row);
-    final yours = thread.any(
-      (entry) => entry['id'] == note && entry['kind'] == 'note',
-    );
-    if (!yours || _deletedIn(thread).contains(note)) {
+    final yours = thread
+        .where((entry) => entry['id'] == note && entry['kind'] == 'note')
+        .firstOrNull;
+    if (yours == null || _deletedIn(thread).contains(note)) {
       throw _notFound('${_idOf(row)} has no note $note');
     }
     if (!pages._questionWaits(row, _numberOf(note))) {
@@ -1588,6 +1611,7 @@ final class DecisionService {
       );
     }
     await _addToThread(row, {'kind': 'delete', 'deletes': note});
+    _dropImages(row.chatId, _imagesIn(yours));
     _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
     await _toldIfMoved(row);
   });
@@ -1765,7 +1789,7 @@ final class DecisionService {
         owed.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
-          line: _watchedLineOf(row, entry),
+          line: _withPaths(row.chatId, _watchedLineOf(row, entry), entry),
         ));
         if (number > last) last = number;
       }
@@ -1933,7 +1957,7 @@ final class DecisionService {
     final version = entry['version'] as int;
     final seen = version < row.latestVersion ? ' at v$version' : '';
     final said = switch (entry['text']) {
-      final String text => ' · “$text”',
+      final String text when text.isNotEmpty => ' · “$text”',
       _ => '',
     };
     if (entry['kind'] == 'note') {
@@ -1952,6 +1976,79 @@ final class DecisionService {
         : options.join(', ');
     return '${_idOf(row)} answer ${entry['id']}: $picked$seen$said';
   }
+
+  /// Refuses [list], the images of your note, answer or write, as a
+  /// message's are refused (S72, S84), before anything is kept.
+  ///
+  /// Throws [AgentException] `invalid` for one refused, or with no
+  /// [images] store.
+  void _checkImages(List<ChatImage> list) {
+    if (list.isEmpty) return;
+    if (images == null) throw _invalid('this server keeps no images');
+    ChatImages.check(list);
+  }
+
+  /// Keeps [list], checked ([_checkImages]), with chat [chatId]'s images,
+  /// the chat of the decision or page your words are on (S84), and
+  /// returns their ids, in order; none for none.
+  List<String> _keepImages(int chatId, List<ChatImage> list) {
+    final store = images;
+    if (list.isEmpty || store == null) return const [];
+    return [
+      for (final path in store.save(chatId, list)) store.idOf(chatId, path)!,
+    ];
+  }
+
+  /// Adds [entry], your note or answer, to [row]'s thread, as
+  /// [_addToThread] does, with [images] kept with the decision's chat's
+  /// (S84): none stays when the thread wasn't written.
+  Future<DecisionEntry> _addWithImages(
+    Decision row,
+    List<ChatImage> images,
+    Map<String, Object?> entry,
+  ) async {
+    final kept = _keepImages(row.chatId, images);
+    try {
+      return await _addToThread(row, {
+        ...entry,
+        if (kept.isNotEmpty) 'images': kept,
+      });
+    } on FileSystemException {
+      _dropImages(row.chatId, kept);
+      rethrow;
+    }
+  }
+
+  /// Removes chat [chatId]'s images [ids], kept for words of yours that
+  /// never reached their thread, or that you deleted while they waited
+  /// (S84).
+  void _dropImages(int chatId, List<String> ids) {
+    final store = images;
+    if (ids.isEmpty || store == null) return;
+    store.drop(chatId, [for (final id in ids) store.pathOf(chatId, id)]);
+  }
+
+  /// Moves the images of [thread]'s entries, a decision's or a page's, from
+  /// chat [from]'s folder to chat [to]'s, as the thread moves there (S84),
+  /// so its watch's paths and the app's reads find them where it is.
+  void _moveImages(int from, int to, List<Map<String, Object?>> thread) =>
+      images?.move(from, to, [for (final entry in thread) ..._imagesIn(entry)]);
+
+  /// [line], a watch's line of [entry] on a decision or a page of chat
+  /// [chatId], with the paths of the images [entry] carried after it, each
+  /// on a line of its own, as a message's are (S72, S84).
+  String _withPaths(int chatId, String line, Map<String, Object?> entry) {
+    final ids = _imagesIn(entry);
+    final store = images;
+    if (ids.isEmpty || store == null) return line;
+    return ChatImages.messageWith(line, [
+      for (final id in ids) store.pathOf(chatId, id),
+    ]);
+  }
+
+  /// The ids of the images [entry], a line of a thread, carried (S84).
+  static List<String> _imagesIn(Map<String, Object?> entry) =>
+      (entry['images'] as List?)?.cast<String>() ?? const [];
 
   /// The number of a note's, an answer's or a reply's [id], as 3 for n3;
   /// 0 for no such id.
@@ -2298,6 +2395,7 @@ final class DecisionService {
     pageVersion: line['pageVersion'] as int?,
     version: line['version'] as int?,
     text: line['text'] as String?,
+    images: (line['images'] as List?)?.cast<String>(),
     options: (line['options'] as List?)?.cast<String>(),
     checkAnswer: switch (line['checkAnswer']) {
       final String word => CheckAnswer.fromJson(word),

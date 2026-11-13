@@ -828,6 +828,8 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// question's element, with that element: the one [path] finds on
   /// [pageVersion], the version of the page you saw, showing [element], at
   /// the page's [address] with its state. An app built before S64 calls
+  /// without them. Your [text]'s [images] are kept with the decision's
+  /// chat's, as a message's are (S84); an app built before S84 calls
   /// without them. Returns its entry. An agent's process is refused (§20,
   /// Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> note(
@@ -839,6 +841,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     String? element,
     String? address,
     int? pageVersion,
+    List<_invvmr0o.ChatImage>? images,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'note',
@@ -851,19 +854,22 @@ class EndpointDecisions extends _isc.EndpointRef {
       'element': element,
       'address': address,
       'pageVersion': pageVersion,
+      'images': images,
     },
   );
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none. Returns its entry. One that is
-  /// answered takes no other answer until its agent replies. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// version you saw, with [note] or none, and its [images], kept as a
+  /// note's are (S84). Returns its entry. One that is answered takes no
+  /// other answer until its agent replies. An agent's process is refused
+  /// (§20, Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,
     int version,
     List<String> options,
-    String? note,
-  ) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
+    String? note, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'answer',
     {
@@ -871,6 +877,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'version': version,
       'options': options,
       'note': note,
+      'images': images,
     },
   );
 
@@ -1073,17 +1080,19 @@ class EndpointPages extends _isc.EndpointRef {
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
-  /// [address] with its state, null for none; your [text]. Returns its
-  /// entry. An agent's process is refused (§20, Only the app speaks for
-  /// you).
+  /// [address] with its state, null for none; your [text], with its
+  /// [images], kept with the page's chat's, as a message's are (S84); an
+  /// app built before S84 calls without them. Returns its entry. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
     String path,
     String element,
     String? address,
-    String text,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
     {
@@ -1093,22 +1102,26 @@ class EndpointPages extends _isc.EndpointRef {
       'element': element,
       'address': address,
       'text': text,
+      'images': images,
     },
   );
 
-  /// Your [text] in [note]'s thread on page [pageId]. Returns its entry.
-  /// An agent's process is refused (§20, Only the app speaks for you).
+  /// Your [text] in [note]'s thread on page [pageId], with its [images]
+  /// (S84), as [note] takes them. Returns its entry. An agent's process is
+  /// refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> write(
     int pageId,
     String note,
-    String text,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'write',
     {
       'pageId': pageId,
       'note': note,
       'text': text,
+      'images': images,
     },
   );
 

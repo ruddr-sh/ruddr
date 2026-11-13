@@ -152,6 +152,10 @@ class StartedServer {
   /// the agents' sessions from (§8.5).
   String get home => '${_directory.path}/home';
 
+  /// Where it keeps the chats' images (S72), your notes' with them (S84):
+  /// its directory's `images`, a folder for each chat.
+  String get images => '${_directory.path}/images';
+
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
 

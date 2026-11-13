@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
 import '../decisions/support/ask_hook.dart';
+import '../decisions/support/decision_world.dart' show pngNamed;
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
@@ -25,19 +26,35 @@ const window =
 
 /// The app's note, as a script on ruddr_client: the newest decision
 /// `<topic>/<code>` from the decisions' stream, then decisions.note on it at
-/// v1. Its arguments: the server, the topic, the code, the pin, the text.
+/// v1, with the images whose files follow (S84). Its arguments: the server,
+/// the topic, the code, the pin, the text, then each image's file.
 const appNote = r'''
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
-  final [server, topic, code, pin, text] = args;
+  final [server, topic, code, pin, text, ...files] = args;
   final client = Client(server);
   try {
     final snapshot = await client.decisions.watch().first;
     final row = snapshot.decisions!.lastWhere(
       (row) => row.topic == topic && row.code == code,
     );
-    await client.decisions.note(row.id!, 1, pin, text);
+    await client.decisions.note(
+      row.id!,
+      1,
+      pin,
+      text,
+      images: [
+        for (final file in files)
+          ChatImage(
+            name: file.substring(file.lastIndexOf('/') + 1),
+            bytes: ByteData.sublistView(File(file).readAsBytesSync()),
+          ),
+      ],
+    );
   } finally {
     client.close();
   }
@@ -256,13 +273,15 @@ void main() {
   }
 
   /// Notes [text] on [pin] of the newest decision [topic]/[code] at v1,
-  /// as the app does, through ruddr_client.
+  /// with the images in [files] (S84), as the app does, through
+  /// ruddr_client.
   Future<void> noteAsTheApp(
     String topic,
     String code,
     String pin,
-    String text,
-  ) async {
+    String text, {
+    List<String> files = const [],
+  }) async {
     // The app's process: no agent's marker (SPEC §20).
     final result = await Process.run(
       Platform.resolvedExecutable,
@@ -274,6 +293,7 @@ void main() {
         code,
         pin,
         text,
+        ...files,
       ],
       environment: {},
       includeParentEnvironment: false,
@@ -810,6 +830,60 @@ void main() {
             ),
             (2, true),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat the server launched, hc refusing what is typed into its agent, as for a blocked one, with shell/p1 "Where does the live app\'s window go?" open, waiting, and your note "Too small next to [image 1]" on A with red.png, so it waits for a watch,',
+    () {
+      late String token;
+      late RegExp given;
+
+      setUp(() async {
+        terminals.refuseSend = 'blocked';
+        addTearDown(() => terminals.refuseSend = null);
+        token = await launchedToken();
+        final chatId = lastLaunchedChat();
+        final opened = await ruddr(
+          ['decision', 'open', '--topic', 'shell', '--waits'],
+          token: token,
+          input: '$window\n',
+        );
+        if (opened.exitCode != 0) throw StateError('${opened.stdout}');
+        await noteAsTheApp(
+          'shell',
+          'p1',
+          'A',
+          'Too small next to [image 1]',
+          files: [await pngNamed('red.png')],
+        );
+        given = RegExp(
+          '^${RegExp.escape('shell/p1 note n1 on A · “Too small next to [image 1]”')}\n'
+          '${RegExp.escape('${server.images}/$chatId/')}'
+          r'\d{8}T\d{6}\.\d{3}Z-red\.png'
+          '\n\$',
+        );
+      });
+
+      test(
+        'when its agent watches, '
+        'then it prints the note\'s line, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
+        () async {
+          final watched = await ruddr(['decision', 'watch'], token: token);
+
+          expect([watched.stdout, watched.exitCode], [matches(given), 0]);
+        },
+      );
+
+      test(
+        'when its agent waits for notes, '
+        'then it prints the note\'s line, then the path of red.png in the chat\'s images on a line of its own, and exits 0.',
+        () async {
+          final waited = await ruddr(['note', 'wait'], token: token);
+
+          expect([waited.stdout, waited.exitCode], [matches(given), 0]);
         },
       );
     },

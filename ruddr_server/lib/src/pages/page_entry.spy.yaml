@@ -24,6 +24,11 @@ fields:
   address: String?
   ### Your words in a note or a write, or a reply's Markdown.
   text: String?
+  ### The images your note or write carried (S84), kept with the page's
+  ### chat's: their ids, in order, the names `chat.image` serves them by.
+  ### Its text holds `[image 1]` where each stood, and its agent got each
+  ### one's path after the words. Null for none.
+  images: List<String>?
   ### A version's notes it answers, by id, each resolving its thread.
   answers: List<String>?
   ### A version's questions: the codes of the page's questions opened

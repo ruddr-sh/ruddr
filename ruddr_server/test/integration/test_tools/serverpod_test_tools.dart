@@ -1963,6 +1963,7 @@ class _DecisionsEndpoint {
     String? element,
     String? address,
     int? pageVersion,
+    List<_iq5rt0mt.ChatImage>? images,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1984,6 +1985,7 @@ class _DecisionsEndpoint {
             'element': element,
             'address': address,
             'pageVersion': pageVersion,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );
@@ -2005,8 +2007,9 @@ class _DecisionsEndpoint {
     int decisionId,
     int version,
     List<String> options,
-    String? note,
-  ) async {
+    String? note, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2023,6 +2026,7 @@ class _DecisionsEndpoint {
             'version': version,
             'options': options,
             'note': note,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );
@@ -2456,8 +2460,9 @@ class _PagesEndpoint {
     String path,
     String element,
     String? address,
-    String text,
-  ) async {
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2476,6 +2481,7 @@ class _PagesEndpoint {
             'element': element,
             'address': address,
             'text': text,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );
@@ -2496,8 +2502,9 @@ class _PagesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     String note,
-    String text,
-  ) async {
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2513,6 +2520,7 @@ class _PagesEndpoint {
             'pageId': pageId,
             'note': note,
             'text': text,
+            'images': images,
           }),
           serializationManager: _serializationManager,
         );

@@ -141,6 +141,8 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     agents: agents,
     asks: asks,
+    // Your notes' images, with their chat's (S84).
+    images: images,
     log: (message) => stderr.writeln('decisions: $message'),
   );
   // Beside the decisions.

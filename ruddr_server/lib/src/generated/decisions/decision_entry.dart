@@ -31,6 +31,7 @@ abstract class DecisionEntry
     this.pageVersion,
     this.version,
     this.text,
+    this.images,
     this.options,
     this.checkAnswer,
     this.block,
@@ -51,6 +52,7 @@ abstract class DecisionEntry
     int? pageVersion,
     int? version,
     String? text,
+    List<String>? images,
     List<String>? options,
     _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
@@ -74,6 +76,11 @@ abstract class DecisionEntry
       pageVersion: jsonSerialization['pageVersion'] as int?,
       version: jsonSerialization['version'] as int?,
       text: jsonSerialization['text'] as String?,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       options: jsonSerialization['options'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
@@ -135,6 +142,12 @@ abstract class DecisionEntry
   /// its page's drop.
   String? text;
 
+  /// The images your note or your answer's note carried (S84), kept with
+  /// the decision's chat's: their ids, in order, the names `chat.image`
+  /// serves them by. Its text holds `[image 1]` where each stood, and its
+  /// agent got each one's path after the words. Null for none.
+  List<String>? images;
+
   /// An answer's options, or the settle's: none for a check's Done, or a
   /// several-choice answered with none.
   List<String>? options;
@@ -173,6 +186,7 @@ abstract class DecisionEntry
     int? pageVersion,
     int? version,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? options = const _is.$UndefinedList<String>(),
     _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
@@ -195,6 +209,7 @@ abstract class DecisionEntry
       if (pageVersion != null) 'pageVersion': pageVersion,
       if (version != null) 'version': version,
       if (text != null) 'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (options != null) 'options': options?.toJson(),
       if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       if (block != null) 'block': block,
@@ -219,6 +234,7 @@ abstract class DecisionEntry
       if (pageVersion != null) 'pageVersion': pageVersion,
       if (version != null) 'version': version,
       if (text != null) 'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (options != null) 'options': options?.toJson(),
       if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
       if (block != null) 'block': block,
@@ -249,6 +265,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     int? pageVersion,
     int? version,
     String? text,
+    List<String>? images,
     List<String>? options,
     _i0ul7enu.CheckAnswer? checkAnswer,
     String? block,
@@ -267,6 +284,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          pageVersion: pageVersion,
          version: version,
          text: text,
+         images: images,
          options: options,
          checkAnswer: checkAnswer,
          block: block,
@@ -291,6 +309,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     Object? pageVersion = _Undefined,
     Object? version = _Undefined,
     Object? text = _Undefined,
+    List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? options = const _is.$UndefinedList<String>(),
     Object? checkAnswer = _Undefined,
     Object? block = _Undefined,
@@ -310,6 +329,9 @@ class _DecisionEntryImpl extends DecisionEntry {
       pageVersion: pageVersion is int? ? pageVersion : this.pageVersion,
       version: version is int? ? version : this.version,
       text: text is String? ? text : this.text,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       options: options is _is.UndefinedSentinel
           ? this.options?.map((e0) => e0).toList()
           : options,

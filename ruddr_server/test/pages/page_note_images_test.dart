@@ -1,0 +1,495 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
+import 'package:test/test.dart';
+
+import '../decisions/support/decision_world.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
+
+/// Your notes' and writes' images on a page (S84, A70's server half), as a
+/// message's are (S72): kept with the page's chat's images, named in the
+/// thread's entry, and given to its agent in the watch's line, the words
+/// holding `[image N]` where each stood and each image's path on a line of
+/// its own after them; those of notes that wait keep theirs until sent
+/// (S81), and a deleted one's go.
+void main() {
+  withServerpod(
+    'Your notes\' and writes\' images on a page',
+    (sessionBuilder, endpoints) {
+      /// Opens design/index.html, in [caller]'s [repository], as its page on
+      /// "design", and returns its row's id.
+      Future<int> openPage(
+        DecisionWorld world,
+        String repository,
+        Teammate caller,
+      ) async {
+        await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+        await world.pages.open(
+          caller.token,
+          file: '$repository/design/index.html',
+          topic: 'design',
+        );
+        return (await world.pageRowsOf(caller)).single.id!;
+      }
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, whose watches hold no time,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+
+          /// Where the chat's image [id] is kept.
+          String keptAt(String id) =>
+              '${world.directory}/images/${coordinator.chatId}/$id';
+
+          setUp(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+            );
+            RuddrServices.decisions = world.decisions;
+            addTearDown(() => RuddrServices.decisions = null);
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
+          });
+
+          group(
+            'when you note "Fewer, as [image 1]" on #rules with red.png, and its agent watches,',
+            () {
+              late PageEntry entry;
+              late String given;
+
+              setUp(() async {
+                entry = await endpoints.pages.note(
+                  sessionBuilder,
+                  pageId,
+                  1,
+                  '#rules',
+                  'Rules',
+                  null,
+                  'Fewer, as [image 1]',
+                  images: [pngImage('red.png')],
+                );
+                given = await world.decisions.nextNotes(coordinator.token);
+              });
+
+              test(
+                'then its entry names red.png, kept with the chat\'s images.',
+                () {
+                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(
+                    File(
+                      keptAt('20261109T143000.000Z-red.png'),
+                    ).readAsBytesSync(),
+                    pngBytes('red.png'),
+                  );
+                },
+              );
+
+              test(
+                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                () {
+                  expect(
+                    given,
+                    'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                    '${keptAt('20261109T143000.000Z-red.png')}',
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when you note "[image 1] or [image 2]?" on #rules with red.png and blue.png, and its agent watches,',
+            () {
+              late PageEntry entry;
+              late String given;
+
+              setUp(() async {
+                entry = await endpoints.pages.note(
+                  sessionBuilder,
+                  pageId,
+                  1,
+                  '#rules',
+                  'Rules',
+                  null,
+                  '[image 1] or [image 2]?',
+                  images: [pngImage('red.png'), pngImage('blue.png')],
+                );
+                given = await world.decisions.nextNotes(coordinator.token);
+              });
+
+              test('then its entry names red.png, then blue.png.', () {
+                expect(entry.images, [
+                  '20261109T143000.000Z-red.png',
+                  '20261109T143000.001Z-blue.png',
+                ]);
+              });
+
+              test(
+                'then the watch gives its line, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                () {
+                  expect(
+                    given,
+                    'design page note n1 on #rules “Rules” · “[image 1] or [image 2]?”\n'
+                    '${keptAt('20261109T143000.000Z-red.png')}\n'
+                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when you note "Fewer?" on #rules, write "Like [image 1]" in n1 with red.png, and its agent watches,',
+            () {
+              late PageEntry entry;
+              late String given;
+
+              setUp(() async {
+                await world.pages.note(
+                  pageId,
+                  version: 1,
+                  path: '#rules',
+                  element: 'Rules',
+                  text: 'Fewer?',
+                );
+                entry = await endpoints.pages.write(
+                  sessionBuilder,
+                  pageId,
+                  'n1',
+                  'Like [image 1]',
+                  images: [pngImage('red.png')],
+                );
+                given = await world.decisions.nextNotes(coordinator.token);
+              });
+
+              test(
+                'then the write\'s entry names red.png, kept with the chat\'s images.',
+                () {
+                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(
+                    File(
+                      keptAt('20261109T143000.000Z-red.png'),
+                    ).readAsBytesSync(),
+                    pngBytes('red.png'),
+                  );
+                },
+              );
+
+              test(
+                'then the watch gives n1\'s line, then the write\'s, then red.png\'s path on a line of its own.',
+                () {
+                  expect(
+                    given,
+                    'design page note n1 on #rules “Rules” · “Fewer?”\n'
+                    'design page note n2 in n1 · “Like [image 1]”\n'
+                    '${keptAt('20261109T143000.000Z-red.png')}',
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when you note "Fewer?" on #rules, write "[image 1], not [image 2]" in n1 with red.png and blue.png, and its agent watches,',
+            () {
+              late PageEntry entry;
+              late String given;
+
+              setUp(() async {
+                await world.pages.note(
+                  pageId,
+                  version: 1,
+                  path: '#rules',
+                  element: 'Rules',
+                  text: 'Fewer?',
+                );
+                entry = await endpoints.pages.write(
+                  sessionBuilder,
+                  pageId,
+                  'n1',
+                  '[image 1], not [image 2]',
+                  images: [pngImage('red.png'), pngImage('blue.png')],
+                );
+                given = await world.decisions.nextNotes(coordinator.token);
+              });
+
+              test('then the write\'s entry names red.png, then blue.png.', () {
+                expect(entry.images, [
+                  '20261109T143000.000Z-red.png',
+                  '20261109T143000.001Z-blue.png',
+                ]);
+              });
+
+              test(
+                'then the watch gives n1\'s line, then the write\'s, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                () {
+                  expect(
+                    given,
+                    'design page note n1 on #rules “Rules” · “Fewer?”\n'
+                    'design page note n2 in n1 · “[image 1], not [image 2]”\n'
+                    '${keptAt('20261109T143000.000Z-red.png')}\n'
+                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png, whose watches hold no time,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Fewer, as [image 1]',
+              images: [pngImage('red.png')],
+            );
+          });
+
+          group(
+            'when the server starts again, its agent watches, and the app views the page,',
+            () {
+              late String given;
+              late List<PageViewEvent> events;
+
+              setUpAll(() async {
+                await world.restart();
+                given = await world.decisions.nextNotes(coordinator.token);
+                events = await world.pageViewing(pageId);
+              });
+
+              test(
+                'then the watch gives its line, then red.png\'s path on a line of its own.',
+                () {
+                  expect(
+                    given,
+                    'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                    '${world.directory}/images/${coordinator.chatId}/'
+                    '20261109T143000.000Z-red.png',
+                  );
+                },
+              );
+
+              test('then the snapshot\'s n1 names red.png.', () {
+                expect(
+                  [
+                    for (final entry in events.first.thread!)
+                      if (entry.kind == PageEntryKind.note)
+                        [entry.id, entry.images],
+                  ],
+                  [
+                    [
+                      'n1',
+                      ['20261109T143000.000Z-red.png'],
+                    ],
+                  ],
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes at once, at 14:30, with your note "Fewer, as [image 1]" on #rules with red.png, which its agent watched,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            final pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Fewer, as [image 1]',
+              images: [pngImage('red.png')],
+            );
+            await world.decisions.nextNotes(coordinator.token);
+          });
+
+          group(
+            'when its agent opens design/p1 "Where does Try it open?" on #rules from n1, the server starts again, and the app views p1,',
+            () {
+              late List<DecisionViewEvent> events;
+
+              setUpAll(() async {
+                await world.decisions.open(
+                  coordinator.token,
+                  topic: 'design',
+                  kind: DecisionKind.one,
+                  waits: true,
+                  markdown:
+                      '# Where does Try it open?\n'
+                      '## A. An overlay\n'
+                      '## B. The App tab',
+                  pageOn: '#rules',
+                  fromNote: 'n1',
+                );
+                await world.restart();
+                events = await world.viewing(
+                  (await world.rowsOf(coordinator)).single.id!,
+                );
+              });
+
+              test(
+                'then the snapshot\'s n1 holds the note\'s words, and names red.png.',
+                () {
+                  expect(
+                    [
+                      for (final entry in events.first.thread!)
+                        [entry.id, entry.text, entry.images],
+                    ],
+                    [
+                      [
+                        'n1',
+                        'Fewer, as [image 1]',
+                        ['20261109T143000.000Z-red.png'],
+                      ],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes set together, with "Fewer, as [image 1]" on #rules with red.png and "[image 1] and [image 2]" in n1 with blue.png and green.png waiting, at 14:30, whose watches hold no time,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+
+          /// Where the chat's image [id] is kept.
+          String keptAt(String id) =>
+              '${world.directory}/images/${coordinator.chatId}/$id';
+
+          /// Whether red.png, blue.png and green.png are kept, in that order.
+          List<bool> kept() => [
+            for (final id in [
+              '20261109T143000.000Z-red.png',
+              '20261109T143000.000Z-blue.png',
+              '20261109T143000.001Z-green.png',
+            ])
+              File(keptAt(id)).existsSync(),
+          ];
+
+          setUp(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 11, 9, 14, 30),
+              hold: Duration.zero,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.together);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Fewer, as [image 1]',
+              images: [pngImage('red.png')],
+            );
+            await world.pages.write(
+              pageId,
+              'n1',
+              '[image 1] and [image 2]',
+              images: [pngImage('blue.png'), pngImage('green.png')],
+            );
+          });
+
+          test(
+            'when you send its notes, and its agent watches, '
+            'then the watch gives n1\'s line, then red.png\'s path, then n2\'s line, then blue.png\'s path and green.png\'s, each on a line of its own.',
+            () async {
+              await world.pages.sendNotes(pageId);
+
+              expect(
+                await world.decisions.nextNotes(coordinator.token),
+                'design page note n1 on #rules “Rules” · “Fewer, as [image 1]”\n'
+                '${keptAt('20261109T143000.000Z-red.png')}\n'
+                'design page note n2 in n1 · “[image 1] and [image 2]”\n'
+                '${keptAt('20261109T143000.000Z-blue.png')}\n'
+                '${keptAt('20261109T143000.001Z-green.png')}',
+              );
+            },
+          );
+
+          test(
+            'when you delete n1, '
+            'then red.png, blue.png and green.png, kept until then, all go: n1\'s write goes with it.',
+            () async {
+              final keptBefore = kept();
+              await world.pages.delete(pageId, 'n1');
+
+              expect(
+                [keptBefore, kept()],
+                [
+                  [true, true, true],
+                  [false, false, false],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when you delete n2, '
+            'then blue.png and green.png, kept until then, go, and red.png stays.',
+            () async {
+              final keptBefore = kept();
+              await world.pages.delete(pageId, 'n2');
+
+              expect(
+                [keptBefore, kept()],
+                [
+                  [true, true, true],
+                  [true, false, false],
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

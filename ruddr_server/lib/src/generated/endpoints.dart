@@ -1312,6 +1312,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1328,6 +1333,7 @@ class Endpoints extends _is.EndpointDispatch {
                     element: params['element'],
                     address: params['address'],
                     pageVersion: params['pageVersion'],
+                    images: params['images'],
                   ),
         ),
         'answer': _is.MethodConnector(
@@ -1353,6 +1359,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1365,6 +1376,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['version'],
                     params['options'],
                     params['note'],
+                    images: params['images'],
                   ),
         ),
         'delete': _is.MethodConnector(
@@ -1686,6 +1698,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1699,6 +1716,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['element'],
                 params['address'],
                 params['text'],
+                images: params['images'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -1719,6 +1737,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1729,6 +1752,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['pageId'],
                 params['note'],
                 params['text'],
+                images: params['images'],
               ),
         ),
         'setNotes': _is.MethodConnector(
