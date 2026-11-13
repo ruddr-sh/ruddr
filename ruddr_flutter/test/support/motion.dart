@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,18 +9,113 @@ final midMotion = Motion.full.short ~/ 2;
 /// motion.md's limit: every transition has ended this long after it started.
 const motionLimit = Duration(milliseconds: 300);
 
+/// The tests' binding (flutter_test_config.dart), which tells the callbacks
+/// waiting for the next frame that asked for it from those that asked for
+/// none. Every ticker asks for the frame itself, whoever owns it, a state, a
+/// hook or a render object, right before it waits for it, and waits with
+/// `scheduleNewFrame: false`. `OverlayPortal.overlayChildLayoutBuilder`
+/// waits the same way after each frame while what it floats shows
+/// (Floating's menus and cards, a tooltip), to follow its anchor whenever a
+/// frame comes, but asks for none.
+class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
+  MotionBinding._();
+
+  static MotionBinding? _instance;
+
+  /// The binding, made once.
+  static MotionBinding ensureInitialized() => _instance ??= MotionBinding._();
+
+  /// The callbacks waiting for the next frame that asked for none.
+  final _quiet = <int>{};
+
+  /// Whether a frame was asked for since the last callback started waiting,
+  /// in this phase of the frame.
+  var _asked = false;
+
+  /// How many callbacks wait for the next frame that asked for it.
+  int get asking => transientCallbackCount - _quiet.length;
+
+  @override
+  void scheduleFrame() {
+    super.scheduleFrame();
+    _asked = true;
+  }
+
+  @override
+  void scheduleForcedFrame() {
+    super.scheduleForcedFrame();
+    _asked = true;
+  }
+
+  @override
+  int scheduleFrameCallback(
+    FrameCallback callback, {
+    bool rescheduling = false,
+    bool scheduleNewFrame = true,
+  }) {
+    final asked = scheduleNewFrame || _asked;
+    _asked = false;
+    final id = super.scheduleFrameCallback(
+      callback,
+      rescheduling: rescheduling,
+      scheduleNewFrame: scheduleNewFrame,
+    );
+    if (!asked) _quiet.add(id);
+    return id;
+  }
+
+  @override
+  void cancelFrameCallbackWithId(int id) {
+    _quiet.remove(id);
+    super.cancelFrameCallbackWithId(id);
+  }
+
+  @override
+  void handleBeginFrame(Duration? rawTimeStamp) {
+    // The frame takes every callback that waited for it, and what asked for
+    // it before is answered.
+    _quiet.clear();
+    _asked = false;
+    super.handleBeginFrame(rawTimeStamp);
+  }
+
+  @override
+  void handleDrawFrame() {
+    // What the frame lays out floats after this, and asks for nothing.
+    _asked = false;
+    super.handleDrawFrame();
+  }
+}
+
+/// Whether anything moves: whether a callback waits for the next frame
+/// that asked for it ([MotionBinding]). [WidgetTester.hasRunningAnimations]
+/// counts those that asked for none too.
+bool moving(WidgetTester tester) =>
+    MotionBinding.ensureInitialized().asking > 0;
+
+/// How far what [finder] finds has grown from where it floats from: how
+/// tall it is drawn, of its height.
+double grownOf(WidgetTester tester, Finder finder) =>
+    tester.getRect(finder).height / tester.getSize(finder).height;
+
 /// Pumps frames [midMotion] apart for as long as anything moves, then the
 /// frames that follow with nothing moving, and returns how long it moved.
 /// Those last frames don't count: a scroll view takes one to report its new
-/// size. A loop that never ends stops counting after ten seconds.
+/// size. A motion that never ends throws after ten seconds, as
+/// [WidgetTester.pumpAndSettle] does.
 Future<Duration> settle(WidgetTester tester) async {
   const loop = Duration(seconds: 10);
   var moved = Duration.zero;
-  while (tester.hasRunningAnimations && moved < loop) {
+  while (moving(tester)) {
+    if (moved >= loop) {
+      throw FlutterError(
+        'Still moving after $loop: settle measures only a motion that ends.',
+      );
+    }
     await tester.pump(midMotion);
     moved += midMotion;
   }
-  if (moved < loop) await tester.pumpAndSettle();
+  await tester.pumpAndSettle();
   return moved;
 }
 

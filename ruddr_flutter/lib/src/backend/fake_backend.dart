@@ -100,7 +100,12 @@ class FakeBackend implements Backend {
 
   /// The roles the server ships with, in its roles/ folder (SPEC §19).
   static const shippedRoles = [
-    Role(name: Role.coordinator, agent: AgentKind.claude),
+    Role(
+      name: Role.coordinator,
+      agent: AgentKind.claude,
+      model: 'Opus',
+      effort: 'max',
+    ),
     Role(name: 'implementer', agent: AgentKind.claude),
     Role(name: 'reviewer', agent: AgentKind.codex),
   ];
@@ -131,6 +136,10 @@ class FakeBackend implements Backend {
 
   /// What started, in order: its kind, folder, task, seed and role.
   final launched = <(AgentKind, String, String, String, String?)>[];
+
+  /// What each start, in [launched]'s order, was asked to run on: the model
+  /// and the effort you picked, each null where you picked none.
+  final launchedOn = <(String?, String?)>[];
 
   /// The Allow?s answered, in order: their ids, and whether you allowed.
   final answered = <(String, bool)>[];
@@ -580,6 +589,8 @@ class FakeBackend implements Backend {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) async {
     if (!folders.contains(folder) &&
@@ -591,6 +602,24 @@ class FakeBackend implements Backend {
       throw StateError('no role $role');
     }
     launched.add((kind, folder, task, seed, role));
+    launchedOn.add((model, effort));
+    final file = roleFiles.where((file) => file.name == role).firstOrNull;
+    // What you picked, else what its role names for its agent, by its name
+    // in the lists, else its agent's own, each apart; nothing known of a
+    // model or an effort leaves the row naming none.
+    final lists = models.where((each) => each.agent == kind).firstOrNull;
+    final named = file?.agent == kind ? file : null;
+    final runsOn = switch ((
+      model ??
+          switch (named?.model) {
+            final named? => lists?.nameOf(named) ?? named,
+            null => lists?.own?.model,
+          },
+      effort ?? named?.effort ?? lists?.own?.effort,
+    )) {
+      (final model?, final effort?) => RunsOn(model, effort),
+      _ => null,
+    };
     final id = ChatId(
       _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
     );
@@ -612,6 +641,9 @@ class FakeBackend implements Backend {
         // Made, as the server tells it (S89).
         newsAt: now,
         seed: seed,
+        kind: kind,
+        role: role,
+        runsOn: runsOn,
       ),
     ];
     _starting.add(id);
@@ -697,6 +729,73 @@ class FakeBackend implements Backend {
 
   @override
   Future<List<Role>> roles() async => List.unmodifiable(roleFiles);
+
+  /// Each agent's models and efforts, as picker.md lists them, and its own:
+  /// Codex's terra · high, as design page 12 has it, and Claude's Opus ·
+  /// high, which no drawing names.
+  List<AgentModels> models = const [
+    AgentModels(
+      agent: AgentKind.claude,
+      models: ['Haiku', 'Sonnet', 'Opus', 'Fable'],
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      own: RunsOn('Opus', 'high'),
+    ),
+    AgentModels(
+      agent: AgentKind.codex,
+      models: ['luna', 'terra', 'sol', 'astra'],
+      efforts: ['low', 'medium', 'high', 'xhigh'],
+      own: RunsOn('terra', 'high'),
+    ),
+  ];
+
+  @override
+  Future<List<AgentModels>> agentModels() async => List.unmodifiable(models);
+
+  /// Each pick asked for, as asked.
+  final picks = <(ChatId, RunsOn)>[];
+
+  /// Has [chat]'s agent run on [runsOn] as the server does: an idle one at
+  /// once, with its line; a working or paused one once its turn ends or it
+  /// resumes ([applyPick]), its row carrying the pick until then. What it
+  /// runs on already changes nothing, and takes a waiting pick away.
+  @override
+  Future<void> pick(ChatId chat, RunsOn runsOn) async {
+    picks.add((chat, runsOn));
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    if (row == null) return;
+    if (row.state == AgentState.working || row.paused) {
+      // One back to what it runs on takes the waiting one away.
+      final waits = runsOn == row.runsOn ? null : runsOn;
+      chats = [
+        for (final each in _chats)
+          each.id == chat ? each.copyWith(pick: waits) : each,
+      ];
+      return;
+    }
+    if (runsOn != row.runsOn) _applyPick(chat, runsOn);
+  }
+
+  /// Applies the pick [chat]'s row carries, as its turn's end or its resume
+  /// does on the server: its agent runs on it, and its line comes.
+  void applyPick(ChatId chat) {
+    final runsOn = _chats.where((each) => each.id == chat).firstOrNull?.pick;
+    if (runsOn != null) _applyPick(chat, runsOn);
+  }
+
+  void _applyPick(ChatId chat, RunsOn runsOn) {
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(runsOn: runsOn, pick: null) : each,
+    ];
+    final at = _clock.now();
+    write(chat, [
+      RunsOnChange(
+        id: 'runs-on:${at.microsecondsSinceEpoch}',
+        at: at,
+        runsOn: runsOn,
+      ),
+    ]);
+  }
 
   /// Each chat's latest title from its agent, which its row shows again once
   /// your name for it is cleared.

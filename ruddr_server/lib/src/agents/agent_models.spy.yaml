@@ -1,0 +1,9 @@
+### An agent's models and efforts, as a chat's card lists them to pick
+### (picker.md, The lists; S85's agents.models): the server's settings'
+### (config/models.yaml), in their order, each model by its name, then
+### any model a role's file names that none of them is, by that name.
+class: AgentModels
+fields:
+  agent: AgentKind
+  models: List<String>
+  efforts: List<String>

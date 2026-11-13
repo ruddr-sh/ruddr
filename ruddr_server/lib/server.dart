@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
+import 'src/agents/model_lists.dart';
 import 'src/agents/outside_sessions.dart';
 import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
@@ -21,6 +22,7 @@ import 'src/chats/claude_windows.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
+import 'src/chats/picks.dart';
 import 'src/chats/relaunches.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/former_migrations.dart';
@@ -104,6 +106,13 @@ Future<Serverpod> run(List<String> args) async {
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
     images: images,
+    // What a chat's card lists to pick (S85): beside the server's config,
+    // the checkout's or the service's (tool/install_service.sh).
+    models: ModelLists(
+      path: '${pod.serverDirectory.path}/config/models.yaml',
+      roles: roles,
+      log: (message) => stderr.writeln('models: $message'),
+    ),
     // Where the agents keep their sessions, as they find it themselves:
     // read only, to bring a session in (SPEC §8.5).
     outside: home == null
@@ -186,10 +195,11 @@ Future<Serverpod> run(List<String> args) async {
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,
-    // Its pauses' lines, its decisions' cards and lines, and its Allow?s
-    // that went (§21, §25, S31).
+    // Its pauses' lines, its picks' (S85), its decisions' cards and lines,
+    // and its Allow?s that went (§21, §25, S31).
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
+      ...agents.pickLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
     ],
@@ -284,6 +294,12 @@ Future<Serverpod> run(List<String> args) async {
     backgroundRunning: transcripts.backgroundRunning,
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );
+  // Your picks of what an agent runs on, typed into its session (S85).
+  final picks = RuddrServices.picks = Picks(
+    agents: agents,
+    compactor: compactor,
+    logLine: (message) => stderr.writeln('pick: $message'),
+  );
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
@@ -306,6 +322,7 @@ Future<Serverpod> run(List<String> args) async {
   await calls.start();
   unawaited(pauses.start());
   unawaited(relaunches.start());
+  unawaited(picks.start());
   await history.start();
   return pod;
 }

@@ -88,7 +88,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(find.text('Coordinator'));
+    await tester.tap(runsOnChip);
     await tester.pump();
     await tester.pump(motionLimit);
     final store = races.containerOf(tester);
@@ -153,7 +153,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(find.text('Coordinator'));
+    await tester.tap(runsOnChip);
     await tester.pump();
     await tester.pump(motionLimit);
     final store = races.containerOf(tester);
@@ -176,7 +176,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(find.text('Coordinator'));
+    await tester.tap(runsOnChip);
     await tester.pump();
     await tester.pump(motionLimit);
     final press = await tester.startGesture(

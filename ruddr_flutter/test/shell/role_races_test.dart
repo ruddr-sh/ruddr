@@ -26,6 +26,8 @@ class FirstStartWaits extends HeldRoles {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) {
     if (!_attempted) {
@@ -39,6 +41,8 @@ class FirstStartWaits extends HeldRoles {
       task: task,
       seed: seed,
       role: role,
+      model: model,
+      effort: effort,
       images: images,
     );
   }

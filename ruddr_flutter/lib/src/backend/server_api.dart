@@ -56,6 +56,12 @@ abstract interface class ServerApi {
   /// `roles.list()`.
   Future<List<wire.AgentRole>> roles();
 
+  /// `agents.models()` (S85).
+  Future<List<wire.AgentModels>> models();
+
+  /// `agents.pick(chatId, model, effort)` (S85).
+  Future<void> pick(int chatId, String model, String effort);
+
   /// `chats.rename(chatId, name)`.
   Future<void> rename(int chatId, String? name);
 
@@ -274,6 +280,13 @@ class ClientApi implements ServerApi {
 
   @override
   Future<List<wire.AgentRole>> roles() => client.roles.list();
+
+  @override
+  Future<List<wire.AgentModels>> models() => client.agents.models();
+
+  @override
+  Future<void> pick(int chatId, String model, String effort) =>
+      client.agents.pick(chatId, model, effort);
 
   @override
   Future<void> rename(int chatId, String? name) =>

@@ -230,6 +230,10 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   }
 }
 
+/// What the line of a pick that came to apply says (picker.md): `Opus ·
+/// high from here`.
+String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
+
 /// The line down an open run's side (app.css's `.info-run`).
 class _Side extends CustomPainter {
   _Side(this.color);
@@ -682,6 +686,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     ApprovalLine(:final end) => end.label,
     Stopped() => 'Stopped',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
+    RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     // Each draws its own line.
     DecisionCard() || DecisionLine() || PageCard() || PageLine() => '',
     // A change to the chat's state names its block as the page does,

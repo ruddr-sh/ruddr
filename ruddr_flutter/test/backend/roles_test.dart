@@ -10,7 +10,7 @@ void main() {
   test(
     'Given the server\'s roles, the coordinator on Claude with Opus and the reviewer on Codex, '
     'when the app reads them, '
-    'then each is its name and the agent its file names, in the server\'s order.',
+    "then each is its name, the agent its file names and the model and effort it names, in the server's order.",
     () async {
       final api = FakeApi()
         ..roleFiles = [
@@ -26,7 +26,12 @@ void main() {
       final roles = await ServerBackend(api).roles();
 
       expect(roles, const [
-        Role(name: 'coordinator', agent: AgentKind.claude),
+        Role(
+          name: 'coordinator',
+          agent: AgentKind.claude,
+          model: 'opus',
+          effort: 'max',
+        ),
         Role(name: 'reviewer', agent: AgentKind.codex),
       ]);
     },

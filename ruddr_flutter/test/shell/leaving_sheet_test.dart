@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app.dart' show openRunsOn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -90,40 +91,43 @@ void main() {
     expect(backs, 1);
   });
 
-  testWidgets('Given Codex held down in a new chat\'s role sheet on the phone, '
-      'when another new chat opens before the press is released, '
-      'then the coming chat keeps Claude.', (tester) async {
-    setPhoneDrawingSize(tester);
-    await pumpFrame(
-      tester,
-      const Ground(child: ChatArea()),
-      backend: FakeBackend(chats: ChatState.atRest),
-      seeds: () => 'as56',
-    );
-    final store = storeOf(tester);
-    store.read(openChatIdProvider.notifier).open(ChatState.search.id);
-    await tester.pump();
-    await tester.pump(motionLimit);
-    store.read(newChatProvider.notifier).open();
-    await tester.pump();
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await sheets.openMenu(tester, 'Coordinator');
-    final press = await tester.startGesture(
-      tester.getCenter(find.text('Codex')),
-    );
+  testWidgets(
+    'Given Codex held down in a new chat\'s Runs on sheet on the phone, '
+    'when another new chat opens before the press is released, '
+    'then the coming chat keeps Claude.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        const Ground(child: ChatArea()),
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      final store = storeOf(tester);
+      store.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      store.read(newChatProvider.notifier).open();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await openRunsOn(tester);
+      final press = await tester.startGesture(
+        tester.getCenter(find.text('Codex')),
+      );
 
-    store.read(openChatIdProvider.notifier).open(ChatState.search.id);
-    store.read(newChatProvider.notifier).open();
-    await tester.idle();
-    await press.up();
-    await tester.pump();
-    await tester.pump(motionLimit);
+      store.read(openChatIdProvider.notifier).open(ChatState.search.id);
+      store.read(newChatProvider.notifier).open();
+      await tester.idle();
+      await press.up();
+      await tester.pump();
+      await tester.pump(motionLimit);
 
-    expect(store.read(newChatProvider)!.kind, AgentKind.claude);
-  });
+      expect(store.read(newChatProvider)!.kind, AgentKind.claude);
+    },
+  );
 
-  testWidgets('Given a new chat\'s role sheet up on the phone, '
+  testWidgets('Given a new chat\'s Runs on sheet up on the phone, '
       'when another new chat opens and the old sheet\'s Codex is tapped before the next frame, '
       'then the coming chat keeps Claude.', (tester) async {
     setPhoneDrawingSize(tester);
@@ -141,7 +145,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(motionLimit);
-    await sheets.openMenu(tester, 'Coordinator');
+    await openRunsOn(tester);
 
     store.read(openChatIdProvider.notifier).open(ChatState.search.id);
     store.read(newChatProvider.notifier).open();

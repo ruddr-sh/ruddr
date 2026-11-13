@@ -10,6 +10,7 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'claude_adapter.dart' show toolSummary;
 import 'codex_adapter.dart';
+import 'entry.dart' show RunsOnEntry;
 import 'pager.dart';
 
 /// The model, effort and permission mode an agent ran with, as its
@@ -25,8 +26,9 @@ typedef LaunchChoices = ({
 /// Code 2.1.322 and Codex 0.167): for Claude, its latest reply's model, as
 /// asked (`requestedModel`), else as it answered (`message.model`), and
 /// that reply's `effort`, then its latest `permission-mode` line's mode;
-/// for Codex, its latest turn context's model, effort and approval policy.
-/// Nones for a file that names none.
+/// for Codex, its latest turn context's model, effort and approval policy,
+/// the model and effort of thread settings applied after it, as `/model`
+/// writes them (S85), in their place. Nones for a file that names none.
 Future<LaunchChoices> launchNamedIn(AgentKind kind, String path) async {
   const none = (model: null, effort: null, permissionMode: null);
   final file = File(path);
@@ -35,18 +37,33 @@ Future<LaunchChoices> launchNamedIn(AgentKind kind, String path) async {
   try {
     ({String? model, String? effort})? reply;
     String? mode;
+    ({String? model, String? effort})? settings;
     await for (final (offset: _, :text) in linesBefore(
       raf,
       await raf.length(),
     )) {
       if (text == null) continue;
       if (kind == AgentKind.codex) {
-        if (_codexTurn(text) case final turn?) return turn;
+        settings ??= _codexSettings(text);
+        if (_codexTurn(text) case final turn?) {
+          return (
+            model: settings?.model ?? turn.model,
+            effort: settings?.effort ?? turn.effort,
+            permissionMode: turn.permissionMode,
+          );
+        }
         continue;
       }
       reply ??= _claudeReply(text);
       mode ??= _claudeMode(text);
       if (reply != null && mode != null) break;
+    }
+    if (settings != null) {
+      return (
+        model: settings.model,
+        effort: settings.effort,
+        permissionMode: null,
+      );
     }
     return (model: reply?.model, effort: reply?.effort, permissionMode: mode);
   } finally {
@@ -91,6 +108,17 @@ LaunchChoices? _codexTurn(String line) {
     effort: stringOf(payload['effort']),
     permissionMode: stringOf(payload['approval_policy']),
   );
+}
+
+/// What Codex's thread settings [line] names of its model and effort, as
+/// `/model <id> --reasoning=<level>` applies them for its session (S85's
+/// second probe), read as its adapter reads them, or null for another line.
+({String? model, String? effort})? _codexSettings(String line) {
+  if (!line.contains('"thread_settings_applied"')) return null;
+  return switch (const CodexAdapter().parse(line)) {
+    RunsOnEntry(:final model, :final effort) => (model: model, effort: effort),
+    _ => null,
+  };
 }
 
 /// A command an agent left running in the background that hasn't reported

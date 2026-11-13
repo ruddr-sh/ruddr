@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'shell/agent_card.dart';
 import 'shell/chat_name.dart';
 import 'shell/context_donut.dart';
 import 'shell/news.dart';
@@ -38,11 +39,12 @@ class Shell extends ConsumerWidget {
     ref.listen(attentionsProvider, (_, _) {});
     // So are the names kept from a chat's name field and the idle rules as
     // you turned them, which hear each row as it comes until it brings them,
-    // and the pauses and resumes you asked for, until the server answers,
-    // whether or not their chat or its popover is open.
+    // and the pauses, resumes and picks you asked for, until the server
+    // answers, whether or not their chat or its popover is open.
     ref.listen(keptNamesProvider, (_, _) {});
     ref.listen(keptRulesProvider, (_, _) {});
     ref.listen(keptPausesProvider, (_, _) {});
+    ref.listen(keptPicksProvider, (_, _) {});
     // The server hears as you see a chat and stop seeing it, and the rows of
     // Needs you and Not blocking whose count an agent changed are kept from
     // the start (round 2 of design page 2).

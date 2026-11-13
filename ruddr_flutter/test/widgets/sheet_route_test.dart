@@ -68,7 +68,7 @@ void main() {
 
       final labels = readLabels(tester);
       semantics.dispose();
-      expect(labels, containsAll(['Runs on', 'Claude', 'Codex']));
+      expect(labels, containsAll(['No role', 'Implementer', 'Reviewer']));
       expect(behind, contains('New chat'));
       expect(labels.toSet().intersection(behind), isEmpty);
       expect(focusedBefore, isTrue);
@@ -365,7 +365,7 @@ void main() {
   // changes, as the phone's stack does: there a menu fed by its chip would
   // show a choice a frame late.
   group('Given a new chat on the phone,', () {
-    testWidgets('when you open its role menu and choose Codex, '
+    testWidgets('when you open its third chip and choose Codex, '
         'then the next frame shows Runs on with Codex chosen.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpFrame(
@@ -383,7 +383,7 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(runsOnChip);
       await settle(tester);
 
       await tester.tap(find.text('Codex'));
@@ -469,9 +469,9 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone with its role sheet open and a screen reader enabled, '
+    'Given a new chat on the phone with its Runs on sheet open and a screen reader enabled, '
     'when the screen reader activates Codex, '
-    'then the role choice changes in the next frame.',
+    'then Runs on\'s choice changes in the next frame.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -482,7 +482,7 @@ void main() {
       );
       await tester.tap(findGlyph(Glyphs.plus));
       await settle(tester);
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(runsOnChip);
       await settle(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));

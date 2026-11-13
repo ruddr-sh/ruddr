@@ -116,12 +116,11 @@ void main() {
   );
 
   testWidgets(
-    'Given the latest chat in a folder of a long name, '
-    'in a desktop window 900 px wide, '
+    'Given the latest chat in a folder of a long name, in a desktop window 1000 px wide, '
     'when you tap +, '
     'then how the new chat will be named gives way before its project chip.',
     (tester) async {
-      setWindowSize(tester, const Size(900, 800));
+      setWindowSize(tester, const Size(1000, 800));
       await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
       await tester.tap(findGlyph(Glyphs.plus));

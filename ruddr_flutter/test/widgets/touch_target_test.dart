@@ -22,6 +22,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app.dart' show runsOnChip;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -742,18 +743,18 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(find.widgetWithText(MenuItem, 'Runs on'), findsOneWidget);
+      expect(find.widgetWithText(MenuItem, 'No role'), findsOneWidget);
     });
 
-    testWidgets('when you open its role menu and tap 10 px above Codex, '
+    testWidgets('when you open its third chip and tap 10 px below Codex, '
         'then the new chat runs on Codex.', (tester) async {
       await pumpNewChat(tester);
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(runsOnChip);
       await tester.pump();
       await tester.pump(motionLimit);
 
       await tester.tapAt(
-        tester.getRect(find.text('Codex')).topCenter - const Offset(0, 10),
+        tester.getRect(find.text('Codex')).bottomCenter + const Offset(0, 10),
       );
       await tester.pump();
 

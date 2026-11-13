@@ -17,6 +17,7 @@ import '../widgets/floating.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -336,7 +337,7 @@ class NeedsYou extends StatelessWidget {
               Column(
                 key: const ValueKey('needs you'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [const _Heading('Needs you'), gap],
+                children: [const SectionLabel('Needs you'), gap],
               ),
           ],
         ),
@@ -353,7 +354,7 @@ class NeedsYou extends StatelessWidget {
                   for (final need in needs)
                     NeedRow(key: ValueKey(need.id), need: need),
                   if (notBlocking.isNotEmpty)
-                    const _Heading(
+                    const SectionLabel(
                       'Not blocking',
                       key: ValueKey('not blocking'),
                     ),
@@ -370,28 +371,6 @@ class NeedsYou extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A heading of Needs you's (app.css's `.sec`).
-class _Heading extends StatelessWidget {
-  const _Heading(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: Sizes.of(context).section,
-    child: Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontSize: FontSizes.xs,
-        fontWeight: FontWeight.w600,
-        height: 1.3,
-        letterSpacing: .08 * FontSizes.xs,
-        color: Palette.of(context).ink3,
-      ),
-    ),
-  );
 }
 
 /// A row of Needs you or Not blocking (app.css's `.lrow`). An Allow?'s or a

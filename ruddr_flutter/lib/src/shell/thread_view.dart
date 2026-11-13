@@ -1157,6 +1157,12 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             ringed: widget.ringed,
           ),
+          // What its agent runs on from here, with when (picker.md).
+          RunsOnLine(:final item) => InfoLineRow(
+            glyph: Glyphs.tune,
+            what: runsOnLabel(item.runsOn),
+            detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
+          ),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).
           PauseLine(:final item) => InfoLineRow(

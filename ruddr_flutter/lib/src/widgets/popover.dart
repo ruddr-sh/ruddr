@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +11,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'floating.dart';
 import 'glyph.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
@@ -42,6 +42,7 @@ class Popover extends StatefulWidget {
     required this.anchor,
     required this.panel,
     this.gap = 6,
+    this.outdent = 0,
     this.openOn,
     this.over = false,
     this.overLeft = false,
@@ -98,6 +99,10 @@ class Popover extends StatefulWidget {
   /// The room between the control and what floats under it.
   final double gap;
 
+  /// How far left of the control's left edge what floats under it stands,
+  /// as the agent's card stands out from its avatar (design page 12).
+  final double outdent;
+
   /// Whether it floats over the control instead, its right edge on the
   /// control's, as from a control at the window's foot such as the
   /// composer's: it grows from there and folds back into it, and keeps
@@ -147,7 +152,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// What ticks its growth, and what tells whether it may.
   Ticker? _ticker;
   ValueListenable<TickerModeData>? _tickerMode;
-  final _link = LayerLink();
   late final _growth = AnimationController(vsync: this)
     ..addStatusListener((status) {
       if (status.isDismissed) _hide();
@@ -179,13 +183,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// How long a tip waits once the pointer leaves it, as Flutter's tooltip
   /// does, so that it can cross from the control to what floats.
   static const _leaveAfter = Duration(milliseconds: 100);
-
-  @override
-  void initState() {
-    super.initState();
-    // A frame or more before its first menu can open.
-    _RenderAboveFoot.markFrames();
-  }
 
   @override
   void didChangeDependencies() {
@@ -486,35 +483,33 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         child: anchor,
       );
     }
-    return CompositedTransformTarget(
-      link: _link,
-      child: OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (context) {
-          final corner = widget.toEnd ? Alignment.topRight : Alignment.topLeft;
-          return CompositedTransformFollower(
-            link: _link,
-            targetAnchor: widget.toEnd
-                ? Alignment.bottomRight
-                : Alignment.bottomLeft,
-            followerAnchor: corner,
-            offset: Offset(0, widget.gap),
-            child: Align(
-              alignment: corner,
-              child: _AboveFoot(
-                control: this.context,
-                gap: widget.gap,
-                foot:
-                    MediaQuery.sizeOf(context).height -
-                    MediaQuery.viewInsetsOf(context).bottom -
-                    MediaQuery.paddingOf(context).bottom,
-                child: _floating(context, from: corner),
-              ),
-            ),
-          );
-        },
-        child: anchor,
+    // Under the control, on the one placer (Floating): it follows the
+    // control in every frame, keeps inside the window and above the
+    // keyboard, and grows from the control's corner, its right one under a
+    // control near the window's end.
+    return Floating(
+      controller: _portal,
+      place: FloatBelow(
+        gap: widget.gap,
+        outdent: widget.outdent,
+        toEnd: widget.toEnd,
+        foot:
+            MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom -
+            MediaQuery.paddingOf(context).bottom,
       ),
+      growth: _growing,
+      floating: (context) => TapRegion(
+        groupId: this,
+        onTapOutside: (_) => _close(),
+        // Its gate is the panel's, as large as it is drawn, since what lays
+        // it out spans the window.
+        child: PointerGate.around(
+          this.context,
+          _resting(widget.panel(context, _close)),
+        ),
+      ),
+      child: anchor,
     );
   }
 
@@ -663,129 +658,6 @@ class _OverControl extends SingleChildLayoutDelegate {
       oldDelegate.gap != gap ||
       oldDelegate.top != top ||
       oldDelegate.left != left;
-}
-
-/// What floats under [control], given no more height than the room from
-/// there, past the gap under it, to the gap over [foot]: it keeps above the
-/// keyboard as it keeps clear of the system's bar, as on a phone turned
-/// sideways, and what doesn't fit scrolls (MenuPanel).
-class _AboveFoot extends SingleChildRenderObjectWidget {
-  const _AboveFoot({
-    required this.control,
-    required this.gap,
-    required this.foot,
-    required Widget super.child,
-  });
-
-  /// Where the control it opened from is.
-  final BuildContext control;
-
-  /// The room between the control and what floats, and over [foot].
-  final double gap;
-
-  /// How far down the screen it may reach: to the keyboard's top, or the
-  /// system's bar at the screen's foot.
-  final double foot;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderAboveFoot(control, gap, foot);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _RenderAboveFoot)
-      ..control = control
-      ..gap = gap
-      ..foot = foot;
-  }
-}
-
-class _RenderAboveFoot extends RenderProxyBox {
-  _RenderAboveFoot(this._control, this._gap, this._foot);
-
-  /// Those attached, each laid out again in every frame, after its control,
-  /// so that its room follows the control wherever it goes, in the frame it
-  /// moves.
-  static final _shown = <_RenderAboveFoot>{};
-
-  /// Whether the frames mark [_shown] for layout.
-  static var _marking = false;
-
-  /// Has the end of each frame mark [_shown] for layout, so that each is laid
-  /// out in the next frame, whatever brings it, and asks for no frame of its
-  /// own. A popover asks as it comes, before its first menu attaches.
-  static void markFrames() {
-    if (_marking) return;
-    _marking = true;
-    final scheduler = SchedulerBinding.instance
-      ..addPersistentFrameCallback((_) => _markShown());
-    // Flutter takes a frame's persistent callbacks before it draws it, so
-    // one asked for in a frame misses that frame's end: a menu that attaches
-    // in it, as one opened while its control first builds, is marked after
-    // it instead.
-    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
-      scheduler.addPostFrameCallback((_) => _markShown());
-    }
-  }
-
-  static void _markShown() {
-    for (final shown in _shown) {
-      shown.markNeedsLayout();
-    }
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _shown.add(this);
-  }
-
-  @override
-  void detach() {
-    _shown.remove(this);
-    super.detach();
-  }
-
-  BuildContext _control;
-  set control(BuildContext value) {
-    if (identical(value, _control)) return;
-    _control = value;
-    markNeedsLayout();
-  }
-
-  double _gap;
-  set gap(double value) {
-    if (value == _gap) return;
-    _gap = value;
-    markNeedsLayout();
-  }
-
-  double _foot;
-  set foot(double value) {
-    if (value == _foot) return;
-    _foot = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void performLayout() {
-    var room = constraints.maxHeight;
-    // An overlay's child is laid out after the control it follows, whose
-    // place it reads as a layout callback may.
-    invokeLayoutCallback<BoxConstraints>((_) {
-      if (_control.findRenderObject() case final RenderBox control?
-          when control.attached && control.hasSize) {
-        final under = control.localToGlobal(Offset(0, control.size.height));
-        room = math.min(room, math.max(0, _foot - _gap - under.dy - _gap));
-      }
-    });
-    final child = this.child!;
-    child.layout(
-      BoxConstraints(maxWidth: constraints.maxWidth, maxHeight: room),
-      parentUsesSize: true,
-    );
-    size = constraints.constrain(child.size);
-  }
 }
 
 /// How a sheet on the phone follows a swipe, the popover's and a page's

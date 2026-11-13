@@ -33,12 +33,6 @@ Finder needOf(String line) =>
 Finder inCard(Finder finder) =>
     find.descendant(of: find.byType(NeedCard), matching: finder);
 
-/// How far the card has grown from its row: how tall it is drawn, of its
-/// height.
-double grownOf(WidgetTester tester) =>
-    tester.getRect(find.byType(NeedCard)).height /
-    tester.getSize(find.byType(NeedCard)).height;
-
 /// Where the card's content ends on the right: its heading's right edge.
 double innerEdgeOf(WidgetTester tester) => tester
     .getRect(
@@ -231,7 +225,10 @@ void main() {
           await tester.pump();
           await tester.pump(midMotion);
 
-          expect(grownOf(tester), inExclusiveRange(0, 1));
+          expect(
+            grownOf(tester, find.byType(NeedCard)),
+            inExclusiveRange(0, 1),
+          );
         },
       );
 
@@ -335,7 +332,7 @@ void main() {
         await tester.pump();
         await tester.pump(midMotion);
 
-        expect(grownOf(tester), inExclusiveRange(0, 1));
+        expect(grownOf(tester, find.byType(NeedCard)), inExclusiveRange(0, 1));
       });
 
       testWidgets('when the mouse rests on its row in Needs you, '
@@ -346,7 +343,7 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(grownOf(tester), 1);
+        expect(grownOf(tester, find.byType(NeedCard)), 1);
       });
 
       testWidgets(
@@ -359,7 +356,7 @@ void main() {
           await restOn(tester, designPagesRow);
           await tester.pump();
 
-          expect(grownOf(tester), 1);
+          expect(grownOf(tester, find.byType(NeedCard)), 1);
         },
       );
     },

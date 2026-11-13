@@ -425,6 +425,8 @@ final class ServerBackend implements Backend {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) async {
     final agent = await _api.launch(
@@ -436,6 +438,10 @@ final class ServerBackend implements Backend {
         images: images.isEmpty ? null : wireImagesOf(images),
         avatarSeed: seed,
         role: role,
+        // A model by its name in its agent's list, which the server
+        // launches as its id (S85).
+        model: model,
+        effort: effort,
       ),
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
@@ -470,6 +476,17 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatDraft> setDraft(ChatId chat, String text) async =>
       draftOf(await _api.setDraft(chat.value, text));
+
+  @override
+  Future<List<AgentModels>> agentModels() async => [
+    for (final models in await _api.models()) agentModelsOf(models),
+  ];
+
+  /// Answered once the chat's row says it: what its session runs on, or the
+  /// pick that waits (S85).
+  @override
+  Future<void> pick(ChatId chat, RunsOn runsOn) =>
+      _api.pick(chat.value, runsOn.model, runsOn.effort);
 
   @override
   Future<List<Role>> roles() async => [

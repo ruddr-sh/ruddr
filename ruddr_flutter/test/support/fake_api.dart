@@ -167,8 +167,13 @@ class FakeApi implements ServerApi {
   Future<void> keys(String agentId, String key) async =>
       calls.add(['keys', agentId, key]);
 
+  /// Each launch's request, whole, in order: its model and effort among the
+  /// rest (S85).
+  final launchRequests = <wire.LaunchRequest>[];
+
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) async {
+    launchRequests.add(request);
     calls.add([
       'launch',
       request.kind,
@@ -199,6 +204,19 @@ class FakeApi implements ServerApi {
     calls.add(['roles']);
     return [...roleFiles];
   }
+
+  /// What `agents.models()` gives (S85).
+  var agentModels = <wire.AgentModels>[];
+
+  @override
+  Future<List<wire.AgentModels>> models() async {
+    calls.add(['models']);
+    return [...agentModels];
+  }
+
+  @override
+  Future<void> pick(int chatId, String model, String effort) async =>
+      calls.add(['pick', chatId, model, effort]);
 
   @override
   Future<void> rename(int chatId, String? name) async =>

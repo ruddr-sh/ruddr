@@ -1,0 +1,8 @@
+### What an agent runs on (picker.md): one of its agent's models, by the
+### name its card shows (`Opus`, `terra`), its version the server's
+### settings' (config/models.yaml), or the id a role's file or its session
+### names when no listed model is it; and an effort (`high`).
+class: RunsOn
+fields:
+  model: String
+  effort: String

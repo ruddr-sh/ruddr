@@ -70,4 +70,9 @@ values:
   ### note or a write, `page:<id>:v2` for a version. Replies and resolves
   ### get none.
   - pageLine
+  ### Where its agent came to run on what you picked (S85; picker.md, When
+  ### a pick applies: "Opus · high from here"), from the server's records:
+  ### at `at`, when its session took it; the pick in runsOn; with id
+  ### `pick:<id>`.
+  - runsOn
   - unknown

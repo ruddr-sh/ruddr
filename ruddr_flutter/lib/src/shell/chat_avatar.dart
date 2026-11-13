@@ -3,8 +3,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/shown_fade.dart';
 import 'news.dart';
 import 'team.dart';
 import 'time.dart';
@@ -33,7 +35,9 @@ AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) =>
 /// 7; [newsIn]); a mere update marks nothing. A coordinator's dot speaks
 /// for its team too: a member's stop or Allow? once it reaches you, as
 /// Needs you lists it, or a member's news, marks it. Without [dot], [need]
-/// marks it, as a row of Needs you whose count its agent changed.
+/// marks it, as a row of Needs you whose count its agent changed, and,
+/// with [waits], a ring a pick of its model or effort waiting for its turn's
+/// end, as its header's avatar has (picker.md).
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
     super.key,
@@ -41,6 +45,7 @@ class ChatAvatar extends HookConsumerWidget {
     this.size = 32,
     this.dot = true,
     this.need = false,
+    this.waits = false,
     this.ring,
   });
 
@@ -53,6 +58,10 @@ class ChatAvatar extends HookConsumerWidget {
   /// Whether, without [dot], it carries the dot of what needs you.
   final bool need;
 
+  /// Whether, without [dot] or [need], it carries the ring of a pick that
+  /// waits ([Chat.pick]), which fades in and out with it.
+  final bool waits;
+
   /// The ground it sits on (app.css's `--ring`).
   final Color? ring;
 
@@ -60,7 +69,7 @@ class ChatAvatar extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
     final mark = !dot ? (need ? AvatarMark.need : null) : rowMarkOf(ref, chat);
-    return Avatar(
+    final avatar = Avatar(
       seed: chat.avatarSeed,
       colors: AvatarPalettes.of(chat.palette),
       size: size,
@@ -70,5 +79,47 @@ class ChatAvatar extends HookConsumerWidget {
       ring: ring,
       dim: chat.paused,
     );
+    if (!waits) return avatar;
+    final ground = ring ?? Palette.of(context).surface;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        avatar,
+        // Over the corner, 3 px past it, where a dot would be: the ground
+        // inside a 1.5 px ring, ringed by the ground (`.agring`).
+        Positioned(
+          right: -3,
+          bottom: -3,
+          width: 10,
+          height: 10,
+          child: ShownFade(
+            shown: chat.pick != null,
+            child: PickRing(ground: ground),
+          ),
+        ),
+      ],
+    );
   }
+}
+
+/// The ring a pick waiting for its agent's turn's end shows (design page 12,
+/// `.agring` on an avatar, `.mdlv.wait` in the team's strip): [ground]
+/// inside a ring of ink [stroke] thick, itself ringed by [ground].
+class PickRing extends StatelessWidget {
+  const PickRing({super.key, required this.ground, this.stroke = 1.5});
+
+  final Color ground;
+
+  /// How thick its ring of ink is.
+  final double stroke;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: ground,
+      shape: BoxShape.circle,
+      border: Border.all(color: Palette.of(context).ink3, width: stroke),
+      boxShadow: [BoxShadow(color: ground, spreadRadius: 1.5)],
+    ),
+  );
 }

@@ -69,15 +69,8 @@ final field = find.descendant(
 );
 
 /// How far the open menu has grown from its chip, from 0 to 1.
-double menuGrowth(WidgetTester tester) => tester
-    .widget<ScaleTransition>(
-      find.ancestor(
-        of: find.byType(MenuPanel),
-        matching: find.byType(ScaleTransition),
-      ),
-    )
-    .scale
-    .value;
+double menuGrowth(WidgetTester tester) =>
+    grownOf(tester, find.byType(MenuPanel));
 
 /// Opens [chat] and waits for it to fade in.
 Future<void> showChat(WidgetTester tester, ChatId chat) async {
@@ -138,6 +131,8 @@ class SlowStarts extends FakeBackend {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) async {
     await _gate.future;
@@ -147,6 +142,8 @@ class SlowStarts extends FakeBackend {
       task: task,
       seed: seed,
       role: role,
+      model: model,
+      effort: effort,
       images: images,
     );
   }
@@ -169,6 +166,8 @@ class FailingStarts extends FakeBackend {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) async {
     tried++;
@@ -797,7 +796,7 @@ void main() {
 
     testWidgets(
       'when you open its role chip, '
-      'then it offers Coordinator, checked, No role, the server\'s other roles and Runs on.',
+      'then it offers Coordinator, checked, No role and the server\'s other roles.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -814,7 +813,7 @@ void main() {
           tester
               .widgetList<MenuItem>(find.byType(MenuItem))
               .map((i) => i.label),
-          ['Coordinator', 'No role', 'Implementer', 'Reviewer', 'Runs on'],
+          ['Coordinator', 'No role', 'Implementer', 'Reviewer'],
         );
         expect(
           find.descendant(
@@ -826,7 +825,7 @@ void main() {
       },
     );
 
-    testWidgets('when you open its role chip, '
+    testWidgets('when you open its third chip, '
         'then Runs on offers Claude, chosen, or Codex.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -835,7 +834,7 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(runsOnChip);
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -844,7 +843,7 @@ void main() {
       expect(tabs.chosen, AgentKind.claude);
     });
 
-    testWidgets('when you choose Codex in its role menu, '
+    testWidgets('when you choose Codex in its third chip\'s card, '
         'then Runs on has Codex chosen.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -852,7 +851,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(runsOnChip);
       await tester.pump();
       await tester.pump(motionLimit);
 
@@ -867,7 +866,7 @@ void main() {
     });
 
     testWidgets(
-      'when you choose Codex in its role menu and send its first message, '
+      'when you choose Codex in its third chip\'s card and send its first message, '
       'then Codex\'s agent starts.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
@@ -876,7 +875,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await tester.tap(chip('Coordinator'));
+        await tester.tap(runsOnChip);
         await tester.pump();
         await tester.pump(motionLimit);
         await tester.tap(find.text('Codex'));
@@ -1134,7 +1133,7 @@ void main() {
       await tester.tap(chip('Larch'));
       await tester.pump();
 
-      expect(tester.hasRunningAnimations, isFalse);
+      expect(moving(tester), isFalse);
       expect(menuGrowth(tester), 1);
     });
   });

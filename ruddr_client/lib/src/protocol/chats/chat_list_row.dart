@@ -16,6 +16,7 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../agents/runs_on.dart' as _iqoq7scq;
 import '../team/team_member.dart' as _i293g6mk;
 
 /// One row of the rail (SPEC §12.3; shell.md, One list by activity and
@@ -59,6 +60,9 @@ abstract class ChatListRow
     this.seenAt,
     this.answeredAt,
     this.newsAt,
+    this.role,
+    this.runsOn,
+    this.pick,
   });
 
   factory ChatListRow({
@@ -98,6 +102,9 @@ abstract class ChatListRow
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    String? role,
+    _iqoq7scq.RunsOn? runsOn,
+    _iqoq7scq.RunsOn? pick,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -207,6 +214,17 @@ abstract class ChatListRow
       newsAt: jsonSerialization['newsAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
+      role: jsonSerialization['role'] as String?,
+      runsOn: jsonSerialization['runsOn'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
+              jsonSerialization['runsOn'],
+            ),
+      pick: jsonSerialization['pick'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
+              jsonSerialization['pick'],
+            ),
     );
   }
 
@@ -349,6 +367,22 @@ abstract class ChatListRow
   /// row has its own. Null from a server before it.
   DateTime? newsAt;
 
+  /// The role its agent started in, as `coordinator` (S85; picker.md, its
+  /// avatar's tip); null for none.
+  String? role;
+
+  /// What its agent runs on as its session runs (S85; picker.md): what the
+  /// server keeps of its launch or its last handover, then what its
+  /// session names as it runs (Claude's status line, Codex's thread
+  /// settings), the model by its name in the agent's list. Null while the
+  /// server knows no model or effort for it.
+  _iqoq7scq.RunsOn? runsOn;
+
+  /// What you picked for it that waits (S85; picker.md, When a pick
+  /// applies): for its agent's idle moment, where the server types it in,
+  /// or its resume; null with none waiting.
+  _iqoq7scq.RunsOn? pick;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -390,6 +424,9 @@ abstract class ChatListRow
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
     DateTime? newsAt = const _isc.$UndefinedDateTime(),
+    String? role,
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
+    _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -434,6 +471,9 @@ abstract class ChatListRow
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
+      if (role != null) 'role': role,
+      if (runsOn != null) 'runsOn': runsOn?.toJson(),
+      if (pick != null) 'pick': pick?.toJson(),
     };
   }
 
@@ -480,6 +520,9 @@ abstract class ChatListRow
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
+      if (role != null) 'role': role,
+      if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+      if (pick != null) 'pick': pick?.toJsonForProtocol(),
     };
   }
 
@@ -494,6 +537,11 @@ class _Undefined {}
 class _UndefinedChatListRow$status extends _isc.UndefinedSentinel
     implements _ig4x8yqr.AgentStatusView {
   const _UndefinedChatListRow$status();
+}
+
+class _UndefinedChatListRow$runsOn extends _isc.UndefinedSentinel
+    implements _iqoq7scq.RunsOn {
+  const _UndefinedChatListRow$runsOn();
 }
 
 class _ChatListRowImpl extends ChatListRow {
@@ -534,6 +582,9 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    String? role,
+    _iqoq7scq.RunsOn? runsOn,
+    _iqoq7scq.RunsOn? pick,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -571,6 +622,9 @@ class _ChatListRowImpl extends ChatListRow {
          seenAt: seenAt,
          answeredAt: answeredAt,
          newsAt: newsAt,
+         role: role,
+         runsOn: runsOn,
+         pick: pick,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -615,6 +669,9 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
     DateTime? newsAt = const _isc.$UndefinedDateTime(),
+    Object? role = _Undefined,
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
+    _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -683,6 +740,11 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.answeredAt
           : answeredAt,
       newsAt: newsAt is _isc.UndefinedSentinel ? this.newsAt : newsAt,
+      role: role is String? ? role : this.role,
+      runsOn: runsOn is _isc.UndefinedSentinel
+          ? this.runsOn?.copyWith()
+          : runsOn,
+      pick: pick is _isc.UndefinedSentinel ? this.pick?.copyWith() : pick,
     );
   }
 }

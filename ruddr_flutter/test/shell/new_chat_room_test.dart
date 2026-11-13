@@ -20,7 +20,7 @@ void main() {
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat in pebble_sync on the phone, '
     'when that role is chosen, '
-    "then its chip ends its name in … at the app bar's end, while the project chip stays whole.",
+    "then its chip ends its name in … before the chip of what it runs on, at the app bar's end, while the project chip stays whole.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -53,8 +53,9 @@ void main() {
       expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
       expect(
         tester.getRect(fresh.chip(Role.labelOf(wideRole))).right,
-        moreOrLessEquals(title.right),
+        lessThan(tester.getRect(runsOnChip).left),
       );
+      expect(tester.getRect(runsOnChip).right, moreOrLessEquals(title.right));
       expect(cutShort(tester, 'pebble_sync'), isFalse);
     },
   );
@@ -94,7 +95,7 @@ void main() {
 
   testWidgets(
     'Given a new chat in a folder of a long name, cut short in a desktop window 700 px wide, '
-    'when the window widens to 900 px, '
+    'when the window widens to 1000 px, '
     'then the next frame shows its project chip whole, at its final width.',
     (tester) async {
       setWindowSize(tester, const Size(700, 800));
@@ -102,7 +103,7 @@ void main() {
       await tapPlus(tester);
       await settle(tester);
 
-      setWindowSize(tester, const Size(900, 800));
+      setWindowSize(tester, const Size(1000, 800));
       await tester.pump();
       final next = tester.getSize(fresh.chip(longName));
       final whole = !cutShort(tester, longName);

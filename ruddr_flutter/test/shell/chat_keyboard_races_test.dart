@@ -37,6 +37,8 @@ class LaunchReplyLater extends FakeBackend {
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   }) async {
     final chat = await super.launch(
@@ -45,6 +47,8 @@ class LaunchReplyLater extends FakeBackend {
       task: task,
       seed: seed,
       role: role,
+      model: model,
+      effort: effort,
       images: images,
     );
     await reply.future;

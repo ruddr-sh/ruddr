@@ -98,11 +98,12 @@ WantedBy=default.target
         );
 
         test(
-          'then the service\'s folder holds the server, its production config, the migrations and the hooks, and nothing half made.',
+          'then the service\'s folder holds the server, its production config and model lists, the migrations and the hooks, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
+              'config/models.yaml',
               'config/production.yaml',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -170,6 +171,7 @@ WantedBy=default.target
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/changes.json',
+              'config/models.yaml',
               'config/production.yaml',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -1789,6 +1791,7 @@ final class _Scripts {
     await File(
       'config/production.yaml',
     ).copy('$source/config/production.yaml');
+    await File('config/models.yaml').copy('$source/config/models.yaml');
     await File('$source/config/development.yaml').writeAsString('dev\n');
     await File(
       '$source/migrations/20261107054943678/migration.sql',

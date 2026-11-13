@@ -139,6 +139,17 @@ final class TurnAborted extends TranscriptEntry {
   const TurnAborted();
 }
 
+/// What the session runs on from here, as the agent names it (S85; the
+/// second probe of docs/probes/s85-probe.txt): Codex's
+/// `event_msg/thread_settings_applied`, at each resume and turn and at once
+/// after a `/model`, its model's id and its reasoning effort.
+final class RunsOnEntry extends TranscriptEntry {
+  const RunsOnEntry({required this.model, required this.effort});
+
+  final String model;
+  final String effort;
+}
+
 /// The chat's title: Claude's `ai-title`, the last one wins.
 final class TitleEntry extends TranscriptEntry {
   const TitleEntry(this.title);

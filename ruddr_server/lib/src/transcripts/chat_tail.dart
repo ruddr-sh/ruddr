@@ -120,6 +120,15 @@ final class TailContext extends TailEvent {
   final ContextReading reading;
 }
 
+/// What the session runs on from here, as its agent named it (S85):
+/// [RunsOnEntry]'s.
+final class TailRunsOn extends TailEvent {
+  const TailRunsOn({required this.model, required this.effort});
+
+  final String model;
+  final String effort;
+}
+
 /// The tail moved to another transcript: a `/clear`, a resume.
 final class TailSwitched extends TailEvent {
   const TailSwitched({required this.key, required this.path});
@@ -441,6 +450,9 @@ final class ChatTail {
         // Codex's interrupt (S82): the turn it stops answered no one.
         case TurnAborted():
           _turn.reset();
+        case RunsOnEntry(:final model, :final effort):
+          flush();
+          _events.add(TailRunsOn(model: model, effort: effort));
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in.
         case Skipped() || ImageSources():

@@ -5,7 +5,6 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -271,7 +270,7 @@ void main() {
     expect(keyboard.hasFocus, isFalse);
   });
 
-  testWidgets('Given a new chat\'s role sheet up on the phone, '
+  testWidgets('Given a new chat\'s Runs on sheet up on the phone, '
       'when another new chat opens and Codex is tapped in the old sheet before the next frame, '
       'then the new chat that comes still runs on Claude.', (tester) async {
     setPhoneDrawingSize(tester);
@@ -282,7 +281,7 @@ void main() {
     );
     await tester.tap(findGlyph(Glyphs.plus));
     await settle(tester);
-    await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+    await tester.tap(runsOnChip);
     await settle(tester);
     final store = storeOf(tester);
 

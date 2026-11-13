@@ -133,3 +133,11 @@ fields:
   ### AgentService.news. Null for a chat from before it, which reads
   ### [answeredAt], else [createdAt], until its first news.
   newsAt: DateTime?, scope=serverOnly
+  ### What you picked for its agent to run on (S85; picker.md, p9 D): the
+  ### model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
+  ### and the effort. It waits for the agent's idle moment, where the server
+  ### types it into the session, compacted first, or for its resume, whose
+  ### command takes it; then it goes, and [model] and [effort] say what the
+  ### session runs. Null for none.
+  pickModel: String?
+  pickEffort: String?

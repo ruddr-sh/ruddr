@@ -339,6 +339,18 @@ abstract final class Glyphs {
   ]);
 
   /// `#i-pause`: Pause, and a pause's line.
+  /// `#i-tune` (design page 12): two sliders, the line a pick leaves in its
+  /// chat.
+  static const tune = GlyphData([
+    PathMark(
+      'M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+    CircleMark(10, 5, 1.6, stroke: 1.3),
+    CircleMark(6, 11, 1.6, stroke: 1.3),
+  ]);
+
   static const pause = GlyphData([
     PathMark('M5.5 3.5v9M10.5 3.5v9', stroke: 1.8, cap: StrokeCap.round),
   ]);

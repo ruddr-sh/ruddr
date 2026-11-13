@@ -12,8 +12,9 @@
 # The service runs from its own folder, $XDG_DATA_HOME/ruddr (by default
 # ~/.local/share/ruddr), so the database there, ruddr.db, outlives a clean
 # checkout and every reinstall. Beside it are the built server, bundle/, and
-# copies of config/ (production.yaml; with changes.json, the build and its
-# changes, baked from the checkout's git), migrations/ and hooks/. An install
+# copies of config/ (production.yaml; models.yaml, the models a chat's card
+# lists; with changes.json, the build and its changes, baked from the
+# checkout's git), migrations/ and hooks/. An install
 # stages all four in build.new/ first; only once they're all there does it
 # stop the service, swap them in and start it, so the service never runs a
 # half-new set, and a failed build or copy leaves the installed one as it was.
@@ -144,6 +145,8 @@ mkdir "$stage/config" "$stage/migrations" "$stage/hooks" ||
   fail "build.new/ already held config/, migrations/ or hooks/"
 cp -p "$source_dir/config/production.yaml" "$stage/config/" ||
   fail "copying config/production.yaml failed"
+cp -p "$source_dir/config/models.yaml" "$stage/config/" ||
+  fail "copying config/models.yaml failed"
 # The server's build and its changes (S90), baked from the checkout's own git
 # at the commit it installs, into config/changes.json: the commit, and the
 # entries of changelog.d that landed with the server or the client, as

@@ -1,32 +1,23 @@
-import 'dart:convert';
-
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudePermissionMode, claudeReply, claudeTurnEnd;
+    show
+        claudePermissionMode,
+        claudeReply,
+        claudeTurnEnd,
+        codexSettings,
+        codexTurnContext;
 import 'support/fixtures.dart';
 
 /// What a transcript names its agent last ran with (SPEC §8.5; S48's
 /// probes): Claude's latest reply's model, as asked, and its effort, then
 /// its latest permission mode; Codex's latest turn context's model, effort
-/// and approval policy.
+/// and approval policy, the model and effort of thread settings its
+/// `/model` applied after it in their place (S85).
 void main() {
   final at = DateTime.utc(2026, 11, 10, 5, 30);
-
-  /// Codex's line of a turn's context.
-  String codexTurn(String model, String effort, String approval) => jsonEncode({
-    'timestamp': at.toIso8601String(),
-    'type': 'turn_context',
-    'payload': {
-      'cwd': '/work',
-      'approval_policy': approval,
-      'model': model,
-      'effort': effort,
-      'summary': 'none',
-    },
-  });
 
   group(
     'Given a Claude transcript whose replies asked for claude-haiku-5-5 at low, then claude-haiku-4-5 at high, '
@@ -124,8 +115,8 @@ void main() {
       setUp(() async {
         path = '${(await scratchFolder()).path}/codex.jsonl';
         await writeLines(path, [
-          codexTurn('gpt-6', 'low', 'never'),
-          codexTurn('gpt-6-luna', 'medium', 'on-request'),
+          codexTurnContext('gpt-6', 'low', at, approval: 'never'),
+          codexTurnContext('gpt-6-luna', 'medium', at),
         ]);
       });
 
@@ -137,6 +128,71 @@ void main() {
             model: 'gpt-6-luna',
             effort: 'medium',
             permissionMode: 'on-request',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex rollout whose last turn ran gpt-6-luna at low on on-request, '
+    'then whose /model applied gpt-6.1-terra at high for its session,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/picked.jsonl';
+        await writeLines(path, [
+          codexTurnContext('gpt-6-luna', 'low', at),
+          codexSettings(
+            'gpt-6.1-terra',
+            'high',
+            at.add(const Duration(minutes: 1)),
+          ),
+        ]);
+      });
+
+      test(
+        'when its choices are read, '
+        'then they are gpt-6.1-terra, high, and the turn\'s on-request.',
+        () async {
+          expect(await launchNamedIn(AgentKind.codex, path), (
+            model: 'gpt-6.1-terra',
+            effort: 'high',
+            permissionMode: 'on-request',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex rollout whose /model applied gpt-6.1-terra at high, '
+    'then whose next turn ran gpt-6-luna at xhigh on never,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/turned.jsonl';
+        await writeLines(path, [
+          codexSettings('gpt-6.1-terra', 'high', at),
+          codexTurnContext(
+            'gpt-6-luna',
+            'xhigh',
+            at.add(const Duration(minutes: 1)),
+            approval: 'never',
+          ),
+        ]);
+      });
+
+      test(
+        'when its choices are read, '
+        'then they are that turn\'s gpt-6-luna, xhigh, and never.',
+        () async {
+          expect(await launchNamedIn(AgentKind.codex, path), (
+            model: 'gpt-6-luna',
+            effort: 'xhigh',
+            permissionMode: 'never',
           ));
         },
       );

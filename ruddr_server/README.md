@@ -47,7 +47,8 @@ refuses such a folder before changing anything.
 
 The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `~/.local/share/ruddr`): the built server in `bundle/`, copies of
-`config/production.yaml`, `migrations/` and `hooks/`, and the database,
+`config/production.yaml` and `config/models.yaml`, `migrations/` and
+`hooks/`, and the database,
 `ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an
 install copies a role from the checkout only when the service has none of
 that name, whole or not at all. The install also builds the agents' CLI,
@@ -256,6 +257,31 @@ be read, and a session coming in with a role. The files are read at each
 list and launch, so an edit counts from the next one. The checkout ships
 `coordinator`, `implementer` and `reviewer`, whose words are yours to
 change.
+
+### Models
+
+What a chat's card lists to pick its agent's model and effort (S85;
+docs/features/picker.md) is `config/models.yaml`: per agent, its models in
+the card's order, each `<name>: <id>`, the name the card shows and the id
+the agent takes, in its launch and in its own `/model`, at its latest
+version only, then its efforts. A new model is one line. It is read again
+whenever it changed, so an edit counts with no restart; an install copies
+it with `config/production.yaml`. `agents.models()` gives each agent's
+lists, any model a role names that none of them is after them, by its id.
+`agents.pick(chatId, model, effort)`, your voice alone, takes a model by
+its name, and the pick is typed as you would type it (picker.md, p9 D;
+docs/probes/s85-probe.txt): at its agent's idle moment, at once for an idle
+one and at its turn's end for a working one, the session is compacted,
+then Claude is typed `/model <id>` and `/effort <level>`, its "Switch
+model?" answered, and Codex `/model <id> --reasoning=<level>`, nothing else
+typed between them; a message that went in while it compacted has its
+whole turn first. A paused one takes it at its resume, in its command. The
+newest choice wins: one made while a pick goes in goes in after it.
+What the session runs is what its agent names (Claude's status line,
+Codex's thread settings, which a pause's handover reads too), kept for its
+row and every later resume; once it names the pick, its chat's line says it
+there (`runsOn`). One the agent refuses changes nothing, in its own words
+on its screen. A launch takes a model by its name too.
 
 ### The team
 

@@ -1,0 +1,15 @@
+### One of your picks of what a chat's agent runs on, where its session
+### took it (S85; picker.md, When a pick applies): its agent took the
+### commands the server typed for it, or its resume came back on it. Its
+### chat's line, "Opus · high from here", comes from it. The model by the
+### name its card showed then.
+class: ChatPick
+table: chat_pick
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  at: DateTime
+  model: String
+  effort: String
+indexes:
+  chat_pick_chat_idx:
+    fields: chatId

@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'new_chat_test.dart' as fresh;
@@ -170,9 +171,13 @@ void main() {
       await settle(tester);
       await tester.tap(fresh.item('Implementer'));
       await settle(tester);
-      await tester.tap(fresh.chip('Implementer'));
+      await tester.tap(runsOnChip);
       await settle(tester);
       await tester.tap(find.text('Codex'));
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      await tester.tap(fresh.chip('Implementer'));
       await settle(tester);
 
       await tester.tap(fresh.item('Coordinator'));

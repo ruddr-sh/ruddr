@@ -128,8 +128,29 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     answeredAt: row.answeredAt,
     // When it last had something for you, which orders the list (S89).
     newsAt: row.newsAt,
+    // Its role, what its session runs on and what you picked that waits,
+    // for its avatar's tip, its card and its ring (S85; picker.md).
+    role: row.role,
+    runsOn: runsOnOf(row.runsOn),
+    pick: runsOnOf(row.pick),
   );
 }
+
+/// [runsOn], a model by its name and an effort, as the app has it; null for
+/// none (S85).
+RunsOn? runsOnOf(wire.RunsOn? runsOn) => switch (runsOn) {
+  wire.RunsOn(:final model, :final effort) => RunsOn(model, effort),
+  null => null,
+};
+
+/// [models], an agent's models and efforts as the server's settings list
+/// them (S85's agents.models). The server names no agent's own default, so
+/// a new chat with no role names its agent alone until you pick.
+AgentModels agentModelsOf(wire.AgentModels models) => AgentModels(
+  agent: kindOf(models.agent),
+  models: List.unmodifiable(models.models),
+  efforts: List.unmodifiable(models.efforts),
+);
 
 /// [request] as an Allow? of its chat; Claude's own dialog shows [screen]. A
 /// member's reaches Needs you once it carries a forward.
@@ -538,8 +559,15 @@ wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
 
 /// [role] as New chat's role chip offers it: its name, and the agent its file
 /// names.
-Role roleOf(wire.AgentRole role) =>
-    Role(name: role.name, agent: kindOf(role.agent));
+Role roleOf(wire.AgentRole role) => Role(
+  name: role.name,
+  agent: kindOf(role.agent),
+  // The model and effort its file names, each alone, as a new chat's third
+  // chip shows them and its agent is launched with them (picker.md, *A new
+  // chat*).
+  model: role.model,
+  effort: role.effort,
+);
 
 /// [server]'s build and its changes, each the server's, as `changes.list`
 /// gives them (S90).
@@ -672,6 +700,13 @@ ThreadItem? itemOf(wire.ChatItem item) {
       resumed: item.kind == wire.ChatItemKind.resumed,
       member: item.toName,
     ),
+    // Where the agent came to run on what you picked, from the server's
+    // records (S85; picker.md, *When a pick applies*): `Opus · high from
+    // here`. A pick the agent refused leaves its own words, and no line.
+    wire.ChatItemKind.runsOn => switch (runsOnOf(item.runsOn)) {
+      final runsOn? => RunsOnChange(id: id, at: at, runsOn: runsOn),
+      null => null,
+    },
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.
     wire.ChatItemKind.startedAgent ||

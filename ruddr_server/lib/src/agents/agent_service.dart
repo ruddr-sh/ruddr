@@ -20,6 +20,7 @@ import '../transcripts/launch_reads.dart';
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
+import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'screen_keys.dart';
 
@@ -60,6 +61,7 @@ final class AgentService {
     this.projectOf,
     this.projectHeld,
     this.images,
+    this.models,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -129,6 +131,10 @@ final class AgentService {
   /// with images is refused without them.
   final ChatImages? images;
 
+  /// The models and efforts a chat's agent can be picked to run on (S85),
+  /// and the names its models go by; no pick without them.
+  final ModelLists? models;
+
   /// Opens the database sessions for the chat rows.
   final WithSession withSession;
   final DateTime Function() _now;
@@ -194,6 +200,10 @@ final class AgentService {
   /// Each chat's pauses (§21), oldest first: its lines, and its members'
   /// in a coordinator's chat.
   final _pauses = <int, List<ChatPause>>{};
+
+  /// Each chat's picks that applied or were refused (S85), oldest first:
+  /// its lines.
+  final _picks = <int, List<ChatPick>>{};
 
   /// Each chat's resume while it runs: a second one shares it.
   final _resumes = <int, Future<AgentView>>{};
@@ -361,6 +371,12 @@ final class AgentService {
       );
       for (final pause in pauses) {
         (_pauses[pause.chatId] ??= []).add(pause);
+      }
+      final picks = await withSession(
+        (session) => ChatPick.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final pick in picks) {
+        (_picks[pick.chatId] ??= []).add(pick);
       }
     } on Object catch (error, stack) {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
@@ -1420,6 +1436,12 @@ final class AgentService {
     };
     // The role's model and effort mean something to its own agent only.
     final onRoleAgent = role != null && role.role.agent == request.kind;
+    // A model by its name in its agent's list, as a new chat's card picks
+    // it, launches as the id the list gives (S85); any other as given.
+    final asked = _given(request.model);
+    final askedId = asked == null
+        ? null
+        : await models?.idOf(request.kind, asked);
     final coming = session == null
         ? null
         : await _toBringIn(request, cwd, session);
@@ -1459,8 +1481,7 @@ final class AgentService {
     }
     final fresh = coming as _Coming?;
     // What it runs on, which the row keeps for every launch after (§8.5).
-    final model =
-        _given(request.model) ?? (onRoleAgent ? role.role.model : null);
+    final model = askedId ?? asked ?? (onRoleAgent ? role.role.model : null);
     final effort =
         _given(request.effort) ?? (onRoleAgent ? role.role.effort : null);
     // Its agent's calls of the agents' CLI carry a token made with the
@@ -3010,6 +3031,334 @@ final class AgentService {
     return true;
   }
 
+  /// What [chatId]'s agent runs on as its session runs (S85;
+  /// ChatListRow.runsOn), its model by its name in its agent's list: what
+  /// the chat keeps of its launch or its last handover, then of what its
+  /// session names as it runs ([runsOnRead]). Null while no model or no
+  /// effort is known.
+  RunsOn? runsOnOf(int chatId) {
+    final chat = _chats[chatId];
+    final model = chat?.model;
+    final effort = chat?.effort;
+    if (chat == null || model == null || effort == null) return null;
+    return RunsOn(model: _modelName(chat.agentKind, model), effort: effort);
+  }
+
+  /// The pick that waits on [chatId]'s row (S85; ChatListRow.pick), its
+  /// model by its name; null for none.
+  RunsOn? pickOf(int chatId) {
+    final chat = _chats[chatId];
+    final waiting = chat == null ? null : _waitingOf(chat);
+    if (chat == null || waiting == null) return null;
+    return RunsOn(
+      model: _modelName(chat.agentKind, waiting.model),
+      effort: waiting.effort,
+    );
+  }
+
+  /// The pick waiting on [chatId], its model's id as its agent takes it;
+  /// null for none.
+  ({String model, String effort})? pickWaiting(int chatId) {
+    final chat = _chats[chatId];
+    return chat == null ? null : _waitingOf(chat);
+  }
+
+  /// The pick waiting on [chat], ids as its agent takes them; null for
+  /// none.
+  static ({String model, String effort})? _waitingOf(Chat chat) =>
+      switch ((chat.pickModel, chat.pickEffort)) {
+        (final model?, final effort?) => (model: model, effort: effort),
+        _ => null,
+      };
+
+  /// Whether [chatId]'s live agent has a pick waiting (S85), which its
+  /// idle moment takes, typed in (Picks).
+  bool pickWaits(int chatId) =>
+      _liveAgentOf(chatId) != null && pickWaiting(chatId) != null;
+
+  /// Whether [chatId]'s session runs on [pick] now, as it names what it
+  /// runs on ([runsOnOf]): its model by its name, and its effort.
+  bool runsOnPick(int chatId, ({String model, String effort}) pick) {
+    final chat = _chats[chatId];
+    final runs = runsOnOf(chatId);
+    return chat != null &&
+        runs != null &&
+        runs.model == _modelName(chat.agentKind, pick.model) &&
+        runs.effort == pick.effort;
+  }
+
+  /// Whether [chatId]'s session runs on [model], by its id or its name, as
+  /// it names what it runs on ([runsOnOf]), whatever its effort.
+  bool runsOnModel(int chatId, String model) {
+    final chat = _chats[chatId];
+    final runs = runsOnOf(chatId);
+    return chat != null &&
+        runs != null &&
+        runs.model == _modelName(chat.agentKind, model);
+  }
+
+  /// The chat whose agent [agentId] is, by hc's address; null for none.
+  int? chatIdOfAgent(String agentId) => _views[agentId]?.chatId;
+
+  /// The name [id], a model of [kind]'s, goes by in its agent's list.
+  String _modelName(AgentKind kind, String id) =>
+      models?.nameOf(kind, id) ?? id;
+
+  /// Has [chatId]'s agent run on [model], by its name in its agent's list,
+  /// at [effort] (S85; picker.md, When a pick applies): kept as the pick
+  /// that waits, which its agent's idle moment takes, typed into its
+  /// session (Picks), and a paused one's resume takes in its command. A
+  /// pick of what it runs on takes away the one waiting, and otherwise
+  /// changes nothing, but while a pick goes in: the newest choice waits
+  /// then, to go in after it. Its row says it once this returns. A pick made as the
+  /// server starts waits for the chat rows to be read.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `stopped` for one that ended; `invalid` for a model or an
+  /// effort its agent's lists don't have.
+  Future<void> pick(
+    int chatId, {
+    required String model,
+    required String effort,
+  }) async {
+    await loaded;
+    final asked = _chats[chatId];
+    if (asked == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (asked.endedAt != null) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $chatId ended: it runs on nothing now',
+      );
+    }
+    final kind = asked.agentKind;
+    final lists = (await models?.lists())
+        ?.where((each) => each.agent == kind)
+        .firstOrNull;
+    final id = await models?.idOf(kind, model);
+    if (lists == null || id == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            '$model isn\'t one of ${kind.name}\'s models: '
+            '${lists?.models.join(', ') ?? 'none listed'}',
+      );
+    }
+    if (!lists.efforts.contains(effort)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            '$effort isn\'t one of ${kind.name}\'s efforts: '
+            '${lists.efforts.isEmpty ? 'none listed' : lists.efforts.join(', ')}',
+      );
+    }
+    final chat = _chats[chatId]!;
+    // While a pick goes in, what the session names is about to change: the
+    // newest choice waits, to go in from where that one leaves it.
+    final same =
+        runsOnPick(chatId, (model: id, effort: effort)) &&
+        !_picking.contains(chatId);
+    // On it already, with nothing else waiting.
+    if (same && _waitingOf(chat) == null) return;
+    final picked = same
+        ? chat.copyWith(pickModel: null, pickEffort: null)
+        : chat.copyWith(pickModel: id, pickEffort: effort);
+    await _keepPick(chatId, picked, was: chat);
+    _log(
+      same
+          ? 'chat $chatId\'s pick taken away: it runs on $model · $effort'
+          : 'chat $chatId picked to run on $model · $effort',
+    );
+  }
+
+  /// Keeps [picked], [chatId]'s row with its pick as it is now, in memory,
+  /// then on its row, and tells its watchers; one that isn't written puts
+  /// back the pick it had, [was]'s, and rethrows.
+  Future<void> _keepPick(int chatId, Chat picked, {required Chat was}) async {
+    _chats[chatId] = picked;
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          picked,
+          columns: (t) => [t.pickModel, t.pickEffort],
+        ),
+      );
+    } on Object {
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = now.copyWith(
+          pickModel: was.pickModel,
+          pickEffort: was.pickEffort,
+        );
+      }
+      rethrow;
+    }
+    _announce(_chats[chatId]!);
+  }
+
+  /// The chats whose pick the server types into their agent now (S85;
+  /// Picks): what comes for their agent meanwhile waits in the database, and
+  /// nothing else is typed into it, so that no turn runs on half a pick.
+  final _picking = <int>{};
+
+  /// Whether [chatId]'s pick goes into its agent now (S85; Picks): nothing
+  /// else does meanwhile.
+  bool picking(int chatId) => _picking.contains(chatId);
+
+  /// Holds what comes for [chatId]'s agent while its pick goes in (S85;
+  /// Picks), as a pause holds it (§21); or, once it has, lets in what waited,
+  /// in the order it came, and tells the chat ready again.
+  void holdForPick(int chatId, {required bool holding}) {
+    if (holding) {
+      _picking.add(chatId);
+      return;
+    }
+    if (!_picking.remove(chatId)) return;
+    if (_liveAgentOf(chatId) case final agent?) {
+      if (gateway.terminals[agent.id] case final terminal?) {
+        _typeHeld(terminal);
+      }
+    }
+    _tellReady(chatId);
+  }
+
+  /// Takes [chatId]'s pick [taken] where its session took it (S85): its
+  /// agent took the commands the server typed for it (Picks), or its resume
+  /// came back on it. The pick waiting goes, unless you made another since,
+  /// and its line says it, there, as "Opus · high from here".
+  Future<void> pickTaken(
+    int chatId,
+    ({String model, String effort}) taken,
+  ) async {
+    await _pickGone(chatId, taken);
+    await _recordPick(chatId, taken);
+    _log(
+      'chat $chatId runs on ${_modelName(_chats[chatId]?.agentKind ?? AgentKind.unknown, taken.model)} '
+      '· ${taken.effort} from here',
+    );
+  }
+
+  /// Takes away [chatId]'s pick [tried], which its agent didn't take (S85;
+  /// picker.md: "a model the agent refuses is refused there, in its words,
+  /// and you pick again"): what it runs on stays as its session names it,
+  /// and no line says the pick. One you made since stays.
+  Future<void> pickNotTaken(
+    int chatId,
+    ({String model, String effort}) tried,
+  ) async {
+    await _pickGone(chatId, tried);
+    _log(
+      'chat $chatId\'s agent didn\'t take ${tried.model} · ${tried.effort}: '
+      'it runs on what it named',
+    );
+  }
+
+  /// [chatId]'s pick [pick] out of its row, if it is still the one waiting.
+  Future<void> _pickGone(
+    int chatId,
+    ({String model, String effort}) pick,
+  ) async {
+    final chat = _chats[chatId];
+    if (chat == null || _waitingOf(chat) != pick) return;
+    try {
+      await _keepPick(
+        chatId,
+        chat.copyWith(pickModel: null, pickEffort: null),
+        was: chat,
+      );
+    } on Object catch (error) {
+      _log('could not take chat $chatId\'s pick away: $error');
+    }
+  }
+
+  /// Keeps what [chatId]'s live session names it runs on (S85), [model] by
+  /// its id and [effort], as its agent writes it: Claude's status line's
+  /// labels, at once ([_keepLabelled]); Codex's thread settings, as its
+  /// transcript tells them. From then on its resumes and relaunches pass
+  /// them (§8.5), and its row says them.
+  void runsOnRead(
+    int chatId, {
+    required String model,
+    required String effort,
+  }) {
+    final chat = _chats[chatId];
+    if (chat == null || chat.endedAt != null) return;
+    if (chat.model == model && chat.effort == effort && chat.launchKept) {
+      return;
+    }
+    final kept = chat.copyWith(model: model, effort: effort, launchKept: true);
+    _chats[chatId] = kept;
+    unawaited(
+      withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          kept,
+          columns: (t) => [t.model, t.effort, t.launchKept],
+        ),
+      ).then<void>(
+        (_) {},
+        onError: (Object error) {
+          _log('could not keep what chat $chatId runs on: $error');
+        },
+      ),
+    );
+    // Told once what told it is taken in.
+    scheduleMicrotask(() {
+      if (_chats[chatId] case final now?) _announce(now);
+    });
+  }
+
+  /// Records that [chatId]'s session took [pick], ids as its agent took
+  /// them, and tells its watchers its line (S85).
+  Future<void> _recordPick(
+    int chatId,
+    ({String model, String effort}) pick,
+  ) async {
+    final kind = _chats[chatId]?.agentKind ?? AgentKind.unknown;
+    ChatPick record;
+    try {
+      record = await withSession(
+        (db) => ChatPick.db.insertRow(
+          db,
+          ChatPick(
+            chatId: chatId,
+            at: _now().toUtc(),
+            model: _modelName(kind, pick.model),
+            effort: pick.effort,
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s pick: $error');
+      return;
+    }
+    (_picks[chatId] ??= []).add(record);
+    if (!_liveLines.isClosed) {
+      _liveLines.add((chatId: chatId, line: _pickLine(record)));
+    }
+  }
+
+  /// [pick]'s line in its chat (S85): "Opus · high from here".
+  static ChatItem _pickLine(ChatPick pick) => ChatItem(
+    id: 'pick:${pick.id}',
+    kind: ChatItemKind.runsOn,
+    runsOn: RunsOn(model: pick.model, effort: pick.effort),
+    truncated: false,
+    running: false,
+    queued: false,
+    at: pick.at,
+  );
+
+  /// The lines of [chatId]'s picks its session took (S85), oldest first:
+  /// its own alone, never its members'.
+  List<ChatItem> pickLinesOf(int chatId) => [
+    for (final pick in _picks[chatId] ?? const <ChatPick>[]) _pickLine(pick),
+  ];
+
   /// Keeps on [chatId]'s row the model, effort and permission mode its
   /// transcript names its agent ran with, for a chat paused before the row
   /// kept its launch's (§8.5), before its resume passes them; your
@@ -3159,6 +3508,24 @@ final class AgentService {
       effort: choices.effort,
       permissionMode: choices.permissionMode,
     );
+  }
+
+  /// Keeps what [chatId]'s live Claude agent runs on as its status line's
+  /// labels name it (S48), at once as they change (S85): a launch that named
+  /// none, and a pick or a `/model` typed into its session alike
+  /// ([runsOnRead]).
+  void _keepLabelled(HcTerminal terminal, int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        chat.agentKind != AgentKind.claude ||
+        !terminal.live ||
+        !_isTheChats(terminal)) {
+      return;
+    }
+    final model = terminal.labels[LaunchRecipe.modelLabel];
+    final effort = terminal.labels[LaunchRecipe.effortLabel];
+    if (model == null || effort == null) return;
+    runsOnRead(chatId, model: model, effort: effort);
   }
 
   /// Keeps [model], [effort] and [permissionMode] as [chatId]'s launch's:
@@ -3342,12 +3709,15 @@ final class AgentService {
     _chats[chatId] = chat.copyWith(tokenHash: tokenHashOf(token));
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
+    // Your pick that waits is what it comes back on (S85; picker.md, When a
+    // pick applies), and what its session runs from then.
+    final pick = _waitingOf(chat);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
-      model: chat.model,
-      effort: chat.effort,
+      model: pick?.model ?? chat.model,
+      effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,
       session: session,
       instructions: chat.roleBody,
@@ -3374,20 +3744,41 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
-        // Back: a relaunch's mark goes with the resume's (§8.6).
-        revived: (chat, address) => chat.copyWith(
-          hcAddress: address,
-          pausedAt: null,
-          resuming: false,
-          relaunching: false,
-        ),
-        columns: (t) => [t.hcAddress, t.pausedAt, t.resuming, t.relaunching],
+        // Back: a relaunch's mark goes with the resume's (§8.6); on your
+        // pick, which is what it runs on from here, kept as its launch's,
+        // the pick waiting gone, unless you made another meanwhile (S85).
+        revived: (chat, address) {
+          final taken = pick != null && _waitingOf(chat) == pick;
+          return chat.copyWith(
+            hcAddress: address,
+            pausedAt: null,
+            resuming: false,
+            relaunching: false,
+            model: pick?.model ?? chat.model,
+            effort: pick?.effort ?? chat.effort,
+            launchKept: pick != null || chat.launchKept,
+            pickModel: taken ? null : chat.pickModel,
+            pickEffort: taken ? null : chat.pickEffort,
+          );
+        },
+        columns: (t) => [
+          t.hcAddress,
+          t.pausedAt,
+          t.resuming,
+          t.relaunching,
+          t.model,
+          t.effort,
+          t.launchKept,
+          t.pickModel,
+          t.pickEffort,
+        ],
         joined: () => _resumedNow(chatId),
       );
     } on _NotRun catch (failed) {
       final error = failed.error;
       if (_refused(error)) {
-        // hc ran nothing: it is plainly paused again.
+        // hc ran nothing: it is plainly paused again, and a pick waits for
+        // its next resume.
         if (_chats[chatId] case final now?) {
           _chats[chatId] = now.copyWith(tokenHash: before, resuming: false);
         }
@@ -3428,6 +3819,8 @@ final class AgentService {
         _update(now);
       }
     }
+    // It runs on your pick from here (S85).
+    if (pick != null) await _recordPick(chatId, pick);
     return _viewFor(terminal, chatId);
   }
 
@@ -3577,12 +3970,13 @@ final class AgentService {
   }
 
   /// Whether what comes for [chatId]'s agent waits in the database (§21):
-  /// its chat is marked pausing, paused or resuming, or a message waits
-  /// for it there already, or is going in.
+  /// its chat is marked pausing, paused or resuming, its pick goes in
+  /// (S85), or a message waits for it there already, or is going in.
   bool _waitsFor(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return false;
     return chat.pausing ||
+        _picking.contains(chatId) ||
         chat.pausedAt != null ||
         chat.resuming ||
         _resumes.containsKey(chatId) ||
@@ -4163,6 +4557,8 @@ final class AgentService {
   /// to be ready. Null for none.
   HeldMessage? _nextHeld(int chatId) {
     if (_chats[chatId]?.pausing ?? true) return null;
+    // Its pick goes in (S85): what it holds goes after.
+    if (_picking.contains(chatId)) return null;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;
@@ -4710,6 +5106,7 @@ final class AgentService {
     }
     unawaited(_adopt(terminal));
     _keepChoicesOf(terminal, chatId);
+    _keepLabelled(terminal, chatId);
     _watchReadiness(terminal);
     _watchDialog(terminal);
     return agentViewOf(

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -19,6 +20,7 @@ import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
 import 'package:flutter/services.dart';
@@ -135,6 +137,21 @@ Future<void> showProject(
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
+}
+
+/// A new chat's third chip, what it will run on, which opens its card with
+/// Runs on (design page 12, new).
+Finder get runsOnChip => find.descendant(
+  of: find.byType(RunsOnChip),
+  matching: find.byType(HeaderChip),
+);
+
+/// Opens the new chat's third chip, and waits for its card, with Runs on,
+/// to grow, or its sheet to rise on the phone.
+Future<void> openRunsOn(WidgetTester tester) async {
+  await tester.tap(runsOnChip);
+  await tester.pump();
+  await tester.pump(motionLimit);
 }
 
 /// The open chat's composer's field.

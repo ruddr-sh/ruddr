@@ -11,6 +11,8 @@ agents:
   - stop:
   - pause:
   - resume:
+  - models:
+  - pick:
   - sendToChat:
   - cancel:
 approvals:

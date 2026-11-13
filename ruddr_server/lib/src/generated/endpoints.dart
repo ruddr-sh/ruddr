@@ -377,6 +377,46 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                   ),
         ),
+        'models': _is.MethodConnector(
+          name: 'models',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .models(session),
+        ),
+        'pick': _is.MethodConnector(
+          name: 'pick',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'model': _is.ParameterDescription(
+              name: 'model',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'effort': _is.ParameterDescription(
+              name: 'effort',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pick(
+                session,
+                params['chatId'],
+                params['model'],
+                params['effort'],
+              ),
+        ),
         'sendToChat': _is.MethodConnector(
           name: 'sendToChat',
           params: {

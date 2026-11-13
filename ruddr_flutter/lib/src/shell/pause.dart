@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import 'kept_asks.dart';
 import 'queue_link.dart';
 import 'team.dart';
 import 'thread_state.dart';
@@ -70,57 +71,24 @@ final keptPausesProvider = NotifierProvider<KeptPauses, Map<ChatId, bool>>(
   KeptPauses.new,
 );
 
-class KeptPauses extends Notifier<Map<ChatId, bool>> {
-  /// The latest ask of each chat's on its way, by its number, so that an
-  /// earlier one's answer leaves a later one.
-  final _asks = <ChatId, int>{};
-  var _made = 0;
-
-  @override
-  Map<ChatId, bool> build() {
-    _asks.clear();
-    return const {};
-  }
-
+class KeptPauses extends KeptAsks<bool> {
   /// Pauses [chat]'s agent once its turn ends (SPEC §21).
-  void pause(ChatId chat) =>
-      _ask(chat, true, () => ref.read(backendProvider).pause(chat));
+  void pause(ChatId chat) => ask(
+    chat,
+    true,
+    () => ref.read(backendProvider).pause(chat),
+    doing: _doing,
+  );
 
   /// Resumes [chat]'s paused agent with its session.
-  void resume(ChatId chat) =>
-      _ask(chat, false, () => ref.read(backendProvider).resume(chat));
+  void resume(ChatId chat) => ask(
+    chat,
+    false,
+    () => ref.read(backendProvider).resume(chat),
+    doing: _doing,
+  );
 
-  void _ask(ChatId chat, bool pausing, Future<void> Function() call) {
-    final ask = _asks[chat] = ++_made;
-    state = {...state, chat: pausing};
-    void answered() {
-      if (!ref.mounted || _asks[chat] != ask) return;
-      _asks.remove(chat);
-      state = {
-        for (final MapEntry(:key, :value) in state.entries)
-          if (key != chat) key: value,
-      };
-    }
-
-    unawaited(
-      call().then(
-        (_) => answered(),
-        onError: (Object error, StackTrace stack) {
-          answered();
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription(
-                "while pausing or resuming a chat's agent",
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  static const _doing = "while pausing or resuming a chat's agent";
 }
 
 /// Pause in a chat's header, right after its name, which becomes Resume in

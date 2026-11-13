@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../agents/runs_on.dart' as _iqoq7scq;
 import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../pages/page_entry.dart' as _i4e4nqib;
@@ -54,6 +55,7 @@ abstract class ChatItem
     this.approval,
     this.approvalEnd,
     this.wentAt,
+    this.runsOn,
     required this.at,
   }) : held = held ?? false;
 
@@ -89,6 +91,7 @@ abstract class ChatItem
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
+    _iqoq7scq.RunsOn? runsOn,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -155,6 +158,11 @@ abstract class ChatItem
       wentAt: jsonSerialization['wentAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wentAt']),
+      runsOn: jsonSerialization['runsOn'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
+              jsonSerialization['runsOn'],
+            ),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -269,6 +277,10 @@ abstract class ChatItem
 
   DateTime? wentAt;
 
+  /// A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
+  /// model by its name.
+  _iqoq7scq.RunsOn? runsOn;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -306,6 +318,7 @@ abstract class ChatItem
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     DateTime? at,
   });
   @override
@@ -343,6 +356,7 @@ abstract class ChatItem
       if (approval != null) 'approval': approval?.toJson(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
+      if (runsOn != null) 'runsOn': runsOn?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -382,6 +396,7 @@ abstract class ChatItem
       if (approval != null) 'approval': approval?.toJsonForProtocol(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
+      if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       'at': at.toJson(),
     };
   }
@@ -407,6 +422,11 @@ class _UndefinedChatItem$pageEntry extends _is.UndefinedSentinel
 class _UndefinedChatItem$approval extends _is.UndefinedSentinel
     implements _icl7p5qt.ApprovalRequest {
   const _UndefinedChatItem$approval();
+}
+
+class _UndefinedChatItem$runsOn extends _is.UndefinedSentinel
+    implements _iqoq7scq.RunsOn {
+  const _UndefinedChatItem$runsOn();
 }
 
 class _ChatItemImpl extends ChatItem {
@@ -442,6 +462,7 @@ class _ChatItemImpl extends ChatItem {
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
+    _iqoq7scq.RunsOn? runsOn,
     required DateTime at,
   }) : super._(
          id: id,
@@ -475,6 +496,7 @@ class _ChatItemImpl extends ChatItem {
          approval: approval,
          approvalEnd: approvalEnd,
          wentAt: wentAt,
+         runsOn: runsOn,
          at: at,
        );
 
@@ -514,6 +536,7 @@ class _ChatItemImpl extends ChatItem {
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     Object? approvalEnd = _Undefined,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     DateTime? at,
   }) {
     return ChatItem(
@@ -560,6 +583,9 @@ class _ChatItemImpl extends ChatItem {
           ? approvalEnd
           : this.approvalEnd,
       wentAt: wentAt is _is.UndefinedSentinel ? this.wentAt : wentAt,
+      runsOn: runsOn is _is.UndefinedSentinel
+          ? this.runsOn?.copyWith()
+          : runsOn,
       at: at ?? this.at,
     );
   }

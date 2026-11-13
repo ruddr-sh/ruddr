@@ -11,6 +11,8 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
+    as _idc6wgbi;
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
@@ -26,6 +28,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'agents/agent_error_kind.dart' as _itog65rr;
 import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
+import 'agents/agent_models.dart' as _ii2fywgk;
 import 'agents/agent_session.dart' as _iy8n6kxv;
 import 'agents/agent_state.dart' as _iqpmy2uf;
 import 'agents/agent_status_view.dart' as _i78drb9x;
@@ -35,6 +38,7 @@ import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/bring_in_outcome.dart' as _ixn6xgka;
 import 'agents/bring_in_result.dart' as _i1cj2i24;
 import 'agents/chat_pause.dart' as _iz0ttvim;
+import 'agents/chat_pick.dart' as _iz6dwt1j;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
 import 'agents/held_dequeue.dart' as _iwdp4nuo;
@@ -42,6 +46,7 @@ import 'agents/held_message.dart' as _izmubjjy;
 import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/pulled_messages.dart' as _ivy343fl;
+import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
@@ -133,6 +138,7 @@ import 'transcripts/compaction_cause.dart' as _it4fccl7;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
+export 'agents/agent_models.dart';
 export 'agents/agent_session.dart';
 export 'agents/agent_state.dart';
 export 'agents/agent_status_view.dart';
@@ -142,6 +148,7 @@ export 'agents/approval_request.dart';
 export 'agents/bring_in_outcome.dart';
 export 'agents/bring_in_result.dart';
 export 'agents/chat_pause.dart';
+export 'agents/chat_pick.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
 export 'agents/held_dequeue.dart';
@@ -149,6 +156,7 @@ export 'agents/held_message.dart';
 export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
 export 'agents/pulled_messages.dart';
+export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
 export 'approvals/approval_answer.dart';
@@ -255,6 +263,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_itog65rr.AgentErrorKind>,
           _isc.getType<_i5njomxk.AgentException>,
           _isc.getType<_izkpm8ig.AgentKind>,
+          _isc.getType<_ii2fywgk.AgentModels>,
           _isc.getType<_iy8n6kxv.AgentSession>,
           _isc.getType<_iqpmy2uf.AgentState>,
           _isc.getType<_i78drb9x.AgentStatusView>,
@@ -264,6 +273,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixn6xgka.BringInOutcome>,
           _isc.getType<_i1cj2i24.BringInResult>,
           _isc.getType<_iz0ttvim.ChatPause>,
+          _isc.getType<_iz6dwt1j.ChatPick>,
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
           _isc.getType<_iwdp4nuo.HeldDequeue>,
@@ -271,6 +281,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iphg2u0l.HeldState>,
           _isc.getType<_i6r409nh.LaunchRequest>,
           _isc.getType<_ivy343fl.PulledMessages>,
+          _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_id82vc12.SessionState>,
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
@@ -362,6 +373,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_itog65rr.AgentErrorKind?>,
           _isc.getType<_i5njomxk.AgentException?>,
           _isc.getType<_izkpm8ig.AgentKind?>,
+          _isc.getType<_ii2fywgk.AgentModels?>,
           _isc.getType<_iy8n6kxv.AgentSession?>,
           _isc.getType<_iqpmy2uf.AgentState?>,
           _isc.getType<_i78drb9x.AgentStatusView?>,
@@ -371,6 +383,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixn6xgka.BringInOutcome?>,
           _isc.getType<_i1cj2i24.BringInResult?>,
           _isc.getType<_iz0ttvim.ChatPause?>,
+          _isc.getType<_iz6dwt1j.ChatPick?>,
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
           _isc.getType<_iwdp4nuo.HeldDequeue?>,
@@ -378,6 +391,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iphg2u0l.HeldState?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
           _isc.getType<_ivy343fl.PulledMessages?>,
+          _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_id82vc12.SessionState?>,
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
@@ -466,12 +480,12 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
           _isc.getType<_it4fccl7.CompactionCause?>,
+          _isc.getType<List<String>>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_i7toboks.AgentView>>,
           _isc.getType<List<_i7toboks.AgentView>?>,
           _isc.getType<List<_i1ptz1t8.ChatImage>>,
           _isc.getType<List<_i1ptz1t8.ChatImage>?>,
-          _isc.getType<List<String>>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
           _isc.getType<List<_i9o1x8ky.ChatItem>>,
           _isc.getType<List<_i9o1x8ky.ChatItem>?>,
@@ -504,6 +518,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ifyec8zy.StateBlockView>>,
           _isc.getType<List<_ifyec8zy.StateBlockView>?>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
+          _isc.getType<List<_idc6wgbi.AgentModels>>,
           _isc.getType<List<_invvmr0o.ChatImage>>,
           _isc.getType<List<_invvmr0o.ChatImage>?>,
           _isc.getType<List<String>>,
@@ -519,6 +534,7 @@ class Protocol extends _isc.SerializationManager
           'AgentErrorKind',
           'AgentException',
           'AgentKind',
+          'AgentModels',
           'AgentSession',
           'AgentState',
           'AgentStatusView',
@@ -528,6 +544,7 @@ class Protocol extends _isc.SerializationManager
           'BringInOutcome',
           'BringInResult',
           'ChatPause',
+          'ChatPick',
           'FleetEvent',
           'FleetEventKind',
           'HeldDequeue',
@@ -535,6 +552,7 @@ class Protocol extends _isc.SerializationManager
           'HeldState',
           'LaunchRequest',
           'PulledMessages',
+          'RunsOn',
           'ScreenView',
           'SessionState',
           'ApprovalAnswer',
@@ -659,6 +677,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _izkpm8ig.AgentKind) {
       return _izkpm8ig.AgentKind.fromJson(data) as T;
     }
+    if (t == _ii2fywgk.AgentModels) {
+      return _ii2fywgk.AgentModels.fromJson(data) as T;
+    }
     if (t == _iy8n6kxv.AgentSession) {
       return _iy8n6kxv.AgentSession.fromJson(data) as T;
     }
@@ -686,6 +707,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _iz0ttvim.ChatPause) {
       return _iz0ttvim.ChatPause.fromJson(data) as T;
     }
+    if (t == _iz6dwt1j.ChatPick) {
+      return _iz6dwt1j.ChatPick.fromJson(data) as T;
+    }
     if (t == _i05vqdbu.FleetEvent) {
       return _i05vqdbu.FleetEvent.fromJson(data) as T;
     }
@@ -706,6 +730,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ivy343fl.PulledMessages) {
       return _ivy343fl.PulledMessages.fromJson(data) as T;
+    }
+    if (t == _i57yxfei.RunsOn) {
+      return _i57yxfei.RunsOn.fromJson(data) as T;
     }
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
@@ -982,6 +1009,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_izkpm8ig.AgentKind?>()) {
       return (data != null ? _izkpm8ig.AgentKind.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ii2fywgk.AgentModels?>()) {
+      return (data != null ? _ii2fywgk.AgentModels.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iy8n6kxv.AgentSession?>()) {
       return (data != null ? _iy8n6kxv.AgentSession.fromJson(data) : null) as T;
     }
@@ -1013,6 +1043,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iz0ttvim.ChatPause?>()) {
       return (data != null ? _iz0ttvim.ChatPause.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iz6dwt1j.ChatPick?>()) {
+      return (data != null ? _iz6dwt1j.ChatPick.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i05vqdbu.FleetEvent?>()) {
       return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
     }
@@ -1036,6 +1069,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ivy343fl.PulledMessages?>()) {
       return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i57yxfei.RunsOn?>()) {
+      return (data != null ? _i57yxfei.RunsOn.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
@@ -1337,6 +1373,9 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
     }
+    if (t == List<String>) {
+      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
     if (t == List<_ivp3ei8d.ApprovalRequest>) {
       return (data as List)
               .map((e) => deserialize<_ivp3ei8d.ApprovalRequest>(e))
@@ -1370,9 +1409,6 @@ class Protocol extends _isc.SerializationManager
                     .toList()
               : null)
           as T;
-    }
-    if (t == List<String>) {
-      return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
     if (t == List<_ir1itzfs.ServerChange>) {
       return (data as List)
@@ -1590,6 +1626,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_idc6wgbi.AgentModels>) {
+      return (data as List)
+              .map((e) => deserialize<_idc6wgbi.AgentModels>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_invvmr0o.ChatImage>) {
       return (data as List)
               .map((e) => deserialize<_invvmr0o.ChatImage>(e))
@@ -1651,6 +1693,7 @@ class Protocol extends _isc.SerializationManager
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
       _i5njomxk.AgentException => 'AgentException',
       _izkpm8ig.AgentKind => 'AgentKind',
+      _ii2fywgk.AgentModels => 'AgentModels',
       _iy8n6kxv.AgentSession => 'AgentSession',
       _iqpmy2uf.AgentState => 'AgentState',
       _i78drb9x.AgentStatusView => 'AgentStatusView',
@@ -1660,6 +1703,7 @@ class Protocol extends _isc.SerializationManager
       _ixn6xgka.BringInOutcome => 'BringInOutcome',
       _i1cj2i24.BringInResult => 'BringInResult',
       _iz0ttvim.ChatPause => 'ChatPause',
+      _iz6dwt1j.ChatPick => 'ChatPick',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
       _iwdp4nuo.HeldDequeue => 'HeldDequeue',
@@ -1667,6 +1711,7 @@ class Protocol extends _isc.SerializationManager
       _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
       _ivy343fl.PulledMessages => 'PulledMessages',
+      _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
@@ -1775,6 +1820,8 @@ class Protocol extends _isc.SerializationManager
         return 'AgentException';
       case _izkpm8ig.AgentKind():
         return 'AgentKind';
+      case _ii2fywgk.AgentModels():
+        return 'AgentModels';
       case _iy8n6kxv.AgentSession():
         return 'AgentSession';
       case _iqpmy2uf.AgentState():
@@ -1793,6 +1840,8 @@ class Protocol extends _isc.SerializationManager
         return 'BringInResult';
       case _iz0ttvim.ChatPause():
         return 'ChatPause';
+      case _iz6dwt1j.ChatPick():
+        return 'ChatPick';
       case _i05vqdbu.FleetEvent():
         return 'FleetEvent';
       case _ibwbjfb4.FleetEventKind():
@@ -1807,6 +1856,8 @@ class Protocol extends _isc.SerializationManager
         return 'LaunchRequest';
       case _ivy343fl.PulledMessages():
         return 'PulledMessages';
+      case _i57yxfei.RunsOn():
+        return 'RunsOn';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
       case _id82vc12.SessionState():
@@ -2002,6 +2053,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'AgentKind') {
       return deserialize<_izkpm8ig.AgentKind>(data['data']);
     }
+    if (dataClassName == 'AgentModels') {
+      return deserialize<_ii2fywgk.AgentModels>(data['data']);
+    }
     if (dataClassName == 'AgentSession') {
       return deserialize<_iy8n6kxv.AgentSession>(data['data']);
     }
@@ -2029,6 +2083,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ChatPause') {
       return deserialize<_iz0ttvim.ChatPause>(data['data']);
     }
+    if (dataClassName == 'ChatPick') {
+      return deserialize<_iz6dwt1j.ChatPick>(data['data']);
+    }
     if (dataClassName == 'FleetEvent') {
       return deserialize<_i05vqdbu.FleetEvent>(data['data']);
     }
@@ -2049,6 +2106,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PulledMessages') {
       return deserialize<_ivy343fl.PulledMessages>(data['data']);
+    }
+    if (dataClassName == 'RunsOn') {
+      return deserialize<_i57yxfei.RunsOn>(data['data']);
     }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);

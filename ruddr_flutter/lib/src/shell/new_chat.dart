@@ -32,6 +32,8 @@ class NewChat {
     this.roles,
     this.roleChosen = false,
     this.kindChosen = false,
+    this.pickedModel,
+    this.pickedEffort,
     this.started,
     this.asks = 0,
   });
@@ -81,6 +83,41 @@ class NewChat {
   /// that role's file names then leaves as it is.
   final bool kindChosen;
 
+  /// The model you picked for it, until you send; null for what its role's
+  /// file names for [kind], else [kind]'s own ([modelOf]). Another role or
+  /// agent takes it back.
+  final String? pickedModel;
+
+  /// The effort you picked for it, likewise ([effortOf]).
+  final String? pickedEffort;
+
+  /// Whether you picked its model or its effort.
+  bool get picked => pickedModel != null || pickedEffort != null;
+
+  /// The model it starts on, given [kind]'s models and efforts [lists]:
+  /// what you picked, else what its role's file names for [kind], by its
+  /// name in [lists], else [kind]'s own; null where none is known, as before
+  /// the server lists them, and where it names no agent's own.
+  String? modelOf(AgentModels? lists) => lists == null
+      ? null
+      : pickedModel ??
+            switch (roleFile?.model) {
+              final model? => lists.nameOf(model),
+              null => lists.own?.model,
+            };
+
+  /// The effort it starts on, as [modelOf] finds its model.
+  String? effortOf(AgentModels? lists) => lists == null
+      ? null
+      : pickedEffort ?? roleFile?.effort ?? lists.own?.effort;
+
+  /// Its role's file while it names [kind], whose model and effort, each
+  /// alone, it starts on unless you pick others.
+  Role? get roleFile {
+    final file = roles?.where((file) => file.name == role).firstOrNull;
+    return file?.agent == kind ? file : null;
+  }
+
   /// Its chat, once the first message started the agent.
   final ChatId? started;
 
@@ -118,10 +155,14 @@ class NewChat {
         ? Role.coordinator
         : null;
     final file = roles.where((file) => file.name == role).firstOrNull;
+    final kind = kindChosen ? this.kind : file?.agent ?? this.kind;
     return copyWith(
       roles: List.unmodifiable(roles),
       role: role,
-      kind: kindChosen ? kind : file?.agent ?? kind,
+      kind: kind,
+      // A pick of another agent's goes with it.
+      pickedModel: kind == this.kind ? pickedModel : null,
+      pickedEffort: kind == this.kind ? pickedEffort : null,
     );
   }
 
@@ -133,6 +174,8 @@ class NewChat {
     List<Role>? roles,
     bool? roleChosen,
     bool? kindChosen,
+    Object? pickedModel = _same,
+    Object? pickedEffort = _same,
     ChatId? started,
     int? asks,
   }) => NewChat(
@@ -146,6 +189,12 @@ class NewChat {
     roles: roles ?? this.roles,
     roleChosen: roleChosen ?? this.roleChosen,
     kindChosen: kindChosen ?? this.kindChosen,
+    pickedModel: identical(pickedModel, _same)
+        ? this.pickedModel
+        : pickedModel as String?,
+    pickedEffort: identical(pickedEffort, _same)
+        ? this.pickedEffort
+        : pickedEffort as String?,
     started: started ?? this.started,
     asks: asks ?? this.asks,
   );
@@ -268,7 +317,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
 
   /// Starts it in the role [name] instead, or in none when it's null, until
   /// you send. A role brings the agent its file names to Runs on; No role
-  /// leaves Runs on as it is.
+  /// leaves Runs on as it is. Either brings what its file names to run on,
+  /// in place of a pick.
   void chooseRole(String? name) {
     final draft = state;
     if (draft == null || _starting != null) return;
@@ -278,14 +328,39 @@ class NewChatNotifier extends Notifier<NewChat?> {
       roleChosen: true,
       kind: name == null ? null : file?.agent,
       kindChosen: name == null ? null : false,
+      pickedModel: null,
+      pickedEffort: null,
     );
   }
 
-  /// Starts it on [kind] instead, until you send.
+  /// Starts it on [kind] instead, until you send, on what its role names
+  /// for it, else its own, in place of a pick (picker.md: choosing Codex
+  /// redraws the rows).
   void runOn(AgentKind kind) {
     final draft = state;
     if (draft == null || _starting != null) return;
-    state = draft.copyWith(kind: kind, kindChosen: true);
+    state = draft.copyWith(
+      kind: kind,
+      kindChosen: true,
+      pickedModel: kind == draft.kind ? draft.pickedModel : null,
+      pickedEffort: kind == draft.kind ? draft.pickedEffort : null,
+    );
+  }
+
+  /// Starts it on [model], one of its agent's, until you send, at the effort
+  /// it starts on else.
+  void pickModel(String model) {
+    final draft = state;
+    if (draft == null || _starting != null) return;
+    state = draft.copyWith(pickedModel: model);
+  }
+
+  /// Starts it at [effort], one of its agent's, until you send, on the
+  /// model it starts on else.
+  void pickEffort(String effort) {
+    final draft = state;
+    if (draft == null || _starting != null) return;
+    state = draft.copyWith(pickedEffort: effort);
   }
 
   /// Whether a message can go now: not while no folder is known, which the
@@ -341,6 +416,10 @@ class NewChatNotifier extends Notifier<NewChat?> {
           task: text,
           seed: draft.seed,
           role: draft.role,
+          // What you picked alone: the server takes the rest from the
+          // role's file, else the agent's own.
+          model: draft.pickedModel,
+          effort: draft.pickedEffort,
           images: images,
         );
     _starting = launch;

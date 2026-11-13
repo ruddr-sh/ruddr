@@ -375,7 +375,7 @@ void main() {
         await settle(tester);
 
         expect(item('Another folder…'), findsOneWidget);
-        expect(item('Runs on'), findsNothing);
+        expect(item('No role'), findsNothing);
       },
     );
   });
@@ -489,7 +489,7 @@ void main() {
 
       expect(tester.getRect(menu).bottom, phoneDrawing.height);
       expect(
-        tester.getRect(item('Runs on')).bottom,
+        tester.getRect(item('Reviewer')).bottom,
         lessThanOrEqualTo(phoneDrawing.height - 24),
       );
     },

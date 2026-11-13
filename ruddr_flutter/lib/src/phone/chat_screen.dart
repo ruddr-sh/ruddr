@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../shell/agent_card.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
@@ -92,12 +93,18 @@ class ChatScreen extends ConsumerWidget {
             ],
             title: Row(
               children: [
-                ChatAvatar(
-                  chat: chat,
-                  size: 24,
-                  dot: false,
-                  ring: palette.page,
-                ),
+                // Its agent's, which opens its card as a sheet (design page
+                // 12, the phone); a new chat's chip does before its first
+                // message.
+                if (draft == null)
+                  AgentAvatar(chat: chat, ring: palette.page)
+                else
+                  ChatAvatar(
+                    chat: chat,
+                    size: 24,
+                    dot: false,
+                    ring: palette.page,
+                  ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: NameAndDoors(

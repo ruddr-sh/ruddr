@@ -76,19 +76,35 @@ abstract interface class Backend {
   /// Starts [kind]'s agent in [folder] with [task] as its first message, and
   /// [images] with it as [send] sends them, in a new chat whose avatar is
   /// drawn from [seed], in [role], a role's name, or in none when it's null,
-  /// and returns that chat. A role the server hasn't got fails it.
+  /// and returns that chat. A role the server hasn't got fails it. It runs
+  /// on [model] and at [effort], what you picked, by their names in its
+  /// agent's lists, and on what its role's file names for either you didn't
+  /// pick, else on its agent's own (picker.md, *A new chat*; S85).
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
     required String task,
     required String seed,
     String? role,
+    String? model,
+    String? effort,
     List<YourImage> images = const [],
   });
 
   /// The roles a new chat can start in, as the server reads its roles/
   /// folder now, by name (SPEC §19).
   Future<List<Role>> roles();
+
+  /// Each agent's models and efforts, as the server's settings list them,
+  /// with any model a role names (picker.md, *The lists*; S85's
+  /// agents.models): none from a server without them.
+  Future<List<AgentModels>> agentModels();
+
+  /// Has [chat]'s agent run on [runsOn] (S85's agents.pick, your voice
+  /// alone): an idle agent at once, a working one at its turn's end, a
+  /// paused one at its resume, its chat's row carrying the pick until then;
+  /// its line then says it in its chat (picker.md, *When a pick applies*).
+  Future<void> pick(ChatId chat, RunsOn runsOn);
 
   /// Names [chat] [name], yours, on every device: its row shows it over its
   /// agent's titles. Null clears it, and its agent's latest title shows
@@ -402,6 +418,12 @@ final decisionsProvider = StreamProvider<List<Decision>>(
 
 /// Every page agents put on their chats, in the order they were opened.
 /// Until the first list arrives there are none to show.
+/// Each agent's models and efforts ([Backend.agentModels]), as the server
+/// last gave them: read once, and again once the server failed it.
+final agentModelsProvider = FutureProvider<List<AgentModels>>(
+  (ref) => ref.watch(backendProvider).agentModels(),
+);
+
 final agentPagesProvider = StreamProvider<List<AgentPage>>(
   (ref) => ref.watch(backendProvider).watchAgentPages(),
 );

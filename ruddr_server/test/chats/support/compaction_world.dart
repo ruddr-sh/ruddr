@@ -427,6 +427,36 @@ String codexTurnEnd(DateTime at) => jsonEncode({
   'payload': {'type': 'task_complete'},
 });
 
+/// Codex's thread settings at [at]: what its session runs on from there,
+/// as its `/model` applies them (S85's second probe).
+String codexSettings(String model, String effort, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'thread_settings_applied',
+    'thread_settings': {'model': model, 'reasoning_effort': effort},
+  },
+});
+
+/// Codex's context of a turn at [at]: its [model], [effort] and approval
+/// policy, [approval].
+String codexTurnContext(
+  String model,
+  String effort,
+  DateTime at, {
+  String approval = 'on-request',
+}) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'turn_context',
+  'payload': {
+    'cwd': '/work',
+    'approval_policy': approval,
+    'model': model,
+    'effort': effort,
+    'summary': 'none',
+  },
+});
+
 /// [text] as Claude records a paste of it in a queued message, marked
 /// (SPEC §9.4): the queue trims the blank lines around its marks.
 String claudePasted(String text, {String id = 'a1b2'}) =>

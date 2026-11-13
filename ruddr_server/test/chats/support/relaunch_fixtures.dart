@@ -6,7 +6,8 @@ import 'package:test/test.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../transcripts/support/fixtures.dart';
-import 'compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'compaction_world.dart'
+    show claudeReply, claudeTurnEnd, codexPrompt, codexReply, codexTurnEnd;
 import 'pause_world.dart';
 
 /// Launches Claude with [model] and [effort] in a folder of its own,
@@ -49,6 +50,43 @@ Future<AgentView> claudeIn(
   await world.status(agent.id, state);
   return agent;
 }
+
+/// Launches Codex with [model] and [effort] in a folder of its own,
+/// reporting thread [session], its rollout's one turn that ended, hc
+/// saying [state]; returns its agent.
+Future<AgentView> codexIn(
+  PauseWorld world, {
+  required String session,
+  String? model,
+  String? effort,
+  required String state,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('work.');
+  addTearDown(() => folder.delete(recursive: true));
+  final agent = await world.agents.launch(
+    LaunchRequest(
+      kind: AgentKind.codex,
+      cwd: folder.path,
+      model: model,
+      effort: effort,
+    ),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  await writeLines(path, [
+    codexPrompt('prompt-$session', 'Ready?', at),
+    codexReply('reply-$session', 'Ready.', at),
+    codexTurnEnd(at),
+  ]);
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  return agent;
+}
+
+/// The transcript [agent]'s terminal is labelled with.
+String transcriptOf(PauseWorld world, AgentView agent) =>
+    world.agents.gateway.terminals[agent.id]!.labels['ruddr.transcript']!;
 
 /// Makes [agent] look launched under launch [version] (SPEC §8.6): its
 /// terminal labelled with it.

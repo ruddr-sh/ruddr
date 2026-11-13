@@ -1,0 +1,380 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/team.dart';
+
+import '../phone/agent_sheet_test.dart' show openSheet;
+import '../shell/agent_card_test.dart' show agentAvatar, openCard, pick;
+import '../shell/compaction_test.dart' show restOn;
+import '../shell/team_test.dart' show withMember;
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart' show setWindowSize;
+import '../support/phone_screen.dart';
+import '../support/fixtures.dart';
+import '../support/picker_fixtures.dart';
+import '../support/system.dart';
+
+// Design page 12's states (design/picker/index.html), drawn by the app on
+// the fake, light and dark, to set beside the page's.
+
+/// Starts the app as a desktop drawing in [brightness] on [backend], and
+/// opens Design pages. A new chat draws the same avatar each run.
+Future<void> startDesk(
+  WidgetTester tester,
+  Brightness brightness,
+  FakeBackend backend,
+) async {
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(PickerPage.now),
+    seeds: () => 'as56',
+  );
+  await showChat(tester, PickerPage.designPages.id);
+}
+
+/// At rest: nothing names the model.
+Future<void> drawRest(WidgetTester tester, Brightness brightness) =>
+    startDesk(tester, brightness, PickerPage.backend(PickerPage.designPages));
+
+/// Resting on the avatar: its tip.
+Future<void> drawTip(WidgetTester tester, Brightness brightness) async {
+  await drawRest(tester, brightness);
+  await restOn(tester, agentAvatar);
+}
+
+/// Its card open.
+Future<void> drawOpen(WidgetTester tester, Brightness brightness) async {
+  await drawRest(tester, brightness);
+  await openCard(tester);
+}
+
+/// At work, Opus · high picked: the ring, and the tip saying what comes.
+Future<void> drawWait(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    PickerPage.backend(
+      PickerPage.working.copyWith(pick: const RunsOn('Opus', 'high')),
+    ),
+  );
+  await restOn(tester, agentAvatar);
+}
+
+/// Opus · high picked at rest: its line, and the agent's next message.
+Future<void> drawApplied(WidgetTester tester, Brightness brightness) async {
+  final backend = PickerPage.backend(PickerPage.designPages);
+  await startDesk(tester, brightness, backend);
+  await openCard(tester);
+  await pick(tester, 'high');
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  backend.write(PickerPage.designPages.id, [
+    AgentMessage(
+      id: 'picker-3',
+      at: DateTime(2026, 11, 12, 16, 15),
+      text: 'On it: round 2 of the picker.',
+    ),
+  ]);
+  await deliver(tester);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Design pages pushed on the phone's screen in [brightness].
+Future<void> drawPhoneRest(WidgetTester tester, Brightness brightness) async {
+  setSystemBrightness(tester, brightness);
+  setWindowSize(tester, phoneScreen);
+  await pumpApp(
+    tester,
+    backend: PickerPage.backend(PickerPage.designPages),
+    clock: drawingClock(PickerPage.now),
+  );
+  await tester.tap(find.text('Design pages · herdr'));
+  await settle(tester);
+}
+
+/// Its card risen as a sheet on the phone.
+Future<void> drawPhoneSheet(WidgetTester tester, Brightness brightness) async {
+  await drawPhoneRest(tester, brightness);
+  await openSheet(tester);
+}
+
+/// A new chat opened from Design pages, in herdr: its third chip.
+Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
+  await drawRest(tester, brightness);
+  await tapPlus(tester);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// The new chat's card open from its third chip, on Claude.
+Future<void> drawNewOpen(WidgetTester tester, Brightness brightness) async {
+  await drawNew(tester, brightness);
+  await tester.tap(runsOnChip);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// The new chat's card with Codex chosen in Runs on.
+Future<void> drawNewCodex(WidgetTester tester, Brightness brightness) async {
+  await drawNewOpen(tester, brightness);
+  await tester.tap(find.text('Codex'));
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// Search's team strip: its implementer on terra · high with sol · high
+/// waiting, its prototyper on Opus · max.
+Future<void> drawStrip(WidgetTester tester, Brightness brightness) async {
+  setDesktopDrawingSize(tester);
+  setSystemBrightness(tester, brightness);
+  final chats = withMember(
+    withMember(
+      TeamState.atRest,
+      TeamState.implementer.copyWith(
+        runsOn: const RunsOn('terra', 'high'),
+        pick: const RunsOn('sol', 'high'),
+      ),
+    ),
+    TeamState.prototyper.copyWith(runsOn: const RunsOn('Opus', 'max')),
+  );
+  await pumpApp(
+    tester,
+    backend: FakeBackend(chats: chats),
+    frame: FakeFrame(),
+  );
+  await showChat(tester, TeamState.search.id);
+  await tester.tap(find.byType(TeamButton));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('Given the picker at rest in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRest(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-rest.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the picker at rest in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawRest(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-rest.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's tip in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawTip(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-tip.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's tip in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawTip(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-tip.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawOpen(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-open.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawOpen(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-open.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a pick waiting in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWait(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-wait.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a pick waiting in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawWait(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-wait.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a pick applied in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawApplied(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-applied.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given a pick applied in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawApplied(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-applied.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages on the phone in the light theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    await drawPhoneRest(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-phone-rest.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets('Given Design pages on the phone in the dark theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    await drawPhoneRest(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-phone-rest.dark');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets("Given the agent's sheet on the phone in the light theme, "
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    await drawPhoneSheet(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-phone-sheet.light');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets("Given the agent's sheet on the phone in the dark theme, "
+      'when the screen is captured, '
+      "then the capture is the size of the phone's screen.", (tester) async {
+    await drawPhoneSheet(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-phone-sheet.dark');
+
+    expect(size, phoneScreen);
+  });
+
+  testWidgets("Given a new chat's third chip in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNew(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-new.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a new chat's third chip in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNew(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-new.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a new chat's card in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNewOpen(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-newopen.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a new chat's card in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNewOpen(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-newopen.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a new chat's card on Codex in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNewCodex(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-newcodex.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given a new chat's card on Codex in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawNewCodex(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-newcodex.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the team strip's models in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawStrip(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-strip.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the team strip's models in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawStrip(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-strip.dark');
+
+    expect(size, desktopDrawing);
+  });
+}

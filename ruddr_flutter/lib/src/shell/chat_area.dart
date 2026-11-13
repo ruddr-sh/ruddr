@@ -22,6 +22,7 @@ import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
+import 'agent_card.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
@@ -322,12 +323,17 @@ class _ChatView extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                   ],
-                  ChatAvatar(
-                    chat: chat,
-                    size: 24,
-                    dot: false,
-                    ring: palette.page,
-                  ),
+                  // Its agent's, which opens its card (design page 12); a
+                  // new chat's third chip does before its first message.
+                  if (draft == null)
+                    AgentAvatar(chat: chat, ring: palette.page)
+                  else
+                    ChatAvatar(
+                      chat: chat,
+                      size: 24,
+                      dot: false,
+                      ring: palette.page,
+                    ),
                   const SizedBox(width: 10),
                   // The doors, then the team, end the row (navigation.md,
                   // One door per kind), the doors' names folding away
@@ -749,11 +755,14 @@ class _NewChatHeader extends StatelessWidget {
   }
 }
 
-/// A new chat's chips (the shell page, new): the chip of the project it
-/// starts in, then the chip of what starts, its role, each opening its menu.
-/// Given less room than both need, the project chip gives way first, its
-/// name ending in …, down to half the room; then the chip of what starts
-/// gives way too, as a long role's does on the phone.
+/// A new chat's chips (the shell page, new; design page 12, new): the chip
+/// of the project it starts in, the chip of what starts, its role, each
+/// opening its menu, then the chip of what it runs on, opening its card
+/// ([RunsOnChip]). Given less room than they need, what it runs on stays
+/// whole, up to half the room. Of the rest, the shorter of the project's
+/// and the role's chips stands whole while it leaves the other a quarter,
+/// the other's name ending in …, as a long folder's does beside Coordinator
+/// on the phone; past that, each takes half.
 ///
 /// Each menu reads what it shows itself, so a choice shows in the frame it
 /// is made, in the phone's sheet too, which comes again with its chip only
@@ -790,7 +799,7 @@ class NewChatChips extends ConsumerWidget {
         ),
       ),
       role: Popover(
-        // What starts: a role, or none, on Claude or Codex.
+        // What starts: a role, or none.
         anchor: (context, toggle) => HeaderChip(
           label: switch (draft.role) {
             final role? => Role.labelOf(role),
@@ -805,17 +814,22 @@ class NewChatChips extends ConsumerWidget {
           },
         ),
       ),
+      runsOn: RunsOnChip(draft: draft),
     );
   }
 }
 
-/// The project chip, then the role chip, side by side, each as wide as it
-/// needs. Given less room, the role chip takes what it needs, up to what the
-/// project chip leaves or half the room, whichever is more, and the project
-/// chip the rest.
+/// The project chip, the role chip, then the chip of what it runs on, side
+/// by side, each as wide as it needs. Given less room, the last takes what
+/// it needs up to half the room; of the rest, the shorter of the other two
+/// takes what it needs while that leaves the other a quarter, and the other
+/// what remains; past that, each takes half.
 class _Chips extends MultiChildRenderObjectWidget {
-  _Chips({required Widget project, required Widget role})
-    : super(children: [project, role]);
+  _Chips({
+    required Widget project,
+    required Widget role,
+    required Widget runsOn,
+  }) : super(children: [project, role, runsOn]);
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderChips();
@@ -831,44 +845,52 @@ class _RenderChips extends RenderBox
   static const _gap = 10.0;
 
   RenderBox get _project => firstChild!;
-  RenderBox get _role => lastChild!;
+  RenderBox get _role => childAfter(_project)!;
+  RenderBox get _runsOn => lastChild!;
 
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _ChipData) child.parentData = _ChipData();
   }
 
-  /// The most the role chip takes of [room], the chips' room past the gap:
-  /// what the project chip leaves it, or half the room if that is less.
-  double _roleRoom(double room) =>
-      math.max(room - _project.getMaxIntrinsicWidth(double.infinity), room / 2);
-
-  /// The chips' size, each chip laid out by [lay]: the role chip first, in
-  /// all the room it may take, since its width glides to another role's,
-  /// then the project chip in what the role chip leaves.
+  /// The chips' size, each chip laid out by [lay]. Their rooms come from
+  /// the widths the chips glide to, not the ones they glide through, and
+  /// while all three fit, each has the whole room: a chip's glide to
+  /// another role's or model's width moves no other chip's room, which
+  /// would end that chip's own glide at once ([GlideSize]).
   Size _arrange(
     BoxConstraints constraints,
     Size Function(RenderBox chip, BoxConstraints constraints) lay,
   ) {
-    final room = math.max(0.0, constraints.maxWidth - _gap);
-    final role = lay(
-      _role,
-      BoxConstraints(
-        maxWidth: _roleRoom(room),
-        maxHeight: constraints.maxHeight,
-      ),
+    final all = math.max(0.0, constraints.maxWidth - 2 * _gap);
+    BoxConstraints upTo(double width) => BoxConstraints(
+      maxWidth: math.max(0.0, width),
+      maxHeight: constraints.maxHeight,
     );
-    final folder = lay(
-      _project,
-      BoxConstraints(
-        maxWidth: math.max(0.0, room - role.width),
-        maxHeight: constraints.maxHeight,
-      ),
-    );
+    double wants(RenderBox chip) => chip.getMaxIntrinsicWidth(double.infinity);
+    final Size folder, role, runsOn;
+    if (wants(_project) + wants(_role) + wants(_runsOn) <= all) {
+      runsOn = lay(_runsOn, upTo(all));
+      role = lay(_role, upTo(all));
+      folder = lay(_project, upTo(all));
+    } else {
+      runsOn = lay(_runsOn, upTo(all / 2));
+      final rest = math.max(0.0, all - math.min(wants(_runsOn), all / 2));
+      final (project, named) = (wants(_project), wants(_role));
+      role = lay(
+        _role,
+        upTo(switch (math.min(project, named)) {
+          final shorter when shorter > rest * 3 / 4 => rest / 2,
+          _ when named <= project => rest * 3 / 4,
+          _ => rest - project,
+        }),
+      );
+      folder = lay(_project, upTo(rest - role.width));
+    }
     return constraints.constrain(
       Size(
-        folder.width + _gap + role.width,
-        math.max(folder.height, role.height),
+        folder.width + _gap + role.width + _gap + runsOn.width,
+        math.max(math.max(folder.height, role.height), runsOn.height),
       ),
     );
   }
@@ -887,6 +909,7 @@ class _RenderChips extends RenderBox
         );
     place(_project, 0);
     place(_role, _project.size.width + _gap);
+    place(_runsOn, _project.size.width + _gap + _role.size.width + _gap);
   }
 
   @override
@@ -899,25 +922,31 @@ class _RenderChips extends RenderBox
   double computeMinIntrinsicWidth(double height) =>
       _project.getMinIntrinsicWidth(height) +
       _gap +
-      _role.getMinIntrinsicWidth(height);
+      _role.getMinIntrinsicWidth(height) +
+      _gap +
+      _runsOn.getMinIntrinsicWidth(height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
       _project.getMaxIntrinsicWidth(height) +
       _gap +
-      _role.getMaxIntrinsicWidth(height);
+      _role.getMaxIntrinsicWidth(height) +
+      _gap +
+      _runsOn.getMaxIntrinsicWidth(height);
 
   @override
-  double computeMinIntrinsicHeight(double width) => math.max(
+  double computeMinIntrinsicHeight(double width) => [
     _project.getMinIntrinsicHeight(width),
     _role.getMinIntrinsicHeight(width),
-  );
+    _runsOn.getMinIntrinsicHeight(width),
+  ].reduce(math.max);
 
   @override
-  double computeMaxIntrinsicHeight(double width) => math.max(
+  double computeMaxIntrinsicHeight(double width) => [
     _project.getMaxIntrinsicHeight(width),
     _role.getMaxIntrinsicHeight(width),
-  );
+    _runsOn.getMaxIntrinsicHeight(width),
+  ].reduce(math.max);
 
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) =>
@@ -993,10 +1022,11 @@ class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
 }
 
 /// The role chip's menu (the shell page, new, note 5): Coordinator, while
-/// the server has its role or hasn't said, No role, the server's other roles
-/// by name, and what it runs on, Claude or Codex. It reads them and what is
-/// chosen itself: the roles that come while it's open open in place, and
-/// Coordinator folds away when they come without it.
+/// the server has its role or hasn't said, No role, and the server's other
+/// roles by name; what it runs on is the third chip's (design page 12). It
+/// reads them and what is chosen itself: the roles that come while it's
+/// open open in place, and Coordinator folds away when they come without
+/// it.
 class _RoleMenu extends ConsumerStatefulWidget {
   const _RoleMenu({required this.onChosen});
 
@@ -1011,14 +1041,12 @@ class _RoleMenuState extends ConsumerState<_RoleMenu> {
   // What it shows, which stays while the menu goes with a chat that started.
   String? _role = Role.coordinator;
   List<Role>? _roles;
-  var _kind = AgentKind.claude;
 
   @override
   Widget build(BuildContext context) {
     if (ref.watch(newChatProvider) case final draft?) {
       _role = draft.role;
       _roles = draft.roles;
-      _kind = draft.kind;
     }
     final roles = _roles;
     final coordinator =
@@ -1059,16 +1087,6 @@ class _RoleMenuState extends ConsumerState<_RoleMenu> {
                       ),
                   ],
                 ),
-        ),
-        const MenuDivider(),
-        MenuItem(
-          label: 'Runs on',
-          trailing: Tabs<AgentKind>(
-            values: AgentKind.values,
-            chosen: _kind,
-            labelOf: (kind) => kind.label,
-            onChosen: ref.read(newChatProvider.notifier).runOn,
-          ),
         ),
       ],
     );

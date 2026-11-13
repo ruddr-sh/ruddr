@@ -45,6 +45,80 @@ enum AgentKind {
   final String label;
 }
 
+/// What an agent runs on (picker.md): one of its agent's models, and an
+/// effort.
+@immutable
+class RunsOn {
+  const RunsOn(this.model, this.effort);
+
+  final String model;
+  final String effort;
+
+  /// As its tip and its line say it: `Opus · high`.
+  String get label => '$model · $effort';
+
+  @override
+  bool operator ==(Object other) =>
+      other is RunsOn && other.model == model && other.effort == effort;
+
+  @override
+  int get hashCode => Object.hash(model, effort);
+
+  @override
+  String toString() => 'RunsOn($label)';
+}
+
+/// An agent's models and efforts, as the server lists them (picker.md, *The
+/// lists*): Claude's or Codex's, each in its order, each model by its name
+/// (`Opus`, `terra`), its version the server's.
+@immutable
+class AgentModels {
+  const AgentModels({
+    required this.agent,
+    required this.models,
+    required this.efforts,
+    this.own,
+  });
+
+  final AgentKind agent;
+  final List<String> models;
+  final List<String> efforts;
+
+  /// What the agent runs on when nothing names it, its own default: a new
+  /// chat's with no role, or with a role that names another agent's model
+  /// (picker.md, *A new chat*); null where the server doesn't say, as S85's
+  /// lists don't.
+  final RunsOn? own;
+
+  /// [model], as a role's file names it, by its name in [models], as the
+  /// server names a session's (S85's ModelLists.nameOf): a listed name,
+  /// whatever its case, as `opus` is Opus, or one that is a word of it, as
+  /// `gpt-6-astra` is astra; else [model] as it is.
+  String nameOf(String model) {
+    final lower = model.toLowerCase();
+    for (final name in models) {
+      if (name.toLowerCase() == lower) return name;
+    }
+    final words = lower.split(RegExp('[^a-z0-9]+')).toSet();
+    for (final name in models) {
+      if (words.contains(name.toLowerCase())) return name;
+    }
+    return model;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentModels &&
+      other.agent == agent &&
+      listEquals(other.models, models) &&
+      listEquals(other.efforts, efforts) &&
+      other.own == own;
+
+  @override
+  int get hashCode =>
+      Object.hash(agent, Object.hashAll(models), Object.hashAll(efforts), own);
+}
+
 /// Where an Allow? comes from (SPEC §10).
 enum ApprovalKind {
   /// The agent's permission hook, which waits for your answer.
@@ -251,6 +325,9 @@ class Chat {
     this.seenAt,
     this.answeredAt,
     this.newsAt,
+    this.role,
+    this.runsOn,
+    this.pick,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -430,6 +507,19 @@ class Chat {
   /// when they have an update for me"). Null from a server before it.
   final DateTime? newsAt;
 
+  /// The role its agent started in, as `coordinator`; null for none, and
+  /// where the server doesn't say.
+  final String? role;
+
+  /// What its agent runs on as its session runs (picker.md); null where the
+  /// server doesn't say.
+  final RunsOn? runsOn;
+
+  /// What you picked for it to run on while it worked or was paused, which
+  /// waits for its turn's end or its resume (picker.md, *When a pick
+  /// applies*); null with none waiting.
+  final RunsOn? pick;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -529,6 +619,8 @@ class Chat {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    RunsOn? runsOn,
+    Object? pick = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -578,6 +670,9 @@ class Chat {
     seenAt: seenAt ?? this.seenAt,
     answeredAt: answeredAt ?? this.answeredAt,
     newsAt: newsAt ?? this.newsAt,
+    role: role,
+    runsOn: runsOn ?? this.runsOn,
+    pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -613,6 +708,9 @@ class Chat {
     seenAt: seenAt,
     answeredAt: answeredAt,
     newsAt: newsAt,
+    role: role,
+    runsOn: runsOn,
+    pick: pick,
   );
 }
 

@@ -9,6 +9,7 @@ import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
+import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
 import 'machine/machine_service.dart';
 import 'projects/project_service.dart';
@@ -128,6 +129,15 @@ abstract final class RuddrServices {
       _pauses ?? (throw StateError('pause is not set up'));
 
   static set pauses(Pauses? pauses) => _pauses = pauses;
+
+  static Picks? _picks;
+
+  /// Your picks of what an agent runs on, typed into its session (S85).
+  /// Throws [StateError] before `run` set them up.
+  static Picks get picks =>
+      _picks ?? (throw StateError('the picks are not set up'));
+
+  static set picks(Picks? picks) => _picks = picks;
 
   static ProjectService? _projects;
 

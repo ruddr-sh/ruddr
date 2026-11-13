@@ -13,8 +13,8 @@ import 'package:flutter/widgets.dart';
 /// corner it stands at, and folds it back there, as it fades (motion.md,
 /// sheets, menus and popovers).
 ///
-/// The popovers (Popover, under and over their controls) are to move to it,
-/// each with its [FloatPlace].
+/// Popover's menus under their controls stand on it ([FloatBelow]); those
+/// over their controls are to move to it too, with a [FloatPlace] of theirs.
 class Floating extends StatelessWidget {
   const Floating({
     super.key,
@@ -96,6 +96,58 @@ class FloatBeside extends FloatPlace {
 
   @override
   int get hashCode => gap.hashCode;
+}
+
+/// Stands what floats [gap] under its anchor, its left edge [outdent] left
+/// of the anchor's, or with [toEnd] its right edge [outdent] right of the
+/// anchor's, no taller than the room down to [gap] over [foot] (the
+/// keyboard's top, or the system's bar at the screen's foot) or the window's
+/// margin, whichever is higher. What doesn't fit scrolls (MenuPanel).
+class FloatBelow extends FloatPlace {
+  const FloatBelow({
+    required this.gap,
+    this.outdent = 0,
+    this.foot = double.infinity,
+    this.toEnd = false,
+  });
+
+  final double gap;
+  final double outdent;
+  final double foot;
+
+  /// Whether it stands on the anchor's right edge rather than its left, as
+  /// under a control near the window's end: it grows from the anchor's
+  /// bottom right corner then.
+  final bool toEnd;
+
+  @override
+  Size room(Rect anchor, Size window, double margin) => Size(
+    double.infinity,
+    math.max(
+      0,
+      math.min(foot - gap, window.height - margin) - (anchor.bottom + gap),
+    ),
+  );
+
+  @override
+  Offset at(Rect anchor, Size size) => Offset(
+    toEnd ? anchor.right + outdent - size.width : anchor.left - outdent,
+    anchor.bottom + gap,
+  );
+
+  @override
+  Offset home(Rect anchor) => toEnd ? anchor.bottomRight : anchor.bottomLeft;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FloatBelow &&
+      other.gap == gap &&
+      other.outdent == outdent &&
+      other.foot == foot &&
+      other.toEnd == toEnd;
+
+  @override
+  int get hashCode => Object.hash(gap, outdent, foot, toEnd);
 }
 
 class _Float extends SingleChildRenderObjectWidget {

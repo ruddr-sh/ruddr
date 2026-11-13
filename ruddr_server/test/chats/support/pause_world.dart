@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/picks.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/relaunches.dart';
@@ -43,6 +45,7 @@ final class PauseWorld {
     this.compactor,
     this.pauses,
     this.relaunches,
+    this.picks,
     this.logLines,
   );
 
@@ -61,6 +64,10 @@ final class PauseWorld {
   /// by default. With [waitForCore] false, startup can finish while hc is
   /// unavailable, as the real server's can.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
+  /// [models] are the lists a chat's agent can be picked to run on (S85);
+  /// with [picking], your picks go into the agents as the server types them
+  /// (Picks), a compaction waited for its [compactWait] at most and each
+  /// command's take for its [takeWithin].
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -79,6 +86,8 @@ final class PauseWorld {
     bool relaunching = false,
     bool waitForCore = true,
     Future<bool> Function(int chatId)? backgroundRunning,
+    ModelLists? models,
+    ({Duration compactWait, Duration takeWithin})? picking,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -98,6 +107,7 @@ final class PauseWorld {
       settleAfter: settleAfter,
       roles: roles,
       outside: outside,
+      models: models,
       now: now,
       log: logLines.add,
     );
@@ -115,6 +125,7 @@ final class PauseWorld {
       compactionCause: log.causeAt,
       recordedLines: (chatId) async => [
         ...agents.pauseLinesOf(chatId),
+        ...agents.pickLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
     );
@@ -158,6 +169,16 @@ final class PauseWorld {
               logLine: logLines.add,
             )
           : null,
+      picking == null
+          ? null
+          : Picks(
+              agents: agents,
+              compactor: compactor,
+              compactWait: picking.compactWait,
+              takeWithin: picking.takeWithin,
+              screenEvery: const Duration(milliseconds: 20),
+              logLine: logLines.add,
+            ),
       logLines,
     );
     transcripts.start();
@@ -169,6 +190,7 @@ final class PauseWorld {
     if (waitForCore) await until(() => gateway.connected);
     await pauses.start();
     await world.relaunches?.start();
+    await world.picks?.start();
     return world;
   }
 
@@ -185,6 +207,9 @@ final class PauseWorld {
   /// The relaunches, when the world was started with them.
   final Relaunches? relaunches;
 
+  /// Your picks typed in, when the world was started with them (S85).
+  final Picks? picks;
+
   /// What the services logged.
   final List<String> logLines;
 
@@ -196,6 +221,7 @@ final class PauseWorld {
     if (_closed) return;
     _closed = true;
     await relaunches?.close();
+    await picks?.close();
     await pauses.close();
     await compactor.close();
     await list.close();

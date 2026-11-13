@@ -93,6 +93,12 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// note or a write, `page:<id>:v2` for a version. Replies and resolves
   /// get none.
   pageLine,
+
+  /// Where its agent came to run on what you picked (S85; picker.md, When
+  /// a pick applies: "Opus · high from here"), from the server's records:
+  /// at `at`, when its session took it; the pick in runsOn; with id
+  /// `pick:<id>`.
+  runsOn,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -141,6 +147,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.pageCard;
       case 'pageLine':
         return ChatItemKind.pageLine;
+      case 'runsOn':
+        return ChatItemKind.runsOn;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

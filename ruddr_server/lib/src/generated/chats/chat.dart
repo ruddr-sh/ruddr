@@ -56,6 +56,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.answeredAt,
     this.answersReadTo,
     this.newsAt,
+    this.pickModel,
+    this.pickEffort,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -101,6 +103,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? answeredAt,
     DateTime? answersReadTo,
     DateTime? newsAt,
+    String? pickModel,
+    String? pickEffort,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -179,6 +183,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       newsAt: jsonSerialization['newsAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
+      pickModel: jsonSerialization['pickModel'] as String?,
+      pickEffort: jsonSerialization['pickEffort'] as String?,
     );
   }
 
@@ -354,6 +360,16 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// [answeredAt], else [createdAt], until its first news.
   DateTime? newsAt;
 
+  /// What you picked for its agent to run on (S85; picker.md, p9 D): the
+  /// model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
+  /// and the effort. It waits for the agent's idle moment, where the server
+  /// types it into the session, compacted first, or for its resume, whose
+  /// command takes it; then it goes, and [model] and [effort] say what the
+  /// session runs. Null for none.
+  String? pickModel;
+
+  String? pickEffort;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -398,6 +414,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
+    String? pickModel,
+    String? pickEffort,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -440,6 +458,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (answersReadTo != null) 'answersReadTo': answersReadTo?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
+      if (pickModel != null) 'pickModel': pickModel,
+      if (pickEffort != null) 'pickEffort': pickEffort,
     };
   }
 
@@ -475,6 +495,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (pickModel != null) 'pickModel': pickModel,
+      if (pickEffort != null) 'pickEffort': pickEffort,
     };
   }
 
@@ -546,6 +568,8 @@ class _ChatImpl extends Chat {
     DateTime? answeredAt,
     DateTime? answersReadTo,
     DateTime? newsAt,
+    String? pickModel,
+    String? pickEffort,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -583,6 +607,8 @@ class _ChatImpl extends Chat {
          answeredAt: answeredAt,
          answersReadTo: answersReadTo,
          newsAt: newsAt,
+         pickModel: pickModel,
+         pickEffort: pickEffort,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -627,6 +653,8 @@ class _ChatImpl extends Chat {
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? answersReadTo = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
+    Object? pickModel = _Undefined,
+    Object? pickEffort = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -675,6 +703,8 @@ class _ChatImpl extends Chat {
           ? this.answersReadTo
           : answersReadTo,
       newsAt: newsAt is _is.UndefinedSentinel ? this.newsAt : newsAt,
+      pickModel: pickModel is String? ? pickModel : this.pickModel,
+      pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
     );
   }
 }
@@ -868,6 +898,16 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.newsAt,
         value,
       );
+
+  _is.ColumnValue<String, String> pickModel(String? value) => _is.ColumnValue(
+    table.pickModel,
+    value,
+  );
+
+  _is.ColumnValue<String, String> pickEffort(String? value) => _is.ColumnValue(
+    table.pickEffort,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1019,6 +1059,14 @@ class ChatTable extends _is.Table<int?> {
     );
     newsAt = _is.ColumnDateTime(
       'newsAt',
+      this,
+    );
+    pickModel = _is.ColumnString(
+      'pickModel',
+      this,
+    );
+    pickEffort = _is.ColumnString(
+      'pickEffort',
       this,
     );
   }
@@ -1190,6 +1238,16 @@ class ChatTable extends _is.Table<int?> {
   /// [answeredAt], else [createdAt], until its first news.
   late final _is.ColumnDateTime newsAt;
 
+  /// What you picked for its agent to run on (S85; picker.md, p9 D): the
+  /// model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
+  /// and the effort. It waits for the agent's idle moment, where the server
+  /// types it into the session, compacted first, or for its resume, whose
+  /// command takes it; then it goes, and [model] and [effort] say what the
+  /// session runs. Null for none.
+  late final _is.ColumnString pickModel;
+
+  late final _is.ColumnString pickEffort;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1228,6 +1286,8 @@ class ChatTable extends _is.Table<int?> {
     answeredAt,
     answersReadTo,
     newsAt,
+    pickModel,
+    pickEffort,
   ];
 }
 

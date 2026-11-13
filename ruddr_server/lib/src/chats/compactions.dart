@@ -229,13 +229,16 @@ final class Compactor {
   /// (§22): what `/compact` and a pause's mark wait for. Its status is idle
   /// or done; hc answered all the lane typed; Claude's own queue is empty;
   /// nothing waits for it in the database or is going in (§21); its chat
-  /// isn't marked pausing, after which nothing is typed; and, unless not
+  /// isn't marked pausing, after which nothing is typed, and its pick
+  /// isn't going in (S85; Picks); and, unless not
   /// [byTurn], its transcript marked a turn's end after anything the server
   /// typed, as an interrupted turn may not.
   bool settled(int chatId, {bool byTurn = true}) {
     final agent = agents.agentOf(chatId);
     if (agent == null || !agent.live) return false;
     if (agents.chat(chatId)?.pausing ?? true) return false;
+    // Its pick goes in (S85): nothing else does meanwhile.
+    if (agents.picking(chatId)) return false;
     final state = agent.status?.state;
     if (state != AgentState.idle && state != AgentState.done) return false;
     if (agents.unansweredIn(agent.id) > 0) return false;

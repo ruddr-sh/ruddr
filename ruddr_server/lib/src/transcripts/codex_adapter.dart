@@ -42,6 +42,15 @@ final class CodexAdapter implements TranscriptAdapter {
       },
       ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'turn_aborted') => const TurnAborted(),
+      ('event_msg', 'thread_settings_applied') =>
+        switch (payload['thread_settings']) {
+          {
+            'model': final String model,
+            'reasoning_effort': final String effort,
+          } =>
+            RunsOnEntry(model: model, effort: effort),
+          _ => const Skipped(),
+        },
       ('event_msg', 'task_complete') => TurnFinished(
         at: at,
         duration: switch (payload['duration_ms']) {

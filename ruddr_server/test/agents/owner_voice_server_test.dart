@@ -79,6 +79,10 @@ Future<void> main(List<String> args) async {
     await call('chats.seen', () => client.chats.seen(999999));
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
+      'agents.pick',
+      () => client.agents.pick(999999, 'Opus', 'high'),
+    );
+    await call(
       'agents.launch with no task',
       () => client.agents.launch(
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
@@ -109,6 +113,7 @@ const spoken = [
   'decisions.delete',
   'chats.seen',
   'state.ask',
+  'agents.pick',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

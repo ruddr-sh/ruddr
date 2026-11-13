@@ -249,6 +249,19 @@ final class Pause extends ThreadItem {
   final String? member;
 }
 
+/// Where the agent came to run on what you picked (picker.md, *When a pick
+/// applies*): at once while idle, at its turn's end while working, at its
+/// resume while paused.
+final class RunsOnChange extends ThreadItem {
+  const RunsOnChange({
+    required super.id,
+    required super.at,
+    required this.runsOn,
+  });
+
+  final RunsOn runsOn;
+}
+
 /// What the agent's program says outside the conversation, such as a turn
 /// cut short or a finished job, or the server says of the chat, such as that
 /// its session waits to come in.
@@ -802,6 +815,16 @@ final class PauseLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// Where a pick came to apply, standing alone, as a pause's line does.
+final class RunsOnLine extends ThreadEntry {
+  const RunsOnLine(this.item);
+
+  final RunsOnChange item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A decision's card, which stands alone, as an Allow?'s does, and never
 /// folds into a run (quiet.md, *A check is a decision whose one answer is
 /// Done*: it sits where it was raised), settled or not (decisions.md, *The
@@ -1043,6 +1066,8 @@ List<ThreadEntry> entriesOf(
         entries.add(CompactionLine(item));
       case Pause():
         entries.add(PauseLine(item));
+      case RunsOnChange():
+        entries.add(RunsOnLine(item));
       case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
       case DecisionCard():
@@ -1145,6 +1170,7 @@ int? turnStartIn(List<ThreadItem> items) {
       case Thinking() ||
           Compaction() ||
           Pause() ||
+          RunsOnChange() ||
           Asked() ||
           ApprovalLine() ||
           Stopped() ||

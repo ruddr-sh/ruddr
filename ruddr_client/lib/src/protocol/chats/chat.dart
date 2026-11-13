@@ -46,6 +46,8 @@ abstract class Chat
     bool? relaunching,
     this.skillsHash,
     this.seenAt,
+    this.pickModel,
+    this.pickEffort,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -83,6 +85,8 @@ abstract class Chat
     bool? relaunching,
     String? skillsHash,
     DateTime? seenAt,
+    String? pickModel,
+    String? pickEffort,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -141,6 +145,8 @@ abstract class Chat
       seenAt: jsonSerialization['seenAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      pickModel: jsonSerialization['pickModel'] as String?,
+      pickEffort: jsonSerialization['pickEffort'] as String?,
     );
   }
 
@@ -274,6 +280,16 @@ abstract class Chat
   /// for a chat never seen.
   DateTime? seenAt;
 
+  /// What you picked for its agent to run on (S85; picker.md, p9 D): the
+  /// model's id as its agent takes it (`claude-opus-5-5`, `gpt-6.1-terra`),
+  /// and the effort. It waits for the agent's idle moment, where the server
+  /// types it into the session, compacted first, or for its resume, whose
+  /// command takes it; then it goes, and [model] and [effort] say what the
+  /// session runs. Null for none.
+  String? pickModel;
+
+  String? pickEffort;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -306,6 +322,8 @@ abstract class Chat
     bool? relaunching,
     String? skillsHash,
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
+    String? pickModel,
+    String? pickEffort,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -339,6 +357,8 @@ abstract class Chat
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (pickModel != null) 'pickModel': pickModel,
+      if (pickEffort != null) 'pickEffort': pickEffort,
     };
   }
 
@@ -374,6 +394,8 @@ abstract class Chat
       'relaunching': relaunching,
       if (skillsHash != null) 'skillsHash': skillsHash,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (pickModel != null) 'pickModel': pickModel,
+      if (pickEffort != null) 'pickEffort': pickEffort,
     };
   }
 
@@ -415,6 +437,8 @@ class _ChatImpl extends Chat {
     bool? relaunching,
     String? skillsHash,
     DateTime? seenAt,
+    String? pickModel,
+    String? pickEffort,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -444,6 +468,8 @@ class _ChatImpl extends Chat {
          relaunching: relaunching,
          skillsHash: skillsHash,
          seenAt: seenAt,
+         pickModel: pickModel,
+         pickEffort: pickEffort,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -479,6 +505,8 @@ class _ChatImpl extends Chat {
     bool? relaunching,
     Object? skillsHash = _Undefined,
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
+    Object? pickModel = _Undefined,
+    Object? pickEffort = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -513,6 +541,8 @@ class _ChatImpl extends Chat {
       relaunching: relaunching ?? this.relaunching,
       skillsHash: skillsHash is String? ? skillsHash : this.skillsHash,
       seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
+      pickModel: pickModel is String? ? pickModel : this.pickModel,
+      pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
     );
   }
 }

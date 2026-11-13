@@ -28,7 +28,7 @@ void main() {
       await tester.tap(chip('Larch'));
       await tester.pump();
       final before = tester.getRect(find.byType(MenuPanel));
-      final movingBefore = tester.hasRunningAnimations;
+      final movingBefore = moving(tester);
 
       tester.view.viewPadding = const FakeViewPadding(
         top: 64,

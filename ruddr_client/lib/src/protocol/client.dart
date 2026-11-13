@@ -14,6 +14,8 @@ import 'dart:async' as _ida;
 import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
+import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
+    as _idc6wgbi;
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/agents/agent_view.dart' as _igaqg2b9;
@@ -225,6 +227,38 @@ class EndpointAgents extends _isc.EndpointRef {
         'resume',
         {'chatId': chatId},
       );
+
+  /// Each agent's models and efforts, for a chat's card (S85; picker.md,
+  /// The lists): the server's settings' (config/models.yaml), each model
+  /// by its name, then any model a role's file names that none of them is.
+  _ida.Future<List<_idc6wgbi.AgentModels>> models() =>
+      caller.callServerEndpoint<List<_idc6wgbi.AgentModels>>(
+        'agents',
+        'models',
+        {},
+      );
+
+  /// Has chat [chatId]'s agent run on [model], by its name in its agent's
+  /// list, at [effort] (S85; picker.md, When a pick applies): an idle one
+  /// at once, its session resumed on them; a working one at its turn's
+  /// end; a paused one at its resume; then every resume keeps them. A pick
+  /// of what it runs on takes away the one waiting. Answers once the
+  /// chat's row says it. Your voice: an agent's process is refused (§20,
+  /// Only the app speaks for you); a model or effort its agent's lists
+  /// don't have is refused as invalid.
+  _ida.Future<void> pick(
+    int chatId,
+    String model,
+    String effort,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'pick',
+    {
+      'chatId': chatId,
+      'model': model,
+      'effort': effort,
+    },
+  );
 
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after

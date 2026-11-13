@@ -105,3 +105,16 @@ fields:
   ### A chat from before it reads answeredAt, else createdAt. A member's
   ### row has its own. Null from a server before it.
   newsAt: DateTime?
+  ### The role its agent started in, as `coordinator` (S85; picker.md, its
+  ### avatar's tip); null for none.
+  role: String?
+  ### What its agent runs on as its session runs (S85; picker.md): what the
+  ### server keeps of its launch or its last handover, then what its
+  ### session names as it runs (Claude's status line, Codex's thread
+  ### settings), the model by its name in the agent's list. Null while the
+  ### server knows no model or effort for it.
+  runsOn: RunsOn?
+  ### What you picked for it that waits (S85; picker.md, When a pick
+  ### applies): for its agent's idle moment, where the server types it in,
+  ### or its resume; null with none waiting.
+  pick: RunsOn?

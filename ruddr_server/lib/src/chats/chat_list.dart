@@ -182,6 +182,11 @@ final class ChatList {
   /// [chatId]'s row now, or null.
   ChatListRow? rowOf(int chatId) => _rows[chatId];
 
+  /// Whether [chatId]'s row has read its transcripts once since the server
+  /// started, so that what it says of them, as its last turn's end, holds
+  /// (S85: a pick compacts a session that had a turn).
+  bool transcriptsRead(int chatId) => _readFrom.containsKey(chatId);
+
   /// Each row's change, as [watchList] tells it.
   Stream<ChatListEvent> get changes => _changes.stream;
 
@@ -286,6 +291,9 @@ final class ChatList {
         memberName: chat.memberName,
         seenAt: chat.seenAt,
         newsAt: AgentService.newsOf(chat),
+        role: chat.role,
+        runsOn: agents.runsOnOf(chatId),
+        pick: agents.pickOf(chatId),
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -589,6 +597,9 @@ final class ChatList {
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
         _readBackground(chatId);
+      // What the session runs on, for its row and its later launches (S85).
+      case TailRunsOn(:final model, :final effort):
+        agents.runsOnRead(chatId, model: model, effort: effort);
       // The queue's moves come as items.
       case TailDequeued():
     }
@@ -918,6 +929,9 @@ final class ChatList {
     seenAt: chat.seenAt,
     answeredAt: chat.answeredAt,
     newsAt: AgentService.newsOf(chat),
+    role: chat.role,
+    runsOn: agents.runsOnOf(chat.id!),
+    pick: agents.pickOf(chat.id!),
   );
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its

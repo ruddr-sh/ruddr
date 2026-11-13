@@ -11,10 +11,12 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/fold.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_avatar.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'time.dart';
@@ -464,7 +466,9 @@ class TeamStrip extends StatelessWidget {
 }
 
 /// A member's row in its team's strip (app.css's `.strip-row`): its avatar
-/// and its name in the team, what it runs on, hc's word for it, and the
+/// and its name in the team, what it runs on, its model and effort once
+/// the server says them, else its agent, with a ring before them while a
+/// pick waits (design page 12, `.mdlv`), hc's word for it, and the
 /// command it runs and for how long, or else what it says it is doing, or
 /// why it stopped. One whose chat ended is faded, and
 /// one just started has no word yet. Tapping it opens its chat in place.
@@ -574,7 +578,32 @@ class StripRow extends HookConsumerWidget {
                           ),
                         ],
                       ),
-                      Text(member.kind.label),
+                      Row(
+                        children: [
+                          // The ring opens in before what it runs on as a
+                          // pick comes to wait, and folds as it applies.
+                          Fold(
+                            axis: Axis.horizontal,
+                            child: member.pick == null
+                                ? null
+                                : const Padding(
+                                    padding: EdgeInsets.only(right: 6),
+                                    child: SizedBox.square(
+                                      dimension: 7,
+                                      child: PickRing(
+                                        ground: Color(0x00000000),
+                                        stroke: 1.3,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              member.runsOn?.label ?? member.kind.label,
+                            ),
+                          ),
+                        ],
+                      ),
                       Align(
                         alignment: Alignment.centerLeft,
                         // One just started has no word until it has its
@@ -614,8 +643,9 @@ class _RenderColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ColumnData> {
-  /// The columns' widths before the step's, as the page has them.
-  static const _widths = [136.0, 56.0, 108.0];
+  /// The columns' widths before the step's, as the page has them (design
+  /// page 12's `.strip-row`, whose second says the model and effort).
+  static const _widths = [136.0, 132.0, 72.0];
 
   /// The room between each two columns.
   static const _gap = 10.0;

@@ -402,6 +402,7 @@ final class ChatStreams {
                 // The rail's row tells the context, the window with it; the
                 // queue's moves come as items.
                 TailTitle() ||
+                TailRunsOn() ||
                 TailWrote() ||
                 TailContext() ||
                 TailDequeued() => null,

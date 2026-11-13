@@ -80,4 +80,7 @@ fields:
   approval: ApprovalRequest?
   approvalEnd: ApprovalEnd?
   wentAt: DateTime?
+  ### A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
+  ### model by its name.
+  runsOn: RunsOn?
   at: DateTime

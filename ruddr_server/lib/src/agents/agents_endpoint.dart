@@ -100,6 +100,31 @@ class AgentsEndpoint extends Endpoint {
   Future<AgentView> resume(Session session, int chatId) =>
       RuddrServices.agents.resume(chatId);
 
+  /// Each agent's models and efforts, for a chat's card (S85; picker.md,
+  /// The lists): the server's settings' (config/models.yaml), each model
+  /// by its name, then any model a role's file names that none of them is.
+  Future<List<AgentModels>> models(Session session) async =>
+      await RuddrServices.agents.models?.lists() ?? [];
+
+  /// Has chat [chatId]'s agent run on [model], by its name in its agent's
+  /// list, at [effort] (S85; picker.md, When a pick applies, p9 D): an idle
+  /// one at once, a working one at its turn's end, each compacted, then
+  /// the agent's own commands typed into its session; a paused one at its
+  /// resume, in its command; then every resume keeps what the session
+  /// runs. A pick of what it runs on takes away the one waiting. Answers
+  /// once the chat's row says the pick waiting. Your voice: an agent's
+  /// process is refused (§20, Only the app speaks for you); a model or
+  /// effort its agent's lists don't have is refused as invalid.
+  Future<void> pick(
+    Session session,
+    int chatId,
+    String model,
+    String effort,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.picks.pick(chatId, model: model, effort: effort);
+  }
+
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
   /// what waits, and a paused agent resumes for it. Returns whether it
