@@ -16,6 +16,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'pages_state.dart';
+import 'thread_landing.dart';
 import 'time.dart';
 
 /// A page's card in the chat whose agent put it there (decisions.md, *A page
@@ -28,10 +29,19 @@ import 'time.dart';
 /// at the first question waiting on you in page order, or at its list with
 /// none. Until the window has the page, it draws nothing.
 class PageCardView extends ConsumerWidget {
-  const PageCardView({super.key, required this.card, required this.now});
+  const PageCardView({
+    super.key,
+    required this.card,
+    required this.now,
+    this.ringed = false,
+  });
 
   final PageCard card;
   final DateTime now;
+
+  /// Whether it is ringed, as its page's title went back to it
+  /// ([CardRing]).
+  final bool ringed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,69 +105,73 @@ class PageCardView extends ConsumerWidget {
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.float),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  border: PixelBorder.of(
-                    context,
-                    bottom: BorderSide(color: palette.line),
+        // Ringed while its page's title went back to it.
+        child: CardRing(
+          on: ringed,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(Radii.float),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    KindTag(label: 'Page', dot: palette.kind3),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'topic: ${page.topicLabel} · v${page.latestVersion}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: meta,
-                      ),
+                  decoration: BoxDecoration(
+                    border: PixelBorder.of(
+                      context,
+                      bottom: BorderSide(color: palette.line),
                     ),
-                    const SizedBox(width: 8),
-                    Text(stampLabel(card.at, now), style: meta),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Glyph(Glyphs.web, size: 14, color: palette.ink3),
-                    Expanded(
-                      child: Text(
-                        page.file,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: FontSizes.s,
-                          height: 1.35,
-                          color: palette.ink,
+                  ),
+                  child: Row(
+                    children: [
+                      KindTag(label: 'Page', dot: palette.kind3),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'topic: ${page.topicLabel} · v${page.latestVersion}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: meta,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(stampLabel(card.at, now), style: meta),
+                    ],
+                  ),
                 ),
-              ),
-              CardFoot(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                child: foot,
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                      Expanded(
+                        child: Text(
+                          page.file,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: Fonts.mono,
+                            fontSize: FontSizes.s,
+                            height: 1.35,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                CardFoot(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                  child: foot,
+                ),
+              ],
+            ),
           ),
         ),
       ),

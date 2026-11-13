@@ -45,6 +45,7 @@ import 'not_sent_line.dart';
 import 'pause.dart';
 import 'queue_link.dart';
 import 'team.dart';
+import 'thread_landing.dart';
 import 'thread_state.dart';
 import 'time.dart';
 
@@ -511,6 +512,36 @@ class ThreadView extends HookConsumerWidget {
     // glide the rest of the way, as the latest does (motion.md). A press
     // before it lands goes on to the one above it.
     final headingTo = useRef<String?>(null);
+    // The piece at [place] into view, its top just under the thread's fade:
+    // from far, a jump to near it, then a glide the rest of the way, while
+    // it is still [going] there.
+    Future<void> landOn(int place, bool Function() going) async {
+      final gap = gapOver(place);
+      Rect top(int _, RenderBox _) => Rect.fromLTWH(0, gap, 0, 0);
+      final glide = Motion.of(context).medium;
+      // Where it lands: with its piece's top at the view's, and then down by
+      // what's between its top and the fade's foot.
+      final landing = list.estimateOffsetToReveal(place, 1) + threadFade - gap;
+      if (glide > Duration.zero &&
+          (landing - scroll.position.pixels).abs() > _glide) {
+        await list.jumpToIndex(
+          place,
+          alignment: 1,
+          offset: _glide - threadFade,
+          targetRectResolver: top,
+        );
+        if (!going()) return;
+      }
+      await list.scrollToIndex(
+        place,
+        alignment: 1,
+        offset: -threadFade,
+        targetRectResolver: top,
+        duration: glide,
+        curve: Motion.curve,
+      );
+    }
+
     Future<void> toYourPrevious() async {
       if (!laidOut() || !list.isAttached) return;
       final from = places[headingTo.value];
@@ -520,36 +551,74 @@ class ThreadView extends HookConsumerWidget {
       if (place == null) return;
       final key = keyed[last - place].$1;
       headingTo.value = key;
-      final gap = gapOver(place);
-      Rect top(int _, RenderBox _) => Rect.fromLTWH(0, gap, 0, 0);
-      bool going() => context.mounted && headingTo.value == key;
-      final glide = Motion.of(context).medium;
       try {
-        // Where it lands: with its piece's top at the view's, and then
-        // down by what's between its top and the fade's foot.
-        final landing =
-            list.estimateOffsetToReveal(place, 1) + threadFade - gap;
-        if (glide > Duration.zero &&
-            (landing - scroll.position.pixels).abs() > _glide) {
-          await list.jumpToIndex(
-            place,
-            alignment: 1,
-            offset: _glide - threadFade,
-            targetRectResolver: top,
-          );
-          if (!going()) return;
-        }
-        await list.scrollToIndex(
-          place,
-          alignment: 1,
-          offset: -threadFade,
-          targetRectResolver: top,
-          duration: glide,
-          curve: Motion.curve,
-        );
+        await landOn(place, () => context.mounted && headingTo.value == key);
       } finally {
         if (headingTo.value == key) headingTo.value = null;
       }
+    }
+
+    // Back to the card a decision's head or a page's title goes back to
+    // (navigation.md, *A thing's head carries its links*): the thread lands
+    // on it as on your previous message, reading the pages before what it
+    // holds until the card comes, and rings it while the landing holds. A
+    // card the thread doesn't hold back to its start leaves it where it is.
+    final landing = ref.watch(
+      threadLandingProvider.select(
+        (landing) => landing?.chat == chat.id ? landing : null,
+      ),
+    );
+    final ringed = landing == null
+        ? -1
+        : keyed.lastIndexWhere(
+            (each) =>
+                !leaving.contains(each.$1) && each.$2.items.any(landing.lands),
+          );
+    final landed = useRef<int?>(null);
+    final landingAsked = useRef(false);
+    void landNow() {
+      landingAsked.value = false;
+      final landing = ref.read(threadLandingProvider);
+      if (!context.mounted ||
+          landing == null ||
+          landing.chat != chat.id ||
+          landed.value == landing.serial ||
+          !laidOut() ||
+          !list.isAttached) {
+        return;
+      }
+      final pieces = laid.value;
+      final at = pieces.lastIndexWhere(
+        (each) => each.$2.items.any(landing.lands),
+      );
+      if (at < 0) {
+        final now = ref.read(threadProvider(chat.id));
+        if (!now.loaded) return;
+        if (now.atStart) {
+          landed.value = landing.serial;
+          return;
+        }
+        // The thread builds again as the page comes, or once a failed one's
+        // wait ends, and looks again.
+        ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
+        return;
+      }
+      landed.value = landing.serial;
+      unawaited(
+        landOn(
+          pieces.length - 1 - at,
+          () =>
+              context.mounted &&
+              ref.read(threadLandingProvider)?.serial == landing.serial,
+        ),
+      );
+    }
+
+    if (landing != null &&
+        landed.value != landing.serial &&
+        !landingAsked.value) {
+      landingAsked.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => landNow());
     }
 
     // The piece above it is live: a run there, whose lines arrive, lies
@@ -746,6 +815,7 @@ class ThreadView extends HookConsumerWidget {
                                   built: built,
                                   first: place == last,
                                   live: last - place == live,
+                                  ringed: last - place == ringed,
                                   liveClicks: liveClicks,
                                   opensRun: liveRun,
                                   now: now,
@@ -863,6 +933,7 @@ class _Entry extends StatefulWidget {
     required this.built,
     required this.first,
     required this.live,
+    this.ringed = false,
     required this.liveClicks,
     required this.opensRun,
     required this.now,
@@ -904,6 +975,9 @@ class _Entry extends StatefulWidget {
 
   /// Whether it ends the thread while the agent works.
   final bool live;
+
+  /// Whether it is the card the thread landed on, ringed ([CardRing]).
+  final bool ringed;
 
   /// The clicks on the line of what the agent does now, each opening the
   /// live run over it or folding it back.
@@ -1075,11 +1149,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           DecisionCardPiece(:final item) => DecisionCardView(
             card: item,
             now: widget.now,
+            ringed: widget.ringed,
           ),
           // The page its agent put here, kept current.
           PageCardPiece(:final item) => PageCardView(
             card: item,
             now: widget.now,
+            ringed: widget.ringed,
           ),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).

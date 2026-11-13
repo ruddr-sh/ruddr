@@ -24,6 +24,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'open_item.dart';
+import 'thread_landing.dart';
 import 'time.dart';
 
 /// Opens decision [id] from its chat, as its card's Open decision does: on
@@ -64,10 +65,19 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// ([openDecisionFromChat]). Until the window has read the decision, it draws
 /// nothing.
 class DecisionCardView extends ConsumerWidget {
-  const DecisionCardView({super.key, required this.card, required this.now});
+  const DecisionCardView({
+    super.key,
+    required this.card,
+    required this.now,
+    this.ringed = false,
+  });
 
   final DecisionCard card;
   final DateTime now;
+
+  /// Whether it is ringed, as its decision's head went back to it
+  /// ([CardRing]).
+  final bool ringed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -255,69 +265,68 @@ class DecisionCardView extends ConsumerWidget {
           )
         : null;
 
+    // Settled, it opens its decision wherever it is clicked.
+    final framed = MouseRegion(
+      cursor: settled ? SystemMouseCursors.click : MouseCursor.defer,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: settled ? open : null,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(Radii.float),
+          ),
+          // Settled, all but its question and its foot fold away, as
+          // its foot cross-fades into what the settle says, each drawn
+          // whole while it stands; the height a patch gives or takes
+          // glides.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Fold(cutsOpen: false, child: settled ? null : head),
+              GlideSize(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  child: Text(
+                    view.question,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+              ),
+              Fold(
+                cutsOpen: false,
+                child: settled || checkContext == null
+                    ? null
+                    : GlideSize(
+                        alignment: Alignment.topLeft,
+                        child: checkContext,
+                      ),
+              ),
+              Fold(
+                cutsOpen: false,
+                child: settled || options == null
+                    ? null
+                    : GlideSize(alignment: Alignment.topLeft, child: options),
+              ),
+              CardFoot(child: foot),
+            ],
+          ),
+        ),
+      ),
+    );
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
         // As wide as the thread on the phone (app.css's `.phone .card`).
         constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        // Settled, it opens its decision wherever it is clicked.
-        child: MouseRegion(
-          cursor: settled ? SystemMouseCursors.click : MouseCursor.defer,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: settled ? open : null,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(Radii.float),
-              ),
-              // Settled, all but its question and its foot fold away, as
-              // its foot cross-fades into what the settle says, each drawn
-              // whole while it stands; the height a patch gives or takes
-              // glides.
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Fold(cutsOpen: false, child: settled ? null : head),
-                  GlideSize(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                      child: Text(
-                        view.question,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Fold(
-                    cutsOpen: false,
-                    child: settled || checkContext == null
-                        ? null
-                        : GlideSize(
-                            alignment: Alignment.topLeft,
-                            child: checkContext,
-                          ),
-                  ),
-                  Fold(
-                    cutsOpen: false,
-                    child: settled || options == null
-                        ? null
-                        : GlideSize(
-                            alignment: Alignment.topLeft,
-                            child: options,
-                          ),
-                  ),
-                  CardFoot(child: foot),
-                ],
-              ),
-            ),
-          ),
-        ),
+        // Ringed while its decision's head went back to it.
+        child: CardRing(on: ringed, child: framed),
       ),
     );
   }

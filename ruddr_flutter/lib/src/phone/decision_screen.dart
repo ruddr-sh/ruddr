@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../shell/composer.dart';
+import '../shell/decision_card.dart' show pageQuestionProvider;
 import '../shell/decision_field.dart';
 import '../shell/decision_seen.dart';
 import '../shell/decision_text.dart';
@@ -19,6 +20,7 @@ import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/phone_decision.dart';
 import '../shell/team.dart';
+import '../shell/thread_landing.dart';
 import '../shell/time.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -28,6 +30,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import 'app_bar.dart';
@@ -230,16 +233,31 @@ class _Title extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '${decision.codeLabel} · ${decision.topicLabel}',
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            height: 1.25,
-            color: palette.ink,
+        // Its code and topic go back to where it was asked: its card in the
+        // chat, or its page for a page's question (navigation.md, *A
+        // thing's head carries its links*).
+        HeadLink(
+          label: 'Where it was asked',
+          onPressed: () => ref.read(pageQuestionProvider(decision.id))
+              ? openOnPhone(ref, decision.id)
+              : landOnCard(
+                  context,
+                  ref,
+                  decision.chat,
+                  decision: decision.id,
+                  shows: DecisionShows.ownScreen,
+                ),
+          child: Text(
+            '${decision.codeLabel} · ${decision.topicLabel}',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+              color: palette.ink,
+            ),
           ),
         ),
         AnimatedSwitcher(

@@ -26,6 +26,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
 import '../widgets/popover.dart' show SheetGrab;
 import '../widgets/state_fade.dart';
@@ -41,11 +42,13 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'message_text.dart';
+import 'open_item.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'queue_link.dart';
 import 'side_panel.dart';
+import 'thread_landing.dart';
 import 'time.dart';
 import 'window_bar.dart';
 
@@ -903,6 +906,20 @@ class _PagePaneState extends ConsumerState<PagePane> {
     void showVersion() =>
         unawaited(_quietly(_surface.firstChange(), 'while showing a change'));
     final threads = questions.length + notes.where((note) => note.open).length;
+    // Its title goes back to the message that brought it, its newest card
+    // in the chat it belongs to (navigation.md, *A thing's head carries its
+    // links*).
+    final shows = DecisionShows.of(context, ref);
+    final VoidCallback? toItsCard = switch (page) {
+      final page? => () => landOnCard(
+        context,
+        ref,
+        page.chat,
+        page: page.id,
+        shows: shows,
+      ),
+      null => null,
+    };
     final pane = ColoredBox(
       color: palette.page,
       child: Column(
@@ -915,6 +932,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
               threads: threads,
               listOpen: _listOpen,
               onList: _toggleList,
+              onTitle: toItsCard,
             )
           else
             _PageBar(
@@ -933,6 +951,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
               onNoting: _toggleNoting,
               onList: _toggleList,
               onBack: widget.onBack,
+              onTitle: toItsCard,
             ),
           Expanded(
             child: LayoutBuilder(
@@ -1247,9 +1266,13 @@ class _PageBar extends StatelessWidget {
     required this.onNoting,
     required this.onList,
     required this.onBack,
+    required this.onTitle,
   });
 
   final AgentPage? page;
+
+  /// What its title does: go back to the message that brought the page.
+  final VoidCallback? onTitle;
   final int? shown;
 
   /// Whether the page has the window, its file named in its bar.
@@ -1321,12 +1344,15 @@ class _PageBar extends StatelessWidget {
                   else
                     Glyph(Glyphs.web, size: 14, color: palette.ink3),
                   if (page != null) ...[
-                    Text(
-                      page.topicLabel,
-                      style: TextStyle(
-                        fontSize: FontSizes.m,
-                        fontWeight: FontWeight.w600,
-                        color: palette.ink,
+                    _TitleLink(
+                      onPressed: onTitle,
+                      child: Text(
+                        page.topicLabel,
+                        style: TextStyle(
+                          fontSize: FontSizes.m,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
                       ),
                     ),
                     if (expanded)
@@ -1402,6 +1428,26 @@ class _PageBar extends StatelessWidget {
   }
 }
 
+/// A page's title in its bar, [child], a link back to the message that
+/// brought the page once [onPressed] is given (navigation.md, *A thing's
+/// head carries its links*), as a decision's head links back to its card.
+class _TitleLink extends StatelessWidget {
+  const _TitleLink({required this.onPressed, required this.child});
+
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (onPressed) {
+    final onPressed? => HeadLink(
+      label: 'The message that brought it',
+      onPressed: onPressed,
+      child: child,
+    ),
+    null => child,
+  };
+}
+
 /// The page's bar on the phone (design page 9 v3, *Phone*): the phone's app
 /// bar, with ←, which goes Back; the page's title over the version it shows
 /// and its chat, muted; and Threads, its icon and its count, as docked,
@@ -1414,6 +1460,7 @@ class _PhoneBar extends ConsumerWidget {
     required this.threads,
     required this.listOpen,
     required this.onList,
+    required this.onTitle,
   });
 
   final AgentPage? page;
@@ -1421,6 +1468,10 @@ class _PhoneBar extends ConsumerWidget {
   final int threads;
   final bool listOpen;
   final VoidCallback onList;
+
+  /// What its title does: go back to the chat, at the message that brought
+  /// the page.
+  final VoidCallback? onTitle;
 
   /// The type size of the title (`.ab-t b`).
   static const _titleSize = 16.0;
@@ -1451,13 +1502,16 @@ class _PhoneBar extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              page?.titleLabel ?? '',
-              style: TextStyle(
-                fontSize: _titleSize,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-                color: palette.ink,
+            _TitleLink(
+              onPressed: onTitle,
+              child: Text(
+                page?.titleLabel ?? '',
+                style: TextStyle(
+                  fontSize: _titleSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                  color: palette.ink,
+                ),
               ),
             ),
             if (under.isNotEmpty)

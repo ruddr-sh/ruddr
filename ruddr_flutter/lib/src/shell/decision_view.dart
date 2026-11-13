@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show Theme, Tooltip;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -17,16 +19,20 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
+import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
+import 'open_item.dart';
 import 'side_panel.dart';
 import 'team.dart';
+import 'thread_landing.dart';
 import 'time.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
@@ -184,6 +190,10 @@ class DecisionPane extends HookConsumerWidget {
       replied: replied,
     );
     final sides = expanded ? 28.0 : 16.0;
+    // Where the window shows decisions, for its head's way back to its
+    // card; and its commits, which Built in goes down to.
+    final shows = DecisionShows.of(context, ref);
+    final commitsKey = useMemoized(GlobalKey.new);
     // Over its own band, what you answered as the panel passed on to it
     // (design page 2's round 2).
     final passed = ref.watch(passedOnProvider);
@@ -244,6 +254,42 @@ class DecisionPane extends HookConsumerWidget {
                           .showOnPage(const PageList()),
                     )
                   : null,
+              // Its head's links (navigation.md, *A thing's head carries
+              // its links*): its code and topic go back to where it was
+              // asked, its card in the chat, or its page for a page's
+              // question; its version opens its history, as History does;
+              // and once built, Built in goes down to its commits. On its
+              // page, it is where it was asked, and has no History.
+              onAsked: onPage
+                  ? null
+                  : () => ref.read(pageQuestionProvider(id))
+                        ? ref.read(sidePanelProvider.notifier).open(id)
+                        : landOnCard(
+                            context,
+                            ref,
+                            decision.chat,
+                            decision: id,
+                            shows: shows,
+                          ),
+              onVersion: onPage
+                  ? null
+                  : ref.read(sidePanelProvider.notifier).history,
+              builtIn:
+                  decision.state == DecisionState.built &&
+                      view.commits.isNotEmpty
+                  ? view.commits.last.short
+                  : null,
+              onBuiltIn: () {
+                final commits = commitsKey.currentContext;
+                if (commits == null) return;
+                unawaited(
+                  Scrollable.ensureVisible(
+                    commits,
+                    duration: Motion.of(context).medium,
+                    curve: Motion.curve,
+                  ),
+                );
+              },
               actions: [
                 if (expanded && !onPage)
                   Button(
@@ -285,6 +331,7 @@ class DecisionPane extends HookConsumerWidget {
                                       band: band,
                                       parts: parts,
                                       sides: sides,
+                                      commitsKey: commitsKey,
                                     ),
                                   ),
                                 ),
@@ -370,7 +417,10 @@ class DecisionPane extends HookConsumerWidget {
                                 if (!readOnly && _settled(decision))
                                   KeyedSubtree(
                                     key: const ValueKey('commits'),
-                                    child: _Commits(view.commits),
+                                    child: _Commits(
+                                      view.commits,
+                                      key: commitsKey,
+                                    ),
                                   ),
                                 if (!readOnly)
                                   KeyedSubtree(
@@ -483,12 +533,16 @@ class _Sides extends StatelessWidget {
     required this.band,
     required this.parts,
     required this.sides,
+    required this.commitsKey,
   });
 
   final _Look look;
   final Widget? band;
   final CaptureParts parts;
   final double sides;
+
+  /// What its commits are known by, for Built in to go down to.
+  final GlobalKey commitsKey;
 
   @override
   Widget build(BuildContext context) {
@@ -561,7 +615,7 @@ class _Sides extends StatelessWidget {
           child: !look.readOnly && _settled(decision)
               ? Padding(
                   padding: EdgeInsets.fromLTRB(sides, 0, sides, 18),
-                  child: _Commits(view.commits),
+                  child: _Commits(view.commits, key: commitsKey),
                 )
               : null,
         ),
@@ -677,10 +731,28 @@ class DecisionHeader extends ConsumerWidget {
     this.version,
     this.stands = true,
     this.actions = const [],
+    this.onAsked,
+    this.onVersion,
+    this.builtIn,
+    this.onBuiltIn,
   });
 
   final Decision decision;
   final bool expanded;
+
+  /// What its code and topic do, as one link: go back to where it was
+  /// asked (navigation.md, *A thing's head carries its links*); null for
+  /// plain words.
+  final VoidCallback? onAsked;
+
+  /// What its version does, as a link: open its history; null for plain
+  /// words.
+  final VoidCallback? onVersion;
+
+  /// The short sha of the newest commit that built it, Built in after its
+  /// version once its code landed, and what that link does.
+  final String? builtIn;
+  final VoidCallback? onBuiltIn;
 
   /// What goes back to where it came from, before its code.
   final Widget? back;
@@ -708,6 +780,37 @@ class DecisionHeader extends ConsumerWidget {
     // draws it.
     final back = this.back;
     final start = expanded ? 26.0 : 16.0;
+    final onAsked = this.onAsked;
+    final onVersion = this.onVersion;
+    final builtIn = this.builtIn;
+    final onBuiltIn = this.onBuiltIn;
+    final codeText = Text(
+      decision.codeLabel,
+      style: TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        height: 1,
+        color: palette.ink,
+      ),
+    );
+    final topicText = Text(
+      title ?? decision.topicLabel,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+    );
+    final versionStyle = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      height: 1,
+      color: palette.ink3,
+    );
+    final versionText = Text(
+      'v${version ?? decision.latestVersion}',
+      style: versionStyle,
+    );
     return Container(
       height: 40,
       padding: EdgeInsets.only(
@@ -728,37 +831,44 @@ class DecisionHeader extends ConsumerWidget {
               spacing: 8,
               children: [
                 ?back,
-                Text(
-                  decision.codeLabel,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    height: 1,
-                    color: palette.ink,
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    title ?? decision.topicLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
+                // Its code and topic, one link back to where it was asked,
+                // the topic and the version dotted under (design page 14's
+                // `.dec-h a.up`).
+                if (onAsked != null)
+                  Flexible(
+                    child: HeadLink(
+                      label: 'Where it was asked',
+                      onPressed: onAsked,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          codeText,
+                          Flexible(child: DottedUnder(child: topicText)),
+                        ],
+                      ),
+                    ),
+                  )
+                else ...[
+                  codeText,
+                  Flexible(child: topicText),
+                ],
+                if (onVersion != null)
+                  HeadLink(
+                    label: 'Its history',
+                    onPressed: onVersion,
+                    child: DottedUnder(child: versionText),
+                  )
+                else
+                  versionText,
+                if (builtIn != null && onBuiltIn != null)
+                  HeadLink(
+                    label: 'Its commits',
+                    onPressed: onBuiltIn,
+                    child: DottedUnder(
+                      child: Text('Built in $builtIn', style: versionStyle),
                     ),
                   ),
-                ),
-                Text(
-                  'v${version ?? decision.latestVersion}',
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
-                    color: palette.ink3,
-                  ),
-                ),
               ],
             ),
           ),
@@ -1975,7 +2085,7 @@ class CaptureWell extends StatelessWidget {
 /// each one's short sha, its subject and the day it was written; one the
 /// repository doesn't hold, its sha alone. None yet says so.
 class _Commits extends StatelessWidget {
-  const _Commits(this.commits);
+  const _Commits(this.commits, {super.key});
 
   /// In the order they were linked.
   final List<DecisionCommit> commits;
