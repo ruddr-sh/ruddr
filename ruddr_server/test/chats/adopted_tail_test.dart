@@ -129,10 +129,11 @@ void main() {
                       false,
                 ),
               );
-              await pumpEventQueue();
-              latest = list.rows
+              String? shown() => list.rows
                   .firstWhere((row) => row.chatId == chat.id)
                   .latestMessage;
+              await until(() => shown() != 'Done.');
+              latest = shown();
             });
 
             test('then the chat has the live replacement on disk.', () {

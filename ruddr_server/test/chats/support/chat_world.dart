@@ -50,7 +50,8 @@ final class ChatWorld {
   /// An agent with no status [attentionAfter] after its launch has stopped.
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72). With [pager],
-  /// pages are read as it reads them.
+  /// pages are read as it reads them. [hcTerminals] are the terminals hc
+  /// holds as the server starts, as hc sends their records.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -64,10 +65,17 @@ final class ChatWorld {
     OutsideSessions? outside,
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    List<Map<String, Object?>> hcTerminals = const [],
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
     final terminals = FakeTerminals(core, outside: outside);
+    if (hcTerminals.isNotEmpty) {
+      for (final record in hcTerminals) {
+        terminals.records[record['address']! as String] = record;
+      }
+      core.terminals = terminals.records.values.toList();
+    }
     final gateway = HcGateway(
       socketPath: core.socketPath,
       minBackoff: const Duration(milliseconds: 10),

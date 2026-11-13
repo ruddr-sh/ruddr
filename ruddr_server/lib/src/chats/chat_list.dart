@@ -493,6 +493,11 @@ final class ChatList {
         );
         // What it left running before, a restart's included.
         _readBackground(chatId);
+        // What was written after the row was read and before the tail
+        // started, which only the transcript's end tells (S96).
+        if (agents.chat(chatId) case final chat?) {
+          unawaited(_summarize(chat, unlessUnchanged: true));
+        }
       } finally {
         _opening.remove(chatId);
       }
@@ -527,8 +532,12 @@ final class ChatList {
                 _compactWorked.remove(chatId);
                 next = next.copyWith(compactingSince: null);
               }
+            // Never one older than the row's, as a read of the chat's end
+            // may have told a later one first (S96).
             case ChatItemKind.userText || ChatItemKind.assistantText
-                when !item.queued:
+                when !item.queued &&
+                    (next.latestMessageAt == null ||
+                        !item.at.isBefore(next.latestMessageAt!)):
               next = next.copyWith(
                 latestMessage: item.text,
                 latestMessageAt: item.at,
