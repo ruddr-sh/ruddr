@@ -5,7 +5,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -17,7 +20,9 @@ import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer.dart';
+import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
+import 'pages_state.dart';
 
 /// A decision's one field, at its foot (the decisions page's `.dbar`; From
 /// the card's How it behaves 6, Several's 2): with an option picked its
@@ -162,10 +167,30 @@ class DecisionFoot extends HookConsumerWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
       ),
     );
+    // The newest of yours Queued as its thread says it (L96).
+    final page = decision.onPage
+        ? pageOfQuestion(
+            ref.watch(agentPagesProvider).value ?? const <AgentPage>[],
+            decision,
+          )
+        : null;
+    final agentChat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == decision.chat).firstOrNull,
+      ),
+    );
     final said = switch (field.refusal) {
       final reason? => 'Not sent: $reason',
       null when expanded => null,
-      null => whoWaitsFor(decision, chat, agent: agent),
+      null => whoWaitsFor(
+        decision,
+        chat,
+        agent: agent,
+        queued: newestQueued(decision, page, view)
+            ? queuedFor(agentChat, agent)
+            : null,
+      ),
     };
     return Container(
       // Its line spans the decision's width, while the field keeps a reading
@@ -226,17 +251,32 @@ class DecisionFoot extends HookConsumerWidget {
 /// page's `.why`): the chat that lists its agent's, [chat], or, while it
 /// goes on meanwhile, with what; while it waits on its agent, called
 /// [agent], that it has your answer or your note (design page 2's round
-/// 2).
-String whoWaitsFor(Decision decision, String chat, {String agent = ''}) =>
-    switch (decision) {
-      Decision(onAgent: true, answered: _?) => '$agent has your answer',
-      Decision(onAgent: true) => '$agent has your note',
-      Decision(state: DecisionState.waiting) => '$chat waits for it',
-      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-          when decision.kind != DecisionKind.check =>
-        'Not blocking · $chat goes on with $goesOnWith',
-      _ => 'Not blocking',
-    };
+/// 2). While the newest of yours is on its way, [queued] says so instead,
+/// as its thread does (L96; [queuedFor]).
+String whoWaitsFor(
+  Decision decision,
+  String chat, {
+  String agent = '',
+  String? queued,
+}) => switch (decision) {
+  _ when queued != null => queued,
+  Decision(onAgent: true, answered: _?) => '$agent has your answer',
+  Decision(onAgent: true) => '$agent has your note',
+  Decision(state: DecisionState.waiting) => '$chat waits for it',
+  Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+      when decision.kind != DecisionKind.check =>
+    'Not blocking · $chat goes on with $goesOnWith',
+  _ => 'Not blocking',
+};
+
+/// What the foot says while the newest of your notes and answers on a
+/// decision is on its way to its agent, [agent], called [name], which
+/// wasn't given it yet (L96): that it waits for it to be back while it is
+/// away ([awayFromNotes]), else that it is Queued for it.
+String queuedFor(Chat? agent, String name) => switch (agent) {
+  final agent? when awayFromNotes(agent) => 'Queued till $name is back',
+  _ => 'Queued for $name',
+};
 
 /// What decision [id]'s message box is known by, which keeps its images
 /// once a decision takes them (S84).

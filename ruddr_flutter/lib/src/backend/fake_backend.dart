@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../model/call.dart';
 import '../model/change.dart';
@@ -49,13 +50,15 @@ class FakeBackend implements Backend {
     Clock? clock,
   }) : _chats = List.unmodifiable(chats),
        _states = {...states},
-       _decisions = List.unmodifiable(decisions),
+       _decisions = List.unmodifiable(
+         _decisionsGiven(decisions, decisionViews, pages),
+       ),
        _views = {...decisionViews},
        _versions = {...decisionVersions},
        _finds = {...decisionFinds},
        _captures = {...captures},
        _images = {...images},
-       _pages = List.unmodifiable(pages),
+       _pages = List.unmodifiable(_pagesGiven(pages, pageViews)),
        _pageViews = {...pageViews},
        _pageFiles = {...pageFiles},
        _threads = {
@@ -807,6 +810,7 @@ class FakeBackend implements Backend {
     ];
     _lines(paused, at: now, resumed: true);
     _drain(at: now);
+    _giveOwed(chat);
   }
 
   /// Takes [message] back from [chat]'s thread, as the server deletes it.
@@ -1223,6 +1227,7 @@ class FakeBackend implements Backend {
         entry: entry,
       ),
     ]);
+    _giveOwed(decision.chat);
     return entry;
   }
 
@@ -1541,7 +1546,10 @@ class FakeBackend implements Backend {
     final entry = made(number);
     pageNotes.add((id, entry));
     tellPage(id, view.gained(entry));
-    if (!page.waits(number)) write(page.chat, [_lineOf(page, entry, entry.at)]);
+    if (!page.waits(number)) {
+      write(page.chat, [_lineOf(page, entry, entry.at)]);
+      _giveOwed(page.chat);
+    }
     return entry;
   }
 
@@ -1639,7 +1647,107 @@ class FakeBackend implements Backend {
         ];
       }
     }
+    _giveOwed(page.chat);
   }
+
+  /// The chats whose agents take none of your notes yet, as one whose hc
+  /// hasn't taken them typed in: what they're owed stays queued until
+  /// [giveNotes].
+  final notesHeldFor = <ChatId>{};
+
+  /// Gives [chat]'s agent what it is owed of your notes, as hc taking them
+  /// typed in does, after [notesHeldFor] held them.
+  void giveNotes(ChatId chat) {
+    notesHeldFor.remove(chat);
+    _giveOwed(chat);
+  }
+
+  /// Gives [chat]'s agent what it is owed of your notes, writes and answers
+  /// on its pages and decisions, as the server does a live agent at once
+  /// (`DecisionService._given`): each row's watchedUpTo moves to the latest
+  /// of yours that doesn't wait to be sent. A paused or pausing agent takes
+  /// none until it resumes, nor one [notesHeldFor] holds; the fake's other
+  /// chats stand for live agents, with a terminal or not.
+  void _giveOwed(ChatId chat) {
+    final agent = _chats.where((each) => each.id == chat).firstOrNull;
+    if (notesHeldFor.contains(chat) ||
+        (agent != null && (agent.paused || agent.pausing))) {
+      return;
+    }
+    final pages = _pagesGiven(_pages, _pageViews, chat: chat);
+    if (!listEquals(pages, _pages)) agentPages = pages;
+    final decisions = _decisionsGiven(_decisions, _views, _pages, chat: chat);
+    if (!listEquals(decisions, _decisions)) this.decisions = decisions;
+  }
+
+  /// [pages], each of [chat]'s, or each when no [chat] is named, given
+  /// every one of your notes and writes in its view of [views] that doesn't
+  /// wait to be sent.
+  static List<AgentPage> _pagesGiven(
+    List<AgentPage> pages,
+    Map<PageId, AgentPageView> views, {
+    ChatId? chat,
+  }) => [
+    for (final page in pages)
+      if (chat != null && page.chat != chat)
+        page
+      else
+        switch ((views[page.id]?.thread ?? const <PageEntry>[]).fold(
+          page.watchedUpTo,
+          (last, entry) {
+            final number = entryNumberOf(entry.id);
+            return entry.yours && !page.waits(number)
+                ? math.max(last, number)
+                : last;
+          },
+        )) {
+          final last when last > page.watchedUpTo => page.copyWith(
+            watchedUpTo: last,
+          ),
+          _ => page,
+        },
+  ];
+
+  /// [decisions], each of [chat]'s, or each when no [chat] is named, given
+  /// every one of your notes and answers in its view of [views] that
+  /// doesn't wait to be sent with the notes of its page, of [pages].
+  static List<Decision> _decisionsGiven(
+    List<Decision> decisions,
+    Map<DecisionId, DecisionView> views,
+    List<AgentPage> pages, {
+    ChatId? chat,
+  }) => [
+    for (final decision in decisions)
+      if (chat != null && decision.chat != chat)
+        decision
+      else
+        switch ((views[decision.id]?.thread ?? const <DecisionEntry>[]).fold(
+          decision.watchedUpTo,
+          (last, entry) {
+            final number = entryNumberOf(entry.id);
+            final together =
+                decision.onPage &&
+                pages.any(
+                  (page) =>
+                      page.project == decision.project &&
+                      page.topic == decision.topic &&
+                      page.notes == PageNotes.together,
+                );
+            return switch (entry.kind) {
+              DecisionEntryKind.note when together && decision.unsent(number) =>
+                last,
+              DecisionEntryKind.note ||
+              DecisionEntryKind.answer => math.max(last, number),
+              _ => last,
+            };
+          },
+        )) {
+          final last when last > decision.watchedUpTo => decision.copyWith(
+            watchedUpTo: last,
+          ),
+          _ => decision,
+        },
+  ];
 
   /// Deletes [note], a note or a write of yours on page [id], as the server
   /// does while it waits to be sent (S81): its view's thread loses it, a

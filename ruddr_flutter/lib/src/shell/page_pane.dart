@@ -2121,9 +2121,13 @@ class _PageList extends HookConsumerWidget {
 
 /// Where [note] stands, as a list's row and a folded card say it after its
 /// first line: `Waits` while words of yours in it wait for Send notes on
-/// [page], its row (S81), else its replies ([repliesOf]).
-String standsOf(PageNote note, AgentPage? page) =>
-    page != null && note.waitsOn(page) ? 'Waits' : repliesOf(note);
+/// [page], its row (S81), then `Queued` until its agent is given them
+/// (L96), else its replies ([repliesOf]).
+String standsOf(PageNote note, AgentPage? page) => switch (page) {
+  final page? when note.waitsOn(page) => 'Waits',
+  final page? when note.queuedOn(page) => 'Queued',
+  _ => repliesOf(note),
+};
 
 /// The head of the page's list in its sheet, on the phone (S81): the notes'
 /// switch at its start, its tip on a long press, and at its end Send notes
@@ -4920,7 +4924,8 @@ class _NoteCard extends HookConsumerWidget {
 /// A note's thread in its card (design page 9, *A thread focused*, How it
 /// behaves 2): what it's on at which state, and when; your note and what
 /// you wrote since, each dimmed while it waits for Send notes, saying so,
-/// with Delete ([WaitingToSend]; S81), a write deleted folding away; its
+/// with Delete ([WaitingToSend]; S81), then while it is Queued for its
+/// agent (L96), a write deleted folding away; its
 /// agent's replies, each with its face, its name and
 /// when, and a dot before each [unread] names; and each version that
 /// answered it, and what resolved it.
@@ -4965,6 +4970,13 @@ class _CardThread extends HookConsumerWidget {
     );
     final latest = row?.latestVersion;
     final yours = TextStyle(fontSize: 13, height: 1.5, color: palette.ink);
+    bool queued(PageEntry entry) =>
+        entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
+    // Yours queued one after another share one line, under the last.
+    final sharing = {
+      for (var at = 0; at + 1 < entries.length; at++)
+        if (queued(entries[at]) && queued(entries[at + 1])) entries[at],
+    };
     // What comes in opens in at its end, as in the chat's thread
     // (motion.md, *The thread*; L69).
     return GlideColumn(
@@ -4987,6 +4999,9 @@ class _CardThread extends HookConsumerWidget {
               // (S81).
               PageEntryKind.note || PageEntryKind.write => WaitingToSend(
                 waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+                // Then Queued until its agent is given it (L96).
+                queued: queued(entry) ? queuedLabel(chat) : null,
+                saysQueued: !sharing.contains(entry),
                 onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
                 child: DefaultTextStyle.merge(
                   style: yours,

@@ -99,6 +99,12 @@ class AgentPage {
   bool waits(int number) =>
       notes == PageNotes.together && number > sentUpTo && number > watchedUpTo;
 
+  /// Whether your note or write numbered [number] on it went to its agent,
+  /// which wasn't given it yet (L96): it doesn't [waits] to be sent, and
+  /// the server hasn't marked it given, as it does once a watch returns it
+  /// or hc takes it typed in.
+  bool queued(int number) => !waits(number) && number > watchedUpTo;
+
   /// Its topic as its bar and its card say it, as `Decisions page`.
   String get topicLabel => topicLabelOf(topic);
 
@@ -483,6 +489,12 @@ class PageNote {
   /// [page], its page's row (S81).
   bool waitsOn(AgentPage page) =>
       thread.any((entry) => entry.yours && page.waits(entryNumberOf(entry.id)));
+
+  /// Whether words of yours in it went to its agent, which wasn't given
+  /// them yet, on [page], its page's row (L96).
+  bool queuedOn(AgentPage page) => thread.any(
+    (entry) => entry.yours && page.queued(entryNumberOf(entry.id)),
+  );
 
   /// The ids of the replies a mark for one you haven't read is on, while
   /// it is [unread]: those after the latest your reads reached.

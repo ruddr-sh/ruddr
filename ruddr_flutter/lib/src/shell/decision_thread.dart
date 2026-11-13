@@ -27,6 +27,7 @@ import 'decision_text.dart';
 import 'info_run.dart';
 import 'message_text.dart';
 import 'pages_state.dart';
+import 'team.dart';
 import 'time.dart';
 
 /// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
@@ -36,8 +37,10 @@ import 'time.dart';
 /// agent's replies under its chat's avatar and name, a line for each patch,
 /// with the version it made, and one for the settle. Links show only under
 /// Commits. With nothing yet, it says so, and, while you can [write], where a
-/// note goes. On a page's question, a note of yours waiting for its page's
-/// Send notes is dimmed, saying so, and can be deleted ([WaitingToSend]).
+/// note goes. A note of yours on its way is dimmed, saying where it is
+/// ([WaitingToSend]): on a page's question, waiting for its page's Send
+/// notes, when it can be deleted, then, as on any decision, Queued until
+/// its agent is given it.
 /// What arrives opens in at its end, and what's deleted folds away
 /// (motion.md).
 class DecisionThread extends HookConsumerWidget {
@@ -110,6 +113,14 @@ class DecisionThread extends HookConsumerWidget {
             decision,
           )
         : null;
+    // Notes queued one after another share one line, under the last.
+    bool queued(DecisionEntry entry) =>
+        decisionNoteQueued(decision, page, entry);
+    final sharing = {
+      for (var at = 0; at + 1 < entries.length; at++)
+        if (queued(entries[at].$2) && queued(entries[at + 1].$2))
+          entries[at].$2,
+    };
     Widget entryOf(DecisionEntry entry) {
       final drawn = _EntryOf(
         decision: decision,
@@ -119,10 +130,11 @@ class DecisionThread extends HookConsumerWidget {
         now: now,
       );
       return switch (entry) {
-        DecisionEntry(kind: DecisionEntryKind.note, :final id?)
-            when decision.onPage =>
+        DecisionEntry(kind: DecisionEntryKind.note, :final id?) =>
           WaitingToSend(
             waits: questionNoteWaits(decision, page, entry),
+            queued: queued(entry) ? queuedLabel(chat) : null,
+            saysQueued: !sharing.contains(entry),
             // Under the words, past who wrote them ([ThreadTalk]).
             indent: 28,
             onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
@@ -437,24 +449,40 @@ class ThreadTalk extends StatelessWidget {
   }
 }
 
-/// Your words in a thread, a page's note or write or a note on a page's
-/// question, as they wait for their page's Send notes (S81; decisions.md,
-/// *A page's notes go together or at once*): [child], dimmed as a message
-/// you queued is ([PendingDim]), over a line [indent] in that says it
-/// waits, with Delete, an icon with its tip, shown on hover or once you
-/// click or tap them (shell.md, *An item's actions are icons*). Sent, the
-/// dim lifts and the line folds away; while they don't wait, it is [child]
-/// as it was.
+/// Your words in a thread, a page's note or write or a note on a decision,
+/// on their way to its agent: [child], dimmed as a message you queued is
+/// ([PendingDim]), over a line [indent] in that says where they are. While
+/// they wait for their page's Send notes (S81; decisions.md, *A page's
+/// notes go together or at once*), it says so, with Delete, an icon with
+/// its tip, shown on hover or once you click or tap them (shell.md, *An
+/// item's actions are icons*); once they went, it says [queued] until
+/// their agent is given them (L96), as a message the agent hasn't taken
+/// says Queued, one line under the last of yours queued one after another
+/// ([saysQueued]). Given, the dim lifts and the line folds away; then it
+/// is [child] as it was.
 class WaitingToSend extends HookWidget {
   const WaitingToSend({
     super.key,
     required this.waits,
     required this.onDelete,
     required this.child,
+    this.queued,
+    this.saysQueued = true,
     this.indent = 0,
   });
 
+  /// Whether they wait for their page's Send notes.
   final bool waits;
+
+  /// What the line says once they went and their agent wasn't given them
+  /// yet ([queuedLabel]); null once it was.
+  final String? queued;
+
+  /// Whether its own line says [queued]: not when yours queued right after
+  /// it says it for both, under the last of them, each still dimmed on its
+  /// own.
+  final bool saysQueued;
+
   final VoidCallback onDelete;
   final Widget child;
 
@@ -462,7 +490,7 @@ class WaitingToSend extends HookWidget {
   /// them.
   final double indent;
 
-  /// What its line says.
+  /// What its line says while they wait for Send notes.
   static const line = 'Waits for Send notes';
 
   @override
@@ -475,6 +503,8 @@ class WaitingToSend extends HookWidget {
       label: 'Delete',
       onPressed: onDelete,
     );
+    final dims = waits || queued != null;
+    final said = waits ? line : (saysQueued ? queued : null);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -485,10 +515,11 @@ class WaitingToSend extends HookWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PendingDim(on: waits, child: child),
+            PendingDim(on: dims, child: child),
             Fold(
-              child: waits
-                  ? Padding(
+              child: said == null
+                  ? null
+                  : Padding(
                       padding: EdgeInsetsDirectional.only(
                         start: indent,
                         top: 2,
@@ -498,7 +529,7 @@ class WaitingToSend extends HookWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              line,
+                              said,
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
@@ -508,16 +539,16 @@ class WaitingToSend extends HookWidget {
                               ),
                             ),
                           ),
-                          ShownFade(
-                            shown: hovered.value || tapped.value,
-                            child: FormFactor.of(context) == FormFactor.phone
-                                ? delete
-                                : Tooltip(message: 'Delete', child: delete),
-                          ),
+                          if (waits)
+                            ShownFade(
+                              shown: hovered.value || tapped.value,
+                              child: FormFactor.of(context) == FormFactor.phone
+                                  ? delete
+                                  : Tooltip(message: 'Delete', child: delete),
+                            ),
                         ],
                       ),
-                    )
-                  : null,
+                    ),
             ),
           ],
         ),
@@ -525,6 +556,22 @@ class WaitingToSend extends HookWidget {
     );
   }
 }
+
+/// What the line under your words on their way to [agent], its chat, says
+/// once they went and it wasn't given them yet (L96): that they wait for it
+/// to be back while it is paused or pausing or has no terminal, which never
+/// resumes for them, else Queued, as a message it hasn't taken says.
+String queuedLabel(Chat? agent) => switch (agent) {
+  final agent? when awayFromNotes(agent) =>
+    'Queued till ${teamNameOf(agent)} is back',
+  _ => 'Queued',
+};
+
+/// Whether [agent], a chat's, takes none of your notes until it is back,
+/// which never resumes for them: it is paused or pausing, or has no
+/// terminal.
+bool awayFromNotes(Chat agent) =>
+    agent.paused || agent.pausing || agent.agentId == null;
 
 /// What a note is on in its page, as its card there says it (page 9's
 /// `.card .on`): `On “Mark all read”`, the element's words stronger, and

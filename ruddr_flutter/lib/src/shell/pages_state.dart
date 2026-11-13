@@ -76,6 +76,39 @@ bool questionNoteWaits(
     page?.notes == PageNotes.together &&
     question.unsent(entryNumberOf(entry.id));
 
+/// Whether your [entry] on [decision]'s thread went to its agent, which
+/// wasn't given it yet (L96): a note that doesn't wait with the notes of
+/// [page], the page it is a question of, if any ([questionNoteWaits]).
+bool decisionNoteQueued(
+  Decision decision,
+  AgentPage? page,
+  DecisionEntry entry,
+) =>
+    entry.kind == DecisionEntryKind.note &&
+    !questionNoteWaits(decision, page, entry) &&
+    !decision.given(entryNumberOf(entry.id));
+
+/// Whether the newest of your notes and answers on [decision], in its
+/// [view]'s thread, went to its agent, which wasn't given it yet (L96): a
+/// note as [decisionNoteQueued] has it, with the notes of [page], the page
+/// it is a question of, if any; an answer, which never waits.
+bool newestQueued(Decision decision, AgentPage? page, DecisionView view) =>
+    switch (view.thread
+        .where(
+          (entry) =>
+              entry.kind == DecisionEntryKind.note ||
+              entry.kind == DecisionEntryKind.answer,
+        )
+        .lastOrNull) {
+      null => false,
+      final note when note.kind == DecisionEntryKind.note => decisionNoteQueued(
+        decision,
+        page,
+        note,
+      ),
+      final answer => !decision.given(entryNumberOf(answer.id)),
+    };
+
 /// Page [id]'s questions, open or settled: its project's decisions of its
 /// topic pinned to it, in the order they were opened.
 final _everyQuestionProvider = Provider.autoDispose

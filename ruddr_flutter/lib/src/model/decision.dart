@@ -235,6 +235,11 @@ class Decision {
   /// given it.
   bool unsent(int number) => number > sentUpTo && number > watchedUpTo;
 
+  /// Whether its agent was given your note or answer numbered [number] on
+  /// it, as the server marks it once a watch returns it or hc takes it
+  /// typed in.
+  bool given(int number) => number <= watchedUpTo;
+
   /// Whether it is a page's question, pinned to the page of its project and
   /// topic: by the state or the element it decides, or by the note of the
   /// page's it started from alone (A67).
