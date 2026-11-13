@@ -25,9 +25,10 @@ class Role {
   /// The agent its file names, which Runs on shows once you choose it.
   final AgentKind agent;
 
-  /// The model its file names for [agent], as the file writes it; null for
-  /// none. Each of [model] and [effort] stands alone: a file can name
-  /// either without the other.
+  /// The model its file names for [agent], by its name as the agent's card
+  /// shows it, which the server gives (S98: `opus` is Opus); null for none.
+  /// Each of [model] and [effort] stands alone: a file can name either
+  /// without the other.
   final String? model;
 
   /// The effort its file names for [agent]; null for none.

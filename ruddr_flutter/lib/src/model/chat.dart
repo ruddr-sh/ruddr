@@ -84,27 +84,11 @@ class AgentModels {
   final List<String> models;
   final List<String> efforts;
 
-  /// What the agent runs on when nothing names it, its own default: a new
-  /// chat's with no role, or with a role that names another agent's model
-  /// (picker.md, *A new chat*); null where the server doesn't say, as S85's
-  /// lists don't.
+  /// What the agent runs on when nothing names it, its own default, its
+  /// model by its name: a new chat's with no role, or with a role that names
+  /// another agent (picker.md, *A new chat*); null while the server knows
+  /// neither its model nor its effort (S98).
   final RunsOn? own;
-
-  /// [model], as a role's file names it, by its name in [models], as the
-  /// server names a session's (S85's ModelLists.nameOf): a listed name,
-  /// whatever its case, as `opus` is Opus, or one that is a word of it, as
-  /// `gpt-6-astra` is astra; else [model] as it is.
-  String nameOf(String model) {
-    final lower = model.toLowerCase();
-    for (final name in models) {
-      if (name.toLowerCase() == lower) return name;
-    }
-    final words = lower.split(RegExp('[^a-z0-9]+')).toSet();
-    for (final name in models) {
-      if (words.contains(name.toLowerCase())) return name;
-    }
-    return model;
-  }
 
   @override
   bool operator ==(Object other) =>

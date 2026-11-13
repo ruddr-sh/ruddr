@@ -416,14 +416,16 @@ final decisionsProvider = StreamProvider<List<Decision>>(
   (ref) => ref.watch(backendProvider).watchDecisions(),
 );
 
-/// Every page agents put on their chats, in the order they were opened.
-/// Until the first list arrives there are none to show.
 /// Each agent's models and efforts ([Backend.agentModels]), as the server
-/// last gave them: read once, and again once the server failed it.
+/// last gave them: read when first needed, again as each new chat opens, its
+/// agent's own default being what a pick elsewhere last saved (S98), and
+/// again once the server failed it.
 final agentModelsProvider = FutureProvider<List<AgentModels>>(
   (ref) => ref.watch(backendProvider).agentModels(),
 );
 
+/// Every page agents put on their chats, in the order they were opened.
+/// Until the first list arrives there are none to show.
 final agentPagesProvider = StreamProvider<List<AgentPage>>(
   (ref) => ref.watch(backendProvider).watchAgentPages(),
 );

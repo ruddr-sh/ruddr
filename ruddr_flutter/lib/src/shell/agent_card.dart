@@ -379,8 +379,8 @@ class RunsOnFoot extends StatelessWidget {
 /// A new chat's third chip (design page 12, new): what it will run on, its
 /// role's model and effort, else its agent's own, or what you picked; the
 /// agent alone while the server lists no models, and in place of a model
-/// none names (S85's lists name no agent's own). It opens the new chat's
-/// card under it, a sheet on the phone.
+/// none names, as while the server knows no agent's own (S98). It opens the
+/// new chat's card under it, a sheet on the phone.
 class RunsOnChip extends ConsumerWidget {
   const RunsOnChip({super.key, required this.draft});
 
@@ -475,7 +475,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
                   onModel: notifier.pickModel,
                   onEffort: notifier.pickEffort,
                 ),
-                RunsOnFoot(_whose(draft, lists, Palette.of(context))),
+                RunsOnFoot(_whose(draft, Palette.of(context))),
               ],
             ],
           ),
@@ -484,9 +484,9 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     );
   }
 
-  /// Whose model and effort the rows start on, given [lists], the agent's,
-  /// and from when they count: the role's by their names in [lists].
-  static InlineSpan _whose(NewChat draft, AgentModels lists, Palette palette) {
+  /// Whose model and effort the rows start on, the role's or the agent's
+  /// own, and from when they count.
+  static InlineSpan _whose(NewChat draft, Palette palette) {
     const first = 'From your first message.';
     final agent = draft.kind.label;
     if (draft.roleFile case final role?
@@ -495,10 +495,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
         children: [
           const TextSpan(text: "The role's: "),
           TextSpan(
-            text: _labelOf(draft.kind, switch (role.model) {
-              final model? => lists.nameOf(model),
-              null => null,
-            }, role.effort),
+            text: _labelOf(draft.kind, role.model, role.effort),
             style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
           ),
           const TextSpan(text: '. $first'),

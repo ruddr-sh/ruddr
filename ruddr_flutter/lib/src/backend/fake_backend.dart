@@ -604,17 +604,13 @@ class FakeBackend implements Backend {
     launched.add((kind, folder, task, seed, role));
     launchedOn.add((model, effort));
     final file = roleFiles.where((file) => file.name == role).firstOrNull;
-    // What you picked, else what its role names for its agent, by its name
-    // in the lists, else its agent's own, each apart; nothing known of a
-    // model or an effort leaves the row naming none.
+    // What you picked, else what its role names for its agent, else its
+    // agent's own, each apart and by its name; nothing known of a model or
+    // an effort leaves the row naming none.
     final lists = models.where((each) => each.agent == kind).firstOrNull;
     final named = file?.agent == kind ? file : null;
     final runsOn = switch ((
-      model ??
-          switch (named?.model) {
-            final named? => lists?.nameOf(named) ?? named,
-            null => lists?.own?.model,
-          },
+      model ?? named?.model ?? lists?.own?.model,
       effort ?? named?.effort ?? lists?.own?.effort,
     )) {
       (final model?, final effort?) => RunsOn(model, effort),

@@ -95,16 +95,12 @@ class NewChat {
   bool get picked => pickedModel != null || pickedEffort != null;
 
   /// The model it starts on, given [kind]'s models and efforts [lists]:
-  /// what you picked, else what its role's file names for [kind], by its
-  /// name in [lists], else [kind]'s own; null where none is known, as before
-  /// the server lists them, and where it names no agent's own.
-  String? modelOf(AgentModels? lists) => lists == null
-      ? null
-      : pickedModel ??
-            switch (roleFile?.model) {
-              final model? => lists.nameOf(model),
-              null => lists.own?.model,
-            };
+  /// what you picked, else what its role's file names for [kind], else
+  /// [kind]'s own, each by its name as the server gives it; null where none
+  /// is known, as before the server lists them, and while it knows no
+  /// agent's own.
+  String? modelOf(AgentModels? lists) =>
+      lists == null ? null : pickedModel ?? roleFile?.model ?? lists.own?.model;
 
   /// The effort it starts on, as [modelOf] finds its model.
   String? effortOf(AgentModels? lists) => lists == null
@@ -241,7 +237,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// chat's, else in the latest chat's (the shell page, new, note 4), in its
   /// folder; with no project known, in that chat's folder, else in none yet:
   /// its project chip asks for one. It asks the server for its roles at
-  /// once.
+  /// once, and for its agents' lists again: their own defaults move when a
+  /// pick in another chat saves one (picker.md, *Other chats keep theirs*).
   void open() {
     if (state != null) return;
     final chats = ref.read(chatsProvider).value ?? const <Chat>[];
@@ -261,6 +258,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = draft;
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
+    ref.invalidate(agentModelsProvider);
     unawaited(_readRoles(draft.key));
   }
 

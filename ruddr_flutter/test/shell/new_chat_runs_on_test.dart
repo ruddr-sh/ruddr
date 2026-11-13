@@ -459,46 +459,7 @@ void main() {
   });
 
   group(
-    "Given a new chat whose coordinator's file names opus at max, as the server's roles name it, on the desktop,",
-    () {
-      late FakeBackend backend;
-
-      setUp(
-        () => backend = FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: const [
-            Role(
-              name: Role.coordinator,
-              agent: AgentKind.claude,
-              model: 'opus',
-              effort: 'max',
-            ),
-          ],
-        ),
-      );
-
-      testWidgets('when it opens, '
-          'then its third chip reads Opus · max, by its name in the list.', (
-        tester,
-      ) async {
-        await openNewChat(tester, backend);
-
-        expect(chipOf(tester), 'Opus · max');
-      });
-
-      testWidgets('when you open its third chip, '
-          "then its card marks Opus and max, the role's.", (tester) async {
-        await openNewChat(tester, backend);
-
-        await openRunsOn(tester);
-
-        expect([for (final row in rowsOf(tester)) row.chosen], ['Opus', 'max']);
-      });
-    },
-  );
-
-  group(
-    "Given a new chat in no role, and a server whose lists name no agent's own model or effort, as S85's don't, on the desktop,",
+    "Given a new chat in no role, and a server that knows no agent's own model or effort, on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -574,7 +535,7 @@ void main() {
   );
 
   group(
-    "Given a new chat whose coordinator's file names sonnet and no effort, as the server's roles name it, and lists that name no agent's own, on the desktop,",
+    "Given a new chat whose coordinator's file names Sonnet and no effort, by its name as the server's roles send it, and lists that name no agent's own, on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -587,7 +548,7 @@ void main() {
                     wire.AgentRole(
                       name: Role.coordinator,
                       agent: wire.AgentKind.claude,
-                      model: 'sonnet',
+                      model: 'Sonnet',
                     ),
                   ),
                 ],

@@ -8,10 +8,10 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import '../support/fake_api.dart';
 import '../support/wire_fixtures.dart';
 
-// What a chat's agent runs on, as S85's wire says it (picker.md): its row's
-// role, what its session runs on and the pick that waits; the agents'
-// lists; the line where a pick took; a pick and a launch's model and
-// effort.
+// What a chat's agent runs on, as the server's wire says it (S85, S98;
+// picker.md): its row's role, what its session runs on and the pick that
+// waits; the agents' lists and each one's own; the line where a pick took; a
+// pick and a launch's model and effort.
 
 void main() {
   test(
@@ -109,6 +109,36 @@ void main() {
     },
   );
 
+  test(
+    "Given the server's lists naming Claude's own Opus · high and Codex's own terra · high, "
+    'when the app reads them, '
+    "then Claude's own is Opus · high and Codex's terra · high.",
+    () async {
+      final api = FakeApi()
+        ..agentModels = [
+          wire.AgentModels(
+            agent: wire.AgentKind.claude,
+            models: ['Haiku', 'Sonnet', 'Opus', 'Fable'],
+            efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+            own: wire.RunsOn(model: 'Opus', effort: 'high'),
+          ),
+          wire.AgentModels(
+            agent: wire.AgentKind.codex,
+            models: ['luna', 'terra', 'sol', 'astra'],
+            efforts: ['low', 'medium', 'high', 'xhigh'],
+            own: wire.RunsOn(model: 'terra', effort: 'high'),
+          ),
+        ];
+
+      final lists = await ServerBackend(api).agentModels();
+
+      expect(
+        [for (final each in lists) each.own],
+        const [RunsOn('Opus', 'high'), RunsOn('terra', 'high')],
+      );
+    },
+  );
+
   test("Given Retry fix's chat, "
       'when you pick Opus · high for it, '
       'then the server is asked to have chat 1 run on Opus at high.', () async {
@@ -137,24 +167,4 @@ void main() {
     final request = api.launchRequests.single;
     expect((request.model, request.effort), ('Sonnet', null));
   });
-
-  test(
-    "Given Claude's list, Haiku, Sonnet, Opus and Fable, "
-    "when a role's file names opus, claude-opus-5-5 or gpt-6-astra, "
-    'then the first two are Opus by its name and the third stays as it is.',
-    () {
-      const lists = AgentModels(
-        agent: AgentKind.claude,
-        models: ['Haiku', 'Sonnet', 'Opus', 'Fable'],
-        efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-      );
-
-      final names = [
-        for (final model in ['opus', 'claude-opus-5-5', 'gpt-6-astra'])
-          lists.nameOf(model),
-      ];
-
-      expect(names, ['Opus', 'Opus', 'gpt-6-astra']);
-    },
-  );
 }
