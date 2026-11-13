@@ -164,6 +164,26 @@ void main() {
       expect(first, MediaQuery.paddingOf(tester.element(sheet)).top);
     });
 
+    testWidgets("when All changes is tapped and the sheet's grab swiped down "
+        'by its height, '
+        "then within motion.md's limit after you let go the sheet is gone, "
+        'leaving Home.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen);
+      await tester.tap(find.text('All changes'));
+      await settle(tester);
+
+      await tester.drag(
+        find.descendant(of: sheet, matching: find.byType(SheetGrab)),
+        Offset(0, tester.getSize(sheet).height),
+      );
+      await tester.pump();
+      final moved = await settle(tester);
+
+      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(sheet, findsNothing);
+      expect(find.byType(Home), findsOneWidget);
+    });
+
     testWidgets('when All changes and then Close are tapped, '
         'then the sheet goes back down, leaving Home.', (tester) async {
       await startWith(tester, PageChanges.afterReopen);

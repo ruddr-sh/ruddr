@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
+import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
@@ -29,7 +30,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
-import '../widgets/popover.dart' show SheetGrab;
+import '../widgets/popover.dart' show SheetGrab, SheetSwipe;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -591,6 +592,14 @@ class _PagePaneState extends ConsumerState<PagePane> {
     }
   }
 
+  /// Puts the phone's sheet away whatever it holds, as a swipe down of it or
+  /// a tap on the page above it does (L97): a note being written in it, its
+  /// thread or the list.
+  void _putSheetAway() {
+    _closeComposer();
+    _putListAway();
+  }
+
   void _toggleNoting() {
     setState(() => _noting = !_noting);
     if (_shown != null) {
@@ -1104,6 +1113,7 @@ class _PagePaneState extends ConsumerState<PagePane> {
                     // (design page 9, *Its threads* and *A thread*; L55).
                     Positioned.fill(
                       child: _PageSheet(
+                        onClose: _putSheetAway,
                         line: (sheetAt, moving) => PageThreadLine(
                           card: sheetThread,
                           cards: _cards,
@@ -2521,12 +2531,20 @@ const _sheetFirstLine =
 /// null, holding what it held (motion.md, *Phone*). It stands on the
 /// phone's keyboard while that is up (L56). While it holds
 /// something, [line] draws the light line from it, told where the sheet
-/// stands in the room and what tells it moved.
+/// stands in the room and what tells it moved. It follows a swipe on its
+/// grab or its head, as the popover's sheet does ([SheetSwipe]), and a
+/// swipe that closes it, or a tap on the page above it, calls [onClose]
+/// (L97).
 class _PageSheet extends StatefulWidget {
-  const _PageSheet({required this.child, required this.line});
+  const _PageSheet({
+    required this.child,
+    required this.line,
+    required this.onClose,
+  });
 
   final Widget? child;
   final Widget Function(Rect? Function() sheet, Listenable moving) line;
+  final VoidCallback onClose;
 
   @override
   State<_PageSheet> createState() => _PageSheetState();
@@ -2534,15 +2552,20 @@ class _PageSheet extends StatefulWidget {
 
 class _PageSheetState extends State<_PageSheet>
     with SingleTickerProviderStateMixin {
+  /// Where it is on its rise, from the room's foot at 0 to its place at 1:
+  /// on the one curve as it rises and goes back down, and with the finger
+  /// as a swipe takes it.
   late final AnimationController _rise = AnimationController(vsync: this)
     ..addStatusListener((status) {
       // Down, it lets what it held go.
       if (status.isDismissed && mounted) setState(() {});
     });
-  late final CurvedAnimation _rising = Motion.curved(_rise);
-  late final Animation<Offset> _slide = _rising.drive(
+  late final Animation<Offset> _slide = _rise.drive(
     Tween(begin: const Offset(0, 1), end: Offset.zero),
   );
+
+  /// Where and when a touch went down on the page above it.
+  PointerDownEvent? _downAbove;
 
   /// What it holds, kept as it goes back down.
   late Widget? _held = widget.child;
@@ -2557,7 +2580,7 @@ class _PageSheetState extends State<_PageSheet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _rise.duration = Motion.of(context).medium;
-    if (widget.child != null && _rise.isDismissed) unawaited(_rise.forward());
+    if (widget.child != null && _rise.isDismissed) _up();
   }
 
   @override
@@ -2565,18 +2588,63 @@ class _PageSheetState extends State<_PageSheet>
     super.didUpdateWidget(oldWidget);
     if (widget.child case final child?) {
       _held = child;
-      if (!_rise.isForwardOrCompleted) unawaited(_rise.forward());
+      if (!_rise.isForwardOrCompleted) _up();
     } else if (_rise.isForwardOrCompleted) {
-      unawaited(_rise.reverse());
+      // From where it is, on the one curve.
+      unawaited(_rise.animateBack(0, curve: Motion.curve));
     }
   }
 
   @override
   void dispose() {
     _laidOut.dispose();
-    _rising.dispose();
     _rise.dispose();
     super.dispose();
+  }
+
+  /// To its place from where it is, on the one curve.
+  void _up() => unawaited(_rise.animateTo(1, curve: Motion.curve));
+
+  /// Takes the sheet down by [delta], as a swipe does, or back up to its
+  /// place, and closes it once it gets to the foot.
+  void _follow(double delta) {
+    final height = _panel.currentContext?.size?.height;
+    if (widget.child == null || height == null || height == 0) return;
+    final to = SheetSwipe.follow(_rise.value, height, delta);
+    if (to == null) return widget.onClose();
+    _rise.value = to;
+  }
+
+  /// Let go at [velocity] down, it closes or settles back.
+  void _let(double velocity) {
+    if (widget.child == null) return;
+    if (SheetSwipe.closes(_rise.value, velocity)) return widget.onClose();
+    _up();
+  }
+
+  /// A touch went down outside the sheet: on the page above it, when it is
+  /// in the sheet's room, and not on the page's bar.
+  void _downOutside(PointerDownEvent event) {
+    final room = context.findRenderObject();
+    final above =
+        room is RenderBox &&
+        room.hasSize &&
+        (Offset.zero & room.size).contains(room.globalToLocal(event.position));
+    _downAbove = above ? event : null;
+  }
+
+  /// A touch that went down on the page above lifted: a tap, lifting soon
+  /// and near where it went down, closes the sheet, and a scroll or a long
+  /// press leaves it.
+  void _upOutside(PointerUpEvent event) {
+    final down = _downAbove;
+    _downAbove = null;
+    if (down == null || widget.child == null) return;
+    if ((event.position - down.position).distance >= kTouchSlop ||
+        event.timeStamp - down.timeStamp >= kLongPressTimeout) {
+      return;
+    }
+    widget.onClose();
   }
 
   /// Where the sheet stands in its room now, as it moves; null while it
@@ -2623,55 +2691,66 @@ class _PageSheetState extends State<_PageSheet>
             left: 0,
             right: 0,
             bottom: keyboard,
-            // Below the room's foot, it doesn't show.
-            child: ClipRect(
-              clipper: const _AboveFoot(),
-              child: SlideTransition(
-                position: _slide,
-                child: _LaidOut(
-                  onLaidOut: () => _laidOut.value++,
-                  child: ConstrainedBox(
-                    key: _panel,
-                    constraints: BoxConstraints(
-                      maxHeight: room.maxHeight * _sheetShare,
-                    ),
-                    child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: "The page's sheet",
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(16),
+            // Below the room's foot, it doesn't show. A tap outside it, on
+            // the page above, closes it.
+            child: TapRegion(
+              onTapOutside: _downOutside,
+              onTapUpOutside: _upOutside,
+              child: ClipRect(
+                clipper: const _AboveFoot(),
+                child: SlideTransition(
+                  position: _slide,
+                  child: _LaidOut(
+                    onLaidOut: () => _laidOut.value++,
+                    child: ConstrainedBox(
+                      key: _panel,
+                      constraints: BoxConstraints(
+                        maxHeight: room.maxHeight * _sheetShare,
+                      ),
+                      child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        label: "The page's sheet",
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(16),
+                            ),
+                            boxShadow: palette.shadow2,
                           ),
-                          boxShadow: palette.shadow2,
-                        ),
-                        // Over the page, it takes every tap on it.
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          child: Padding(
-                            padding: _sheetInsets,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _grab,
-                                const SizedBox(height: _sheetGap),
-                                Flexible(
-                                  // Reduced motion takes its height at once:
-                                  // an AnimatedSize given no time lays itself
-                                  // out again as it lays out.
-                                  child: motion.medium == Duration.zero
-                                      ? content
-                                      : AnimatedSize(
-                                          duration: motion.medium,
-                                          curve: Motion.curve,
-                                          alignment: Alignment.topCenter,
-                                          child: content,
-                                        ),
-                                ),
-                              ],
+                          // Over the page, it takes every tap on it, and
+                          // follows a swipe on its grab or its head, what
+                          // scrolls in it taking its own.
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onVerticalDragUpdate: (details) =>
+                                _follow(details.primaryDelta!),
+                            onVerticalDragEnd: (details) =>
+                                _let(details.velocity.pixelsPerSecond.dy),
+                            child: Padding(
+                              padding: _sheetInsets,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _grab,
+                                  const SizedBox(height: _sheetGap),
+                                  Flexible(
+                                    // Reduced motion takes its height at once:
+                                    // an AnimatedSize given no time lays itself
+                                    // out again as it lays out.
+                                    child: motion.medium == Duration.zero
+                                        ? content
+                                        : AnimatedSize(
+                                            duration: motion.medium,
+                                            curve: Motion.curve,
+                                            alignment: Alignment.topCenter,
+                                            child: content,
+                                          ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

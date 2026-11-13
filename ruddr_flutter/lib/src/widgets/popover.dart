@@ -788,6 +788,28 @@ class _RenderAboveFoot extends RenderProxyBox {
   }
 }
 
+/// How a sheet on the phone follows a swipe, the popover's and a page's
+/// alike (L97): where it is on its rise, from the screen's foot at 0 to its
+/// place at 1, goes down with the finger, and let go, it closes when flung
+/// down or swiped past its half, and settles back otherwise.
+abstract final class SheetSwipe {
+  /// How fast a swipe down closes a sheet however far it went, in logical
+  /// px a second: Material's bottom sheet's.
+  static const fling = 700.0;
+
+  /// Where a swipe [delta] down takes a sheet [height] tall from [at] on
+  /// its rise, past its place too; null once it gets to the foot, where it
+  /// closes.
+  static double? follow(double at, double height, double delta) {
+    final to = at - delta / height;
+    return to <= 0 ? null : to;
+  }
+
+  /// Whether a sheet let go at [velocity], in logical px a second down,
+  /// from [at] on its rise, closes.
+  static bool closes(double at, double velocity) => velocity > fling || at < .5;
+}
+
 /// The phone's sheet: a route of its own over the scrim, whose barrier keeps
 /// what is under it from screen readers, and which leaves the focus where it
 /// was. It rises from the screen's foot and goes back down on the one curve
@@ -844,10 +866,6 @@ class _SheetRoute extends PopupRoute<void> {
   /// under the system's bar: Material's gap, which keeps the control that
   /// opened it in sight, where a tap closes it.
   static const _gap = 72.0;
-
-  /// How fast a swipe down closes the sheet however far it went, in logical
-  /// px a second: Material's bottom sheet's.
-  static const _fling = 700.0;
 
   @override
   Color? get barrierColor => null;
@@ -968,8 +986,8 @@ class _SheetRoute extends PopupRoute<void> {
     if (!open) return 0;
     final height = _sheet.currentContext?.size?.height;
     if (height == null || height == 0) return delta;
-    final to = controller!.value - delta / height;
-    if (to <= 0) {
+    final to = SheetSwipe.follow(controller!.value, height, delta);
+    if (to == null) {
       _close();
       return 0;
     }
@@ -982,7 +1000,7 @@ class _SheetRoute extends PopupRoute<void> {
   /// when flung down or swiped past its half, and settles back otherwise.
   void let(double velocity) {
     if (!open) return;
-    if (velocity > _fling || controller!.value < .5) {
+    if (SheetSwipe.closes(controller!.value, velocity)) {
       _close();
     } else {
       controller!.animateTo(1, duration: _motion.medium, curve: Motion.curve);
