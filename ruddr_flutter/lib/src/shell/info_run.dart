@@ -373,7 +373,8 @@ class InfoLine extends ConsumerStatefulWidget {
 
   /// Whether it is the call the live line names, where a click opens the
   /// run over that line (chat.md, *Thinking*, 6 and 7): it copies nothing,
-  /// though a file's tip still shows its whole path on the desktop.
+  /// though a file's tip still shows its whole path on the desktop, and it
+  /// draws no glyph for its kind.
   final bool live;
 
   @override
@@ -418,8 +419,14 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       TeamCall() => _teamLine(item),
       DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
       PageLine() => PageLineView(line: item, resting: widget.resting),
+      // The live line names what the agent does in words alone, with no
+      // glyph for their kind (L94).
       _ => InfoLineRow(
-        glyph: widget.resting ? Glyphs.chevronRight : _glyphOf(item),
+        glyph: widget.resting
+            ? Glyphs.chevronRight
+            : widget.live
+            ? null
+            : _glyphOf(item),
         what: _whatOf(item),
         detail: _detailOf(item, widget.chat.folder),
       ),

@@ -2218,7 +2218,7 @@ class _SendNotes extends ConsumerWidget {
           : Padding(
               padding: EdgeInsetsDirectional.only(start: gap),
               child: _BarButton(
-                glyph: Glyphs.sendUp,
+                glyph: Glyphs.send,
                 label: 'Send notes',
                 shows: shows,
                 count: count,
@@ -4011,7 +4011,7 @@ class _CardWords extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         child: Glyph(
-                          Glyphs.sendUp,
+                          Glyphs.send,
                           size: 12,
                           color: palette.page,
                         ),

@@ -1330,11 +1330,13 @@ class _BubbleViewState extends State<BubbleView> {
         children: [...paragraphs, ...shots],
       ),
     );
-    final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final frame = MessageFrame.of(context);
     final time = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(stampLabel(bubble.blocks.first.at, widget.now), style: who),
+      child: Text(
+        stampLabel(bubble.blocks.first.at, widget.now),
+        style: stampStyle(context),
+      ),
     );
     final message = LayoutBuilder(
       builder: (context, constraints) => Column(
@@ -1400,7 +1402,8 @@ class _BubbleViewState extends State<BubbleView> {
             child: switch (sending) {
               Sending(notSent: true) => widget.line,
               Sending() => null,
-              null when queued => widget.line ?? _queuedLine(palette, who),
+              null when queued =>
+                widget.line ?? _queuedLine(palette, stampStyle(context)),
               null => null,
             },
           ),

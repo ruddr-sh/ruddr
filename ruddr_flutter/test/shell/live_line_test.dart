@@ -60,6 +60,14 @@ double openOf(WidgetTester tester) => tester
     .sizeFactor
     .value;
 
+/// The glyphs the line of what the agent does now draws.
+List<GlyphData> glyphsOnLine(WidgetTester tester) => [
+  for (final glyph in tester.widgetList<Glyph>(
+    find.descendant(of: find.byType(LiveLine), matching: find.byType(Glyph)),
+  ))
+    glyph.data,
+];
+
 /// [ChatState.chats] with [chat] in its place.
 List<Chat> chatsWith(Chat chat) => [
   for (final each in ChatState.chats)
@@ -185,7 +193,7 @@ void main() {
     });
 
     testWidgets('when the agent starts dart test, '
-        'then the line leads with the terminal\'s glyph.', (tester) async {
+        "then the line draws no glyph but its Stop's.", (tester) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
 
@@ -197,13 +205,7 @@ void main() {
       );
       await deliver(tester);
 
-      expect(
-        find.descendant(
-          of: find.byType(LiveLine),
-          matching: findGlyph(Glyphs.terminal),
-        ),
-        findsOneWidget,
-      );
+      expect(glyphsOnLine(tester), [Glyphs.stop]);
     });
 
     testWidgets('when the agent starts dart test, at 14:29:48 by the server, '
@@ -220,6 +222,32 @@ void main() {
       await deliver(tester);
 
       expect(onLine('1:12'), findsOneWidget);
+    });
+
+    testWidgets('when its chat opens, '
+        "then the line's time is drawn as your message's time over its "
+        'bubble.', (tester) async {
+      await pumpApp(tester, backend: backend);
+
+      await showChat(tester, ChatState.designPages.id);
+
+      TextStyle drawn(Finder text) => tester
+          .widget<RichText>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          )
+          .text
+          .style!;
+      final line = drawn(onLine('6 s'));
+      final message = drawn(inThread('14:20'));
+      expect(
+        (line.fontFamily, line.fontSize, line.fontWeight, line.color),
+        (
+          message.fontFamily,
+          message.fontSize,
+          message.fontWeight,
+          message.color,
+        ),
+      );
     });
 
     testWidgets('when its chat opens, '
@@ -298,6 +326,18 @@ void main() {
         await deliver(tester);
 
         expect(onLine('dart test'), findsOneWidget);
+      });
+
+      testWidgets('when the transcript brings the call before the agent\'s '
+          'state says it runs it, '
+          "then the line draws no glyph but its Stop's.", (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.write(ChatState.designPages.id, [dartTest]);
+        await deliver(tester);
+
+        expect(glyphsOnLine(tester), [Glyphs.stop]);
       });
 
       testWidgets(

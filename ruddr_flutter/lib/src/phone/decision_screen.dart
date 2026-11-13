@@ -441,10 +441,11 @@ class _QuestionPage extends HookConsumerWidget {
     );
     final passed = ref.watch(passedOnProvider);
     final agent = ref.watch(agentNameProvider(decision.chat));
-    // At its foot, its thread's, it follows what comes in (L69).
+    // At its foot, its thread's, which stands well clear of its box (L94),
+    // it follows what comes in (L69).
     return FollowsFoot(
       entries: view.thread.length,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,

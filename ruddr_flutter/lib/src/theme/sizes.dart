@@ -46,7 +46,7 @@ class Sizes {
     smallAvatar: 24,
     section: EdgeInsets.fromLTRB(8, 12, 8, 6),
     divider: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    threadPadding: EdgeInsets.fromLTRB(24, 14, 24, 12),
+    threadPadding: EdgeInsets.fromLTRB(24, 14, 24, 20),
     threadColumn: 760,
     threadGap: 12,
     bubbleWidth: .78,
@@ -70,7 +70,7 @@ class Sizes {
     smallAvatar: 28,
     section: EdgeInsets.fromLTRB(16, 12, 16, 6),
     divider: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    threadPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    threadPadding: EdgeInsets.fromLTRB(12, 10, 12, 18),
     threadColumn: null,
     threadGap: 10,
     bubbleWidth: .86,
@@ -123,7 +123,8 @@ class Sizes {
   final EdgeInsets divider;
 
   /// The room around the thread: its sides at least, when it has a
-  /// [threadColumn].
+  /// [threadColumn], and over the box at its foot 8 px more than between
+  /// its messages (L94).
   final EdgeInsets threadPadding;
 
   /// The width of the column the thread keeps to, centred, or null for the

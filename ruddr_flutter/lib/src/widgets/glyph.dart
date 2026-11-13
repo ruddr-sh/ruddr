@@ -172,11 +172,13 @@ abstract final class Glyphs {
     PathMark('M8 3.5v9M3.5 8h9', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
-  /// `#i-send`: Send, a paper plane (the chat page's).
+  /// `#i-send` as design page 9 draws it: Send, an arrow up, wherever a
+  /// box has it (the owner, 2026-11-12: "Let's return the send icon to the
+  /// arrow up instead of the paper plane").
   static const send = GlyphData([
     PathMark(
-      'M14.3 1.7L9.7 14.3 7.2 8.8 1.7 6.3zM14.3 1.7L7.2 8.8',
-      stroke: 1.5,
+      'M8 13V3.5M3.8 7.6L8 3.4l4.2 4.2',
+      stroke: 1.8,
       cap: StrokeCap.round,
       join: StrokeJoin.round,
     ),
@@ -509,17 +511,6 @@ abstract final class Glyphs {
   /// the new chat's: a page's Note.
   static const notePlus = GlyphData([
     PathMark('M8 3v10M3 8h10', stroke: 1.5, cap: StrokeCap.round),
-  ]);
-
-  /// `#i-send` as design page 9 draws it: an arrow up, as a thread's field
-  /// in a page's margin sends.
-  static const sendUp = GlyphData([
-    PathMark(
-      'M8 13V3.5M3.8 7.6L8 3.4l4.2 4.2',
-      stroke: 1.8,
-      cap: StrokeCap.round,
-      join: StrokeJoin.round,
-    ),
   ]);
 
   /// `#i-pages` (design page 9's): a sheet with its corner folded and two

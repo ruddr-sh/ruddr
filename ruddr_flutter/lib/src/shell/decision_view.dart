@@ -359,12 +359,12 @@ class DecisionPane extends HookConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        // At its foot, its thread's, it follows what comes
-                        // in (L69).
+                        // At its foot, its thread's, which stands well clear
+                        // of its box (L94), it follows what comes in (L69).
                         child: FollowsFoot(
                           entries: view.thread.length,
                           child: Padding(
-                            padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
+                            padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
                             // As the decision settles, its band opens in over
                             // the question and its commits after the options,
                             // while the rest glides aside (motion.md).

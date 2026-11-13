@@ -35,8 +35,10 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// What the agent does now, the thread's last line while it works, above
 /// what you queued (chat.md, *Thinking*; the chat page's `.live`): its
 /// avatar moving, what it does, and how long it has been at it, at the
-/// row's end whatever the words' length. A call it runs is drawn as its
-/// run's line draws it, a file's name then its folder, from the call the
+/// row's end whatever the words' length, drawn as a message's time. Its
+/// words stand alone, with no glyph for their kind, the terminal's or any
+/// other (L94). A call it runs is drawn as its run's line draws it but for
+/// that glyph, a file's name then its folder, from the call the
 /// thread has, or the words its card names it by until the thread has it,
 /// timed from its start (*Its next step*); a thinking says Thinking; and
 /// otherwise it says what hc says the agent does, or Working. hc's words or
@@ -111,11 +113,10 @@ class LiveLine extends HookConsumerWidget {
     // Words that name a file's path show it as the run draws a file: the
     // verb, then the file's name and its folder, the whole path its tip on
     // the desktop (chat.md, *Thinking*, 6).
-    Widget? file(String text, {GlyphData? glyph}) {
+    Widget? file(String text) {
       if (pathWordsOf(text) case (:final verb, :final path)) {
         final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
         final line = InfoLineRow(
-          glyph: glyph,
           what: verb,
           detail: InfoDetail.file(name, folder: folder),
         );
@@ -146,12 +147,8 @@ class LiveLine extends HookConsumerWidget {
                 live: true,
               ),
               (_, _, _, final command?) =>
-                file(command, glyph: Glyphs.terminal) ??
-                    InfoLineRow(
-                      glyph: Glyphs.terminal,
-                      what: '',
-                      detail: InfoDetail.plain(command),
-                    ),
+                file(command) ??
+                    InfoLineRow(what: '', detail: InfoDetail.plain(command)),
               _ => switch (chat.status) {
                 final status? => file(status) ?? words(status),
                 null => words('Working'),
@@ -171,16 +168,17 @@ class LiveLine extends HookConsumerWidget {
               ),
             ),
           ],
+          // Its time, drawn as a message's over its bubble, keeps its
+          // figures' width as it counts, and stands just after Stop, whose
+          // own room sets it off (L94).
           if (since != null) ...[
-            const SizedBox(width: 8),
+            if (!stops) const SizedBox(width: 8),
             Text(
               elapsedLabel(since, now),
               maxLines: 1,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                color: palette.ink3,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: stampStyle(
+                context,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ],
         ],

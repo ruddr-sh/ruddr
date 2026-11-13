@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/sizes.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,12 +80,17 @@ Finder runFold(String text) => find
     )
     .first;
 
-/// Checks that the last bubble sits at the foot with a small inset.
+/// Checks that the last bubble sits at the foot, inset by no more than the
+/// thread's room over its box.
 void expectAtThreadEnd(WidgetTester tester, String text) {
   final thread = tester.getRect(find.byType(ThreadView));
   final bubble = bubbleRect(tester, text);
+  final room = Sizes.of(tester.element(find.byType(ThreadView)));
   expect(bubble.bottom, lessThan(thread.bottom));
-  expect(thread.bottom - bubble.bottom, lessThan(bubble.height));
+  expect(
+    thread.bottom - bubble.bottom,
+    lessThanOrEqualTo(room.threadPadding.bottom),
+  );
 }
 
 /// Whether a fold or arrival in the thread is still in progress.
@@ -770,23 +776,18 @@ void main() {
       await deliver(tester);
       final moved = await settle(tester);
 
-      final thread = tester.getRect(find.byType(ThreadView));
-      final yours = bubbleRect(tester, 'B it is.');
-      // Its piece, its time over its bubble, a gap under the reply as
-      // wide as the room under it.
+      // Its piece, its time over its bubble, the thread's gap under the
+      // reply.
       final piece = tester.getRect(
         find.ancestor(
           of: inThread('B it is.'),
           matching: find.byType(BubbleView),
         ),
       );
+      final gap = Sizes.of(tester.element(find.byType(ThreadView))).threadGap;
       expect(moved, lessThanOrEqualTo(motionLimit));
       expectAtThreadEnd(tester, 'B it is.');
-      expect(
-        piece.top,
-        bubbleRect(tester, ChatState.searchReply).bottom +
-            (thread.bottom - yours.bottom),
-      );
+      expect(piece.top, bubbleRect(tester, ChatState.searchReply).bottom + gap);
     });
   });
 

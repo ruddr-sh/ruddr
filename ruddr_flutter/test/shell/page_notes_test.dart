@@ -36,7 +36,7 @@ Finder get atOnceSwitch => inPage(find.byTooltip('Notes go at once'));
 Finder get sendNotes => inPage(
   find.ancestor(
     of: find.byWidgetPredicate(
-      (widget) => widget is Glyph && widget.data == Glyphs.sendUp,
+      (widget) => widget is Glyph && widget.data == Glyphs.send,
     ),
     matching: find.byType(TouchTarget),
   ),

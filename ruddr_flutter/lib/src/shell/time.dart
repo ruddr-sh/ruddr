@@ -6,6 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+
 /// The clock the window tells the time by.
 final clockProvider = Provider<Clock>((ref) => clock);
 
@@ -34,6 +37,11 @@ String whenLabel(DateTime at, DateTime now) {
   if (now.difference(at) < const Duration(minutes: 1)) return 'now';
   return stampLabel(at, now);
 }
+
+/// How a message's time over its bubble is drawn (the chat page's `.who`),
+/// and the working line's timer with it (L94).
+TextStyle stampStyle(BuildContext context) =>
+    TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3);
 
 /// When [at] was, as a message's label says it: the time that day, Yesterday,
 /// and the date before that.

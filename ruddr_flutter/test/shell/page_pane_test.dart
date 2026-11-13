@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -19,6 +20,7 @@ import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
@@ -989,6 +991,25 @@ void main() {
         (entry.kind, entry.note, entry.words),
         (PageEntryKind.write, 'n1', 'Keep the App tab as it is'),
       );
+    });
+
+    testWidgets('when words are written in its field, '
+        "then the chat's Send draws the arrow its Send draws.", (tester) async {
+      await show(tester);
+
+      await tester.enterText(pageWords, 'Keep the App tab as it is');
+      await tester.pump();
+
+      GlyphData glyphOf(Finder send) => tester
+          .widget<Glyph>(
+            find.descendant(of: send, matching: find.byType(Glyph)),
+          )
+          .data;
+      final chatSend = find.descendant(
+        of: find.byType(Composer),
+        matching: find.bySemanticsLabel('Send'),
+      );
+      expect(glyphOf(chatSend), glyphOf(pageSend));
     });
 
     testWidgets("when it shows, "
