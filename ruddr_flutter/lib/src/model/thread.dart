@@ -609,7 +609,12 @@ class ThreadChange {
     this.ended,
     this.expiry,
     this.draft,
+    this.dropped = false,
   });
+
+  /// Whether the stream dropped, and opens again: nothing comes until its
+  /// next start or `resync` (L100).
+  final bool dropped;
 
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;

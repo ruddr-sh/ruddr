@@ -34,6 +34,7 @@ import 'attention.dart';
 import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
+import 'history_wait.dart';
 import 'page_card.dart';
 import 'info_run.dart';
 import 'jump_button.dart';
@@ -51,6 +52,11 @@ import 'time.dart';
 
 /// How near the top of what's read the page before it is read.
 const _reach = 600.0;
+
+/// How many pages in a row that add no height a short thread reads on
+/// through, toward the turn's start or the chat's, before the fill holds
+/// (L100).
+const _readsOn = 20;
 
 /// How far from the end the way to the latest glides, after it jumps there
 /// from further up (motion.md, *The review*).
@@ -298,11 +304,20 @@ class ThreadView extends HookConsumerWidget {
     // How tall what the thread draws is, its scroll view's content as laid
     // out: lines that join a folded run leave it as it was.
     final content = useMemoized(GlobalKey.new);
-    double? drawnHeight() =>
-        switch (content.currentContext?.findRenderObject()) {
-          final RenderSliver sliver => sliver.geometry?.scrollExtent,
-          _ => null,
-        };
+    // The line where the history will stand while it's on its way (L100),
+    // which what's drawn is measured without, as it comes and goes.
+    final waitLine = useMemoized(GlobalKey.new);
+    double? drawnHeight() => switch (content.currentContext
+        ?.findRenderObject()) {
+      final RenderSliver sliver => switch (sliver.geometry?.scrollExtent) {
+        final extent? => switch (waitLine.currentContext?.findRenderObject()) {
+          final RenderBox line when line.hasSize => extent - line.size.height,
+          _ => extent,
+        },
+        null => null,
+      },
+      _ => null,
+    };
     // The pages read and the items held as this build has them, and whether
     // a piece leaves; as the last frame laid them out, with how tall what it
     // drew was and whether it rested; as the fill asked for the page before
@@ -313,6 +328,24 @@ class ThreadView extends HookConsumerWidget {
     final drew = useRef<(int, int, double, bool)?>(null);
     final asked = useRef<(int, String?, double)?>(null);
     final held = useRef<(String?, double)?>(null);
+    // How many pages in a row the fill read that added no height while
+    // what's drawn is short, as the calls of a long turn folded into its
+    // run do; and whether that says the thread reads back now, which the
+    // line where its history will stand says (L100).
+    final bare = useRef(0);
+    final readsBack = useState(false);
+    final onItsWay = useOnItsWay(
+      historyWaitOf(thread, readsBack: readsBack.value),
+    );
+    void sayReadsBack(bool reads) {
+      if (readsBack.value == reads) return;
+      // Out of the frame that read it, as a notification of the scroll's
+      // layout can.
+      scheduleMicrotask(() {
+        if (context.mounted) readsBack.value = reads;
+      });
+    }
+
     // After a frame: what it laid out, and whether that rests, with no piece
     // leaving, as one that folded away does until the thread builds again,
     // and nothing moving, as a line opening in does: nothing animates, or
@@ -352,7 +385,10 @@ class ThreadView extends HookConsumerWidget {
       final short = height < position.viewportDimension;
       // Once the page the fill asked for came and what's drawn rests: a page
       // that brought items before those drawn but no height, as lines that
-      // join a folded run, holds the fill while what's drawn is short. While
+      // join a folded run, reads on while what's drawn is short, toward the
+      // turn's start or the chat's, so that a chat opened in a long turn
+      // shows where it began (L100); after [_readsOn] of them in a row, the
+      // run shows from the oldest it read, and the fill holds (A64). While
       // K2 waits, what it holds back draws nothing, and the fill reads on.
       // What fills the window waits for nothing: the page before is asked
       // for at once, as before.
@@ -363,13 +399,25 @@ class ThreadView extends HookConsumerWidget {
       ) when now.pages > pages) {
         if (!rests && short) return;
         asked.value = null;
-        if (short &&
-            height <= was &&
-            !now.waits &&
-            now.items.indexWhere((item) => item.id == from) > 0) {
-          held.value = (first, height);
-        }
+        final added =
+            !short ||
+            height > was ||
+            now.waits ||
+            now.items.indexWhere((item) => item.id == from) <= 0;
+        bare.value = added ? 0 : bare.value + 1;
+        if (bare.value >= _readsOn) held.value = (first, height);
       }
+      // It reads back while what's drawn is short and, before a page that
+      // brought nothing, while it reads the page before what it holds,
+      // which begins inside a turn of yours, as the oldest page read says,
+      // the agent's words between its calls or not, or in a turn longer
+      // than the server reads back to say.
+      sayReadsBack(
+        short &&
+            !now.atStart &&
+            bare.value < _readsOn &&
+            (bare.value > 0 || (now.loadingOlder && now.lead?.yours != false)),
+      );
       // Held, the fill goes on once more height comes and rests, as when you
       // open the run the page's lines joined, once what's drawn fills the
       // window, or once the thread starts again from its newest page, after
@@ -833,6 +881,29 @@ class ThreadView extends HookConsumerWidget {
                               childCount: keyed.length,
                               findChildIndexCallback: (key) =>
                                   places[(key as ValueKey<String>).value],
+                            ),
+                          ),
+                          // Above it all, where the history will stand,
+                          // while it's on its way: why, with its agent's
+                          // avatar moving; it opens in and folds away as
+                          // its cause comes and goes (L100). The fill
+                          // measures what's drawn without it.
+                          SliverToBoxAdapter(
+                            child: Fold(
+                              key: waitLine,
+                              child: switch (onItsWay) {
+                                final wait? => Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: sizes.threadGap,
+                                  ),
+                                  child: HistoryOnItsWay(
+                                    chat: chat,
+                                    wait: wait,
+                                    retryAt: thread.retryAt,
+                                  ),
+                                ),
+                                null => null,
+                              },
                             ),
                           ),
                         ],

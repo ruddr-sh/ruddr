@@ -239,18 +239,22 @@ final class ServerBackend implements Backend {
     // call's id, so that a take of a call it brings after one reads as
     // answered.
     final answers = <String, CliAnswer>{};
-    return reconnecting(() {
-      // The first opening's resync is the thread's start; each later one
-      // follows a drop, after which the thread reads its newest page again.
-      final again = opened++ > 0;
-      return _api
-          .watchChat(chat.value)
-          .expand(
-            (event) => [
-              ?_changeOf(chat.value, event, again: again, answers: answers),
-            ],
-          );
-    }, wait: wait).transform(
+    return reconnecting(
+      () {
+        // The first opening's resync is the thread's start; each later one
+        // follows a drop, after which the thread reads its newest page again.
+        final again = opened++ > 0;
+        return _api
+            .watchChat(chat.value)
+            .expand(
+              (event) => [
+                ?_changeOf(chat.value, event, again: again, answers: answers),
+              ],
+            );
+      },
+      wait: wait,
+      dropped: () => const ThreadChange(dropped: true),
+    ).transform(
       StreamTransformer.fromHandlers(
         handleError: (error, stack, sink) {
           if (error is wire.AgentException) {

@@ -30,9 +30,19 @@ class Thread {
     this.started = false,
     this.lead,
     this.untold = const {},
+    this.retryAt,
+    this.reconnecting = false,
   });
 
   final List<ThreadItem> items;
+
+  /// When the newest page, which failed, is asked for again; null while
+  /// none failed since the last that came (L100).
+  final DateTime? retryAt;
+
+  /// Whether the chat's stream dropped and opens again, until its next
+  /// start or `resync` (L100).
+  final bool reconnecting;
 
   /// The ids of the items that arrived after the newest page, which open in
   /// at the end.
@@ -121,7 +131,11 @@ class Thread {
     bool? started,
     Object? lead = _asItWas,
     Set<String>? untold,
+    Object? retryAt = _asItWas,
+    bool? reconnecting,
   }) => Thread(
+    retryAt: identical(retryAt, _asItWas) ? this.retryAt : retryAt as DateTime?,
+    reconnecting: reconnecting ?? this.reconnecting,
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
     loaded: loaded ?? this.loaded,
@@ -391,6 +405,16 @@ class ThreadNotifier extends Notifier<Thread> {
       {for (final item in items) item.id: item}.values;
 
   void _arrive(ThreadChange change) {
+    // A stream that dropped says so until it opens again, with its start or
+    // its `resync` (L100); it brings nothing else, and says nothing of the
+    // server answering.
+    if (change.dropped) {
+      if (!state.reconnecting) state = state.copyWith(reconnecting: true);
+      return;
+    }
+    if ((change.start || change.resync) && state.reconnecting) {
+      state = state.copyWith(reconnecting: false);
+    }
     // What you're writing in the chat, which its composer may take.
     if (change.draft case final draft?) {
       ref.read(draftSyncProvider).heard(chat, draft);
@@ -429,6 +453,7 @@ class ThreadNotifier extends Notifier<Thread> {
   void _readAgain() {
     _dropOlder();
     _newestAgain.stop();
+    if (state.retryAt != null) state = state.copyWith(retryAt: null);
     unawaited(
       _readNewest(
         ref.read(backendProvider),
@@ -640,13 +665,20 @@ class ThreadNotifier extends Notifier<Thread> {
       if (ref.mounted && identical(_newest, read)) {
         _newest = null;
         if (_newestAgain.first) _failed(error, stack);
-        if (state.ended == null) _newestAgain.after(_readAgain);
+        if (state.ended == null) {
+          // The thread says when it asks again, while it waits (L100).
+          final wait = _newestAgain.after(_readAgain);
+          state = state.copyWith(
+            retryAt: ref.read(clockProvider).now().add(wait),
+          );
+        }
       }
       return;
     }
     if (!ref.mounted || !identical(_newest, read)) return;
     _newest = null;
     _newestAgain.reset();
+    if (state.retryAt != null) state = state.copyWith(retryAt: null);
     _olderAgain.reset();
     _older = null;
     _answers.addAll(page.answers);
@@ -1181,11 +1213,13 @@ final class _Again {
   /// Whether no page failed since the last that came.
   bool get first => _wait == _first;
 
-  /// Calls [ask] once the wait ends, and doubles the next.
-  void after(void Function() ask) {
+  /// Calls [ask] once the wait ends, and doubles the next; returns the wait.
+  Duration after(void Function() ask) {
+    final wait = _wait;
     _timer?.cancel();
-    _timer = Timer(_wait, ask);
+    _timer = Timer(wait, ask);
     _wait = _wait * 2 > _longest ? _longest : _wait * 2;
+    return wait;
   }
 
   /// Ends the wait, keeping how long the next is.

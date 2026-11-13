@@ -19,10 +19,13 @@ Duration backoff(int attempt) {
 /// what the server sends a new watcher, such as its snapshot or `resync`.
 ///
 /// The server's own errors, such as a chat it doesn't have, end the stream:
-/// opening it again would bring them again.
+/// opening it again would bring them again. With [dropped], each drop, and
+/// each opening that fails after it, says so with its event, ahead of the
+/// wait.
 Stream<T> reconnecting<T>(
   Stream<T> Function() open, {
   Duration Function(int attempt) wait = backoff,
+  T Function()? dropped,
 }) => Stream.multi((listener) {
   StreamSubscription<T>? current;
   Timer? waiting;
@@ -32,6 +35,7 @@ Stream<T> reconnecting<T>(
 
   void again() {
     if (over) return;
+    if (dropped != null) listener.add(dropped());
     waiting = Timer(wait(attempt++), connect);
   }
 

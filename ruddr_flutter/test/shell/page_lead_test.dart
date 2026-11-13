@@ -161,6 +161,32 @@ final runPages = {
   'p4': mailTurnStart,
 };
 
+/// [pages], whose newest page ends a run of a turn the reviewer's mail
+/// started, with that run going on over 23 pages before it, longer than a
+/// short thread reads back on its own (L100): each, `<cursor>1` to
+/// `<cursor>23`, a call; then, from the chat's start, the page with the
+/// mail, `<cursor>24`.
+Map<String?, wire.ChatPage> longer(
+  Map<String?, wire.ChatPage> pages, {
+  required String cursor,
+}) => {
+  null: pages[null]!,
+  for (var page = 1; page <= 23; page++)
+    '$cursor$page': wire.ChatPage(
+      items: [
+        said(
+          '$cursor-call-$page',
+          wire.ChatItemKind.toolCall,
+          29 - page,
+          command: 'dart test part $page',
+        ),
+      ],
+      before: '$cursor${page + 1}',
+      lead: wire.ChatPageLead(yours: false, turnEnded: false, yourCalls: []),
+    ),
+  '${cursor}24': mailTurnStart,
+};
+
 /// Retry fix's pages under a folded run, by where they end: the newest, the
 /// last two calls of a run in a turn the reviewer's mail started, then
 /// twelve turns of yours, each your message and the agent's reply, more than
@@ -922,28 +948,37 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix's newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, and the three pages before it more lines of that run, before the page with the mail, "
+    "Given Retry fix's newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, and the 23 pages before it more lines of that run, before the page with the mail, "
     'when the chat opens, '
-    'then it reads the newest page and the one before it, no more.',
+    'then it reads the newest page and the 20 before it, no more.',
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in runPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        runPages,
+        cursor: 'p',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
 
       await ended.openRetryFix(tester, api);
 
-      expect(pagesRead(api), [null, 'p1']);
+      expect(pagesRead(api), [
+        null,
+        for (var page = 1; page <= 20; page++) 'p$page',
+      ]);
     },
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the page before it read and more lines of that run, as are the two before that, "
+    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
     'when you open the run, '
     'then it reads the page before those it read, no more.',
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in runPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        runPages,
+        cursor: 'p',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
       await ended.openRetryFix(tester, api);
@@ -952,7 +987,7 @@ void main() {
       await tapLine(tester, limited);
       await settle(tester);
 
-      expect(pagesRead(api).skip(read), ['p2']);
+      expect(pagesRead(api).skip(read), ['p21']);
     },
   );
 
@@ -985,12 +1020,15 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the page before it read and more lines of that run, as are the two before that, "
+    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
     'when your message comes from its terminal, '
     'then it reads the page before those it read, no more.',
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in runPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        runPages,
+        cursor: 'p',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
       await ended.openRetryFix(tester, api);
@@ -1008,17 +1046,20 @@ void main() {
       );
       await settle(tester);
 
-      expect(pagesRead(api).skip(read), ['p2']);
+      expect(pagesRead(api).skip(read), ['p21']);
     },
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the page before it read and more lines of that run, as are the two before that, "
+    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as are the three before that, "
     'when its stream says Claude deletes its history from Nov 18, '
     'then it reads the page before those it read, no more.',
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in runPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        runPages,
+        cursor: 'p',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
       await ended.openRetryFix(tester, api);
@@ -1027,7 +1068,7 @@ void main() {
       await expiresOn(tester, api, DateTime.utc(2026, 11, 18, 9, 40));
       await settle(tester);
 
-      expect(pagesRead(api).skip(read), ['p2']);
+      expect(pagesRead(api).skip(read), ['p21']);
     },
   );
 
@@ -1051,12 +1092,15 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, a turn of yours under a folded run of a turn the reviewer's mail started, as its lead says, in a window half a line taller than what it draws, the page before it read and more lines of that run, as are the two before that, before the page with the mail, "
+    "Given Retry fix open on its newest page, a turn of yours under a folded run of a turn the reviewer's mail started, as its lead says, in a window half a line taller than what it draws, the 20 pages before it read and more lines of that run, as are the three before that, before the page with the mail, "
     'when its stream says Claude deletes its history from Nov 18, '
     "then it reads back through the run's pages to the chat's start.",
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in fullPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        fullPages,
+        cursor: 'q',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
       // Of the newest page, the run's last two calls and your first turn.
@@ -1073,7 +1117,7 @@ void main() {
       await expiresOn(tester, api, DateTime.utc(2026, 11, 18, 9, 40));
       await settle(tester);
 
-      expect(pagesRead(api).skip(read), ['q2', 'q3', 'q4']);
+      expect(pagesRead(api).skip(read), ['q21', 'q22', 'q23', 'q24']);
     },
   );
 
@@ -1102,12 +1146,15 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the page before it read and more lines of that run, as more than a page of that run comes while the connection is down, "
+    "Given Retry fix open on its newest page, one run of the lines of a turn the reviewer's mail started, as its lead says, the 20 pages before it read and more lines of that run, as more than a page of that run comes while the connection is down, "
     'when its stream starts over, '
     'then it reads the newest page and the page before it.',
     (tester) async {
       final api = FakeApi();
-      for (final MapEntry(key: before, value: page) in runPages.entries) {
+      for (final MapEntry(key: before, value: page) in longer(
+        runPages,
+        cursor: 'p',
+      ).entries) {
         api.pages[(1, before)] = page;
       }
       await ended.openRetryFix(tester, api);

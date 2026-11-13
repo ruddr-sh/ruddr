@@ -47,10 +47,16 @@ class ChatAvatar extends HookConsumerWidget {
     this.need = false,
     this.waits = false,
     this.ring,
+    this.moving,
   });
 
   final Chat chat;
   final double size;
+
+  /// Whether it moves as a working agent's does, whatever its agent does,
+  /// as while its chat's history is on its way (L100); null moves it while
+  /// its agent works.
+  final bool? moving;
 
   /// Whether it carries the dot, as the rail's rows do.
   final bool dot;
@@ -74,7 +80,7 @@ class ChatAvatar extends HookConsumerWidget {
       colors: AvatarPalettes.of(chat.palette),
       size: size,
       mark: mark,
-      working: chat.atWork && !chat.paused,
+      working: moving ?? (chat.atWork && !chat.paused),
       quiet: chat.quietAt(now),
       ring: ring,
       dim: chat.paused,
