@@ -150,6 +150,11 @@ void main() {
               path: path,
               source: 'resume',
             );
+            // Armed once the tail reads, so that the prompts reach it and
+            // the two writes it counts are their confirmations: a tail
+            // that starts after them skips them, and a later write, such
+            // as a read kept, would count as the first (L123).
+            await before.untilTailReads(paused.chatId, path);
             armed = true;
             final at = DateTime.now().toUtc();
             await appendLines(path, [
