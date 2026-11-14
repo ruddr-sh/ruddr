@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -27,6 +28,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'new_chat.dart';
 import 'news.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
@@ -35,6 +37,7 @@ import 'rail.dart';
 import 'reopen.dart';
 import 'side_widths.dart';
 import 'state_strip.dart';
+import 'warm_chat.dart';
 import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -159,11 +162,21 @@ class WindowBody extends HookConsumerWidget {
     final lastOwner = useRef(owner);
     final left = useRef<_LeftPanel?>(null);
     final switched = lastOwner.value != owner;
+    // A chat kept from its preview opens as the preview showed it, its
+    // panel already in place: nothing fades or slides (A65).
+    final warmth = ref.watch(warmChatProvider);
+    final fromPreview = warmth.kept && warmth.opened?.owner == owner;
     if (switched) {
-      left.value = last.value.open && !opening.isDismissed
+      left.value = !fromPreview && last.value.open && !opening.isDismissed
           ? (owner: lastOwner.value, panel: last.value)
           : null;
       lastOwner.value = owner;
+    }
+    // The panel of a warm chat that opened moves in by its key, and keeps it
+    // while it stays, on its way out too.
+    final warmPanel = useRef<({Object? owner, GlobalKey key})?>(null);
+    if (warmth.opened case final opened? when opened.owner == owner) {
+      warmPanel.value = (owner: owner, key: opened.panel);
     }
     if (showing) last.value = panel;
     final shown = last.value;
@@ -184,7 +197,9 @@ class WindowBody extends HookConsumerWidget {
       if (!switched) return null;
       opening.value = showing ? 1 : 0;
       expanding.value = showing && grows ? 1 : 0;
-      if (left.value != null || showing) {
+      if (fromPreview) {
+        switching.value = 1;
+      } else if (left.value != null || showing) {
         unawaited(switching.forward(from: 0));
       }
       return null;
@@ -231,6 +246,68 @@ class WindowBody extends HookConsumerWidget {
     final faded = _useStatus(switching).isCompleted;
     final held = left.value != null && !faded;
     if (!held) left.value = null;
+    if (warmPanel.value case (
+      :final owner,
+      key: _,
+    ) when owner != lastOwner.value && left.value?.owner != owner) {
+      warmPanel.value = null;
+    }
+    GlobalKey? panelKeyOf(Object? owner) =>
+        warmPanel.value?.owner == owner ? warmPanel.value?.key : null;
+    // The chat warm as the pointer rests on its row, out of sight, and the
+    // one its preview shows in place of yours, once what it loaded stands
+    // still, cross-fading in and out (design page 6, *A chat on hover*, A),
+    // kept as it fades out.
+    final preview = ref.watch(previewProvider);
+    final previewing = useAnimationController(duration: motion.medium);
+    previewing.duration = motion.medium;
+    useEffect(() {
+      if (preview != null) {
+        unawaited(previewing.forward());
+      } else if (fromPreview) {
+        previewing.value = 0;
+      } else {
+        unawaited(previewing.reverse());
+      }
+      return null;
+    }, [preview, fromPreview]);
+    final previewIn = _useCurved(previewing);
+    final previewOut = useMemoized(() => ReverseAnimation(previewIn), [
+      previewIn,
+    ]);
+    final previewGone = _useStatus(previewing).isDismissed;
+    final previewed = useRef<Warm?>(null);
+    if (preview != null) {
+      previewed.value = preview;
+    } else if (previewGone || warmth.opened == previewed.value) {
+      previewed.value = null;
+    }
+    final shownPreview = previewed.value;
+    // A key brings yours back, the key going on into what has the focus,
+    // as your composer.
+    useEffect(() {
+      if (shownPreview == null) return null;
+      bool key(KeyEvent event) {
+        if (event is KeyDownEvent) {
+          ref.read(warmChatProvider.notifier).drop();
+        }
+        return false;
+      }
+
+      HardwareKeyboard.instance.addHandler(key);
+      return () => HardwareKeyboard.instance.removeHandler(key);
+    }, [shownPreview]);
+    // Yours with its panel docked, which the preview's slides over, or out
+    // from under, when it has none.
+    final yours = showing && !grows;
+    final previewsPanel = switch (shownPreview) {
+      final warm? => ref.watch(
+        sidePanelsProvider.select(
+          (panels) => panels[warm.owner]?.open ?? false,
+        ),
+      ),
+      null => false,
+    };
     // The rail and the panel as wide as they were left, as a drag on the
     // line between either and the chat moves one, and as a double click's
     // brings it back to the width drawn.
@@ -278,7 +355,9 @@ class WindowBody extends HookConsumerWidget {
     final reopenWidth = frame == null ? 0.0 : ReopenButton.widthOf(context);
     final body = ClipRect(
       // What slides in from past the body's edge shows only within it.
-      clipBehavior: panelShows || held ? Clip.hardEdge : Clip.none,
+      clipBehavior: panelShows || held || shownPreview != null
+          ? Clip.hardEdge
+          : Clip.none,
       child: CustomMultiChildLayout(
         delegate: _BodyLayout(
           open: open,
@@ -311,36 +390,79 @@ class WindowBody extends HookConsumerWidget {
             id: _Part.chat,
             child: _Covered(
               covered: whole || (!beside && opened.isCompleted),
-              child: const ChatArea(),
+              // Under a chat's preview, it fades out as that fades in.
+              child: FadeTransition(
+                opacity: shownPreview == null
+                    ? kAlwaysCompleteAnimation
+                    : previewOut,
+                child: const ChatArea(),
+              ),
             ),
           ),
           if (panelShows || held)
             LayoutId(
               id: _Part.panel,
-              child: PanelWidths(
-                whole: wholeWidth,
-                docked: dockedWidth,
-                // Its bars as tall as the chat's state beside it, while it
-                // stands docked there (L99).
-                child: Consumer(
-                  builder: (context, ref, place) => PanelBarLevel(
-                    height:
-                        beside && !grows && ref.watch(stateUnderHeaderProvider)
-                        ? StateStrip.height
-                        : null,
-                    child: place!,
-                  ),
-                  child: _PanelPlace(
-                    switching: switching,
-                    left: held ? left.value : null,
-                    shown: panelShows
-                        ? (owner: owner, panel: shown, leaving: !showing)
-                        : null,
-                    edge: !whole,
+              // Under a chat's preview, it fades out as the preview's panel
+              // fades in, or slides out as the preview, which has none,
+              // widens (A65).
+              child: SlideTransition(
+                position: shownPreview != null && yours && !previewsPanel
+                    ? Tween(
+                        begin: Offset.zero,
+                        end: const Offset(1, 0),
+                      ).animate(previewIn)
+                    : const AlwaysStoppedAnimation(Offset.zero),
+                child: FadeTransition(
+                  opacity: shownPreview != null && previewsPanel
+                      ? previewOut
+                      : kAlwaysCompleteAnimation,
+                  child: PanelWidths(
+                    whole: wholeWidth,
+                    docked: dockedWidth,
+                    // Its bars as tall as the chat's state beside it, while
+                    // it stands docked there (L99).
+                    child: Consumer(
+                      builder: (context, ref, place) => PanelBarLevel(
+                        height:
+                            beside &&
+                                !grows &&
+                                ref.watch(stateUnderHeaderProvider)
+                            ? StateStrip.height
+                            : null,
+                        child: place!,
+                      ),
+                      child: _PanelPlace(
+                        switching: switching,
+                        left: held ? left.value : null,
+                        shown: panelShows
+                            ? (owner: owner, panel: shown, leaving: !showing)
+                            : null,
+                        edge: !whole,
+                        keyOf: panelKeyOf,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+          // What warms as the pointer rests on a chat's row, out of sight,
+          // and its preview over yours (A65).
+          LayoutId(
+            id: _Part.warm,
+            child: _WarmLayer(
+              warm: warmth.warm,
+              preview: shownPreview,
+              shown: previewIn,
+              yours: yours,
+              beside: beside,
+              rail: railWidth,
+              panel: panelWidth,
+              ratio: ratio,
+              frame: frame,
+              reopen: reopen,
+              reopenWidth: reopenWidth,
+            ),
+          ),
           if (lines)
             LayoutId(
               id: _Part.railLine,
@@ -434,7 +556,7 @@ AnimationController _useWidth(double left, Motion motion) {
 }
 
 /// The body's parts, as [_BodyLayout] places them.
-enum _Part { rail, chat, panel, railLine, panelLine, buttons }
+enum _Part { rail, chat, panel, warm, railLine, panelLine, buttons }
 
 /// Where the rail, the chat and the panel stand as the panel opens [open]
 /// and grows [expanded] of the way: the rail at the left, [rail] wide and
@@ -518,6 +640,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     if (hasChild(_Part.panelLine)) {
       _placeLine(_Part.panelLine, size.width - taken, size);
     }
+    _placeWarm(size);
     if (!hasChild(_Part.panel)) {
       overhang.value = 0;
       return;
@@ -550,6 +673,14 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     positionChild(_Part.panel, at.topLeft);
   }
 
+  /// Lays out what warms over the whole body, which places its parts as
+  /// the body would ([_WarmLayout]).
+  void _placeWarm(Size size) {
+    if (!hasChild(_Part.warm)) return;
+    layoutChild(_Part.warm, BoxConstraints.tight(size));
+    positionChild(_Part.warm, Offset.zero);
+  }
+
   /// Lays [line]'s reach out across [x], as tall as the body [size] is.
   void _placeLine(_Part line, double x, Size size) {
     layoutChild(
@@ -570,6 +701,303 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.panel != panel ||
       oldDelegate.ratio != ratio ||
       oldDelegate.overhang != overhang ||
+      oldDelegate.wholeWidth != wholeWidth ||
+      oldDelegate.dockedWidth != dockedWidth;
+}
+
+/// What warms as the pointer rests on a chat's row (chat/p1, B; A65), over
+/// the window's body: [warm], out of sight, its view and its panel at the
+/// places and sizes they open at, and [preview], the one shown in place of
+/// yours once what it loaded stands still, [shown] of the way in, as it
+/// fades in or out (design page 6, *A chat on hover*, A). Neither takes a
+/// pointer, a key or the focus, nothing in either is seen, and both tick, so
+/// that a chat at work stays live.
+class _WarmLayer extends StatelessWidget {
+  const _WarmLayer({
+    required this.warm,
+    required this.preview,
+    required this.shown,
+    required this.yours,
+    required this.beside,
+    required this.rail,
+    required this.panel,
+    required this.ratio,
+    required this.frame,
+    required this.reopen,
+    required this.reopenWidth,
+  });
+
+  final Warm? warm;
+  final Warm? preview;
+  final Animation<double> shown;
+
+  /// Whether yours has its panel docked, which a preview's panel cross-fades
+  /// with, and slides in over or out from under otherwise.
+  final bool yours;
+
+  final bool beside;
+  final Animation<double> rail;
+  final Animation<double> panel;
+  final double ratio;
+  final WindowFrame? frame;
+  final Animation<double> reopen;
+  final double reopenWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget placeOf(Warm warm, {required bool previews}) => _WarmPlace(
+      key: ObjectKey(warm),
+      warm: warm,
+      shown: previews ? shown : null,
+      yours: yours,
+      beside: beside,
+      rail: rail,
+      panel: panel,
+      ratio: ratio,
+      frame: frame,
+      reopen: reopen,
+      reopenWidth: reopenWidth,
+    );
+    final warm = this.warm;
+    final preview = this.preview;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (preview != null) placeOf(preview, previews: true),
+          if (warm != null && warm != preview) placeOf(warm, previews: false),
+        ],
+      ),
+    );
+  }
+}
+
+/// [warm]'s view and its panel, laid out as the body would lay them out
+/// once it opens: out of sight while [shown] is null, else in place of
+/// yours, [shown] of the way in.
+class _WarmPlace extends HookConsumerWidget {
+  const _WarmPlace({
+    super.key,
+    required this.warm,
+    required this.shown,
+    required this.yours,
+    required this.beside,
+    required this.rail,
+    required this.panel,
+    required this.ratio,
+    required this.frame,
+    required this.reopen,
+    required this.reopenWidth,
+  });
+
+  final Warm warm;
+  final Animation<double>? shown;
+  final bool yours;
+  final bool beside;
+  final Animation<double> rail;
+  final Animation<double> panel;
+  final double ratio;
+  final WindowFrame? frame;
+  final Animation<double> reopen;
+  final double reopenWidth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == warm.chat).firstOrNull,
+      ),
+    );
+    final known = ref.watch(
+      chatKeysProvider.select((keys) => keys[warm.chat] ?? warm.chat),
+    );
+    final panel = ref.watch(
+      sidePanelsProvider.select((panels) => panels[warm.owner]),
+    );
+    final level = ref.watch(stateViewProvider(warm.chat).select(stateShows));
+    final wholeWidth = useValueNotifier(0.0);
+    final dockedWidth = useValueNotifier(0.0);
+    final overhang = useValueNotifier(0.0);
+    if (chat == null) return const SizedBox.shrink();
+    final shown = this.shown ?? kAlwaysCompleteAnimation;
+    final docked = panel != null && !panel.expanded;
+    // How far its panel has come in: all the way while yours has one, which
+    // it cross-fades with, else as it slides in.
+    final Animation<double> slid = !docked
+        ? kAlwaysDismissedAnimation
+        : yours
+        ? kAlwaysCompleteAnimation
+        : shown;
+    Widget view = warmChatView(warm, chat, known: known);
+    if (frame != null) {
+      view = WindowCorner(
+        open: slid,
+        beside: beside,
+        panelWidth: onWholePixels(this.panel.value, ratio),
+        overhang: overhang,
+        reopen: reopen,
+        reopenWidth: reopenWidth,
+        child: view,
+      );
+    }
+    return Offstage(
+      offstage: this.shown == null,
+      child: ExcludeSemantics(
+        child: CustomMultiChildLayout(
+          delegate: _WarmLayout(
+            rail: rail,
+            panel: this.panel,
+            ratio: ratio,
+            beside: beside,
+            docked: docked,
+            expanded: panel != null && panel.expanded,
+            shown: shown,
+            yours: yours,
+            wholeWidth: wholeWidth,
+            dockedWidth: dockedWidth,
+          ),
+          children: [
+            LayoutId(
+              id: _WarmPart.chat,
+              child: FadeTransition(
+                opacity: shown,
+                // Nor is it seen (chat/p4, B).
+                child: ThreadCover(
+                  covered: true,
+                  child: WarmScope(warm: warm, child: view),
+                ),
+              ),
+            ),
+            if (panel != null)
+              LayoutId(
+                id: _WarmPart.panel,
+                child: FadeTransition(
+                  opacity: docked && !yours ? kAlwaysCompleteAnimation : shown,
+                  child: ExcludeFocus(
+                    child: WarmScope(
+                      warm: warm,
+                      child: PanelWidths(
+                        whole: wholeWidth,
+                        docked: dockedWidth,
+                        child: PanelBarLevel(
+                          height: beside && docked && level
+                              ? StateStrip.height
+                              : null,
+                          // Inactive, so that nothing in it is seen until it
+                          // opens.
+                          child: SidePanelView(
+                            key: warm.panel,
+                            shown: panel,
+                            owner: warm.owner,
+                            leaving: true,
+                            edge: docked,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A warm chat's parts, as [_WarmLayout] places them.
+enum _WarmPart { chat, panel }
+
+/// Where a warm chat's view and panel stand, as [_BodyLayout] would stand
+/// them once it opens: the view beside the rail, narrowed by its panel
+/// [docked] beside it, or with the panel in its place when not [beside],
+/// and the panel over the whole body when [expanded]. In its preview,
+/// [shown] of the way in, a docked panel slides in from the body's end
+/// while [yours] has none, the view narrowing, and the view widens as yours
+/// slides out from beside it when it has none.
+class _WarmLayout extends MultiChildLayoutDelegate {
+  _WarmLayout({
+    required this.rail,
+    required this.panel,
+    required this.ratio,
+    required this.beside,
+    required this.docked,
+    required this.expanded,
+    required this.shown,
+    required this.yours,
+    required this.wholeWidth,
+    required this.dockedWidth,
+  }) : super(relayout: Listenable.merge([rail, panel, shown]));
+
+  final Animation<double> rail;
+  final Animation<double> panel;
+  final double ratio;
+  final bool beside;
+  final bool docked;
+  final bool expanded;
+  final Animation<double> shown;
+  final bool yours;
+  final ValueNotifier<double> wholeWidth;
+  final ValueNotifier<double> dockedWidth;
+
+  @override
+  void performLayout(Size size) {
+    wholeWidth.value = size.width;
+    final rail = onWholePixels(this.rail.value, ratio);
+    final chat = size.width - rail;
+    final panelWidth = onWholePixels(panel.value, ratio);
+    final slid = !docked
+        ? 0.0
+        : yours
+        ? 1.0
+        : shown.value;
+    final taken = !beside
+        ? 0.0
+        : docked
+        ? panelWidth * slid
+        : yours
+        ? panelWidth * (1 - shown.value)
+        : 0.0;
+    layoutChild(
+      _WarmPart.chat,
+      BoxConstraints.tightFor(
+        width: math.max(0, chat - taken),
+        height: size.height,
+      ),
+    );
+    positionChild(_WarmPart.chat, Offset(rail, 0));
+    if (!hasChild(_WarmPart.panel)) return;
+    final at = expanded
+        ? Offset.zero & size
+        : beside
+        ? Rect.fromLTWH(
+            size.width - panelWidth * slid,
+            0,
+            panelWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(
+            rail + chat * (1 - slid),
+            0,
+            math.max(0, chat),
+            size.height,
+          );
+    dockedWidth.value = beside ? panelWidth : math.max(0, chat);
+    layoutChild(_WarmPart.panel, BoxConstraints.tight(at.size));
+    positionChild(_WarmPart.panel, at.topLeft);
+  }
+
+  @override
+  bool shouldRelayout(_WarmLayout oldDelegate) =>
+      oldDelegate.rail != rail ||
+      oldDelegate.panel != panel ||
+      oldDelegate.ratio != ratio ||
+      oldDelegate.beside != beside ||
+      oldDelegate.docked != docked ||
+      oldDelegate.expanded != expanded ||
+      oldDelegate.shown != shown ||
+      oldDelegate.yours != yours ||
       oldDelegate.wholeWidth != wholeWidth ||
       oldDelegate.dockedWidth != dockedWidth;
 }
@@ -804,11 +1232,16 @@ class _PanelPlace extends HookWidget {
     this.left,
     this.shown,
     required this.edge,
+    required this.keyOf,
   });
 
   final AnimationController switching;
   final _LeftPanel? left;
   final ({Object? owner, SidePanel panel, bool leaving})? shown;
+
+  /// The key of each one's panel that moved in from a chat warm as the
+  /// pointer rested on its row (A65), as it stood; null for one that didn't.
+  final GlobalKey? Function(Object? owner) keyOf;
 
   /// Whether the line on the panel's left shows: not once it has the whole
   /// window.
@@ -830,6 +1263,7 @@ class _PanelPlace extends HookWidget {
         child: _Covered(
           covered: goes,
           child: SidePanelView(
+            key: keyOf(owner),
             shown: panel,
             owner: owner,
             leaving: goes || leaving,

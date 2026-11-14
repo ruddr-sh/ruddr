@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
@@ -18,6 +22,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'team.dart';
 import 'time.dart';
+import 'warm_chat.dart';
 
 /// Every chat by when its team last had something for you ([byActivity];
 /// shell.md, *One list by activity*). A row glides to its new place as news
@@ -148,6 +153,11 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// last had something new, and its latest message muted, with the avatars of
 /// its team's working members under the time (the team state, note 1).
 /// Tapping it opens the chat.
+///
+/// On the desktop, resting the pointer on it for [warmRest], or pressing
+/// it, warms its chat out of sight, and leaving it lets the chat go
+/// (chat/p1, B; A65). While a chat's preview shows in place of yours, the
+/// other rows dim, but its and yours (chat/p2, A).
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
@@ -186,128 +196,172 @@ class ChatRow extends HookConsumerWidget {
     final ring = rowRing(context, ground: hovered.value || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
+    // Passing over it on the way warms nothing; the phone has no rest.
+    final warms = opens && FormFactor.of(context) == FormFactor.desktop;
+    final warming = ref.read(warmChatProvider.notifier);
+    final resting = useRef<Timer?>(null);
+    // A row that leaves the rail while its chat warms hears no pointer
+    // leave it, and lets its chat go as it goes.
+    final rowOf = useRef(chat.id)..value = chat.id;
+    useEffect(
+      () => () {
+        resting.value?.cancel();
+        warming.rowGone(rowOf.value);
+      },
+      const [],
+    );
+    void rest() {
+      resting.value?.cancel();
+      resting.value = null;
+      warming.rest(chat.id);
+    }
+
+    final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
     return TouchTarget(
       active: opens,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: opens
-              ? () => ref
-                    .read(openChatIdProvider.notifier)
-                    .open(chat.id, fromRail: true)
-              : null,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              padding: sizes.rowPadding,
-              decoration: BoxDecoration(
-                color: ground.withValues(alpha: ground.a * t),
-                borderRadius: BorderRadius.circular(sizes.rowRadius),
-              ),
-              child: row,
-            ),
-            child: Row(
-              children: [
-                ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
-                SizedBox(width: sizes.rowSpacing),
-                Expanded(
-                  // The page's grid: the time takes the room it needs at the
-                  // end of the first line, and the message ends under the name.
-                  child: Table(
-                    columnWidths: const {
-                      0: FlexColumnWidth(),
-                      1: IntrinsicColumnWidth(),
-                    },
-                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                    children: [
-                      TableRow(
+        onEnter: (_) {
+          hovered.value = true;
+          if (warms) resting.value ??= Timer(warmRest, rest);
+        },
+        onExit: (_) {
+          hovered.value = false;
+          resting.value?.cancel();
+          resting.value = null;
+          if (warms) warming.leave(chat.id);
+        },
+        // The press warms it at once, before the list's scroll lets the tap
+        // have it.
+        child: Listener(
+          onPointerDown: warms ? (_) => rest() : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: opens
+                ? () => ref
+                      .read(openChatIdProvider.notifier)
+                      .open(chat.id, fromRail: true)
+                : null,
+            child: PendingDim(
+              on: previewed != null && previewed != chat.id && !selected,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, row) => Container(
+                  padding: sizes.rowPadding,
+                  decoration: BoxDecoration(
+                    color: ground.withValues(alpha: ground.a * t),
+                    borderRadius: BorderRadius.circular(sizes.rowRadius),
+                  ),
+                  child: row,
+                ),
+                child: Row(
+                  children: [
+                    ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
+                    SizedBox(width: sizes.rowSpacing),
+                    Expanded(
+                      // The page's grid: the time takes the room it needs at the
+                      // end of the first line, and the message ends under the name.
+                      child: Table(
+                        columnWidths: const {
+                          0: FlexColumnWidth(),
+                          1: IntrinsicColumnWidth(),
+                        },
+                        defaultVerticalAlignment:
+                            TableCellVerticalAlignment.middle,
                         children: [
-                          // Its project fades out of the row as the rail
-                          // goes to Projects, and in as it comes back.
-                          StateFade(
-                            on: showsProject,
-                            builder: (context, shown, _) {
-                              // A new chat with no folder yet has none.
-                              final project =
-                                  shown > 0 && chat.project.isNotEmpty;
-                              return LineBox(
-                                fontSize: sizes.rowName,
-                                child: Text.rich(
-                                  TextSpan(
-                                    text: project ? '${chat.name} ' : chat.name,
-                                    style: TextStyle(
-                                      fontSize: sizes.rowName,
-                                      fontWeight: marked
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                      // Muted until its agent titles it.
-                                      color: chat.titled ? null : palette.ink3,
-                                    ),
-                                    children: [
-                                      if (project)
-                                        TextSpan(
-                                          text: '· ${chat.project}',
-                                          style: muted.copyWith(
-                                            fontWeight: FontWeight.w400,
-                                            color: palette.ink3.withValues(
-                                              alpha: palette.ink3.a * shown,
-                                            ),
-                                          ),
+                          TableRow(
+                            children: [
+                              // Its project fades out of the row as the rail
+                              // goes to Projects, and in as it comes back.
+                              StateFade(
+                                on: showsProject,
+                                builder: (context, shown, _) {
+                                  // A new chat with no folder yet has none.
+                                  final project =
+                                      shown > 0 && chat.project.isNotEmpty;
+                                  return LineBox(
+                                    fontSize: sizes.rowName,
+                                    child: Text.rich(
+                                      TextSpan(
+                                        text: project
+                                            ? '${chat.name} '
+                                            : chat.name,
+                                        style: TextStyle(
+                                          fontSize: sizes.rowName,
+                                          fontWeight: marked
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          // Muted until its agent titles it.
+                                          color: chat.titled
+                                              ? null
+                                              : palette.ink3,
                                         ),
+                                        children: [
+                                          if (project)
+                                            TextSpan(
+                                              text: '· ${chat.project}',
+                                              style: muted.copyWith(
+                                                fontWeight: FontWeight.w400,
+                                                color: palette.ink3.withValues(
+                                                  alpha: palette.ink3.a * shown,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+                                },
+                              ),
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  left: sizes.rowSpacing,
+                                ),
+                                child: Text(
+                                  at == null ? '' : whenLabel(at, now),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: muted.copyWith(
+                                    fontSize: FontSizes.xs,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
                                     ],
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              );
-                            },
-                          ),
-                          Padding(
-                            padding: EdgeInsets.only(left: sizes.rowSpacing),
-                            child: Text(
-                              at == null ? '' : whenLabel(at, now),
-                              maxLines: 1,
-                              softWrap: false,
-                              style: muted.copyWith(
-                                fontSize: FontSizes.xs,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
-                            ),
+                            ],
+                          ),
+                          TableRow(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: LineBox(
+                                  fontSize: sizes.rowText,
+                                  child: latestOf(
+                                    chat,
+                                    muted.copyWith(fontSize: sizes.rowText),
+                                  ),
+                                ),
+                              ),
+                              // Its working members (app.css's `.lrow .lm`).
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TeamAvatars(
+                                  members: working,
+                                  ring: ring,
+                                  dimRest: false,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      TableRow(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 1),
-                            child: LineBox(
-                              fontSize: sizes.rowText,
-                              child: latestOf(
-                                chat,
-                                muted.copyWith(fontSize: sizes.rowText),
-                              ),
-                            ),
-                          ),
-                          // Its working members (app.css's `.lrow .lm`).
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TeamAvatars(
-                              members: working,
-                              ring: ring,
-                              dimRest: false,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

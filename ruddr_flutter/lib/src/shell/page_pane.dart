@@ -58,6 +58,7 @@ import 'side_panel.dart';
 import 'side_widths.dart';
 import 'thread_landing.dart';
 import 'time.dart';
+import 'warm_chat.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 
@@ -171,6 +172,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   late final PageSurface _surface;
   late final StreamSubscription<PageEvent> _heard;
   late final PageSpots _spots;
+
+  /// Whether it tells [_spots] where the page stands: once it shows, not
+  /// while it warms out of sight (A65).
+  var _told = false;
 
   /// The version the page shows, once loaded, and the one loading.
   int? _shown;
@@ -286,8 +291,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_handed != null) _wentFor = widget.goes;
     _surface = ref.read(pageWebProvider).surface();
     _heard = _surface.events.listen(_hear);
-    _spots = ref.read(pageSpotsProvider)
-      ..tell(widget.page, _spotNow, here: _spotHere);
+    // It tells where the page stands once it shows, not while it warms
+    // out of sight (A65), below.
+    _spots = ref.read(pageSpotsProvider);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       if (next.value case final view?) {
@@ -314,6 +320,12 @@ class _PagePaneState extends ConsumerState<PagePane>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Where it stands is told for Reopen and the panel the chat area leaves
+    // once it shows: as it opens, or once its warm chat does (A65).
+    if (!_told && WarmScope.of(context) == null) {
+      _told = true;
+      _spots.tell(widget.page, _spotNow, here: _spotHere);
+    }
     // The layer follows the app's theme, as it changes.
     if (_shown != null) unawaited(_theme());
     _marginIn.duration = Motion.of(context).medium;
@@ -440,6 +452,10 @@ class _PagePaneState extends ConsumerState<PagePane>
         _shown = view.version;
         _put = null;
       });
+      // Warm, out of sight, it tells once it shows (A65).
+      if (WarmScope.here(context) case final warm? when first) {
+        ref.read(warmChatProvider.notifier).pageShows(warm);
+      }
     } catch (error, stack) {
       _report(error, stack, 'while loading a page');
     } finally {

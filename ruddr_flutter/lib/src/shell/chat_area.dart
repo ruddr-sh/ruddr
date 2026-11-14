@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -19,6 +20,7 @@ import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
@@ -43,6 +45,7 @@ import 'state_strip.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
+import 'warm_chat.dart';
 import 'window_bar.dart';
 
 /// How far a view that comes rises from below, or comes down from above, as
@@ -86,6 +89,20 @@ class ChatArea extends HookConsumerWidget {
     final page = ref.watch(openPageProvider);
     final chat = page == null ? ref.watch(openChatProvider) : null;
     final keys = ref.watch(chatKeysProvider);
+    // A chat that warmed as the pointer rested on its row comes in as it
+    // stood, its view known by its key while it stays open; one kept from
+    // its preview takes its place at once, as the preview showed it, its
+    // view the only one (A65).
+    final opened = ref.watch(
+      warmChatProvider.select((warmth) => warmth.opened),
+    );
+    final kept = ref.watch(warmChatProvider.select((warmth) => warmth.kept));
+    final keptFrom = useRef<Warm?>(null);
+    final views = useRef(0);
+    if (kept && opened != null && keptFrom.value != opened) {
+      keptFrom.value = opened;
+      views.value++;
+    }
     // Where what shows came from, as it came: up from below, as a member
     // from its coordinator or a view from one above it, down from above,
     // back the other way, or neither.
@@ -118,7 +135,9 @@ class ChatArea extends HookConsumerWidget {
         page: page.$2,
       ),
       (null, final chat?) => _ChatOrScreen(
-        key: ValueKey<Object?>(keys[chat.id] ?? chat.id),
+        key: opened != null && opened.chat == chat.id
+            ? opened.view
+            : ValueKey<Object?>(keys[chat.id] ?? chat.id),
         known: keys[chat.id] ?? chat.id,
         chat: chat,
       ),
@@ -128,6 +147,7 @@ class ChatArea extends HookConsumerWidget {
       ),
     };
     return AnimatedSwitcher(
+      key: ValueKey(views.value),
       duration: Motion.of(context).medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
@@ -150,6 +170,12 @@ class ChatArea extends HookConsumerWidget {
     );
   }
 }
+
+/// [warm]'s view of [chat], known by [known] as the chat area knows it, out
+/// of sight or in its preview (A65): the view the chat area shows once the
+/// chat opens, which moves into it by its key, as it stood.
+Widget warmChatView(Warm warm, Chat chat, {required Object? known}) =>
+    _ChatOrScreen(key: warm.view, known: known, chat: chat);
 
 /// What the chat area shows, as far as where the next view comes from: a
 /// chat, with its coordinator when it is a member's, or one of a project's
@@ -353,6 +379,12 @@ class _ChatView extends ConsumerWidget {
                               (null, null) => _Name(chat: chat),
                             },
                           ),
+                          // Its preview's, as the pointer rests on its row
+                          // (design page 6, *A chat on hover*, A).
+                          if (WarmScope.of(context) != null) ...[
+                            const SizedBox(width: 10),
+                            const _PreviewTag(),
+                          ],
                           // Pause, or Resume once paused, right after the
                           // name and its folder, apart from what ends the
                           // row, so that a click for a door, the team or
@@ -522,6 +554,9 @@ class ChatBody extends ConsumerWidget {
     // composer, as the chat page's `.jumps` do.
     // You see the chat while its thread is on screen, for the list's dot
     // (round 2 of design page 2, rlist 4 and 5).
+    // Dimmed in its preview, which takes no keys, and full once it opens
+    // (design page 6, *A chat on hover*, A).
+    final inert = WarmScope.of(context) != null;
     return SeesChat(
       chat: draft == null ? chat.id : draft.started,
       child: CustomMultiChildLayout(
@@ -529,7 +564,17 @@ class ChatBody extends ConsumerWidget {
         children: [
           LayoutId(
             id: _ChatPart.composer,
-            child: LeastHeight(least: Composer.least(context), child: composer),
+            child: LeastHeight(
+              least: Composer.least(context),
+              child: StateFade(
+                on: inert,
+                builder: (context, t, drawn) => Opacity(
+                  opacity: lerpDouble(1, PendingDim.dim, t)!,
+                  child: drawn,
+                ),
+                child: composer,
+              ),
+            ),
           ),
           LayoutId(id: _ChatPart.thread, child: thread),
         ],
@@ -563,6 +608,37 @@ class _ComposerUnderThread extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_ComposerUnderThread oldDelegate) => false;
+}
+
+/// Preview, by the name of a chat shown as the pointer rests on its row
+/// (design page 6's `.pv-tag`): muted, on the well, as a pill.
+class _PreviewTag extends StatelessWidget {
+  const _PreviewTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.well,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Preview',
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: FontSizes.xs,
+          fontWeight: FontWeight.w500,
+          height: 1,
+          color: palette.ink3,
+        ),
+      ),
+    );
+  }
 }
 
 /// A chat's name, which renames it, and its project muted after it.

@@ -49,6 +49,7 @@ import 'queue_link.dart';
 import 'team.dart';
 import 'thread_landing.dart';
 import 'thread_state.dart';
+import 'warm_chat.dart';
 import 'time.dart';
 
 /// How near the top of what's read the page before it is read.
@@ -484,8 +485,18 @@ class ThreadView extends HookConsumerWidget {
         if (!context.mounted) return;
         final fresh = buildsIn.value;
         buildsIn.value = false;
-        if (!measure(built: fresh)) afterFrame();
+        final rests = measure(built: fresh);
+        if (!rests) afterFrame();
         readOlder();
+        // Warm, out of sight, it tells once what it read stands still:
+        // drawn and resting, reading nothing more (chat/p3, A; A65), even
+        // while K2 waits for a turn's start the fill no longer reads toward,
+        // as what's drawn fills the window.
+        final warm = WarmScope.here(context);
+        final now = ref.read(threadProvider(chat.id));
+        if (warm != null && rests && now.loaded && !now.loadingOlder) {
+          ref.read(warmChatProvider.notifier).threadStands(warm);
+        }
       });
     }
 
