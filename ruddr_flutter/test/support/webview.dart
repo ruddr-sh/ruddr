@@ -15,17 +15,23 @@ import 'package:ruddr_flutter/src/widgets/zoom.dart';
 // and whose calls it keeps.
 
 /// The plugin's channels for one view, answered as WebView2 would: the
-/// view made, Windows at [wheelLines] lines a wheel's notch, and every
-/// other call taken. Keeps what the view asked of WebView2 ([calls]) and
-/// what it ran in the page ([scripts]).
+/// view made, Windows at [wheelLines] lines a wheel's notch, what the view
+/// runs in the page by [page] (nothing, when none is given), and every
+/// other call taken. Keeps what the view was made with ([made]), what it
+/// asked of WebView2 ([calls]) and what it ran in the page ([scripts]).
 class WebViewChannels {
-  WebViewChannels({required this.wheelLines});
+  WebViewChannels({required this.wheelLines, this.page});
 
   final int wheelLines;
+
+  /// The page's answer to what the view runs in it: the result as the
+  /// plugin passes it back, `{"value": …, "error": …}` in JSON.
+  final Future<String?> Function(MethodCall call)? page;
 
   /// The view's texture, and so its channels' names.
   static const id = 7;
 
+  final made = <Map<Object?, Object?>>[];
   final calls = <MethodCall>[];
   final scripts = <MethodCall>[];
 
@@ -47,7 +53,9 @@ class WebViewChannels {
     WindowsInAppWebViewPlatform.registerWith();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_manager, (call) async {
-      return call.method == 'createInAppWebView' ? id : null;
+      if (call.method != 'createInAppWebView') return null;
+      made.add(call.arguments as Map<Object?, Object?>);
+      return id;
     });
     messenger.setMockMethodCallHandler(_view, (call) async {
       calls.add(call);
@@ -59,9 +67,19 @@ class WebViewChannels {
     );
     messenger.setMockMethodCallHandler(_page, (call) async {
       scripts.add(call);
-      return null;
+      return page?.call(call);
     });
   }
+
+  /// The arguments of each function with the body [body] the view ran in
+  /// the page, in turn.
+  List<Map<String, dynamic>> pageRunsOf(String body) => [
+    for (final call in scripts)
+      if (call.method == 'callAsyncJavaScript' &&
+          (call.arguments as Map)['functionBody'] == body)
+        jsonDecode((call.arguments as Map)['arguments'] as String)
+            as Map<String, dynamic>,
+  ];
 
   /// The arguments of each call named [method] the view made, in turn.
   List<Object?> argumentsOf(String method) => [
@@ -118,25 +136,35 @@ class AndroidWebViewCreation {
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's
 /// ([WebViewChannels]) or Android's ([AndroidWebViewCreation]), as the app
-/// does, [size] big in the app's points, at the window's top left or [at]
-/// from it in the app's points as that changes, under the app's zoom of
-/// [zoom], on a screen of a pixel a point, and lets the view take its size.
-/// Returns the view's middle, in the window's points.
+/// does, a page of the app's or, with [site], a site's by its address,
+/// [size] big in the app's points, at the window's top left or [at] from it
+/// in the app's points as that changes, under the app's zoom of [zoom], on
+/// a screen of a pixel a point, and lets the view take its size. Returns
+/// the view's middle, in the window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
   required double zoom,
   ValueListenable<Offset>? at,
+  bool site = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
   final web = WebPageWeb(FakeBackend());
   addTearDown(web.dispose);
-  final surface = web.surface();
-  addTearDown(surface.dispose);
+  final Widget Function(BuildContext) build;
+  if (site) {
+    final surface = web.site();
+    addTearDown(surface.dispose);
+    build = surface.build;
+  } else {
+    final surface = web.surface();
+    addTearDown(surface.dispose);
+    build = surface.build;
+  }
   final view = SizedBox.fromSize(
     size: size,
-    child: Builder(builder: surface.build),
+    child: Builder(builder: build),
   );
   await tester.pumpWidget(
     Zoom(

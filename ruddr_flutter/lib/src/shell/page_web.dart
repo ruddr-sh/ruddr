@@ -616,46 +616,21 @@ class _WebSurface implements PageSurface {
               _listen(controller);
               if (!_controller.isCompleted) _controller.complete(controller);
             },
-            onPan: _pan,
+            onPan: _pans.add,
           );
         },
       );
 
-  /// A touchpad's pan not yet sent to the page, and where it is.
-  Offset _panning = Offset.zero;
-  Offset _panAt = Offset.zero;
-  bool _sendingPan = false;
-
-  /// Scrolls the page as a touchpad's fingers move [by] at [at], in the
-  /// page's points, as they come (L45): what comes while the page takes
-  /// the last goes with the next.
-  void _pan(Offset at, Offset by) {
-    _panning += by;
-    _panAt = at;
-    if (!_sendingPan) unawaited(_sendPans());
-  }
-
-  Future<void> _sendPans() async {
-    _sendingPan = true;
-    try {
-      while (_panning != Offset.zero) {
-        final by = _panning;
-        _panning = Offset.zero;
-        // The page follows the fingers: it scrolls against their move.
-        await _call('pan(x, y, dx, dy)', {
-          'x': _panAt.dx,
-          'y': _panAt.dy,
-          'dx': -by.dx,
-          'dy': -by.dy,
-        });
-      }
-    } catch (_) {
-      // A page that went or has no script scrolls by none.
-      _panning = Offset.zero;
-    } finally {
-      _sendingPan = false;
-    }
-  }
+  /// Scrolls the page as a touchpad's fingers move, by its script.
+  late final _pans = _Pans(
+    // The page follows the fingers: it scrolls against their move.
+    (at, by) => _call('pan(x, y, dx, dy)', {
+      'x': at.dx,
+      'y': at.dy,
+      'dx': -by.dx,
+      'dy': -by.dy,
+    }),
+  );
 
   void _listen(PlatformInAppWebViewController controller) {
     Map<String, dynamic> first(List<dynamic> args) =>
@@ -860,11 +835,30 @@ class _WebSite implements SiteSurface {
             onCreated: (controller) {
               if (!_controller.isCompleted) _controller.complete(controller);
             },
-            onPan: (at, by) => unawaited(_pan(at, by)),
+            onPanStart: _panStart,
+            onPan: _pans.add,
             onAddress: (url) => unawaited(_went(url)),
           );
         },
       );
+
+  /// Scrolls what is under the fingers as a touchpad's move.
+  late final _pans = _Pans(_pan);
+
+  /// Where the scrollers the gesture's pans moved are, across (`x`) and
+  /// down (`y`), as the page told them: a gesture keeps its scroller until
+  /// the fingers lift, as Edge's does, and the page finds it again by its
+  /// place, with no search under the fingers.
+  Map<String, Object?> _latched = const {};
+
+  /// The gestures so far, so that what a gesture's last pan tells after
+  /// the fingers lift keeps nothing for the next.
+  int _gesture = 0;
+
+  void _panStart() {
+    _gesture++;
+    _latched = const {};
+  }
 
   /// Tells where the page went, as its view's history has it, and whether
   /// it can go back and forward from there.
@@ -882,14 +876,29 @@ class _WebSite implements SiteSurface {
 
   /// Scrolls what is under the pointer by a touchpad's pan, [by] at [at],
   /// as a page's script does (L45), from a function of its own each time,
-  /// which leaves nothing in the site.
+  /// which leaves nothing in the site: where the scroller is comes back to
+  /// the app, for the gesture's next pan.
   Future<void> _pan(Offset at, Offset by) async {
+    final gesture = _gesture;
     try {
       final controller = await _controller.future;
-      await controller.callAsyncJavaScript(
+      final told = await controller.callAsyncJavaScript(
         functionBody: sitePan,
-        arguments: {'x': at.dx, 'y': at.dy, 'dx': -by.dx, 'dy': -by.dy},
+        arguments: {
+          'x': at.dx,
+          'y': at.dy,
+          'dx': -by.dx,
+          'dy': -by.dy,
+          'latched': _latched,
+        },
       );
+      if (told?.value case final Map<Object?, Object?> place
+          when gesture == _gesture) {
+        _latched = {
+          ..._latched,
+          for (final e in place.entries) '${e.key}': e.value,
+        };
+      }
     } catch (_) {
       // A page that went scrolls by none.
     }
@@ -914,11 +923,68 @@ class _WebSite implements SiteSurface {
   void dispose() => unawaited(_events.close());
 }
 
+/// A touchpad's pans for one view's page, [by] the fingers moved at [at] in
+/// the page's points, sent by [_send] one at a time as they come (L45):
+/// what comes while the page takes the last goes with the next, summed,
+/// where the fingers are by then. A page's and a site's alike (L106).
+class _Pans {
+  _Pans(this._send);
+
+  final Future<void> Function(Offset at, Offset by) _send;
+
+  /// A pan not yet sent to the page, and where it is.
+  Offset _panning = Offset.zero;
+  Offset _at = Offset.zero;
+  bool _sending = false;
+
+  void add(Offset at, Offset by) {
+    _panning += by;
+    _at = at;
+    if (!_sending) unawaited(_sendAll());
+  }
+
+  Future<void> _sendAll() async {
+    _sending = true;
+    try {
+      while (_panning != Offset.zero) {
+        final by = _panning;
+        _panning = Offset.zero;
+        await _send(_at, by);
+      }
+    } catch (_) {
+      // A page that went or has no script scrolls by none.
+      _panning = Offset.zero;
+    } finally {
+      _sending = false;
+    }
+  }
+}
+
 /// The body of a function that scrolls by a touchpad's pan, `dx` and `dy`,
 /// the innermost element under `x` and `y` that can still scroll that way,
 /// or the page, at once, as Edge follows the fingers: the page script's
 /// `pan`, for a site, which keeps none of what a pan leaves of a pixel.
+/// A scroller the gesture's pans moved, in `latched` by its place as the
+/// last one told it, is the one it moves that way again, as Edge keeps a
+/// gesture's scroller until the fingers lift; it tells where each one it
+/// moved is: `page` for the page, or its place among its parents'
+/// children from the document's root, which keeps nothing in the site.
 const sitePan = r'''
+const placeOf = (el) => {
+  if (el === document.scrollingElement) return 'page';
+  const place = [];
+  for (; el !== document.documentElement; el = el.parentElement) {
+    if (!el.parentElement) return null;
+    place.unshift(Array.prototype.indexOf.call(el.parentElement.children, el));
+  }
+  return place;
+};
+const at = (place) => {
+  if (place === 'page') return document.scrollingElement;
+  let el = document.documentElement;
+  for (const i of place) el = el && el.children[i];
+  return el || null;
+};
 const can = (el, across, d) => {
   const style = getComputedStyle(el);
   if (!/(auto|scroll|overlay)/.test(across ? style.overflowX : style.overflowY)) return false;
@@ -935,27 +1001,38 @@ const scroller = (across, d) => {
 const by = (el, left, top) => el.scrollTo({
   left: el.scrollLeft + left, top: el.scrollTop + top, behavior: 'instant',
 });
-const sx = dx ? scroller(true, dx) : null;
-const sy = dy ? scroller(false, dy) : null;
+const kept = (key, across, d) => {
+  if (!d) return null;
+  const place = latched[key];
+  return (place && at(place)) || scroller(across, d);
+};
+const sx = kept('x', true, dx);
+const sy = kept('y', false, dy);
 if (sx && sx === sy) {
   by(sx, dx, dy);
 } else {
   if (sx) by(sx, dx, 0);
   if (sy) by(sy, 0, dy);
 }
+const told = {};
+if (sx) told.x = placeOf(sx);
+if (sy) told.y = placeOf(sy);
+return told;
 ''';
 
 /// WebView2 in the window, made once for as long as it shows and disposed
 /// with it, with the page's [script] in the page's world, or none for a
 /// site. It draws the page at its own pixels under the app's zoom,
 /// unstretched as it resizes, and a wheel's notch scrolls it as far as
-/// Edge's (the plugin as the app forks it, L45); a touchpad's pans go to
-/// [onPan], in the page's points, and where it goes to [onAddress].
+/// Edge's (the plugin as the app forks it, L45); a touchpad's gesture's
+/// start goes to [onPanStart] and its pans to [onPan], in the page's
+/// points, and where it goes to [onAddress].
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
     required this.onCreated,
     required this.onPan,
+    this.onPanStart,
     this.script = true,
     this.onAddress,
   });
@@ -963,6 +1040,7 @@ class _WebView extends StatefulWidget {
   final PlatformWebViewEnvironment? environment;
   final void Function(PlatformInAppWebViewController controller) onCreated;
   final void Function(Offset at, Offset by) onPan;
+  final void Function()? onPanStart;
   final bool script;
   final void Function(Uri url)? onAddress;
 
@@ -1001,6 +1079,7 @@ class _WebViewState extends State<_WebView> {
 
   @override
   Widget build(BuildContext context) => Listener(
+    onPointerPanZoomStart: (_) => widget.onPanStart?.call(),
     onPointerPanZoomUpdate: (event) =>
         widget.onPan(event.localPosition, event.localPanDelta),
     child: _view.build(context),
