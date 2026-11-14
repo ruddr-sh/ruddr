@@ -55,7 +55,7 @@ void main() {
     'when it opens, '
     'then it stays under the bar, its foot over the control, and what it holds scrolls.',
     (tester) async {
-      setWindow(tester, const Size(800, 300), top: bar);
+      setWindow(tester, const Size(800, 480), top: bar);
       final lift = ValueNotifier(0.0);
       addTearDown(lift.dispose);
       await tester.pumpWidget(overTheFoot(lift: lift, held: 600));

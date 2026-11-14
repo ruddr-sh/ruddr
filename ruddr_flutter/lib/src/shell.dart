@@ -17,8 +17,8 @@ import 'widgets/system_bars.dart';
 /// The window's content on the page's ground: the rail, the chat area and
 /// the side panel ([WindowBody]), whose top rows are the window's bar on a
 /// desktop, with no title bar over them, and the status bar under them
-/// ([StatusBar]). A phone turned sideways, as wide as a desktop's window,
-/// gets them too, between Android's bars and clear of the camera's cutout
+/// ([StatusBar]). An Android screen as big as a desktop's window gets them
+/// too, between Android's bars and clear of the camera's cutout
 /// ([BetweenBars]), standing on the keyboard when one is up, as the phone's
 /// chat does, with the status bar under it. A desktop's keyboard takes no
 /// room.

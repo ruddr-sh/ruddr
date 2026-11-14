@@ -1092,7 +1092,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Retry fix open on its newest page, a turn of yours under a folded run of a turn the reviewer's mail started, as its lead says, in a window half a line taller than what it draws, the 20 pages before it read and more lines of that run, as are the three before that, before the page with the mail, "
+    "Given Retry fix open on its newest page, two turns of yours under a folded run of a turn the reviewer's mail started, as its lead says, in a window half a line taller than what it draws, the 20 pages before it read and more lines of that run, as are the three before that, before the page with the mail, "
     'when its stream says Claude deletes its history from Nov 18, '
     "then it reads back through the run's pages to the chat's start.",
     (tester) async {
@@ -1103,9 +1103,10 @@ void main() {
       ).entries) {
         api.pages[(1, before)] = page;
       }
-      // Of the newest page, the run's last two calls and your first turn.
+      // Of the newest page, the run's last two calls and your first two
+      // turns, whose window, as it fits them, is a desktop's (L122).
       api.pages[(1, null)] = fullPages[null]!.copyWith(
-        items: fullPages[null]!.items.take(4).toList(),
+        items: fullPages[null]!.items.take(6).toList(),
       );
       await ended.openRetryFix(tester, api);
       await fitWindow(

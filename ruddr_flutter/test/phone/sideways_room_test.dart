@@ -1,5 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -12,8 +12,8 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import 'sideways_test.dart' show setKeyboard, setSideways, sideways;
 
-/// A phone 360 px tall turned sideways, as a Galaxy S23 is: still as wide as
-/// a desktop's window, so it gets the desktop's frame.
+/// A phone 360 px tall turned sideways, as a Galaxy S23 is: as wide as a
+/// desktop's window but shorter, so it keeps the phone's frame (L122).
 const shortSideways = Size(780, 360);
 
 /// That phone's status bar, 24 px tall, its gesture bar, 16 px tall, and its
@@ -42,7 +42,7 @@ final send = find.descendant(
 
 /// Search's name in its chat's header.
 final searchName = find.descendant(
-  of: find.byType(ChatArea),
+  of: find.byType(ChatScreen),
   matching: find.text('Search'),
 );
 
@@ -89,7 +89,7 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(
             tester.getRect(find.byType(Composer)).bottom,
-            sideways.height - 200,
+            moreOrLessEquals(sideways.height - 200),
           );
         },
       );
@@ -120,7 +120,7 @@ void main() {
           expect(tester.getRect(find.byType(ThreadView)).height, 0);
           expect(
             tester.getRect(find.byType(Composer)).bottom,
-            sideways.height - 200,
+            moreOrLessEquals(sideways.height - 200),
           );
           expect(tester.getRect(searchName), name);
         },
@@ -311,7 +311,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       final row = tester.getRect(find.byType(ScreenTypeRow));
-      expect(row.height, rowBefore.height);
+      expect(row.height, moreOrLessEquals(rowBefore.height));
       expect(row.top, greaterThanOrEqualTo(shortBars.top));
       expect(row.bottom, lessThanOrEqualTo(shortSideways.height - 220));
     },

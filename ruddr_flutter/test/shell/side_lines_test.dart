@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 
-import '../phone/sideways_test.dart' show setSideways;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/motion.dart';
@@ -368,17 +367,4 @@ void main() {
       expect(panelOf(tester).width, near(drawnPanelWidth + 60));
     },
   );
-
-  testWidgets('Given the app on a phone turned sideways, '
-      "when the rail's edge is dragged 40 px left, "
-      'then the rail keeps its width.', (tester) async {
-    setSideways(tester);
-    await pumpApp(tester);
-    final width = railOf(tester).width;
-
-    await tester.dragFrom(railLineOf(tester), const Offset(-40, 0));
-    await tester.pump();
-
-    expect(railOf(tester).width, width);
-  });
 }

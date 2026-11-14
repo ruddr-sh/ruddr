@@ -483,16 +483,21 @@ Future<void> startWithPage(
   await showChat(tester, PagesPage.chat.id);
 }
 
-/// Starts the app on the phone, at its drawing's size, on [backend], its
-/// pages on [web], telling the time by the decisions page's, with
-/// [overrides], and lets Home read the decisions (L56).
+/// Starts the app on the phone, at its drawing's size or [size], on
+/// [backend], its pages on [web], telling the time by the decisions page's,
+/// with [overrides], and lets Home read the decisions (L56).
 Future<void> startPhoneWithPage(
   WidgetTester tester,
   FakeBackend backend,
   PageWeb web, {
+  Size? size,
   List<Override> overrides = const [],
 }) async {
-  setPhoneDrawingSize(tester);
+  if (size == null) {
+    setPhoneDrawingSize(tester);
+  } else {
+    setWindowSize(tester, size);
+  }
   await pumpApp(
     tester,
     backend: backend,

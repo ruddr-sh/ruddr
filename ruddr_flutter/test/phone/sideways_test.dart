@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
-import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -13,13 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
-import '../support/machine.dart' show statusBar;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
-/// A phone turned sideways, as wide as a Pixel 6 is tall: past the phone's
-/// width, so it gets the desktop's frame.
+/// A phone turned sideways, as wide as a Pixel 6 is tall: shorter than a
+/// desktop's window, so it keeps the phone's frame (L122).
 const sideways = Size(914, 411);
 
 /// Android's bars and the camera's cutout on a phone turned sideways: the
@@ -50,11 +50,14 @@ void setKeyboard(WidgetTester tester, double height) {
 /// Search's agent's reply, which ends its thread.
 final reply = messageOf(ChatState.searchReply);
 
+/// Where the composer rests with no keyboard up: on the gesture bar.
+final restingFoot = sideways.height - bars.bottom;
+
 void main() {
   testWidgets(
     'Given Search\'s chat at the thread\'s foot above a 200 px keyboard on a sideways phone, '
     'when the keyboard closes, '
-    'then the reply keeps its place above the composer as the frame comes back to rest on the status bar.',
+    'then the reply keeps its place above the composer as it comes back to rest on the gesture bar.',
     (tester) async {
       setSideways(tester);
       await pumpApp(
@@ -77,10 +80,8 @@ void main() {
       final foot = tester.getRect(reply).bottom;
       final thread = tester.getRect(find.byType(ThreadView));
 
-      final bar = tester.getRect(statusBar);
-      expect(tester.getRect(composer).bottom, bar.top);
-      expect(tester.getRect(find.byType(Rail)).bottom, bar.top);
-      expect(tester.getRect(composer).top - foot, gap);
+      expect(tester.getRect(composer).bottom, moreOrLessEquals(restingFoot));
+      expect(tester.getRect(composer).top - foot, moreOrLessEquals(gap));
       expect(foot, greaterThan(raisedFoot));
       expect(foot, inInclusiveRange(thread.top, thread.bottom));
     },
@@ -89,7 +90,7 @@ void main() {
   testWidgets(
     'Given Search\'s chat on a sideways phone with its cutout on the right, '
     'when the keyboard comes up 200 px tall, '
-    'then the chat and rail stand on it while keeping clear of the cutout.',
+    'then the chat stands on it while keeping clear of the cutout.',
     (tester) async {
       setWindowSize(tester, sideways);
       const rightBars = FakeViewPadding(right: 48, top: 24, bottom: 20);
@@ -107,19 +108,13 @@ void main() {
 
       setKeyboard(tester, 200);
       await tester.pump();
-      final rail = tester.getRect(find.byType(Rail));
-      final chat = tester.getRect(find.byType(ChatArea));
+      final chat = tester.getRect(find.byType(ChatScreen));
       final composer = tester.getRect(find.byType(Composer));
 
-      expect(rail.topLeft, Offset(0, rightBars.top));
-      expect(rail.bottom, sideways.height - 200);
-      expect(chat.right, sideways.width - rightBars.right);
-      expect(composer.bottom, sideways.height - 200);
+      expect(chat.top, moreOrLessEquals(24));
+      expect(chat.right, moreOrLessEquals(sideways.width - 48));
+      expect(composer.bottom, moreOrLessEquals(sideways.height - 200));
       expect(composer.right, lessThanOrEqualTo(chat.right));
-      expect(
-        MediaQuery.paddingOf(tester.element(find.byType(ChatArea))),
-        EdgeInsets.only(top: rightBars.top, right: rightBars.right),
-      );
     },
   );
 
@@ -128,35 +123,17 @@ void main() {
     () {
       testWidgets(
         'when the app starts, '
-        "then the rail and the chat area lie between Android's status bar and the app's, clear of the cutout.",
+        "then Home lies between Android's bars, clear of the cutout, across the screen's whole width.",
         (tester) async {
           setSideways(tester);
 
           await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-          final rail = tester.getRect(find.byType(Rail));
-          final bar = tester.getRect(statusBar);
-          expect(rail.topLeft, const Offset(48, 24));
-          expect(rail.bottom, bar.top);
           expect(
-            tester.getRect(find.byType(ChatArea)),
-            Rect.fromLTRB(rail.right, 24, sideways.width, bar.top),
-          );
-        },
-      );
-
-      testWidgets(
-        'when the app starts, '
-        "then the app's status bar stands on the gesture bar, clear of the cutout.",
-        (tester) async {
-          setSideways(tester);
-
-          await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-          final bar = tester.getRect(statusBar);
-          expect(
-            (bar.left, bar.right, bar.bottom),
-            (48.0, sideways.width, sideways.height - 20),
+            tester.getRect(find.byType(Home)),
+            rectMoreOrLessEquals(
+              Rect.fromLTRB(48, 24, sideways.width, sideways.height - 20),
+            ),
           );
         },
       );
@@ -172,7 +149,7 @@ void main() {
           await settle(tester);
 
           final name = find.descendant(
-            of: find.byType(ChatArea),
+            of: find.byType(ChatScreen),
             matching: find.text('Search'),
           );
           expect(tester.getRect(name).top, greaterThanOrEqualTo(24));
@@ -191,27 +168,12 @@ void main() {
 
         await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-        final page = Palette.of(tester.element(find.byType(Rail))).page;
+        final page = Palette.of(tester.element(find.byType(Home))).page;
         final ground = find.byWidgetPredicate(
           (widget) => widget is ColoredBox && widget.color == page,
         );
         expect(tester.getRect(ground.first), Offset.zero & sideways);
       });
-
-      testWidgets(
-        'when the app starts, '
-        'then what the frame holds still knows the bars\' room, for a menu to keep clear of them.',
-        (tester) async {
-          setSideways(tester);
-
-          await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-          expect(
-            MediaQuery.paddingOf(tester.element(find.byType(ChatArea))),
-            const EdgeInsets.fromLTRB(48, 24, 0, 20),
-          );
-        },
-      );
 
       group('and Search\'s chat open,', () {
         testWidgets('when the keyboard comes up 200 px tall, '
@@ -232,7 +194,7 @@ void main() {
 
           expect(
             tester.getRect(find.byType(Composer)).bottom,
-            sideways.height - 200,
+            moreOrLessEquals(sideways.height - 200),
           );
         });
 
@@ -259,13 +221,13 @@ void main() {
 
             final foot = tester.getRect(reply).bottom;
             expect(foot, lessThanOrEqualTo(sideways.height - 200));
-            expect(tester.getRect(composer).top - foot, gap);
+            expect(tester.getRect(composer).top - foot, moreOrLessEquals(gap));
           },
         );
 
         testWidgets(
           'when the keyboard rises past the gesture bar and goes back down, '
-          'then the composer rides on it each frame once it reaches it, and comes back to rest on the status bar.',
+          'then the composer rides on it each frame once it reaches it, and comes back to rest on the gesture bar.',
           (tester) async {
             setSideways(tester);
             await pumpApp(
@@ -277,7 +239,6 @@ void main() {
             );
             openChat(tester, ChatState.search.id);
             await settle(tester);
-            final rest = tester.getRect(statusBar).top;
 
             final feet = <double>[];
             for (final keyboard in [10.0, 100.0, 200.0, 100.0, 0.0]) {
@@ -287,71 +248,21 @@ void main() {
             }
 
             expect(feet, [
-              // Still within the gesture bar, under the status bar, it
-              // moves nothing.
-              rest,
-              sideways.height - 100,
-              sideways.height - 200,
-              sideways.height - 100,
-              rest,
+              // Still within the gesture bar, it moves nothing.
+              moreOrLessEquals(restingFoot),
+              moreOrLessEquals(sideways.height - 100),
+              moreOrLessEquals(sideways.height - 200),
+              moreOrLessEquals(sideways.height - 100),
+              moreOrLessEquals(restingFoot),
             ]);
           },
         );
-
-        testWidgets(
-          'when the keyboard rises 10 px, 30 px and 200 px tall in turn, '
-          'then the status bar stays where it was, under it, each frame.',
-          (tester) async {
-            setSideways(tester);
-            await pumpApp(
-              tester,
-              backend: FakeBackend(
-                chats: ChatState.atRest,
-                threads: {ChatState.search.id: ChatState.searchThread},
-              ),
-            );
-            openChat(tester, ChatState.search.id);
-            await settle(tester);
-            final rest = tester.getRect(statusBar);
-
-            final bars = <Rect>[];
-            for (final keyboard in [10.0, 30.0, 200.0]) {
-              setKeyboard(tester, keyboard);
-              await tester.pump();
-              bars.add(tester.getRect(statusBar));
-            }
-
-            expect(bars, [rest, rest, rest]);
-          },
-        );
-
-        testWidgets('when the keyboard comes up 200 px tall, '
-            'then the rail stands on it too.', (tester) async {
-          setSideways(tester);
-          await pumpApp(
-            tester,
-            backend: FakeBackend(
-              chats: ChatState.atRest,
-              threads: {ChatState.search.id: ChatState.searchThread},
-            ),
-          );
-          openChat(tester, ChatState.search.id);
-          await settle(tester);
-
-          setKeyboard(tester, 200);
-          await tester.pump();
-
-          expect(
-            tester.getRect(find.byType(Rail)).bottom,
-            sideways.height - 200,
-          );
-        });
       });
 
-      group('and Retry fix\'s agent\'s screen open in place of its chat,', () {
+      group('and Retry fix\'s agent\'s screen open over its chat,', () {
         testWidgets(
           'when the keyboard comes up 200 px tall, '
-          'then where you type to the agent stands on it, with the room under it that it had over the status bar.',
+          'then where you type to the agent stands on it, with the room under it that it had over the gesture bar.',
           (tester) async {
             setSideways(tester);
             final backend = FakeBackend(
@@ -364,19 +275,21 @@ void main() {
             await tester.tap(find.text('Open screen'));
             await settle(tester);
             final row = find.byType(ScreenTypeRow);
-            final room =
-                tester.getRect(statusBar).top - tester.getRect(row).bottom;
+            final room = restingFoot - tester.getRect(row).bottom;
 
             setKeyboard(tester, 200);
             await tester.pump();
 
-            expect(sideways.height - 200 - tester.getRect(row).bottom, room);
+            expect(
+              sideways.height - 200 - tester.getRect(row).bottom,
+              moreOrLessEquals(room),
+            );
           },
         );
 
         testWidgets(
           'and the keyboard up 200 px tall, '
-          'when you press Ctrl+C in the screen, '
+          'when you tap Ctrl+C, '
           'then its question, in the place where you type, lies above the keyboard.',
           (tester) async {
             setSideways(tester);
@@ -394,18 +307,10 @@ void main() {
 
             await tester.tap(
               find.descendant(
-                of: find.byType(ScreenView),
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is SingleChildScrollView &&
-                      widget.scrollDirection == Axis.vertical,
-                ),
+                of: find.byType(EmergencyScreen),
+                matching: find.text('Ctrl+C'),
               ),
             );
-            await tester.pump();
-            await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-            await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-            await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
             await settle(tester);
 
             expect(

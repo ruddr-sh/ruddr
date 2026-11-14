@@ -19,6 +19,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
+import '../widgets/least_height.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -65,6 +66,7 @@ class DecisionPane extends HookConsumerWidget {
     this.seenAtOpen,
     this.onPage = false,
     this.threadFrom,
+    this.above,
   });
 
   final DecisionId id;
@@ -90,6 +92,11 @@ class DecisionPane extends HookConsumerWidget {
   /// The line its thread starts with, as a page's question has the note it
   /// came from.
   final Widget? threadFrom;
+
+  /// What stands above its head, unexpanded, as the head of a page's sheet
+  /// does over a question in it: it goes out of sight first, as its body
+  /// has given way, in less room than they and its box take (L122).
+  final Widget? above;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -231,81 +238,78 @@ class DecisionPane extends HookConsumerWidget {
       ruled: !expanded,
       from: threadFrom,
     );
+    final head = readOnly
+        ? DecisionHeader(
+            decision: decision,
+            expanded: expanded,
+            back: decisionBackOf(ref, step: 'Back to the history'),
+            version: version,
+            stands: false,
+          )
+        : DecisionHeader(
+            decision: decision,
+            expanded: expanded,
+            // It goes back to its chat's decisions, however it opened
+            // (navigation.md, *‹ goes up one level*; A79); on its page,
+            // the margin's head goes back (A78).
+            back: onPage ? null : decisionBackOf(ref),
+            // Its head's links (navigation.md, *A thing's head carries
+            // its links*): its code and topic go back to where it was
+            // asked, its card in the chat, or its page for a page's
+            // question; its version opens its history, as History does;
+            // and once built, Built in goes down to its commits. On its
+            // page, it is where it was asked, and has no History.
+            onAsked: onPage
+                ? null
+                : () => ref.read(pageQuestionProvider(id))
+                      ? ref.read(sidePanelProvider.notifier).open(id)
+                      : landOnCard(
+                          context,
+                          ref,
+                          decision.chat,
+                          decision: id,
+                          shows: shows,
+                        ),
+            onVersion: onPage
+                ? null
+                : ref.read(sidePanelProvider.notifier).history,
+            builtIn:
+                decision.state == DecisionState.built && view.commits.isNotEmpty
+                ? view.commits.last.short
+                : null,
+            onBuiltIn: () {
+              final commits = commitsKey.currentContext;
+              if (commits == null) return;
+              unawaited(
+                Scrollable.ensureVisible(
+                  commits,
+                  duration: Motion.of(context).medium,
+                  curve: Motion.curve,
+                ),
+              );
+            },
+            actions: [
+              if (expanded && !onPage)
+                Button(
+                  label: 'Thread · ${view.talk}',
+                  look: ButtonLook.ghost,
+                  small: true,
+                  onPressed: ref.read(sidePanelProvider.notifier).toggleThread,
+                ),
+              if (!onPage) const HistoryButton(),
+              // The page's expanded header has no More.
+              if (!expanded && !onPage) CopyIdButton(decision: decision),
+            ],
+          );
     return ColoredBox(
       color: palette.page,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (readOnly)
-            DecisionHeader(
-              decision: decision,
-              expanded: expanded,
-              back: decisionBackOf(ref, step: 'Back to the history'),
-              version: version,
-              stands: false,
-            )
-          else
-            DecisionHeader(
-              decision: decision,
-              expanded: expanded,
-              // It goes back to its chat's decisions, however it opened
-              // (navigation.md, *‹ goes up one level*; A79); on its page,
-              // the margin's head goes back (A78).
-              back: onPage ? null : decisionBackOf(ref),
-              // Its head's links (navigation.md, *A thing's head carries
-              // its links*): its code and topic go back to where it was
-              // asked, its card in the chat, or its page for a page's
-              // question; its version opens its history, as History does;
-              // and once built, Built in goes down to its commits. On its
-              // page, it is where it was asked, and has no History.
-              onAsked: onPage
-                  ? null
-                  : () => ref.read(pageQuestionProvider(id))
-                        ? ref.read(sidePanelProvider.notifier).open(id)
-                        : landOnCard(
-                            context,
-                            ref,
-                            decision.chat,
-                            decision: id,
-                            shows: shows,
-                          ),
-              onVersion: onPage
-                  ? null
-                  : ref.read(sidePanelProvider.notifier).history,
-              builtIn:
-                  decision.state == DecisionState.built &&
-                      view.commits.isNotEmpty
-                  ? view.commits.last.short
-                  : null,
-              onBuiltIn: () {
-                final commits = commitsKey.currentContext;
-                if (commits == null) return;
-                unawaited(
-                  Scrollable.ensureVisible(
-                    commits,
-                    duration: Motion.of(context).medium,
-                    curve: Motion.curve,
-                  ),
-                );
-              },
-              actions: [
-                if (expanded && !onPage)
-                  Button(
-                    label: 'Thread · ${view.talk}',
-                    look: ButtonLook.ghost,
-                    small: true,
-                    onPressed: ref
-                        .read(sidePanelProvider.notifier)
-                        .toggleThread,
-                  ),
-                if (!onPage) const HistoryButton(),
-                // The page's expanded header has no More.
-                if (!expanded && !onPage) CopyIdButton(decision: decision),
-              ],
-            ),
-          Expanded(
-            child: expanded
-                ? LayoutBuilder(
+      child: expanded
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head,
+                Expanded(
+                  child: LayoutBuilder(
                     builder: (context, room) => Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -352,90 +356,92 @@ class DecisionPane extends HookConsumerWidget {
                         ),
                       ],
                     ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        // At its foot, its thread's, which stands well clear
-                        // of its box (L94), it follows what comes in (L69).
-                        child: FollowsFoot(
-                          entries: view.thread.length,
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
-                            // As the decision settles, its band opens in over
-                            // the question and its commits after the options,
-                            // while the rest glides aside (motion.md).
-                            child: GlideColumn(
-                              gap: 12,
-                              children: [
-                                if (band != null)
-                                  KeyedSubtree(
-                                    key: const ValueKey('band'),
-                                    child: band,
-                                  ),
-                                KeyedSubtree(
-                                  key: const ValueKey('question'),
-                                  child: _PatchFlash(
-                                    patched: look.patched['q'],
-                                    child: DecisionQuestion(view.question),
-                                  ),
-                                ),
-                                if (view.context.isNotEmpty)
-                                  KeyedSubtree(
-                                    key: const ValueKey('context'),
-                                    child: _PatchFlash(
-                                      patched: look.patched['ctx'],
-                                      child: _Context(
-                                        view.context,
-                                        code: view.codeIn('ctx'),
-                                      ),
-                                    ),
-                                  ),
-                                if (_switches(parts))
-                                  KeyedSubtree(
-                                    key: const ValueKey('bar'),
-                                    child: CaptureBar(
-                                      id: id,
-                                      parts: parts,
-                                      shown: shown!,
-                                    ),
-                                  ),
-                                if (options.isNotEmpty)
-                                  Column(
-                                    key: const ValueKey('options'),
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    spacing: 8,
-                                    children: [
-                                      for (final option in options)
-                                        _Option(look: look, option: option),
-                                    ],
-                                  ),
-                                if (!readOnly && _settled(decision))
-                                  KeyedSubtree(
-                                    key: const ValueKey('commits'),
-                                    child: _Commits(
-                                      view.commits,
-                                      key: commitsKey,
-                                    ),
-                                  ),
-                                if (!readOnly)
-                                  KeyedSubtree(
-                                    key: const ValueKey('thread'),
-                                    child: thread,
-                                  ),
-                              ],
+                  ),
+                ),
+              ],
+            )
+          // Given less room than its head and its box take, as in a page's
+          // sheet on a phone turned sideways, its body gives way first, and
+          // then its top goes out of sight (L122).
+          : GiveWay(
+              top: switch (above) {
+                final above? => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [above, head],
+                ),
+                null => head,
+              },
+              body: // At its foot, its thread's, which stands well clear
+                  // of its box (L94), it follows what comes in (L69).
+                  FollowsFoot(
+                    entries: view.thread.length,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
+                      // As the decision settles, its band opens in over
+                      // the question and its commits after the options,
+                      // while the rest glides aside (motion.md).
+                      child: GlideColumn(
+                        gap: 12,
+                        children: [
+                          if (band != null)
+                            KeyedSubtree(
+                              key: const ValueKey('band'),
+                              child: band,
+                            ),
+                          KeyedSubtree(
+                            key: const ValueKey('question'),
+                            child: _PatchFlash(
+                              patched: look.patched['q'],
+                              child: DecisionQuestion(view.question),
                             ),
                           ),
-                        ),
+                          if (view.context.isNotEmpty)
+                            KeyedSubtree(
+                              key: const ValueKey('context'),
+                              child: _PatchFlash(
+                                patched: look.patched['ctx'],
+                                child: _Context(
+                                  view.context,
+                                  code: view.codeIn('ctx'),
+                                ),
+                              ),
+                            ),
+                          if (_switches(parts))
+                            KeyedSubtree(
+                              key: const ValueKey('bar'),
+                              child: CaptureBar(
+                                id: id,
+                                parts: parts,
+                                shown: shown!,
+                              ),
+                            ),
+                          if (options.isNotEmpty)
+                            Column(
+                              key: const ValueKey('options'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 8,
+                              children: [
+                                for (final option in options)
+                                  _Option(look: look, option: option),
+                              ],
+                            ),
+                          if (!readOnly && _settled(decision))
+                            KeyedSubtree(
+                              key: const ValueKey('commits'),
+                              child: _Commits(view.commits, key: commitsKey),
+                            ),
+                          if (!readOnly)
+                            KeyedSubtree(
+                              key: const ValueKey('thread'),
+                              child: thread,
+                            ),
+                        ],
                       ),
-                      foot,
-                    ],
+                    ),
                   ),
-          ),
-        ],
-      ),
+              foot: foot,
+            ),
     );
   }
 

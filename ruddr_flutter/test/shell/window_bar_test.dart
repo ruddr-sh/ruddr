@@ -22,7 +22,6 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart' show PagesPage;
 import '../support/pages.dart' show doorTo;
-import '../support/phone.dart';
 import '../support/system.dart';
 import 'side_panel_test.dart' show openDesignPages, panelOf, showP8;
 
@@ -433,27 +432,6 @@ void main() {
             .right,
         lessThan(buttons.left),
       );
-    },
-  );
-
-  testWidgets(
-    'Given a phone turned sideways, with no window around it, '
-    'when the app starts, '
-    "then the rail's top row is Chats and Projects with +, and no window's buttons draw.",
-    (tester) async {
-      setWindowSize(tester, const Size(915, 412));
-
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-      final chats = tester.getRect(
-        find.descendant(of: find.byType(Rail), matching: find.text('Chats')),
-      );
-      expect(find.text('ruddr'), findsNothing);
-      expect(
-        tester.getCenter(findGlyph(Glyphs.plus)).dy,
-        closeTo(chats.center.dy, 1),
-      );
-      expect(find.byType(WindowButtons), findsNothing);
     },
   );
 

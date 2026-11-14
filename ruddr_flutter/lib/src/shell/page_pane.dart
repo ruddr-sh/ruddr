@@ -272,6 +272,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// threads, or the one picked to show: once Threads brings it, or a note
   /// or a question is picked to show, or as it was handed over. Beside the
   /// margin, nothing lies over the page (A78).
+  /// How tall the page's room under its head was as it last laid out.
+  double _pageRoom = 0;
+
   late bool _listOpen =
       _sheeted && (_handed?.listOpen ?? widget.shows is! PageList);
 
@@ -849,7 +852,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           to(found.address),
           path: found.path,
           text: found.text,
-          covered: _sheeted ? _sheetShare : 0,
+          covered: _sheeted ? _sheetShareIn(context, _pageRoom) : 0,
         );
       case PageQuestionShows(:final question):
         final decision = _decision(question);
@@ -858,7 +861,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         await _surface.go(
           to(decision.pageAt ?? ''),
           path: decision.pageOn,
-          covered: _phone ? _sheetShare : 0,
+          covered: _phone ? _sheetShareIn(context, _pageRoom) : 0,
         );
       case PageList():
         return;
@@ -920,14 +923,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     // In the sheet, an element it would cover is taken above it first, as a
     // picked thread's is, so you see what you note as you write (L55).
     if (_sheeted &&
-        click.rect.bottom > click.viewport.height * (1 - _sheetShare)) {
+        click.rect.bottom >
+            click.viewport.height *
+                (1 - _sheetShareIn(context, click.viewport.height))) {
       unawaited(
         _quietly(
           _surface.go(
             null,
             path: click.path,
             text: click.text,
-            covered: _sheetShare,
+            covered: _sheetShareIn(context, click.viewport.height),
           ),
           'while taking a page to a note',
         ),
@@ -1180,6 +1185,7 @@ class _PagePaneState extends ConsumerState<PagePane>
               listenable: Listenable.merge([_marginIn, _marginWidth]),
               builder: (context, _) => LayoutBuilder(
                 builder: (context, room) {
+                  _pageRoom = room.maxHeight;
                   // The page is laid out at the width it has once the panel
                   // rests, docked or given the window, from the start of the
                   // panel's motion, and shows as much of it as the room lets:
@@ -1300,7 +1306,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                             page: widget.page,
                             id: question,
                             active: widget.active,
-                            maxHeight: room.maxHeight * _sheetShare,
+                            maxHeight: _sheetHeightIn(
+                              context,
+                              room.maxHeight,
+                              keyboard: MediaQuery.viewInsetsOf(context).bottom,
+                            ),
                           ),
                         };
                   // In the sheet, the thread or the question it holds draws
@@ -2607,10 +2617,32 @@ DecisionId? _firstOpened(WidgetRef ref, AgentPage? page, PageEntry entry) {
       ?.id;
 }
 
-/// How much of the page's room the sheet takes at most, on the phone, from its
-/// foot (design page 9, *Its threads*): its lower half, above which a
-/// note's element is brought.
-const _sheetShare = .5;
+/// The room the page keeps above the sheet in a window shorter than a
+/// desktop's, for the tap that closes it (L122).
+const _aboveSheet = 48.0;
+
+/// How tall the sheet is at the most, on the phone, from the foot of the
+/// page's [room] (design page 9, *Its threads*): its lower half, above which
+/// a note's element is brought; in a window shorter than a desktop's, as on
+/// a phone turned sideways, all but [_aboveSheet] of it, whatever it holds,
+/// so that a page's question opens whole there; and while the [keyboard] is
+/// up, all it leaves, the keyboard taking the [_aboveSheet] first as it
+/// rises and giving it back as it goes, so where you write stands whole
+/// over it (L122).
+double _sheetHeightIn(
+  BuildContext context,
+  double room, {
+  double keyboard = 0,
+}) =>
+    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
+        FormFactor.desktopFromHeight
+    ? math.max(0.0, room - math.max(keyboard, _aboveSheet))
+    : room / 2;
+
+/// The share of the page's [room] the sheet covers at the most
+/// ([_sheetHeightIn]), from its foot.
+double _sheetShareIn(BuildContext context, double room) =>
+    room > 0 ? _sheetHeightIn(context, room) / room : 0;
 
 /// The sheet's insets (page 9's `.psheet`), its top's alone, the room its
 /// grab takes with what stands above and under it (`.grab`), and the gap
@@ -2646,7 +2678,7 @@ const _sheetFirstLine =
 /// half, the page in sight above it (design page 9, *Its
 /// threads* and *A thread*; L55): on the surface, raised, its top corners
 /// round, with its grab, holding [child], the list, a thread or a new
-/// note, as tall as it is up to [_sheetShare] of the room, one
+/// note, as tall as it is up to [_sheetHeightIn] of the room, one
 /// cross-fading into the next as the sheet glides to its height. It rises
 /// from the room's foot as it comes, and goes back down once [child] is
 /// null, holding what it held (motion.md, *Phone*). It stands on the
@@ -2826,7 +2858,11 @@ class _PageSheetState extends State<_PageSheet>
                     child: ConstrainedBox(
                       key: _panel,
                       constraints: BoxConstraints(
-                        maxHeight: room.maxHeight * _sheetShare,
+                        maxHeight: _sheetHeightIn(
+                          context,
+                          room.maxHeight,
+                          keyboard: keyboard,
+                        ),
                       ),
                       child: Semantics(
                         container: true,
@@ -3027,7 +3063,9 @@ class _SheetThread extends HookConsumerWidget {
 /// is of the page's open questions in page order, with ‹ and ›; then the
 /// question as the margin holds it, the decision's header without its ‹,
 /// [maxHeight] tall at the most, the sheet's share of the room, as it
-/// cross-fades out too.
+/// cross-fades out too. In less room than its head, the decision's and its
+/// box take, the decision's body gives way first, and then its head goes
+/// out of sight above (L122).
 class _SheetQuestion extends ConsumerWidget {
   const _SheetQuestion({
     super.key,
@@ -3055,28 +3093,25 @@ class _SheetQuestion extends ConsumerWidget {
         question.id,
     ];
     final at = open.indexOf(id);
-    final question = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SheetNav(
-          kind: 'question',
-          onBack: () => panel.showOnPage(const PageList()),
-          at: at < 0 ? null : (at, open.length),
-          resolved: null,
-          onStep: (by) => panel.showOnPage(
-            PageQuestionShows(open[(at + by) % open.length]),
-          ),
-        ),
-        const SizedBox(height: _sheetGap),
-        Flexible(
-          child: _PageQuestion(page: page, id: id, active: active),
-        ),
-      ],
-    );
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: question,
+      child: _PageQuestion(
+        page: page,
+        id: id,
+        active: active,
+        above: Padding(
+          padding: const EdgeInsets.only(bottom: _sheetGap),
+          child: _SheetNav(
+            kind: 'question',
+            onBack: () => panel.showOnPage(const PageList()),
+            at: at < 0 ? null : (at, open.length),
+            resolved: null,
+            onStep: (by) => panel.showOnPage(
+              PageQuestionShows(open[(at + by) % open.length]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3383,17 +3418,21 @@ Object newNoteDraft(PageId page) => ('new note', page);
 
 /// A page's question beside the drawing (the decisions page's next version
 /// state): the decision, with Back to the page's list, its replies seen
-/// while it shows, as in the panel.
+/// while it shows, as in the panel; in the sheet, [above] its head.
 class _PageQuestion extends HookConsumerWidget {
   const _PageQuestion({
     required this.page,
     required this.id,
     required this.active,
+    this.above,
   });
 
   final PageId page;
   final DecisionId id;
   final bool active;
+
+  /// What stands above the decision's head: the sheet's head.
+  final Widget? above;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3414,6 +3453,7 @@ class _PageQuestion extends HookConsumerWidget {
     return DecisionPane(
       id: id,
       onPage: true,
+      above: above,
       threadFrom: note == null
           ? null
           : _FromNote(note: note, name: reading.nameOf(note.address)),

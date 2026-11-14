@@ -41,8 +41,8 @@ class RuddrApp extends StatelessWidget {
 }
 
 /// The frame of the window's form factor: the phone's, with Home, under the
-/// phone's width, and the desktop's from it, which a phone turned sideways
-/// gets too, with the calls over either. Android's bars over either take
+/// phone's width or height, which a phone turned sideways gets too, and the
+/// desktop's from both, with the calls over either. Android's bars over either take
 /// the theme's contrast.
 class _Frame extends StatelessWidget {
   const _Frame();
@@ -59,12 +59,13 @@ class _Frame extends StatelessWidget {
 }
 
 /// What the app holds over its frames: the form factor, from the window's
-/// width, so that a narrow desktop window gets the phone's too; the touch
+/// width and height, so that a narrow or short desktop window gets the
+/// phone's too; the touch
 /// the phone's controls take; the theme, which cross-fades as the system's
 /// turns, and whose type is a little larger on the phone; and the desktop
 /// window's zoom, [Shell.zoom], over everything it draws, its menus and tips
-/// included, and Escape's order under it ([EscapeKeys]). A phone turned
-/// sideways, which has the desktop's frame but no
+/// included, and Escape's order under it ([EscapeKeys]). An Android screen
+/// as big as a desktop's window, which has the desktop's frame but no
 /// window of a desktop's, keeps its sizes. It tells whether the window has
 /// the focus, which a working avatar moves only with: the desktop window's
 /// own, and on the phone, which has none, while the app is in front.
@@ -75,7 +76,7 @@ class AppRoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final formFactor = FormFactor.ofWidth(MediaQuery.sizeOf(context).width);
+    final formFactor = FormFactor.ofSize(MediaQuery.sizeOf(context));
     final frame = ref.watch(windowFrameProvider);
     final window = frame != null;
     final windowFocused = useValueListenable(frame?.focused ?? _noWindow);

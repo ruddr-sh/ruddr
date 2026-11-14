@@ -37,12 +37,15 @@ import 'motion.dart';
 /// Starts the app on [backend], in a desktop window when it has a [frame],
 /// telling the time by [clock], or by the page's when none is given, and
 /// drawing new avatars from [seeds] when given, with any other [overrides].
+/// It stands for the phone when [onPhone] says so, else as its window
+/// starts ([startsOnPhone]).
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
   WindowFrame? frame,
   Clock? clock,
   String Function()? seeds,
+  bool? onPhone,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -52,7 +55,7 @@ Future<void> pumpApp(
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
-        onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
+        onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
         ...overrides,
       ],
       child: const RuddrApp(),
@@ -63,11 +66,12 @@ Future<void> pumpApp(
 }
 
 /// Whether the app a test starts stands for the phone: one whose window
-/// starts at a phone's width, as the phone's screen does, else the
-/// desktop. Every test runs on Android's platform, whichever it stands for.
+/// starts at a phone's size, upright or sideways, as the phone's screen
+/// does, else the desktop. Every test runs on Android's platform, whichever
+/// it stands for.
 bool startsOnPhone(WidgetTester tester) =>
-    FormFactor.ofWidth(
-      tester.view.physicalSize.width / tester.view.devicePixelRatio,
+    FormFactor.ofSize(
+      tester.view.physicalSize / tester.view.devicePixelRatio,
     ) ==
     FormFactor.phone;
 

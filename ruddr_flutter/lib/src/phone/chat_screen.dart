@@ -14,6 +14,7 @@ import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
 
@@ -75,126 +76,136 @@ class ChatScreen extends ConsumerWidget {
       color: palette.ink3,
     );
     final stateOpen = ref.watch(openStateProvider) == chat.id;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PhoneAppBar(
-            onBack: () => Navigator.of(context).maybePop(),
-            actions: [
-              if (members.isNotEmpty)
-                Popover(
-                  anchor: (context, toggle) =>
-                      TeamButton(members: members, onTap: toggle),
-                  panel: (context, close) =>
-                      _TeamSheet(coordinator: chat.id, onOpened: close),
-                ),
-            ],
-            title: Row(
-              children: [
-                // Its agent's, which opens its card as a sheet (design page
-                // 12, the phone); a new chat's chip does before its first
-                // message.
-                if (draft == null)
-                  AgentAvatar(chat: chat, ring: palette.page)
-                else
-                  ChatAvatar(
-                    chat: chat,
-                    size: 24,
-                    dot: false,
-                    ring: palette.page,
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // Over a keyboard that leaves it less room than its app bar and the
+    // state's strip, as on a phone turned sideways (L122), it keeps them
+    // standing on the keyboard, its top going out of sight, as the agent's
+    // screen does, and its body gives way under them.
+    return LeastHeight(
+      least: PhoneAppBar.height + StateStrip.height + keyboard,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PhoneAppBar(
+              onBack: () => Navigator.of(context).maybePop(),
+              actions: [
+                if (members.isNotEmpty)
+                  Popover(
+                    anchor: (context, toggle) =>
+                        TeamButton(members: members, onTap: toggle),
+                    panel: (context, close) =>
+                        _TeamSheet(coordinator: chat.id, onOpened: close),
                   ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: NameAndDoors(
-                    gap: 8,
-                    name: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // The chat's name renames it; a member's name
-                              // in its team stays, and its title under it
-                              // renames its chat.
-                              if (draft == null && coordinator == null)
-                                ChatName(
-                                  chat: chat,
-                                  style: title.copyWith(color: palette.ink),
-                                  // Muted until its agent titles it.
-                                  untitled: palette.ink3,
-                                )
-                              else
-                                Text(
-                                  switch (coordinator) {
-                                    final coordinator? when draft == null =>
-                                      teamNameOf(chat, coordinator),
-                                    _ => 'New chat',
-                                  },
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: title.copyWith(
-                                    color: draft == null
-                                        ? palette.ink
-                                        : palette.ink3,
-                                  ),
-                                ),
-                              switch ((draft, coordinator)) {
-                                (final draft?, _) => NewChatChips(draft: draft),
-                                (null, _?) => ChatName(
-                                  chat: chat,
-                                  style: under,
-                                ),
-                                (null, null) => Text(
-                                  chat.project,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: under,
-                                ),
-                              },
-                            ],
-                          ),
-                        ),
-                        // Pause, or Resume once paused, right after the
-                        // name, apart from the doors and the team, as in
-                        // the desktop's header (L68).
-                        if (draft == null)
-                          PauseButton(
-                            chat: chat,
-                            coordinator: coordinator,
-                            gap: 8,
-                          ),
-                      ],
-                    ),
-                    doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
-                  ),
-                ),
               ],
+              title: Row(
+                children: [
+                  // Its agent's, which opens its card as a sheet (design page
+                  // 12, the phone); a new chat's chip does before its first
+                  // message.
+                  if (draft == null)
+                    AgentAvatar(chat: chat, ring: palette.page)
+                  else
+                    ChatAvatar(
+                      chat: chat,
+                      size: 24,
+                      dot: false,
+                      ring: palette.page,
+                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: NameAndDoors(
+                      gap: 8,
+                      name: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // The chat's name renames it; a member's name
+                                // in its team stays, and its title under it
+                                // renames its chat.
+                                if (draft == null && coordinator == null)
+                                  ChatName(
+                                    chat: chat,
+                                    style: title.copyWith(color: palette.ink),
+                                    // Muted until its agent titles it.
+                                    untitled: palette.ink3,
+                                  )
+                                else
+                                  Text(
+                                    switch (coordinator) {
+                                      final coordinator? when draft == null =>
+                                        teamNameOf(chat, coordinator),
+                                      _ => 'New chat',
+                                    },
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: title.copyWith(
+                                      color: draft == null
+                                          ? palette.ink
+                                          : palette.ink3,
+                                    ),
+                                  ),
+                                switch ((draft, coordinator)) {
+                                  (final draft?, _) => NewChatChips(
+                                    draft: draft,
+                                  ),
+                                  (null, _?) => ChatName(
+                                    chat: chat,
+                                    style: under,
+                                  ),
+                                  (null, null) => Text(
+                                    chat.project,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: under,
+                                  ),
+                                },
+                              ],
+                            ),
+                          ),
+                          // Pause, or Resume once paused, right after the
+                          // name, apart from the doors and the team, as in
+                          // the desktop's header (L68).
+                          if (draft == null)
+                            PauseButton(
+                              chat: chat,
+                              coordinator: coordinator,
+                              gap: 8,
+                            ),
+                        ],
+                      ),
+                      doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          // The chat's state under the app bar, which draws the thread's top
-          // border, or that border alone (the quiet page's phone, Chat).
-          // While it's open, Back closes it, as Back closes what's over a
-          // screen, and the next Back leaves the chat.
-          if (draft == null)
-            PopScope(
-              canPop: !stateOpen,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) ref.read(openStateProvider.notifier).close();
-              },
-              child: StateStrip(chat: chat.id, rule: true),
-            )
-          else
-            Container(height: 1, color: palette.line),
-          Expanded(
-            child: ChatBody(known: known, chat: chat, draft: draft),
-          ),
-        ],
+            // The chat's state under the app bar, which draws the thread's top
+            // border, or that border alone (the quiet page's phone, Chat).
+            // While it's open, Back closes it, as Back closes what's over a
+            // screen, and the next Back leaves the chat.
+            if (draft == null)
+              PopScope(
+                canPop: !stateOpen,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) ref.read(openStateProvider.notifier).close();
+                },
+                child: StateStrip(chat: chat.id, rule: true),
+              )
+            else
+              Container(height: 1, color: palette.line),
+            Expanded(
+              child: ChatBody(known: known, chat: chat, draft: draft),
+            ),
+          ],
+        ),
       ),
     );
   }

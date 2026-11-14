@@ -639,7 +639,7 @@ void main() {
     );
 
     testWidgets(
-      "when ten lines are written in the dialog's box and the window is shortened to 400 tall, "
+      "when ten lines are written in the dialog's box and the window is shortened to 480 tall, "
       'then the dialog fits over the bar, Keep in reach.',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
@@ -650,7 +650,7 @@ void main() {
         );
         await settle(tester);
 
-        setWindowSize(tester, const Size(1280, 400));
+        setWindowSize(tester, const Size(1280, 480));
         await settle(tester);
 
         expect(
@@ -664,11 +664,11 @@ void main() {
     );
 
     testWidgets(
-      "when the window is 400 tall and ten lines are written in the dialog's box one at a time, "
+      "when the window is 480 tall and ten lines are written in the dialog's box one at a time, "
       'then the line written last stands whole in sight in the box.',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
-        setWindowSize(tester, const Size(1280, 400));
+        setWindowSize(tester, const Size(1280, 480));
         await settle(tester);
         await openNoteDialog(tester);
 
@@ -686,11 +686,11 @@ void main() {
     );
 
     testWidgets(
-      "when the window is 400 tall and ten lines are written in the dialog's box at once, "
+      "when the window is 480 tall and ten lines are written in the dialog's box at once, "
       'then the line written last stands whole in sight in the box.',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
-        setWindowSize(tester, const Size(1280, 400));
+        setWindowSize(tester, const Size(1280, 480));
         await settle(tester);
         await openNoteDialog(tester);
 
@@ -708,13 +708,13 @@ void main() {
     );
 
     testWidgets(
-      "when the system's text is at 120%, the window 400 tall and ten lines are written in the dialog's box at once, "
+      "when the system's text is at 120%, the window 480 tall and ten lines are written in the dialog's box at once, "
       'then the line written last stands whole in sight in the box.',
       (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1.2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await startWith(tester, backend, chat: ChatState.retryFix.id);
-        setWindowSize(tester, const Size(1280, 400));
+        setWindowSize(tester, const Size(1280, 480));
         await settle(tester);
         await openNoteDialog(tester);
 
@@ -732,11 +732,11 @@ void main() {
     );
 
     testWidgets(
-      "when the window is 400 tall, ten lines are written in the dialog's box and Keep is clicked, "
+      "when the window is 480 tall, ten lines are written in the dialog's box and Keep is clicked, "
       'then as the dialog starts folding it stands as it stood, no taller.',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
-        setWindowSize(tester, const Size(1280, 400));
+        setWindowSize(tester, const Size(1280, 480));
         await settle(tester);
         await openNoteDialog(tester);
         await typeLines(tester, 10, oneAtATime: false);

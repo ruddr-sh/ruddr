@@ -3,8 +3,13 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../phone/sideways_test.dart';
+import '../phone/sideways_test.dart' show bars, setKeyboard;
+import '../support/phone.dart';
 import '../support/system.dart';
+
+/// An Android screen 480 px tall, the least that keeps the desktop's frame
+/// and its floating menus (L122).
+const window = Size(914, 480);
 
 // Own file: the first popover registers its frame callback in a fresh runtime.
 void main() {
@@ -13,7 +18,9 @@ void main() {
     'when the control moves in the next frame, '
     'then that frame already keeps the menu above the keyboard.',
     (tester) async {
-      setSideways(tester);
+      setWindowSize(tester, window);
+      tester.view.padding = bars;
+      tester.view.viewPadding = bars;
       setReducedMotion(tester);
       setKeyboard(tester, 200);
       var asked = false;
@@ -63,7 +70,7 @@ void main() {
 
       expect(error, isNull);
       expect(after.top, greaterThan(before.top));
-      expect(after.bottom, lessThanOrEqualTo(sideways.height - 200));
+      expect(after.bottom, lessThanOrEqualTo(window.height - 200));
     },
   );
 }

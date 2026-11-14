@@ -17,7 +17,6 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import '../support/phone.dart' show setWindowSize;
 import '../support/system.dart';
 
 /// The rail's header link to the view named [label].
@@ -121,13 +120,6 @@ String? footValue(WidgetTester tester, String name) {
 Finder get footList => find
     .ancestor(of: find.byType(ProjectList), matching: find.byType(Scrollable))
     .first;
-
-/// Sizes the window as a phone turned sideways, its keyboard up, leaving
-/// the rail room for its views and two rows.
-void setSidewaysWithKeyboard(WidgetTester tester) {
-  setWindowSize(tester, const Size(900, 450));
-  tester.view.viewInsets = const FakeViewPadding(bottom: 200);
-}
 
 /// How much of the row of the project named [name] at the rail's foot shows
 /// as it opens in or folds away.
@@ -540,56 +532,6 @@ void main() {
       await showView(tester, 'Projects');
 
       expect(footValue(tester, 'Larch'), '1 folded project needs you');
-    },
-  );
-
-  group(
-    "Given Projects open on herdr's Notes, on a phone turned sideways with its keyboard up,",
-    () {
-      testWidgets('when you click herdr at the foot, '
-          'then the five projects stay in the rail.', (tester) async {
-        setSidewaysWithKeyboard(tester);
-        await pumpApp(
-          tester,
-          backend: FakeBackend(
-            chats: ChatState.atRest,
-            projects: ProjectState.projects,
-          ),
-        );
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
-
-        await tester.tap(footRow('herdr'));
-        await settle(tester);
-
-        expect(tester.takeException(), isNull);
-        expect(
-          tester.getRect(footList).bottom,
-          lessThanOrEqualTo(tester.getRect(find.byType(Rail)).bottom),
-        );
-      });
-
-      testWidgets('when you click herdr at the foot and scroll the projects, '
-          'then pebble_sync, the last, shows.', (tester) async {
-        setSidewaysWithKeyboard(tester);
-        await pumpApp(
-          tester,
-          backend: FakeBackend(
-            chats: ChatState.atRest,
-            projects: ProjectState.projects,
-          ),
-        );
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
-
-        await tester.tap(footRow('herdr'));
-        await settle(tester);
-        await tester.drag(footList, const Offset(0, -200));
-        await settle(tester);
-
-        final shown = tester.getRect(footList);
-        final last = tester.getRect(footRow('pebble_sync'));
-        expect(last.top, greaterThanOrEqualTo(shown.top));
-        expect(last.bottom, lessThanOrEqualTo(shown.bottom));
-      });
     },
   );
 

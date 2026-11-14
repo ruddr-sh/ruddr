@@ -29,19 +29,6 @@ void main() {
   );
 
   testWidgets(
-    'Given a phone turned sideways, 915 px wide with no window around it, '
-    'when the app starts, '
-    'then the desktop\'s shell is laid out across the window\'s own points, with no zoom.',
-    (tester) async {
-      setWindowSize(tester, const Size(915, 412));
-
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-      expect(tester.getSize(find.byType(Shell)), const Size(915, 412));
-    },
-  );
-
-  testWidgets(
     'Given a phone\'s window 412 px wide, '
     'when the app starts, '
     'then its shell is laid out across the window\'s own points, with no desktop zoom.',

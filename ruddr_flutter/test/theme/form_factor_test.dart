@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/sizes.dart';
 import 'package:flutter/widgets.dart';
@@ -97,6 +98,79 @@ void main() {
       FormFactor.of(tester.element(find.byType(Shell))),
       FormFactor.desktop,
     );
+  });
+
+  testWidgets('Given a window 600 px wide and 479 px tall, '
+      'when the app starts, '
+      'then its window is the phone\'s.', (tester) async {
+    setWindowSize(tester, const Size(600, 479));
+
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
+    expect(
+      FormFactor.of(tester.element(find.byType(PhoneShell))),
+      FormFactor.phone,
+    );
+  });
+
+  testWidgets('Given a window 600 px wide and 480 px tall, '
+      'when the app starts, '
+      'then its window is the desktop\'s.', (tester) async {
+    setWindowSize(tester, const Size(600, 480));
+
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
+    expect(
+      FormFactor.of(tester.element(find.byType(Shell))),
+      FormFactor.desktop,
+    );
+  });
+
+  testWidgets('Given a phone turned sideways, 915 by 412, '
+      'when the app starts, '
+      'then it draws the phone\'s frame, with no rail.', (tester) async {
+    setWindowSize(tester, const Size(915, 412));
+
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      onPhone: true,
+    );
+
+    expect(find.byType(PhoneShell), findsOneWidget);
+    expect(find.byType(Rail), findsNothing);
+  });
+
+  testWidgets('Given a desktop window 915 by 412, '
+      'when the app starts, '
+      'then it draws the phone\'s frame, with no rail.', (tester) async {
+    setWindowSize(tester, const Size(915, 412));
+
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
+
+    expect(find.byType(PhoneShell), findsOneWidget);
+    expect(find.byType(Rail), findsNothing);
+  });
+
+  testWidgets('Given a desktop window 1,280 by 800, '
+      'when the app starts, '
+      'then it draws the desktop\'s frame, with its rail.', (tester) async {
+    setWindowSize(tester, const Size(1280, 800));
+
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
+
+    expect(find.byType(Shell), findsOneWidget);
+    expect(find.byType(Rail), findsOneWidget);
   });
 
   testWidgets('Given a window 600 px wide, '

@@ -16,7 +16,6 @@ import '../support/pages.dart';
 import '../support/quiet_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
-import '../phone/sideways_test.dart' show setSideways;
 import 'page_margin_test.dart' show n1Card, n4Card, twoNotesBackend, webWith;
 import 'page_pane_test.dart' show ruleClicked;
 
@@ -381,30 +380,6 @@ void main() {
       );
     });
   });
-
-  testWidgets(
-    "Given P8 in the side panel on a phone turned sideways, 'Which screen' written in its box, "
-    'when Enter is pressed and the platform adds its new line, '
-    'then the box keeps the new line, giving nothing.',
-    (tester) async {
-      setSideways(tester);
-      final backend = DecisionsPage.backend();
-      await pumpApp(tester, backend: backend);
-      await readDecisions(tester);
-      openDecision(tester, DecisionsPage.p8.id);
-      await tester.pump();
-      await settle(tester);
-      await writeInDecision(tester, 'Which screen');
-
-      final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      platformAddsNewLine(tester, decisionWords);
-      await deliver(tester);
-
-      expect(handled, isFalse);
-      expect(heldIn(tester, decisionWords), 'Which screen\n');
-      expect(backend.decided, isEmpty);
-    },
-  );
 
   group("Given Round 2's state open in a desktop window, S25 unfolded,", () {
     late FakeBackend backend;

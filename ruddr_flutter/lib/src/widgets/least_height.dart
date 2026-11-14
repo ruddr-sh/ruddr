@@ -93,3 +93,96 @@ class _RenderLeastHeight extends RenderAligningShiftedBox {
     super.dispose();
   }
 }
+
+/// [top] over [body] over [foot], all the room tall, [body] taking what the
+/// other two leave. Given less room than [top] and [foot] take, [body] gives
+/// way first, to nothing, and then [top] goes out of sight above, [foot]
+/// standing on the room's foot: nothing in it overflows (L122). [top] and
+/// [foot] are as tall as they are, [body] as tall as it is given.
+class GiveWay extends CustomMultiChildLayout {
+  GiveWay({
+    super.key,
+    required Widget top,
+    required Widget body,
+    required Widget foot,
+  }) : super(
+         delegate: _GiveWayLayout(),
+         children: [
+           LayoutId(id: _Part.top, child: top),
+           LayoutId(id: _Part.body, child: body),
+           LayoutId(id: _Part.foot, child: foot),
+         ],
+       );
+
+  @override
+  RenderCustomMultiChildLayoutBox createRenderObject(BuildContext context) =>
+      _RenderGiveWay(delegate: delegate as _GiveWayLayout);
+}
+
+enum _Part { top, body, foot }
+
+class _GiveWayLayout extends MultiChildLayoutDelegate {
+  /// How far [GiveWay.top] went out of sight as last laid out.
+  double shift = 0;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.tightFor(width: size.width);
+    final top = layoutChild(_Part.top, loose).height;
+    final foot = layoutChild(_Part.foot, loose).height;
+    final body = math.max(0.0, size.height - top - foot);
+    layoutChild(_Part.body, BoxConstraints.tight(Size(size.width, body)));
+    shift = math.max(0.0, top + foot - size.height);
+    positionChild(_Part.top, Offset(0, -shift));
+    positionChild(_Part.body, Offset(0, top - shift));
+    positionChild(_Part.foot, Offset(0, size.height - foot));
+  }
+
+  /// Each build brings a new one, which keeps how far the last layout went
+  /// until the next.
+  @override
+  bool shouldRelayout(_GiveWayLayout oldDelegate) {
+    shift = oldDelegate.shift;
+    return false;
+  }
+}
+
+/// Clips what went out of sight above, and only then.
+class _RenderGiveWay extends RenderCustomMultiChildLayoutBox {
+  _RenderGiveWay({required _GiveWayLayout super.delegate});
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  bool get _past => (delegate as _GiveWayLayout).shift > 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_past) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      (Offset.zero & size).contains(position) &&
+      super.hitTestChildren(result, position: position);
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _past ? Offset.zero & size : null;
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+}
