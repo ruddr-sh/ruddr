@@ -456,6 +456,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     answers: List.unmodifiable(entry.answers ?? const <String>[]),
     opened: List.unmodifiable(entry.questions ?? const <String>[]),
     upTo: entry.upTo,
+    byYou: entry.yours ?? false,
   );
 }
 

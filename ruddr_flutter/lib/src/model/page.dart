@@ -230,6 +230,7 @@ class PageEntry {
     this.opened = const [],
     this.upTo,
     this.deletes,
+    this.byYou = false,
   });
 
   final PageEntryKind kind;
@@ -277,6 +278,11 @@ class PageEntry {
   /// A delete's: the note or write it deletes, as `n3`.
   final String? deletes;
 
+  /// A resolve's: whether you made it, from its card's head (L117), which
+  /// closes every word of yours in its thread; else its agent's
+  /// `ruddr note resolve`.
+  final bool byYou;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -296,7 +302,8 @@ class PageEntry {
       listEquals(other.answers, answers) &&
       listEquals(other.opened, opened) &&
       other.upTo == upTo &&
-      other.deletes == deletes;
+      other.deletes == deletes &&
+      other.byYou == byYou;
 
   @override
   int get hashCode => Object.hash(
@@ -313,6 +320,7 @@ class PageEntry {
     Object.hashAll(opened),
     upTo,
     deletes,
+    byYou,
   );
 
   @override

@@ -65,6 +65,7 @@ pages:
   - drop:
   - reply:
   - resolve:
+  - resolveNote:
   - watch:
   - get:
   - file:

@@ -1633,6 +1633,37 @@ class FakeBackend implements Backend {
         ),
       );
 
+  /// Each note you resolved from its card's head, by its page, in order.
+  final pageNotesResolved = <(PageId, String)>[];
+
+  /// Resolves [note] on page [id] as you, as the server's
+  /// `pages.resolveNote` does: its view's thread gains the resolve, closing
+  /// up to your last words in it. One the page hasn't, or one resolved
+  /// already, is refused, in the server's words.
+  @override
+  Future<PageEntry> resolvePageNote(PageId id, String note) async {
+    pageNotesResolved.add((id, note));
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final view = _pageViews[id];
+    if (page == null || view == null) throw Refused('no page ${id.value}');
+    final found = view.notes.where((each) => each.id == note).firstOrNull;
+    if (found == null) throw Refused('${page.topic} has no note $note');
+    if (!found.open) throw Refused('${page.topic}/$note is resolved already');
+    final entry = PageEntry(
+      kind: PageEntryKind.resolve,
+      at: _clock.now(),
+      note: note,
+      upTo: found.thread.fold<int>(
+        0,
+        (last, each) =>
+            each.yours ? math.max(last, entryNumberOf(each.id)) : last,
+      ),
+      byYou: true,
+    );
+    tellPage(id, view.gained(entry));
+    return entry;
+  }
+
   /// Takes the entry [made] makes as the server does, once [notedAfter]
   /// lets it, numbered after page [id]'s notes, writes and replies, those
   /// deleted included: its view's thread gains it, and its chat a line for

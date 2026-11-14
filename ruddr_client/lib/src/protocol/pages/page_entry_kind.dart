@@ -24,7 +24,8 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// Its agent's answer in a note's thread (`ruddr note reply`).
   reply,
 
-  /// Its agent's resolve of a note with no change (`ruddr note resolve`).
+  /// Its agent's resolve of a note with no change (`ruddr note resolve`),
+  /// or yours from its card's head in the app (L117), marked `yours`.
   resolve,
 
   /// A version its agent published (`ruddr page publish`), which

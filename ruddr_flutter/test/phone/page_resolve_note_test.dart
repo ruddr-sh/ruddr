@@ -1,0 +1,73 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+
+import '../shell/page_docked_test.dart' show n4Row;
+import '../shell/page_margin_test.dart' show webWith;
+import '../shell/page_one_margin_test.dart' show marginBackend;
+import '../shell/page_pane_test.dart' show threadOn;
+import '../support/app.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
+
+// You resolve a page's thread on the phone (L117), from its head in the
+// page's sheet, as on the desktop.
+
+void main() {
+  group(
+    "Given Design pages open on the phone, the decisions page with P9 and P10 open on it and your two open notes, n4 its agent's reply its last word,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = marginBackend());
+
+      /// Opens the page from its card at P9, takes the sheet to its list
+      /// and opens n4's thread from its row.
+      Future<void> openN4(WidgetTester tester) async {
+        await startPhoneWithPage(
+          tester,
+          backend,
+          webWith(n4: n4OnPhone, n1: n1OnPhone),
+        );
+        await showChat(tester, PagesPage.chat.id);
+        await tester.tap(find.text('Open page'));
+        await letPageSettle(tester);
+        await backToTheList(tester);
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        "when n4's thread is open in the sheet and its Resolve tapped, "
+        'then the server is asked to resolve n4, as you.',
+        (tester) async {
+          await openN4(tester);
+
+          await tester.tap(inSheet(find.bySemanticsLabel('Resolve')));
+          await letPageSettle(tester);
+
+          expect(backend.pageNotesResolved, [(PagesPage.id, 'n4')]);
+        },
+      );
+
+      testWidgets(
+        "when n4's thread is open in the sheet and its Resolve tapped, "
+        "then the sheet shows the page's list, n4 under its Resolved.",
+        (tester) async {
+          await openN4(tester);
+
+          await tester.tap(inSheet(find.bySemanticsLabel('Resolve')));
+          await letPageSettle(tester);
+
+          expect(
+            [
+              threadOn(PagesPage.n4.text!),
+              inSheet(find.textContaining('Resolved')),
+            ].map((each) => each.evaluate().length),
+            [0, 1],
+          );
+        },
+      );
+    },
+  );
+}

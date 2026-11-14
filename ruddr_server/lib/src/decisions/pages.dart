@@ -515,18 +515,58 @@ final class PageService {
       final thread = await _threadOf(row);
       final starter = _noteOf(thread, id);
       if (starter == null) throw DecisionService._notFound('no note $note');
-      // The version that answered the words it closes: the latest.
-      await _addToThread(row, {
-        'kind': 'resolve',
-        'note': starter,
-        'version': row.latestVersion,
-        'upTo': row.watchedUpTo,
-      });
+      await _resolveIn(row, starter, upTo: row.watchedUpTo);
       final open = _isOpen(await _threadOf(row), starter);
       return '$topic/$starter · '
           '${open ? 'still open, with words you haven\'t had' : 'resolved'}';
     });
   }
+
+  /// Resolves your [note], as `n3`, on page [pageId] as you, from its
+  /// card's head in the app (L117; decisions.md: "You resolve one from its
+  /// card's head"): the resolve entry its agent's [resolve] makes, marked
+  /// yours, closing every word of yours in its thread, so that it reads
+  /// resolved until you write in it again. Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page, or no note
+  /// [note] on it; `invalid` for a page its agent dropped, or a note
+  /// resolved already.
+  Future<PageEntry> resolveYours(int pageId, String note) =>
+      _decisions._write(() async {
+        final row = _undropped(await _pageById(pageId));
+        final thread = await _threadOf(row);
+        final starter = _noteOf(thread, note);
+        if (starter == null) {
+          throw DecisionService._notFound('${row.topic} has no note $note');
+        }
+        if (!_isOpen(thread, starter)) {
+          throw DecisionService._invalid(
+            '${row.topic}/$starter is resolved already',
+          );
+        }
+        return _resolveIn(
+          row,
+          starter,
+          upTo: _lastYoursOn(thread, starter),
+          yours: true,
+        );
+      });
+
+  /// Adds the resolve of [note] to [row]'s thread, its agent's or [yours]:
+  /// at the version that answered the words it closes, the latest, closing
+  /// them up to [upTo] ([_isOpen]). Returns the entry.
+  Future<PageEntry> _resolveIn(
+    Page row,
+    String note, {
+    required int upTo,
+    bool yours = false,
+  }) => _addToThread(row, {
+    'kind': 'resolve',
+    'note': note,
+    'version': row.latestVersion,
+    'upTo': upTo,
+    if (yours) 'yours': true,
+  });
 
   /// Every page's row, then each change, as `pages.watch` streams them.
   Stream<PageEvent> watch() {
@@ -1506,6 +1546,7 @@ final class PageService {
     questions: (line['questions'] as List?)?.cast<String>(),
     missing: (line['missing'] as List?)?.cast<String>(),
     upTo: line['upTo'] as int?,
+    yours: line['yours'] as bool?,
   );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.

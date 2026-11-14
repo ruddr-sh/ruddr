@@ -44,3 +44,7 @@ fields:
   ### in its note's thread it reads, as 5 for n5. A send's: the latest of
   ### your notes and writes it sent (S81).
   upTo: int?
+  ### A resolve's: true for yours, from its card's head in the app (L117),
+  ### which closes every word of yours in its thread; null for its agent's
+  ### (`ruddr note resolve`).
+  yours: bool?

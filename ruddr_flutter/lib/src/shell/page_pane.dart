@@ -2282,6 +2282,52 @@ Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
   );
 }
 
+/// A thread's Resolve, on its head (L117; decisions.md, *The agent
+/// resolves a note with the version that answers it*): an icon with its
+/// tip, which resolves [note] on [page] as you ([_resolveIn]).
+class _Resolve extends ConsumerWidget {
+  const _Resolve({required this.page, required this.note});
+
+  final PageId page;
+  final String note;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final button = IconButtonGhost(
+      glyph: Glyphs.check,
+      label: 'Resolve',
+      onPressed: () => unawaited(
+        _resolveIn(
+          ProviderScope.containerOf(context, listen: false),
+          page,
+          note,
+        ),
+      ),
+    );
+    return FormFactor.of(context) == FormFactor.phone
+        ? button
+        : Tooltip(message: 'Resolve', child: button);
+  }
+}
+
+/// Resolves your note [note] on [page] as you (L117), the same resolve its
+/// agent's `ruddr note resolve` makes: once the server takes it, the
+/// margin or the sheet that showed it goes back to the page's threads, its
+/// card folding into Resolved. One the server refuses is reported. Read
+/// through [container], as the card that asked folds away meanwhile.
+Future<void> _resolveIn(
+  ProviderContainer container,
+  PageId page,
+  String note,
+) => _reported(
+  container.read(backendProvider).resolvePageNote(page, note).then((_) {
+    if (container.read(sidePanelProvider).pageShows == PageNoteShows(note)) {
+      container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+  }),
+  'while resolving a note',
+);
+
 /// Turns [page]'s notes the other way, as its switch does (S81): to at
 /// once, what waits goes.
 Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
@@ -5364,7 +5410,8 @@ class _NoteCard extends HookConsumerWidget {
 }
 
 /// A note's thread in its card (design page 9, *A thread focused*, How it
-/// behaves 2): what it's on at which state, and when; your note and what
+/// behaves 2): what it's on at which state, and when, with Resolve while
+/// it is open ([_Resolve]); your note and what
 /// you wrote since, each dimmed while it waits for Send notes, saying so,
 /// with Delete ([WaitingToSend]; S81), then while it is Queued for its
 /// agent (L96), a write deleted folding away; its
@@ -5424,13 +5471,27 @@ class _CardThread extends HookConsumerWidget {
     return GlideColumn(
       gap: 8,
       children: [
-        CardOn(
+        Row(
           key: const ValueKey('on'),
-          element: elementTitleOf(note.text, note.path),
-          rest: [
-            if (reading.gone(note.id)) 'Gone' else reading.nameOf(note.address),
-            stampLabel(note.first.at, now),
-          ].join(' · '),
+          spacing: 6,
+          children: [
+            Expanded(
+              child: CardOn(
+                element: elementTitleOf(note.text, note.path),
+                rest: [
+                  if (reading.gone(note.id))
+                    'Gone'
+                  else
+                    reading.nameOf(note.address),
+                  stampLabel(note.first.at, now),
+                ].join(' · '),
+              ),
+            ),
+            // Its action, as an item's are: the thread shows only rested
+            // on, clicked or tapped (shell.md, *An item's actions are
+            // icons*; L117).
+            if (note.open) _Resolve(page: page, note: note.id),
+          ],
         ),
         // Each by its own, so that a write deleted leaves alone.
         for (final entry in entries)

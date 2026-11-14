@@ -54,6 +54,20 @@ class PagesEndpoint extends Endpoint {
   Future<String> resolve(Session session, String token, String note) =>
       RuddrServices.pages.resolve(token, note);
 
+  /// Resolves your [note], as `n3`, on page [pageId], from its card's head
+  /// in the app (L117): the resolve its agent's [resolve] makes, marked
+  /// yours, so that its thread reads resolved until you write in it again.
+  /// Returns its entry. An agent's process is refused (§20, Only the app
+  /// speaks for you).
+  Future<PageEntry> resolveNote(
+    Session session,
+    int pageId,
+    String note,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.pages.resolveYours(pageId, note);
+  }
+
   /// Every page's pointer row, then each change.
   Stream<PageEvent> watch(Session session) => RuddrServices.pages.watch();
 

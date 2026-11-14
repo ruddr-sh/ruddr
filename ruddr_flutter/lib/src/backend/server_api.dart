@@ -157,6 +157,9 @@ abstract interface class ServerApi {
   /// `pages.write(pageId, note, text)`: its entry.
   Future<wire.PageEntry> writePage(int pageId, String note, String text);
 
+  /// `pages.resolveNote(pageId, note)`: its entry.
+  Future<wire.PageEntry> resolvePageNote(int pageId, String note);
+
   /// `pages.setNotes(pageId, notes)`.
   Future<void> setPageNotes(int pageId, wire.PageNotes notes);
 
@@ -399,6 +402,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.PageEntry> writePage(int pageId, String note, String text) =>
       client.pages.write(pageId, note, text);
+
+  @override
+  Future<wire.PageEntry> resolvePageNote(int pageId, String note) =>
+      client.pages.resolveNote(pageId, note);
 
   @override
   Future<void> setPageNotes(int pageId, wire.PageNotes notes) =>

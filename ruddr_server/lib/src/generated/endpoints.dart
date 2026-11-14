@@ -1683,6 +1683,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                   ),
         ),
+        'resolveNote': _is.MethodConnector(
+          name: 'resolveNote',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).resolveNote(
+                    session,
+                    params['pageId'],
+                    params['note'],
+                  ),
+        ),
         'file': _is.MethodConnector(
           name: 'file',
           params: {

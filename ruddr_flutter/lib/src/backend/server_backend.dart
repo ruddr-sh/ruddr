@@ -753,6 +753,11 @@ final class ServerBackend implements Backend {
   Future<PageEntry> writeInPageNote(PageId id, String note, String words) =>
       _takenOnPage(() => _api.writePage(id.value, note, words));
 
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> resolvePageNote(PageId id, String note) =>
+      _takenOnPage(() => _api.resolvePageNote(id.value, note));
+
   @override
   Future<void> setPageNotes(PageId id, PageNotes notes) => _refusedIn(
     () => _api.setPageNotes(id.value, switch (notes) {

@@ -73,6 +73,10 @@ Future<void> main(List<String> args) async {
     await call('pages.sendNotes', () => client.pages.sendNotes(999999));
     await call('pages.delete', () => client.pages.delete(999999, 'n1'));
     await call(
+      'pages.resolveNote',
+      () => client.pages.resolveNote(999999, 'n1'),
+    );
+    await call(
       'decisions.delete',
       () => client.decisions.delete(999999, 'n1'),
     );
@@ -110,6 +114,7 @@ const spoken = [
   'pages.setNotes',
   'pages.sendNotes',
   'pages.delete',
+  'pages.resolveNote',
   'decisions.delete',
   'chats.seen',
   'state.ask',

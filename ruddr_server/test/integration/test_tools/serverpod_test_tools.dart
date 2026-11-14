@@ -2424,6 +2424,41 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<_imjfxj41.PageEntry> resolveNote(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'resolveNote',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'resolveNote',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_iln3vrjj.PageEvent> watch(
     _ist.TestSessionBuilder sessionBuilder,
   ) {

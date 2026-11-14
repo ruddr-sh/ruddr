@@ -490,8 +490,8 @@ class FakeApi implements ServerApi {
         ));
   }
 
-  /// What [notePage] and [writePage] answer when set, as the server
-  /// refusing them; else the entry each makes.
+  /// What [notePage], [writePage] and [resolvePageNote] answer when set,
+  /// as the server refusing them; else the entry each makes.
   Object? pageRefusal;
 
   @override
@@ -527,6 +527,19 @@ class FakeApi implements ServerApi {
       at: DateTime.utc(2026, 11, 10, 15, 6),
       note: note,
       text: text,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> resolvePageNote(int pageId, String note) async {
+    calls.add(['resolvePageNote', pageId, note]);
+    if (pageRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      kind: wire.PageEntryKind.resolve,
+      at: DateTime.utc(2026, 11, 10, 15, 8),
+      note: note,
+      upTo: 3,
+      yours: true,
     );
   }
 

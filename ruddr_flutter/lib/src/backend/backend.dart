@@ -266,6 +266,14 @@ abstract interface class Backend {
   /// once resolved. Returns its entry. One the server refuses is [Refused].
   Future<PageEntry> writeInPageNote(PageId id, String note, String words);
 
+  /// Resolves page [id]'s note [note], as `n3`, as you, from its card's
+  /// head (L117; S71: only the app speaks for you): the resolve its agent's
+  /// `ruddr note resolve` makes, [PageEntry.byYou], closing every word of
+  /// yours in it until you write in it again. Returns its entry, which the
+  /// page's thread gains too. One the server refuses, as one resolved
+  /// already, is [Refused].
+  Future<PageEntry> resolvePageNote(PageId id, String note);
+
   /// Sets how your notes on page [id] and its questions reach its agent, as
   /// its bar's switch does (S81's pages.setNotes): together keeps each until
   /// [sendPageNotes]; at once sends what waits. Every device's page row
