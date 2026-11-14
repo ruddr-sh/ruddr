@@ -95,6 +95,7 @@ void main() {
                     'hold',
                     'release',
                     'answer',
+                    'land',
                     'show',
                     'next',
                     'done',

@@ -17,6 +17,7 @@ import '../transcripts/adapter.dart' show typedNote;
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
+import 'thread_file.dart';
 
 part 'pages.dart';
 
@@ -850,7 +851,7 @@ final class DecisionService {
   /// agent replied to that answer.
   Future<String> withdraw(String token, String id, String reason) async {
     final caller = await _callerOf(token);
-    final text = _trimmedMarkdown(reason);
+    final text = trimmedMarkdown(reason);
     if (text.isEmpty) throw _invalid('withdraw needs its reason, piped in');
     return _write(() async {
       final row = _openRowOf(caller, id);
@@ -958,7 +959,7 @@ final class DecisionService {
     String markdown,
   ) async {
     final caller = await _callerOf(token);
-    final text = _trimmedMarkdown(markdown);
+    final text = trimmedMarkdown(markdown);
     if (text.isEmpty) throw _invalid('reply needs its Markdown, piped in');
     return _write(() async {
       final row = _rowOf(caller, id);
@@ -2136,7 +2137,7 @@ final class DecisionService {
       1;
 
   /// [markdown] without its blank lines at either end.
-  static String _trimmedMarkdown(String markdown) {
+  static String trimmedMarkdown(String markdown) {
     final lines = markdown.split('\n');
     var start = 0;
     var end = lines.length;
@@ -2353,14 +2354,8 @@ final class DecisionService {
   }
 
   /// [row]'s thread, `thread.jsonl`: its entries in order.
-  Future<List<Map<String, Object?>>> _threadOf(Decision row) async {
-    final file = File('$directory/${row.folder}/thread.jsonl');
-    if (!await file.exists()) return [];
-    return [
-      for (final line in await file.readAsLines())
-        if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
-    ];
-  }
+  Future<List<Map<String, Object?>>> _threadOf(Decision row) =>
+      ThreadFile('$directory/${row.folder}/thread.jsonl').read();
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
   /// written whole, then tells [get]'s streams, and for a note that doesn't
@@ -2370,17 +2365,9 @@ final class DecisionService {
     Decision row,
     Map<String, Object?> entry,
   ) async {
-    final path = '$directory/${row.folder}/thread.jsonl';
-    final file = File(path);
-    final before = await file.exists() ? await file.readAsString() : '';
-    final stamped = {
-      'kind': entry['kind'],
-      'at': _now().toUtc().toIso8601String(),
-      ...entry,
-    };
-    final part = File('$path.part');
-    await part.writeAsString('$before${jsonEncode(stamped)}\n', flush: true);
-    await part.rename(path);
+    final stamped = await ThreadFile(
+      '$directory/${row.folder}/thread.jsonl',
+    ).add(entry, _now());
     final added = _entryOf(stamped);
     _tell(
       row,

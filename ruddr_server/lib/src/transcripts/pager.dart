@@ -5,17 +5,66 @@ import 'dart:typed_data';
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'thread_routing.dart';
 
 /// What one window of a page tells of the context (§22).
 typedef _WindowContext = ({String? open, bool sets, int? last});
 
 /// One of a chat's transcripts, oldest first in a chat's list.
 final class TranscriptFile {
-  const TranscriptFile({required this.key, required this.path});
+  const TranscriptFile({
+    required this.key,
+    required this.path,
+    this.from = 0,
+    this.to,
+    this.leftOut = const [],
+    this.thread,
+    this.routed = false,
+  });
 
   /// Names the transcript in cursors and in the ids of its oversized lines.
   final String key;
   final String path;
+
+  /// Where the lines a page reads of it start (S94): a thread's span's
+  /// start, a line's; 0 for the whole file.
+  final int from;
+
+  /// Where they end, just past a line's newline: a thread's span's end;
+  /// null for the file's last whole line.
+  final int? to;
+
+  /// The spans whose lines its pages leave out, each from its start to its
+  /// end, null for on to the file's end, and the thread whose run it is,
+  /// null for a message's (S94: a chat's pages leave out its threads'
+  /// messages and turns).
+  final List<({int start, int? end, int? run})> leftOut;
+
+  /// The thread whose page reads it, a span of its (S94); null for its
+  /// chat's pages.
+  final int? thread;
+
+  /// Whether its lines are [thread]'s run, each its thread's or not as the
+  /// run routes it ([inRunOf]); a message's span, or the message a thread
+  /// started from, is its thread's whole.
+  final bool routed;
+
+  /// Whether a page takes the line at [offset], [entry]: one in a span left
+  /// out only when the run that span is leaves it to this page, as another
+  /// agent's message in a thread's turn stays its chat's; one of a run's
+  /// own only when the run keeps it.
+  bool takes(int offset, TranscriptEntry entry) {
+    final first = entry is ItemEntry ? entry.item : null;
+    for (final span in leftOut) {
+      if (offset >= span.start && (span.end == null || offset < span.end!)) {
+        return span.run != null &&
+            first != null &&
+            inRunOf(first, span.run!) == thread;
+      }
+    }
+    if (!routed || first == null) return true;
+    return inRunOf(first, thread!) == thread;
+  }
 }
 
 /// Where the next older page ends: in the chat's transcript [index], at
@@ -131,7 +180,7 @@ final class TranscriptPager {
         },
         newestAt: () => chunks.expand((c) => c).firstOrNull?.at,
       );
-      if (read > 0) return done(PagePosition(index, read));
+      if (read > file.from) return done(PagePosition(index, read));
       index--;
       end = null;
       if (count >= minItems || scanned >= maxScan) break;
@@ -170,7 +219,7 @@ final class TranscriptPager {
         firstWindow: firstWindow,
       );
       if (enough) return ReadOn.enough;
-      if (read > 0) return ReadOn.spent;
+      if (read > files[index].from) return ReadOn.spent;
       index--;
       end = null;
       if (index >= 0 && scanned >= maxScan) return ReadOn.spent;
@@ -273,12 +322,15 @@ final class TranscriptPager {
     final raf = await source.open();
     try {
       final length = await raf.length();
-      var stop = end ?? await lastLineEnd(raf, length);
-      if (stop > length) stop = length;
+      // A span's lines alone, when the file is one (S94).
+      final last = _min(file.to ?? length, length);
+      var stop =
+          end ?? (file.to != null ? last : await lastLineEnd(raf, length));
+      if (stop > last) stop = last;
       // Calls whose results lie after the page: in the look-ahead, then in
       // each newer chunk as the reading goes back.
       final ended = <String>{};
-      final ahead = await _read(raf, stop, _min(length, stop + lookAhead));
+      final ahead = await _read(raf, stop, _min(last, stop + lookAhead));
       final aheadEnd = ahead.lastIndexOf(0x0a);
       if (aheadEnd >= 0) {
         for (final line in _lines(ahead, 0, aheadEnd + 1)) {
@@ -291,8 +343,8 @@ final class TranscriptPager {
       // [window]; the window grows past it while it holds no whole line.
       var base = _min(firstWindow ?? window, window);
       var size = base;
-      while (stop > 0 && !enough()) {
-        final start = _max(0, stop - size);
+      while (stop > file.from && !enough()) {
+        final start = _max(file.from, stop - size);
         // One byte before the window too: when it is a newline, the window
         // starts at a line's start, and its first line is whole.
         final from = start > 0 ? start - 1 : 0;
@@ -327,8 +379,10 @@ final class TranscriptPager {
           first = newline + 1;
         }
         final entries = [
-          for (final line in _lines(bytes, first, bytes.length))
-            adapter.parse(line),
+          for (final (:offset, :text) in _linesAt(bytes, first, bytes.length))
+            if (adapter.parse(text) case final entry
+                when file.takes(from + offset, entry))
+              entry,
         ];
         for (final entry in entries) {
           _collectEnds(entry, ended);
@@ -484,6 +538,62 @@ Stream<({int offset, String? text})> linesBefore(
   }
 }
 
+/// The whole lines of [raf] from [start], a line's start, oldest first,
+/// with the offsets they start at, as [linesBefore] reads them the other
+/// way (S94): a line longer than [maxWindow] comes without its text, and a
+/// line still being written not at all. With a [budget], it stops once
+/// every byte it allows is read.
+Stream<({int offset, String? text})> linesFrom(
+  RandomAccessFile raf,
+  int start, {
+  int window = 256 * 1024,
+  int maxWindow = 32 * 1024 * 1024,
+  ReadBudget? budget,
+}) async* {
+  final length = await raf.length();
+  var at = start;
+  var size = window;
+  // Where a line too long to keep starts, until its end is read.
+  int? tooLong;
+  while (at < length && !(budget?.spent ?? false)) {
+    var end = _min(length, at + size);
+    if (budget != null) end = _min(end, at + budget.left);
+    final bytes = await _read(raf, at, end);
+    budget?.take(bytes.length);
+    var first = 0;
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] != 0x0a) continue;
+      if (tooLong != null) {
+        yield (offset: tooLong, text: null);
+        tooLong = null;
+      } else if (i > first) {
+        yield (
+          offset: at + first,
+          text: utf8.decode(
+            Uint8List.sublistView(bytes, first, i),
+            allowMalformed: true,
+          ),
+        );
+      }
+      first = i + 1;
+    }
+    if (first > 0) {
+      at += first;
+      size = window;
+      continue;
+    }
+    // No newline in the window: its line goes on past it, or is still
+    // being written.
+    if (end == length) return;
+    if (tooLong == null && size < maxWindow) {
+      size = _min(size * 2, maxWindow);
+      continue;
+    }
+    tooLong ??= at;
+    at = end;
+  }
+}
+
 /// The offset just past the last newline in the first [length] bytes, so
 /// a line still being written is left out; 0 when there is none, or when
 /// [budget] runs out before it is found.
@@ -523,6 +633,28 @@ Iterable<String> _lines(Uint8List bytes, int from, int to) sync* {
       yield utf8.decode(
         Uint8List.sublistView(bytes, start, i),
         allowMalformed: true,
+      );
+    }
+    start = i + 1;
+  }
+}
+
+/// [_lines], each with where it starts in [bytes].
+Iterable<({int offset, String text})> _linesAt(
+  Uint8List bytes,
+  int from,
+  int to,
+) sync* {
+  var start = from;
+  for (var i = from; i < to; i++) {
+    if (bytes[i] != 0x0a) continue;
+    if (i > start) {
+      yield (
+        offset: start,
+        text: utf8.decode(
+          Uint8List.sublistView(bytes, start, i),
+          allowMalformed: true,
+        ),
       );
     }
     start = i + 1;

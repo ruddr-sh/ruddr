@@ -5,6 +5,7 @@ import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../threads/thread_service.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
@@ -21,6 +22,7 @@ final class ChatStreams {
     this.history,
     this.list,
     this.decisions,
+    this.threads,
     this.approvalLines,
     this.screenWait = const Duration(seconds: 2),
   });
@@ -31,6 +33,10 @@ final class ChatStreams {
   /// The decisions, whose cards and lines a stream brings as each comes
   /// (§25); without it, a stream brings none.
   final DecisionService? decisions;
+
+  /// The chat's threads (S94), whose lines and agent's messages through
+  /// `ruddr thread` a stream brings as each comes; without it, none.
+  final ThreadService? threads;
 
   /// The lines of the Allow?s that went (S31): a resync brings a chat's
   /// newest, and each approvalResolved its own; without it, none.
@@ -233,6 +239,18 @@ final class ChatStreams {
                     ),
                   );
                 }),
+          // Its threads' lines, and their agent's messages, marked (S94).
+          if (threads case final threads?)
+            threads.chatLines
+                .where((recorded) => recorded.chatId == chatId)
+                .listen((recorded) {
+                  send(
+                    () => ChatEvent(
+                      kind: ChatEventKind.items,
+                      items: [recorded.line],
+                    ),
+                  );
+                }),
         ];
         // A held message goes once it went in, or was dropped (§21).
         subscriptions.add(
@@ -405,7 +423,8 @@ final class ChatStreams {
                 TailRunsOn() ||
                 TailWrote() ||
                 TailContext() ||
-                TailDequeued() => null,
+                TailDequeued() ||
+                TailThreadSpan() => null,
               };
               if (out != null) send(() => out);
             },

@@ -42,6 +42,7 @@ import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
+import '../threads/threads_endpoint.dart' as _ic7a5ntr;
 import '../units/units_endpoint.dart' as _idwbktqj;
 
 class Endpoints extends _is.EndpointDispatch {
@@ -136,6 +137,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'team',
+          null,
+        ),
+      'threads': _ic7a5ntr.ThreadsEndpoint()
+        ..initialize(
+          server,
+          'threads',
           null,
         ),
       'units': _idwbktqj.UnitsEndpoint()
@@ -2949,6 +2956,257 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['branch'],
                   ),
+        ),
+      },
+    );
+    connectors['threads'] = _is.EndpointConnector(
+      name: 'threads',
+      endpoint: endpoints['threads']!,
+      methodConnectors: {
+        'page': _is.MethodConnector(
+          name: 'page',
+          params: {
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'before': _is.ParameterDescription(
+              name: 'before',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).page(
+                    session,
+                    params['threadId'],
+                    params['before'],
+                  ),
+        ),
+        'start': _is.MethodConnector(
+          name: 'start',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'fromItem': _is.ParameterDescription(
+              name: 'fromItem',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).start(
+                    session,
+                    params['chatId'],
+                    params['text'],
+                    topic: params['topic'],
+                    fromItem: params['fromItem'],
+                    images: params['images'],
+                  ),
+        ),
+        'write': _is.MethodConnector(
+          name: 'write',
+          params: {
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).write(
+                    session,
+                    params['threadId'],
+                    params['text'],
+                    images: params['images'],
+                  ),
+        ),
+        'resolve': _is.MethodConnector(
+          name: 'resolve',
+          params: {
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).resolve(
+                    session,
+                    params['threadId'],
+                  ),
+        ),
+        'read': _is.MethodConnector(
+          name: 'read',
+          params: {
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).read(
+                    session,
+                    params['threadId'],
+                  ),
+        ),
+        'open': _is.MethodConnector(
+          name: 'open',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).open(
+                    session,
+                    params['token'],
+                    params['topic'],
+                    params['markdown'],
+                  ),
+        ),
+        'reply': _is.MethodConnector(
+          name: 'reply',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).reply(
+                    session,
+                    params['token'],
+                    params['thread'],
+                    params['markdown'],
+                  ),
+        ),
+        'resolveByAgent': _is.MethodConnector(
+          name: 'resolveByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint)
+                  .resolveByAgent(
+                    session,
+                    params['token'],
+                    params['thread'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).watch(
+                session,
+                params['chatId'],
+              ),
         ),
       },
     );

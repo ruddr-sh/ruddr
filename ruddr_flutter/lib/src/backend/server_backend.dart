@@ -6,6 +6,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -290,10 +291,13 @@ final class ServerBackend implements Backend {
     switch (event.kind) {
       case wire.ChatEventKind.resync:
         _screen(chat, event.screenText);
-        final drawn = _heardOf(event.items, answers);
+        final split = byThreadOf(event.items);
+        final drawn = _heardOf(split.chat, answers);
+        final threaded = _threadedOf(split.threads, answers);
         return ThreadChange(
           items: drawn.items,
-          answers: drawn.answers,
+          threaded: threaded.items,
+          answers: {...drawn.answers, ...threaded.answers},
           resync: again,
           reread: again,
           start: !again,
@@ -315,10 +319,14 @@ final class ServerBackend implements Backend {
           null => null,
         };
       case wire.ChatEventKind.items:
-        final drawn = _heardOf(event.items, answers);
+        // The chat's threads' apart (S94), which the chat leaves out.
+        final split = byThreadOf(event.items);
+        final drawn = _heardOf(split.chat, answers);
+        final threaded = _threadedOf(split.threads, answers);
         return ThreadChange(
           items: drawn.items,
-          answers: drawn.answers,
+          threaded: threaded.items,
+          answers: {...drawn.answers, ...threaded.answers},
           gone: event.removedIds ?? const [],
           pulled: event.pulledIds ?? const [],
         );
@@ -337,6 +345,27 @@ final class ServerBackend implements Backend {
       default:
         return null;
     }
+  }
+
+  /// Each of the chat's threads' [items] as [_heardOf] draws them (S94),
+  /// and what their results answered their calls with, which a call its
+  /// thread holds takes as the chat's do.
+  static ({
+    Map<ChatThreadId, List<ThreadItem>> items,
+    Map<String, CliAnswer> answers,
+  })
+  _threadedOf(
+    Map<ChatThreadId, List<wire.ChatItem>> items,
+    Map<String, CliAnswer> answers,
+  ) {
+    final threaded = <ChatThreadId, List<ThreadItem>>{};
+    final answered = <String, CliAnswer>{};
+    for (final MapEntry(key: thread, value: brought) in items.entries) {
+      final drawn = _heardOf(brought, answers);
+      threaded[thread] = drawn.items;
+      answered.addAll(drawn.answers);
+    }
+    return (items: threaded, answers: answered);
   }
 
   /// [items] as the stream brings them, drawn as [drawnOf] draws them, each
@@ -891,6 +920,92 @@ final class ServerBackend implements Backend {
     }
     return stateEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
+  }
+
+  /// After a drop, the server's first snapshot gives the chat's threads
+  /// again, whole, and the last list stands until it comes. A kind the
+  /// server adds later changes nothing.
+  @override
+  Stream<List<ChatThread>> watchThreads(ChatId chat) {
+    List<ChatThread>? threads;
+    return reconnecting(() => _api.watchThreads(chat.value), wait: wait).expand(
+      (event) {
+        final listed = threads;
+        switch (event.kind) {
+          case wire.ThreadEventKind.snapshot:
+            threads = List.unmodifiable([
+              for (final thread in event.threads ?? const <wire.ChatThread>[])
+                chatThreadOf(thread),
+            ]);
+          // One whole as it is now, in its place, or last when it's new.
+          case wire.ThreadEventKind.changed:
+            final thread = event.thread;
+            if (listed == null || thread == null) {
+              return const <List<ChatThread>>[];
+            }
+            final changed = chatThreadOf(thread);
+            final known = listed.any((each) => each.id == changed.id);
+            threads = List.unmodifiable([
+              for (final each in listed) each.id == changed.id ? changed : each,
+              if (!known) changed,
+            ]);
+          default:
+            return const <List<ChatThread>>[];
+        }
+        return [threads!];
+      },
+    );
+  }
+
+  @override
+  Future<ThreadPage> threadPage(ChatThreadId thread, {String? before}) async =>
+      pageOf(await _api.threadPage(thread.value, before));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<ChatThread> startThread(
+    ChatId chat,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<YourImage> images = const [],
+  }) => _thread(
+    () => _api.startThread(
+      chat.value,
+      text,
+      topic: topic,
+      fromItem: fromItem,
+      images: wireImagesOf(images),
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<ChatThread> writeInThread(
+    ChatThreadId thread,
+    String text, {
+    List<YourImage> images = const [],
+  }) => _thread(
+    () => _api.writeInThread(thread.value, text, images: wireImagesOf(images)),
+  );
+
+  @override
+  Future<ChatThread> resolveThread(ChatThreadId thread) =>
+      _thread(() => _api.resolveThread(thread.value));
+
+  @override
+  Future<ChatThread> readThread(ChatThreadId thread) =>
+      _thread(() => _api.readThread(thread.value));
+
+  /// The thread [call] gives back, its refusal as [Refused].
+  static Future<ChatThread> _thread(
+    Future<wire.ChatThread> Function() call,
+  ) async {
+    try {
+      return chatThreadOf(await call());
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
   }
 
   /// After a drop, the server's first reading gives the machine again,

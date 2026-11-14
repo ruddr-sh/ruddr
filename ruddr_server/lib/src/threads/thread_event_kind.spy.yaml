@@ -1,0 +1,8 @@
+### What a thread event tells.
+enum: ThreadEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

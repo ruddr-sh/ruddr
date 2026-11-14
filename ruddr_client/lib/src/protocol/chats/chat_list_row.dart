@@ -18,6 +18,7 @@ import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../team/team_member.dart' as _i293g6mk;
+import '../threads/chat_thread.dart' as _i9mwe651;
 
 /// One row of the rail (SPEC §12.3; shell.md, One list by activity and
 /// Quiet marks). Read from the transcript's tail and kept in memory only.
@@ -63,6 +64,7 @@ abstract class ChatListRow
     this.role,
     this.runsOn,
     this.pick,
+    this.newsThread,
   });
 
   factory ChatListRow({
@@ -105,6 +107,7 @@ abstract class ChatListRow
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
+    _i9mwe651.ChatThread? newsThread,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -224,6 +227,11 @@ abstract class ChatListRow
           ? null
           : _iiuo4gst.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['pick'],
+            ),
+      newsThread: jsonSerialization['newsThread'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i9mwe651.ChatThread>(
+              jsonSerialization['newsThread'],
             ),
     );
   }
@@ -383,6 +391,12 @@ abstract class ChatListRow
   /// or its resume; null with none waiting.
   _iqoq7scq.RunsOn? pick;
 
+  /// The thread whose news the row's line names until you read it (S94;
+  /// threads.md, The list's dot): the latest with a message of its
+  /// agent's you haven't read, in a thread you wrote in or one its agent
+  /// started; null for none.
+  _i9mwe651.ChatThread? newsThread;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -427,6 +441,7 @@ abstract class ChatListRow
     String? role,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
+    _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -474,6 +489,7 @@ abstract class ChatListRow
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (pick != null) 'pick': pick?.toJson(),
+      if (newsThread != null) 'newsThread': newsThread?.toJson(),
     };
   }
 
@@ -523,6 +539,7 @@ abstract class ChatListRow
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
+      if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
     };
   }
 
@@ -542,6 +559,11 @@ class _UndefinedChatListRow$status extends _isc.UndefinedSentinel
 class _UndefinedChatListRow$runsOn extends _isc.UndefinedSentinel
     implements _iqoq7scq.RunsOn {
   const _UndefinedChatListRow$runsOn();
+}
+
+class _UndefinedChatListRow$newsThread extends _isc.UndefinedSentinel
+    implements _i9mwe651.ChatThread {
+  const _UndefinedChatListRow$newsThread();
 }
 
 class _ChatListRowImpl extends ChatListRow {
@@ -585,6 +607,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
+    _i9mwe651.ChatThread? newsThread,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -625,6 +648,7 @@ class _ChatListRowImpl extends ChatListRow {
          role: role,
          runsOn: runsOn,
          pick: pick,
+         newsThread: newsThread,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -672,6 +696,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? role = _Undefined,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
+    _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -745,6 +770,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.runsOn?.copyWith()
           : runsOn,
       pick: pick is _isc.UndefinedSentinel ? this.pick?.copyWith() : pick,
+      newsThread: newsThread is _isc.UndefinedSentinel
+          ? this.newsThread?.copyWith()
+          : newsThread,
     );
   }
 }

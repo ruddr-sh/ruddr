@@ -198,6 +198,17 @@ Usage:
   $cliName note resolve <note>
       Resolves the note <note>, as decisions/n3, with no change, as far as
       you had its words.
+  $cliName thread open --topic <topic> <<'MD'
+      Starts a thread in your chat on <topic>, its first message the
+      Markdown you pipe in: the chat shows its line, the owner its message.
+      Prints `t4 · <topic>`.
+  $cliName thread reply <thread> <<'MD'
+      Answers in your chat's thread <thread>, as t4, with the Markdown you
+      pipe in, outside the turn the owner's message there started: that
+      turn answers there itself. A resolved thread opens again. Prints
+      `t4 · replied`.
+  $cliName thread resolve <thread>
+      Resolves your chat's thread <thread>, as t4. Prints `t4 · resolved`.
   $cliName state set now <<'MD'
       Sets your chat's headline, the first line you pipe in.
   $cliName state set <id> [--title <title>] [--who <name>…] <<'MD'

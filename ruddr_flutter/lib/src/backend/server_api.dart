@@ -203,6 +203,35 @@ abstract interface class ServerApi {
   /// `state.ask(chatId, block, text)`: its entry.
   Future<wire.StateEntry> askState(int chatId, String block, String text);
 
+  /// `threads.watch(chatId)`: the chat's threads, then each change of one
+  /// (S94).
+  Stream<wire.ThreadEvent> watchThreads(int chatId);
+
+  /// `threads.page(threadId, before)`.
+  Future<wire.ChatPage> threadPage(int threadId, String? before);
+
+  /// `threads.start(chatId, text, topic:, fromItem:, images:)`.
+  Future<wire.ChatThread> startThread(
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<wire.ChatImage>? images,
+  });
+
+  /// `threads.write(threadId, text, images:)`.
+  Future<wire.ChatThread> writeInThread(
+    int threadId,
+    String text, {
+    List<wire.ChatImage>? images,
+  });
+
+  /// `threads.resolve(threadId)`.
+  Future<wire.ChatThread> resolveThread(int threadId);
+
+  /// `threads.read(threadId)`.
+  Future<wire.ChatThread> readThread(int threadId);
+
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
@@ -474,6 +503,44 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.StateEntry> askState(int chatId, String block, String text) =>
       client.state.ask(chatId, block, text);
+
+  @override
+  Stream<wire.ThreadEvent> watchThreads(int chatId) =>
+      client.threads.watch(chatId);
+
+  @override
+  Future<wire.ChatPage> threadPage(int threadId, String? before) =>
+      client.threads.page(threadId, before);
+
+  @override
+  Future<wire.ChatThread> startThread(
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<wire.ChatImage>? images,
+  }) => client.threads.start(
+    chatId,
+    text,
+    topic: topic,
+    fromItem: fromItem,
+    images: images,
+  );
+
+  @override
+  Future<wire.ChatThread> writeInThread(
+    int threadId,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) => client.threads.write(threadId, text, images: images);
+
+  @override
+  Future<wire.ChatThread> resolveThread(int threadId) =>
+      client.threads.resolve(threadId);
+
+  @override
+  Future<wire.ChatThread> readThread(int threadId) =>
+      client.threads.read(threadId);
 
   @override
   Stream<wire.MachineEvent> watchMachine() => client.machine.watch();

@@ -42,6 +42,7 @@ import 'src/state/state_service.dart';
 import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
+import 'src/threads/thread_service.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/team_settings.dart';
 import 'src/units/unit_files.dart';
@@ -251,12 +252,14 @@ Future<Serverpod> run(List<String> args) async {
     teamTarget: team.lineTarget,
     compactionCause: compactions.causeAt,
     // Its pauses' lines, its picks' (S85), its decisions' cards and lines,
-    // and its Allow?s that went (§21, §25, S31).
+    // its Allow?s that went, and its threads' lines (§21, §25, S31, S94),
+    // the threads set up below, before any page is read.
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
       ...agents.pickLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
+      ...RuddrServices.threads.chatLinesOf(chatId),
     ],
     images: images,
     log: (message) => stderr.writeln('transcripts: $message'),
@@ -287,12 +290,23 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     log: (message) => stderr.writeln('chats: $message'),
   );
+  // Beside the decisions; the rows' tails tell their lines.
+  final threads = RuddrServices.threads = ThreadService(
+    directory: pod.serverDirectory.path,
+    withSession: withSession,
+    agents: agents,
+    transcripts: transcripts,
+    team: team,
+    list: chatList,
+    log: (message) => stderr.writeln('threads: $message'),
+  );
   RuddrServices.chats = ChatStreams(
     agents: agents,
     transcripts: transcripts,
     history: history,
     list: chatList,
     decisions: decisions,
+    threads: threads,
     approvalLines: approvalLines,
   );
   final compactor = RuddrServices.compactor = Compactor(
@@ -378,6 +392,8 @@ Future<Serverpod> run(List<String> args) async {
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
   await agents.start();
+  // Before the rows' tails, whose first lines find their threads.
+  await threads.start();
   chatList.start();
   compactor.start();
   // After the chats and the decisions, whose changes it follows.

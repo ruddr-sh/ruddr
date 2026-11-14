@@ -1,0 +1,107 @@
+import 'package:serverpod/serverpod.dart';
+
+import '../generated/protocol.dart';
+import '../services.dart';
+
+/// A chat's threads (S94; docs/features/threads.md): the app follows a
+/// chat's threads, reads their pages, starts them, writes in them, resolves
+/// and reads them; the agents' CLI opens, answers and resolves its own
+/// chat's, each call carrying the calling agent's token, from its
+/// RUDDR_TOKEN. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
+class ThreadsEndpoint extends Endpoint {
+  /// Chat [chatId]'s threads, in the order they were started, then each
+  /// change to one, a new one included.
+  Stream<ThreadEvent> watch(Session session, int chatId) =>
+      RuddrServices.threads.watch(chatId);
+
+  /// The page of thread [threadId]'s messages ending at the cursor
+  /// [before], or its newest, as `chat.page` reads a chat's: the message it
+  /// started from, yours, the turns they started and its agent's messages,
+  /// each item marked with it.
+  Future<ChatPage> page(Session session, int threadId, String? before) =>
+      RuddrServices.threads.page(threadId, before: before);
+
+  /// Starts a thread in chat [chatId] with your [text] and its [images],
+  /// sent to its agent tagged with it, the chat's draft kept: from the
+  /// chat's message [fromItem], by its item's id, else from nothing;
+  /// titled [topic], else by your first words. Returns the thread. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  Future<ChatThread> start(
+    Session session,
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<ChatImage>? images,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.threads.begin(
+      chatId,
+      text,
+      topic: topic,
+      fromItem: fromItem,
+      images: images ?? const [],
+    );
+  }
+
+  /// Your [text] and its [images] in thread [threadId], sent to its agent
+  /// tagged with it, the chat's draft kept; a resolved thread opens again.
+  /// Returns the thread. An agent's process is refused (§20).
+  Future<ChatThread> write(
+    Session session,
+    int threadId,
+    String text, {
+    List<ChatImage>? images,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.threads.write(
+      threadId,
+      text,
+      images: images ?? const [],
+    );
+  }
+
+  /// Resolves thread [threadId]. Returns it. An agent's process is refused
+  /// (§20).
+  Future<ChatThread> resolve(Session session, int threadId) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.threads.resolve(threadId);
+  }
+
+  /// Your read of thread [threadId], once the app showed it whole: its
+  /// agent's messages up to its latest are no longer unread. Returns it.
+  /// An agent's process is refused (§20).
+  Future<ChatThread> read(Session session, int threadId) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.threads.read(threadId);
+  }
+
+  /// `ruddr thread open`: starts a thread on [topic] in the caller's chat,
+  /// its first message [markdown]. Returns the CLI's line, as
+  /// `t4 · the release notes`.
+  Future<String> open(
+    Session session,
+    String token,
+    String topic,
+    String markdown,
+  ) => RuddrServices.threads.open(token, topic, markdown);
+
+  /// `ruddr thread reply`: [markdown] in the caller's chat's [thread], as
+  /// `t4`, outside the turn your message there started. Returns the CLI's
+  /// line, as `t4 · replied`.
+  Future<String> reply(
+    Session session,
+    String token,
+    String thread,
+    String markdown,
+  ) => RuddrServices.threads.reply(token, thread, markdown);
+
+  /// `ruddr thread resolve`: resolves the caller's chat's [thread], as
+  /// `t4`. Returns the CLI's line, as `t4 · resolved`.
+  Future<String> resolveByAgent(
+    Session session,
+    String token,
+    String thread,
+  ) => RuddrServices.threads.resolveByAgent(token, thread);
+}

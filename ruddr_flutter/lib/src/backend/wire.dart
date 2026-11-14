@@ -5,6 +5,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -133,8 +134,37 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     role: row.role,
     runsOn: runsOnOf(row.runsOn),
     pick: runsOnOf(row.pick),
+    // The thread its line names while its agent's message there is one
+    // you haven't read (S94; threads.md, *The list's dot*).
+    newsThread: switch (row.newsThread) {
+      final thread? => chatThreadOf(thread),
+      null => null,
+    },
   );
 }
+
+/// [thread] as the window holds a chat's thread (S94): where it stands, as
+/// the server reads it from its row each time it sends it.
+ChatThread chatThreadOf(wire.ChatThread thread) => ChatThread(
+  id: ChatThreadId(thread.id ?? 0),
+  chat: ChatId(thread.chatId),
+  number: thread.number,
+  topic: thread.topic,
+  openedAt: thread.openedAt,
+  fromItem: thread.fromItem,
+  fromAt: thread.fromAt,
+  byAgent: thread.byAgent,
+  replies: thread.replies,
+  lastAt: thread.lastAt,
+  lastByAgent: thread.lastByAgent,
+  yoursIn: thread.yoursIn,
+  agentAt: thread.agentAt,
+  readAt: thread.readAt,
+  resolvedAt: thread.resolvedAt,
+  resolvedByAgent: thread.resolvedByAgent,
+  waitsOnYou: thread.waitsOnYou ?? false,
+  unread: thread.unread ?? false,
+);
 
 /// [runsOn], a model by its name and an effort, as the app has it; null for
 /// none (S85).
@@ -851,6 +881,12 @@ ThreadItem? itemOf(wire.ChatItem item) {
       ),
       null => null,
     },
+    // A thread of the chat, from the server's records (S94): its line,
+    // which the window keeps current from the thread.
+    wire.ChatItemKind.threadLine => switch (item.threadId) {
+      final thread? => ThreadLine(id: id, at: at, thread: ChatThreadId(thread)),
+      null => null,
+    },
     wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
@@ -912,6 +948,26 @@ CliAnswer? answerOf(wire.ChatItem item) {
     items: [for (final item in itemsOf(items)) answeredBy(item, answers)],
     answers: answers,
   );
+}
+
+/// [items] as the chat's live tail brings them, apart (S94): the chat's
+/// own, a thread's line among them, and those of each of its threads, by
+/// the thread, each in their order: your messages tagged with one, the
+/// turns they started and its agent's replies there, which the chat
+/// leaves out and the thread holds.
+({List<wire.ChatItem> chat, Map<ChatThreadId, List<wire.ChatItem>> threads})
+byThreadOf(List<wire.ChatItem>? items) {
+  final chat = <wire.ChatItem>[];
+  final threads = <ChatThreadId, List<wire.ChatItem>>{};
+  for (final item in items ?? const <wire.ChatItem>[]) {
+    if (item.threadId case final thread?
+        when item.kind != wire.ChatItemKind.threadLine) {
+      (threads[ChatThreadId(thread)] ??= []).add(item);
+    } else {
+      chat.add(item);
+    }
+  }
+  return (chat: chat, threads: threads);
 }
 
 /// [items] as the thread draws them, in their order.

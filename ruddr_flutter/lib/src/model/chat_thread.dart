@@ -1,0 +1,142 @@
+import 'package:flutter/foundation.dart';
+
+import 'chat.dart';
+
+/// A chat's thread, by its row's id on the server (S94).
+extension type const ChatThreadId(int value) {}
+
+/// A thread of a chat's (threads.md; S94): a topic, started from one of the
+/// chat's messages or from nothing, by you or its agent; its messages, which
+/// its pages bring, and where it stands: how many replies, whose word is the
+/// last, what of its agent's you haven't read, and who resolved it and when.
+/// A thread holds messages alone, never a decision or a thread of its own.
+@immutable
+class ChatThread {
+  const ChatThread({
+    required this.id,
+    required this.chat,
+    required this.number,
+    required this.topic,
+    required this.openedAt,
+    this.fromItem,
+    this.fromAt,
+    this.byAgent = false,
+    this.replies = 0,
+    this.lastAt,
+    this.lastByAgent = false,
+    this.yoursIn = false,
+    this.agentAt,
+    this.readAt,
+    this.resolvedAt,
+    this.resolvedByAgent,
+    this.waitsOnYou = false,
+    this.unread = false,
+  });
+
+  final ChatThreadId id;
+
+  /// The chat it is in, whose agent answers in it.
+  final ChatId chat;
+
+  /// Its number in its chat, as 4 for `t4`.
+  final int number;
+
+  /// Its topic: the title you gave it, else your first words, or its
+  /// agent's.
+  final String topic;
+
+  /// When it was started.
+  final DateTime openedAt;
+
+  /// The chat's item it started from (Reply in thread), by its id, and when
+  /// that came; null for one started from nothing.
+  final String? fromItem;
+  final DateTime? fromAt;
+
+  /// Whether its agent started it, else you did.
+  final bool byAgent;
+
+  /// How many messages it holds after where it started: yours, each turn of
+  /// its agent's that answered in it, and each of its agent's replies.
+  final int replies;
+
+  /// When its latest message came, and whether it is its agent's.
+  final DateTime? lastAt;
+  final bool lastByAgent;
+
+  /// Whether you wrote in it: started it, or sent a message in it.
+  final bool yoursIn;
+
+  /// When its agent's latest message in it came, and up to when you read
+  /// them; null for none.
+  final DateTime? agentAt;
+  final DateTime? readAt;
+
+  /// When it was resolved, and whether its agent resolved it, else you;
+  /// null while it is open. Writing in it opens it again.
+  final DateTime? resolvedAt;
+  final bool? resolvedByAgent;
+
+  /// Whether it waits on you, as the Threads door counts it: open, you wrote
+  /// in it, and its latest message is its agent's.
+  final bool waitsOnYou;
+
+  /// Whether a message of its agent's in it is one you haven't read.
+  final bool unread;
+
+  bool get open => resolvedAt == null;
+
+  /// Its tag, as its agent knows it: `t4`.
+  String get code => 't$number';
+
+  /// When it last moved, as its list orders it, the latest first: its
+  /// latest message, or else when it was started.
+  DateTime get movedAt => lastAt ?? openedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatThread &&
+      other.id == id &&
+      other.chat == chat &&
+      other.number == number &&
+      other.topic == topic &&
+      other.openedAt == openedAt &&
+      other.fromItem == fromItem &&
+      other.fromAt == fromAt &&
+      other.byAgent == byAgent &&
+      other.replies == replies &&
+      other.lastAt == lastAt &&
+      other.lastByAgent == lastByAgent &&
+      other.yoursIn == yoursIn &&
+      other.agentAt == agentAt &&
+      other.readAt == readAt &&
+      other.resolvedAt == resolvedAt &&
+      other.resolvedByAgent == resolvedByAgent &&
+      other.waitsOnYou == waitsOnYou &&
+      other.unread == unread;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    chat,
+    number,
+    topic,
+    openedAt,
+    fromItem,
+    fromAt,
+    byAgent,
+    replies,
+    lastAt,
+    lastByAgent,
+    yoursIn,
+    agentAt,
+    readAt,
+    resolvedAt,
+    resolvedByAgent,
+    waitsOnYou,
+    unread,
+  );
+
+  @override
+  String toString() => 'ChatThread($code, $topic)';
+}

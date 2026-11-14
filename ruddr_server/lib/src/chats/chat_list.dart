@@ -89,6 +89,9 @@ final class ChatList {
   /// Each chat's agent's context, from its transcripts (§22).
   final _context = <int, _Context>{};
 
+  /// Each chat's thread with its news (S94), as the threads told it.
+  final _newsThreads = <int, ChatThread>{};
+
   /// The chats whose agent worked on the `/compact` the server typed, its
   /// row's compactingSince, since it went in (S50).
   final _compactWorked = <int>{};
@@ -313,6 +316,19 @@ final class ChatList {
 
   /// Puts [chatId]'s headline, as its state has it now, on its row: it
   /// moves no row.
+  /// Names [thread] on [chatId]'s row as the thread with its news, or none
+  /// (S94; ThreadService): its line says which thread until you read it.
+  void setNewsThread(int chatId, ChatThread? thread) {
+    if (thread == null) {
+      _newsThreads.remove(chatId);
+    } else {
+      _newsThreads[chatId] = thread;
+    }
+    final row = _rows[chatId];
+    if (row == null || row.newsThread == thread) return;
+    _update(chatId, row.copyWith(newsThread: thread));
+  }
+
   void _onHeadline(int chatId) {
     final row = _rows[chatId];
     if (row == null) return;
@@ -548,9 +564,10 @@ final class ChatList {
                 next = next.copyWith(compactingSince: null);
               }
             // Never one older than the row's, as a read of the chat's end
-            // may have told a later one first (S96).
+            // may have told a later one first (S96), nor a thread's (S94).
             case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued &&
+                    item.threadId == null &&
                     (next.latestMessageAt == null ||
                         !item.at.isBefore(next.latestMessageAt!)):
               next = next.copyWith(
@@ -609,8 +626,9 @@ final class ChatList {
       // What the session runs on, for its row and its later launches (S85).
       case TailRunsOn(:final model, :final effort):
         agents.runsOnRead(chatId, model: model, effort: effort);
-      // The queue's moves come as items.
-      case TailDequeued():
+      // The queue's moves come as items; the threads keep their lines
+      // (S94; ThreadService).
+      case TailDequeued() || TailThreadSpan():
     }
   }
 
@@ -712,10 +730,11 @@ final class ChatList {
   /// last read.
   Future<void> _summarize(Chat chat, {bool unlessUnchanged = false}) async {
     try {
-      final files = [
-        for (final row in await transcripts.transcriptsOf(chat.id!))
-          TranscriptFile(key: row.sessionId, path: row.path),
-      ];
+      // Its threads' lines are theirs (S94): its latest message is its own.
+      final files = transcripts.chatFiles(
+        chat.id!,
+        await transcripts.transcriptsOf(chat.id!),
+      );
       final mark = await _markOf(files);
       if (unlessUnchanged && _readFrom[chat.id] == mark) return;
       final titles = _titles[chat.id] ?? 0;
@@ -941,6 +960,7 @@ final class ChatList {
     role: chat.role,
     runsOn: agents.runsOnOf(chat.id!),
     pick: agents.pickOf(chat.id!),
+    newsThread: _newsThreads[chat.id],
   );
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its

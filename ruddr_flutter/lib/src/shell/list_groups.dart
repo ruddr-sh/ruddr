@@ -38,18 +38,25 @@ Standing standingOf(Decision decision) => decision.onYou
     : Standing.settled;
 
 /// A part's heading in a list (design page 14's `.dl-h`): its name, and how
-/// many it holds after it.
+/// many it holds after it, [padding] around them, as a margin's group
+/// takes less (design page 11's `.tcards > .dl-h`).
 class ListSection extends StatelessWidget {
-  const ListSection(this.name, this.count, {super.key});
+  const ListSection(
+    this.name,
+    this.count, {
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(8, 12, 8, 4),
+  });
 
   final String name;
   final int count;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      padding: padding,
       child: Row(
         spacing: 6,
         children: [

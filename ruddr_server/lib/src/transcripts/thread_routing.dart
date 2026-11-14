@@ -1,0 +1,177 @@
+import '../generated/protocol.dart';
+import 'adapter.dart';
+
+/// The tag a message of yours in a thread goes to its agent with (S94;
+/// threads.md; design page 11, New thread): `[thread t4 · <topic>]` and a
+/// space before your words, the topic on one line, with no `]`.
+String threadTag(int number, String topic) =>
+    '[thread t$number · ${oneLine(topic, max: 120).replaceAll(']', ')')}] ';
+
+/// What the transcripts know of the chats' threads (S94; ThreadService
+/// keeps them).
+abstract interface class ThreadIndex {
+  /// Chat [chatId]'s thread of [number], as `t4` names it, by its row's id;
+  /// null for none.
+  int? threadIdOf(int chatId, int number);
+
+  /// Where chat [chatId]'s threads' lines lie in its transcripts, in no
+  /// order.
+  List<ThreadSpan> spansOf(int chatId);
+}
+
+/// [threadTag]'s shape at a message's start.
+final _tag = RegExp(r'^\[thread t(\d+) · [^\]\n]*\] ?');
+
+/// The thread [text], a message of yours as it went in, is tagged with, by
+/// its number in the chat, and the words after the tag; null for a message
+/// with no tag.
+({int number, String words})? threadTagIn(String text) {
+  final match = _tag.matchAsPrefix(text);
+  if (match == null) return null;
+  return (
+    number: int.parse(match.group(1)!),
+    words: text.substring(match.end),
+  );
+}
+
+/// [text] without the thread tag it starts with, if any: a message of
+/// yours as its line reads, marked with its thread or not, for what the
+/// server typed to find it.
+String untagged(String text) => threadTagIn(text)?.words ?? text;
+
+/// [item] marked with its thread (S94): your message tagged with one of
+/// its chat's threads, which [threadIdOf] finds by its number, as its
+/// words alone with the thread's id; any other item as it is.
+ChatItem markedWithThread(ChatItem item, int? Function(int number) threadIdOf) {
+  if (item.kind != ChatItemKind.userText || item.threadId != null) {
+    return item;
+  }
+  final tag = threadTagIn(item.text ?? '');
+  if (tag == null) return item;
+  final threadId = threadIdOf(tag.number);
+  if (threadId == null) return item;
+  return item.copyWith(text: tag.words, threadId: threadId);
+}
+
+/// The thread a line whose first item is [item] goes to within thread
+/// [threadId]'s run, as [ThreadRouting] routes it live and the pages read
+/// it: a queued item its own thread's, or the chat's (null); your message
+/// its own thread's, which a run holds tagged alone, so the run's when an
+/// adapter that marks none read it; another agent's message the chat's;
+/// and the rest the run's.
+int? inRunOf(ChatItem item, int threadId) => item.queued
+    ? item.threadId
+    : item.kind == ChatItemKind.userText
+    ? item.threadId ?? threadId
+    : item.kind == ChatItemKind.fromAgent
+    ? null
+    : threadId;
+
+/// A run of a thread's under way in a transcript: the thread, and where
+/// the message that started it starts, and when it came.
+typedef ThreadRun = ({int threadId, int start, DateTime at});
+
+/// What one line of a transcript did to its chat's threads (S94).
+final class ThreadStep {
+  const ThreadStep({
+    this.threadId,
+    this.opens,
+    this.ended,
+    this.endsWithIt = false,
+  });
+
+  /// The thread the line's items go to; null for the chat.
+  final int? threadId;
+
+  /// The span the line opens: a run that goes on after it
+  /// ([ThreadSpanKind.turn]), or the line alone
+  /// ([ThreadSpanKind.message]); null for none.
+  final ThreadSpanKind? opens;
+
+  /// The run the line ended: before it, or with it when [endsWithIt].
+  final ThreadRun? ended;
+
+  /// Whether the run [ended] ends with the line, its last: an interrupt.
+  final bool endsWithIt;
+
+  static const chat = ThreadStep();
+}
+
+/// Which of a chat's threads its transcript's lines go to (S94; threads.md,
+/// The agent's answer lands in the thread), read forward, a line at a time
+/// by its first item, its turns' ends between them.
+///
+/// Your message tagged with a thread goes to it. When it starts the
+/// agent's turn, nothing of that turn before it, the turn goes there with
+/// it, to the turn's end or to your next message, whichever comes first:
+/// a run. One the agent took while it worked goes there alone, and the
+/// turn it came in stays the chat's (the coordinator on S94, A: "only a
+/// turn it starts answers in the thread"). Another agent's message, the
+/// queue's items and what the server typed never move a run, and the
+/// chat's pages keep the first two where the run leaves them ([inRunOf]);
+/// a compaction neither starts a turn nor carries one on.
+final class ThreadRouting {
+  ThreadRun? _run;
+
+  /// Whether the turn under way has a line of its own yet: a message that
+  /// comes then comes mid-turn.
+  var _turnGoesOn = false;
+
+  /// The run under way; null for none.
+  ThreadRun? get run => _run;
+
+  /// Takes the line at [offset] whose first item is [item]; returns what
+  /// it did.
+  ThreadStep take(ChatItem item, int offset) {
+    if (item.queued) {
+      return ThreadStep(threadId: item.threadId);
+    }
+    if (isInterrupt(item)) {
+      final run = _run;
+      endTurn();
+      return run == null
+          ? ThreadStep.chat
+          : ThreadStep(threadId: run.threadId, ended: run, endsWithIt: true);
+    }
+    // A compaction comes at rest as within a turn, with no turn's end
+    // after it at rest (claude/compacted.jsonl): it neither starts a turn
+    // nor carries one on.
+    if (item.kind == ChatItemKind.compaction) {
+      return ThreadStep(threadId: _run?.threadId);
+    }
+    final starts = !_turnGoesOn;
+    _turnGoesOn = true;
+    if (item.kind == ChatItemKind.userText) {
+      final ended = _run;
+      final threadId = item.threadId;
+      if (threadId == null) {
+        _run = null;
+        return ThreadStep(ended: ended);
+      }
+      if (!starts) {
+        // Within its own thread's run, the run holds it already.
+        if (_run?.threadId == threadId) return ThreadStep(threadId: threadId);
+        return ThreadStep(threadId: threadId, opens: ThreadSpanKind.message);
+      }
+      _run = (threadId: threadId, start: offset, at: item.at);
+      return ThreadStep(
+        threadId: threadId,
+        opens: ThreadSpanKind.turn,
+        ended: ended,
+      );
+    }
+    final run = _run;
+    return run == null
+        ? ThreadStep.chat
+        : ThreadStep(threadId: inRunOf(item, run.threadId));
+  }
+
+  /// Takes a turn's end, Claude's turn_duration or Codex's task_complete
+  /// or interrupt; returns the run it ended, if any.
+  ThreadRun? endTurn() {
+    final run = _run;
+    _run = null;
+    _turnGoesOn = false;
+    return run;
+  }
+}

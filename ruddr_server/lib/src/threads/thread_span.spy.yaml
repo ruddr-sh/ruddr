@@ -1,0 +1,32 @@
+### Where some of a thread's lines lie in its chat's transcript (S94), by
+### their bytes, never their words (SPEC §6): the chat's pages leave out a
+### message's and a turn's, and the thread's pages read them.
+class: ThreadSpan
+serverOnly: true
+table: thread_span
+fields:
+  ### The thread whose lines they are.
+  threadId: int
+  ### Its chat.
+  chatId: int
+  ### The transcript they're in, by its path.
+  path: String
+  ### Where its first line starts.
+  start: int
+  ### Where the line after its last starts: its end. Null while its turn
+  ### goes on.
+  end: int?
+  ### When its first line came, in UTC: the spans of a thread are read in
+  ### this order.
+  at: DateTime
+  ### What it holds.
+  kind: ThreadSpanKind
+  ### A turn's: whether its agent's words came in it yet, which counted
+  ### it among the thread's replies.
+  answered: bool, default=false
+indexes:
+  thread_span_chat_idx:
+    fields: chatId
+  thread_span_start_idx:
+    fields: threadId, path, start
+    unique: true

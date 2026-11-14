@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -27,6 +28,8 @@ class FakeBackend implements Backend {
   FakeBackend({
     List<Chat> chats = const [],
     Map<ChatId, List<ThreadItem>> threads = const {},
+    Map<ChatId, List<ChatThread>> chatThreads = const {},
+    Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
     this.pageSize = 50,
     this.folders = const {},
     Map<ChatId, DateTime> expiries = const {},
@@ -66,6 +69,14 @@ class FakeBackend implements Backend {
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
+       _chatThreads = {
+         for (final MapEntry(:key, :value) in chatThreads.entries)
+           key: [...value],
+       },
+       _threadItems = {
+         for (final MapEntry(:key, :value) in threadItems.entries)
+           key: [...value],
+       },
        _expiries = {...expiries},
        _drafts = {...drafts},
        _projects = List.unmodifiable(projects ?? _projectsOf(chats)),
@@ -82,6 +93,16 @@ class FakeBackend implements Backend {
   /// Each chat's thread, the oldest item first.
   final Map<ChatId, List<ThreadItem>> _threads;
   final _writes = StreamController<(ChatId, ThreadChange)>.broadcast();
+
+  /// Each chat's threads, in the order they were started (S94), which
+  /// [watchThreads] lists.
+  final Map<ChatId, List<ChatThread>> _chatThreads;
+  final _threadsChanged = StreamController<ChatId>.broadcast();
+
+  /// Each thread's messages, the oldest first, which its pages read: the
+  /// message it started from, yours, the turns they started and its
+  /// agent's replies.
+  final Map<ChatThreadId, List<ThreadItem>> _threadItems;
 
   /// When Claude starts deleting each chat's history, which its stream
   /// starts with; a chat with none says nothing of it.
@@ -334,6 +355,256 @@ class FakeBackend implements Backend {
         pulled: List.unmodifiable(pulled),
       ),
     ));
+  }
+
+  /// The threads you started, in order: the chat, your words, the title
+  /// you gave and the item it started from.
+  final threadsStarted =
+      <(ChatId, String, {String? topic, String? fromItem})>[];
+
+  /// Your words in threads, in order, each by its thread.
+  final threadWrites = <(ChatThreadId, String)>[];
+
+  /// The threads you resolved, and those you read, in order.
+  final threadsResolved = <ChatThreadId>[];
+  final threadsRead = <ChatThreadId>[];
+
+  /// Why the server refuses what you start or write in a thread, in its
+  /// words; none is refused unless set.
+  String? threadRefusal;
+
+  /// Chat [chat]'s threads as the server lists them now.
+  List<ChatThread> threadsOf(ChatId chat) =>
+      List.unmodifiable(_chatThreads[chat] ?? const <ChatThread>[]);
+
+  /// [thread]'s messages as the server holds them now, the oldest first.
+  List<ThreadItem> threadItemsOf(ChatThreadId thread) =>
+      List.unmodifiable(_threadItems[thread] ?? const <ThreadItem>[]);
+
+  @override
+  Stream<List<ChatThread>> watchThreads(ChatId chat) =>
+      Stream.multi((listener) {
+        listener.add(threadsOf(chat));
+        final changes = _threadsChanged.stream
+            .where((each) => each == chat)
+            .listen((_) => listener.add(threadsOf(chat)));
+        listener.onCancel = changes.cancel;
+      });
+
+  /// As [page] reads a chat's: what you queued is live only.
+  @override
+  Future<ThreadPage> threadPage(ChatThreadId thread, {String? before}) async {
+    final items = [
+      for (final item in _threadItems[thread] ?? const <ThreadItem>[])
+        if (item is! YourMessage || !item.queued) item,
+    ];
+    final end = before == null ? items.length : int.parse(before);
+    final start = math.max(0, end - pageSize);
+    return ThreadPage(
+      items: List.unmodifiable(items.sublist(start, end)),
+      before: start == 0 ? null : '$start',
+    );
+  }
+
+  /// Sets [thread] as the server has it now, in its place, or last when
+  /// it's new, and tells whoever watches its chat's threads.
+  void tellThread(ChatThread thread) {
+    final threads = _chatThreads.putIfAbsent(thread.chat, () => []);
+    final at = threads.indexWhere((each) => each.id == thread.id);
+    if (at < 0) {
+      threads.add(thread);
+    } else {
+      threads[at] = thread;
+    }
+    _threadsChanged.add(thread.chat);
+  }
+
+  /// Writes [items] to [thread]'s messages, as its agent's turn there and
+  /// its replies come: each replaces the message with its id, or follows
+  /// the rest, and the chat's live tail brings them marked with it. The
+  /// messages [gone] names leave it first.
+  void writeToThread(
+    ChatThreadId thread,
+    List<ThreadItem> items, {
+    List<String> gone = const [],
+  }) {
+    final held = _threadItems.putIfAbsent(thread, () => [])
+      ..removeWhere((item) => gone.contains(item.id));
+    for (final item in items) {
+      final at = held.indexWhere((old) => old.id == item.id);
+      if (at < 0) {
+        held.add(item);
+      } else {
+        held[at] = item;
+      }
+    }
+    final chat = _threadOf(thread)?.chat;
+    if (chat == null) return;
+    _writes.add((
+      chat,
+      ThreadChange(
+        threaded: {thread: List.unmodifiable(items)},
+        gone: List.unmodifiable(gone),
+      ),
+    ));
+  }
+
+  ChatThread? _threadOf(ChatThreadId id) => [
+    for (final threads in _chatThreads.values) ...threads,
+  ].where((each) => each.id == id).firstOrNull;
+
+  /// Names a thread with no title by your first words, as the server does.
+  static String _firstWords(String words) {
+    final line = words.trim().split('\n').first.trim();
+    return line.isEmpty
+        ? 'Thread'
+        : line.length > 80
+        ? line.substring(0, 80)
+        : line;
+  }
+
+  /// Starts the thread numbered next in [chat], your words its first
+  /// message after the item it started from, its line in the chat under
+  /// that item, or last for one started from nothing.
+  @override
+  Future<ChatThread> startThread(
+    ChatId chat,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<YourImage> images = const [],
+  }) async {
+    threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
+    if (threadRefusal case final reason?) throw Refused(reason);
+    final now = _clock.now();
+    final items = _threads.putIfAbsent(chat, () => []);
+    final from = items.indexWhere((item) => item.id == fromItem);
+    final all = [for (final threads in _chatThreads.values) ...threads];
+    final id = ChatThreadId(
+      all.fold(0, (most, each) => math.max(most, each.id.value)) + 1,
+    );
+    final title = topic?.trim() ?? '';
+    final thread = ChatThread(
+      id: id,
+      chat: chat,
+      number:
+          threadsOf(chat).fold(0, (most, each) => math.max(most, each.number)) +
+          1,
+      topic: title.isNotEmpty ? title : _firstWords(text),
+      openedAt: now,
+      fromItem: from < 0 ? null : fromItem,
+      fromAt: from < 0 ? null : items[from].at,
+      replies: from < 0 ? 0 : 1,
+      lastAt: now,
+      yoursIn: true,
+    );
+    tellThread(thread);
+    final line = ThreadLine(
+      id: 'thread:${id.value}',
+      at: thread.fromAt ?? now,
+      thread: id,
+    );
+    items.insert(from < 0 ? items.length : from + 1, line);
+    _writes.add((chat, ThreadChange(items: [line])));
+    _threadItems[id] = [if (from >= 0) items[from]];
+    writeToThread(id, [
+      YourMessage(id: 'thread:${id.value}:y1', at: now, text: text),
+    ]);
+    return thread;
+  }
+
+  /// Your words in [thread] as its next message; a resolved one opens
+  /// again.
+  @override
+  Future<ChatThread> writeInThread(
+    ChatThreadId thread,
+    String text, {
+    List<YourImage> images = const [],
+  }) async {
+    threadWrites.add((thread, text));
+    if (threadRefusal case final reason?) throw Refused(reason);
+    final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    final now = _clock.now();
+    final written = ChatThread(
+      id: row.id,
+      chat: row.chat,
+      number: row.number,
+      topic: row.topic,
+      openedAt: row.openedAt,
+      fromItem: row.fromItem,
+      fromAt: row.fromAt,
+      byAgent: row.byAgent,
+      replies: row.replies + 1,
+      lastAt: now,
+      yoursIn: true,
+      agentAt: row.agentAt,
+      readAt: row.readAt,
+      unread: row.unread,
+    );
+    tellThread(written);
+    final yours = threadItemsOf(thread).whereType<YourMessage>().length;
+    writeToThread(thread, [
+      YourMessage(
+        id: 'thread:${thread.value}:y${yours + 1}',
+        at: now,
+        text: text,
+      ),
+    ]);
+    return written;
+  }
+
+  @override
+  Future<ChatThread> resolveThread(ChatThreadId thread) async {
+    threadsResolved.add(thread);
+    final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    final resolved = ChatThread(
+      id: row.id,
+      chat: row.chat,
+      number: row.number,
+      topic: row.topic,
+      openedAt: row.openedAt,
+      fromItem: row.fromItem,
+      fromAt: row.fromAt,
+      byAgent: row.byAgent,
+      replies: row.replies,
+      lastAt: row.lastAt,
+      lastByAgent: row.lastByAgent,
+      yoursIn: row.yoursIn,
+      agentAt: row.agentAt,
+      readAt: row.readAt,
+      resolvedAt: _clock.now(),
+      resolvedByAgent: false,
+      unread: row.unread,
+    );
+    tellThread(resolved);
+    return resolved;
+  }
+
+  @override
+  Future<ChatThread> readThread(ChatThreadId thread) async {
+    threadsRead.add(thread);
+    final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    final read = ChatThread(
+      id: row.id,
+      chat: row.chat,
+      number: row.number,
+      topic: row.topic,
+      openedAt: row.openedAt,
+      fromItem: row.fromItem,
+      fromAt: row.fromAt,
+      byAgent: row.byAgent,
+      replies: row.replies,
+      lastAt: row.lastAt,
+      lastByAgent: row.lastByAgent,
+      yoursIn: row.yoursIn,
+      agentAt: row.agentAt,
+      readAt: row.agentAt,
+      resolvedAt: row.resolvedAt,
+      resolvedByAgent: row.resolvedByAgent,
+      waitsOnYou: row.waitsOnYou,
+    );
+    tellThread(read);
+    return read;
   }
 
   /// Ends the call [callId] in [chat]'s thread as its result comes, as the

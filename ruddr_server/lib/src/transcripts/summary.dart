@@ -130,8 +130,9 @@ Future<TranscriptSummary> summarize(
             }
             if (context != null) summary._read(context);
             switch (item.kind) {
+              // A thread's message is its thread's (S94).
               case ChatItemKind.userText || ChatItemKind.assistantText
-                  when !item.queued:
+                  when !item.queued && file.takes(line.offset, entry):
                 summary.latestMessage ??= item;
               case ChatItemKind.toolResult when item.toolCallId != null:
                 ended.add(item.toolCallId!);

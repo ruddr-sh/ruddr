@@ -679,6 +679,77 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Each opening of each chat's threads' stream, in order (S94).
+  final threadStreams = <int, List<StreamController<wire.ThreadEvent>>>{};
+
+  @override
+  Stream<wire.ThreadEvent> watchThreads(int chatId) {
+    final controller = StreamController<wire.ThreadEvent>();
+    (threadStreams[chatId] ??= []).add(controller);
+    return controller.stream;
+  }
+
+  /// The page each thread's [threadPage] reads, by where it ends.
+  final threadPages = <(int, String?), wire.ChatPage>{};
+
+  @override
+  Future<wire.ChatPage> threadPage(int threadId, String? before) async {
+    calls.add(['threadPage', threadId, before]);
+    return threadPages[(threadId, before)] ?? wire.ChatPage(items: const []);
+  }
+
+  /// What [startThread], [writeInThread], [resolveThread] and
+  /// [readThread] answer: [threadRefusal] when set, as the server
+  /// refusing them; else [thread].
+  Object? threadRefusal;
+  late wire.ChatThread thread;
+
+  Future<wire.ChatThread> _thread() async {
+    if (threadRefusal case final refusal?) throw refusal;
+    return thread;
+  }
+
+  @override
+  Future<wire.ChatThread> startThread(
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<wire.ChatImage>? images,
+  }) {
+    calls.add([
+      'startThread',
+      chatId,
+      text,
+      topic,
+      fromItem,
+      images?.length ?? 0,
+    ]);
+    return _thread();
+  }
+
+  @override
+  Future<wire.ChatThread> writeInThread(
+    int threadId,
+    String text, {
+    List<wire.ChatImage>? images,
+  }) {
+    calls.add(['writeInThread', threadId, text, images?.length ?? 0]);
+    return _thread();
+  }
+
+  @override
+  Future<wire.ChatThread> resolveThread(int threadId) {
+    calls.add(['resolveThread', threadId]);
+    return _thread();
+  }
+
+  @override
+  Future<wire.ChatThread> readThread(int threadId) {
+    calls.add(['readThread', threadId]);
+    return _thread();
+  }
+
   /// Each opening of the machine's stream, in order.
   final machines = <StreamController<wire.MachineEvent>>[];
 

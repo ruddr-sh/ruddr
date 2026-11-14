@@ -134,6 +134,11 @@ import 'state/state_wait.dart' as _iwhaw9mb;
 import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
+import 'threads/chat_thread.dart' as _i57mmuz2;
+import 'threads/thread_event.dart' as _ibld1vu0;
+import 'threads/thread_event_kind.dart' as _i5eujt25;
+import 'threads/thread_span.dart' as _iyrddyu2;
+import 'threads/thread_span_kind.dart' as _i1ay4d2v;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
@@ -252,6 +257,11 @@ export 'state/state_wait.dart';
 export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
+export 'threads/chat_thread.dart';
+export 'threads/thread_event.dart';
+export 'threads/thread_event_kind.dart';
+export 'threads/thread_span.dart';
+export 'threads/thread_span_kind.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
 export 'transcripts/chat_page.dart';
@@ -384,6 +394,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iijholvw.MemberAsk>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
+          _is.getType<_i57mmuz2.ChatThread>,
+          _is.getType<_ibld1vu0.ThreadEvent>,
+          _is.getType<_i5eujt25.ThreadEventKind>,
+          _is.getType<_iyrddyu2.ThreadSpan>,
+          _is.getType<_i1ay4d2v.ThreadSpanKind>,
           _is.getType<_i9o1x8ky.ChatItem>,
           _is.getType<_isft1r15.ChatItemKind>,
           _is.getType<_imp8ll7y.ChatPage>,
@@ -502,6 +517,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iijholvw.MemberAsk?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
+          _is.getType<_i57mmuz2.ChatThread?>,
+          _is.getType<_ibld1vu0.ThreadEvent?>,
+          _is.getType<_i5eujt25.ThreadEventKind?>,
+          _is.getType<_iyrddyu2.ThreadSpan?>,
+          _is.getType<_i1ay4d2v.ThreadSpanKind?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
           _is.getType<_isft1r15.ChatItemKind?>,
           _is.getType<_imp8ll7y.ChatPage?>,
@@ -552,6 +572,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_idev2tsj.StateEntry>>,
           _is.getType<List<_ifyec8zy.StateBlockView>>,
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
+          _is.getType<List<_i57mmuz2.ChatThread>>,
+          _is.getType<List<_i57mmuz2.ChatThread>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<_ic7lec9i.AgentModels>>,
           _is.getType<List<_iq5rt0mt.ChatImage>>,
@@ -673,6 +695,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'MemberAsk',
           'TeamMember',
           'TeamMemberView',
+          'ChatThread',
+          'ThreadEvent',
+          'ThreadEventKind',
+          'ThreadSpan',
+          'ThreadSpanKind',
           'ChatItem',
           'ChatItemKind',
           'ChatPage',
@@ -1272,6 +1299,135 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_thread',
+      dartName: 'ChatThread',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'topic',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromItem',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'byAgent',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'openedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'replies',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastByAgent',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'yoursIn',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resolvedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resolvedByAgent',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_thread_number_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -2643,6 +2799,108 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'thread_span',
+      dartName: 'ThreadSpan',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'threadId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'path',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'start',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'end',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:ThreadSpanKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'answered',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'thread_span_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'thread_span_start_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'threadId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'path',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'start',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'unit_line',
       dartName: 'UnitLine',
       schema: 'public',
@@ -3164,6 +3422,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iz3ib3zs.TeamMemberView) {
       return _iz3ib3zs.TeamMemberView.fromJson(data) as T;
     }
+    if (t == _i57mmuz2.ChatThread) {
+      return _i57mmuz2.ChatThread.fromJson(data) as T;
+    }
+    if (t == _ibld1vu0.ThreadEvent) {
+      return _ibld1vu0.ThreadEvent.fromJson(data) as T;
+    }
+    if (t == _i5eujt25.ThreadEventKind) {
+      return _i5eujt25.ThreadEventKind.fromJson(data) as T;
+    }
+    if (t == _iyrddyu2.ThreadSpan) {
+      return _iyrddyu2.ThreadSpan.fromJson(data) as T;
+    }
+    if (t == _i1ay4d2v.ThreadSpanKind) {
+      return _i1ay4d2v.ThreadSpanKind.fromJson(data) as T;
+    }
     if (t == _i9o1x8ky.ChatItem) {
       return _i9o1x8ky.ChatItem.fromJson(data) as T;
     }
@@ -3563,6 +3836,23 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iz3ib3zs.TeamMemberView.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i57mmuz2.ChatThread?>()) {
+      return (data != null ? _i57mmuz2.ChatThread.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ibld1vu0.ThreadEvent?>()) {
+      return (data != null ? _ibld1vu0.ThreadEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i5eujt25.ThreadEventKind?>()) {
+      return (data != null ? _i5eujt25.ThreadEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iyrddyu2.ThreadSpan?>()) {
+      return (data != null ? _iyrddyu2.ThreadSpan.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i1ay4d2v.ThreadSpanKind?>()) {
+      return (data != null ? _i1ay4d2v.ThreadSpanKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i9o1x8ky.ChatItem?>()) {
       return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
     }
@@ -3859,6 +4149,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i57mmuz2.ChatThread>) {
+      return (data as List)
+              .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i57mmuz2.ChatThread>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ik125d1d.AgentSession>) {
       return (data as List)
               .map((e) => deserialize<_ik125d1d.AgentSession>(e))
@@ -4046,6 +4350,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
+      _i57mmuz2.ChatThread => 'ChatThread',
+      _ibld1vu0.ThreadEvent => 'ThreadEvent',
+      _i5eujt25.ThreadEventKind => 'ThreadEventKind',
+      _iyrddyu2.ThreadSpan => 'ThreadSpan',
+      _i1ay4d2v.ThreadSpanKind => 'ThreadSpanKind',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
       _imp8ll7y.ChatPage => 'ChatPage',
@@ -4285,6 +4594,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TeamMember';
       case _iz3ib3zs.TeamMemberView():
         return 'TeamMemberView';
+      case _i57mmuz2.ChatThread():
+        return 'ChatThread';
+      case _ibld1vu0.ThreadEvent():
+        return 'ThreadEvent';
+      case _i5eujt25.ThreadEventKind():
+        return 'ThreadEventKind';
+      case _iyrddyu2.ThreadSpan():
+        return 'ThreadSpan';
+      case _i1ay4d2v.ThreadSpanKind():
+        return 'ThreadSpanKind';
       case _i9o1x8ky.ChatItem():
         return 'ChatItem';
       case _isft1r15.ChatItemKind():
@@ -4642,6 +4961,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'TeamMemberView') {
       return deserialize<_iz3ib3zs.TeamMemberView>(data['data']);
     }
+    if (dataClassName == 'ChatThread') {
+      return deserialize<_i57mmuz2.ChatThread>(data['data']);
+    }
+    if (dataClassName == 'ThreadEvent') {
+      return deserialize<_ibld1vu0.ThreadEvent>(data['data']);
+    }
+    if (dataClassName == 'ThreadEventKind') {
+      return deserialize<_i5eujt25.ThreadEventKind>(data['data']);
+    }
+    if (dataClassName == 'ThreadSpan') {
+      return deserialize<_iyrddyu2.ThreadSpan>(data['data']);
+    }
+    if (dataClassName == 'ThreadSpanKind') {
+      return deserialize<_i1ay4d2v.ThreadSpanKind>(data['data']);
+    }
     if (dataClassName == 'ChatItem') {
       return deserialize<_i9o1x8ky.ChatItem>(data['data']);
     }
@@ -4731,6 +5065,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _irrpryll.StateSeen.t;
       case _iijholvw.MemberAsk:
         return _iijholvw.MemberAsk.t;
+      case _i57mmuz2.ChatThread:
+        return _i57mmuz2.ChatThread.t;
+      case _iyrddyu2.ThreadSpan:
+        return _iyrddyu2.ThreadSpan.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
       case _i3jseyln.TeamUnit:

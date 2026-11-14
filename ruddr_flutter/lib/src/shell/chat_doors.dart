@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -15,11 +16,13 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart';
+import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
 
+// A chat's doors in its header (navigation.md, *One door per kind*; design
 // A chat's doors in its header (navigation.md, *One door per kind*; design
 // page 14, state 1): Pages and Decisions, each once the chat has one, each
 // counting what waits on you, each opening what it holds in the side panel,
@@ -32,6 +35,7 @@ import 'project_decisions.dart';
 /// with a question or a thread waiting on you, or notes of yours to send;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
 /// ones and a page's questions among them.
+/// on you (threads.md, *Threads is the chat's third door*).
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -55,6 +59,13 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;
         return decisions.where((decision) => decision.onYou).length;
+      case PanelKind.threads:
+        final threads =
+            ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+        if (threads.isEmpty) return null;
+        return threads
+            .where((thread) => threadStanding(thread) == Standing.waiting)
+            .length;
     }
   },
 );
@@ -96,6 +107,7 @@ class ChatDoor extends HookConsumerWidget {
     final glyph = switch (kind) {
       PanelKind.pages => Glyphs.pages,
       PanelKind.decisions => Glyphs.decide,
+      PanelKind.threads => Glyphs.thread,
     };
     return TouchTarget(
       child: Semantics(

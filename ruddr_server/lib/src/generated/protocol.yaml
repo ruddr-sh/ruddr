@@ -114,6 +114,16 @@ team:
   - stop:
   - detach:
   - addWorktree:
+threads:
+  - watch:
+  - page:
+  - start:
+  - write:
+  - resolve:
+  - read:
+  - open:
+  - reply:
+  - resolveByAgent:
 units:
   - add:
   - move:

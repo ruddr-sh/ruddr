@@ -399,6 +399,52 @@ void main() {
     },
   );
 
+  group(
+    'Given a chat the server launched, with no thread, and the token its agent got,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+      });
+
+      group(
+        'when its agent opens thread "Parser" with its first message, replies in it, and resolves it (S94),',
+        () {
+          late List<ProcessResult> calls;
+
+          setUpAll(() async {
+            calls = [
+              await ruddr(
+                ['thread', 'open', '--topic', 'Parser'],
+                token: token,
+                input: 'The parser is done.\n',
+              ),
+              await ruddr(
+                ['thread', 'reply', 't1'],
+                token: token,
+                input: 'Its tests pass.\n',
+              ),
+              await ruddr(['thread', 'resolve', 't1'], token: token),
+            ];
+          });
+
+          test('then each prints its line.', () {
+            expect(
+              [for (final call in calls) call.stdout],
+              ['t1 · Parser\n', 't1 · replied\n', 't1 · resolved\n'],
+              reason: [for (final call in calls) call.stderr].join(),
+            );
+          });
+
+          test('then each exits 0.', () {
+            expect([for (final call in calls) call.exitCode], [0, 0, 0]);
+          });
+        },
+      );
+    },
+  );
+
   group('Given a chat the server launched, and the token its agent got,', () {
     late String token;
 

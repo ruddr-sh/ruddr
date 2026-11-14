@@ -31,6 +31,7 @@ import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
 import 'page_screen.dart';
+import 'threads_screen.dart';
 import 'phone_page.dart';
 import 'project_screen.dart';
 
@@ -91,6 +92,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// phone*).
   static const _decisions = ValueKey(DecisionsScreen);
 
+  /// A chat's threads, from its app bar's Threads (threads.md, *The
+  /// phone*).
+  static const _threads = ValueKey(ThreadsScreen);
+
   /// One of the open project's views, from its row in Projects.
   static const _project = ValueKey(ProjectScreen);
 
@@ -135,6 +140,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
             pageChat: ref.watch(agentPageProvider(page))?.chat,
           );
     final listed = decisionsListedOn(panel);
+    final threaded = panel.threadsShown;
     final palette = Palette.of(context);
     // What's under a decision takes nothing while it shows, nor what's
     // under a page or a chat's lists.
@@ -144,6 +150,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       return undecided(ref) &&
           pagesListedOn(panel) == null &&
           decisionsListedOn(panel) == null &&
+          panel.threadsShown == null &&
           panel.pageShown == null;
     }
 
@@ -337,6 +344,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
+                      if (threaded != null)
+                        PhonePage(
+                          key: _threads,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  ref.read(sidePanelProvider).threadsShown ==
+                                      threaded,
+                              child: ThreadsScreen(chat: threaded),
+                            ),
+                          ),
+                        ),
                       if (page != null)
                         PhonePage(
                           key: _page,
@@ -395,7 +417,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(phoneDecisionProvider.notifier).close();
       return;
     }
-    if (page.key == _decisions) {
+    if (page.key == _decisions || page.key == _threads) {
       ref.read(sidePanelProvider.notifier).close();
       return;
     }

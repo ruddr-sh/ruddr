@@ -1,0 +1,59 @@
+### A thread of a chat's (S94; docs/features/threads.md): a topic, started
+### from one of its messages or from nothing, by you or its agent. Its
+### messages are yours, tagged with it as they go to its agent
+### (`[thread t4 · <topic>]` before your words), the turns they start, and
+### its agent's replies through `ruddr thread`. This row points at them and
+### never holds their words (SPEC §6): its lines are its spans in the chat's
+### transcripts ([ThreadSpan]), its agent's replies its file in the server's
+### data directory, `threads/<chat>/t<number>.jsonl`.
+class: ChatThread
+table: chat_thread
+fields:
+  ### The chat it is in, whose agent answers in it.
+  chatId: int
+  ### Its number in its chat, as 4 for `t4`: one more each new one, never
+  ### reused.
+  number: int
+  ### Its topic: the title you gave it, else your first words; its agent's
+  ### `--topic`.
+  topic: String
+  ### The chat's item it started from (Reply in thread), by its id; null
+  ### for one started from nothing.
+  fromItem: String?
+  ### When that item came: its line in the chat stands under it there.
+  ### Null for one started from nothing, whose line stands at [openedAt].
+  fromAt: DateTime?
+  ### Whether its agent started it (`ruddr thread open`), else you did.
+  byAgent: bool
+  ### When it was started, in UTC.
+  openedAt: DateTime
+  ### How many messages it holds after where it started: yours, each turn
+  ### of its agent's that answered in it, and each of its agent's replies.
+  replies: int, default=0
+  ### When its latest message came, in UTC; null for none.
+  lastAt: DateTime?
+  ### Whether its latest message is its agent's.
+  lastByAgent: bool, default=false
+  ### Whether you wrote in it: started it, or sent a message in it.
+  yoursIn: bool, default=false
+  ### When its agent's latest message in it came, in UTC; null for none.
+  agentAt: DateTime?
+  ### Up to when you read its agent's messages (threads.read): the time of
+  ### the latest one when the app showed it whole; null for none.
+  readAt: DateTime?
+  ### When it was resolved, in UTC; null while it is open. Writing in it,
+  ### yours or its agent's, opens it again.
+  resolvedAt: DateTime?
+  ### Whether its agent resolved it, else you did; null while it is open.
+  resolvedByAgent: bool?
+  ### Whether it waits on you, as the Threads door counts it: open, you
+  ### wrote in it, and its latest message is its agent's. Read from the
+  ### row each time it is sent, never kept.
+  waitsOnYou: bool?, !persist
+  ### Whether a message of its agent's in it is newer than [readAt]. Read
+  ### from the row each time it is sent, never kept.
+  unread: bool?, !persist
+indexes:
+  chat_thread_number_idx:
+    fields: chatId, number
+    unique: true

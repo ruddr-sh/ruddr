@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -18,12 +19,22 @@ import 'thread_state.dart';
 /// and send: Not sent, then Send again, which sends it as it was (chat.md,
 /// *Your message shows as you send it*). A Send again the server refuses
 /// brings its words and its images back to the composer, as a refused send
-/// does, and the message leaves the thread.
+/// does, and the message leaves the thread. In one of the chat's threads
+/// ([thread]), it sends again there, and a refusal brings them back to
+/// the thread's box.
 class NotSentLine extends ConsumerWidget {
-  const NotSentLine({super.key, required this.chat, required this.message});
+  const NotSentLine({
+    super.key,
+    required this.chat,
+    this.thread,
+    required this.message,
+  });
 
   /// The chat whose thread it is in.
   final ChatId chat;
+
+  /// The chat's thread it is in, if one; null for the chat's own.
+  final ChatThreadId? thread;
 
   final YourMessage message;
 
@@ -36,27 +47,34 @@ class NotSentLine extends ConsumerWidget {
 
     void sendAgain() {
       final drafts = ref.read(composerDraftsProvider.notifier);
-      // The composer of the chat it is in, whichever is open when it fails.
-      final composer = ref.read(chatKeysProvider)[chat] ?? chat;
+      // The composer of the chat it is in, whichever is open when it fails,
+      // or the thread's box.
+      final thread = this.thread;
+      final composer = thread == null
+          ? ref.read(chatKeysProvider)[chat] ?? chat
+          : threadDraft(thread);
+      final notifier = thread == null
+          ? ref.read(threadProvider(chat).notifier)
+          : ref.read(chatThreadItemsProvider((chat, thread)).notifier);
       unawaited(
-        ref
-            .read(threadProvider(chat).notifier)
-            .sendAgain(message.id)
-            .catchError((Object error, StackTrace stack) {
-              drafts.restore(
-                composer,
-                message.text,
-                images: message.sending?.images ?? const [],
-              );
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription('while sending a message again'),
-                ),
-              );
-            }),
+        notifier.sendAgain(message.id).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          drafts.restore(
+            composer,
+            message.text,
+            images: message.sending?.images ?? const [],
+          );
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription('while sending a message again'),
+            ),
+          );
+        }),
       );
     }
 

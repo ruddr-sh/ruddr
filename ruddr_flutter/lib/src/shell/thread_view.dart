@@ -16,6 +16,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -32,6 +33,8 @@ import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_threads.dart';
+import 'decisions_state.dart' show sidePanelProvider;
 import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
@@ -40,6 +43,7 @@ import 'page_card.dart';
 import 'info_run.dart';
 import 'jump_button.dart';
 import 'live_line.dart';
+import 'margin.dart' show AgentNote, YourNote;
 import 'message_frame.dart';
 import 'message_images.dart';
 import 'message_text.dart';
@@ -1219,7 +1223,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
       // of what the agent does now.
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.only(top: widget.entry is Run ? 0 : gap),
+        // A thread's line keeps its own, close under its message.
+        padding: EdgeInsets.only(
+          top: widget.entry is Run || widget.entry is ThreadLinePiece ? 0 : gap,
+        ),
         child: switch (widget.entry) {
           final Bubble bubble => BubbleView(
             chat: widget.chat.id,
@@ -1290,6 +1297,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             ringed: widget.ringed,
           ),
+          // A thread's line, under what it started from (threads.md).
+          ThreadLinePiece(:final item) => ChatThreadLine(
+            line: item,
+            chat: widget.chat,
+            now: widget.now,
+            gap: gap,
+          ),
           // The page its agent put here, kept current.
           PageCardPiece(:final item) => PageCardView(
             card: item,
@@ -1319,11 +1333,23 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
     // and a message's Copy and mark are drawn past the piece's edges.
     return SelectionLines(
       child: switch (widget.entry) {
-        final Bubble bubble => MessageFrame(
-          text: [
-            for (final block in bubble.blocks) _textOf(block),
-          ].join('\n\n'),
-          ring: bubble.yours ? _yourCorners : null,
+        final Bubble bubble => Consumer(
+          builder: (context, ref, piece) => MessageFrame(
+            text: [
+              for (final block in bubble.blocks) _textOf(block),
+            ].join('\n\n'),
+            ring: bubble.yours ? _yourCorners : null,
+            // A message the server holds opens a thread; one on its
+            // way, held or queued doesn't yet. The thread's line
+            // stands under the whole message, by its last block.
+            onReply:
+                bubble.sending == null && bubble.held == null && !bubble.queued
+                ? () => ref
+                      .read(sidePanelProvider.notifier)
+                      .replyInThread(widget.chat.id, bubble.blocks.last.id)
+                : null,
+            child: piece!,
+          ),
           child: piece,
         ),
         _ => piece,
@@ -1364,6 +1390,11 @@ Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
 /// shows as you send it*). In yours, an @ naming one of [names] is semibold
 /// (the shell page, pauseone), and the images it carried are under its
 /// words, or alone.
+///
+/// In [BubbleLook.note], in one of a chat's threads, it is drawn as a page's
+/// note is (threads.md, *The panel is a page's margin*): yours as you wrote
+/// it, with no bubble, and the agent's led by [face], its name and when
+/// ([YourNote], [AgentNote]); the rest as in the chat.
 class BubbleView extends StatefulWidget {
   const BubbleView({
     super.key,
@@ -1375,7 +1406,15 @@ class BubbleView extends StatefulWidget {
     this.names = const {},
     this.onInterrupt,
     this.line,
+    this.look = BubbleLook.chat,
+    this.face,
   });
+
+  /// How it is drawn: in the chat, or as a page's note is.
+  final BubbleLook look;
+
+  /// The chat whose agent's face leads the agent's words as a note.
+  final Chat? face;
 
   /// The chat whose thread it is in, which keeps its images.
   final ChatId chat;
@@ -1422,6 +1461,7 @@ class _BubbleViewState extends State<BubbleView> {
     final yours = bubble.yours;
     final queued = bubble.queued;
     final sending = bubble.sending;
+    final note = widget.look == BubbleLook.note;
     final sizes = Sizes.of(context);
     final text = TextStyle(
       fontSize: sizes.bubbleText,
@@ -1439,7 +1479,8 @@ class _BubbleViewState extends State<BubbleView> {
             text: _textOf(block),
             // As far apart as a block's own paragraphs.
             gap: index == 0 ? 0 : MessageText.blockGap,
-            onPage: !yours,
+            // A note has no bubble, yours or the agent's.
+            onPage: !yours || note,
             names: yours ? widget.names : const {},
             images: switch (block) {
               YourMessage(:final sending, :final images) =>
@@ -1467,15 +1508,17 @@ class _BubbleViewState extends State<BubbleView> {
             ),
           ),
     ];
-    final words = DefaultTextStyle.merge(
-      style: text,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [...paragraphs, ...shots],
-      ),
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [...paragraphs, ...shots],
     );
+    // A note's words take the note's type.
+    final words = note
+        ? column
+        : DefaultTextStyle.merge(style: text, child: column);
     final frame = MessageFrame.of(context);
+    if (note) return _framed(context, frame, _note(palette, frame, words));
     final time = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Text(
@@ -1517,29 +1560,37 @@ class _BubbleViewState extends State<BubbleView> {
               on: queued || sending != null,
               child: KeyedSubtree(
                 key: _drawn,
-                child: yours
-                    ? DecoratedBox(
-                        key: frame?.marks,
-                        decoration: BoxDecoration(
-                          color: palette.me,
-                          borderRadius: _yourCorners,
+                // Ringed while the new thread's card it starts is open.
+                child: ThreadFromRing(
+                  chat: widget.chat,
+                  items: _shown,
+                  corners: yours
+                      ? _yourCorners
+                      : BorderRadius.circular(Radii.control),
+                  child: yours
+                      ? DecoratedBox(
+                          key: frame?.marks,
+                          decoration: BoxDecoration(
+                            color: palette.me,
+                            borderRadius: _yourCorners,
+                          ),
+                          child: Padding(
+                            // More room under its last line than over its
+                            // first.
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+                            // As wide as what it holds is, which a code block
+                            // or a rule then spans, as app.css's blocks do.
+                            child: IntrinsicWidth(child: words),
+                          ),
+                        )
+                      // On the page, with no ground: the chat page's
+                      // `.msg.agent .bubble`, its room at the sides alone.
+                      : Padding(
+                          key: frame?.marks,
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: words,
                         ),
-                        child: Padding(
-                          // More room under its last line than over its
-                          // first.
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
-                          // As wide as what it holds is, which a code block
-                          // or a rule then spans, as app.css's blocks do.
-                          child: IntrinsicWidth(child: words),
-                        ),
-                      )
-                    // On the page, with no ground: the chat page's
-                    // `.msg.agent .bubble`, its room at the sides alone.
-                    : Padding(
-                        key: frame?.marks,
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: words,
-                      ),
+                ),
               ),
             ),
           ),
@@ -1555,10 +1606,18 @@ class _BubbleViewState extends State<BubbleView> {
         ],
       ),
     );
+    return _framed(context, frame, message);
+  }
+
+  /// [message] in its [frame], if any: its whole row, as the page's `.msg`
+  /// is, which the pointer hovers on the desktop and a tap marks on the
+  /// phone, and outside which a tap puts the mark away.
+  Widget _framed(
+    BuildContext context,
+    MessageFrameState? frame,
+    Widget message,
+  ) {
     if (frame == null) return message;
-    // The message's whole row, as the page's `.msg` is, which the pointer
-    // hovers on the desktop and a tap marks on the phone, and outside which
-    // a tap puts the mark away.
     final phone = FormFactor.of(context) == FormFactor.phone;
     return MouseRegion(
       onEnter: (_) => frame.hover(true),
@@ -1574,6 +1633,72 @@ class _BubbleViewState extends State<BubbleView> {
           child: message,
         ),
       ),
+    );
+  }
+
+  /// It as a page's note, [words] its own: yours as you wrote them, its
+  /// Copy floating over the end of their first line, or the agent's led by
+  /// its face, its name and when, its Copy after them; dimmed as in the
+  /// chat while on its way or queued, what it says then under it.
+  Widget _note(Palette palette, MessageFrameState? frame, Widget words) {
+    final bubble = widget.bubble;
+    final sending = bubble.sending;
+    final body = bubble.yours
+        ? YourNote(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  KeyedSubtree(key: frame?.marks, child: words),
+                  if (frame != null)
+                    PositionedDirectional(
+                      top: 0,
+                      end: 0,
+                      // As tall as its first line, which its Copy stands
+                      // level with.
+                      child: Builder(
+                        builder: (context) {
+                          final style = DefaultTextStyle.of(context).style;
+                          return CompositedTransformTarget(
+                            link: frame.time,
+                            child: SizedBox(
+                              height:
+                                  (style.fontSize ?? FontSizes.m) *
+                                  (style.height ?? Fonts.height),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          )
+        : AgentNote(
+            chat: widget.face,
+            at: bubble.blocks.last.at,
+            now: widget.now,
+            stamp: frame?.time,
+            child: KeyedSubtree(key: frame?.marks, child: words),
+          );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PendingDim(
+          on: bubble.queued || sending != null,
+          child: KeyedSubtree(key: _drawn, child: body),
+        ),
+        Fold(
+          child: switch (sending) {
+            Sending(notSent: true) => widget.line,
+            Sending() => null,
+            null when bubble.queued =>
+              widget.line ?? _queuedLine(palette, stampStyle(context)),
+            null => null,
+          },
+        ),
+      ],
     );
   }
 
@@ -1621,6 +1746,82 @@ String _textOf(ThreadItem block) => switch (block) {
   YourMessage(:final text) || AgentMessage(:final text) => text,
   _ => '',
 };
+
+/// How a message is drawn ([BubbleView]): in the chat, yours in a bubble
+/// and the agent's on the page; or as a page's note is, in one of the
+/// chat's threads (threads.md, *The panel is a page's margin*).
+enum BubbleLook { chat, note }
+
+/// A message in one of chat [chat]'s threads, or the chat's message a new
+/// thread starts from: the chat's own ([BubbleView]) in a page note's look
+/// (threads.md, *One core*; AGENTS.md, Code), its words, its pictures,
+/// dimmed while on its way or queued and what it says then under it, and
+/// its Copy, never Reply in thread (threads.md, *A thread is a thread, not
+/// a chat*), shown as the chat shows it. A message of [thread]'s that
+/// wasn't sent is sent again there.
+class ThreadNote extends ConsumerWidget {
+  const ThreadNote({
+    super.key,
+    required this.chat,
+    required this.thread,
+    required this.bubble,
+    required this.face,
+    required this.now,
+    this.arrivals = const {},
+    this.drawnAs = const {},
+  });
+
+  final ChatId chat;
+
+  /// The chat's thread it is in; null for the chat's own message.
+  final ChatThreadId? thread;
+
+  final Bubble bubble;
+
+  /// The chat, whose agent's face, name and team the note draws.
+  final Chat? face;
+
+  final DateTime now;
+
+  /// Those that arrived while it showed, and what each was drawn by
+  /// ([BubbleView.arrivals], [BubbleView.drawnAs]).
+  final Set<String> arrivals;
+  final Map<String, String> drawnAs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final face = this.face;
+    return MessageFrame(
+      text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
+      // Yours has no bubble for a tap's mark to ring but its words' box.
+      ring: bubble.yours ? BorderRadius.circular(Radii.control) : null,
+      copyGround: Palette.of(context).page,
+      child: BubbleView(
+        chat: chat,
+        bubble: bubble,
+        now: now,
+        arrivals: arrivals,
+        drawnAs: drawnAs,
+        names: face == null ? const {} : teamNamesOf(face),
+        look: BubbleLook.note,
+        face: face,
+        onInterrupt: () => unawaited(pressStopKey(ref, chat)),
+        line: switch (bubble) {
+          Bubble(held: final message?) => HeldLine(
+            chat: chat,
+            message: message,
+          ),
+          Bubble(
+            sending: Sending(notSent: true),
+            blocks: [final YourMessage message],
+          ) =>
+            NotSentLine(chat: chat, thread: thread, message: message),
+          _ => null,
+        },
+      ),
+    );
+  }
+}
 
 /// Your bubble's corners, its tail at the foot of your side (app.css's
 /// `.msg.me .bubble`).

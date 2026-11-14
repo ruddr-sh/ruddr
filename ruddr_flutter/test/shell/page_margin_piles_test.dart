@@ -6,9 +6,11 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
+import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import 'page_margin_test.dart' show newNoteCard;
+import 'page_margin_test.dart'
+    show n1Card, newNoteCard, twoNotesBackend, webWith;
 import 'page_one_margin_test.dart' show restOn, turnWheelOver;
 
 // A page's margin with many threads (the owner, 2026-11-14 00:35, with three
@@ -484,6 +486,44 @@ void main() {
 
         expect(showsWhole(tester, newNoteCard), isTrue);
       });
+    },
+  );
+
+  testWidgets(
+    "Given v1 given the full-HD window, its threads beside it, P9 and your two open notes on a page 1,300 pixels tall, the pointer rested on n1's card and gone for it to fold back, "
+    "when the page scrolls 100 pixels down and the pointer rests on n1's card again, "
+    'then it opens under the pointer, where it stands now.',
+    (tester) async {
+      final web = webWith();
+      await startWithPage(tester, twoNotesBackend(), web);
+      await openPageExpanded(tester);
+      web.shown
+        ..height = 1300
+        ..tellPlaces();
+      await openThreads(tester);
+      await letPageSettle(tester);
+      final mouse = await restOn(tester, n1Card);
+      await letPageSettle(tester);
+      await mouse.moveTo(Offset.zero);
+      await letPageSettle(tester);
+
+      await scrollPage(tester, web, 100);
+      final pointer = tester.getCenter(n1Card);
+      await mouse.moveTo(pointer);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          under: reaches(tester, n1Card, pointer),
+          open: find
+              .descendant(of: n1Card, matching: find.text('Reply…'))
+              .evaluate()
+              .length,
+        ),
+        (under: true, open: 1),
+      );
     },
   );
 }

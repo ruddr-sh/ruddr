@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
 ---
 
 # Work through Ruddr
@@ -85,6 +85,9 @@ The coordinator's:
   them on again. A unit parked on a repeat goes back to its member with its findings once
   released, or with `--flag` passes, its repeat kept as a flag.
 - `ruddr unit answer <unit> <<'MD'` answers the unit's last question, to the member that asked.
+- `ruddr unit land <unit>… [--check <command>] <<'MD'` lands passed units as one commit on your
+  project's branch, the message you pipe in: the project's check, then `--check`, the push and
+  the after-land script. A failure wakes you; a land that passes shows in the units' items.
 - `ruddr unit show <unit>` prints a unit of your team, for anyone in it: its status, member and
   reviewer, steps and brief.
 - At your gate, a light unit's findings and pass are yours, with a reviewer's calls.
@@ -226,6 +229,24 @@ shows them a version of it, so it never reloads under them while you work.
   saying so, and withdraws its open questions; its notes and versions stay. It's refused while
   their notes on it or on its open questions wait for your answer, or once they answered one of
   those questions: answer or settle first.
+
+## Threads
+
+The owner can start a thread in your chat on one topic, from one of its messages or from nothing,
+and so can you. Its messages stay in the thread; the chat shows its line alone.
+
+- Their message in a thread reaches you as their message, tagged with it:
+  `[thread t4 · <topic>] <their words>`. The turn it starts answers in the thread: work and write
+  as in any turn, and what it says and runs lands there. Never write the tag yourself.
+- A tagged message that comes while you work on something else is the thread's, and that work
+  stays the chat's: finish it, then answer with `ruddr thread reply t4 <<'MD'`, which prints
+  `t4 · replied`. Reply only outside the turn their message started, which answers by itself.
+- `ruddr thread open --topic '<topic>' <<'MD'` starts a thread of yours, its first message the
+  Markdown you pipe in, for a side topic that would bury the chat: `t4 · <topic>`.
+- `ruddr thread resolve t4` resolves a thread whose topic is closed: `t4 · resolved`. A message in
+  it, theirs or yours, opens it again.
+- A thread holds messages alone: a question for the owner that comes out of one is a decision as
+  any other, and comes in the chat.
 
 ## Your chat's state
 

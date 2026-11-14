@@ -550,8 +550,8 @@ final class StateService {
   /// either end aside; a version that can't be read doesn't.
   Future<bool> _latestIs(StateBlock row, String markdown) async {
     try {
-      return _trimmedMarkdown(await _markdownOf(row, row.latestVersion)) ==
-          _trimmedMarkdown(markdown);
+      return trimmedMarkdown(await _markdownOf(row, row.latestVersion)) ==
+          trimmedMarkdown(markdown);
     } on FileSystemException {
       return false;
     }
@@ -798,7 +798,7 @@ final class StateService {
   /// block, which takes no new question; `notFound` for no such block in
   /// the chat's state.
   Future<StateEntry> ask(int chatId, String block, String text) async {
-    final words = _trimmedMarkdown(text);
+    final words = trimmedMarkdown(text);
     if (words.isEmpty) throw _invalid('a question needs its text');
     final asked = await _write(() async {
       await _read.future;
@@ -830,7 +830,7 @@ final class StateService {
   ) async {
     final caller = await _callerOf(token);
     _checkId(block);
-    final text = _trimmedMarkdown(markdown);
+    final text = trimmedMarkdown(markdown);
     if (text.isEmpty) {
       throw _invalid(
         "an answer is the Markdown you pipe in: state reply $block "
@@ -1983,7 +1983,7 @@ final class StateService {
   static String _lineOf(String markdown) => markdown.split('\n').first.trim();
 
   /// [markdown] without its blank lines at either end.
-  static String _trimmedMarkdown(String markdown) {
+  static String trimmedMarkdown(String markdown) {
     final lines = markdown.split('\n');
     var start = 0;
     var end = lines.length;

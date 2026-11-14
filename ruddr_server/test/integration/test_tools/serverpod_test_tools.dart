@@ -74,6 +74,10 @@ import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
+import 'package:ruddr_server/src/generated/threads/chat_thread.dart'
+    as _ism7id8u;
+import 'package:ruddr_server/src/generated/threads/thread_event.dart'
+    as _ict4g0a8;
 import 'package:ruddr_server/src/generated/transcripts/chat_page.dart'
     as _in4z0o0f;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -241,6 +245,8 @@ class TestEndpoints {
 
   late final _TeamEndpoint team;
 
+  late final _ThreadsEndpoint threads;
+
   late final _UnitsEndpoint units;
 }
 
@@ -308,6 +314,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     team = _TeamEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    threads = _ThreadsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -4043,6 +4053,334 @@ class _TeamEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'branch': branch,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ThreadsEndpoint {
+  _ThreadsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_ict4g0a8.ThreadEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ict4g0a8.ThreadEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'threads',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'threads',
+              methodName: 'watch',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_in4z0o0f.ChatPage> page(
+    _ist.TestSessionBuilder sessionBuilder,
+    int threadId,
+    String? before,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'page',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'page',
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'before': before,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_in4z0o0f.ChatPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ism7id8u.ChatThread> start(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'start',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'start',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'text': text,
+            'topic': topic,
+            'fromItem': fromItem,
+            'images': images,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ism7id8u.ChatThread> write(
+    _ist.TestSessionBuilder sessionBuilder,
+    int threadId,
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'write',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'write',
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'text': text,
+            'images': images,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ism7id8u.ChatThread> resolve(
+    _ist.TestSessionBuilder sessionBuilder,
+    int threadId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'resolve',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'resolve',
+          parameters: _ist.testObjectToJson({'threadId': threadId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ism7id8u.ChatThread> read(
+    _ist.TestSessionBuilder sessionBuilder,
+    int threadId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'read',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'read',
+          parameters: _ist.testObjectToJson({'threadId': threadId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> open(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String topic,
+    String markdown,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'open',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'open',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'topic': topic,
+            'markdown': markdown,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> reply(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String thread,
+    String markdown,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'reply',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'reply',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'thread': thread,
+            'markdown': markdown,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> resolveByAgent(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String thread,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'resolveByAgent',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'resolveByAgent',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'thread': thread,
           }),
           serializationManager: _serializationManager,
         );

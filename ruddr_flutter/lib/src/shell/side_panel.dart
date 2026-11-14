@@ -25,6 +25,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'chat_area.dart';
 import 'chat_pages.dart';
+import 'chat_threads.dart';
 import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
@@ -1380,7 +1381,7 @@ class SidePanelView extends HookConsumerWidget {
                     _KindShows(
                       key: const ValueKey(PanelKind.pages),
                       on: kind == PanelKind.pages,
-                      fadesIn: shown.hasDecisions,
+                      fadesIn: shown.hasDecisions || shown.hasThreads,
                       child: _PagesShows(
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
@@ -1391,11 +1392,18 @@ class SidePanelView extends HookConsumerWidget {
                     _KindShows(
                       key: const ValueKey(PanelKind.decisions),
                       on: kind == PanelKind.decisions,
-                      fadesIn: shown.hasPages,
+                      fadesIn: shown.hasPages || shown.hasThreads,
                       child: _DecisionsShows(
                         shown: shown,
                         showing: !leaving && kind == PanelKind.decisions,
                       ),
+                    ),
+                  if (shown.threadsOf case final chat?)
+                    _KindShows(
+                      key: const ValueKey(PanelKind.threads),
+                      on: kind == PanelKind.threads,
+                      fadesIn: shown.hasPages || shown.hasDecisions,
+                      child: ChatThreads(chat: chat),
                     ),
                 ],
               ),
@@ -1660,11 +1668,13 @@ class _PanelHead extends ConsumerWidget {
       shown.pagesShown,
       shown.decisionShown,
       shown.decisionsShown,
+      shown.threadsShown,
     )) {
-      (final page?, _, _, _) => ref.watch(_pageFromProvider(page)),
-      (_, final chat?, _, _) => ref.watch(_chatFromProvider(chat)),
-      (_, _, final decision?, _) => ref.watch(_fromProvider(decision)),
-      (_, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
+      (final page?, _, _, _, _) => ref.watch(_pageFromProvider(page)),
+      (_, final chat?, _, _, _) => ref.watch(_chatFromProvider(chat)),
+      (_, _, final decision?, _, _) => ref.watch(_fromProvider(decision)),
+      (_, _, _, final chat?, _) => ref.watch(_chatFromProvider(chat)),
+      (_, _, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
       _ => '',
     };
     final ends = [

@@ -24,7 +24,8 @@ const copiedFor = Duration(milliseconds: 1500);
 /// or, as a [ghost], `.btn.sm.icon.ghost`, its glyph in ink-2 on the raised
 /// ground under the pointer, as an item's actions are (shell.md). It fades in
 /// while [shown] and out while not, taking no taps then, and screen readers
-/// find it either way, by its [label].
+/// find it either way, by its [label]. [CopyButton.action] is another of a
+/// message's actions drawn as Copy is, as Reply in thread (threads.md).
 class CopyButton extends StatefulWidget {
   const CopyButton({
     super.key,
@@ -37,10 +38,36 @@ class CopyButton extends StatefulWidget {
     this.onHover,
     this.ground,
     this.groundPast = 0,
-  });
+  }) : glyph = null,
+       onPressed = null,
+       word = 'Copy';
+
+  /// A message's action [label], drawn as Copy is with [glyph] still in
+  /// its place, and its [label] as the phone's chip's word, which a press
+  /// does through [onPressed].
+  const CopyButton.action({
+    super.key,
+    required GlyphData this.glyph,
+    required this.label,
+    required VoidCallback this.onPressed,
+    this.shown = true,
+    this.chip = false,
+    this.ghost = false,
+    this.group,
+    this.onHover,
+  }) : text = '',
+       ground = null,
+       groundPast = 0,
+       word = label;
 
   /// What it copies.
   final String text;
+
+  /// For [CopyButton.action], its glyph, what a press does and the
+  /// chip's word; Copy's own otherwise.
+  final GlyphData? glyph;
+  final VoidCallback? onPressed;
+  final String word;
 
   /// What it does, which screen readers say of it (the page's `aria-label`).
   /// The page gives it no tooltip, and its check says what it did.
@@ -104,6 +131,7 @@ class _CopyButtonState extends State<CopyButton>
   }
 
   void _copy() {
+    if (widget.onPressed case final press?) return press();
     unawaited(Clipboard.setData(ClipboardData(text: widget.text)));
     unawaited(_check.forward());
     _back?.cancel();
@@ -118,19 +146,24 @@ class _CopyButtonState extends State<CopyButton>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    Widget glyphs(Color? color) => Stack(
-      alignment: Alignment.center,
-      children: [
-        FadeTransition(
-          opacity: _unchecked,
-          child: Glyph(Glyphs.copy, size: 14, color: color),
-        ),
-        FadeTransition(
-          opacity: _checked,
-          child: Glyph(Glyphs.check, size: 14, color: color),
-        ),
-      ],
-    );
+    Widget glyphs(Color? color) => switch (widget.glyph) {
+      // An action's own glyph, still.
+      final glyph? => Glyph(glyph, size: 14, color: color),
+      // Copy's, its check cross-fading in once it copied.
+      null => Stack(
+        alignment: Alignment.center,
+        children: [
+          FadeTransition(
+            opacity: _unchecked,
+            child: Glyph(Glyphs.copy, size: 14, color: color),
+          ),
+          FadeTransition(
+            opacity: _checked,
+            child: Glyph(Glyphs.check, size: 14, color: color),
+          ),
+        ],
+      ),
+    };
     final corners = BorderRadius.circular(Radii.control);
     Widget button = MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -159,7 +192,7 @@ class _CopyButtonState extends State<CopyButton>
                       glyphs(palette.ink),
                       const SizedBox(width: 6),
                       Text(
-                        'Copy',
+                        widget.word,
                         style: TextStyle(
                           fontSize: FontSizes.s,
                           fontWeight: FontWeight.w500,

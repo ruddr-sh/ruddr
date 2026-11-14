@@ -476,7 +476,7 @@ final class PageService {
   /// holds; `notFound` for no page on the topic, or no such note.
   Future<String> reply(String token, String note, String markdown) async {
     final caller = await _decisions._callerOf(token);
-    final text = DecisionService._trimmedMarkdown(markdown);
+    final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) {
       throw DecisionService._invalid('reply needs its Markdown, piped in');
     }
@@ -1481,31 +1481,17 @@ final class PageService {
   }
 
   /// [row]'s thread, its lines in order; none before its first.
-  Future<List<Map<String, Object?>>> _threadOf(Page row) async {
-    final file = File('$_directory/${row.folder}/thread.jsonl');
-    if (!await file.exists()) return [];
-    return [
-      for (final line in await file.readAsLines())
-        if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
-    ];
-  }
+  Future<List<Map<String, Object?>>> _threadOf(Page row) =>
+      ThreadFile('$_directory/${row.folder}/thread.jsonl').read();
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
   /// written whole, then tells [get]'s streams, and for your note or write
   /// the chat and its agent, through a watch that waits, else typed in:
   /// none of them while it waits to be sent (S81). Returns the entry.
   Future<PageEntry> _addToThread(Page row, Map<String, Object?> entry) async {
-    final path = '$_directory/${row.folder}/thread.jsonl';
-    final file = File(path);
-    final before = await file.exists() ? await file.readAsString() : '';
-    final stamped = {
-      'kind': entry['kind'],
-      'at': _decisions._now().toUtc().toIso8601String(),
-      ...entry,
-    };
-    final part = File('$path.part');
-    await part.writeAsString('$before${jsonEncode(stamped)}\n', flush: true);
-    await part.rename(path);
+    final stamped = await ThreadFile(
+      '$_directory/${row.folder}/thread.jsonl',
+    ).add(entry, _decisions._now());
     final added = _entryOf(stamped);
     _tell(row, PageViewEvent(kind: PageViewEventKind.entry, entry: added));
     final yours =

@@ -83,4 +83,11 @@ fields:
   ### A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
   ### model by its name.
   runsOn: RunsOn?
+  ### The chat's thread it is in (S94; threads.md), by its row's id: your
+  ### message tagged with it, the turn that message started, or its
+  ### agent's reply there. The chat's pages leave these out and the
+  ### thread's pages hold them; the chat's live stream brings them marked.
+  ### A thread's line ([ChatItemKind.threadLine]): the thread it stands
+  ### for.
+  threadId: int?
   at: DateTime

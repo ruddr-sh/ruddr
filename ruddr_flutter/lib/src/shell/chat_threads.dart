@@ -1,0 +1,1534 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart'
+    show
+        InputBorder,
+        InputDecoration,
+        Material,
+        MaterialType,
+        TextField,
+        Tooltip;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/chat_thread.dart';
+import '../model/thread.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart' show RestsOnFoot;
+import '../widgets/follows_foot.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/unread_dot.dart';
+import 'composer.dart';
+import 'decisions_state.dart';
+import 'info_run.dart';
+import 'list_groups.dart';
+import 'margin.dart';
+import 'thread_state.dart';
+import 'thread_view.dart' show ThreadNote;
+import 'time.dart';
+
+// A chat's own threads (design page 11, lane B; threads.md; S94): each one
+// line in the chat under what started it, and behind the chat's Threads
+// door a page's margin of their cards (L57, L113, L116), in every list's
+// three groups, its box at the foot starting one; a card's messages drawn
+// as a page's notes are, its box the chat's (A70), what comes in it the
+// chat's thread in another place (AGENTS.md, Code, one core).
+
+/// Chat [ChatId]'s threads, in the order they were started, as the server
+/// tells them, kept current (S94).
+final chatThreadsProvider = StreamProvider.autoDispose
+    .family<List<ChatThread>, ChatId>(
+      (ref, chat) => ref.watch(backendProvider).watchThreads(chat),
+      retry: (_, _) => null,
+    );
+
+/// A chat's thread, by the chat and the thread, as [chatThreadsProvider]
+/// tells it; null while it doesn't.
+final chatThreadProvider = Provider.autoDispose
+    .family<ChatThread?, (ChatId, ChatThreadId)>(
+      (ref, of) => ref.watch(
+        chatThreadsProvider(of.$1).select(
+          (threads) =>
+              threads.value?.where((each) => each.id == of.$2).firstOrNull,
+        ),
+      ),
+    );
+
+/// Where [thread] stands in its list (A77; navigation.md, *Every list in
+/// three groups*): waiting while the agent wrote last in a thread you wrote
+/// in, as the server says, answered while it is open otherwise, and
+/// settled once resolved.
+Standing threadStanding(ChatThread thread) => !thread.open
+    ? Standing.settled
+    : thread.waitsOnYou
+    ? Standing.waiting
+    : Standing.answered;
+
+/// How many replies [thread] has, as its line and its card say it.
+String repliesLabel(ChatThread thread) =>
+    thread.replies == 1 ? '1 reply' : '${thread.replies} replies';
+
+/// The first words of [text], as a new thread's title holds them until you
+/// give it one (threads.md, *Reply in thread*): its first line, up to the
+/// first stop, cut at a word near 60 characters.
+String firstWordsOf(String text) {
+  final line = text.trim().split('\n').first.trim();
+  final stop = RegExp(r'[.!?:;,]').firstMatch(line);
+  final words = stop == null ? line : line.substring(0, stop.start);
+  if (words.length <= 60) return words.trim();
+  final cut = words.lastIndexOf(' ', 60);
+  return words.substring(0, cut > 20 ? cut : 60).trim();
+}
+
+/// A thread's line in the chat (design page 11's `.tl`; threads.md, *The
+/// chat shows its line alone*): under the message it started from, at that
+/// message's side, or under who started it from nothing, coordinator's or
+/// yours: its topic, how many replies, a dot before them for one you
+/// haven't read, and the last one's time; Resolved and its topic once
+/// resolved, folding to it in place. Its ground rises under the pointer
+/// and while the panel shows its thread; a click shows it whole in its
+/// card. [gap] is the room the chat keeps over a piece.
+class ChatThreadLine extends ConsumerWidget {
+  const ChatThreadLine({
+    super.key,
+    required this.line,
+    required this.chat,
+    required this.now,
+    required this.gap,
+  });
+
+  final ThreadLine line;
+  final Chat chat;
+  final DateTime now;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final thread = ref.watch(chatThreadProvider((chat.id, line.thread)));
+    if (thread == null) return const SizedBox(width: double.infinity);
+    final from = thread.fromItem;
+    final yours = from == null
+        ? !thread.byAgent
+        : ref.watch(
+            threadProvider(chat.id).select(
+              (shown) =>
+                  shown.items.where((item) => item.id == from).firstOrNull
+                      is YourMessage,
+            ),
+          );
+    final selected = ref.watch(
+      sidePanelProvider.select(
+        (panel) =>
+            panel.threadsShown == chat.id &&
+            switch (panel.threadShows) {
+              ThreadFocus(:final thread) => thread == line.thread,
+              _ => false,
+            },
+      ),
+    );
+    final pill = LayoutBuilder(
+      builder: (context, room) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: room.maxWidth * .78),
+        child: _LinePill(
+          thread: thread,
+          selected: selected,
+          now: now,
+          onTap: () => ref
+              .read(sidePanelProvider.notifier)
+              .openThread(chat.id, thread.id),
+        ),
+      ),
+    );
+    final side = yours ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    // Under its message, close under it.
+    if (from != null) {
+      return Padding(
+        padding: EdgeInsets.only(top: math.min(gap, 4)),
+        child: Column(crossAxisAlignment: side, children: [pill]),
+      );
+    }
+    // Under who started it, as under a message (the owner's note on p2).
+    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return Padding(
+      padding: EdgeInsets.only(top: gap),
+      child: Column(
+        crossAxisAlignment: side,
+        spacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (!yours)
+                Avatar(
+                  seed: chat.avatarSeed,
+                  colors: AvatarPalettes.of(chat.palette),
+                  size: 16,
+                  ring: palette.page,
+                ),
+              Text(
+                yours
+                    ? 'You started a thread'
+                    : '${chat.memberName ?? 'coordinator'} started a thread',
+                style: small,
+              ),
+            ],
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: yours ? 0 : 24),
+            child: pill,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A thread's line itself (`.tl`, `.tl.sel`, `.tl.done`).
+class _LinePill extends HookWidget {
+  const _LinePill({
+    required this.thread,
+    required this.selected,
+    required this.now,
+    required this.onTap,
+  });
+
+  final ChatThread thread;
+  final bool selected;
+  final DateTime now;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final hovered = useState(false);
+    final done = !thread.open;
+    final muted = done ? palette.ink4 : palette.ink3;
+    final words = Row(
+      key: ValueKey(done),
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        Glyph(done ? Glyphs.check : Glyphs.thread, size: 14, color: muted),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (done) const TextSpan(text: 'Resolved · '),
+                TextSpan(
+                  text: thread.topic,
+                  style: TextStyle(
+                    fontWeight: done ? FontWeight.w400 : FontWeight.w500,
+                    color: done ? palette.ink3 : palette.ink,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (thread.unread && !done) ...[
+              const UnreadDot(),
+              const SizedBox(width: UnreadDot.gap),
+            ],
+            Text(repliesLabel(thread)),
+          ],
+        ),
+        if (!done && thread.lastAt != null)
+          Text(stampLabel(thread.lastAt!, now)),
+      ],
+    );
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: done
+            ? 'Resolved thread ${thread.topic}, ${repliesLabel(thread)}'
+            : 'Thread ${thread.topic}, ${repliesLabel(thread)}',
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value || selected,
+              builder: (context, ground, child) => Container(
+                height: 28,
+                padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * ground,
+                  ),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                  // Its ring gives way to its ground, as `.tl.sel` has it.
+                  border: done
+                      ? null
+                      : Border.all(
+                          color: palette.line.withValues(
+                            alpha: palette.line.a * (1 - ground),
+                          ),
+                        ),
+                ),
+                child: child,
+              ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  height: 1,
+                  color: muted,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 1,
+                  // Resolved, it folds to its one line in place; at once
+                  // under reduced motion, as an AnimatedSize given no time
+                  // lays itself out again as it lays out.
+                  child: motion.medium == Duration.zero
+                      ? words
+                      : AnimatedSize(
+                          duration: motion.medium,
+                          curve: Motion.curve,
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedSwitcher(
+                            duration: motion.medium,
+                            switchInCurve: Motion.curve,
+                            switchOutCurve: Motion.reverseCurve,
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [...previous, ?current],
+                            ),
+                            child: words,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child], chat [chat]'s message holding [items], by their ids, ringed
+/// while the new thread's card it starts is open (design page 11's
+/// `.msg.hl`): a light ring at its [corners], fading in and out as a
+/// small change of state does.
+class ThreadFromRing extends ConsumerWidget {
+  const ThreadFromRing({
+    super.key,
+    required this.chat,
+    required this.items,
+    required this.corners,
+    required this.child,
+  });
+
+  final ChatId chat;
+  final Set<String> items;
+  final BorderRadius corners;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final ringed = ref.watch(
+      sidePanelProvider.select(
+        (panel) =>
+            panel.threadsShown == chat &&
+            switch (panel.threadShows) {
+              ThreadReply(:final from) => items.contains(from),
+              _ => false,
+            },
+      ),
+    );
+    // As a small change of state does (StateFade's time and curve), painted
+    // around the message rather than a fade or a ground of its own in it,
+    // as its dim and its bubble's ground are.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: ringed ? 1 : 0),
+      duration: Motion.of(context).short,
+      curve: Motion.curve,
+      builder: (context, ring, child) => CustomPaint(
+        painter: _Ring(
+          corners: corners,
+          color: palette.ink3.withValues(alpha: palette.ink3.a * ring),
+        ),
+        child: child,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// A ring 1.5 px wide just outside a box with [corners], in [color]
+/// (`.msg.hl .bubble`'s `box-shadow: 0 0 0 1.5px`).
+class _Ring extends CustomPainter {
+  const _Ring({required this.corners, required this.color});
+
+  final BorderRadius corners;
+  final Color color;
+
+  static const _width = 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color.a == 0) return;
+    canvas.drawRRect(
+      corners.toRRect(Offset.zero & size).inflate(_width / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _width
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Ring oldDelegate) =>
+      oldDelegate.corners != corners || oldDelegate.color != color;
+}
+
+/// What the box a new thread of [chat] is written in is known by.
+Object newThreadDraft(ChatId chat) => ('new thread', chat);
+
+/// Chat [chat]'s threads in the panel or on the phone's screen (design
+/// page 11, lane B; threads.md, *The panel is a page's margin*): on the
+/// margin's ground, the cards in every list's three groups, a thread given
+/// the whole panel in their place; and the box that starts one at the
+/// foot.
+class ChatThreads extends ConsumerWidget {
+  const ChatThreads({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final shows = ref.watch(sidePanelProvider.select((p) => p.threadShows));
+    final threads =
+        ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    if (shows case ThreadFocus(:final thread, panel: true)) {
+      if (threads.where((each) => each.id == thread).firstOrNull
+          case final found?) {
+        return ThreadWhole(chat: chat, thread: found);
+      }
+    }
+    return ColoredBox(
+      color: palette.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: phone
+                ? _PhoneCards(chat: chat, threads: threads, shows: shows)
+                : _MarginThreads(chat: chat, threads: threads, shows: shows),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: NewThreadBox(chat: chat),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [threads] by where they stand, the latest moved first in each.
+Map<Standing, List<ChatThread>> _grouped(List<ChatThread> threads) {
+  final groups = <Standing, List<ChatThread>>{};
+  for (final thread in threads) {
+    (groups[threadStanding(thread)] ??= []).add(thread);
+  }
+  for (final group in groups.values) {
+    group.sort((a, b) => b.movedAt.compareTo(a.movedAt));
+  }
+  return groups;
+}
+
+/// What a card shows: its line, its first and last messages with its box,
+/// or the whole thread.
+enum ThreadCardLook { line, open, whole }
+
+/// The look of [thread]'s card in its group: Waiting on you stands open,
+/// the others at their line, and the one focused, rested on or given the
+/// whole card shows whole (L116).
+ThreadCardLook _lookOf(ChatThread thread, {required bool whole}) => whole
+    ? ThreadCardLook.whole
+    : threadStanding(thread) == Standing.waiting
+    ? ThreadCardLook.open
+    : ThreadCardLook.line;
+
+/// A margin of [threads]' cards (the page margin's, L57, L113, L116; the
+/// coordinator's p4): each group under its head, a card each stacked
+/// down from the top, piles at the top and foot when they don't fit, a
+/// card you rest on opening whole in place as the ones below glide down;
+/// Settled folded under its row until a click; a new thread's card from a
+/// message on top, Reply in thread's.
+class _MarginThreads extends HookConsumerWidget {
+  const _MarginThreads({
+    required this.chat,
+    required this.threads,
+    required this.shows,
+  });
+
+  final ChatId chat;
+  final List<ChatThread> threads;
+  final ThreadShows shows;
+
+  static const _top = 2.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rects = useMemoized(() => ValueNotifier<Map<String, Rect>>({}));
+    useEffect(() => rects.dispose, [rects]);
+    final settledOpen = useState(false);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final groups = _grouped(threads);
+    final focused = switch (shows) {
+      ThreadFocus(:final thread) => thread,
+      _ => null,
+    };
+    final reply = switch (shows) {
+      ThreadReply(:final from) => from,
+      _ => null,
+    };
+    String keyOf(ChatThread thread) => 'thread:${thread.id.value}';
+    MarginCard cardOf(ChatThread thread) => MarginCard(
+      keyOf(thread),
+      (resting) => ThreadCard(
+        chat: chat,
+        thread: thread,
+        look: _lookOf(thread, whole: thread.id == focused || resting),
+        focused: thread.id == focused,
+        raised: resting && thread.id != focused,
+      ),
+    );
+    final cards = [
+      if (reply != null)
+        MarginCard(
+          'reply:$reply',
+          (_) => ReplyCard(chat: chat, from: reply),
+          rests: false,
+        ),
+      for (final standing in Standing.values)
+        if (groups[standing] case final group?) ...[
+          MarginCard(
+            'group:${standing.name}',
+            (_) => ListSection(
+              standing.label,
+              group.length,
+              padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
+            ),
+            rests: false,
+          ),
+          if (standing == Standing.settled)
+            MarginCard(
+              'resolved',
+              (_) => ResolvedRow(
+                count: group.length,
+                open: settledOpen.value,
+                onTap: () => settledOpen.value = !settledOpen.value,
+              ),
+              rests: false,
+            ),
+          for (final thread in group)
+            if (standing != Standing.settled ||
+                settledOpen.value ||
+                thread.id == focused)
+              cardOf(thread),
+        ],
+    ];
+    final whole = switch ((reply, focused)) {
+      (final from?, _) => 'reply:$from',
+      (_, final thread?) => 'thread:${thread.value}',
+      _ => null,
+    };
+    return MarginCards(
+      top: _top,
+      elementOf: (_) => const Rect.fromLTWH(0, _top, 0, 1),
+      levels: _MarginThreads,
+      rects: rects,
+      cards: cards,
+      whole: whole,
+      onTapAround: shows is ThreadList
+          ? null
+          : () => panel.showThreads(const ThreadList()),
+    );
+  }
+}
+
+/// [threads]' cards on the phone's screen (design page 11, *Phone*, lane
+/// B): the same cards in their groups, scrolling, Answered at its line
+/// until a tap opens it whole in its card.
+class _PhoneCards extends HookConsumerWidget {
+  const _PhoneCards({
+    required this.chat,
+    required this.threads,
+    required this.shows,
+  });
+
+  final ChatId chat;
+  final List<ChatThread> threads;
+  final ThreadShows shows;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settledOpen = useState(false);
+    final groups = _grouped(threads);
+    final focused = switch (shows) {
+      ThreadFocus(:final thread) => thread,
+      _ => null,
+    };
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
+      child: GlideColumn(
+        gap: marginGap,
+        children: [
+          if (shows case ThreadReply(:final from))
+            ReplyCard(key: ValueKey('reply:$from'), chat: chat, from: from),
+          for (final standing in Standing.values)
+            if (groups[standing] case final group?) ...[
+              ListSection(
+                standing.label,
+                group.length,
+                key: ValueKey(standing),
+                padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
+              ),
+              if (standing == Standing.settled)
+                ResolvedRow(
+                  key: const ValueKey('resolved'),
+                  count: group.length,
+                  open: settledOpen.value,
+                  onTap: () => settledOpen.value = !settledOpen.value,
+                ),
+              for (final thread in group)
+                if (standing != Standing.settled ||
+                    settledOpen.value ||
+                    thread.id == focused)
+                  ThreadCard(
+                    key: ValueKey(thread.id),
+                    chat: chat,
+                    thread: thread,
+                    look: _lookOf(thread, whole: thread.id == focused),
+                    focused: thread.id == focused,
+                  ),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A thread's card (design page 11's `.tc`): its head, its topic, how many
+/// replies and when, a dot for one you haven't read; open, its first
+/// message and its last, those between folded under N more, and its box;
+/// whole, every message, who resolved it once resolved, and its box, its
+/// head's Resolve and Open in the panel shown; or its line alone. Its
+/// messages are drawn as a page's notes are ([YourNote], [AgentNote]), what
+/// its turns ran folded as the chat folds a run. A pointer down on it
+/// shows it whole, focused, ringed while you're in it ([CardGround]);
+/// [raised] alone, as the pointer rests on it, it rises over the others.
+/// Showing whole, its replies are read.
+class ThreadCard extends HookConsumerWidget {
+  const ThreadCard({
+    super.key,
+    required this.chat,
+    required this.thread,
+    required this.look,
+    required this.focused,
+    this.raised = false,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final ThreadCardLook look;
+  final bool focused;
+  final bool raised;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final whole = look == ThreadCardLook.whole;
+    // Its messages come while it stands at its line, so that resting on it
+    // shows them at once; it is read once it shows whole with its agent's
+    // words up to its latest, never before you could see them.
+    final drawn = ref.watch(
+      chatThreadItemsProvider((
+        chat,
+        thread.id,
+      )).select((items) => drawsLatest(thread, items)),
+    );
+    final read = whole && drawn && thread.unread;
+    useEffect(() {
+      if (read) {
+        unawaited(
+          ref
+              .read(backendProvider)
+              .readThread(thread.id)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+      return null;
+    }, [read]);
+    void focus() {
+      if (!focused) panel.openThread(chat, thread.id);
+    }
+
+    final head = _CardHead(
+      chat: chat,
+      thread: thread,
+      look: look,
+      actions: whole,
+    );
+    final Widget shown = switch (look) {
+      ThreadCardLook.line => Padding(
+        key: const ValueKey(ThreadCardLook.line),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: head,
+      ),
+      _ => _CardBody(
+        key: ValueKey(look),
+        chat: chat,
+        thread: thread,
+        whole: whole,
+        head: head,
+        onMore: focus,
+      ),
+    };
+    return Semantics(
+      container: true,
+      label: 'Thread ${thread.topic}',
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) => focus(),
+        child: MouseRegion(
+          cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+            child: CardGround(
+              focused: focused,
+              raised: raised,
+              child: CardShift(child: shown),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A card's head (`.tc-h`): its thread's icon, a check once resolved, its
+/// topic, and how many replies and when, a dot before them while one is
+/// unread; with [actions], Resolve while it is open and Open in the panel.
+class _CardHead extends ConsumerWidget {
+  const _CardHead({
+    required this.chat,
+    required this.thread,
+    required this.look,
+    required this.actions,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final ThreadCardLook look;
+  final bool actions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = ref.watch(clockProvider).now();
+    final at = thread.lastAt ?? thread.openedAt;
+    final count = look == ThreadCardLook.open
+        ? stampLabel(at, now)
+        : '${repliesLabel(thread)} · ${stampLabel(at, now)}';
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    Widget tipped(String tip, Widget button) =>
+        phone ? button : Tooltip(message: tip, child: button);
+    final panel = ref.read(sidePanelProvider.notifier);
+    return SizedBox(
+      height: 20,
+      child: Row(
+        spacing: 8,
+        children: [
+          Glyph(
+            thread.open ? Glyphs.thread : Glyphs.check,
+            size: 13,
+            color: palette.ink3,
+          ),
+          Expanded(
+            child: Text(
+              thread.topic,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                fontWeight: FontWeight.w500,
+                color: palette.ink,
+              ),
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (thread.unread) ...[
+                const UnreadDot(),
+                const SizedBox(width: UnreadDot.gap),
+              ],
+              Text(
+                count,
+                style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+              ),
+            ],
+          ),
+          // Its actions, as an item's are: shown only rested on, clicked or
+          // tapped (shell.md, *An item's actions are icons*).
+          if (actions) ...[
+            if (thread.open)
+              tipped(
+                'Resolve',
+                IconButtonGhost(
+                  glyph: Glyphs.check,
+                  label: 'Resolve',
+                  onPressed: () => unawaited(
+                    resolveThread(
+                      ProviderScope.containerOf(context, listen: false),
+                      thread.id,
+                    ),
+                  ),
+                ),
+              ),
+            tipped(
+              'Open in the panel',
+              IconButtonGhost(
+                glyph: Glyphs.expand,
+                label: 'Open in the panel',
+                onPressed: () => panel.openThread(chat, thread.id, panel: true),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Resolves [thread] as you, as its agent's `ruddr thread resolve` does;
+/// one the server refuses is let be, the thread standing as it was. Read
+/// through [container], as the card that asked moves to Settled meanwhile.
+Future<void> resolveThread(
+  ProviderContainer container,
+  ChatThreadId thread,
+) async {
+  try {
+    await container.read(backendProvider).resolveThread(thread);
+  } on Object catch (_) {
+    // The thread stays open, its card where it stood.
+  }
+}
+
+/// An open or whole card's messages and box (`.tc` open and `.tc.focus`):
+/// [head], then its messages, the first and the last with N more between
+/// unless [whole], a band saying who resolved it once resolved, and the
+/// box. Whole, it follows what comes in at its foot (L69), scrolling in the
+/// room the margin gives it.
+class _CardBody extends HookConsumerWidget {
+  const _CardBody({
+    super.key,
+    required this.chat,
+    required this.thread,
+    required this.whole,
+    required this.head,
+    required this.onMore,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final bool whole;
+  final Widget head;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notes = useThreadNotes(ref, chat, thread.id);
+    final palette = Palette.of(context);
+    final shown = whole || notes.length <= 2
+        ? notes
+        : [
+            notes.first,
+            _MoreRow(
+              key: const ValueKey('more'),
+              count: notes.length - 2,
+              onTap: onMore,
+            ),
+            notes.last,
+          ];
+    final band = thread.open
+        ? null
+        : ResolvedBand(
+            key: const ValueKey('resolved'),
+            chat: chat,
+            thread: thread,
+          );
+    final messages = GlideColumn(gap: 8, children: [...shown, ?band]);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          head,
+          if (whole)
+            Flexible(
+              // It rests on its newest message as the chat does, so that
+              // what comes at its foot opens there (motion.md, The thread).
+              child: FollowsFoot(
+                entries: notes.length,
+                child: RestsOnFoot(child: messages),
+              ),
+            )
+          else
+            messages,
+          DefaultTextStyle.merge(
+            style: TextStyle(color: palette.ink),
+            child: ThreadBox(chat: chat, thread: thread),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// N more between a card's first and last messages (`.tc-fold`): a line
+/// each side; a click shows the thread whole.
+class _MoreRow extends StatelessWidget {
+  const _MoreRow({super.key, required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final line = Expanded(child: Container(height: 1, color: palette.line));
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Row(
+            spacing: 8,
+            children: [
+              line,
+              Text(
+                '$count more',
+                style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+              ),
+              line,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Who resolved [thread] and when (`.band`): Writing opens it again, as a
+/// page's note does.
+class ResolvedBand extends ConsumerWidget {
+  const ResolvedBand({super.key, required this.chat, required this.thread});
+
+  final ChatId chat;
+  final ChatThread thread;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = ref.watch(clockProvider).now();
+    final agent = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value
+            ?.where((each) => each.id == chat)
+            .firstOrNull
+            ?.memberName,
+      ),
+    );
+    final who = thread.resolvedByAgent ?? false
+        ? agent ?? 'coordinator'
+        : 'you';
+    final at = thread.resolvedAt;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.well,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Glyph(Glyphs.check, size: 13, color: palette.ink3),
+          ),
+          Expanded(
+            child: Text(
+              at == null
+                  ? 'Resolved by $who. Writing opens it again.'
+                  : 'Resolved by $who at ${stampLabel(at, now)}. '
+                        'Writing opens it again.',
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                height: 1.4,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether [items], [thread]'s messages as the window holds them, have its
+/// agent's words up to the latest its row records ([ChatThread.agentAt]),
+/// which reading it reads to (S94): only then does a card or the whole
+/// panel showing it read it, never on its row alone (the app-reviewer's
+/// A84 rounds 1 and 2).
+bool drawsLatest(ChatThread thread, Thread items) {
+  if (!items.loaded) return false;
+  final latest = thread.agentAt;
+  return latest == null ||
+      items.items.any(
+        (item) => item is AgentMessage && !item.at.isBefore(latest),
+      );
+}
+
+/// [thread]'s messages, chat [chat]'s, as its cards and its whole panel
+/// draw them: the chat's own in a page note's look ([ThreadNote]), yours
+/// as you wrote them, its agent's led by its face, its name and when, and
+/// what its turns ran folded as the chat folds a run ([InfoRun]), each
+/// known by its first item, as it was first drawn. Reads the thread's
+/// pages back to its start, the message it started from.
+List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
+  final of = (chat, thread);
+  final items = ref.watch(chatThreadItemsProvider(of));
+  final more = items.loaded && !items.atStart && !items.loadingOlder;
+  useEffect(() {
+    if (more) {
+      unawaited(ref.read(chatThreadItemsProvider(of).notifier).loadOlder());
+    }
+    return null;
+  }, [more, items.pages]);
+  final row = ref.watch(
+    chatsProvider.select(
+      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+    ),
+  );
+  final now = useTime(ref.watch(clockProvider), (now) {
+    DateTime? soonest;
+    for (final item in items.items) {
+      final next = stampLabelChanges(item.at, now);
+      if (next != null && (soonest == null || next.isBefore(soonest))) {
+        soonest = next;
+      }
+    }
+    return soonest;
+  });
+  return [
+    for (final entry in entriesOf(items.items, fromStart: items.atStart))
+      if (entry.items.firstOrNull case final first?)
+        switch (entry) {
+          final Bubble bubble => ThreadNote(
+            key: ValueKey(items.fromQueue[first.id] ?? first.id),
+            chat: chat,
+            thread: thread,
+            bubble: bubble,
+            face: row,
+            now: now,
+            arrivals: items.arrived,
+            drawnAs: items.fromQueue,
+          ),
+          final Run run when row != null => InfoRun(
+            key: ValueKey(first.id),
+            run: run,
+            chat: row,
+          ),
+          _ => null,
+        },
+  ].nonNulls.toList();
+}
+
+/// The box at [thread]'s card's foot, or its whole panel's (design page
+/// 11's `.tfl`, `.tfld`): the one message box (A70), in a card's look, or
+/// the chat's given the whole panel; what you write in it goes to the
+/// chat's agent tagged with the thread, through the thread's own thread,
+/// as the chat's box sends (AGENTS.md, Code, one core), and opens it again
+/// once resolved.
+class ThreadBox extends ConsumerWidget {
+  const ThreadBox({
+    super.key,
+    required this.chat,
+    required this.thread,
+    this.look = BoxLook.card,
+    this.focus,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final BoxLook look;
+  final FocusNode? focus;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MessageBox(
+    draft: threadDraft(thread.id),
+    look: look,
+    send: BoxSend.whileWritten,
+    growsUp: look != BoxLook.card,
+    focus: focus,
+    hint: 'Reply in ${thread.topic}…',
+    onSend: (text, images) => ref
+        .read(chatThreadItemsProvider((chat, thread.id)).notifier)
+        .send(text, images: images),
+  );
+}
+
+/// A new thread's card from chat [chat]'s message [from], by its id, on
+/// top of the others (design page 11, *Reply in thread*, lane B;
+/// threads.md): its title at its head, the message's first words, which a
+/// click selects so that typing replaces them; the message, as yours or
+/// its agent's; and its box, ready for your first reply, the cursor in it.
+/// Enter sends to the chat's agent tagged with the new thread, which then
+/// shows whole in its card; Escape closes it.
+class ReplyCard extends HookConsumerWidget {
+  const ReplyCard({super.key, required this.chat, required this.from});
+
+  final ChatId chat;
+  final String from;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final item = ref.watch(
+      threadProvider(chat).select(
+        (shown) => shown.items.where((each) => each.id == from).firstOrNull,
+      ),
+    );
+    final words = switch (item) {
+      YourMessage(:final text) || AgentMessage(:final text) => text,
+      _ => '',
+    };
+    final title = useTextEditingController(text: firstWordsOf(words));
+    final titleFocus = useFocusNode();
+    final box = useFocusNode();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (box.context != null) box.requestFocus();
+      });
+      return null;
+    }, [from]);
+    // A click on the title selects its words, so that typing replaces
+    // them (the coordinator's p1).
+    useEffect(() {
+      void selectAll() {
+        if (titleFocus.hasFocus) {
+          title.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: title.text.length,
+          );
+        }
+      }
+
+      titleFocus.addListener(selectAll);
+      return () => titleFocus.removeListener(selectAll);
+    }, [titleFocus]);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    );
+    final now = ref.watch(clockProvider).now();
+    // The chat's message, as the thread's own are drawn.
+    final message = switch (item) {
+      final ThreadItem shown
+          when shown is YourMessage || shown is AgentMessage =>
+        ThreadNote(
+          chat: chat,
+          thread: null,
+          bubble: Bubble([shown]),
+          face: row,
+          now: now,
+        ),
+      _ => const SizedBox.shrink(),
+    };
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            panel.showThreads(const ThreadList()),
+      },
+      child: Semantics(
+        container: true,
+        label: 'A new thread',
+        child: CardGround(
+          focused: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Glyph(Glyphs.thread, size: 13, color: palette.ink3),
+                    Expanded(
+                      child: Container(
+                        height: 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: palette.line2),
+                        ),
+                        child: _TitleField(
+                          controller: title,
+                          focus: titleFocus,
+                          hint: 'Title (optional)',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                          onSubmitted: box.requestFocus,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                message,
+                MessageBox(
+                  draft: ('reply in thread', chat, from),
+                  look: BoxLook.card,
+                  send: BoxSend.whileWritten,
+                  growsUp: false,
+                  focus: box,
+                  hint: 'Start the thread…',
+                  onSend: (text, images) async {
+                    final topic = title.text.trim();
+                    final started = await ref
+                        .read(backendProvider)
+                        .startThread(
+                          chat,
+                          text,
+                          topic: topic.isEmpty ? null : topic,
+                          fromItem: from,
+                          images: images,
+                        );
+                    panel.openThread(chat, started.id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A one-line field for a thread's title, its [hint] small, italic and
+/// muted while empty (`.cmp-title.ph`); Enter goes on through
+/// [onSubmitted].
+class _TitleField extends StatelessWidget {
+  const _TitleField({
+    required this.controller,
+    required this.focus,
+    required this.hint,
+    required this.style,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focus;
+  final String hint;
+  final TextStyle style;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: controller,
+        focusNode: focus,
+        maxLines: 1,
+        onSubmitted: (_) => onSubmitted(),
+        onTapOutside: (_) => focus.unfocus(),
+        cursorColor: palette.ink,
+        style: style.copyWith(letterSpacing: 0, height: 1.3),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: TextStyle(
+            fontSize: 12.5,
+            fontStyle: FontStyle.italic,
+            fontWeight: FontWeight.w400,
+            letterSpacing: 0,
+            height: 1.3,
+            color: palette.ink4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The box at the Threads panel's foot (design page 11's `.composer.tnew`;
+/// threads.md, *A thread starts from a message, or from nothing*): a title
+/// row you can leave empty over the one message box (A70); Enter in the
+/// title goes to the message, and Enter there starts the thread, titled,
+/// or named by your first words, which then shows whole in its card.
+class NewThreadBox extends HookConsumerWidget {
+  const NewThreadBox({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final title = useTextEditingController();
+    final titleFocus = useFocusNode();
+    final box = useFocusNode();
+    final panel = ref.read(sidePanelProvider.notifier);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(BoxLook.chat.radius),
+        border: Border.all(color: palette.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 7),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: palette.line)),
+            ),
+            child: _TitleField(
+              controller: title,
+              focus: titleFocus,
+              hint: 'Title (optional)',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+              onSubmitted: box.requestFocus,
+            ),
+          ),
+          MessageBox(
+            draft: newThreadDraft(chat),
+            look: BoxLook.note,
+            ground: palette.page,
+            focus: box,
+            hint: 'Start a thread…',
+            onSend: (text, images) async {
+              final topic = title.text.trim();
+              final started = await ref
+                  .read(backendProvider)
+                  .startThread(
+                    chat,
+                    text,
+                    topic: topic.isEmpty ? null : topic,
+                    images: images,
+                  );
+              title.clear();
+              panel.openThread(chat, started.id);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A thread given the whole panel (design page 11, *Given the whole
+/// panel*): ‹ Threads, its topic, how many replies and Resolve at its top;
+/// where it started, from your message or its agent's, then its messages
+/// drawn as its card draws them, following what comes in at its foot
+/// (L69); its box at the foot. ‹ Threads and Escape fold it back into its
+/// card. Showing, its replies are read. Without its [bar], as on the
+/// phone, whose app bar says its topic and Back folds it.
+class ThreadWhole extends HookConsumerWidget {
+  const ThreadWhole({
+    super.key,
+    required this.chat,
+    required this.thread,
+    this.bar = true,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final bool bar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final notes = useThreadNotes(ref, chat, thread.id);
+    // Read once it shows its agent's words up to its latest, never before
+    // you could see them.
+    final read =
+        thread.unread &&
+        ref.watch(
+          chatThreadItemsProvider((
+            chat,
+            thread.id,
+          )).select((items) => drawsLatest(thread, items)),
+        );
+    useEffect(() {
+      if (read) {
+        unawaited(
+          ref
+              .read(backendProvider)
+              .readThread(thread.id)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+      return null;
+    }, [read]);
+    final now = ref.watch(clockProvider).now();
+    final yours = ref.watch(
+      chatThreadItemsProvider((chat, thread.id)).select(
+        (shown) => shown.atStart && shown.items.firstOrNull is YourMessage,
+      ),
+    );
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final from = thread.fromItem == null
+        ? null
+        : '${yours ? 'From your message' : 'From its message'} · '
+              '${stampLabel(thread.fromAt ?? thread.openedAt, now)}';
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            panel.openThread(chat, thread.id),
+      },
+      child: ColoredBox(
+        color: palette.page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (bar)
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: palette.line)),
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    BackToThreads(
+                      onTap: () => panel.openThread(chat, thread.id),
+                    ),
+                    Expanded(
+                      child: Text(
+                        thread.topic,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.m,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                    Text(repliesLabel(thread), style: small),
+                    if (thread.open)
+                      Button(
+                        glyph: Glyphs.check,
+                        label: 'Resolve',
+                        look: ButtonLook.ghost,
+                        small: true,
+                        onPressed: () => unawaited(
+                          resolveThread(
+                            ProviderScope.containerOf(context, listen: false),
+                            thread.id,
+                          ),
+                        ),
+                      )
+                    else
+                      Text('Resolved', style: small),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: FollowsFoot(
+                entries: notes.length,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                // It rests on its newest message as the chat does, so that
+                // what comes at its foot opens there (motion.md, The
+                // thread).
+                child: RestsOnFoot(
+                  child: GlideColumn(
+                    gap: 10,
+                    children: [
+                      if (from != null)
+                        Text(from, key: const ValueKey('from'), style: small),
+                      ...notes,
+                      if (!thread.open)
+                        ResolvedBand(
+                          key: const ValueKey('resolved'),
+                          chat: chat,
+                          thread: thread,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: ThreadBox(chat: chat, thread: thread, look: BoxLook.chat),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -250,5 +250,6 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.approval ||
   ChatItemKind.pageCard ||
   ChatItemKind.runsOn ||
+  ChatItemKind.threadLine ||
   ChatItemKind.unknown => _Step.none,
 };

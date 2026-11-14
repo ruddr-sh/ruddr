@@ -1,0 +1,95 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/threads_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+
+import '../support/motion.dart';
+import '../support/pages.dart';
+import '../support/thread_fixtures.dart';
+import '../support/threads.dart';
+
+// A chat's threads on the phone (design page 11, *Phone*, lane B;
+// threads.md, *The phone*): a screen over the chat from its app bar's
+// Threads, Answered at its line until a tap opens it whole in its card;
+// Back folds it, then goes up to the chat.
+
+/// Presses the system's Back, as the phone's gesture does, and lets what
+/// it moves end.
+Future<void> pressBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await settle(tester);
+}
+
+void main() {
+  group('Given Design pages with its threads, on the phone,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = Threaded.backend();
+    });
+
+    testWidgets('when its Threads is tapped in the app bar, '
+        'then the Threads screen shows A context with no window open.', (
+      tester,
+    ) async {
+      await startThreadedPhone(tester, backend);
+
+      await goThrough(tester, PanelKind.threads);
+      await settle(tester);
+
+      expect(
+        (
+          screen: find.byType(ThreadsScreen).evaluate().length,
+          look: lookOf(tester, Threaded.context),
+        ),
+        (screen: 1, look: ThreadCardLook.open),
+      );
+    });
+
+    testWidgets('when its Threads and Pause beside the name are tapped, '
+        'then its card shows whole.', (tester) async {
+      await startThreadedPhone(tester, backend);
+      await goThrough(tester, PanelKind.threads);
+
+      await tapThenSettle(tester, cardOf(Threaded.pause));
+
+      expect(lookOf(tester, Threaded.pause), ThreadCardLook.whole);
+    });
+
+    testWidgets('when its Threads, Pause beside the name and Back are tapped, '
+        'then the card folds back to its line, the screen staying.', (
+      tester,
+    ) async {
+      await startThreadedPhone(tester, backend);
+      await goThrough(tester, PanelKind.threads);
+      await tapThenSettle(tester, cardOf(Threaded.pause));
+
+      await pressBack(tester);
+
+      expect(
+        (
+          shows: panelOf(tester).threadShows,
+          screen: find.byType(ThreadsScreen).evaluate().length,
+        ),
+        (shows: const ThreadList(), screen: 1),
+      );
+    });
+
+    testWidgets('when its Threads is tapped and Back, '
+        'then the chat shows again, its threads put away.', (tester) async {
+      await startThreadedPhone(tester, backend);
+      await goThrough(tester, PanelKind.threads);
+
+      await pressBack(tester);
+
+      expect(
+        (
+          threads: panelOf(tester).threadsShown,
+          screen: find.byType(ThreadsScreen).evaluate().length,
+        ),
+        (threads: null, screen: 0),
+      );
+    });
+  });
+}

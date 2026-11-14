@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -351,6 +352,47 @@ abstract interface class Backend {
   /// block's thread gains too. One the server refuses, as on a block dropped
   /// meanwhile, is [Refused].
   Future<StateEntry> askState(ChatId chat, String block, String text);
+
+  /// Chat [chat]'s threads (S94; threads.md), in the order they were
+  /// started, as the server lists them, then again at each change of
+  /// one, a new one too.
+  Stream<List<ChatThread>> watchThreads(ChatId chat);
+
+  /// A page of [thread]'s messages, as [page] reads a chat's: its newest,
+  /// or the one that ends where [before] says. The message it started
+  /// from comes first, then yours, the turns they started and its agent's
+  /// replies.
+  Future<ThreadPage> threadPage(ChatThreadId thread, {String? before});
+
+  /// Starts a thread in [chat] with your [text] and its [images], sent to
+  /// its agent tagged with it: from the chat's item [fromItem], by its id,
+  /// else from nothing; titled [topic], else by your first words. Returns
+  /// the thread. One the server refuses is [Refused].
+  Future<ChatThread> startThread(
+    ChatId chat,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<YourImage> images = const [],
+  });
+
+  /// Your [text] and its [images] in [thread], sent to its agent tagged
+  /// with it; a resolved thread opens again. Returns the thread. One the
+  /// server refuses is [Refused].
+  Future<ChatThread> writeInThread(
+    ChatThreadId thread,
+    String text, {
+    List<YourImage> images = const [],
+  });
+
+  /// Resolves [thread] as you, as its agent's `ruddr thread resolve`
+  /// does. Returns the thread.
+  Future<ChatThread> resolveThread(ChatThreadId thread);
+
+  /// Your read of [thread], once the window showed it whole: its agent's
+  /// messages up to its latest are no longer ones you haven't read, on
+  /// every device. Returns the thread.
+  Future<ChatThread> readThread(ChatThreadId thread);
 
   /// The machine and each vendor's remaining (SPEC §23), as the server read
   /// them last, then again at each change: Windows' CPU, RAM and C:, WSL's

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -108,12 +109,13 @@ enum PanelPage { decision, history, version }
 
 /// What the side panel holds, each kind behind its door in the chat's
 /// header (navigation.md, *One door per kind*): Pages, a chat's pages, a
-/// page its agent draws or a web page by its address; and Decisions, a
-/// chat's decisions or one of them. Threads waits for a chat's own threads
-/// (design page 11).
+/// page its agent draws or a web page by its address; Decisions, a
+/// chat's decisions or one of them; and Threads, a chat's own threads
+/// (design page 11; threads.md).
 enum PanelKind {
   pages('Pages'),
-  decisions('Decisions');
+  decisions('Decisions'),
+  threads('Threads');
 
   const PanelKind(this.label);
 
@@ -126,6 +128,56 @@ enum PanelKind {
 @immutable
 sealed class PageShows {
   const PageShows();
+}
+
+/// What a chat's Threads shows (threads.md, *The panel is a page's
+/// margin*): its threads as a page's margin, one of them whole in its
+/// card or given the whole panel, or a new one from a message of the
+/// chat, Reply in thread's.
+@immutable
+sealed class ThreadShows {
+  const ThreadShows();
+}
+
+/// The chat's threads, each card as its group has it.
+final class ThreadList extends ThreadShows {
+  const ThreadList();
+
+  @override
+  bool operator ==(Object other) => other is ThreadList;
+
+  @override
+  int get hashCode => (ThreadList).hashCode;
+}
+
+/// [thread] whole in its card, ringed, where it stands among the others;
+/// or, [panel], given the whole panel (Open in the panel).
+final class ThreadFocus extends ThreadShows {
+  const ThreadFocus(this.thread, {this.panel = false});
+
+  final ChatThreadId thread;
+  final bool panel;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThreadFocus && other.thread == thread && other.panel == panel;
+
+  @override
+  int get hashCode => Object.hash(thread, panel);
+}
+
+/// A new thread from the chat's message [from], by its id, its card on
+/// top of the others: Reply in thread's (threads.md).
+final class ThreadReply extends ThreadShows {
+  const ThreadReply(this.from);
+
+  final String from;
+
+  @override
+  bool operator ==(Object other) => other is ThreadReply && other.from == from;
+
+  @override
+  int get hashCode => Object.hash(ThreadReply, from);
 }
 
 /// The page's open questions in page order, then its notes.
@@ -221,6 +273,8 @@ class SidePanel {
     this.webPage,
     this.webFrom,
     this.decisionsOf,
+    this.threadsOf,
+    this.threadShows = const ThreadList(),
   });
 
   /// The decision it holds, or null while it holds none.
@@ -291,23 +345,37 @@ class SidePanel {
   /// it names a page's; null for none.
   final ChatId? webFrom;
 
+  /// The chat whose threads Threads holds (threads.md), and what it shows
+  /// of them; null for none.
+  final ChatId? threadsOf;
+  final ThreadShows threadShows;
+
   /// Whether Pages has something: a page, a web page, or a chat's list.
   bool get hasPages => agentPage != null || webPage != null || pagesOf != null;
 
   /// Whether Decisions has something: a decision, or a chat's list.
   bool get hasDecisions => decision != null || decisionsOf != null;
 
+  /// Whether Threads has something: a chat's threads.
+  bool get hasThreads => threadsOf != null;
+
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
-  /// web page or a chat's pages.
-  bool get open => hasDecisions || hasPages;
+  /// web page, a chat's pages or a chat's threads.
+  bool get open => hasDecisions || hasPages || hasThreads;
 
   /// The kind that shows: the one gone to, while it has something, else
-  /// the other.
+  /// another that has: Pages, Decisions, then Threads.
   PanelKind get shows => switch (kind) {
     PanelKind.pages when hasPages => PanelKind.pages,
     PanelKind.decisions when hasDecisions => PanelKind.decisions,
-    _ => hasPages ? PanelKind.pages : PanelKind.decisions,
+    PanelKind.threads when hasThreads => PanelKind.threads,
+    _ when hasPages => PanelKind.pages,
+    _ when hasThreads && !hasDecisions => PanelKind.threads,
+    _ => PanelKind.decisions,
   };
+
+  /// The chat whose threads show, while Threads does.
+  ChatId? get threadsShown => shows == PanelKind.threads ? threadsOf : null;
 
   /// The page that shows, while Pages does.
   PageId? get pageShown => shows == PanelKind.pages ? agentPage : null;
@@ -351,6 +419,8 @@ class SidePanel {
     webPage: webPage,
     webFrom: webFrom,
     decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
   );
 
   @override
@@ -371,7 +441,9 @@ class SidePanel {
       other.spot == spot &&
       other.webPage == webPage &&
       other.webFrom == webFrom &&
-      other.decisionsOf == decisionsOf;
+      other.decisionsOf == decisionsOf &&
+      other.threadsOf == threadsOf &&
+      other.threadShows == threadShows;
 
   @override
   int get hashCode => Object.hash(
@@ -391,6 +463,8 @@ class SidePanel {
     webPage,
     webFrom,
     decisionsOf,
+    threadsOf,
+    threadShows,
   );
 }
 
@@ -647,6 +721,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       webPage: state.webPage,
       webFrom: state.webFrom,
       decisionsOf: state.decisionsOf,
+      threadsOf: state.threadsOf,
+      threadShows: state.threadShows,
     );
   }
 
@@ -740,6 +816,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     webPage: url,
     webFrom: from,
     decisionsOf: state.decisionsOf,
+    threadsOf: state.threadsOf,
+    threadShows: state.threadShows,
   );
 
   /// Keeps [url] as where the web page it holds is, as its own links took
@@ -789,6 +867,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
             final decision? => _stillOpen(decision),
             null => shown.decisionsOf != null,
           },
+          PanelKind.threads => shown.threadsOf == chat,
         };
     if (kept) return choose(kind);
     switch (kind) {
@@ -796,6 +875,29 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         listPages(chat);
       case PanelKind.decisions:
         listDecisions(chat);
+      case PanelKind.threads:
+        listThreads(chat);
+    }
+  }
+
+  /// Shows chat [chat]'s threads, as a page's margin (threads.md).
+  void listThreads(ChatId chat) =>
+      _panel = state._threading(chat, const ThreadList());
+
+  /// Shows [thread], chat [chat]'s, whole in its card, from its line in
+  /// the chat, its head or N more; or, [panel], given the whole panel.
+  void openThread(ChatId chat, ChatThreadId thread, {bool panel = false}) =>
+      _panel = state._threading(chat, ThreadFocus(thread, panel: panel));
+
+  /// Puts a new thread's card on top of chat [chat]'s threads, from its
+  /// message [from], by its id: Reply in thread's.
+  void replyInThread(ChatId chat, String from) =>
+      _panel = state._threading(chat, ThreadReply(from));
+
+  /// Shows what [shows] says of the threads Threads holds.
+  void showThreads(ThreadShows shows) {
+    if (state.threadsOf case final chat?) {
+      _panel = state._threading(chat, shows);
     }
   }
 
@@ -898,6 +1000,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       case PanelKind.pages
           when shown.agentPage != null || shown.webPage != null:
         if (!backToPages()) close();
+      case PanelKind.threads when shown.threadShows is! ThreadList:
+        showThreads(const ThreadList());
       case _:
         close();
     }
@@ -929,6 +1033,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         }
       case PanelKind.pages when shown.webPage != null:
         if (!backToPages()) close();
+      // ‹ Threads and Escape go up one level: a thread given the whole
+      // panel back into its card, a card back among the others
+      // (threads.md).
+      case PanelKind.threads:
+        switch (shown.threadShows) {
+          case ThreadFocus(:final thread, panel: true):
+            showThreads(ThreadFocus(thread));
+          case ThreadFocus() || ThreadReply():
+            showThreads(const ThreadList());
+          case ThreadList():
+            close();
+        }
       case _:
         close();
     }
@@ -988,6 +1104,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     pageThreads: shows is! PageList,
     pagesOf: pagesOf,
     decisionsOf: state.decisionsOf,
+    threadsOf: state.threadsOf,
+    threadShows: state.threadShows,
   );
 
   /// Shows what [kind] holds, while it has something.
@@ -1043,6 +1161,27 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 /// How a side panel changes, as each panel's own: what it shows next,
 /// what goes from it, and where its page opens.
 extension _Changes on SidePanel {
+  /// It showing chat [chat]'s threads as [shows] says, the rest as it was.
+  SidePanel _threading(ChatId chat, ThreadShows shows) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    agentPage: agentPage,
+    kind: PanelKind.threads,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    webPage: webPage,
+    webFrom: webFrom,
+    decisionsOf: decisionsOf,
+    threadsOf: chat,
+    threadShows: shows,
+  );
+
   /// It as it shows now, with what's given in its place: a page other than
   /// a version forgets the version, and its page forgets where it was
   /// handed over to open.
@@ -1073,6 +1212,8 @@ extension _Changes on SidePanel {
       webPage: webPage ?? this.webPage,
       webFrom: webFrom,
       decisionsOf: decisionsOf,
+      threadsOf: threadsOf,
+      threadShows: threadShows,
     );
   }
 
@@ -1089,6 +1230,8 @@ extension _Changes on SidePanel {
     pageGoes: pageGoes,
     pagesOf: chat,
     decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
   );
 
   /// It listing [chat]'s decisions under Decisions, in place of the
@@ -1103,6 +1246,8 @@ extension _Changes on SidePanel {
     webPage: webPage,
     webFrom: webFrom,
     decisionsOf: chat,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
   );
 
   /// It without its page, which has gone, as [owner]'s: the chat's list it
@@ -1113,7 +1258,7 @@ extension _Changes on SidePanel {
     if (pagesBackOf(this, owner) case final chat?) {
       return _listing(chat, expanded: expanded);
     }
-    if (!hasDecisions) return const SidePanel();
+    if (!hasDecisions && !hasThreads) return const SidePanel();
     return SidePanel(
       decision: decision,
       expanded: expanded,
@@ -1123,6 +1268,8 @@ extension _Changes on SidePanel {
       version: version,
       pageGoes: pageGoes,
       decisionsOf: decisionsOf,
+      threadsOf: threadsOf,
+      threadShows: threadShows,
     );
   }
 
@@ -1130,11 +1277,17 @@ extension _Changes on SidePanel {
   /// picked from, in its place, else its page, a web page or the chat's
   /// pages, else nothing.
   SidePanel _withoutDecision() {
-    if (!hasPages && decisionsOf == null) return const SidePanel();
+    if (!hasPages && decisionsOf == null && !hasThreads) {
+      return const SidePanel();
+    }
     return SidePanel(
       expanded: expanded,
       agentPage: agentPage,
-      kind: decisionsOf == null ? PanelKind.pages : kind,
+      kind: decisionsOf != null
+          ? kind
+          : hasPages
+          ? PanelKind.pages
+          : PanelKind.threads,
       pageShows: pageShows,
       pageGoes: pageGoes,
       pageThreads: pageThreads,
@@ -1142,6 +1295,8 @@ extension _Changes on SidePanel {
       webPage: webPage,
       webFrom: webFrom,
       decisionsOf: decisionsOf,
+      threadsOf: threadsOf,
+      threadShows: threadShows,
     );
   }
 }

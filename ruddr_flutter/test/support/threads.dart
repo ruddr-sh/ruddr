@@ -1,0 +1,186 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/copy_button.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/message_frame.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
+
+import 'app.dart';
+import 'calls.dart' show containerOf;
+import 'captures.dart';
+import 'motion.dart';
+import 'pages.dart';
+import 'phone.dart';
+import 'thread_fixtures.dart';
+
+// Driving a chat's threads in tests (threads.md): the app on Design pages'
+// threads, desktop or phone, and what a test finds and does in them.
+
+/// The time the threads' tests tell: design page 11's, after the last
+/// reply.
+final threadsTime = Threaded.at(15, 46);
+
+/// Starts the app as a desktop drawing on [backend], telling design page
+/// 11's time, with Design pages open, in a window [size] big.
+Future<void> startThreaded(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size size = desktopDrawing,
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await pumpApp(tester, backend: backend, clock: drawingClock(threadsTime));
+  await readDecisions(tester);
+  await showChat(tester, Threaded.chat.id);
+}
+
+/// Starts the app on the phone on [backend], telling design page 11's
+/// time, with Design pages open.
+Future<void> startThreadedPhone(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(tester, backend: backend, clock: drawingClock(threadsTime));
+  await readDecisions(tester);
+  await showChat(tester, Threaded.chat.id);
+}
+
+/// [thread]'s line in the chat.
+Finder lineOf(ChatThread thread) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is ChatThreadLine && widget.line.thread == thread.id,
+  ),
+  matching: find.textContaining(thread.topic, findRichText: true),
+);
+
+/// [thread]'s line in the chat, its pill itself.
+Finder pillOf(ChatThread thread) => find
+    .descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is ChatThreadLine && widget.line.thread == thread.id,
+      ),
+      matching: find.byType(TouchTarget),
+    )
+    .first;
+
+/// Reply in thread on the chat's message that says [text], beside its
+/// Copy.
+Finder replyInThreadOn(String text) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is MessageFrame && widget.text == text,
+  ),
+  matching: replyInThread,
+);
+
+/// [thread]'s card in the panel or on the phone's screen.
+Finder cardOf(ChatThread thread) => find.byWidgetPredicate(
+  (widget) => widget is ThreadCard && widget.thread.id == thread.id,
+);
+
+/// The new thread's card from a message, Reply in thread's.
+Finder get replyCard => find.byType(ReplyCard);
+
+/// The box at the Threads panel's foot.
+Finder get newThreadBox => find.byType(NewThreadBox);
+
+/// The icon button [label], as a card's head shows Resolve and Open in the
+/// panel.
+Finder iconNamed(String label) => find.byWidgetPredicate(
+  (widget) => widget is IconButtonGhost && widget.label == label,
+);
+
+/// A message's Reply in thread, beside its Copy.
+Finder get replyInThread => find.byWidgetPredicate(
+  (widget) => widget is CopyButton && widget.label == 'Reply in thread',
+);
+
+/// What [thread] shows of itself in its card: its line, open or whole.
+ThreadCardLook lookOf(WidgetTester tester, ChatThread thread) =>
+    tester.widget<ThreadCard>(cardOf(thread)).look;
+
+/// The side panel's state, as the window holds it.
+SidePanel panelOf(WidgetTester tester) =>
+    containerOf(tester).read(sidePanelProvider);
+
+/// How strongly the ring around the chat's message that says [text] is
+/// drawn, its colour's opacity: none while it shows no new thread's card.
+double ringOn(WidgetTester tester, String text) {
+  final ring = find.ancestor(
+    of: find.text(text, findRichText: true),
+    matching: find.byType(ThreadFromRing),
+  );
+  final painted = tester.renderObject<RenderCustomPaint>(
+    find.descendant(of: ring, matching: find.byType(CustomPaint)).first,
+  );
+  final canvas = TestRecordingCanvas();
+  painted.painter?.paint(canvas, painted.size);
+  return [
+    for (final call in canvas.invocations)
+      if (call.invocation.memberName == #drawRRect)
+        (call.invocation.positionalArguments[1] as Paint).color.a,
+  ].fold(0, math.max);
+}
+
+/// How strongly a message's ring is drawn while its new thread's card is
+/// open: the theme's ink-3, whole.
+double ringWhole(WidgetTester tester) =>
+    Palette.of(tester.element(find.byType(ThreadFromRing).first)).ink3.a;
+
+/// How many of a message's actions called [label] show in [of], as
+/// resting on a message shows them.
+int actionsShownIn(Finder of, String label) => find
+    .descendant(
+      of: of,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CopyButton && widget.label == label && widget.shown,
+      ),
+    )
+    .evaluate()
+    .length;
+
+/// Rests the mouse on [finder]'s middle, once what moves has ended, and
+/// lets what that moves end.
+Future<TestGesture> restOn(WidgetTester tester, Finder finder) async {
+  await settle(tester);
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(finder));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  return mouse;
+}
+
+/// Taps [finder], and lets what it moves end.
+Future<void> tapThenSettle(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await settle(tester);
+}
+
+/// Writes a title and a first message in the Threads panel's box, as
+/// design page 11 draws them, without sending.
+Future<void> writeNewThread(WidgetTester tester) async {
+  final fields = find.descendant(
+    of: newThreadBox,
+    matching: find.byType(EditableText),
+  );
+  await tester.enterText(fields.first, 'Release notes for round 4');
+  await tester.enterText(
+    fields.last,
+    "What goes in round 4's notes, and what waits for round 5?",
+  );
+  await letPageSettle(tester);
+}

@@ -70,6 +70,10 @@ import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
     as _iiiwo13z;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
+import 'package:ruddr_client/src/protocol/threads/chat_thread.dart'
+    as _imjp6pcz;
+import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
+    as _ijywb9rf;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -1821,6 +1825,156 @@ class EndpointTeam extends _isc.EndpointRef {
   );
 }
 
+/// A chat's threads (S94; docs/features/threads.md): the app follows a
+/// chat's threads, reads their pages, starts them, writes in them, resolves
+/// and reads them; the agents' CLI opens, answers and resolves its own
+/// chat's, each call carrying the calling agent's token, from its
+/// RUDDR_TOKEN. Errors are [AgentException]s; a token of no live chat is
+/// `unauthorized`.
+/// {@category Endpoint}
+class EndpointThreads extends _isc.EndpointRef {
+  EndpointThreads(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'threads';
+
+  /// Chat [chatId]'s threads, in the order they were started, then each
+  /// change to one, a new one included.
+  _ida.Stream<_ijywb9rf.ThreadEvent> watch(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ijywb9rf.ThreadEvent>,
+        _ijywb9rf.ThreadEvent
+      >(
+        'threads',
+        'watch',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// The page of thread [threadId]'s messages ending at the cursor
+  /// [before], or its newest, as `chat.page` reads a chat's: the message it
+  /// started from, yours, the turns they started and its agent's messages,
+  /// each item marked with it.
+  _ida.Future<_iddko62d.ChatPage> page(
+    int threadId,
+    String? before,
+  ) => caller.callServerEndpoint<_iddko62d.ChatPage>(
+    'threads',
+    'page',
+    {
+      'threadId': threadId,
+      'before': before,
+    },
+  );
+
+  /// Starts a thread in chat [chatId] with your [text] and its [images],
+  /// sent to its agent tagged with it, the chat's draft kept: from the
+  /// chat's message [fromItem], by its item's id, else from nothing;
+  /// titled [topic], else by your first words. Returns the thread. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<_imjp6pcz.ChatThread> start(
+    int chatId,
+    String text, {
+    String? topic,
+    String? fromItem,
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'threads',
+    'start',
+    {
+      'chatId': chatId,
+      'text': text,
+      'topic': topic,
+      'fromItem': fromItem,
+      'images': images,
+    },
+  );
+
+  /// Your [text] and its [images] in thread [threadId], sent to its agent
+  /// tagged with it, the chat's draft kept; a resolved thread opens again.
+  /// Returns the thread. An agent's process is refused (§20).
+  _ida.Future<_imjp6pcz.ChatThread> write(
+    int threadId,
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'threads',
+    'write',
+    {
+      'threadId': threadId,
+      'text': text,
+      'images': images,
+    },
+  );
+
+  /// Resolves thread [threadId]. Returns it. An agent's process is refused
+  /// (§20).
+  _ida.Future<_imjp6pcz.ChatThread> resolve(int threadId) =>
+      caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+        'threads',
+        'resolve',
+        {'threadId': threadId},
+      );
+
+  /// Your read of thread [threadId], once the app showed it whole: its
+  /// agent's messages up to its latest are no longer unread. Returns it.
+  /// An agent's process is refused (§20).
+  _ida.Future<_imjp6pcz.ChatThread> read(int threadId) =>
+      caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+        'threads',
+        'read',
+        {'threadId': threadId},
+      );
+
+  /// `ruddr thread open`: starts a thread on [topic] in the caller's chat,
+  /// its first message [markdown]. Returns the CLI's line, as
+  /// `t4 · the release notes`.
+  _ida.Future<String> open(
+    String token,
+    String topic,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'threads',
+    'open',
+    {
+      'token': token,
+      'topic': topic,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr thread reply`: [markdown] in the caller's chat's [thread], as
+  /// `t4`, outside the turn your message there started. Returns the CLI's
+  /// line, as `t4 · replied`.
+  _ida.Future<String> reply(
+    String token,
+    String thread,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'threads',
+    'reply',
+    {
+      'token': token,
+      'thread': thread,
+      'markdown': markdown,
+    },
+  );
+
+  /// `ruddr thread resolve`: resolves the caller's chat's [thread], as
+  /// `t4`. Returns the CLI's line, as `t4 · resolved`.
+  _ida.Future<String> resolveByAgent(
+    String token,
+    String thread,
+  ) => caller.callServerEndpoint<String>(
+    'threads',
+    'resolveByAgent',
+    {
+      'token': token,
+      'thread': thread,
+    },
+  );
+}
+
 /// `ruddr unit` (S79; design page 10, Through Ruddr): a coordinator's
 /// units, their files and their handing on. Each call carries the calling
 /// agent's token, from its RUDDR_TOKEN, and acts in that chat's team, and
@@ -2084,6 +2238,7 @@ class Client extends _isc.ServerpodClientShared {
     roles = EndpointRoles(this);
     state = EndpointState(this);
     team = EndpointTeam(this);
+    threads = EndpointThreads(this);
     units = EndpointUnits(this);
   }
 
@@ -2117,6 +2272,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointTeam team;
 
+  late final EndpointThreads threads;
+
   late final EndpointUnits units;
 
   @override
@@ -2136,6 +2293,7 @@ class Client extends _isc.ServerpodClientShared {
     'roles': roles,
     'state': state,
     'team': team,
+    'threads': threads,
     'units': units,
   };
 

@@ -182,7 +182,8 @@ final chatSeenProvider = Provider<void>((ref) {
 /// Whether [chat]'s team has news that needs you as [chats] and [decisions]
 /// have it (round 2, rlist 4 to 7): for the chat or a member's, a decision
 /// waiting on you since after you last saw that chat, or an answer to a
-/// message of yours since then. A chat you never saw has news for any. The
+/// message of yours since then, or a thread's news until you read it
+/// (threads.md, *The list's dot*). A chat you never saw has news for any. The
 /// chat [shown], which you see, has none of its own. An Allow? or a stop
 /// marks a chat apart ([teamMarkOf]).
 bool newsIn(
@@ -202,6 +203,7 @@ bool newsIn(
     if (each.answeredAt case final answered? when after(answered)) {
       return true;
     }
+    if (each.newsThread != null) return true;
     for (final decision in decisions ?? const <Decision>[]) {
       if (decision.chat == each.id &&
           decision.needsYou &&

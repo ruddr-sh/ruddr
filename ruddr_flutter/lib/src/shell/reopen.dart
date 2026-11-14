@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
@@ -200,6 +201,13 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
     ],
     if (panel.pagesOf case final chat?) flag('pages-of', chat.value),
     if (panel.decisionsOf case final chat?) flag('decisions-of', chat.value),
+    if (panel.threadsOf case final chat?) ...[
+      flag('threads-of', chat.value),
+      if (panel.threadShows case ThreadFocus(:final thread, :final panel)) ...[
+        flag('threads-thread', thread.value),
+        if (panel) flag('threads-panel'),
+      ],
+    ],
     if (panel.webPage case final url?) ...[
       flag('web', url),
       if (panel.webFrom case final chat?) flag('web-from', chat.value),
@@ -274,6 +282,8 @@ SidePanel? _panelOf(
   final question = number('page-question');
   final pagesOf = number('pages-of');
   final decisionsOf = number('decisions-of');
+  final threadsOf = number('threads-of');
+  final thread = number('threads-thread');
   final web = webAddressOf(named['web']);
   final webFrom = number('web-from');
   final y = double.tryParse(named['page-y'] ?? '');
@@ -309,6 +319,13 @@ SidePanel? _panelOf(
           )
         : null,
     decisionsOf: decisionsOf == null ? null : ChatId(decisionsOf),
+    threadsOf: threadsOf == null ? null : ChatId(threadsOf),
+    threadShows: threadsOf != null && thread != null
+        ? ThreadFocus(
+            ChatThreadId(thread),
+            panel: named.containsKey('threads-panel'),
+          )
+        : const ThreadList(),
   );
   return panel.open ? panel : null;
 }

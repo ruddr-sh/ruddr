@@ -99,6 +99,12 @@ enum ChatItemKind implements _is.SerializableModel {
   /// at `at`, when its session took it; the pick in runsOn; with id
   /// `pick:<id>`.
   runsOn,
+
+  /// A thread of the chat (S94; threads.md, The chat shows its line
+  /// alone), from the server's records: its line, which the app keeps
+  /// current from the thread, by threadId; with id `thread:<id>`, at the
+  /// time of the message it started from, else when it was started.
+  threadLine,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -149,6 +155,8 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.pageLine;
       case 'runsOn':
         return ChatItemKind.runsOn;
+      case 'threadLine':
+        return ChatItemKind.threadLine;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

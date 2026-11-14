@@ -18,6 +18,7 @@ import 'roles/roles.dart';
 import 'state/state_service.dart';
 import 'team/member_answers.dart';
 import 'team/team_service.dart';
+import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
 import 'units/units.dart';
 
@@ -170,6 +171,15 @@ abstract final class RuddrServices {
   /// The pages (§25), which go with the decisions. Throws [StateError]
   /// before `run` set the decisions up.
   static PageService get pages => decisions.pages;
+
+  static ThreadService? _threads;
+
+  /// The chats' threads (S94). Throws [StateError] before `run` set them
+  /// up.
+  static ThreadService get threads =>
+      _threads ?? (throw StateError('the threads are not set up'));
+
+  static set threads(ThreadService? threads) => _threads = threads;
 
   static StateService? _state;
 

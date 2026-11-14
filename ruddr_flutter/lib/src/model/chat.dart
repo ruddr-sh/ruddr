@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'chat_thread.dart';
 import 'project.dart';
 
 /// A chat's id: the server's chat row (SPEC §6).
@@ -312,6 +313,7 @@ class Chat {
     this.role,
     this.runsOn,
     this.pick,
+    this.newsThread,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -504,6 +506,12 @@ class Chat {
   /// applies*); null with none waiting.
   final RunsOn? pick;
 
+  /// The thread its row's line names with its news until you read it
+  /// (threads.md, *The list's dot*): the latest with a message of its
+  /// agent's you haven't read, in a thread you wrote in or one its agent
+  /// started; null for none.
+  final ChatThread? newsThread;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -573,7 +581,8 @@ class Chat {
   /// its compaction, its terminal, its pause or its stop's forward says
   /// changed: [compactsAt], [agentId], [pausedAt], [compactingSince] and
   /// [stopForward] take null, as an agent that pauses, resumes or ends a
-  /// compaction has them, and a stop that ends.
+  /// compaction has them, and a stop that ends; so do [pick] and
+  /// [newsThread] when given null.
   Chat copyWith({
     String? name,
     bool? titled,
@@ -605,6 +614,7 @@ class Chat {
     DateTime? newsAt,
     RunsOn? runsOn,
     Object? pick = _same,
+    Object? newsThread = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -657,6 +667,9 @@ class Chat {
     role: role,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
+    newsThread: identical(newsThread, _same)
+        ? this.newsThread
+        : newsThread as ChatThread?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -695,6 +708,7 @@ class Chat {
     role: role,
     runsOn: runsOn,
     pick: pick,
+    newsThread: newsThread,
   );
 }
 

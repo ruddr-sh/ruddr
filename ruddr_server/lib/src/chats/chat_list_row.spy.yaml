@@ -118,3 +118,8 @@ fields:
   ### applies): for its agent's idle moment, where the server types it in,
   ### or its resume; null with none waiting.
   pick: RunsOn?
+  ### The thread whose news the row's line names until you read it (S94;
+  ### threads.md, The list's dot): the latest with a message of its
+  ### agent's you haven't read, in a thread you wrote in or one its agent
+  ### started; null for none.
+  newsThread: ChatThread?

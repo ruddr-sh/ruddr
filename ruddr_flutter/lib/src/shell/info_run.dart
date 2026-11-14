@@ -691,7 +691,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     // Each draws its own line.
-    DecisionCard() || DecisionLine() || PageCard() || PageLine() => '',
+    DecisionCard() ||
+    DecisionLine() ||
+    PageCard() ||
+    PageLine() ||
+    ThreadLine() => '',
     // A change to the chat's state names its block as the page does,
     // Updated S24, and the headline, which is never dropped, as the
     // headline (quiet.md).

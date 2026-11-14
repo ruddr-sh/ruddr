@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'chat_thread.dart';
 import 'decision.dart';
 import 'page.dart';
 
@@ -570,6 +571,21 @@ final class PageLine extends ThreadItem {
   bool get yours => entry.yours;
 }
 
+/// A thread of this chat (threads.md, *The chat shows its line alone*), at
+/// the time of the message it started from, else when it was started,
+/// from the server's records (S94): its line, which the window keeps
+/// current from the thread itself, under that message, or under who
+/// started it.
+final class ThreadLine extends ThreadItem {
+  const ThreadLine({
+    required super.id,
+    required super.at,
+    required this.thread,
+  });
+
+  final ChatThreadId thread;
+}
+
 /// A change the agent made to its chat's state through the agents' CLI
 /// (quiet.md, *Only your words and the agent's replies to them are
 /// bubbles*), drawn as one information line in place of its tool call:
@@ -610,6 +626,7 @@ class ThreadChange {
     this.expiry,
     this.draft,
     this.dropped = false,
+    this.threaded = const {},
   });
 
   /// Whether the stream dropped, and opens again: nothing comes until its
@@ -618,6 +635,12 @@ class ThreadChange {
 
   /// Each new item, and each item that changed, oldest first.
   final List<ThreadItem> items;
+
+  /// Those of the chat's threads, each oldest first, by its thread (S94):
+  /// your messages tagged with one, the turns they started, and its
+  /// agent's replies there, which the chat leaves out and the thread
+  /// holds.
+  final Map<ChatThreadId, List<ThreadItem>> threaded;
 
   /// The lines of the chat's Allow?s that went, its newest 200, oldest
   /// first, as the stream's start brings them (S31): each takes its place by
@@ -838,6 +861,17 @@ final class DecisionCardPiece extends ThreadEntry {
   const DecisionCardPiece(this.item);
 
   final DecisionCard item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
+/// A thread's line, which stands alone under what started it, as a
+/// page's card does (threads.md, *The chat shows its line alone*).
+final class ThreadLinePiece extends ThreadEntry {
+  const ThreadLinePiece(this.item);
+
+  final ThreadLine item;
 
   @override
   List<ThreadItem> get items => [item];
@@ -1079,6 +1113,8 @@ List<ThreadEntry> entriesOf(
         entries.add(DecisionCardPiece(item));
       case PageCard():
         entries.add(PageCardPiece(item));
+      case ThreadLine():
+        entries.add(ThreadLinePiece(item));
       case Thinking():
         break;
       // A user line that isn't yours: one only the live tail brings, such as
@@ -1184,7 +1220,8 @@ int? turnStartIn(List<ThreadItem> items) {
           DecisionCard() ||
           DecisionLine() ||
           PageCard() ||
-          PageLine():
+          PageLine() ||
+          ThreadLine():
         break;
     }
   }

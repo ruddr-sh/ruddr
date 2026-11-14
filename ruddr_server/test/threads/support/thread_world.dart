@@ -1,0 +1,170 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:test/test.dart';
+
+import '../../chats/support/chat_world.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show sends, tokenOf;
+import '../../transcripts/support/fixtures.dart';
+
+/// A Claude chat of a [ThreadWorld]: its agent, its chat, the transcript
+/// it writes and the token its agent calls with.
+typedef ThreadChat = ({
+  AgentView agent,
+  int chatId,
+  String path,
+  String token,
+});
+
+/// The chat services of a [ChatWorld] with the chats' threads, as `run`
+/// wires them (S94): read once the agents start, before the rail's rows
+/// start their tails; their lines on the chats' pages, and in a chat's live
+/// stream. Stopped after the test or group that started it.
+final class ThreadWorld {
+  ThreadWorld._(this.chats, this.threads, this.directory, this.told)
+    : streams = ChatStreams(
+        agents: chats.agents,
+        transcripts: chats.transcripts,
+        list: chats.list,
+        threads: threads,
+      );
+
+  final ChatWorld chats;
+  final ThreadService threads;
+  final ChatStreams streams;
+
+  /// The server's data directory, where its threads' files are.
+  final Directory directory;
+
+  /// What the rows' tails told, as they told it, from the start.
+  final List<({int chatId, TailEvent event})> told;
+
+  /// Starts the services on a new fake core, their clock [now]; with
+  /// [directory] and [hcTerminals], as a server starting again over
+  /// another's data and the terminals hc still holds.
+  static Future<ThreadWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    DateTime Function()? now,
+    Directory? directory,
+    List<Map<String, Object?>> hcTerminals = const [],
+  }) async {
+    final folder = directory ?? await scratchFolder();
+    final told = <({int chatId, TailEvent event})>[];
+    ThreadService? threads;
+    final chats = await ChatWorld.start(
+      sessionBuilder,
+      now: now,
+      hcTerminals: hcTerminals,
+      recordedLines: (chatId) => threads?.chatLinesOf(chatId) ?? const [],
+      beforeRows: (world) async {
+        world.list.tailEvents.listen(told.add);
+        threads = ThreadService(
+          directory: folder.path,
+          withSession: world.withSession,
+          agents: world.agents,
+          transcripts: world.transcripts,
+          team: world.team,
+          list: world.list,
+          now: now,
+        );
+        await threads!.start();
+      },
+    );
+    final world = ThreadWorld._(chats, threads!, folder, told);
+    addTearDown(world.close);
+    return world;
+  }
+
+  /// Stops the threads, then the chats' services; the database and the
+  /// data directory stay.
+  Future<void> close() async {
+    await threads.close();
+    await chats.close();
+  }
+
+  /// Launches Claude, labels its session with a transcript of its own,
+  /// empty, and reports it idle.
+  Future<ThreadChat> claudeChat({String session = 'thread-session'}) async {
+    final agent = await chats.launch();
+    final path = '${(await scratchFolder()).path}/$session.jsonl';
+    await writeLines(path, const []);
+    await chats.labelSession(agent.id, sessionId: session, path: path);
+    chats.terminals.status(agent.id, 'idle');
+    await until(
+      () => chats.agents.agents[agent.id]?.status?.state == AgentState.idle,
+    );
+    return (
+      agent: agent,
+      chatId: agent.chatId,
+      path: path,
+      token: tokenOf(chats.core, agent.chatId),
+    );
+  }
+
+  /// What the server typed into [chat]'s agent, in order.
+  List<String> typedInto(ThreadChat chat) => [
+    for (final (terminal, text, _) in sends(chats.core))
+      if (terminal == chat.agent.id) text! as String,
+  ];
+
+  /// What the server typed into any agent, in order: a resumed one's too.
+  List<String> typed() => [
+    for (final (_, text, _) in sends(chats.core)) text! as String,
+  ];
+
+  /// [chat]'s thread of [number] now, as the app's watch has it.
+  ChatThread threadOf(ThreadChat chat, int number) => threads
+      .threadsOf(chat.chatId)
+      .singleWhere((thread) => thread.number == number);
+
+  /// The items of thread [threadId]'s newest page.
+  Future<List<ChatItem>> threadItems(int threadId) async =>
+      (await threads.page(threadId)).items;
+
+  /// The items of [chat]'s newest page.
+  Future<List<ChatItem>> chatItems(ThreadChat chat) async =>
+      (await chats.transcripts.page(chat.chatId)).items;
+
+  /// Appends [lines] to [chat]'s transcript, then waits until [read] holds,
+  /// its tail having read them, and the threads kept what it told.
+  Future<void> write(
+    ThreadChat chat,
+    List<String> lines, {
+    required bool Function() read,
+  }) async {
+    await appendLines(chat.path, lines);
+    await until(read);
+    await threads.written;
+  }
+
+  /// Whether [chat]'s row's latest message is [text].
+  bool latestIs(ThreadChat chat, String text) =>
+      chats.list.rowOf(chat.chatId)?.latestMessage == text;
+
+  /// Whether [chat]'s tail told the item [id].
+  bool toldItem(ThreadChat chat, String id) => told.any(
+    (told) =>
+        told.chatId == chat.chatId &&
+        told.event is TailItems &&
+        (told.event as TailItems).items.any((item) => item.id == id),
+  );
+
+  /// Whether [chat]'s tail told a span of thread [threadId]'s lines.
+  bool toldSpanOf(ThreadChat chat, int threadId) => told.any(
+    (told) =>
+        told.chatId == chat.chatId &&
+        told.event is TailThreadSpan &&
+        (told.event as TailThreadSpan).threadId == threadId,
+  );
+}
+
+/// [items] as their kinds, texts and threads, in order.
+List<(ChatItemKind, String?, int?)> drawn(List<ChatItem> items) => [
+  for (final item in items) (item.kind, item.text, item.threadId),
+];

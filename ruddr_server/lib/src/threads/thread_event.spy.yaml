@@ -1,0 +1,9 @@
+### A chat's threads' stream's one envelope (SPEC §12.1; threads.watch): a
+### snapshot of the chat's threads first, then each change.
+class: ThreadEvent
+fields:
+  kind: ThreadEventKind
+  ### snapshot: each of the chat's threads, in the order they were started.
+  threads: List<ChatThread>?
+  ### changed: the thread as it is now, a new one included.
+  thread: ChatThread?

@@ -19,6 +19,8 @@ import '../team/tokens.dart';
 import '../transcripts/adapter.dart'
     show leadingImagePlaceholders, skillsNote, withImageMarks;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/thread_routing.dart'
+    show ThreadIndex, markedWithThread, untagged;
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
@@ -151,6 +153,11 @@ final class AgentService {
   /// Your messages' images, each chat's in its folder (S72); a message
   /// with images is refused without them.
   final ChatImages? images;
+
+  /// The chats' threads (S94; ThreadService), set once they start: a
+  /// message of yours held for its agent shows in the thread it is tagged
+  /// with. None until then.
+  ThreadIndex? threads;
 
   /// The models and efforts a chat's agent can be picked to run on (S85),
   /// and the names its models go by; no pick without them.
@@ -870,7 +877,7 @@ final class AgentService {
     if (back == null || back.ids.isEmpty) return null;
     return _GoingIn(
       chatId: chatId,
-      form: withImageMarks(back.text, back.ids.length).trim(),
+      form: withImageMarks(untagged(back.text), back.ids.length).trim(),
       words: back.text,
     );
   }
@@ -1331,9 +1338,10 @@ final class AgentService {
 
   /// Clears [chatId]'s draft, tells [yoursIn], and moves its chat up once,
   /// as it took yours: your message is news (L101; the owner, 2026-11-13:
-  /// "chats that I sent a message should sort up once").
-  void _tookYours(int chatId) {
-    _clearDraftFor(chatId);
+  /// "chats that I sent a message should sort up once"). One written in a
+  /// thread's box [keepsDraft], the chat's box's (S94).
+  void _tookYours(int chatId, {bool keepsDraft = false}) {
+    if (!keepsDraft) _clearDraftFor(chatId);
     news(chatId);
     if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
@@ -2797,13 +2805,15 @@ final class AgentService {
   /// starting, it waits there for its readiness, as a first task does
   /// (§8.3), whatever came since. Returns whether it waits.
   ///
-  /// Once it takes yours, typed or held, it clears the chat's draft (§6);
-  /// another agent's, from [caller], leaves it.
+  /// Once it takes yours, typed or held, it clears the chat's draft (§6),
+  /// unless it [keepsDraft], yours in a thread (S94); another agent's,
+  /// from [caller], leaves it.
   Future<bool> send(
     String agentId,
     String text, {
     bool interrupt = false,
     String? caller,
+    bool keepsDraft = false,
   }) async {
     final chatId = _agent(agentId).chatId;
     final waits = await _send(
@@ -2812,7 +2822,7 @@ final class AgentService {
       interrupt: interrupt,
       caller: caller,
     );
-    if (caller == null) _tookYours(chatId);
+    if (caller == null) _tookYours(chatId, keepsDraft: keepsDraft);
     return waits;
   }
 
@@ -4037,7 +4047,8 @@ final class AgentService {
   /// for that one's next resume, and resumes nobody. Yours naming a paused
   /// member of the chat's team with an @ resumes that one, and waits until
   /// it is ready (§21). Returns whether it waits. Yours, once taken, typed
-  /// or kept, clears the chat's draft (§6); another agent's leaves it.
+  /// or kept, clears the chat's draft (§6), unless it [keepsDraft], as
+  /// yours in a thread does (S94); another agent's leaves it.
   ///
   /// Your [images] are saved first, in the chat's folder ([ChatImages]),
   /// and the message names each one's path on a line of its own after its
@@ -4052,6 +4063,7 @@ final class AgentService {
     String text, {
     String? caller,
     List<ChatImage> images = const [],
+    bool keepsDraft = false,
   }) async {
     await _readBoth();
     final chat = _chats[chatId];
@@ -4078,7 +4090,14 @@ final class AgentService {
         : _saveImages(chatId, images, typed: now);
     final message = ChatImages.messageWith(text, paths);
     try {
-      if (now) return await send(agent!.id, message, caller: caller);
+      if (now) {
+        return await send(
+          agent!.id,
+          message,
+          caller: caller,
+          keepsDraft: keepsDraft,
+        );
+      }
       final team = chat.coordinatorChatId ?? chatId;
       await _holdFor(
         chatId,
@@ -4096,7 +4115,7 @@ final class AgentService {
       }
       rethrow;
     }
-    if (caller == null) _tookYours(chatId);
+    if (caller == null) _tookYours(chatId, keepsDraft: keepsDraft);
     return true;
   }
 
@@ -4821,7 +4840,10 @@ final class AgentService {
         continue;
       }
       if (item.text == null) continue;
-      final text = withImageMarks(item.text!, item.images?.length ?? 0).trim();
+      final text = withImageMarks(
+        untagged(item.text!),
+        item.images?.length ?? 0,
+      ).trim();
       if (!item.queued && _dequeued(chatId, text, item)) continue;
       final match = _held[chatId]
           ?.where(
@@ -4857,7 +4879,10 @@ final class AgentService {
     for (final item in items) {
       if (item.kind != ChatItemKind.userText || item.text == null) continue;
       if (!read.add(item.id)) continue;
-      final text = withImageMarks(item.text!, item.images?.length ?? 0).trim();
+      final text = withImageMarks(
+        untagged(item.text!),
+        item.images?.length ?? 0,
+      ).trim();
       if (!item.queued) {
         final due = _goneQueued[chatId]?.entries
             .where((each) => each.value == text)
@@ -4899,8 +4924,11 @@ final class AgentService {
   /// shows them or not.
   String _heldForm(int chatId, HeldMessage message) =>
       switch (images?.readBack(chatId, message.text)) {
-        (:final text, :final ids) => withImageMarks(text, ids.length).trim(),
-        null => message.text.trim(),
+        (:final text, :final ids) => withImageMarks(
+          untagged(text),
+          ids.length,
+        ).trim(),
+        null => untagged(message.text).trim(),
       };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
@@ -5040,6 +5068,7 @@ final class AgentService {
     ChatItemKind.decisionCard,
     ChatItemKind.decisionLine,
     ChatItemKind.approval,
+    ChatItemKind.threadLine,
   };
 
   /// [chatId]'s transcript, oldest first, as far back as its settle needs
@@ -5282,12 +5311,14 @@ final class AgentService {
   ];
 
   /// [message]'s item while it waits for [chatId]'s agent. Yours shows the
-  /// chat's images it names as its images, and its words (S72).
+  /// chat's images it names as its images, and its words (S72), in its
+  /// thread when it is tagged with one (S94).
   ChatItem _heldItem(int chatId, HeldMessage message) {
     final read = message.caller == null
         ? images?.readBack(chatId, message.text)
         : null;
-    return ChatItem(
+    final threads = this.threads;
+    final item = ChatItem(
       id: heldId(message),
       kind: message.caller == null
           ? ChatItemKind.userText
@@ -5309,6 +5340,12 @@ final class AgentService {
       held: true,
       at: message.at,
     );
+    return threads == null
+        ? item
+        : markedWithThread(
+            item,
+            (number) => threads.threadIdOf(chatId, number),
+          );
   }
 
   /// Each held message that went, by chat and item id: typed in, or dropped.

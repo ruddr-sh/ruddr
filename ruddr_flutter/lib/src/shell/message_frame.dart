@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/glyph.dart';
 import 'copy_button.dart';
 
 /// What a message in the thread draws past the edges of its piece, whose fold
@@ -23,8 +24,20 @@ class MessageFrame extends StatefulWidget {
     super.key,
     required this.text,
     this.ring,
+    this.onReply,
+    this.copyGround,
     required this.child,
   });
+
+  /// What its Copy stands on where it floats over the message's words, as
+  /// over the end of your first line in a thread's card; none in the chat,
+  /// where it floats beside them.
+  final Color? copyGround;
+
+  /// Reply in thread, which opens a thread from the message, shown
+  /// beside its Copy as Copy shows (threads.md; the coordinator's p3);
+  /// none where it can't, as in a thread's own messages.
+  final VoidCallback? onReply;
 
   /// What its Copy copies.
   final String text;
@@ -147,13 +160,33 @@ class MessageFrameState extends State<MessageFrame>
                     ? Alignment.centerRight
                     : Alignment.centerLeft,
                 offset: Offset(yours ? -_apart : _apart, 0),
-                child: CopyButton(
-                  text: widget.text,
-                  label: 'Copy',
-                  shown: copying,
-                  chip: phone,
-                  group: this,
-                  onHover: (over) => setState(() => _overCopy = over),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: phone ? 6 : 2,
+                  children: [
+                    CopyButton(
+                      text: widget.text,
+                      label: 'Copy',
+                      shown: copying,
+                      chip: phone,
+                      group: this,
+                      ground: widget.copyGround,
+                      onHover: (over) => setState(() => _overCopy = over),
+                    ),
+                    if (widget.onReply case final reply?)
+                      _tipped(
+                        phone,
+                        CopyButton.action(
+                          glyph: Glyphs.thread,
+                          label: 'Reply in thread',
+                          onPressed: reply,
+                          shown: copying,
+                          chip: phone,
+                          group: this,
+                          onHover: (over) => setState(() => _overCopy = over),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -162,6 +195,12 @@ class MessageFrameState extends State<MessageFrame>
       ),
     );
   }
+
+  /// [button] with its tip on the desktop, as an item's actions have
+  /// (shell.md, *An item's actions are icons*); the phone's chip says its
+  /// word.
+  static Widget _tipped(bool phone, Widget button) =>
+      phone ? button : Tooltip(message: 'Reply in thread', child: button);
 
   /// How far its Copy floats from its time (the chat page's `.cpy`, past the
   /// time's own room).

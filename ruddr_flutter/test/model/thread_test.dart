@@ -20,6 +20,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',
+  ThreadLinePiece(:final item) => 'thread line: ${item.id}',
   NowLine(thinking: true) => 'now: thinking',
   NowLine() => 'now',
 };

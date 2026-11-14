@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
@@ -7,6 +8,7 @@ import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
 import 'pager.dart';
+import 'thread_routing.dart';
 
 /// What the live tail of a chat tells (SPEC §9.3).
 sealed class TailEvent {
@@ -135,6 +137,28 @@ final class TailRunsOn extends TailEvent {
   final String effort;
 }
 
+/// Lines of one of the chat's threads (S94; [ThreadRouting]): the span of
+/// [kind] that starts at [start] in the transcript at [path], from a
+/// message of yours at [at], to [end], or on while its turn goes on. A
+/// span that goes on comes again with its end once its run ends.
+final class TailThreadSpan extends TailEvent {
+  const TailThreadSpan({
+    required this.path,
+    required this.threadId,
+    required this.start,
+    required this.at,
+    required this.kind,
+    this.end,
+  });
+
+  final String path;
+  final int threadId;
+  final int start;
+  final int? end;
+  final DateTime at;
+  final ThreadSpanKind kind;
+}
+
 /// The tail moved to another transcript: a `/clear`, a resume.
 final class TailSwitched extends TailEvent {
   const TailSwitched({required this.key, required this.path});
@@ -162,6 +186,7 @@ final class ChatTail {
     void Function(String message)? log,
     this.onClose,
     this.queuedImages,
+    this.threadIdOf,
   }) : _log = log ?? ((_) {}) {
     if (key != null && path != null) _follow(key, path);
   }
@@ -175,6 +200,10 @@ final class ChatTail {
 
   /// Finds your queued messages' images, when the chat keeps any (S72).
   final QueuedImages? queuedImages;
+
+  /// The chat's thread of a number, as `t4` names it (S94): what marks
+  /// your queued message tagged with it. The adapter marks the lines.
+  final int? Function(int number)? threadIdOf;
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message's text, and its item for one
@@ -184,6 +213,9 @@ final class ChatTail {
 
   /// Whether the turn under way answers you so far (S82).
   final _turn = TurnAnswers();
+
+  /// Which thread the lines go to (S94).
+  var _routing = ThreadRouting();
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -278,6 +310,7 @@ final class ChatTail {
     _key = key;
     _path = path;
     _turn.reset();
+    _routing = ThreadRouting();
     _ready = () async {
       var start = 0;
       try {
@@ -321,7 +354,7 @@ final class ChatTail {
     final hints = adapter.queueHints;
     final raf = await File(path).open();
     final operations = <TranscriptEntry>[];
-    final answers = <TranscriptEntry>[];
+    final answers = <({int offset, TranscriptEntry entry})>[];
     try {
       await for (final line in linesBefore(raf, start)) {
         final text = line.text;
@@ -332,13 +365,34 @@ final class ChatTail {
         final entry = adapter.parse(text);
         if (entry is TurnFinished) break;
         if (entry is Enqueued || entry is Dequeued) operations.add(entry);
-        if (entry is ItemEntry || entry is TurnAborted) answers.add(entry);
+        if (entry is ItemEntry || entry is TurnAborted) {
+          answers.add((offset: line.offset, entry: entry));
+        }
       }
     } finally {
       await raf.close();
     }
-    for (final entry in answers.reversed) {
+    for (final (:offset, :entry) in answers.reversed) {
       _turn.takeEntry(entry);
+      // The thread whose run the turn under way is, if any (S94).
+      switch (entry) {
+        case ItemEntry(:final item):
+          _routing.take(item, offset);
+        case TurnAborted():
+          _routing.endTurn();
+        default:
+      }
+    }
+    if (_routing.run case (:final threadId, start: final from, :final at)) {
+      _events.add(
+        TailThreadSpan(
+          path: path,
+          threadId: threadId,
+          start: from,
+          at: at,
+          kind: ThreadSpanKind.turn,
+        ),
+      );
     }
     for (final operation in operations.reversed) {
       switch (operation) {
@@ -355,7 +409,7 @@ final class ChatTail {
       if (message.item case final item?) {
         _queued[index] = QueuedMessage(
           text: message.text,
-          item: queuedImages?.queued(item) ?? item,
+          item: _marked(queuedImages?.queued(item) ?? item),
           taskNotice: message.taskNotice,
           boxLines: message.boxLines,
           joined: message.joined,
@@ -372,9 +426,9 @@ final class ChatTail {
         : null;
     final message = QueuedMessage(
       text: enqueued.text,
-      item: item == null || !showing
-          ? item
-          : queuedImages?.queued(item) ?? item,
+      item: item == null
+          ? null
+          : _marked(showing ? queuedImages?.queued(item) ?? item : item),
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
       joined: enqueued.yours ? enqueued.joined : null,
@@ -382,6 +436,13 @@ final class ChatTail {
     _queued.add(message);
     return message;
   }
+
+  /// Your queued [item], in its thread when it is tagged with one (S94),
+  /// once its images' placeholders are gone from before its tag.
+  ChatItem _marked(ChatItem item) => switch (threadIdOf) {
+    final threadIdOf? => markedWithThread(item, threadIdOf),
+    null => item,
+  };
 
   void _onLines(List<TailLine> lines) {
     final items = <ChatItem>[];
@@ -409,6 +470,57 @@ final class ChatTail {
       reading = null;
     }
 
+    // What a line did to the chat's threads (S94), after the items before
+    // it: the run it ended, and the span it opened.
+    void spans(ThreadStep step, TailLine line, DateTime at) {
+      final path = _path;
+      if (path == null || (step.opens == null && step.ended == null)) return;
+      flush();
+      int lineEnd() => line.offset + utf8.encode(line.text ?? '').length + 1;
+      if (step.ended case (:final threadId, :final start, at: final from)) {
+        _events.add(
+          TailThreadSpan(
+            path: path,
+            threadId: threadId,
+            start: start,
+            at: from,
+            kind: ThreadSpanKind.turn,
+            end: step.endsWithIt ? lineEnd() : line.offset,
+          ),
+        );
+      }
+      if (step.opens case final kind?) {
+        _events.add(
+          TailThreadSpan(
+            path: path,
+            threadId: step.threadId!,
+            start: line.offset,
+            at: at,
+            kind: kind,
+            end: kind == ThreadSpanKind.message ? lineEnd() : null,
+          ),
+        );
+      }
+    }
+
+    // A turn's end ends the run it holds, at the end's line.
+    void turnEnded(TailLine line) {
+      final path = _path;
+      final run = _routing.endTurn();
+      if (path == null || run == null) return;
+      flush();
+      _events.add(
+        TailThreadSpan(
+          path: path,
+          threadId: run.threadId,
+          start: run.start,
+          at: run.at,
+          kind: ThreadSpanKind.turn,
+          end: line.offset,
+        ),
+      );
+    }
+
     for (final line in lines) {
       final text = line.text;
       if (text == null) {
@@ -428,14 +540,16 @@ final class ChatTail {
           :final context,
           :final runsNoCommand,
         ):
-          items.add(item);
+          final step = _routing.take(item, line.offset);
+          items.add(_inThread(item, step.threadId));
           _turn.take(item);
           if (after != null) {
-            items.add(after);
+            items.add(_inThread(after, step.threadId));
             _turn.take(after);
           }
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
+          spans(step, line, item.at);
         case ContextEntry(reading: final read):
           reading = read;
         case CallEnded(:final callId):
@@ -454,6 +568,7 @@ final class ChatTail {
           _events.add(TailDequeued(message, pulled: dequeued.pulled));
         case TurnFinished(:final at, :final duration):
           flush();
+          turnEnded(line);
           _events.add(
             TailTurnFinished(
               at: at,
@@ -467,6 +582,7 @@ final class ChatTail {
         // Codex's interrupt (S82): the turn it stops answered no one.
         case TurnAborted():
           _turn.reset();
+          turnEnded(line);
         case RunsOnEntry(:final model, :final effort):
           flush();
           _events.add(TailRunsOn(model: model, effort: effort));
@@ -484,6 +600,12 @@ final class ChatTail {
       _log('could not read when $path was written: $error');
     }
   }
+
+  /// [item] in thread [threadId], or as it is for none (S94).
+  static ChatItem _inThread(ChatItem item, int? threadId) =>
+      threadId == null || item.threadId != null
+      ? item
+      : item.copyWith(threadId: threadId);
 
   /// Takes from the queue the message of [text], the first queued of it, or
   /// the oldest for none; null when none is there.

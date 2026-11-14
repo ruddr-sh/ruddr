@@ -1,0 +1,16 @@
+### What a thread's span holds (S94).
+enum: ThreadSpanKind
+serialized: byName
+default: message
+serverOnly: true
+values:
+  ### The chat's message the thread started from (Reply in thread): it
+  ### stays in the chat, and starts the thread's pages too.
+  - from
+  ### A message of yours in the thread that its agent took while it worked
+  ### on something else: the thread's alone, and the turn it came in stays
+  ### the chat's.
+  - message
+  ### A message of yours in the thread that started its agent's turn, and
+  ### that turn, to its end or to your next message: the thread's alone.
+  - turn

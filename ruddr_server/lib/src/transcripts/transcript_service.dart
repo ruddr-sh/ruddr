@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
@@ -16,6 +17,7 @@ import 'launch_reads.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'team_calls.dart';
+import 'thread_routing.dart';
 
 /// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
 typedef LabelledSession = ({
@@ -105,6 +107,11 @@ final class TranscriptService {
   /// Your messages' images (S72): a message of yours shows the chat's own
   /// it carried as its images. None without it.
   final ChatImages? images;
+
+  /// The chats' threads (S94; ThreadService), set once they start: your
+  /// messages tagged with one are marked with it, and a chat's pages leave
+  /// out its threads' lines. None until then.
+  ThreadIndex? threads;
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
@@ -216,10 +223,7 @@ final class TranscriptService {
     // now, newest `at` first (§9.2).
     final cursor = before == null ? null : _decode(before, transcripts);
     final path = cursor?.path ?? transcripts.reversed.toList();
-    final files = [
-      for (final row in path.reversed)
-        TranscriptFile(key: row.sessionId, path: row.path),
-    ];
+    final files = chatFiles(chatId, path.reversed.toList());
     final page = await _pager(_adapterOf(chat)).page(
       files,
       before: cursor == null
@@ -274,6 +278,254 @@ final class TranscriptService {
         null => null,
       },
     );
+  }
+
+  /// Chat [chatId]'s transcripts [rows], in their order, as its pages and
+  /// its row read them: each leaving out its threads' messages and turns,
+  /// which are theirs alone (S94), but what a turn leaves to the chat, as
+  /// another agent's message; the message a thread started from stays.
+  List<TranscriptFile> chatFiles(int chatId, List<ChatTranscript> rows) {
+    final spans = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
+    return [
+      for (final row in rows)
+        TranscriptFile(
+          key: row.sessionId,
+          path: row.path,
+          leftOut: [
+            for (final span in spans)
+              if (span.path == row.path && span.kind != ThreadSpanKind.from)
+                _leftOut(span),
+          ],
+        ),
+    ];
+  }
+
+  /// [span] as a page leaves it out: its lines, its run's thread for a
+  /// turn.
+  static ({int start, int? end, int? run}) _leftOut(ThreadSpan span) => (
+    start: span.start,
+    end: span.end,
+    run: span.kind == ThreadSpanKind.turn ? span.threadId : null,
+  );
+
+  /// The page of chat [chatId]'s thread [threadId] ending at the cursor
+  /// [before], or its newest (S94), as [page] reads the chat's: the lines
+  /// of its spans in their order, each item marked with it, the other
+  /// threads' messages among them left out, and its [recorded] lines, its
+  /// agent's messages through `ruddr thread`, among them by time.
+  ///
+  /// Throws [FormatException] for a cursor this server did not make.
+  Future<ChatPage> threadPage(
+    int chatId,
+    int threadId, {
+    List<ChatItem> recorded = const [],
+    String? before,
+  }) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return ChatPage(items: [], before: null);
+    final byPath = {
+      for (final row in await transcriptsOf(chatId)) row.path: row,
+    };
+    final all = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
+    final spans = [
+      for (final span in all)
+        if (span.threadId == threadId && byPath.containsKey(span.path)) span,
+    ]..sort(_spanOrder);
+    // Each span is a file of its own, its lines alone; a turn's as its run
+    // routes them.
+    final files = [
+      for (final span in spans)
+        TranscriptFile(
+          key: byPath[span.path]!.sessionId,
+          path: span.path,
+          from: span.start,
+          to: span.end,
+          thread: threadId,
+          routed: span.kind == ThreadSpanKind.turn,
+          leftOut: [
+            for (final other in all)
+              if (other.threadId != threadId &&
+                  other.path == span.path &&
+                  other.kind != ThreadSpanKind.from)
+                _leftOut(other),
+          ],
+        ),
+    ];
+    final cursor = before == null
+        ? null
+        : _decodeThread(before, threadId, files.length);
+    final TranscriptPage page = files.isEmpty
+        ? (items: const <ChatItem>[], before: null)
+        : await _pager(_adapterOf(chat)).page(
+            files,
+            before: cursor == null
+                ? null
+                : PagePosition(cursor.index, cursor.offset),
+          );
+    final from = page.before == null
+        ? null
+        : page.items.firstOrNull?.at ?? cursor?.until;
+    final until = cursor?.until;
+    final inRange = _byTime([
+      for (final line in recorded)
+        if ((from == null || !line.at.isBefore(from)) &&
+            (until == null || line.at.isBefore(until)))
+          line,
+    ]);
+    final read = [
+      for (final item in page.items)
+        item.threadId == null ? item.copyWith(threadId: threadId) : item,
+    ];
+    final items = inRange.isEmpty ? read : _merged(read, inRange);
+    final lead = switch (page.before) {
+      null => (
+        lead: LeadReader(items, createdAt: chat.createdAt).atStart(),
+        turn: null,
+      ),
+      final next => await _leadBefore(
+        chat,
+        files,
+        next,
+        items,
+        told: cursor?.turn,
+        lines: _byTime([
+          for (final line in recorded)
+            if (from != null && line.at.isBefore(from)) line,
+        ]),
+      ),
+    };
+    return ChatPage(
+      items: items,
+      lead: lead.lead,
+      before: switch (page.before) {
+        final PagePosition next => _encodeThread(
+          threadId,
+          next,
+          until: from,
+          turn: lead.turn,
+        ),
+        null => null,
+      },
+    );
+  }
+
+  /// Spans in the order their lines came.
+  static int _spanOrder(ThreadSpan a, ThreadSpan b) {
+    final byTime = a.at.compareTo(b.at);
+    return byTime != 0 ? byTime : a.start.compareTo(b.start);
+  }
+
+  /// Where chat [chatId]'s item [itemId] lies in its transcripts (S94: the
+  /// message a thread starts from): its line, from its start to the next
+  /// line's, sought back from their end, the newest first, as far as
+  /// [maxScan] bytes; null when it isn't found by then.
+  Future<({String path, int start, int end, DateTime at})?> lineOf(
+    int chatId,
+    String itemId, {
+    int maxScan = 64 * 1024 * 1024,
+  }) async {
+    final chat = chatOf(chatId);
+    if (chat == null || itemId.isEmpty) return null;
+    final adapter = adapterFor(chat.agentKind);
+    final budget = ReadBudget(maxScan);
+    for (final row in (await transcriptsOf(chatId)).reversed) {
+      if (budget.spent) break;
+      final source = File(row.path);
+      if (!await source.exists()) continue;
+      final raf = await source.open();
+      try {
+        final end = await lastLineEnd(raf, await raf.length(), budget: budget);
+        await for (final (:offset, :text) in linesBefore(
+          raf,
+          end,
+          budget: budget,
+        )) {
+          // Its id is in its line: Claude's uuid, Codex's item's id.
+          if (text == null || !text.contains(itemId)) continue;
+          if (adapter.parse(text) case ItemEntry(
+            :final item,
+            :final after,
+          ) when item.id == itemId || after?.id == itemId) {
+            return (
+              path: row.path,
+              start: offset,
+              end: offset + utf8.encode(text).length + 1,
+              at: item.at,
+            );
+          }
+        }
+      } finally {
+        await raf.close();
+      }
+    }
+    return null;
+  }
+
+  /// What the run of chat [chatId]'s thread that starts at [start] in the
+  /// transcript at [path] holds, read on from there as its tail reads one
+  /// ([ThreadRouting]) (S94: a run whose lines came while the server was
+  /// away): where it ends, at its turn's end or at your next message, null
+  /// while it goes on or once [maxScan] bytes are read; and when its
+  /// agent's latest words in it came, null for none. Null when no run of a
+  /// thread starts there.
+  Future<({int? end, DateTime? wordsAt})?> runOf(
+    int chatId,
+    String path,
+    int start, {
+    int maxScan = 64 * 1024 * 1024,
+  }) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final source = File(path);
+    if (!await source.exists()) return null;
+    final adapter = _adapterOf(chat);
+    final hints = adapter.queueHints;
+    final routing = ThreadRouting();
+    DateTime? wordsAt;
+    final raf = await source.open();
+    try {
+      await for (final (:offset, :text) in linesFrom(
+        raf,
+        start,
+        budget: ReadBudget(maxScan),
+      )) {
+        if (text == null) continue;
+        // Its first line is your message that started it; of the rest,
+        // only what may end it or answer in it is read, never a call's
+        // output.
+        if (offset > start &&
+            !hints.any(text.contains) &&
+            !adapter.mayTellAnswer(text)) {
+          continue;
+        }
+        switch (adapter.parse(text)) {
+          case ItemEntry(:final item):
+            final step = routing.take(item, offset);
+            if (offset == start) {
+              if (step.opens != ThreadSpanKind.turn) return null;
+            } else if (step.ended != null) {
+              return (
+                end: step.endsWithIt
+                    ? offset + utf8.encode(text).length + 1
+                    : offset,
+                wordsAt: wordsAt,
+              );
+            } else if (item.kind == ChatItemKind.assistantText &&
+                step.threadId != null &&
+                step.threadId == routing.run?.threadId &&
+                (wordsAt == null || item.at.isAfter(wordsAt))) {
+              wordsAt = item.at;
+            }
+          case TurnFinished() || TurnAborted() when offset > start:
+            return (end: offset, wordsAt: wordsAt);
+          default:
+            if (offset == start) return null;
+        }
+      }
+    } finally {
+      await raf.close();
+    }
+    return (end: null, wordsAt: wordsAt);
   }
 
   /// What the app's thread holds as it reaches the first of [items], [chat]'s
@@ -407,18 +659,25 @@ final class TranscriptService {
       );
     }
     final senderChat = this.senderChat;
+    if (senderChat != null) {
+      adapter = _WithSenderChats(
+        adapter,
+        senderChat,
+        _peerTerminal,
+        _peerNames[chat.id!] ??= {},
+      );
+    }
+    final chatId = chat.id!;
     return (
-      adapter: senderChat == null
-          ? adapter
-          : _WithSenderChats(
-              adapter,
-              senderChat,
-              _peerTerminal,
-              _peerNames[chat.id!] ??= {},
-            ),
+      adapter: _WithThreads(adapter, (number) => _threadIdOf(chatId, number)),
       queuedImages: withImages,
     );
   }
+
+  /// Chat [chatId]'s thread of [number], as `t4` names it (S94), by its
+  /// row's id; null for none, or before the threads start.
+  int? _threadIdOf(int chatId, int number) =>
+      threads?.threadIdOf(chatId, number);
 
   /// The terminal of Claude session [pid] when it wrote at [at] (S49): the
   /// one hc ran it in, then running; null for none, as for a session the
@@ -473,6 +732,7 @@ final class TranscriptService {
     final tail = ChatTail(
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
+      threadIdOf: (number) => _threadIdOf(chatId, number),
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,
@@ -682,11 +942,92 @@ final class TranscriptService {
       offset ?? 'end',
       [for (final row in path) row.id].join(','),
       if (until != null || turn != null) until?.millisecondsSinceEpoch ?? '',
-      if (turn case (:final yours, :final start))
-        '${yours ? 'y' : 'n'}'
-            '${start == null ? '' : base64Url.encode(utf8.encode(start))}',
+      if (turn != null) _toldText(turn),
     ];
     return base64Url.encode(utf8.encode(parts.join(':')));
+  }
+
+  /// [turn] in a cursor: `y` for yours or `n`, then the id of the item that
+  /// started it in base64url, none for the turn before the chat's first.
+  static String _toldText(_Told turn) =>
+      '${turn.yours ? 'y' : 'n'}'
+      '${turn.start == null ? '' : base64Url.encode(utf8.encode(turn.start!))}';
+
+  /// The turn [text] tells in a cursor ([_toldText]); throws [refused]'s
+  /// exception for one it doesn't.
+  static _Told _toldOf(String text, FormatException Function() refused) {
+    if (text.isEmpty || (text[0] != 'y' && text[0] != 'n')) throw refused();
+    final String? start;
+    try {
+      start = text.length == 1
+          ? null
+          : utf8.decode(base64Url.decode(text.substring(1)));
+    } on FormatException {
+      throw refused();
+    }
+    return (yours: text[0] == 'y', start: start);
+  }
+
+  /// A thread's page cursor (S94): `thread`, the thread's id, the index of
+  /// the span it stopped in among the thread's, oldest first, and the
+  /// offset there; then the time in milliseconds the newer page's recorded
+  /// lines began at, and the turn its lead is in, as [_encode]'s.
+  static String _encodeThread(
+    int threadId,
+    PagePosition at, {
+    DateTime? until,
+    _Told? turn,
+  }) {
+    final parts = [
+      'thread',
+      threadId,
+      at.index,
+      at.offset ?? 'end',
+      until?.millisecondsSinceEpoch ?? '',
+      if (turn != null) _toldText(turn),
+    ];
+    return base64Url.encode(utf8.encode(parts.join(':')));
+  }
+
+  /// The thread cursor [cursor] of thread [threadId], whose spans are
+  /// [spans] many ([_encodeThread]).
+  static ({int index, int? offset, DateTime? until, _Told? turn}) _decodeThread(
+    String cursor,
+    int threadId,
+    int spans,
+  ) {
+    FormatException refused() =>
+        FormatException('not a page cursor of this thread', cursor);
+    final String text;
+    try {
+      text = utf8.decode(base64Url.decode(cursor));
+    } on FormatException {
+      throw refused();
+    }
+    final parts = text.split(':');
+    if (parts.length < 5 ||
+        parts.length > 6 ||
+        parts[0] != 'thread' ||
+        int.tryParse(parts[1]) != threadId) {
+      throw refused();
+    }
+    final index = int.tryParse(parts[2]);
+    if (index == null || index < 0 || index >= spans) throw refused();
+    final offset = int.tryParse(parts[3]);
+    if (offset == null && parts[3] != 'end') throw refused();
+    final DateTime? until;
+    if (parts[4].isEmpty) {
+      until = null;
+    } else {
+      final ms = int.tryParse(parts[4]) ?? (throw refused());
+      until = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    }
+    return (
+      index: index,
+      offset: offset,
+      until: until,
+      turn: parts.length == 6 ? _toldOf(parts[5], refused) : null,
+    );
   }
 
   static ({
@@ -713,22 +1054,7 @@ final class TranscriptService {
     } else {
       until = null;
     }
-    final _Told? turn;
-    if (parts.length == 4) {
-      final told = parts[3];
-      if (told.isEmpty || (told[0] != 'y' && told[0] != 'n')) throw refused();
-      final String? start;
-      try {
-        start = told.length == 1
-            ? null
-            : utf8.decode(base64Url.decode(told.substring(1)));
-      } on FormatException {
-        throw refused();
-      }
-      turn = (yours: told[0] == 'y', start: start);
-    } else {
-      turn = null;
-    }
+    final turn = parts.length == 4 ? _toldOf(parts[3], refused) : null;
     final offset = int.tryParse(parts[0]);
     if (offset == null && parts[0] != 'end') throw refused();
     final byId = {for (final row in rows) row.id: row};
@@ -1239,4 +1565,30 @@ final class _WithSenderChats implements TranscriptAdapter {
     if (name == null && socket != null) _unnamed[item.id] = socket;
     return item.copyWith(toName: name, toChatId: chat);
   }
+}
+
+/// [inner], with each message of yours tagged with one of its chat's
+/// threads (S94; [threadTag]) marked with it, [threadIdOf] finding it by
+/// its number, and showing your words alone.
+final class _WithThreads implements TranscriptAdapter {
+  _WithThreads(this.inner, this.threadIdOf);
+
+  final TranscriptAdapter inner;
+  final int? Function(int number) threadIdOf;
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+
+  @override
+  TranscriptEntry parse(String line) => switch (inner.parse(line)) {
+    final ItemEntry entry when entry.item.kind == ChatItemKind.userText =>
+      entry.drawing(markedWithThread(entry.item, threadIdOf)),
+    final entry => entry,
+  };
 }

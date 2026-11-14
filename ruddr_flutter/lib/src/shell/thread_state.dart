@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/thread.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
@@ -185,10 +186,108 @@ bool _onItsWay(ThreadItem item) => item is YourMessage && item.sending != null;
 final threadProvider = NotifierProvider.autoDispose
     .family<ThreadNotifier, Thread, ChatId>(ThreadNotifier.new);
 
+/// The messages of each of a chat's threads the window shows, by the chat
+/// and the thread (S94; threads.md): the chat's thread in another place
+/// (AGENTS.md, Code, one core), its pages its own, what comes in it heard
+/// from the chat's live tail, which leaves them out of the chat's, and
+/// your words in it sent to it.
+final chatThreadItemsProvider = NotifierProvider.autoDispose
+    .family<ThreadNotifier, Thread, (ChatId, ChatThreadId)>(
+      (of) => ThreadNotifier(of.$1, of.$2),
+    );
+
+/// What the box a reply in [thread] is written in is known by, which
+/// keeps it while the app runs.
+Object threadDraft(ChatThreadId thread) => ('thread', thread);
+
+/// What the chat's live tail brings, as its thread hears it, for each of
+/// its threads' own to take theirs from (S94): it lasts while either
+/// listens.
+final _heardProvider = Provider.autoDispose.family<_Heard, ChatId>((ref, chat) {
+  final heard = _Heard();
+  ref.onDispose(heard.close);
+  return heard;
+});
+
+/// What the chat's live tail brings ([changes]), and what of it in each of
+/// the chat's threads no page holds, such as a reply you queued there, as
+/// it stands since the stream's last snapshot: a thread that opens after
+/// it came starts with it (the app-reviewer's A84 round 1).
+class _Heard {
+  final changes = StreamController<ThreadChange>.broadcast();
+  final _live = <ChatThreadId, Map<String, ThreadItem>>{};
+
+  /// What of [thread] only the live tail holds now, in the order it came.
+  List<ThreadItem> liveOf(ChatThreadId thread) => [...?_live[thread]?.values];
+
+  /// Keeps what of [change] no page holds, then tells it.
+  void add(ThreadChange change) {
+    if (changes.isClosed) return;
+    _keep(change);
+    changes.add(change);
+  }
+
+  void _keep(ThreadChange change) {
+    if (change.dropped) return;
+    // A snapshot says again whole what is live.
+    if (change.start || change.resync) _live.clear();
+    final went = {...change.gone, ...change.pulled};
+    if (went.isNotEmpty) {
+      for (final items in _live.values) {
+        items.removeWhere((id, _) => went.contains(id));
+      }
+    }
+    for (final MapEntry(key: thread, value: items) in change.threaded.entries) {
+      final kept = _live.putIfAbsent(thread, () => {});
+      for (final item in items) {
+        if (ThreadNotifier._liveOnly(item)) {
+          kept[item.id] = item;
+        } else {
+          kept.remove(item.id);
+        }
+      }
+    }
+    _live.removeWhere((_, items) => items.isEmpty);
+  }
+
+  Future<void> close() => changes.close();
+}
+
+/// What [change], as the chat's live tail brings it, brings [thread]: its
+/// own items, what went from the queue, and what it says of the stream.
+ThreadChange _ownOf(ThreadChange change, ChatThreadId thread) => ThreadChange(
+  items: change.threaded[thread] ?? const [],
+  answers: change.answers,
+  gone: change.gone,
+  pulled: change.pulled,
+  resync: change.resync,
+  reread: change.reread,
+  start: change.start,
+  ended: change.ended,
+  dropped: change.dropped,
+);
+
 class ThreadNotifier extends Notifier<Thread> {
-  ThreadNotifier(this.chat);
+  ThreadNotifier(this.chat, [this.thread]);
 
   final ChatId chat;
+
+  /// The chat's thread it holds, for one of the chat's threads' own; null
+  /// for the chat's.
+  final ChatThreadId? thread;
+
+  /// The chat's Allow?s and its agent's stops, as the window holds them:
+  /// the chat's thread's own pieces, which a thread of it holds none of.
+  List<ThreadItem> get _pieces => thread == null
+      ? ref.read(attentionsProvider)[chat] ?? const []
+      : const [];
+
+  /// A page of what it holds: the chat's, or its thread's.
+  Future<ThreadPage> _pageOf(Backend backend, {String? before}) =>
+      switch (thread) {
+        final thread? => backend.threadPage(thread, before: before),
+        null => backend.page(chat, before: before),
+      };
 
   /// Where the page before the oldest read ends.
   String? _before;
@@ -263,8 +362,23 @@ class ThreadNotifier extends Notifier<Thread> {
     _answers.clear();
     _lines.clear();
     final backend = ref.watch(backendProvider);
-    final live = backend.watchThread(chat).listen(_arrive, onError: _failed);
-    ref.onDispose(live.cancel);
+    final heard = ref.watch(_heardProvider(chat));
+    if (thread case final thread?) {
+      // What comes in it, the chat's live tail brings: the chat's thread
+      // stays open while it does.
+      ref.listen(threadProvider(chat), (_, _) {});
+      final live = heard.changes.stream.listen(
+        (change) => _arrive(_ownOf(change, thread)),
+      );
+      ref.onDispose(live.cancel);
+    } else {
+      final live = backend.watchThread(chat).listen((change) {
+        _arrive(change);
+        // Its threads' own take theirs after it.
+        heard.add(change);
+      }, onError: _failed);
+      ref.onDispose(live.cancel);
+    }
     ref.onDispose(_stopWaiting);
     // A thread that goes asks for no page again.
     ref.onDispose(() {
@@ -280,10 +394,12 @@ class ThreadNotifier extends Notifier<Thread> {
     });
     // The chat's Allow?s and its agent's stops are the window's own pieces
     // of the thread, kept as long as the window is.
-    ref.listen(
-      attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
-      (_, pieces) => _attend(pieces),
-    );
+    if (thread == null) {
+      ref.listen(
+        attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
+        (_, pieces) => _attend(pieces),
+      );
+    }
     // Once nothing of yours is on its way, the thread goes with its chat.
     listenSelf((_, thread) {
       if (_kept != null && !thread.items.any(_onItsWay)) {
@@ -294,11 +410,18 @@ class ThreadNotifier extends Notifier<Thread> {
     // A thread the server ended starts again as its chat opens again, even
     // while the view it left still holds it as it fades out.
     ref.listen(openChatIdProvider, (_, open) {
-      if (open == chat && state.ended != null) ref.invalidateSelf();
+      if (open == chat && state.ended != null && thread == null) {
+        ref.invalidateSelf();
+      }
     });
     unawaited(_readNewest(backend, known: const [], sent: const {}));
+    // A thread of the chat starts with what the live tail brought it that
+    // no page holds, as a reply you queued in it before it opened.
     return Thread(
-      items: _place(const [], ref.read(attentionsProvider)[chat] ?? const []),
+      items: _place(switch (thread) {
+        final thread? => heard.liveOf(thread),
+        null => const [],
+      }, _pieces),
     );
   }
 
@@ -363,7 +486,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final items = _withLines(state.items, atStart: state.atStart);
     if (items.length == known.length) return;
     state = state.copyWith(
-      items: _place(items, ref.read(attentionsProvider)[chat] ?? const []),
+      items: _place(items, _pieces),
       arrived: {
         ...state.arrived,
         if (news)
@@ -805,7 +928,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final read = _newest = _PageRead();
     final ThreadPage page;
     try {
-      page = await backend.page(chat);
+      page = await _pageOf(backend);
     } catch (error, stack) {
       if (ref.mounted && identical(_newest, read)) {
         _newest = null;
@@ -872,7 +995,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final paired = _pair(
       _place(
         _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
-        ref.read(attentionsProvider)[chat] ?? const [],
+        _pieces,
       ),
       fresh: {
         for (final item in fresh)
@@ -987,7 +1110,9 @@ class ThreadNotifier extends Notifier<Thread> {
       if (at >= 0) {
         next[at] = item;
         continue;
-      } else if (item is ApprovalLine) {
+      } else if (item is ApprovalLine || item is ThreadLine) {
+        // A thread's line stands under what it started from, by its
+        // time (threads.md, *The chat shows its line alone*).
         lines.add(item);
       } else {
         next.add(item);
@@ -1024,7 +1149,7 @@ class ThreadNotifier extends Notifier<Thread> {
         lines.isEmpty
             ? shown
             : _merge(shown, lines..sort((a, b) => a.at.compareTo(b.at))),
-        ref.read(attentionsProvider)[chat] ?? const [],
+        _pieces,
       ),
       arrived: arrived,
       fromQueue: fromQueue,
@@ -1068,7 +1193,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// transcript never brings it back as yours, so none of it shows. Its
   /// [images] go with it, and it shows them on its way.
   Future<void> send(String text, {List<YourImage> images = const []}) async {
-    if (text.startsWith('/') || text.startsWith('!')) {
+    if (thread == null && (text.startsWith('/') || text.startsWith('!'))) {
       return ref.read(draftSyncProvider).send(chat, text, images: images);
     }
     final id = 'sending:${_sent++}';
@@ -1097,10 +1222,7 @@ class ThreadNotifier extends Notifier<Thread> {
     );
     _kept ??= ref.keepAlive();
     state = state.copyWith(
-      items: _place([
-        ...state.items,
-        message,
-      ], ref.read(attentionsProvider)[chat] ?? const []),
+      items: _place([...state.items, message], _pieces),
       arrived: {...state.arrived, if (state.loaded) id},
     );
     await _sendOut(id, text, images);
@@ -1126,7 +1248,15 @@ class ThreadNotifier extends Notifier<Thread> {
   /// leaves the thread, and what it threw goes on.
   Future<void> _sendOut(String id, String text, List<YourImage> images) async {
     try {
-      await ref.read(draftSyncProvider).send(chat, text, images: images);
+      switch (thread) {
+        // In a thread of the chat, tagged with it (S94).
+        case final thread?:
+          await ref
+              .read(backendProvider)
+              .writeInThread(thread, text, images: images);
+        case null:
+          await ref.read(draftSyncProvider).send(chat, text, images: images);
+      }
     } catch (_) {
       if (ref.mounted) {
         state = state.copyWith(
@@ -1195,7 +1325,7 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(loadingOlder: true);
     final ThreadPage page;
     try {
-      page = await ref.read(backendProvider).page(chat, before: _before);
+      page = await _pageOf(ref.read(backendProvider), before: _before);
     } catch (_) {
       // It stays on its way, as the thread reads it, until its wait ends.
       if (ref.mounted && identical(_older, read)) {
@@ -1246,7 +1376,7 @@ class ThreadNotifier extends Notifier<Thread> {
         ], lines),
         atStart: page.before == null,
       ),
-      ref.read(attentionsProvider)[chat] ?? const [],
+      _pieces,
     );
     // A page that doesn't say where its turns stand, as one whose turn began
     // further back than the server scans, leaves the thread's lead holding

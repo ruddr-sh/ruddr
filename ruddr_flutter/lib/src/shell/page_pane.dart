@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
+    show ValueListenable, clampDouble, mapEquals, setEquals;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -12,7 +12,6 @@ import 'package:flutter/gestures.dart'
         kTouchSlop;
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -26,8 +25,6 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/avatar.dart';
-import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
@@ -49,6 +46,7 @@ import 'decision_text.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
+import 'margin.dart';
 import 'message_text.dart';
 import 'open_item.dart';
 import 'page_web.dart';
@@ -1352,7 +1350,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                   ? null
                                   : (
                                       top: element.top,
-                                      child: _Grow(
+                                      child: Grow(
                                         open: _composing,
                                         onGone: _composerGone,
                                         child: _NewNoteCard(
@@ -1978,95 +1976,6 @@ class _BarLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BarLayout oldDelegate) => oldDelegate.gap != gap;
 }
 
-/// [child], opening down in its place as it comes, what's below gliding
-/// down, and folding away there once not [open], then [onGone] (motion.md,
-/// *The rule*), as a new note's card in the margin does. One that doesn't
-/// [grow] is there whole from the start, and only folds away, as a deleted
-/// note's card does.
-class _Grow extends StatefulWidget {
-  const _Grow({
-    required this.open,
-    required this.onGone,
-    required this.child,
-    this.grows = true,
-  });
-
-  final bool open;
-  final VoidCallback onGone;
-  final Widget child;
-
-  /// Whether it opens as it comes.
-  final bool grows;
-
-  @override
-  State<_Grow> createState() => _GrowState();
-}
-
-class _GrowState extends State<_Grow> with SingleTickerProviderStateMixin {
-  late final AnimationController _growth =
-      AnimationController(vsync: this, value: widget.grows ? 0 : 1)
-        ..addStatusListener((status) {
-          if (status.isDismissed) _gone();
-        });
-
-  /// Tells its parent it is gone: at once as its fold ends, and once the
-  /// frame is done when it ends as it builds, as a fold that takes no time
-  /// does under reduced motion, so that what the parent changes comes after
-  /// the build.
-  void _gone() {
-    final binding = SchedulerBinding.instance;
-    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
-      widget.onGone();
-      return;
-    }
-    binding.addPostFrameCallback((_) {
-      if (mounted) widget.onGone();
-    });
-  }
-
-  late final CurvedAnimation _growing = Motion.curved(_growth);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _growth.duration = Motion.of(context).medium;
-    if (widget.open && _growth.status.isDismissed) unawaited(_growth.forward());
-  }
-
-  @override
-  void didUpdateWidget(_Grow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.open == oldWidget.open) return;
-    if (widget.open) {
-      unawaited(_growth.forward());
-      return;
-    }
-    unawaited(_growth.reverse());
-    // A reverse that takes no time doesn't report it ended.
-    if (_growth.isDismissed) _gone();
-  }
-
-  @override
-  void dispose() {
-    _growing.dispose();
-    _growth.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: !widget.open,
-    child: FadeTransition(
-      opacity: _growing,
-      child: FoldTransition(
-        sizeFactor: _growing,
-        alignment: Alignment.topLeft,
-        child: widget.child,
-      ),
-    ),
-  );
-}
-
 /// What the element at [path] is called, as a note on it says it: as
 /// [elementNameOf] says it, from its [text] and the tag its path ends on.
 String elementTitleOf(String text, String path) =>
@@ -2177,7 +2086,7 @@ class _PageList extends HookConsumerWidget {
           ),
         for (final note in threads) rowOf(note),
         if (resolved.isNotEmpty) ...[
-          _ResolvedRow(
+          ResolvedRow(
             count: resolved.length,
             open: resolvedOpen.value,
             onTap: () => resolvedOpen.value = !resolvedOpen.value,
@@ -2625,63 +2534,6 @@ class _ListRow extends HookWidget {
                         ),
                         Text(on, style: small),
                       ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The list's foot (design page 9's `.dl-f`): Resolved and how many, folded
-/// until a click opens them under it.
-class _ResolvedRow extends StatelessWidget {
-  const _ResolvedRow({
-    required this.count,
-    required this.open,
-    required this.onTap,
-  });
-
-  final int count;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        expanded: open,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Row(
-                spacing: 8,
-                children: [
-                  AnimatedRotation(
-                    turns: open ? .25 : 0,
-                    duration: Motion.of(context).short,
-                    curve: Motion.curve,
-                    child: Glyph(
-                      Glyphs.chevronRight,
-                      size: 13,
-                      color: palette.ink4,
-                    ),
-                  ),
-                  Text(
-                    'Resolved · $count',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
                     ),
                   ),
                 ],
@@ -3225,7 +3077,7 @@ class _SheetNav extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
-            _BackToThreads(onTap: onBack),
+            BackToThreads(onTap: onBack),
             const Spacer(),
             if (resolved case final resolved? when at == null)
               Text(resolved, style: small),
@@ -3239,52 +3091,6 @@ class _SheetNav extends StatelessWidget {
               _StepButton(label: 'The $kind after', onTap: () => onStep(1)),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// ‹ Threads, back to the page's list in the sheet (page 9's
-/// `.ps-nav .bk`).
-class _BackToThreads extends StatelessWidget {
-  const _BackToThreads({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: 'Back to the threads',
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            // Its chevron stands a little out, as page 9 draws it.
-            child: Transform.translate(
-              offset: const Offset(-4, 0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  Glyph(Glyphs.back, size: 13, color: palette.ink2),
-                  Text(
-                    'Threads',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: FontWeight.w500,
-                      color: palette.ink2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -3825,7 +3631,7 @@ class _MarginHead extends ConsumerWidget {
         key: const ValueKey('question'),
         spacing: 6,
         children: [
-          _BackToThreads(onTap: () => panel.focusOnPage(const PageList())),
+          BackToThreads(onTap: () => panel.focusOnPage(const PageList())),
           const Spacer(),
           if (at >= 0) ...[
             Text('${at + 1} of ${open.length}', style: small),
@@ -4180,113 +3986,14 @@ class _MarginCards extends ConsumerStatefulWidget {
   ConsumerState<_MarginCards> createState() => _MarginCardsState();
 }
 
-class _MarginCardsState extends ConsumerState<_MarginCards>
-    with TickerProviderStateMixin {
+class _MarginCardsState extends ConsumerState<_MarginCards> {
   /// The notes carded as it last built.
   var _carded = const <PageNote>[];
-
-  /// How far each pile has stepped from the cards nearest the view, a
-  /// card a notch over it, gliding there over Motion.short as the thread's
-  /// wheel does (chat.md, *Fixes you asked for*, 2); and where the piles
-  /// stand and which cards they hold, as the margin last laid them out
-  /// (L113).
-  late final _topPile = _PileStep(this);
-  late final _footPile = _PileStep(this);
-  final _piles = ValueNotifier<_Piles>(const _Piles());
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final short = Motion.of(context).short;
-    _topPile.glide.duration = short;
-    _footPile.glide.duration = short;
-  }
-
-  @override
-  void dispose() {
-    _topPile.dispose();
-    _footPile.dispose();
-    _piles.dispose();
-    super.dispose();
-  }
-
-  /// A notch over a pile steps it a card, farther from the view as the
-  /// wheel turns away from it (up over the top's, down over the foot's) and
-  /// back as it turns toward it, before anything under it hears it: what
-  /// is under the pointer, as a card's own scroll, hears it first, and once
-  /// the pile can't step that way, it is the page's (L95).
-  void _wheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-    final piles = _piles.value;
-    final down = event.scrollDelta.dy > 0;
-    bool over(_PileRoom room) =>
-        room.area.contains(event.localPosition) ||
-        (room.row?.contains(event.localPosition) ?? false);
-    final (pile, most, away) = switch (piles) {
-      _Piles(top: final top?) when over(top) => (_topPile, top.most, !down),
-      _Piles(foot: final foot?) when over(foot) => (_footPile, foot.most, down),
-      _ => (null, 0, false),
-    };
-    if (pile == null) return;
-    final to = _stepOf(pile, most, away: away);
-    if (to == null) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      if (mounted) pile.stepTo(to);
-    });
-  }
-
-  /// The step [pile] takes a card [away] from the view or back toward it,
-  /// [most] at the farthest; null when it can't go that way.
-  int? _stepOf(_PileStep pile, int most, {required bool away}) {
-    final at = math.min(pile.to, most);
-    final to = (at + (away ? 1 : -1)).clamp(0, most);
-    return to == at ? null : to;
-  }
-
-  /// A click on a pile's row steps it a card toward those it counts, as a
-  /// notch does.
-  void _stepAway(_PileStep pile, int most) {
-    if (_stepOf(pile, most, away: true) case final to?) pile.stepTo(to);
-  }
-
-  /// [card], keyed [key], cut to its pile's room while it stands in one, as
-  /// the margin last laid it out: only whole cards show there, as the pile
-  /// steps. Every card has the same wrapping, in a pile or not, so that one
-  /// coming into a pile or leaving it keeps what it holds, as the replies it
-  /// marked as new.
-  Widget _inRoom(String key, Widget card) => ClipRect(
-    clipper: _PileClip(card: key, cards: widget.cards, piles: _piles),
-    child: card,
-  );
 
   /// Each note deleted since its card showed (S81), by its id: its card as
   /// it was, whole or not, folding away at the top it stood at.
   final _leaving = <String, ({PageNote note, bool whole, double top})>{};
   String? _whole;
-
-  /// The card the pointer rests on, by its key, and the one drawn over the
-  /// others: the last rested on, as it folds back too.
-  String? _resting;
-  String? _raised;
-
-  /// How tall the card rested on stood as the rest began, as the margin
-  /// last laid it out.
-  double? _restFrom;
-
-  /// [card], keyed [key], opening while the pointer rests on it: a note's
-  /// whole, a question's unfolded.
-  Widget _rests(String key, Widget card) => MouseRegion(
-    onEnter: (_) => setState(() {
-      // Back on the one folding back, it keeps the height it began at.
-      if (_raised != key) _restFrom = widget.cards.value[key]?.height;
-      _resting = key;
-      _raised = key;
-    }),
-    onExit: (_) {
-      if (_resting == key) setState(() => _resting = null);
-    },
-    child: card,
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -4357,93 +4064,105 @@ class _MarginCardsState extends ConsumerState<_MarginCards>
       for (final note in notes)
         if (!showingNotes.contains(note.id)) '$_noteKey${note.id}',
     };
-    final keys = [
-      for (final question in questions) '$_questionKey${question.id.value}',
-      for (final note in notes) '$_noteKey${note.id}',
-      for (final id in leaving.keys) '$_noteKey$id',
-      if (composer != null) _composerKey,
-    ];
-    Widget placed(String key, Widget card) => _inRoom(key, card);
-    final children = [
-      for (final question in questions)
-        if ('$_questionKey${question.id.value}' case final key)
-          LayoutId(
-            id: key,
-            child: switch (pageStandsOf(
+    // A card's element where the page shows it, in the margin's points;
+    // none for one not found.
+    Rect? elementOf(String key) {
+      final placed = places.value;
+      final scale = placed != null && placed.viewport.width > 0
+          ? pageWidth / placed.viewport.width
+          : 1.0;
+      final rect = key.startsWith(_questionKey)
+          ? placed?.questions[key.substring(_questionKey.length)]
+          : placed?.notes[key.substring(_noteKey.length)];
+      if (rect == null) return null;
+      return Rect.fromLTRB(
+        rect.left * scale,
+        rect.top * scale,
+        rect.right * scale,
+        rect.bottom * scale,
+      );
+    }
+
+    return MarginCards(
+      top: _marginHead + marginSide,
+      elementOf: elementOf,
+      levels: (places, pageWidth),
+      relayout: places,
+      pinned: pinned,
+      composer: composer,
+      rects: cards,
+      whole: whole == null ? null : '$_noteKey$whole',
+      held: {
+        for (final MapEntry(:key, :value) in leaving.entries)
+          '$_noteKey$key': value.top,
+      },
+      onTapAround: focused == null
+          ? null
+          : () => panel.focusOnPage(const PageList()),
+      cards: [
+        for (final question in questions)
+          MarginCard(
+            '$_questionKey${question.id.value}',
+            (resting) => switch (pageStandsOf(
               question,
               ref.watch(agentNameProvider(question.chat)),
             )) {
-              (:final stands, :final after) => placed(
-                key,
-                _rests(
-                  key,
-                  _QuestionCard(
-                    question: question,
-                    text: listed[question.id] ?? question.topicLabel,
-                    stands: stands,
-                    on: [
-                      onLineOf(
-                        reading.questionsOn[question.id],
-                        reading.nameOf(question.pageAt ?? ''),
-                      ),
-                      ?after,
-                    ].where((part) => part.isNotEmpty).join(' · '),
-                    unfolded: _resting == key,
-                    onOpen: () =>
-                        panel.showOnPage(PageQuestionShows(question.id)),
+              (:final stands, :final after) => _QuestionCard(
+                question: question,
+                text: listed[question.id] ?? question.topicLabel,
+                stands: stands,
+                on: [
+                  onLineOf(
+                    reading.questionsOn[question.id],
+                    reading.nameOf(question.pageAt ?? ''),
                   ),
-                ),
+                  ?after,
+                ].where((part) => part.isNotEmpty).join(' · '),
+                unfolded: resting,
+                onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
               ),
             },
           ),
-      for (final note in notes)
-        if ('$_noteKey${note.id}' case final key)
-          LayoutId(
-            id: key,
-            child: placed(
+        for (final note in notes)
+          if ('$_noteKey${note.id}' case final key)
+            MarginCard(
               key,
-              _Grow(
+              (resting) => Grow(
                 open: true,
                 grows: false,
                 onGone: () {},
-                child: _rests(
-                  key,
-                  _NoteCard(
-                    page: page,
-                    note: note,
-                    // Rested on, it shows as it does focused (L116).
-                    whole: note.id == whole || _resting == key,
-                    active: active,
-                    focused: composer == null && note.id == focused,
-                    raised: _resting == key,
-                    on: pinned.contains(key)
-                        ? onLineOf(
-                            elementTitleOf(note.text, note.path),
-                            reading.gone(note.id)
-                                ? 'Gone'
-                                : reading.nameOf(note.address),
-                          )
-                        : null,
-                    // One whose element shows is focused where the page is;
-                    // one at the top takes the page to it.
-                    onFocus: note.id == focused
-                        ? () {}
-                        : pinned.contains(key)
-                        ? () => panel.showOnPage(PageNoteShows(note.id))
-                        : () => panel.focusOnPage(PageNoteShows(note.id)),
-                    onShowVersion: onShowVersion,
-                  ),
+                child: _NoteCard(
+                  page: page,
+                  note: note,
+                  // Rested on, it shows as it does focused (L116).
+                  whole: note.id == whole || resting,
+                  active: active,
+                  focused: composer == null && note.id == focused,
+                  raised: resting,
+                  on: pinned.contains(key)
+                      ? onLineOf(
+                          elementTitleOf(note.text, note.path),
+                          reading.gone(note.id)
+                              ? 'Gone'
+                              : reading.nameOf(note.address),
+                        )
+                      : null,
+                  // One whose element shows is focused where the page is;
+                  // one at the top takes the page to it.
+                  onFocus: note.id == focused
+                      ? () {}
+                      : pinned.contains(key)
+                      ? () => panel.showOnPage(PageNoteShows(note.id))
+                      : () => panel.focusOnPage(PageNoteShows(note.id)),
+                  onShowVersion: onShowVersion,
                 ),
               ),
             ),
-          ),
-      for (final MapEntry(key: id, value: left) in leaving.entries)
-        LayoutId(
-          id: '$_noteKey$id',
-          // Wrapped as it was carded, so that it folds away from there.
-          child: _inRoom(
+        for (final MapEntry(key: id, value: left) in leaving.entries)
+          MarginCard(
             '$_noteKey$id',
-            _Grow(
+            // Wrapped as it was carded, so that it folds away from there.
+            (_) => Grow(
               open: false,
               grows: false,
               onGone: () {
@@ -4459,379 +4178,41 @@ class _MarginCardsState extends ConsumerState<_MarginCards>
                 onShowVersion: onShowVersion,
               ),
             ),
+            rests: false,
           ),
-        ),
-      if (composer != null) LayoutId(id: _composerKey, child: composer.child),
-    ];
-    // The card rested on last is drawn over the others.
-    final raised = children.indexWhere((child) => child.id == _raised);
-    if (raised >= 0) children.add(children.removeAt(raised));
-    return ClipRect(
-      child: LayoutBuilder(
-        builder: (context, room) => Listener(
-          onPointerSignal: _wheel,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: focused == null
-                    ? null
-                    : () => panel.focusOnPage(const PageList()),
-              ),
-              if (keys.isEmpty && resolved.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    _marginHead + 16,
-                    20,
-                    0,
-                  ),
-                  child: Text(
-                    'Turn Note on and click anything on the page to pin a note '
-                    'to it, or Ctrl+click it.',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      height: 1.4,
-                      color: palette.ink3,
-                    ),
-                  ),
+      ],
+      empty: resolved.isNotEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(20, _marginHead + 16, 20, 0),
+              child: Text(
+                'Turn Note on and click anything on the page to pin a note '
+                'to it, or Ctrl+click it.',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  height: 1.4,
+                  color: palette.ink3,
                 ),
-              CustomMultiChildLayout(
-                delegate: _MarginLayout(
-                  places: places,
-                  pageWidth: pageWidth,
-                  keys: keys,
-                  pinned: pinned,
-                  composerTop: composer?.top,
-                  held: {
-                    for (final MapEntry(:key, :value) in leaving.entries)
-                      '$_noteKey$key': value.top,
-                  },
-                  cards: cards,
-                  topPile: _topPile,
-                  footPile: _footPile,
-                  piles: _piles,
-                  whole: whole == null ? null : '$_noteKey$whole',
-                  rested: switch ((_raised, _restFrom)) {
-                    (final key?, final height?) => (
-                      key: key,
-                      height: height,
-                      resting: key == _resting,
-                    ),
-                    _ => null,
-                  },
-                ),
-                children: children,
-              ),
-              // Each pile's row at its far edge, where the margin laid it.
-              _AfterLayout(
-                told: _piles,
-                builder: (context, piles) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (piles.top case (
-                      :final row?,
-                      :final more,
-                      :final most,
-                      area: _,
-                    ))
-                      Positioned.fromRect(
-                        rect: row,
-                        child: _PileMore(
-                          count: more,
-                          up: true,
-                          onStep: () => _stepAway(_topPile, most),
-                        ),
-                      ),
-                    if (piles.foot case (
-                      :final row?,
-                      :final more,
-                      :final most,
-                      area: _,
-                    ))
-                      Positioned.fromRect(
-                        rect: row,
-                        child: _PileMore(
-                          count: more,
-                          up: false,
-                          onStep: () => _stepAway(_footPile, most),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (resolved.isNotEmpty)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _ResolvedFoot(
-                    page: page,
-                    notes: resolved,
-                    maxHeight: room.maxHeight / 2,
-                    onShowVersion: onShowVersion,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One of the margin's piles as it was last laid out (L113): its room's
-/// [area], where its whole cards show, and the [most] it can step, a card
-/// a step, from the cards nearest the view; the [row] at its far edge, for
-/// a pile that can't show every card whole, null for one that can, and how
-/// many cards it holds out of sight past it, [more].
-typedef _PileRoom = ({Rect area, int most, Rect? row, int more});
-
-/// The margin's two piles as it last laid them out (L113): the [top]'s and
-/// the [foot]'s rooms, null for a pile with no card, and the pile each card
-/// stands in, by its key, [inTop] or [inFoot].
-@immutable
-class _Piles {
-  const _Piles({
-    this.top,
-    this.foot,
-    this.inTop = const {},
-    this.inFoot = const {},
-  });
-
-  final _PileRoom? top;
-  final _PileRoom? foot;
-  final Set<String> inTop;
-  final Set<String> inFoot;
-
-  /// The room of the pile [card] stands in; null for none.
-  Rect? roomOf(String card) => inTop.contains(card)
-      ? top?.area
-      : inFoot.contains(card)
-      ? foot?.area
-      : null;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Piles &&
-      other.top == top &&
-      other.foot == foot &&
-      setEquals(other.inTop, inTop) &&
-      setEquals(other.inFoot, inFoot);
-
-  @override
-  int get hashCode => Object.hash(
-    top,
-    foot,
-    Object.hashAllUnordered(inTop),
-    Object.hashAllUnordered(inFoot),
-  );
-}
-
-/// A pile's row at its far edge (L113), while the pile holds cards out of
-/// sight past it: their [count], muted, after a chevron toward them, [up]
-/// over the top's pile and down under the foot's. A click steps the pile a
-/// card toward them, as a notch does. Once every card past it shows, it
-/// fades out, still saying the last it counted.
-class _PileMore extends StatefulWidget {
-  const _PileMore({
-    required this.count,
-    required this.up,
-    required this.onStep,
-  });
-
-  final int count;
-  final bool up;
-  final VoidCallback onStep;
-
-  @override
-  State<_PileMore> createState() => _PileMoreState();
-}
-
-/// Builds from what a layout last [told], the frame after when it tells
-/// during one: a layout's frame can't build what it tells (L113).
-class _AfterLayout<T> extends StatefulWidget {
-  const _AfterLayout({required this.told, required this.builder});
-
-  final ValueListenable<T> told;
-  final Widget Function(BuildContext context, T told) builder;
-
-  @override
-  State<_AfterLayout<T>> createState() => _AfterLayoutState<T>();
-}
-
-class _AfterLayoutState<T> extends State<_AfterLayout<T>> {
-  var _due = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.told.addListener(_heard);
-  }
-
-  @override
-  void didUpdateWidget(_AfterLayout<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.told == widget.told) return;
-    oldWidget.told.removeListener(_heard);
-    widget.told.addListener(_heard);
-  }
-
-  @override
-  void dispose() {
-    widget.told.removeListener(_heard);
-    super.dispose();
-  }
-
-  void _heard() {
-    final binding = SchedulerBinding.instance;
-    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
-      setState(() {});
-      return;
-    }
-    if (_due) return;
-    _due = true;
-    binding.addPostFrameCallback((_) {
-      _due = false;
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, widget.told.value);
-}
-
-class _PileMoreState extends State<_PileMore> {
-  late var _said = widget.count;
-
-  @override
-  void didUpdateWidget(_PileMore oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.count > 0) _said = widget.count;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final chevron = Glyph(Glyphs.chevronDown, size: 12, color: palette.ink4);
-    final on = widget.count > 0;
-    return IgnorePointer(
-      ignoring: !on,
-      child: StateFade(
-        on: on,
-        builder: (context, t, child) => Opacity(opacity: t, child: child),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onStep,
-            // Its words under the cards' own.
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Row(
-                children: [
-                  if (widget.up)
-                    RotatedBox(quarterTurns: 2, child: chevron)
-                  else
-                    chevron,
-                  const SizedBox(width: 6),
-                  Text(
-                    '$_said more',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ],
               ),
             ),
-          ),
-        ),
-      ),
+      foot: resolved.isEmpty
+          ? null
+          : (maxHeight) => _ResolvedFoot(
+              page: page,
+              notes: resolved,
+              maxHeight: maxHeight,
+              onShowVersion: onShowVersion,
+            ),
     );
   }
-}
-
-/// How far a pile has stepped from the cards nearest the view (L113): [to],
-/// whole cards, where its last notch takes it, and [at], where it stands as
-/// it glides there with the motion's curve, which the margin lays it out
-/// at.
-class _PileStep {
-  _PileStep(TickerProvider vsync) : glide = AnimationController(vsync: vsync) {
-    glide.addListener(
-      () =>
-          at.value = _from + (to - _from) * Motion.curve.transform(glide.value),
-    );
-  }
-
-  final AnimationController glide;
-  final at = ValueNotifier<double>(0);
-  var to = 0;
-  var _from = 0.0;
-
-  /// Glides to [step], from where it stands; at once under reduced motion.
-  void stepTo(int step) {
-    _from = at.value;
-    to = step;
-    if (glide.duration == null || glide.duration == Duration.zero) {
-      at.value = step.toDouble();
-      return;
-    }
-    unawaited(glide.forward(from: 0));
-  }
-
-  void dispose() {
-    glide.dispose();
-    at.dispose();
-  }
-}
-
-/// Cuts [card] to the room of the pile it stands in, as the margin last
-/// laid them out in [piles] and told where each card went in [cards]: none
-/// while it stands in neither (L113).
-class _PileClip extends CustomClipper<Rect> {
-  _PileClip({required this.card, required this.cards, required this.piles})
-    : super(reclip: Listenable.merge([cards, piles]));
-
-  final String card;
-  final ValueListenable<Map<String, Rect>> cards;
-  final ValueListenable<_Piles> piles;
-
-  /// How far past its sides a card's shadow may fall.
-  static const _shadow = 24.0;
-
-  @override
-  Rect getClip(Size size) {
-    final at = cards.value[card];
-    final room = piles.value.roomOf(card);
-    if (at == null || room == null) return Rect.largest;
-    return Rect.fromLTRB(
-      -_shadow,
-      room.top - at.top,
-      size.width + _shadow,
-      room.bottom - at.top,
-    );
-  }
-
-  // What it leaves, as what reads it without painting it sees it.
-  @override
-  Rect getApproximateClipRect(Size size) => getClip(size);
-
-  @override
-  bool shouldReclip(_PileClip oldClipper) =>
-      oldClipper.card != card ||
-      oldClipper.cards != cards ||
-      oldClipper.piles != piles;
 }
 
 /// The margin's foot while the page has resolved threads (A78): Resolved
 /// and how many, as the phone's list has it, folded until a click opens
 /// their cards under it as the foot rises, each folded to its line and
 /// muted, scrolling past [maxHeight]; a click on one focuses it, whole
-/// among the others, the page going to it.
-class _ResolvedFoot extends HookConsumerWidget {
+/// among the others, the page going to it ([ResolvedFoot]).
+class _ResolvedFoot extends ConsumerWidget {
   const _ResolvedFoot({
     required this.page,
     required this.notes,
@@ -4846,481 +4227,23 @@ class _ResolvedFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final open = useState(false);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: _ResolvedRow(
-              count: notes.length,
-              open: open.value,
-              onTap: () => open.value = !open.value,
-            ),
+    return ResolvedFoot(
+      count: notes.length,
+      maxHeight: maxHeight,
+      cards: [
+        for (final note in notes)
+          _NoteCard(
+            key: ValueKey(note.id),
+            page: page,
+            note: note,
+            whole: false,
+            active: false,
+            focused: false,
+            onFocus: () => panel.showOnPage(PageNoteShows(note.id)),
+            onShowVersion: onShowVersion,
           ),
-          Fold(
-            child: open.value
-                ? ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxHeight),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        _MarginLayout._side,
-                        0,
-                        _MarginLayout._side,
-                        _MarginLayout._side,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: _MarginLayout._gap,
-                        children: [
-                          for (final note in notes)
-                            _NoteCard(
-                              key: ValueKey(note.id),
-                              page: page,
-                              note: note,
-                              whole: false,
-                              active: false,
-                              focused: false,
-                              onFocus: () =>
-                                  panel.showOnPage(PageNoteShows(note.id)),
-                              onShowVersion: onShowVersion,
-                            ),
-                        ],
-                      ),
-                    ),
-                  )
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Lays the margin's cards out by [keys], under its head (A78; L113): each
-/// whole, never thinner than it is, in three parts. At the top, a pile: the
-/// cards on states the page doesn't show, those [pinned], farthest from the
-/// view, then those whose elements went above it; at the foot, a pile of
-/// those whose elements are below it, nearest the view first. Each pile
-/// shows as many whole cards as a third of the margin holds, nearest the
-/// view, stepped [topPile] and [footPile] from them a card a notch. Between
-/// them, each other card level with its element as [places] has it, the
-/// page laid out [pageWidth] wide, under the head while its element still
-/// shows there, the new note's at [composerTop]: in the order they stand,
-/// each pushed down past the one above, and up from the foot's pile where
-/// there's no room below, as a card rested on opens; one that still
-/// passes the margin's end stands in the foot's pile, but for the one
-/// [rested] on, which keeps its place under the pointer. The card you write
-/// in and the one [whole] never go into a pile's hidden part: they stand
-/// at the margin's top or foot as the piles do. Those [held], folding away,
-/// keep the top they stood at. [cards] told where each went, and [piles]
-/// where the piles are.
-class _MarginLayout extends MultiChildLayoutDelegate {
-  _MarginLayout({
-    required this.places,
-    required this.pageWidth,
-    required this.keys,
-    required this.pinned,
-    required this.composerTop,
-    required this.cards,
-    required this.topPile,
-    required this.footPile,
-    required this.piles,
-    this.whole,
-    this.rested,
-    this.held = const {},
-  }) : super(relayout: Listenable.merge([places, topPile.at, footPile.at]));
-
-  /// The card that shows whole, focused, by its key; null for none.
-  final String? whole;
-
-  /// The card rested on last, by its key, and how tall it stood as the rest
-  /// began, [resting] while the pointer still rests on it. Its pile shows
-  /// the cards it showed then, as it opens and as it folds back, the room
-  /// growing with it, and while rested on it doesn't go into the foot's
-  /// pile: it keeps its place under the pointer (L116).
-  final ({String key, double height, bool resting})? rested;
-
-  final ValueListenable<PagePlaces?> places;
-  final double pageWidth;
-  final List<String> keys;
-  final Set<String> pinned;
-  final double? composerTop;
-  final ValueNotifier<Map<String, Rect>> cards;
-  final _PileStep topPile;
-  final _PileStep footPile;
-  final ValueNotifier<_Piles> piles;
-
-  /// The cards that fold away, each at the top it stood at, by its key.
-  final Map<String, double> held;
-
-  /// How far in from the margin's sides the cards stand (page 9's `.card`),
-  /// and apart; and how far down the first stands, under the head.
-  static const _side = 14.0;
-  static const _gap = 8.0;
-  static const _top = _marginHead + _side;
-
-  /// How tall a pile's row at its far edge stands, counting the cards out
-  /// of sight past it.
-  static const _moreRow = 24.0;
-
-  @override
-  void performLayout(Size size) {
-    final placed = places.value;
-    final scale = placed != null && placed.viewport.width > 0
-        ? pageWidth / placed.viewport.width
-        : 1.0;
-    final foot = math.max(_top, size.height - _side);
-    final width = math.max(0.0, size.width - 2 * _side);
-    final constraints = BoxConstraints(
-      minWidth: width,
-      maxWidth: width,
-      maxHeight: math.max(0, foot - _top),
-    );
-    final sizes = {
-      for (final key in keys)
-        if (hasChild(key)) key: layoutChild(key, constraints),
-    };
-    double tall(String key) => sizes[key]!.height;
-    // How tall a card counts as a pile takes its cards: the one rested on
-    // as it stood as the rest began.
-    double fit(String key) => switch (rested) {
-      (key: final at, :final height, resting: _) when at == key => math.min(
-        height,
-        tall(key),
-      ),
-      _ => tall(key),
-    };
-    final restingOn = rested?.resting ?? false ? rested?.key : null;
-    // A pile holds as many whole cards as a third of the margin does, but
-    // for one that can't go into its hidden part, which it holds whole.
-    final third = (foot - _top) / 3;
-
-    Rect? elementOf(String key) {
-      final rect = key.startsWith(_questionKey)
-          ? placed?.questions[key.substring(_questionKey.length)]
-          : placed?.notes[key.substring(_noteKey.length)];
-      if (rect == null) return null;
-      return Rect.fromLTRB(
-        rect.left * scale,
-        rect.top * scale,
-        rect.right * scale,
-        rect.bottom * scale,
-      );
-    }
-
-    final kept = {?whole, if (sizes.containsKey(_composerKey)) _composerKey};
-    final atTop = <(double, int, String)>[];
-    final atFoot = <(double, int, String)>[];
-    final level = <(double, int, String)>[];
-    for (final (index, key) in keys.indexed) {
-      if (!sizes.containsKey(key) || held.containsKey(key)) continue;
-      if (key == _composerKey) {
-        // Where you write stays in sight, at the top or the foot.
-        final top = composerTop ?? _top;
-        level.add((clampDouble(top, _top, foot - tall(key)), index, key));
-        continue;
-      }
-      final element = pinned.contains(key) ? null : elementOf(key);
-      if (element == null) {
-        // On a state the page doesn't show, or not found: farthest up.
-        atTop.add((double.negativeInfinity, index, key));
-      } else if (kept.contains(key)) {
-        level.add((
-          clampDouble(element.top, _top, math.max(_top, foot - tall(key))),
-          index,
-          key,
-        ));
-      } else if (element.bottom <= _top) {
-        atTop.add((element.top, index, key));
-      } else if (element.top >= foot) {
-        atFoot.add((element.top, index, key));
-      } else {
-        // Level with its element, under the head while it still shows there.
-        level.add((math.max(element.top, _top), index, key));
-      }
-    }
-    int byPlace((double, int, String) a, (double, int, String) b) {
-      final byLevel = a.$1.compareTo(b.$1);
-      return byLevel != 0 ? byLevel : a.$2.compareTo(b.$2);
-    }
-
-    atTop.sort(byPlace);
-    atFoot.sort(byPlace);
-    level.sort(byPlace);
-    // The top's from the farthest to the nearest; the foot's from the
-    // nearest to the farthest.
-    final topKeys = [for (final (_, _, key) in atTop) key];
-    final footKeys = [for (final (_, _, key) in atFoot) key];
-    final levelKeys = [for (final (_, _, key) in level) key];
-    final levels = {for (final (top, _, key) in level) key: top};
-
-    // A pile's cards, the nearest first, from [step] on: as many whole as
-    // [room] holds, at least one.
-    List<String> window(List<String> nearestFirst, int step, double room) {
-      final shown = <String>[];
-      var taken = 0.0;
-      for (final key in nearestFirst.skip(step)) {
-        final next = taken + (shown.isEmpty ? 0 : _gap) + fit(key);
-        if (shown.isNotEmpty && next > room) break;
-        shown.add(key);
-        taken = next;
-      }
-      return shown;
-    }
-
-    // How far a pile can step in [room]: until its farthest card shows.
-    int mostOf(List<String> nearestFirst, double room) {
-      for (var step = 0; step < nearestFirst.length; step++) {
-        final shown = window(nearestFirst, step, room);
-        if (shown.isEmpty || shown.last == nearestFirst.last) return step;
-      }
-      return 0;
-    }
-
-    // The row a pile gives its far edge, from its third, when the third
-    // can't show every card whole: none for one that can.
-    double rowOf(List<String> nearestFirst) =>
-        window(nearestFirst, 0, third).length < nearestFirst.length
-        ? _moreRow
-        : 0;
-
-    double heightOf(List<String> shown) => shown.isEmpty
-        ? 0
-        : shown.fold(0.0, (sum, key) => sum + tall(key)) +
-              _gap * (shown.length - 1);
-
-    // How far down each card stands in its pile's column, from its nearest
-    // card, which stands at the column's start.
-    Map<String, double> column(List<String> nearestFirst) {
-      final down = <String, double>{};
-      var at = 0.0;
-      for (final key in nearestFirst) {
-        down[key] = at;
-        at += tall(key) + _gap;
-      }
-      return down;
-    }
-
-    // The column's offset for a step, gliding between whole steps.
-    double offsetAt(
-      Map<String, double> down,
-      List<String> nearestFirst,
-      double step,
-    ) {
-      if (nearestFirst.isEmpty) return 0;
-      double whole(int at) =>
-          down[nearestFirst[at.clamp(0, nearestFirst.length - 1)]]!;
-      final below = step.floor();
-      return whole(below) + (whole(below + 1) - whole(below)) * (step - below);
-    }
-
-    final topNearest = topKeys.reversed.toList();
-    final topRow = rowOf(topNearest);
-    final topMost = mostOf(topNearest, third - topRow);
-    final topStep = math.min(topPile.to, topMost);
-    final topShown = window(topNearest, topStep, third - topRow);
-    final topRoom = heightOf(topShown);
-    final laid = <String, Rect>{};
-    if (topKeys.isNotEmpty) {
-      // Its nearest shown card's foot at the room's foot; the farther ones
-      // up the margin, under its row, as the pile steps.
-      final down = column(topNearest);
-      final step = math.min(topPile.at.value, topMost.toDouble());
-      final offset = offsetAt(down, topNearest, step);
-      final roomFoot = _top + topRow + topRoom;
-      for (final key in topNearest) {
-        final top = roomFoot - (down[key]! - offset) - tall(key);
-        positionChild(key, Offset(_side, top));
-        laid[key] = Offset(_side, top) & sizes[key]!;
-      }
-    }
-    final floor0 = topKeys.isEmpty ? _top : _top + topRow + topRoom + _gap;
-
-    // The cards between the piles, down from the top's, up from the foot's;
-    // the lowest that still can't stand there goes into the foot's pile.
-    var levelOnes = levelKeys;
-    var footNearest = footKeys;
-    late Map<String, double> tops;
-    late List<String> footShown;
-    late double footRoom;
-    late double footRow;
-    late int footMost;
-    late int footStep;
-    while (true) {
-      footRow = rowOf(footNearest);
-      footMost = mostOf(footNearest, third - footRow);
-      footStep = math.min(footPile.to, footMost);
-      footShown = window(footNearest, footStep, third - footRow);
-      footRoom = heightOf(footShown);
-      final ceiling0 = footNearest.isEmpty
-          ? foot
-          : foot - footRow - footRoom - _gap;
-      tops = {};
-      var floor = floor0;
-      for (final key in levelOnes) {
-        final top = math.max(levels[key]!, floor);
-        tops[key] = top;
-        floor = top + tall(key) + _gap;
-      }
-      var ceiling = ceiling0;
-      for (final key in levelOnes.reversed) {
-        final top = math.min(tops[key]!, ceiling - tall(key));
-        tops[key] = top;
-        ceiling = top - _gap;
-      }
-      final fits = levelOnes.isEmpty || tops[levelOnes.first]! >= floor0 - .5;
-      // Those below the card rested on alone, which keeps its place.
-      final movable = [
-        for (final key in levelOnes.reversed.takeWhile(
-          (key) => key != restingOn,
-        ))
-          if (!kept.contains(key)) key,
-      ];
-      if (!fits && movable.isEmpty && levelOnes.contains(restingOn)) {
-        // With no more room above it, the rest of its opening goes down
-        // over the foot's pile, raised over it.
-        final over = floor0 - tops[levelOnes.first]!;
-        for (final key in levelOnes) {
-          tops[key] = tops[key]! + over;
-          if (key == restingOn) break;
-        }
-      }
-      if (fits || movable.isEmpty) break;
-      // Down from the lowest that can go.
-      final going = movable.first;
-      levelOnes = [
-        for (final key in levelOnes)
-          if (key != going) key,
-      ];
-      footNearest = [going, ...footNearest];
-    }
-    for (final key in levelOnes) {
-      final top = math.max(tops[key]!, floor0);
-      positionChild(key, Offset(_side, top));
-      laid[key] = Offset(_side, top) & sizes[key]!;
-    }
-    if (footNearest.isNotEmpty) {
-      // Its nearest shown card's top at the room's top; the farther ones
-      // down the margin, as the pile steps.
-      final down = column(footNearest);
-      final step = math.min(footPile.at.value, footMost.toDouble());
-      final offset = offsetAt(down, footNearest, step);
-      final roomTop = foot - footRow - footRoom;
-      for (final key in footNearest) {
-        final top = roomTop + down[key]! - offset;
-        positionChild(key, Offset(_side, top));
-        laid[key] = Offset(_side, top) & sizes[key]!;
-      }
-    }
-    // A card that folds away holds the top it stood at.
-    for (final MapEntry(:key, value: top) in held.entries) {
-      if (!sizes.containsKey(key)) continue;
-      positionChild(key, Offset(_side, top));
-      laid[key] = Offset(_side, top) & sizes[key]!;
-    }
-    final told = _Piles(
-      top: topKeys.isEmpty
-          ? null
-          : (
-              area: Rect.fromLTWH(0, _top + topRow, size.width, topRoom),
-              most: topMost,
-              row: topRow == 0
-                  ? null
-                  : Rect.fromLTWH(0, _top, size.width, topRow),
-              more: topNearest.length - topStep - topShown.length,
-            ),
-      foot: footNearest.isEmpty
-          ? null
-          : (
-              area: Rect.fromLTWH(
-                0,
-                foot - footRow - footRoom,
-                size.width,
-                footRoom,
-              ),
-              most: footMost,
-              row: footRow == 0
-                  ? null
-                  : Rect.fromLTWH(0, foot - footRow, size.width, footRow),
-              more: footNearest.length - footStep - footShown.length,
-            ),
-      inTop: topKeys.toSet(),
-      inFoot: footNearest.toSet(),
-    );
-    // Read as the line paints and as the piles' cards are cut, after this
-    // layout.
-    if (!mapEquals(laid, cards.value)) cards.value = laid;
-    if (told != piles.value) piles.value = told;
-  }
-
-  @override
-  bool shouldRelayout(_MarginLayout oldDelegate) =>
-      oldDelegate.places != places ||
-      oldDelegate.pageWidth != pageWidth ||
-      !listEquals(oldDelegate.keys, keys) ||
-      !setEquals(oldDelegate.pinned, pinned) ||
-      oldDelegate.composerTop != composerTop ||
-      !mapEquals(oldDelegate.held, held) ||
-      oldDelegate.cards != cards ||
-      oldDelegate.topPile != topPile ||
-      oldDelegate.footPile != footPile ||
-      oldDelegate.piles != piles ||
-      oldDelegate.whole != whole ||
-      oldDelegate.rested != rested;
-}
-
-/// A card's ground in the margin (page 9's `.card`): the page's, in its
-/// line; focused, in the stronger line and raised (`.card.focus`), the one
-/// fading into the other; [raised] alone, as a card rested on opens over
-/// the others, its shadow rising, its line the page's (design page 14's
-/// `.mc.fold:hover`; L116).
-class _CardGround extends StatelessWidget {
-  const _CardGround({
-    required this.focused,
-    this.raised = false,
-    required this.child,
-  });
-
-  final bool focused;
-  final bool raised;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return StateFade(
-      on: focused,
-      builder: (context, t, child) => StateFade(
-        on: raised,
-        builder: (context, up, child) => Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: palette.page,
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: PixelBorder.allOf(
-              context,
-              color: Color.lerp(palette.line, palette.line2, t)!,
-            ),
-            boxShadow: BoxShadow.lerpList(
-              const [],
-              palette.shadow2,
-              math.max(t, up),
-            ),
-          ),
-          child: child,
-        ),
-        child: child,
-      ),
-      child: child,
+      ],
     );
   }
 }
@@ -5368,7 +4291,6 @@ class _NoteCard extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
     final row = ref.watch(agentPageProvider(page));
@@ -5439,20 +4361,6 @@ class _NoteCard extends HookConsumerWidget {
               ],
             ),
           );
-    final content = AnimatedSwitcher(
-      duration: motion.medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topLeft,
-        children: [
-          for (final each in previous)
-            Positioned(left: 0, top: 0, right: 0, child: each),
-          ?current,
-        ],
-      ),
-      child: shown,
-    );
     return Semantics(
       container: true,
       label: 'Your note on ${elementTitleOf(note.text, note.path)}',
@@ -5461,20 +4369,11 @@ class _NoteCard extends HookConsumerWidget {
         onPointerDown: (_) => onFocus(),
         child: MouseRegion(
           cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
-          child: _CardGround(
+          child: CardGround(
             focused: focused,
             raised: raised,
             // Whole, its thread scrolls in the room the margin gives it.
-            // Reduced motion folds it at once: an AnimatedSize given no
-            // time lays itself out again as it lays out.
-            child: motion.medium == Duration.zero
-                ? content
-                : AnimatedSize(
-                    duration: motion.medium,
-                    curve: Motion.curve,
-                    alignment: Alignment.topCenter,
-                    child: content,
-                  ),
+            child: CardShift(child: shown),
           ),
         ),
       ),
@@ -5509,7 +4408,6 @@ class _CardThread extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final row = ref.watch(agentPageProvider(page));
     final reading = ref.watch(pageReadingProvider(page));
@@ -5531,7 +4429,6 @@ class _CardThread extends HookConsumerWidget {
       ),
     );
     final latest = row?.latestVersion;
-    final yours = TextStyle(fontSize: 13, height: 1.5, color: palette.ink);
     bool queued(PageEntry entry) =>
         entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
     // Yours queued one after another share one line, under the last.
@@ -5579,55 +4476,14 @@ class _CardThread extends HookConsumerWidget {
                 queued: queued(entry) ? queuedLabel(chat) : null,
                 saysQueued: !sharing.contains(entry),
                 onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
-                child: DefaultTextStyle.merge(
-                  style: yours,
-                  child: MessageText(entry.words ?? ''),
-                ),
+                child: YourNote(children: [MessageText(entry.words ?? '')]),
               ),
-              PageEntryKind.reply => Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: switch (chat) {
-                      final chat? => Avatar(
-                        seed: chat.avatarSeed,
-                        colors: AvatarPalettes.of(chat.palette),
-                        size: 16,
-                        ring: palette.page,
-                      ),
-                      null => const SizedBox.square(dimension: 16),
-                    },
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          '${chat?.memberName ?? 'coordinator'} · '
-                          '${stampLabel(entry.at, now)}',
-                          style: TextStyle(
-                            fontSize: FontSizes.xs,
-                            color: palette.ink3,
-                          ),
-                        ),
-                        DefaultTextStyle.merge(
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: palette.ink2,
-                          ),
-                          child: UnreadLead(
-                            unread: unread.contains(entry.id),
-                            child: DecisionText(entry.words ?? ''),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              PageEntryKind.reply => AgentNote(
+                chat: chat,
+                at: entry.at,
+                now: now,
+                unread: unread.contains(entry.id),
+                child: DecisionText(entry.words ?? ''),
               ),
               PageEntryKind.resolve => const InfoLineRow(
                 glyph: Glyphs.check,
@@ -5758,7 +4614,7 @@ class _NewNoteCard extends StatelessWidget {
         container: true,
         label: 'A new note',
         child: boxed
-            ? _CardGround(
+            ? CardGround(
                 focused: true,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
@@ -5819,7 +4675,7 @@ class _QuestionCard extends ConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onOpen,
-        child: _CardGround(
+        child: CardGround(
           focused: false,
           raised: unfolded && more != null,
           child: Column(
@@ -6152,7 +5008,7 @@ class _PageThreadLineState extends State<PageThreadLine>
     // head.
     final from = card.startsWith(_wholeKey)
         ? Rect.fromLTWH(
-            _MarginLayout._side,
+            marginSide,
             _marginHead + _questionHeader / 2 - _firstLine,
             0,
             0,

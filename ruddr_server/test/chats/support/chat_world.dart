@@ -52,7 +52,9 @@ final class ChatWorld {
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
   /// pages are read as it reads them. [hcTerminals] are the terminals hc
-  /// holds as the server starts, as hc sends their records.
+  /// holds as the server starts, as hc sends their records. [beforeRows]
+  /// runs once the agents start, before the rail's rows and their tails, as
+  /// `run` starts the threads there (S94).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -68,6 +70,7 @@ final class ChatWorld {
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     List<Map<String, Object?>> hcTerminals = const [],
+    Future<void> Function(ChatWorld world)? beforeRows,
   }) async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -126,6 +129,7 @@ final class ChatWorld {
     await projects?.start();
     await agents.start();
     await world.asks.start();
+    await beforeRows?.call(world);
     world.list.start();
     addTearDown(world.close);
     await until(() => gateway.connected);
@@ -145,6 +149,9 @@ final class ChatWorld {
   /// The members' asks (S55), which the rail's rows carry the forwards of.
   final MemberAsks asks;
   final WithSession _withSession;
+
+  /// Runs an action with a database session, as the services do.
+  WithSession get withSession => _withSession;
 
   var _closed = false;
 

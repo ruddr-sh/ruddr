@@ -56,6 +56,7 @@ abstract class ChatItem
     this.approvalEnd,
     this.wentAt,
     this.runsOn,
+    this.threadId,
     required this.at,
   }) : held = held ?? false;
 
@@ -92,6 +93,7 @@ abstract class ChatItem
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
+    int? threadId,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -163,6 +165,7 @@ abstract class ChatItem
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['runsOn'],
             ),
+      threadId: jsonSerialization['threadId'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -281,6 +284,14 @@ abstract class ChatItem
   /// model by its name.
   _iqoq7scq.RunsOn? runsOn;
 
+  /// The chat's thread it is in (S94; threads.md), by its row's id: your
+  /// message tagged with it, the turn that message started, or its
+  /// agent's reply there. The chat's pages leave these out and the
+  /// thread's pages hold them; the chat's live stream brings them marked.
+  /// A thread's line ([ChatItemKind.threadLine]): the thread it stands
+  /// for.
+  int? threadId;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -319,6 +330,7 @@ abstract class ChatItem
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
+    int? threadId,
     DateTime? at,
   });
   @override
@@ -357,6 +369,7 @@ abstract class ChatItem
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
+      if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
     };
   }
@@ -397,6 +410,7 @@ abstract class ChatItem
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+      if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
     };
   }
@@ -463,6 +477,7 @@ class _ChatItemImpl extends ChatItem {
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
+    int? threadId,
     required DateTime at,
   }) : super._(
          id: id,
@@ -497,6 +512,7 @@ class _ChatItemImpl extends ChatItem {
          approvalEnd: approvalEnd,
          wentAt: wentAt,
          runsOn: runsOn,
+         threadId: threadId,
          at: at,
        );
 
@@ -537,6 +553,7 @@ class _ChatItemImpl extends ChatItem {
     Object? approvalEnd = _Undefined,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
+    Object? threadId = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -586,6 +603,7 @@ class _ChatItemImpl extends ChatItem {
       runsOn: runsOn is _is.UndefinedSentinel
           ? this.runsOn?.copyWith()
           : runsOn,
+      threadId: threadId is int? ? threadId : this.threadId,
       at: at ?? this.at,
     );
   }

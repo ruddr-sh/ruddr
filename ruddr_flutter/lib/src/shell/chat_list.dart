@@ -96,11 +96,19 @@ class ChatList extends ConsumerWidget {
 }
 
 /// What a chat's row says under its name, on one line in [style]: why its
-/// agent stopped, while it is stopped, else its latest message, as its
-/// bubble reads it (A69).
+/// agent stopped, while it is stopped, else which thread has news for you
+/// until you read it (threads.md, *The list's dot*; the coordinator's p5),
+/// else its latest message, as its bubble reads it (A69).
 Widget latestOf(Chat chat, TextStyle style) => switch (chat) {
   Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
     '${stopReason(stop, kind)}.',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  Chat(:final newsThread?, :final memberName) => Text(
+    'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
+    '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
