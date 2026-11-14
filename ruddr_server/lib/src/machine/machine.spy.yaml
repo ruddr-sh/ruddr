@@ -7,7 +7,8 @@ class: Machine
 fields:
   ### When Windows' figures were last read.
   at: DateTime?
-  ### Windows' CPU in use, in percent, as Task Manager shows it.
+  ### Windows' CPU in use, in percent: busy time, as Process Explorer shows
+  ### it.
   cpu: double?
   ### Windows' RAM, in bytes.
   ramTotal: int?

@@ -90,19 +90,21 @@ final class MachineService {
   static const limitsLabel = 'ruddr.limits';
 
   /// The loop, after the line [scriptFor] puts before it: Windows' CPU as
-  /// Task Manager shows it (% Processor Utility, at most 100), its RAM and
-  /// what is available of it, WSL's VM's working set, C:'s size and free
-  /// space, and the size of WSL's disk image, every 5 s, as one JSON line
+  /// busy time, as Process Explorer shows it (% Processor Time, at most
+  /// 100, L107; Task Manager's % Processor Utility weights it by the
+  /// cores' clock over their base), its RAM and what is available of it,
+  /// WSL's VM's working set, C:'s size and free space, and the size of
+  /// WSL's disk image, every 5 s, as one JSON line
   /// ([lineWriter]). Its counters are made once, and the image found once
   /// ([imageLookup]), so a line costs little. A write that fails, as once
   /// the server is gone, ends it.
-  static const script = '$_counters$imageLookup$_loopHead$lineWriter}\n';
+  static const script = '$counters$imageLookup$_loopHead$lineWriter}\n';
 
   /// The loop's counters and RAM's total, made once.
-  static const _counters = r'''
+  static const counters = r'''
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Utility', '_Total')
+$cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Time', '_Total')
 $available = New-Object System.Diagnostics.PerformanceCounter('Memory', 'Available Bytes')
 $total = [uint64](Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
 ''';

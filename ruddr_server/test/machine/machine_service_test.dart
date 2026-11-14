@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -610,5 +611,23 @@ void main() {
         },
       );
     },
+  );
+
+  test(
+    'Given the loop\'s counters made in Windows\' PowerShell, '
+    'when its CPU counter is read and named, '
+    'then it is Processor Information\'s "% Processor Time" for "_Total", busy time as Process Explorer shows it.',
+    () async {
+      final named = await powershellWrites(
+        MachineService.counters +
+            r'''
+$null = $cpu.NextValue()
+$out.Write($cpu.CategoryName + '/' + $cpu.CounterName + '/' + $cpu.InstanceName)
+''',
+      );
+
+      expect(named, 'Processor Information/% Processor Time/_Total');
+    },
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 }

@@ -77,7 +77,8 @@ abstract class Machine
   /// When Windows' figures were last read.
   DateTime? at;
 
-  /// Windows' CPU in use, in percent, as Task Manager shows it.
+  /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
+  /// it.
   double? cpu;
 
   /// Windows' RAM, in bytes.
