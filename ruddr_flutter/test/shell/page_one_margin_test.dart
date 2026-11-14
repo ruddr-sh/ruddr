@@ -4,17 +4,27 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart'
-    show endsBeside, lineOf, n1Card, n4Card, newNoteCard, onScreen, p9Card;
+    show
+        endsBeside,
+        lineOf,
+        n1Card,
+        n4Card,
+        newNoteCard,
+        onScreen,
+        p9Card,
+        unreadBackend;
 
 // A page's questions among its threads, in one margin (A78; navigation.md,
 // *A page's questions are among its threads*; design page 14, v9's step 3
@@ -433,6 +443,181 @@ void main() {
           findsNothing,
         );
       });
+
+      // L116: a card you rest on shows as the focused one does.
+
+      testWidgets(
+        "when the pointer rests on n4's card, "
+        "then it shows its thread as a clicked card does: what it's on, your words, its reply with its agent's face, and its Reply box.",
+        (tester) async {
+          await show(tester);
+
+          await restOn(tester, n4Card);
+          await settle(tester);
+
+          expect(
+            [
+              find.byType(CardOn),
+              find.text(PagesPage.n4.words!, findRichText: true),
+              find.text(PagesPage.n4Reply.words!, findRichText: true),
+              find.byType(Avatar),
+              find.text('Reply…'),
+            ].map(
+              (part) =>
+                  find.descendant(of: n4Card, matching: part).evaluate().length,
+            ),
+            [1, 1, 1, 1, 1],
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on n4's card and then clicks its reply, "
+        'then nothing in it moves, its reply and its Reply box where they stood.',
+        (tester) async {
+          await show(tester);
+          await restOn(tester, n4Card);
+          await settle(tester);
+          Rect at(Finder part) =>
+              tester.getRect(find.descendant(of: n4Card, matching: part));
+          final reply = find.text(PagesPage.n4Reply.words!, findRichText: true);
+          final box = find.text('Reply…');
+          final rested = (reply: at(reply), box: at(box));
+
+          await tester.tap(find.descendant(of: n4Card, matching: reply));
+          await letPageSettle(tester);
+
+          expect((reply: at(reply), box: at(box)), rested);
+        },
+      );
+
+      testWidgets("when the pointer rests on n4's card, "
+          "then its ground keeps the page's line, with no ring.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        await restOn(tester, n4Card);
+        await settle(tester);
+
+        expect(
+          (groundOf(tester, n4Card).border! as Border).top.color,
+          Palette.of(tester.element(n4Card)).line,
+        );
+      });
+
+      testWidgets("when the pointer rests on n4's card, "
+          'then no light line goes from it to its element.', (tester) async {
+        await show(tester);
+
+        await restOn(tester, n4Card);
+        await settle(tester);
+
+        expect(lineOf(tester), isNull);
+      });
+
+      testWidgets("when the pointer rests on n4's card, "
+          'then its Reply box takes no focus.', (tester) async {
+        await show(tester);
+
+        await restOn(tester, n4Card);
+        await settle(tester);
+
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: n4Card,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .focusNode
+              .hasFocus,
+          isFalse,
+        );
+      });
+
+      testWidgets("when the pointer rests on n4's card, "
+          "then it opens on its way midway and whole by motion.md's limit.", (
+        tester,
+      ) async {
+        await show(tester);
+        final folded = tester.getSize(n4Card).height;
+
+        await restOn(tester, n4Card);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = tester.getSize(n4Card).height;
+        await tester.pump(motionLimit - midMotion);
+        final atLimit = tester.getSize(n4Card).height;
+        await settle(tester);
+        final rest = tester.getSize(n4Card).height;
+
+        expect(midway, inExclusiveRange(folded, rest));
+        expect(atLimit, rest);
+      });
+
+      testWidgets("when the pointer rests on n4's card and then leaves it, "
+          'then it folds back to its line.', (tester) async {
+        await show(tester);
+        final folded = tester.getSize(n4Card).height;
+        final mouse = await restOn(tester, n4Card);
+        await settle(tester);
+
+        await mouse.moveTo(Offset.zero);
+        await settle(tester);
+
+        expect(tester.getSize(n4Card).height, folded);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given v1 given the window, its threads beside it, P9 open on it, and your two open notes, n4\'s reply one you haven\'t read, '
+    "when the pointer rests on n4's card, "
+    "then the window reads n4's replies, as it does once n4 shows whole.",
+    (tester) async {
+      final backend = unreadBackend(
+        thread: [
+          PagesPage.note,
+          PagesPage.reply,
+          PagesPage.addIt,
+          PagesPage.n4,
+          PagesPage.n4Reply,
+        ],
+        unread: {'n4'},
+      );
+      await startWithPage(tester, backend, marginWeb());
+      await openPageExpanded(tester);
+      await openThreads(tester);
+
+      await restOn(tester, n4Card);
+      await settle(tester);
+
+      expect(backend.pageReads, [(PagesPage.id, 'n4')]);
+    },
+  );
+
+  testWidgets(
+    'Given reduced motion, v1 given the window, its threads beside it, P9 and P10 open on it, and your two open notes, '
+    "when the pointer rests on n4's card, "
+    'then one frame opens it whole, its Reply box in it.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, marginBackend(), marginWeb());
+      await openPageExpanded(tester);
+      await openThreads(tester);
+
+      await restOn(tester, n4Card);
+      await tester.pump();
+      final oneFrame = tester.getSize(n4Card).height;
+      await settle(tester);
+
+      expect(
+        find.descendant(of: n4Card, matching: find.text('Reply…')),
+        findsOneWidget,
+      );
+      expect(oneFrame, tester.getSize(n4Card).height);
     },
   );
 
@@ -807,6 +992,23 @@ void main() {
         final reply = inPage(find.text('Reply 14', findRichText: true));
         final at = tester.getRect(reply);
         expect(uncutOf(tester, reply).intersect(at), at);
+      });
+
+      testWidgets('when the pointer rests on Note 14, '
+          'then its card opens down from where it stood, under the pointer.', (
+        tester,
+      ) async {
+        await show(tester);
+        final stood = tester.getRect(cardNumbered(14));
+
+        await restOn(tester, noteNumbered(14));
+        await settle(tester);
+
+        final opened = tester.getRect(cardNumbered(14));
+        expect(
+          (top: opened.top, taller: opened.height > stood.height),
+          (top: stood.top, taller: true),
+        );
       });
     },
   );

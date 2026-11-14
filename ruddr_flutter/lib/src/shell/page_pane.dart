@@ -4150,9 +4150,16 @@ class _MarginCardsState extends ConsumerState<_MarginCards>
   String? _resting;
   String? _raised;
 
-  /// [card], keyed [key], unfolding while the pointer rests on it.
+  /// How tall the card rested on stood as the rest began, as the margin
+  /// last laid it out.
+  double? _restFrom;
+
+  /// [card], keyed [key], opening while the pointer rests on it: a note's
+  /// whole, a question's unfolded.
   Widget _rests(String key, Widget card) => MouseRegion(
     onEnter: (_) => setState(() {
+      // Back on the one folding back, it keeps the height it began at.
+      if (_raised != key) _restFrom = widget.cards.value[key]?.height;
       _resting = key;
       _raised = key;
     }),
@@ -4285,10 +4292,11 @@ class _MarginCardsState extends ConsumerState<_MarginCards>
                   _NoteCard(
                     page: page,
                     note: note,
-                    whole: note.id == whole,
+                    // Rested on, it shows as it does focused (L116).
+                    whole: note.id == whole || _resting == key,
                     active: active,
                     focused: composer == null && note.id == focused,
-                    unfolded: _resting == key && note.id != whole,
+                    raised: _resting == key,
                     on: pinned.contains(key)
                         ? onLineOf(
                             elementTitleOf(note.text, note.path),
@@ -4386,6 +4394,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards>
                   footPile: _footPile,
                   piles: _piles,
                   whole: whole == null ? null : '$_noteKey$whole',
+                  rested: switch ((_raised, _restFrom)) {
+                    (final key?, final height?) => (
+                      key: key,
+                      height: height,
+                      resting: key == _resting,
+                    ),
+                    _ => null,
+                  },
                 ),
                 children: children,
               ),
@@ -4781,8 +4797,9 @@ class _ResolvedFoot extends HookConsumerWidget {
 /// page laid out [pageWidth] wide, under the head while its element still
 /// shows there, the new note's at [composerTop]: in the order they stand,
 /// each pushed down past the one above, and up from the foot's pile where
-/// there's no room below, as a card rested on unfolds; one that still
-/// passes the margin's end stands in the foot's pile. The card you write
+/// there's no room below, as a card rested on opens; one that still
+/// passes the margin's end stands in the foot's pile, but for the one
+/// [rested] on, which keeps its place under the pointer. The card you write
 /// in and the one [whole] never go into a pile's hidden part: they stand
 /// at the margin's top or foot as the piles do. Those [held], folding away,
 /// keep the top they stood at. [cards] told where each went, and [piles]
@@ -4799,11 +4816,19 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.footPile,
     required this.piles,
     this.whole,
+    this.rested,
     this.held = const {},
   }) : super(relayout: Listenable.merge([places, topPile.at, footPile.at]));
 
   /// The card that shows whole, focused, by its key; null for none.
   final String? whole;
+
+  /// The card rested on last, by its key, and how tall it stood as the rest
+  /// began, [resting] while the pointer still rests on it. Its pile shows
+  /// the cards it showed then, as it opens and as it folds back, the room
+  /// growing with it, and while rested on it doesn't go into the foot's
+  /// pile: it keeps its place under the pointer (L116).
+  final ({String key, double height, bool resting})? rested;
 
   final ValueListenable<PagePlaces?> places;
   final double pageWidth;
@@ -4846,6 +4871,16 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         if (hasChild(key)) key: layoutChild(key, constraints),
     };
     double tall(String key) => sizes[key]!.height;
+    // How tall a card counts as a pile takes its cards: the one rested on
+    // as it stood as the rest began.
+    double fit(String key) => switch (rested) {
+      (key: final at, :final height, resting: _) when at == key => math.min(
+        height,
+        tall(key),
+      ),
+      _ => tall(key),
+    };
+    final restingOn = rested?.resting ?? false ? rested?.key : null;
     // A pile holds as many whole cards as a third of the margin does, but
     // for one that can't go into its hidden part, which it holds whole.
     final third = (foot - _top) / 3;
@@ -4915,7 +4950,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       final shown = <String>[];
       var taken = 0.0;
       for (final key in nearestFirst.skip(step)) {
-        final next = taken + (shown.isEmpty ? 0 : _gap) + tall(key);
+        final next = taken + (shown.isEmpty ? 0 : _gap) + fit(key);
         if (shown.isNotEmpty && next > room) break;
         shown.add(key);
         taken = next;
@@ -5024,10 +5059,22 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         ceiling = top - _gap;
       }
       final fits = levelOnes.isEmpty || tops[levelOnes.first]! >= floor0 - .5;
+      // Those below the card rested on alone, which keeps its place.
       final movable = [
-        for (final key in levelOnes.reversed)
+        for (final key in levelOnes.reversed.takeWhile(
+          (key) => key != restingOn,
+        ))
           if (!kept.contains(key)) key,
       ];
+      if (!fits && movable.isEmpty && levelOnes.contains(restingOn)) {
+        // With no more room above it, the rest of its opening goes down
+        // over the foot's pile, raised over it.
+        final over = floor0 - tops[levelOnes.first]!;
+        for (final key in levelOnes) {
+          tops[key] = tops[key]! + over;
+          if (key == restingOn) break;
+        }
+      }
       if (fits || movable.isEmpty) break;
       // Down from the lowest that can go.
       final going = movable.first;
@@ -5108,13 +5155,15 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       oldDelegate.topPile != topPile ||
       oldDelegate.footPile != footPile ||
       oldDelegate.piles != piles ||
-      oldDelegate.whole != whole;
+      oldDelegate.whole != whole ||
+      oldDelegate.rested != rested;
 }
 
 /// A card's ground in the margin (page 9's `.card`): the page's, in its
 /// line; focused, in the stronger line and raised (`.card.focus`), the one
-/// fading into the other; [raised] alone, as a card rested on unfolds over
-/// the others, its shadow rising (design page 14's `.mc.fold:hover`).
+/// fading into the other; [raised] alone, as a card rested on opens over
+/// the others, its shadow rising, its line the page's (design page 14's
+/// `.mc.fold:hover`; L116).
 class _CardGround extends StatelessWidget {
   const _CardGround({
     required this.focused,
@@ -5164,12 +5213,12 @@ class _CardGround extends StatelessWidget {
 /// at the margin's top says it; whole, its thread: what it's on at which
 /// state, your words, the agent's replies, a dot before each you hadn't
 /// read as it came whole, each version that answered it, and a field to
-/// answer. Showing whole, its replies are read. Focused, it stands out; a
+/// answer, as it shows rested on too (L116: one card, never a second
+/// layout). Showing whole, its replies are read. Focused, it stands out in
+/// its ring; [raised] alone, as the pointer rests on it, its shadow rises
+/// over the others, the cards below gliding down as it opens (L113). A
 /// pointer down anywhere on it calls [onFocus]. Folding and opening, it
-/// glides to its new height as what it shows cross-fades. Folded and
-/// [unfolded], as the pointer rests on it, it opens down to its last reply,
-/// or your last words with none, raised (design page 14's v10, rule 3),
-/// the cards below gliding down as it opens (L113).
+/// glides to its new height as what it shows cross-fades.
 class _NoteCard extends HookConsumerWidget {
   const _NoteCard({
     super.key,
@@ -5180,7 +5229,7 @@ class _NoteCard extends HookConsumerWidget {
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
-    this.unfolded = false,
+    this.raised = false,
     this.on,
   });
 
@@ -5194,7 +5243,7 @@ class _NoteCard extends HookConsumerWidget {
   final bool focused;
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
-  final bool unfolded;
+  final bool raised;
   final String? on;
 
   @override
@@ -5285,53 +5334,6 @@ class _NoteCard extends HookConsumerWidget {
       ),
       child: shown,
     );
-    // What it unfolds to: its last reply, or your last words with none.
-    final last = note.thread
-        .where((entry) => entry.kind == PageEntryKind.reply)
-        .lastOrNull;
-    final lastYours = note.thread
-        .where(
-          (entry) =>
-              entry.kind == PageEntryKind.note ||
-              entry.kind == PageEntryKind.write,
-        )
-        .lastOrNull;
-    final told = last ?? lastYours;
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => told == null ? null : stampLabelChanges(told.at, now),
-    );
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == row?.chat).firstOrNull,
-      ),
-    );
-    final more = told == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: [
-                Text(
-                  '${last == null ? 'You' : chat?.memberName ?? 'coordinator'}'
-                  ' · ${stampLabel(told.at, now)}',
-                  style: small,
-                ),
-                DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    height: 1.45,
-                    color: palette.ink,
-                  ),
-                  child: DecisionText(told.words ?? ''),
-                ),
-              ],
-            ),
-          );
     return Semantics(
       container: true,
       label: 'Your note on ${elementTitleOf(note.text, note.path)}',
@@ -5342,27 +5344,18 @@ class _NoteCard extends HookConsumerWidget {
           cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
           child: _CardGround(
             focused: focused,
-            raised: unfolded && more != null,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Whole, its thread scrolls in the room the margin gives
-                // it. Reduced motion folds it at once: an AnimatedSize given
-                // no time lays itself out again as it lays out.
-                Flexible(
-                  child: motion.medium == Duration.zero
-                      ? content
-                      : AnimatedSize(
-                          duration: motion.medium,
-                          curve: Motion.curve,
-                          alignment: Alignment.topCenter,
-                          child: content,
-                        ),
-                ),
-                Fold(child: unfolded && !whole ? more : null),
-              ],
-            ),
+            raised: raised,
+            // Whole, its thread scrolls in the room the margin gives it.
+            // Reduced motion folds it at once: an AnimatedSize given no
+            // time lays itself out again as it lays out.
+            child: motion.medium == Duration.zero
+                ? content
+                : AnimatedSize(
+                    duration: motion.medium,
+                    curve: Motion.curve,
+                    alignment: Alignment.topCenter,
+                    child: content,
+                  ),
           ),
         ),
       ),

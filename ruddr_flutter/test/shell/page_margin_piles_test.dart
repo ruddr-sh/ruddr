@@ -390,6 +390,41 @@ void main() {
           expect(tester.getTopLeft(ruleCard(lowest - 1)).dy, lessThan(above));
         },
       );
+
+      testWidgets(
+        'when the pointer rests on the lowest card level with its element, '
+        "the foot's pile right under it, "
+        'then the card stays under the pointer as it opens whole, never going into the pile.',
+        (tester) async {
+          await showManyNotes(tester);
+          final view = tester.getRect(thePage);
+          final lowest = [
+            for (var i = 1; i < ruleCount; i++)
+              if (view.top + ruleAt(i).top < view.bottom &&
+                  showsWhole(tester, ruleCard(i)) &&
+                  showsWhole(tester, ruleCard(i - 1)))
+                i,
+          ].last;
+          final pointer = tester.getCenter(ruleCard(lowest));
+
+          await restOn(tester, ruleCard(lowest));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              under: tester.getRect(ruleCard(lowest)).contains(pointer),
+              whole: find
+                  .descendant(
+                    of: ruleCard(lowest),
+                    matching: find.text('Reply…'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (under: true, whole: 1),
+          );
+        },
+      );
     },
   );
 
