@@ -5984,6 +5984,48 @@ final class AgentService {
     }
   }
 
+  /// Whether [terminal], ended, is still [chatId]'s to show (S104): the one
+  /// its row names, so its own exit reads as one; or one a launch, a resume
+  /// or a relaunch of it waits to hear of, whose answer may be lost or not
+  /// written yet. Any other, as a paused chat's from before, is not.
+  bool _showsEnded(int chatId, HcTerminal terminal) {
+    final chat = _chats[chatId];
+    return chat != null &&
+        (chat.hcAddress == terminal.address ||
+            _launching.contains(chatId) ||
+            _unclaimed.containsKey(chatId) ||
+            chat.launchUnanswered ||
+            chat.resuming ||
+            chat.relaunching);
+  }
+
+  /// Takes out of the fleet each ended terminal of [chatId]'s it no longer
+  /// shows ([_showsEnded]), as once its pause took its terminal off its
+  /// row (S104). Once the server stopped, as when a pause's end comes
+  /// after it, the fleet hears of nothing more.
+  void _dropEndedOf(int chatId) {
+    if (_fleet.isClosed) return;
+    for (final view in _views.values.toList()) {
+      if (view.chatId != chatId || view.live) continue;
+      final terminal = gateway.terminals[view.id];
+      if (terminal == null || !_showsEnded(chatId, terminal)) _drop(view.id);
+    }
+  }
+
+  /// Removes the ended terminal at [address] from hc, as a pause's own end
+  /// does (S104): nothing for none, or one that runs. A failed removal is
+  /// logged: the fleet shows it no more anyway.
+  Future<void> _removeEnded(String? address) async {
+    if (address == null) return;
+    final terminal = gateway.terminals[address];
+    if (terminal == null || terminal.live) return;
+    try {
+      await gateway.rm(address);
+    } on Object catch (error) {
+      _log('could not remove $address: $error');
+    }
+  }
+
   AgentView? _viewOf(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     if (chatId == null || !_chats.containsKey(chatId)) {
@@ -5996,6 +6038,10 @@ final class AgentService {
       }
       return null;
     }
+    // An ended terminal its chat no longer names, as a paused chat's from
+    // before, is none of its chat's: its row reads as the chat stands
+    // (S104).
+    if (!terminal.live && !_showsEnded(chatId, terminal)) return null;
     if (_secondFor(terminal) case final keeper?) {
       _keep(terminal, keeper);
       return null;
@@ -6132,6 +6178,10 @@ final class AgentService {
             // its transcript, before it shows paused (S48).
             if (!chat.pausing) await _keepChoices(chatId!);
             await _pausedAt(chatId!, session, at);
+            // A program hc lost, its terminal kept finished, as after WSL
+            // restarts (S99), goes once its chat is paused, as a pause's
+            // own end removes its terminal (S104).
+            if (gone) await _removeEnded(chat.hcAddress);
             return;
           }
           // A chat whose terminal ended never types what it held; one a lost
@@ -6227,6 +6277,9 @@ final class AgentService {
       sessionId: session,
       hcAddress: null,
     );
+    // Its terminal, ended, is its own no longer, so its row reads paused
+    // (S104).
+    _dropEndedOf(chatId);
     if (pause != null) {
       (_pauses[chatId] ??= []).add(pause);
       _tellPause(chatId, pause, resumed: false);

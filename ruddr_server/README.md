@@ -819,7 +819,10 @@ its team waits for that one's next resume and resumes nobody. After a week
 without a turn, a chat's agents pause on their own, looked at every hour,
 unless one is in a turn; a turn but the pause's own `/compact` ends it. A
 restart finishes a pause it cut short, and a chat whose terminal hc no
-longer has (WSL restarted) reads as paused when it had a session.
+longer has (WSL restarted) reads as paused when it had a session; one hc
+kept finished then goes, as a pause's own end removes its terminal. A
+chat's row takes only its own terminal, or one launching for it: a paused
+chat reads paused whatever finished terminals of its label hc kept.
 
 `agents.resume(chatId)` marks the chat `resuming`, which its row shows, and
 relaunches its agent with its session in its folder; the mark goes when a
