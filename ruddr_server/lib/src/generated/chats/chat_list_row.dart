@@ -69,6 +69,7 @@ abstract class ChatListRow
     this.pick,
     this.newsThread,
     this.comingIn,
+    this.archivedAt,
   });
 
   factory ChatListRow({
@@ -115,6 +116,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick,
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
+    DateTime? archivedAt,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -247,6 +249,9 @@ abstract class ChatListRow
           : _i9s76aw9.ComingIn.fromJson(
               (jsonSerialization['comingIn'] as String),
             ),
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
     );
   }
 
@@ -425,6 +430,10 @@ abstract class ChatListRow
   /// waits where it runs; null once it's in, and for every other chat.
   _i9s76aw9.ComingIn? comingIn;
 
+  /// When you archived it (S101; Chat.archivedAt): it waits at the list's
+  /// foot, the latest archived first; null for every chat not archived.
+  DateTime? archivedAt;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -473,6 +482,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     _i9s76aw9.ComingIn? comingIn,
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -524,6 +534,7 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJson(),
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -577,6 +588,7 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -648,6 +660,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick,
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
+    DateTime? archivedAt,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -692,6 +705,7 @@ class _ChatListRowImpl extends ChatListRow {
          pick: pick,
          newsThread: newsThread,
          comingIn: comingIn,
+         archivedAt: archivedAt,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -743,6 +757,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     Object? comingIn = _Undefined,
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -824,6 +839,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.newsThread?.copyWith()
           : newsThread,
       comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
+      archivedAt: archivedAt is _is.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
     );
   }
 }

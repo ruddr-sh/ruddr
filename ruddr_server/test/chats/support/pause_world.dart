@@ -127,12 +127,14 @@ final class PauseWorld {
       compactionCause: log.causeAt,
       recordedLines: (chatId) async => [
         ...agents.pauseLinesOf(chatId),
+        ...agents.freshLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
     );
     agents.readTranscript = transcripts.page;
     agents.launchInTranscript = transcripts.launchIn;
+    agents.forgetTranscript = transcripts.forgetSession;
     final list = ChatList(agents: agents, transcripts: transcripts);
     final compactor = Compactor(
       agents: agents,

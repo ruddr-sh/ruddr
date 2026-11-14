@@ -42,9 +42,14 @@ void main() {
           );
         });
 
-        test('then it names every call the usage lists, and no other.', () {
-          expect(taught, usage);
-        });
+        test(
+          'then it names every call the usage lists but agent fresh, which the usage alone teaches, and no other.',
+          () {
+            // A coordinator's Start fresh of its member (S101), in the
+            // usage alone, so no relaunch rides on it.
+            expect(taught, usage.difference({'agent fresh'}));
+          },
+        );
       });
     },
   );

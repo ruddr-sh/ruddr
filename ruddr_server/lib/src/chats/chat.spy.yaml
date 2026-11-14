@@ -159,3 +159,22 @@ fields:
   ### Pages), each by its address (ChatLink.url) with when: kept off them
   ### until it goes by again after that.
   removedLinks: Map<String, DateTime>?, scope=serverOnly
+  ### Whether Start fresh runs for it (S101; agents.md, Start fresh): set
+  ### as it starts, its agent marked relaunching and ended if it runs, and
+  ### cleared once the new session's agent is in, which then starts from
+  ### its role's instructions alone. A restart takes it up again.
+  freshing: bool, default=false
+  ### The session its latest Start fresh left (S101), which Undo resumes:
+  ### kept until the next Start fresh, or Undo; null for none.
+  freshFrom: String?, scope=serverOnly
+  ### When you deleted it (S101; agents.md, Delete): the row stays as its
+  ### id's alone, with its project and folder and nothing of yours, so no
+  ### later chat takes the id its kept decisions and pages name, and its
+  ### images folder theirs keep. The server reads no row deleted; null for
+  ### every other.
+  deletedAt: DateTime?, scope=serverOnly
+  ### When you archived it (S101; agents.md, Archived chats): its agent
+  ### paused as Pause pauses it, a coordinator's members with it, and the
+  ### chat at the list's foot; null once reopened, and for every other
+  ### chat.
+  archivedAt: DateTime?

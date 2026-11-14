@@ -373,10 +373,23 @@ final class ChatImages {
     );
   }
 
-  /// Removes chat [chatId]'s images, its folder and its notes with them.
-  Future<void> forget(int chatId) async {
+  /// Removes chat [chatId]'s images, its folder and its notes with them;
+  /// with [keep], those images stay, by their ids, and the folder with
+  /// them (S101: a deleted chat's kept decisions' and pages').
+  Future<void> forget(int chatId, {Set<String> keep = const {}}) async {
     _notes.remove(chatId);
-    await forgetIn(ImageFolder.chat(chatId));
+    if (keep.isEmpty) {
+      await forgetIn(ImageFolder.chat(chatId));
+    } else {
+      final folder = Directory(_folderOf(chatId));
+      if (await folder.exists()) {
+        await for (final entry in folder.list(followLinks: false)) {
+          if (!keep.contains(entry.uri.pathSegments.last)) {
+            await entry.delete(recursive: true);
+          }
+        }
+      }
+    }
     for (final notes in [
       File('$directory/$chatId.typed.jsonl'),
       File('$directory/$chatId.items.jsonl'),

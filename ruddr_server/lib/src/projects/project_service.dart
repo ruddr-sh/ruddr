@@ -118,6 +118,13 @@ final class ProjectService {
     return found;
   }
 
+  /// Project [projectId]'s folder, where its own roles and team templates
+  /// are (S101; Roles); null for no such project.
+  Future<String?> folderOf(int projectId) async {
+    await _read.future;
+    return _projects.where((p) => p.id == projectId).firstOrNull?.folder;
+  }
+
   Future<int?> _projectFor(String cwd, {bool make = true}) async {
     await _read.future;
     final folder = await Repositories.realPath(cwd);

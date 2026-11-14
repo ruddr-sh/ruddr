@@ -264,20 +264,21 @@ final class ChatStreams {
                   );
                 }),
         ];
-        // A held message goes once it went in, or was dropped (§21).
-        subscriptions.add(
-          agents.heldGone.where((gone) => gone.chatId == chatId).listen((
-            gone,
-          ) {
-            send(
-              () => ChatEvent(
-                kind: ChatEventKind.items,
-                items: [],
-                removedIds: [gone.id],
-              ),
-            );
-          }),
-        );
+        // A held message goes once it went in, or was dropped (§21); a
+        // line of the records once it's taken away, as Undo takes a Start
+        // fresh's (S101).
+        subscriptions.addAll([
+          for (final gone in [agents.heldGone, agents.linesGone])
+            gone.where((gone) => gone.chatId == chatId).listen((gone) {
+              send(
+                () => ChatEvent(
+                  kind: ChatEventKind.items,
+                  items: [],
+                  removedIds: [gone.id],
+                ),
+              );
+            }),
+        ]);
         if (agentId == null) {
           // A chat whose agent hasn't come: a session coming in that stops
           // outside first (§8.5), or a launch whose answer hc lost (§12.3).

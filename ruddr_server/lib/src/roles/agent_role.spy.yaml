@@ -1,6 +1,7 @@
-### A role a new chat's agent can start in (SPEC §19): a Markdown file in the
-### server's roles/ folder, shaped like an hc template. Its body goes ahead
-### of the chat's first message.
+### A role a new chat's agent can start in (SPEC §19): a Markdown file
+### shaped like an hc template, the project's own in its repository's
+### `.agents/roles/`, or yours in Ruddr's `roles/` (S101). Its body goes
+### ahead of the chat's first message.
 class: AgentRole
 fields:
   ### Its file's name without `.md`, an hc name: 1 to 32 of a-z 0-9 - _.
@@ -11,3 +12,13 @@ fields:
   ### its own.
   model: String?
   effort: String?
+  ### Where its file lives (S101; agents.md, Templates); null from a server
+  ### before it, whose roles are all yours.
+  place: TemplatePlace?
+  ### Its file's path, which the sheet heads by its place; null from a
+  ### server before S101.
+  path: String?
+  ### Whether the project's own role of the same name takes its place in
+  ### that project, as the list strikes it (S101): yours only, listed for
+  ### a project.
+  replaced: bool, default=false

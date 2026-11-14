@@ -1368,6 +1368,62 @@ final class StateService {
     }
   });
 
+  /// Forgets the states of [chatIds], deleted (S101; agents.md, Delete):
+  /// their blocks' rows and folders, their seen marks, and what's kept of
+  /// them here. The times you opened them stay, counts with no text, for
+  /// `ruddr savings`.
+  Future<void> forgetChats(Iterable<int> chatIds) {
+    final ids = chatIds.toSet();
+    return _write(() async {
+      if (ids.isEmpty) return;
+      final rows = [
+        for (final row in _rows.values)
+          if (ids.contains(row.chatId)) row,
+      ];
+      await withSession((session) async {
+        await StateBlock.db.deleteWhere(
+          session,
+          where: (t) => t.chatId.inSet(ids),
+        );
+        await StateSeen.db.deleteWhere(
+          session,
+          where: (t) => t.chatId.inSet(ids),
+        );
+      });
+      final chats = <String>{};
+      for (final row in rows) {
+        _rows.remove(row.id);
+        _lines.remove(row.id);
+        _threads.remove(row.id);
+        _toldWaits.remove(row.id);
+        final folder = Directory('$directory/${row.folder}');
+        chats.add(folder.parent.path);
+        try {
+          if (await folder.exists()) await folder.delete(recursive: true);
+        } on FileSystemException catch (error) {
+          _log('could not remove ${folder.path}: $error');
+        }
+      }
+      // Each chat's own folder, once its blocks' are gone.
+      for (final path in chats) {
+        final folder = Directory(path);
+        try {
+          if (await folder.exists() && await folder.list().isEmpty) {
+            await folder.delete();
+          }
+        } on FileSystemException catch (error) {
+          _log('could not remove $path: $error');
+        }
+      }
+      for (final chatId in ids) {
+        _headlines.remove(chatId);
+        _seen.remove(chatId);
+        _typing.remove(chatId);
+        _readyMeanwhile.remove(chatId);
+      }
+    });
+  }
+
   /// Runs [write] after the writes before it, in the order the server
   /// took them.
   Future<T> _write<T>(Future<T> Function() write) {

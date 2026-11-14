@@ -105,6 +105,14 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// current from the thread, by threadId; with id `thread:<id>`, at the
   /// time of the message it started from, else when it was started.
   threadLine,
+
+  /// Where its agent started fresh (S101; agents.md, Start fresh): a new
+  /// session in the same chat from its role's instructions alone, the
+  /// earlier messages above it; from the server's records, at `at`, when
+  /// the new session's agent came in, with id `fresh:<id>`. A member's
+  /// shows in its coordinator's chat too, naming it in toName and
+  /// toChatId. Undo takes it away.
+  startedFresh,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -157,6 +165,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.runsOn;
       case 'threadLine':
         return ChatItemKind.threadLine;
+      case 'startedFresh':
+        return ChatItemKind.startedFresh;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

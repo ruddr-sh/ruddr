@@ -1,14 +1,21 @@
 import 'dart:io';
 
+import 'package:yaml/yaml.dart';
+
 import '../generated/protocol.dart';
 
 /// A role as its file holds it: what the app sees, and the body its agent
 /// gets as its own instructions, trimmed, empty when it has none.
 typedef RoleFile = ({AgentRole role, String body});
 
-/// The roles a new chat's agent can start in (SPEC §19): one Markdown file
-/// each in [directory], `<name>.md`, shaped like an hc template, frontmatter
-/// then body:
+/// The roles a new chat's agent can start in (SPEC §19), and the team
+/// templates a new team starts from (S101; agents.md, Templates): one
+/// Markdown file each, `<name>.md`, in two places, the project's own, in
+/// its repository's `.agents/roles/` and `.agents/teams/`, beside the
+/// skills its agents share, and yours everywhere, in [directory] and
+/// [teams], Ruddr's folders. In its project, the project's takes the place
+/// of yours of the same name. A role is shaped like an hc template,
+/// frontmatter then body:
 ///
 /// ```md
 /// ---
@@ -20,77 +27,382 @@ typedef RoleFile = ({AgentRole role, String body});
 /// ```
 ///
 /// `agent` is `claude` or `codex`; `model` and `effort` may be left out, and
-/// other keys are ignored. The files are read at each [list] and [read], so
-/// an edit counts from the next launch, with no restart.
+/// other keys are ignored. The files are read at each call, so an edit
+/// counts from the next launch, with no restart.
 final class Roles {
-  Roles({required this.directory, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  Roles({
+    required this.directory,
+    this.teams,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
 
-  /// The folder of the role files.
+  /// Your role files' folder, Ruddr's `roles/`.
   final String directory;
+
+  /// Your team templates' folder, Ruddr's `teams/`; null for a server that
+  /// keeps none of yours.
+  final String? teams;
   final void Function(String message) _log;
 
   /// A role's name, an hc name, since members are named after their role
-  /// (§20): 1 to 32 of a-z 0-9 - _.
+  /// (§20): 1 to 32 of a-z 0-9 - _. A team template's name alike.
   static final namePattern = RegExp(r'^[a-z0-9_-]{1,32}$');
 
-  /// Every role, by name. A file that isn't one, by its name or what it
-  /// holds, is left out and logged; no folder is no roles.
-  Future<List<AgentRole>> list() async {
-    final folder = Directory(directory);
-    if (!await folder.exists()) return [];
-    final roles = <AgentRole>[];
-    await for (final entry in folder.list(followLinks: true)) {
+  /// The folder of the roles of the project in [project], its folder.
+  static String projectRoles(String project) => '$project/.agents/roles';
+
+  /// The folder of the team templates of the project in [project].
+  static String projectTeams(String project) => '$project/.agents/teams';
+
+  /// Every role, by name, yours, and with [project], a project's folder,
+  /// the project's own first among those of a name, yours of that name
+  /// marked replaced. A file that isn't one, by its name or what it holds,
+  /// is left out and logged; no folder is no roles.
+  Future<List<AgentRole>> list({String? project}) async {
+    final own = project == null
+        ? const <AgentRole>[]
+        : [
+            for (final (:role, body: _) in await _rolesIn(
+              projectRoles(project),
+              TemplatePlace.project,
+            ))
+              role,
+          ];
+    final names = {for (final role in own) role.name};
+    return [
+      ...own,
+      for (final (:role, body: _) in await _rolesIn(
+        directory,
+        TemplatePlace.yours,
+      ))
+        role.copyWith(replaced: names.contains(role.name)),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  /// The role [name] as its file holds it now: with [project], the
+  /// project's own when it has one, else yours.
+  ///
+  /// Throws [AgentException] `invalid` for a name that isn't a role's, a
+  /// role with no file, or one whose file can't be read as a role.
+  Future<RoleFile> read(String name, {String? project}) async {
+    _checkName(name, 'role');
+    if (project != null) {
+      final own = await _roleIn(
+        projectRoles(project),
+        TemplatePlace.project,
+        name,
+      );
+      if (own != null) return own;
+    }
+    return await _roleIn(directory, TemplatePlace.yours, name) ??
+        (throw _invalid('no role $name'));
+  }
+
+  /// The role [name] of [place] as Roles and teams edits it, its body
+  /// whole; [project] names the project's folder for its own.
+  ///
+  /// Throws [AgentException] `invalid` as [read] does, and for the
+  /// project's own with no [project].
+  Future<RoleTemplate> template(
+    String name,
+    TemplatePlace place, {
+    String? project,
+  }) async {
+    _checkName(name, 'role');
+    final file =
+        await _roleIn(_rolesOf(place, project), place, name) ??
+        (throw _invalid('no role $name ${_where(place)}'));
+    return RoleTemplate(role: file.role, body: file.body);
+  }
+
+  /// Writes [template] where its role's place says, a new role or one
+  /// changed: what it runs on in its frontmatter, then its body. It
+  /// reaches who runs in the role at their next launch. Returns it as its
+  /// file holds it now.
+  ///
+  /// Throws [AgentException] `invalid` for a name that isn't a role's, an
+  /// agent that's neither Claude nor Codex, a place that's neither, or the
+  /// project's own with no [project].
+  Future<RoleTemplate> write(RoleTemplate template, {String? project}) async {
+    final role = template.role;
+    _checkName(role.name, 'role');
+    if (role.agent == AgentKind.unknown) {
+      throw _invalid('a role runs on claude or codex');
+    }
+    final place = role.place ?? TemplatePlace.yours;
+    final folder = _rolesOf(place, project);
+    await _writeWhole(
+      '$folder/${role.name}.md',
+      roleText(role, template.body),
+    );
+    return this.template(role.name, place, project: project);
+  }
+
+  /// Moves role [name] from [from] to [to], its file and its path with it
+  /// (agents.md, A role: a chip that moves the file). Returns it as it
+  /// stands there.
+  ///
+  /// Throws [AgentException] `invalid` for a name that isn't a role's, no
+  /// such role in [from], one of that name in [to] already, the same place
+  /// twice, or no [project].
+  Future<RoleTemplate> move(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required String project,
+  }) async {
+    _checkName(name, 'role');
+    await _move(
+      name,
+      'role',
+      from: from,
+      to: to,
+      folderOf: (place) => _rolesOf(place, project),
+    );
+    return template(name, to, project: project);
+  }
+
+  /// Every team template, by name, as [list] lists the roles.
+  Future<List<TeamTemplate>> teamTemplates({String? project}) async {
+    final own = project == null
+        ? const <TeamTemplate>[]
+        : await _teamsIn(projectTeams(project), TemplatePlace.project);
+    final names = {for (final team in own) team.name};
+    final teams = this.teams;
+    return [
+      ...own,
+      if (teams != null)
+        for (final team in await _teamsIn(teams, TemplatePlace.yours))
+          team.copyWith(replaced: names.contains(team.name)),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  /// The team template [name], as [read] reads a role: with [project], the
+  /// project's own when it has one, else yours.
+  ///
+  /// Throws [AgentException] `invalid` for a name that isn't one, or no
+  /// such template, or one that can't be read.
+  Future<TeamTemplate> teamTemplate(String name, {String? project}) async {
+    _checkName(name, 'team template');
+    if (project != null) {
+      final own = await _teamIn(
+        projectTeams(project),
+        TemplatePlace.project,
+        name,
+      );
+      if (own != null) return own;
+    }
+    final teams = this.teams;
+    return (teams == null
+            ? null
+            : await _teamIn(teams, TemplatePlace.yours, name)) ??
+        (throw _invalid('no team template $name'));
+  }
+
+  /// Writes [template] where its place says, as Save as a template and
+  /// Roles and teams do. Returns it as its file holds it now.
+  ///
+  /// Throws [AgentException] `invalid` for a name that isn't one, a
+  /// member with neither a name nor a role, or a place this server can't
+  /// write: the project's own with no [project], or yours with no [teams].
+  Future<TeamTemplate> writeTeam(
+    TeamTemplate template, {
+    String? project,
+  }) async {
+    _checkName(template.name, 'team template');
+    for (final member in template.members) {
+      if (member.role == null) {
+        throw _invalid('each member of a team template has a role');
+      }
+      if (member.name case final name?) _checkName(name, 'member');
+    }
+    final place = template.place ?? TemplatePlace.yours;
+    final folder = _teamsOf(place, project);
+    await _writeWhole('$folder/${template.name}.md', teamText(template));
+    return (await _teamIn(folder, place, template.name))!;
+  }
+
+  /// Moves team template [name] from [from] to [to], as [move] moves a
+  /// role. Returns it as it stands there.
+  Future<TeamTemplate> moveTeam(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required String project,
+  }) async {
+    _checkName(name, 'team template');
+    await _move(
+      name,
+      'team template',
+      from: from,
+      to: to,
+      folderOf: (place) => _teamsOf(place, project),
+    );
+    return (await _teamIn(_teamsOf(to, project), to, name))!;
+  }
+
+  Future<List<RoleFile>> _rolesIn(String folder, TemplatePlace place) =>
+      _all(folder, place, 'role', _parseRole);
+
+  Future<RoleFile?> _roleIn(String folder, TemplatePlace place, String name) =>
+      _readIn(folder, place, 'role', name, _parseRole);
+
+  Future<List<TeamTemplate>> _teamsIn(String folder, TemplatePlace place) =>
+      _all(folder, place, 'team template', _parseTeam);
+
+  Future<TeamTemplate?> _teamIn(
+    String folder,
+    TemplatePlace place,
+    String name,
+  ) => _readIn(folder, place, 'team template', name, _parseTeam);
+
+  String _rolesOf(TemplatePlace place, String? project) => switch (place) {
+    TemplatePlace.project => projectRoles(_projectOf(project)),
+    TemplatePlace.yours => directory,
+    TemplatePlace.unknown => throw _invalid(
+      'a role is the project\'s or yours',
+    ),
+  };
+
+  String _teamsOf(TemplatePlace place, String? project) => switch (place) {
+    TemplatePlace.project => projectTeams(_projectOf(project)),
+    TemplatePlace.yours =>
+      teams ?? (throw _invalid('this server keeps no team templates')),
+    TemplatePlace.unknown => throw _invalid(
+      'a team template is the project\'s or yours',
+    ),
+  };
+
+  static String _projectOf(String? project) =>
+      project ?? (throw _invalid('name the project whose own it is'));
+
+  static String _where(TemplatePlace place) => switch (place) {
+    TemplatePlace.project => 'of the project\'s',
+    _ => 'of yours',
+  };
+
+  Future<void> _move(
+    String name,
+    String what, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required String Function(TemplatePlace place) folderOf,
+  }) async {
+    if (from == to) throw _invalid('$name is ${_where(to)} already');
+    final source = File('${folderOf(from)}/$name.md');
+    final target = File('${folderOf(to)}/$name.md');
+    if (!await source.exists()) {
+      throw _invalid('no $what $name ${_where(from)}');
+    }
+    if (await target.exists()) {
+      throw _invalid(
+        '$name is ${_where(to)} already: there is a $what of '
+        'that name there',
+      );
+    }
+    await target.parent.create(recursive: true);
+    try {
+      await source.rename(target.path);
+    } on FileSystemException {
+      // Across file systems: copied whole, then the first one goes.
+      await _writeWhole(target.path, await source.readAsString());
+      await source.delete();
+    }
+  }
+
+  /// What [folder] of [place] holds, each a [what] read by [parse]; a file
+  /// that isn't one is left out and logged, the project's by its path.
+  Future<List<T>> _all<T>(
+    String folder,
+    TemplatePlace place,
+    String what,
+    T Function(String name, String text, TemplatePlace place, String path)
+    parse,
+  ) async {
+    final directory = Directory(folder);
+    if (!await directory.exists()) return [];
+    final found = <T>[];
+    await for (final entry in directory.list(followLinks: true)) {
       if (entry is Directory) continue;
       final file = entry.uri.pathSegments.last;
+      final shown = place == TemplatePlace.project ? entry.path : file;
       final name = file.endsWith('.md')
           ? file.substring(0, file.length - 3)
           : null;
       if (name == null || !namePattern.hasMatch(name)) {
         _log(
-          'left out $file: a role is <name>.md, its name 1 to 32 of '
+          'left out $shown: a $what is <name>.md, its name 1 to 32 of '
           'a-z 0-9 - _',
         );
         continue;
       }
       try {
-        roles.add((await _readFile(name)).role);
+        found.add(
+          parse(name, await File(entry.path).readAsString(), place, entry.path),
+        );
       } on Object catch (error) {
-        _log('left out $file: ${_reason(error)}');
+        _log('left out $shown: ${_reason(error)}');
       }
     }
-    return roles..sort((a, b) => a.name.compareTo(b.name));
+    return found;
   }
 
-  /// The role [name] as its file holds it now.
+  /// The [what] [name] in [folder] of [place], read by [parse]; null when
+  /// it has no file there.
   ///
-  /// Throws [AgentException] `invalid` for a name that isn't a role's, a
-  /// role with no file, or one whose file can't be read as a role.
-  Future<RoleFile> read(String name) async {
-    if (!namePattern.hasMatch(name)) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'not a role name: $name',
-      );
-    }
+  /// Throws [AgentException] `invalid` for one that can't be read.
+  Future<T?> _readIn<T>(
+    String folder,
+    TemplatePlace place,
+    String what,
+    String name,
+    T Function(String name, String text, TemplatePlace place, String path)
+    parse,
+  ) async {
+    final path = '$folder/$name.md';
     try {
-      return await _readFile(name);
+      return parse(name, await File(path).readAsString(), place, path);
     } on PathNotFoundException {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'no role $name',
-      );
+      return null;
     } on Object catch (error) {
-      _log('could not read role $name: ${_reason(error)}');
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'role $name can\'t be read: ${_reason(error)}',
-      );
+      _log('could not read $what $path: ${_reason(error)}');
+      throw _invalid('$what $name can\'t be read: ${_reason(error)}');
     }
   }
 
-  Future<RoleFile> _readFile(String name) async =>
-      parseRole(name, await File('$directory/$name.md').readAsString());
+  static RoleFile _parseRole(
+    String name,
+    String text,
+    TemplatePlace place,
+    String path,
+  ) {
+    final (:role, :body) = parseRole(name, text);
+    return (role: role.copyWith(place: place, path: path), body: body);
+  }
+
+  static TeamTemplate _parseTeam(
+    String name,
+    String text,
+    TemplatePlace place,
+    String path,
+  ) => parseTeam(name, text).copyWith(place: place, path: path);
+
+  static void _checkName(String name, String what) {
+    if (!namePattern.hasMatch(name)) throw _invalid('not a $what name: $name');
+  }
+
+  static AgentException _invalid(String message) =>
+      AgentException(kind: AgentErrorKind.invalid, message: message);
+
+  /// Writes [text] to [path] whole, through a part file beside it, its
+  /// folder made first.
+  static Future<void> _writeWhole(String path, String text) async {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    final part = File('$path.part');
+    await part.writeAsString(text, flush: true);
+    await part.rename(path);
+  }
 
   static String _reason(Object error) => switch (error) {
     FormatException(:final message) => message,
@@ -105,16 +417,9 @@ final class Roles {
 /// Throws [FormatException] for a text with no frontmatter, or whose
 /// `agent` is missing or neither `claude` nor `codex`.
 RoleFile parseRole(String name, String text) {
-  final lines = text.replaceAll('\r\n', '\n').split('\n');
-  if (lines.first.trimRight() != '---') {
-    throw const FormatException('no frontmatter: the file starts with ---');
-  }
-  final end = lines.indexWhere((line) => line.trimRight() == '---', 1);
-  if (end < 0) {
-    throw const FormatException('its frontmatter has no closing ---');
-  }
+  final (:frontmatter, :body) = _split(text);
   final fields = <String, String>{};
-  for (final line in lines.sublist(1, end)) {
+  for (final line in frontmatter) {
     final trimmed = line.trim();
     if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
     final colon = trimmed.indexOf(':');
@@ -125,14 +430,8 @@ RoleFile parseRole(String name, String text) {
       trimmed.substring(colon + 1).trim(),
     );
   }
-  final agent = switch (fields['agent']) {
-    'claude' => AgentKind.claude,
-    'codex' => AgentKind.codex,
-    null || '' => throw const FormatException('it names no agent'),
-    final other => throw FormatException(
-      'its agent is claude or codex, not $other',
-    ),
-  };
+  final agent = _agentOf(fields['agent']);
+  if (agent == null) throw const FormatException('it names no agent');
   String? given(String key) => switch (fields[key]) {
     final value? when value.isNotEmpty => value,
     _ => null,
@@ -144,16 +443,175 @@ RoleFile parseRole(String name, String text) {
       model: given('model'),
       effort: given('effort'),
     ),
+    body: body,
+  );
+}
+
+/// [role]'s file, its frontmatter what it runs on, then [body].
+String roleText(AgentRole role, String body) => [
+  '---',
+  'agent: ${role.agent.name}',
+  if (role.model case final model?) 'model: ${_quoted(model)}',
+  if (role.effort case final effort?) 'effort: ${_quoted(effort)}',
+  '---',
+  if (body.trim().isNotEmpty) body.trim(),
+  '',
+].join('\n');
+
+/// The team template [name] from its file's [text]: frontmatter with its
+/// `coordinator`, a map, and its `members`, a list of maps, each with
+/// `name`, `role`, `agent`, `model` and `effort`, any left out; then its
+/// body, what the team is for.
+///
+/// Throws [FormatException] for a text with no frontmatter, one that isn't
+/// YAML, a member with no role, or an agent that's neither `claude` nor
+/// `codex`.
+TeamTemplate parseTeam(String name, String text) {
+  final (:frontmatter, :body) = _split(text);
+  final Object? yaml;
+  try {
+    yaml = loadYaml(frontmatter.join('\n'));
+  } on YamlException catch (error) {
+    throw FormatException('its frontmatter isn\'t YAML: ${error.message}');
+  }
+  final fields = yaml is YamlMap ? yaml : YamlMap();
+  TeamTemplateAgent agentOf(Object? value, String what) {
+    if (value != null && value is! YamlMap) {
+      throw FormatException(
+        '$what is a map of name, role, agent, model and '
+        'effort',
+      );
+    }
+    final map = value is YamlMap ? value : YamlMap();
+    String? given(String key) => switch (map[key]) {
+      final Object value when '$value'.trim().isNotEmpty => '$value'.trim(),
+      _ => null,
+    };
+    final agent = given('agent');
+    return TeamTemplateAgent(
+      name: given('name'),
+      role: given('role'),
+      agent: agent == null
+          ? null
+          : _agentOf(agent) ??
+                (throw FormatException(
+                  '$what\'s agent is claude or codex, not $agent',
+                )),
+      model: given('model'),
+      effort: given('effort'),
+    );
+  }
+
+  final members = fields['members'];
+  if (members != null && members is! YamlList) {
+    throw const FormatException('its members are a list');
+  }
+  final listed = [
+    for (final (index, member) in (members as YamlList? ?? YamlList()).indexed)
+      agentOf(member, 'member ${index + 1}'),
+  ];
+  for (final (index, member) in listed.indexed) {
+    if (member.role == null) {
+      throw FormatException('member ${index + 1} has no role');
+    }
+  }
+  return TeamTemplate(
+    name: name,
+    coordinator: agentOf(fields['coordinator'], 'its coordinator'),
+    members: listed,
+    about: body,
+  );
+}
+
+/// [template]'s file: its coordinator and members in its frontmatter, then
+/// what the team is for.
+String teamText(TeamTemplate template) {
+  List<String> fieldsOf(TeamTemplateAgent agent, String indent) => [
+    for (final (key, value) in [
+      ('name', agent.name),
+      ('role', agent.role),
+      ('agent', agent.agent?.name),
+      ('model', agent.model),
+      ('effort', agent.effort),
+    ])
+      if (value != null) '$indent$key: ${_quoted(value)}',
+  ];
+  final coordinator = fieldsOf(template.coordinator, '  ');
+  return [
+    '---',
+    if (coordinator.isEmpty)
+      'coordinator: {}'
+    else ...[
+      'coordinator:',
+      ...coordinator,
+    ],
+    if (template.members.isEmpty)
+      'members: []'
+    else ...[
+      'members:',
+      for (final member in template.members)
+        for (final (index, line) in fieldsOf(member, '    ').indexed)
+          index == 0 ? '  - ${line.trimLeft()}' : line,
+    ],
+    '---',
+    if (template.about.trim().isNotEmpty) template.about.trim(),
+    '',
+  ].join('\n');
+}
+
+/// [text]'s frontmatter's lines and its body, trimmed.
+///
+/// Throws [FormatException] for a text with no frontmatter.
+({List<String> frontmatter, String body}) _split(String text) {
+  final lines = text.replaceAll('\r\n', '\n').split('\n');
+  if (lines.first.trimRight() != '---') {
+    throw const FormatException('no frontmatter: the file starts with ---');
+  }
+  final end = lines.indexWhere((line) => line.trimRight() == '---', 1);
+  if (end < 0) {
+    throw const FormatException('its frontmatter has no closing ---');
+  }
+  return (
+    frontmatter: lines.sublist(1, end),
     body: lines.sublist(end + 1).join('\n').trim(),
   );
 }
 
-/// [value] without one pair of matching quotes around it.
+/// The agent [name] names; null for none.
+///
+/// Throws [FormatException] for one that's neither `claude` nor `codex`.
+AgentKind? _agentOf(String? name) => switch (name) {
+  'claude' => AgentKind.claude,
+  'codex' => AgentKind.codex,
+  null || '' => null,
+  final other => throw FormatException(
+    'its agent is claude or codex, not $other',
+  ),
+};
+
+/// [value], quoted when YAML would read it as something else.
+String _quoted(String value) =>
+    RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$').hasMatch(value) &&
+        !const {
+          'true',
+          'false',
+          'null',
+          'yes',
+          'no',
+          'on',
+          'off',
+        }.contains(value.toLowerCase())
+    ? value
+    : "'${value.replaceAll("'", "''")}'";
+
+/// [value] without one pair of matching quotes around it, a single-quoted
+/// one's doubled quotes single again, as [_quoted] writes them.
 String _unquoted(String value) {
   if (value.length >= 2) {
     final first = value[0];
     if ((first == '"' || first == "'") && value.endsWith(first)) {
-      return value.substring(1, value.length - 1);
+      final inner = value.substring(1, value.length - 1);
+      return first == "'" ? inner.replaceAll("''", "'") : inner;
     }
   }
   return value;

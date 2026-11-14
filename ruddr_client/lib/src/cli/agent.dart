@@ -108,6 +108,11 @@ final class AgentCommand extends RuddrFamily {
       const ArgumentShape(positional: ['name']),
       (client, token, args) => client.team.detach(token, args[0]),
     );
+    action(
+      'fresh',
+      const ArgumentShape(positional: ['name']),
+      (client, token, args) => client.team.fresh(token, args[0]),
+    );
   }
 
   @override

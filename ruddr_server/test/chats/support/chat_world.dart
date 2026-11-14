@@ -107,6 +107,7 @@ final class ChatWorld {
       runTimeout: runTimeout,
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
+      projectFolder: projects?.folderOf,
       attentionAfter: attentionAfter,
       pasteHold: pasteHold,
       outside: outside,

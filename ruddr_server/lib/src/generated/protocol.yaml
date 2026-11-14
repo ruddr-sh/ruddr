@@ -13,6 +13,11 @@ agents:
   - stop:
   - pause:
   - resume:
+  - startFresh:
+  - undoFresh:
+  - archive:
+  - reopen:
+  - startTeam:
   - pauseAll:
   - resumeAll:
   - models:
@@ -38,6 +43,7 @@ chat:
 chats:
   - watchList:
   - rename:
+  - delete:
   - seen:
   - compact:
   - setAutoCompact:
@@ -94,6 +100,14 @@ projects:
   - list:
 roles:
   - list:
+  - role:
+  - save:
+  - move:
+  - teams:
+  - team:
+  - saveTeam:
+  - moveTeam:
+  - saveTeamFrom:
 state:
   - setBlock:
   - item:
@@ -120,6 +134,7 @@ team:
   - list:
   - stop:
   - detach:
+  - fresh:
   - addWorktree:
 threads:
   - watch:

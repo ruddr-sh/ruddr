@@ -7,6 +7,7 @@ import 'approvals/approval_service.dart';
 import 'calls/call_service.dart';
 import 'calls/devices.dart';
 import 'changes/baked_changes.dart';
+import 'chats/chat_deletes.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
@@ -151,6 +152,15 @@ abstract final class RuddrServices {
       _pauses ?? (throw StateError('pause is not set up'));
 
   static set pauses(Pauses? pauses) => _pauses = pauses;
+
+  static ChatDeletes? _deletes;
+
+  /// Delete, which forgets a chat (S101). Throws [StateError] before `run`
+  /// set it up.
+  static ChatDeletes get deletes =>
+      _deletes ?? (throw StateError('delete is not set up'));
+
+  static set deletes(ChatDeletes? deletes) => _deletes = deletes;
 
   static Picks? _picks;
 

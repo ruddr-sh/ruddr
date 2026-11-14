@@ -1,0 +1,19 @@
+### One Start fresh of a chat's agent (S101; agents.md, Start fresh): a new
+### session in the same chat, its line in the chat's history, and in its
+### coordinator's for a member, who is owed a line of the watch saying so.
+### Undo takes it away.
+class: ChatFresh
+table: chat_fresh
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When the new session's agent came in, in UTC.
+  at: DateTime
+  ### The session it left, which Undo resumes; null for an agent that had
+  ### reported none.
+  fromSession: String?
+  ### When its line went into its coordinator's agent, through a watch or
+  ### typed in; null while it's owed, and for a chat of no team.
+  toldAt: DateTime?
+indexes:
+  chat_fresh_chat_idx:
+    fields: chatId

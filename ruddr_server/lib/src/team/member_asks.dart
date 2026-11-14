@@ -152,6 +152,21 @@ final class MemberAsks implements OwedLines {
     if (owed && !_owed.isClosed) _owed.add(coordinatorChatId);
   });
 
+  /// Forgets what's kept here of [chatIds], deleted (S101; agents.md,
+  /// Delete), whose rows went with their chats': each member's asks, and
+  /// those owed to a coordinator among them.
+  Future<void> forgetChats(Iterable<int> chatIds) => _locked(() async {
+    final ids = chatIds.toSet();
+    _rows.removeWhere(
+      (_, row) =>
+          ids.contains(row.chatId) || ids.contains(row.coordinatorChatId),
+    );
+    for (final chatId in ids) {
+      _current.remove(chatId);
+      _stops.remove(chatId);
+    }
+  });
+
   /// Forwards [row]'s item to you with [note]: the coordinator's, or the
   /// server's reason. False when it was forwarded already.
   Future<bool> forward(MemberAsk row, String note) => _locked(() async {

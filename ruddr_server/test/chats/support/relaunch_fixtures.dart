@@ -10,14 +10,16 @@ import 'compaction_world.dart'
     show claudeReply, claudeTurnEnd, codexPrompt, codexReply, codexTurnEnd;
 import 'pause_world.dart';
 
-/// Launches Claude with [model] and [effort] in a folder of its own,
-/// reporting [session], its transcript's [lines] after one turn that
-/// ended, its reply by [replyModel], hc saying [state]; returns its agent.
+/// Launches Claude with [model] and [effort], in [role] when given, in a
+/// folder of its own, reporting [session], its transcript's [lines] after
+/// one turn that ended, its reply by [replyModel], hc saying [state];
+/// returns its agent.
 Future<AgentView> claudeIn(
   PauseWorld world, {
   required String session,
   String? model,
   String? effort,
+  String? role,
   String replyModel = 'claude-haiku-5-5',
   required String state,
   List<String> lines = const [],
@@ -30,6 +32,7 @@ Future<AgentView> claudeIn(
       cwd: folder.path,
       model: model,
       effort: effort,
+      role: role,
     ),
   );
   await until(() => world.agents.agents.containsKey(agent.id));

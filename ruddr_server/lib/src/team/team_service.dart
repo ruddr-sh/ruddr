@@ -15,11 +15,16 @@ import 'worktrees.dart';
 /// teams are one level: a member starts none. Names resolve in the
 /// caller's team.
 final class TeamService {
-  TeamService({required this.agents, Worktrees? worktrees})
-    : worktrees = worktrees ?? Worktrees();
+  TeamService({
+    required this.agents,
+    Worktrees? worktrees,
+    void Function(String message)? log,
+  }) : worktrees = worktrees ?? Worktrees(),
+       _log = log ?? ((_) {});
 
   final AgentService agents;
   final Worktrees worktrees;
+  final void Function(String message) _log;
 
   /// The name a member gives its coordinator.
   static const coordinator = 'coordinator';
@@ -112,7 +117,11 @@ final class TeamService {
     try {
       final roles = agents.roles;
       if (roles == null) throw _invalid('this server keeps no roles');
-      final file = await roles.read(role);
+      // The team's project's own role when it has one, else yours (S101).
+      final file = await roles.read(
+        role,
+        project: await _templatesOf(caller.chat),
+      );
       final cwd = worktree == null
           ? caller.chat.cwd
           : await worktrees.add(caller.chat.cwd, worktree);
@@ -402,6 +411,167 @@ final class TeamService {
     if (member == null) throw _notFound(name);
     final chat = await agents.detach(member.id!);
     return 'detached $name, chat ${chat.id}';
+  }
+
+  /// `ruddr agent fresh`: starts the caller's member [name] fresh (S101;
+  /// agents.md, Start fresh), as [AgentService.startFresh] does: a new
+  /// session in its chat, from its role's instructions alone. Returns the
+  /// CLI's line, as `started review fresh, chat 18`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller; `notFound` for no member
+  /// [name]; and what [AgentService.startFresh] throws.
+  Future<String> fresh(String token, String name) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator starts members fresh');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    await agents.startFresh(member.id!);
+    return 'started $name fresh, chat ${member.id}';
+  }
+
+  /// Starts [template]'s team in [cwd] (S101; agents.md, Templates), as
+  /// New team does: its coordinator, then each member as its member, all
+  /// idle, each in its role, on its role's agent, model and effort unless
+  /// the template gives its own. A member is named as the template names
+  /// it, else after its role, numbered when taken (`implementer-2`). The
+  /// roles are the project's own that holds [cwd] when it has them, else
+  /// yours, each read before anything starts. Returns the coordinator's
+  /// agent; a member that doesn't start is logged, and the rest go on.
+  ///
+  /// Throws [AgentException] `invalid` for a coordinator with neither a
+  /// role nor an agent, a member's name that isn't an hc name, or is
+  /// `coordinator` or taken in the template, a role there's none of; and
+  /// what the coordinator's launch throws.
+  Future<AgentView> startTeam(String cwd, TeamTemplate template) async {
+    await agents.untilRead();
+    final roles = agents.roles;
+    if (roles == null) throw _invalid('this server keeps no roles');
+    final project = await agents.templatesFor(cwd);
+    Future<AgentKind?> kindOf(TeamTemplateAgent agent) async =>
+        agent.agent ??
+        (agent.role == null
+            ? null
+            : (await roles.read(agent.role!, project: project)).role.agent);
+    final lead = template.coordinator;
+    final leadKind = await kindOf(lead);
+    if (leadKind == null) {
+      throw _invalid(
+        'the coordinator runs on claude or codex: give it a role '
+        'or an agent',
+      );
+    }
+    // Each member's name, and its role read, before anything starts.
+    final taken = <String>{};
+    final members =
+        <({String name, AgentKind kind, TeamTemplateAgent agent})>[];
+    for (final member in template.members) {
+      final role = member.role;
+      if (role == null) throw _invalid('each member has a role');
+      final given = member.name;
+      if (given != null) {
+        _checkName(given);
+        if (taken.contains(given)) {
+          throw _invalid('$given is in the template twice: name another');
+        }
+      }
+      final name = given ?? _numbered(role, {...taken, ..._namedIn(template)});
+      taken.add(name);
+      members.add((name: name, kind: (await kindOf(member))!, agent: member));
+    }
+    final coordinator = await agents.launch(
+      LaunchRequest(
+        kind: leadKind,
+        cwd: cwd,
+        role: lead.role,
+        model: lead.model,
+        effort: lead.effort,
+      ),
+    );
+    for (final (:name, :kind, :agent) in members) {
+      try {
+        await agents.launchMember(
+          LaunchRequest(
+            kind: kind,
+            cwd: cwd,
+            role: agent.role,
+            model: agent.model,
+            effort: agent.effort,
+          ),
+          coordinatorChatId: coordinator.chatId,
+          name: name,
+          parent: coordinator.id,
+        );
+      } on Object catch (error) {
+        _log(
+          'could not start $name in chat ${coordinator.chatId}\'s team: '
+          '$error',
+        );
+      }
+    }
+    return coordinator;
+  }
+
+  /// The names [template] gives its members, and `coordinator`.
+  static Set<String> _namedIn(TeamTemplate template) => {
+    coordinator,
+    for (final member in template.members) ?member.name,
+  };
+
+  /// Chat [coordinatorChatId]'s team as a template named [name] (S101;
+  /// agents.md, Save as a template): its coordinator's role and what it
+  /// runs on, then each member that hasn't ended, with a role, by its name,
+  /// its role and what it runs on, oldest first.
+  ///
+  /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
+  /// member's chat.
+  Future<TeamTemplate> templateOf(int coordinatorChatId, String name) async {
+    await agents.untilRead();
+    final lead = agents.chat(coordinatorChatId);
+    if (lead == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $coordinatorChatId',
+      );
+    }
+    if (lead.coordinatorChatId != null) {
+      throw _invalid(
+        'chat $coordinatorChatId is a member of chat '
+        '${lead.coordinatorChatId}\'s team: save that one',
+      );
+    }
+    TeamTemplateAgent agentOf(Chat chat, {String? name}) {
+      final runs = agents.runsOnOf(chat.id!);
+      return TeamTemplateAgent(
+        name: name,
+        role: chat.role,
+        agent: chat.agentKind,
+        model: runs?.model ?? chat.model,
+        effort: runs?.effort ?? chat.effort,
+      );
+    }
+
+    return TeamTemplate(
+      name: name,
+      coordinator: agentOf(lead),
+      members: [
+        for (final member in _membersOf(
+          coordinatorChatId,
+        )..sort((a, b) => a.id!.compareTo(b.id!)))
+          if (member.endedAt == null && member.role != null)
+            agentOf(member, name: member.memberName),
+      ],
+      about: '',
+    );
+  }
+
+  /// The project's folder of [chat], whose own roles a member it starts
+  /// takes (S101); null for none.
+  Future<String?> _templatesOf(Chat chat) async {
+    final project = chat.projectId;
+    return project == null ? null : agents.templatesOf(project);
   }
 
   /// The worktree of [branch] beside the caller's repository, made when

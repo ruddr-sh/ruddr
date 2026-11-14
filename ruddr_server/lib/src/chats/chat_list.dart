@@ -302,6 +302,7 @@ final class ChatList {
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
+        archivedAt: chat.archivedAt,
       ),
     );
     // A row with an agent hears of its stop from the fleet.
@@ -922,9 +923,13 @@ final class ChatList {
   /// Tells the change of [row], after any being told: a listener's own
   /// change, as the Compactor's time on the row, comes after the one it
   /// heard, in order, never inside it.
-  void _emit(ChatListEventKind kind, ChatListRow row) {
+  void _emit(ChatListEventKind kind, ChatListRow row) =>
+      _tell(ChatListEvent(kind: kind, row: row));
+
+  /// Tells [event] after those told before it.
+  void _tell(ChatListEvent event) {
     if (_closed) return;
-    _untold.add(ChatListEvent(kind: kind, row: row));
+    _untold.add(event);
     if (_telling) return;
     _telling = true;
     try {
@@ -1002,7 +1007,37 @@ final class ChatList {
     runsOn: agents.runsOnOf(chat.id!),
     pick: agents.pickOf(chat.id!),
     newsThread: _newsThreads[chat.id],
+    archivedAt: chat.archivedAt,
   );
+
+  /// Forgets [chatIds], deleted (S101; agents.md, Delete): each row goes,
+  /// told as `removed`, its tail ended, and a coordinator that stays
+  /// loses it from its members.
+  Future<void> forgetChats(Iterable<int> chatIds) async {
+    final coordinators = <int>{};
+    for (final chatId in chatIds) {
+      final row = _rows.remove(chatId);
+      _running.remove(chatId);
+      _background.remove(chatId);
+      unawaited(_backgroundReads.remove(chatId));
+      _pausesUnderWay.remove(chatId);
+      _opening.remove(chatId);
+      _readFrom.remove(chatId);
+      _titles.remove(chatId);
+      _title.remove(chatId);
+      _context.remove(chatId);
+      _newsThreads.remove(chatId);
+      _compactWorked.remove(chatId);
+      _sessionReads.remove(chatId);
+      await _tails.remove(chatId)?.close();
+      if (row == null) continue;
+      if (row.coordinatorChatId case final coordinator?) {
+        coordinators.add(coordinator);
+      }
+      _tell(ChatListEvent(kind: ChatListEventKind.removed, chatId: chatId));
+    }
+    coordinators.forEach(_setMembers);
+  }
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its
   /// terminal joined, which its address keeps through its end, or it's

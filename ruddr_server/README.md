@@ -253,12 +253,52 @@ message goes in alone, as in a chat with no role, so no message carries the
 body: the agents record it only as their own instructions (Claude's prompt
 snapshot, Codex's developer message), which the thread never shows, and it
 outlasts a compaction. The chat keeps the body it was launched with
-(`chat.role`, `chat.roleBody`), given again at each later launch even after
-you edit the file. Refused as invalid: a role with no file or one that can't
-be read, and a session coming in with a role. The files are read at each
+(`chat.role`, `chat.roleBody`); each later launch, a resume's, a relaunch's
+or a Start fresh's, reads the file again, its project's own first, and keeps
+what it gives (S101; agents.md, A role: an edit reaches who runs in the role
+at their next launch), else gives the body it kept when the file can't be
+read. A stuck launch's replay gives the body it was launched with, and a
+resumed Codex session keeps its first instructions, as it holds them.
+Refused as invalid: a role with no file or one that can't be read, and a
+session coming in with a role. The files are read at each
 list and launch, so an edit counts from the next one. The checkout ships
 `coordinator`, `implementer` and `reviewer`, whose words are yours to
 change.
+
+Roles live in two places (S101; agents.md, Templates): yours everywhere, in
+`roles/`, and a project's own, in its repository's `.agents/roles/`, beside
+the skills its agents share (not `.ruddr/`, which every repository's
+`info/exclude` leaves out). In its project, the project's takes the place of
+yours of the same name: a launch there reads it first, a member's in its
+coordinator's project, and `roles.list(projectId:)` lists both, each with
+its `place` and `path`, yours of that name marked `replaced`. Team templates
+are alike, in `teams/` and `.agents/teams/`: `<name>.md` with frontmatter
+naming its `coordinator` (a map) and its `members` (a list), each with `role`
+(each member has one), and `name`, `agent`, `model` and `effort` when the
+template gives its own, then a line on what the team is for:
+
+```md
+---
+coordinator:
+  role: coordinator
+members:
+  - name: app-implementer
+    role: implementer
+    model: opus
+  - role: reviewer
+---
+Builds the app.
+```
+
+The `roles` endpoint reads, saves and moves each (`role`, `save`, `move`,
+`teams`, `team`, `saveTeam`, `moveTeam`): moving one between the two moves
+its file. `agents.startTeam(cwd, template)` starts the coordinator, then
+each member, idle, in its role, on its role's agent, model and effort unless
+the template gives its own, named as it names it, else after its role,
+numbered when taken; every role is read before anything starts.
+`roles.saveTeamFrom(chatId, name, place)`, Save as a template, writes a
+running team's: its coordinator's role and what it runs on, then each member
+that hasn't ended and has a role, by its name, role and what it runs on.
 
 ### Models
 
@@ -888,6 +928,41 @@ Each pause is a row of `chat_pause`, so a chat's pages show its "Paused at"
 and "Resumed at" lines (`paused`, `resumed`), a coordinator's its members'
 too, after a restart as well; a server that starts writes the record a
 failed write lost.
+
+`agents.startFresh(chatId)`, Start fresh (S101; agents.md), starts a new
+session in the same chat, its name, face, folder, role, model and effort
+kept, from its role's instructions as its file holds them now (as it last
+launched with them when the file can't be read). A live agent is marked
+`freshing` and as a relaunch is (§8.6), with its session, and ends at once,
+mid-turn too; its end launches the new session; a paused or ended chat's
+launches from there, an ended one's keeping the session it ran last, as its
+newest transcript has it, and what it ran on last, as detach reads them. Once its agent is in, a row of `chat_fresh` records it,
+and its line (`startedFresh`) shows in its chat, and in its coordinator's
+for a member, who stays in its team and whose coordinator is owed the
+watch's line `<name> started fresh: it has its role's instructions alone`,
+as your notes are. The chat keeps the session it left (`freshFrom`) until
+its next Start fresh: `agents.undoFresh(chatId)` ends the fresh agent,
+takes its line and its transcript's row away (`removedIds` tells the line's
+going), and resumes that session, once. The CLI's `ruddr agent fresh
+<name>` starts a coordinator's member fresh.
+
+`agents.archive(chatId)` marks the chat `archivedAt`, a coordinator's
+members with it, which their rows carry for the list's foot, and pauses
+each running one as Pause does, a coordinator's members first.
+`agents.reopen(chatId)` clears the marks and resumes each paused one, the
+coordinator before its members, one whose pause is still under way once
+it's paused. `chats.delete(chatId)` forgets the chat, a coordinator's
+members first (`ChatDeletes`): each live agent ends, its session untouched;
+its transcripts' rows, pauses, picks, Start freshes, held messages,
+compactions, Allow? lines, units' lines and asks, a coordinator's units and
+their files go, then its images, but those its decisions' and pages'
+threads name, then its threads, and state blocks with their folders; the
+list tells `removed`. Its row stays as its id's alone (`deletedAt`, with its
+folder and project and nothing of yours), which no server reads, so no
+later chat takes the id its kept decisions and pages name, as SQLite would
+give a deleted newest row's to the next. Its decisions and pages stay with
+the project, as do the times its state was opened, counts with no text, for
+`ruddr savings`. An agent's process is refused.
 
 ## Pages
 

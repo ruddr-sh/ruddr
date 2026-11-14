@@ -246,6 +246,7 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.compaction ||
   ChatItemKind.paused ||
   ChatItemKind.resumed ||
+  ChatItemKind.startedFresh ||
   ChatItemKind.decisionCard ||
   ChatItemKind.approval ||
   ChatItemKind.pageCard ||

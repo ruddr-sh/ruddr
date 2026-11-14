@@ -68,6 +68,12 @@ import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
+import 'package:ruddr_client/src/protocol/roles/role_template.dart'
+    as _i0b319y5;
+import 'package:ruddr_client/src/protocol/roles/team_template.dart'
+    as _iw9hxjwp;
+import 'package:ruddr_client/src/protocol/roles/template_place.dart'
+    as _i6uio0ia;
 import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
 import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
 import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
@@ -261,6 +267,66 @@ class EndpointAgents extends _isc.EndpointRef {
         'resume',
         {'chatId': chatId},
       );
+
+  /// Start fresh (S101; agents.md, A chat's menu): chat [chatId]'s agent
+  /// starts a new session in the same chat, its name, face, place, role,
+  /// model and effort kept, from its role's instructions alone; a running
+  /// one ends at once. The earlier session stays Claude's or Codex's, and
+  /// the chat keeps it for [undoFresh] until its next Start fresh. Its line
+  /// shows once the new agent is in; a member's coordinator is told.
+  /// Returns the new agent.
+  _ida.Future<_igaqg2b9.AgentView> startFresh(int chatId) =>
+      caller.callServerEndpoint<_igaqg2b9.AgentView>(
+        'agents',
+        'startFresh',
+        {'chatId': chatId},
+      );
+
+  /// Undo of chat [chatId]'s latest Start fresh (S101), which the app
+  /// offers while its toast shows: the fresh agent ends, and the session it
+  /// left resumes; the fresh session's messages and its line leave the
+  /// chat. Returns the agent resumed.
+  _ida.Future<_igaqg2b9.AgentView> undoFresh(int chatId) =>
+      caller.callServerEndpoint<_igaqg2b9.AgentView>(
+        'agents',
+        'undoFresh',
+        {'chatId': chatId},
+      );
+
+  /// Archive (S101; agents.md, A chat's menu, Archived chats): chat
+  /// [chatId] goes to the list's foot, its row's `archivedAt` set, its
+  /// agent paused as [pause] pauses it, a coordinator's members with it.
+  /// Answers once its pauses are under way.
+  _ida.Future<void> archive(int chatId) => caller.callServerEndpoint<void>(
+    'agents',
+    'archive',
+    {'chatId': chatId},
+  );
+
+  /// Reopen (S101; agents.md, Archived chats): chat [chatId] leaves the
+  /// list's foot, a coordinator's members with it, each resuming its
+  /// session, the coordinator first. Answers once each is back.
+  _ida.Future<void> reopen(int chatId) => caller.callServerEndpoint<void>(
+    'agents',
+    'reopen',
+    {'chatId': chatId},
+  );
+
+  /// New team from [template] in [cwd] (S101; agents.md, Templates): its
+  /// coordinator, then each member, idle, each in its role, as the
+  /// template, as the sheet left it, gives them. Returns the coordinator's
+  /// agent.
+  _ida.Future<_igaqg2b9.AgentView> startTeam(
+    String cwd,
+    _iw9hxjwp.TeamTemplate template,
+  ) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
+    'agents',
+    'startTeam',
+    {
+      'cwd': cwd,
+      'template': template,
+    },
+  );
 
   /// Pause all, the handbrake (§21; shell.md, A handbrake, not a button):
   /// refused while any agent is blocked, on an Allow? or its own dialog,
@@ -604,6 +670,19 @@ class EndpointChats extends _isc.EndpointRef {
       'chatId': chatId,
       'name': name,
     },
+  );
+
+  /// Delete (S101; agents.md, A chat's menu, Delete): Ruddr forgets chat
+  /// [chatId], any chat, archived or not, and a coordinator's members with
+  /// it: its messages, its name and its face; its row goes from the list,
+  /// told as `removed`. Its pages and decisions stay with the project, and
+  /// its agent ends, its session never deleted: Claude's or Codex's still,
+  /// which Bring in can find again. Answers once it's forgotten. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<void> delete(int chatId) => caller.callServerEndpoint<void>(
+    'chats',
+    'delete',
+    {'chatId': chatId},
   );
 
   /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
@@ -1450,7 +1529,11 @@ class EndpointProjects extends _isc.EndpointRef {
       );
 }
 
-/// The roles a new chat can start in, for New chat's role chip (SPEC §19).
+/// The roles a new chat can start in, for New chat's role chip (SPEC §19),
+/// and Roles and teams (S101; agents.md, Templates): roles and team
+/// templates in two places, a project's own, in its repository, and yours
+/// everywhere, in Ruddr's folder. A call given a project reads that
+/// project's own first, its own taking the place of yours of the same name.
 /// {@category Endpoint}
 class EndpointRoles extends _isc.EndpointRef {
   EndpointRoles(_isc.EndpointCaller caller) : super(caller);
@@ -1458,14 +1541,137 @@ class EndpointRoles extends _isc.EndpointRef {
   @override
   String get name => 'roles';
 
-  /// Every role in the server's roles/ folder, by name, read now, each
-  /// model by its name as a chat's card shows it (S98; ModelLists.nameOf).
-  _ida.Future<List<_ikkvequ9.AgentRole>> list() =>
+  /// Every role, by name, read now, each model by its name as a chat's card
+  /// shows it (S98; ModelLists.nameOf): yours, and with [projectId] that
+  /// project's own too, the one of yours each replaces marked so.
+  _ida.Future<List<_ikkvequ9.AgentRole>> list({int? projectId}) =>
       caller.callServerEndpoint<List<_ikkvequ9.AgentRole>>(
         'roles',
         'list',
-        {},
+        {'projectId': projectId},
       );
+
+  /// Role [name] of [place], its body whole, as Roles and teams edits it;
+  /// [projectId] names the project for its own.
+  _ida.Future<_i0b319y5.RoleTemplate> role(
+    String name,
+    _i6uio0ia.TemplatePlace place, {
+    int? projectId,
+  }) => caller.callServerEndpoint<_i0b319y5.RoleTemplate>(
+    'roles',
+    'role',
+    {
+      'name': name,
+      'place': place,
+      'projectId': projectId,
+    },
+  );
+
+  /// Writes [template] where its role's place says, a new role or one
+  /// changed; its instructions reach who runs in the role at their next
+  /// launch. Returns it as its file holds it now.
+  _ida.Future<_i0b319y5.RoleTemplate> save(
+    _i0b319y5.RoleTemplate template, {
+    int? projectId,
+  }) => caller.callServerEndpoint<_i0b319y5.RoleTemplate>(
+    'roles',
+    'save',
+    {
+      'template': template,
+      'projectId': projectId,
+    },
+  );
+
+  /// Moves role [name] of project [projectId] from [from] to [to], its
+  /// file with it (agents.md, A role: the chip that moves it).
+  _ida.Future<_i0b319y5.RoleTemplate> move(
+    String name,
+    _i6uio0ia.TemplatePlace from,
+    _i6uio0ia.TemplatePlace to,
+    int projectId,
+  ) => caller.callServerEndpoint<_i0b319y5.RoleTemplate>(
+    'roles',
+    'move',
+    {
+      'name': name,
+      'from': from,
+      'to': to,
+      'projectId': projectId,
+    },
+  );
+
+  /// Every team template, by name, as [list] lists the roles.
+  _ida.Future<List<_iw9hxjwp.TeamTemplate>> teams({int? projectId}) =>
+      caller.callServerEndpoint<List<_iw9hxjwp.TeamTemplate>>(
+        'roles',
+        'teams',
+        {'projectId': projectId},
+      );
+
+  /// Team template [name]: with [projectId], that project's own when it
+  /// has one, else yours.
+  _ida.Future<_iw9hxjwp.TeamTemplate> team(
+    String name, {
+    int? projectId,
+  }) => caller.callServerEndpoint<_iw9hxjwp.TeamTemplate>(
+    'roles',
+    'team',
+    {
+      'name': name,
+      'projectId': projectId,
+    },
+  );
+
+  /// Writes [template] where its place says. Returns it as its file holds
+  /// it now.
+  _ida.Future<_iw9hxjwp.TeamTemplate> saveTeam(
+    _iw9hxjwp.TeamTemplate template, {
+    int? projectId,
+  }) => caller.callServerEndpoint<_iw9hxjwp.TeamTemplate>(
+    'roles',
+    'saveTeam',
+    {
+      'template': template,
+      'projectId': projectId,
+    },
+  );
+
+  /// Moves team template [name] of project [projectId] from [from] to
+  /// [to], its file with it.
+  _ida.Future<_iw9hxjwp.TeamTemplate> moveTeam(
+    String name,
+    _i6uio0ia.TemplatePlace from,
+    _i6uio0ia.TemplatePlace to,
+    int projectId,
+  ) => caller.callServerEndpoint<_iw9hxjwp.TeamTemplate>(
+    'roles',
+    'moveTeam',
+    {
+      'name': name,
+      'from': from,
+      'to': to,
+      'projectId': projectId,
+    },
+  );
+
+  /// Save as a template (S101; agents.md, A chat's menu): writes coordinator
+  /// chat [coordinatorChatId]'s team as template [name] in [place], its
+  /// project's own or yours: its coordinator's role and what it runs on,
+  /// and each member that hasn't ended, with a role, by its name, its role
+  /// and what it runs on. Returns it as its file holds it now.
+  _ida.Future<_iw9hxjwp.TeamTemplate> saveTeamFrom(
+    int coordinatorChatId,
+    String name,
+    _i6uio0ia.TemplatePlace place,
+  ) => caller.callServerEndpoint<_iw9hxjwp.TeamTemplate>(
+    'roles',
+    'saveTeamFrom',
+    {
+      'coordinatorChatId': coordinatorChatId,
+      'name': name,
+      'place': place,
+    },
+  );
 }
 
 /// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
@@ -1894,6 +2100,22 @@ class EndpointTeam extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<String>(
     'team',
     'detach',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+
+  /// `ruddr agent fresh`: starts the caller's member [name] fresh (S101),
+  /// a new session in its chat from its role's instructions alone, its
+  /// earlier session kept. Returns the CLI's line, as `started review
+  /// fresh, chat 18`.
+  _ida.Future<String> fresh(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'fresh',
     {
       'token': token,
       'name': name,

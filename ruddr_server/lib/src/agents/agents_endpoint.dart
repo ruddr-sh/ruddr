@@ -121,6 +121,46 @@ class AgentsEndpoint extends Endpoint {
   Future<AgentView> resume(Session session, int chatId) =>
       RuddrServices.agents.resume(chatId);
 
+  /// Start fresh (S101; agents.md, A chat's menu): chat [chatId]'s agent
+  /// starts a new session in the same chat, its name, face, place, role,
+  /// model and effort kept, from its role's instructions alone; a running
+  /// one ends at once. The earlier session stays Claude's or Codex's, and
+  /// the chat keeps it for [undoFresh] until its next Start fresh. Its line
+  /// shows once the new agent is in; a member's coordinator is told.
+  /// Returns the new agent.
+  Future<AgentView> startFresh(Session session, int chatId) =>
+      RuddrServices.agents.startFresh(chatId);
+
+  /// Undo of chat [chatId]'s latest Start fresh (S101), which the app
+  /// offers while its toast shows: the fresh agent ends, and the session it
+  /// left resumes; the fresh session's messages and its line leave the
+  /// chat. Returns the agent resumed.
+  Future<AgentView> undoFresh(Session session, int chatId) =>
+      RuddrServices.agents.undoFresh(chatId);
+
+  /// Archive (S101; agents.md, A chat's menu, Archived chats): chat
+  /// [chatId] goes to the list's foot, its row's `archivedAt` set, its
+  /// agent paused as [pause] pauses it, a coordinator's members with it.
+  /// Answers once its pauses are under way.
+  Future<void> archive(Session session, int chatId) =>
+      RuddrServices.pauses.archive(chatId);
+
+  /// Reopen (S101; agents.md, Archived chats): chat [chatId] leaves the
+  /// list's foot, a coordinator's members with it, each resuming its
+  /// session, the coordinator first. Answers once each is back.
+  Future<void> reopen(Session session, int chatId) =>
+      RuddrServices.pauses.reopen(chatId);
+
+  /// New team from [template] in [cwd] (S101; agents.md, Templates): its
+  /// coordinator, then each member, idle, each in its role, as the
+  /// template, as the sheet left it, gives them. Returns the coordinator's
+  /// agent.
+  Future<AgentView> startTeam(
+    Session session,
+    String cwd,
+    TeamTemplate template,
+  ) => RuddrServices.team.startTeam(cwd, template);
+
   /// Pause all, the handbrake (§21; shell.md, A handbrake, not a button):
   /// refused while any agent is blocked, on an Allow? or its own dialog,
   /// naming each; else every running agent pauses at once, each as [pause]

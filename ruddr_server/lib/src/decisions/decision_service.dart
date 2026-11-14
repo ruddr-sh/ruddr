@@ -65,6 +65,7 @@ final class DecisionService {
     this.agents,
     this.asks,
     this.units,
+    this.freshes,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -103,8 +104,14 @@ final class DecisionService {
   /// are; none without it.
   final OwedLines? units;
 
-  /// The sources of lines owed beside your notes: [asks] and [units].
-  late final List<OwedLines> _lineSources = [?asks, ?units];
+  /// The members' Start freshes (S101; FreshLines): each coordinator is
+  /// owed a line of each of its members', as your notes are; none without
+  /// it.
+  final OwedLines? freshes;
+
+  /// The sources of lines owed beside your notes: [asks], [units] and
+  /// [freshes].
+  late final List<OwedLines> _lineSources = [?asks, ?units, ?freshes];
 
   /// The chats' images (S72): your notes' and answers' images, and your
   /// writes' on pages, are kept with those of the decision's or the
@@ -2079,6 +2086,21 @@ final class DecisionService {
     final store = images;
     if (ids.isEmpty || store == null) return;
     store.drop(chatId, [for (final id in ids) store.pathOf(chatId, id)]);
+  }
+
+  /// The ids of chat [chatId]'s images that its decisions' and pages'
+  /// threads name (S84): what stays with them when the chat is deleted
+  /// (S101; agents.md, Delete: its pages and decisions stay).
+  Future<Set<String>> imagesOf(int chatId) async {
+    await _read.future;
+    return {
+      for (final row in _rows.values.toList())
+        if (row.chatId == chatId)
+          for (final entry in await _threadOf(row)) ..._imagesIn(entry),
+      for (final page in pages._rows.values.toList())
+        if (page.chatId == chatId)
+          for (final entry in await pages._threadOf(page)) ..._imagesIn(entry),
+    };
   }
 
   /// Moves the images of [thread]'s entries, a decision's or a page's, from

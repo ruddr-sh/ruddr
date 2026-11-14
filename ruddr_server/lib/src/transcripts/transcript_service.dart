@@ -166,6 +166,33 @@ final class TranscriptService {
     return rows.values.toList()..sort(_order);
   }
 
+  /// Forgets chat [chatId]'s transcript of [session] (S101; Undo of a
+  /// Start fresh): its row goes, so the chat's history reads as if it
+  /// never ran there. Its file stays its agent's.
+  Future<void> forgetSession(int chatId, String session) async {
+    await _pending[chatId];
+    final rows = await _load(chatId);
+    final row = rows.remove(session);
+    if (row == null) return;
+    await withSession((db) => ChatTranscript.db.deleteRow(db, row));
+  }
+
+  /// Forgets what this service keeps of [chatIds], whose rows went with
+  /// their chats' (S101; Delete): its rows, and its tails, ended.
+  Future<void> forgetChats(Iterable<int> chatIds) async {
+    for (final chatId in chatIds) {
+      await _pending[chatId];
+      _rows.remove(chatId);
+      _awaiting.remove(chatId);
+      _resends.remove(chatId);
+      _background.remove(chatId);
+      _peerNames.remove(chatId);
+      for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
+        await tail.close();
+      }
+    }
+  }
+
   /// Chat [chatId]'s artifacts and links (S103; live.md, The chat's Pages),
   /// read from all its transcripts, what each told kept, across restarts
   /// too, and only what was added read again; none of the links its row

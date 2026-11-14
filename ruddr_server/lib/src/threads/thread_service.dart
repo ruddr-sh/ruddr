@@ -107,6 +107,27 @@ final class ThreadService implements ThreadIndex {
     _inTurn(_settleOpen);
   }
 
+  /// Forgets the threads of [chatIds], deleted (S101; agents.md, Delete):
+  /// their rows and spans, and what's kept of them here.
+  Future<void> forgetChats(Iterable<int> chatIds) async {
+    await _read.future;
+    final ids = chatIds.toSet();
+    if (ids.isEmpty) return;
+    await withSession((session) async {
+      await ThreadSpan.db.deleteWhere(
+        session,
+        where: (t) => t.chatId.inSet(ids),
+      );
+      await ChatThread.db.deleteWhere(
+        session,
+        where: (t) => t.chatId.inSet(ids),
+      );
+    });
+    _threads.removeWhere((_, thread) => ids.contains(thread.chatId));
+    _ids.removeWhere((key, _) => ids.contains(key.chatId));
+    _spans.removeWhere((chatId, _) => ids.contains(chatId));
+  }
+
   /// Completes once what the threads were told so far is kept: the tails'
   /// spans and their agent's words, and the calls under way.
   Future<void> get written => _writing;

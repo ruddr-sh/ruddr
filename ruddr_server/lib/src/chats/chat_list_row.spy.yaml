@@ -134,3 +134,6 @@ fields:
   ### How its session, brought in, is coming (S100; Chat.comingIn): it
   ### waits where it runs; null once it's in, and for every other chat.
   comingIn: ComingIn?
+  ### When you archived it (S101; Chat.archivedAt): it waits at the list's
+  ### foot, the latest archived first; null for every chat not archived.
+  archivedAt: DateTime?

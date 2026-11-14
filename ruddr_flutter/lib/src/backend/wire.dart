@@ -757,6 +757,15 @@ ThreadItem? itemOf(wire.ChatItem item) {
       resumed: item.kind == wire.ChatItemKind.resumed,
       member: item.toName,
     ),
+    // Where the agent started fresh, from the server's records (S101;
+    // agents.md, Start fresh): drawn as its resume's line is until A89
+    // draws its own, with its Undo.
+    wire.ChatItemKind.startedFresh => Pause(
+      id: id,
+      at: at,
+      resumed: true,
+      member: item.toName,
+    ),
     // Where the agent came to run on what you picked, from the server's
     // records (S85; picker.md, *When a pick applies*): `Opus · high from
     // here`. A pick the agent refused leaves its own words, and no line.

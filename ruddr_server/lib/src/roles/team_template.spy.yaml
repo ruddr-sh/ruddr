@@ -1,0 +1,20 @@
+### A team template (S101; agents.md, Templates): an architecture, its
+### coordinator and each member in its role, never a kind of team built in.
+### A Markdown file, `<name>.md`, the project's own in its repository's
+### `.agents/teams/`, or yours in Ruddr's `teams/`: frontmatter with its
+### `coordinator` and its `members`, then a line on what the team is for.
+class: TeamTemplate
+fields:
+  ### Its file's name without `.md`: 1 to 32 of a-z 0-9 - _.
+  name: String
+  coordinator: TeamTemplateAgent
+  members: List<TeamTemplateAgent>
+  ### What the team is for: its file's body.
+  about: String
+  ### Where its file lives; null for a template not written yet.
+  place: TemplatePlace?
+  path: String?
+  ### Whether the project's own template of the same name takes its place
+  ### in that project, as the list strikes it: yours only, listed for a
+  ### project.
+  replaced: bool, default=false

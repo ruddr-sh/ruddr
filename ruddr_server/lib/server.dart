@@ -18,6 +18,7 @@ import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
 import 'src/changes/baked_changes.dart';
+import 'src/chats/chat_deletes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_streams.dart';
@@ -40,6 +41,7 @@ import 'src/pages/page_pictures.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
+import 'src/team/fresh_lines.dart';
 import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
@@ -95,8 +97,11 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('changes: $message'),
   );
   // Beside the hooks: the checkout's own, or the service's (README).
+  // Yours everywhere, and your team templates beside them (S101); each
+  // project's own are in its repository's .agents/.
   final roles = RuddrServices.roles = Roles(
     directory: '${pod.serverDirectory.path}/roles',
+    teams: '${pod.serverDirectory.path}/teams',
     log: (message) => stderr.writeln('roles: $message'),
   );
   // Your messages' images, in the data directory beside the decisions
@@ -146,6 +151,7 @@ Future<Serverpod> run(List<String> args) async {
     roles: roles,
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
+    projectFolder: projects.folderOf,
     images: images,
     models: models,
     // Where the agents keep their sessions: read only, to bring a session
@@ -171,7 +177,10 @@ Future<Serverpod> run(List<String> args) async {
       '${error.path}',
     );
   }
-  final team = RuddrServices.team = TeamService(agents: agents);
+  final team = RuddrServices.team = TeamService(
+    agents: agents,
+    log: (message) => stderr.writeln('team: $message'),
+  );
   // Your sessions by repository, for the app's Bring in (S100): read from
   // the agents' homes, git and Orca's CLI, never written.
   if (agents.outside case final outside?) {
@@ -213,6 +222,8 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     // The units' lines, owed as your notes are (S79).
     units: units,
+    // A member's Start fresh, told to its coordinator (S101).
+    freshes: FreshLines(agents),
     // Your notes' images, with their chat's (S84).
     images: images,
     // Each page version's pictures (S93), by this machine's Chromium, its
@@ -267,9 +278,11 @@ Future<Serverpod> run(List<String> args) async {
     compactionCause: compactions.causeAt,
     // Its pauses' lines, its picks' (S85), its decisions' cards and lines,
     // its Allow?s that went, and its threads' lines (§21, §25, S31, S94),
-    // the threads set up below, before any page is read.
+    // the threads set up below, before any page is read; and its Start
+    // freshes' (S101).
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
+      ...agents.freshLinesOf(chatId),
       ...agents.pickLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
@@ -289,6 +302,8 @@ Future<Serverpod> run(List<String> args) async {
   // What a chat's agent last ran with, read at each handover (S48), and for
   // a chat paused before it kept its launch's: its resume passes it.
   agents.launchInTranscript = transcripts.launchIn;
+  // A fresh session's transcript leaves its chat with Undo (S101).
+  agents.forgetTranscript = transcripts.forgetSession;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     lines: approvalLines,
@@ -371,6 +386,17 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     team: team,
     logLine: (message) => stderr.writeln('pause: $message'),
+  );
+  // Delete: each service forgets the chat (S101).
+  RuddrServices.deletes = ChatDeletes(
+    agents: agents,
+    list: chatList,
+    transcripts: transcripts,
+    threads: threads,
+    state: state,
+    units: units,
+    asks: asks,
+    decisions: decisions,
   );
   // Each agent launched before the launch now follows it (§8.6).
   final relaunches = Relaunches(

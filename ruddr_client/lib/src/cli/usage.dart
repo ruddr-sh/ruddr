@@ -44,6 +44,11 @@ Usage:
       own folder's project, with its session, history, model and effort:
       `detached <name>, chat <id>`. It goes on as it runs, and its next
       launch is a chat's own; a stopped one resumes as one.
+  $cliName agent fresh <name>
+      Starts a member of yours fresh: a new session in its chat, its name,
+      role, model and effort kept, from its role's instructions alone,
+      ended at once if it works. Its earlier session stays, and the owner
+      can undo it: `started <name> fresh, chat <id>`.
   $cliName worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.
   $cliName unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'

@@ -3,12 +3,145 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 
-/// The roles a new chat can start in, for New chat's role chip (SPEC §19).
+/// The roles a new chat can start in, for New chat's role chip (SPEC §19),
+/// and Roles and teams (S101; agents.md, Templates): roles and team
+/// templates in two places, a project's own, in its repository, and yours
+/// everywhere, in Ruddr's folder. A call given a project reads that
+/// project's own first, its own taking the place of yours of the same name.
 class RolesEndpoint extends Endpoint {
-  /// Every role in the server's roles/ folder, by name, read now, each
-  /// model by its name as a chat's card shows it (S98; ModelLists.nameOf).
-  Future<List<AgentRole>> list(Session session) async => [
-    for (final role in await RuddrServices.roles.list())
+  /// Every role, by name, read now, each model by its name as a chat's card
+  /// shows it (S98; ModelLists.nameOf): yours, and with [projectId] that
+  /// project's own too, the one of yours each replaces marked so.
+  Future<List<AgentRole>> list(Session session, {int? projectId}) async => [
+    for (final role in await RuddrServices.roles.list(
+      project: await _folderOf(projectId),
+    ))
       RuddrServices.models.named(role),
   ];
+
+  /// Role [name] of [place], its body whole, as Roles and teams edits it;
+  /// [projectId] names the project for its own.
+  Future<RoleTemplate> role(
+    Session session,
+    String name,
+    TemplatePlace place, {
+    int? projectId,
+  }) async => _named(
+    await RuddrServices.roles.template(
+      name,
+      place,
+      project: await _folderOf(projectId),
+    ),
+  );
+
+  /// Writes [template] where its role's place says, a new role or one
+  /// changed; its instructions reach who runs in the role at their next
+  /// launch. Returns it as its file holds it now.
+  Future<RoleTemplate> save(
+    Session session,
+    RoleTemplate template, {
+    int? projectId,
+  }) async => _named(
+    await RuddrServices.roles.write(
+      template,
+      project: await _folderOf(projectId),
+    ),
+  );
+
+  /// Moves role [name] of project [projectId] from [from] to [to], its
+  /// file with it (agents.md, A role: the chip that moves it).
+  Future<RoleTemplate> move(
+    Session session,
+    String name,
+    TemplatePlace from,
+    TemplatePlace to,
+    int projectId,
+  ) async => _named(
+    await RuddrServices.roles.move(
+      name,
+      from: from,
+      to: to,
+      project: (await _folderOf(projectId))!,
+    ),
+  );
+
+  /// Every team template, by name, as [list] lists the roles.
+  Future<List<TeamTemplate>> teams(Session session, {int? projectId}) async =>
+      RuddrServices.roles.teamTemplates(project: await _folderOf(projectId));
+
+  /// Team template [name]: with [projectId], that project's own when it
+  /// has one, else yours.
+  Future<TeamTemplate> team(
+    Session session,
+    String name, {
+    int? projectId,
+  }) async => RuddrServices.roles.teamTemplate(
+    name,
+    project: await _folderOf(projectId),
+  );
+
+  /// Writes [template] where its place says. Returns it as its file holds
+  /// it now.
+  Future<TeamTemplate> saveTeam(
+    Session session,
+    TeamTemplate template, {
+    int? projectId,
+  }) async => RuddrServices.roles.writeTeam(
+    template,
+    project: await _folderOf(projectId),
+  );
+
+  /// Moves team template [name] of project [projectId] from [from] to
+  /// [to], its file with it.
+  Future<TeamTemplate> moveTeam(
+    Session session,
+    String name,
+    TemplatePlace from,
+    TemplatePlace to,
+    int projectId,
+  ) async => RuddrServices.roles.moveTeam(
+    name,
+    from: from,
+    to: to,
+    project: (await _folderOf(projectId))!,
+  );
+
+  /// Save as a template (S101; agents.md, A chat's menu): writes coordinator
+  /// chat [coordinatorChatId]'s team as template [name] in [place], its
+  /// project's own or yours: its coordinator's role and what it runs on,
+  /// and each member that hasn't ended, with a role, by its name, its role
+  /// and what it runs on. Returns it as its file holds it now.
+  Future<TeamTemplate> saveTeamFrom(
+    Session session,
+    int coordinatorChatId,
+    String name,
+    TemplatePlace place,
+  ) async {
+    final template = await RuddrServices.team.templateOf(
+      coordinatorChatId,
+      name,
+    );
+    return RuddrServices.roles.writeTeam(
+      template.copyWith(place: place),
+      project: await _folderOf(
+        RuddrServices.agents.chat(coordinatorChatId)?.projectId,
+      ),
+    );
+  }
+
+  /// [template] with its model by its name.
+  static RoleTemplate _named(RoleTemplate template) =>
+      template.copyWith(role: RuddrServices.models.named(template.role));
+
+  /// Project [projectId]'s folder; null for no project.
+  ///
+  /// Throws [AgentException] `notFound` for a project there's none of.
+  static Future<String?> _folderOf(int? projectId) async {
+    if (projectId == null) return null;
+    return await RuddrServices.projects.folderOf(projectId) ??
+        (throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no project $projectId',
+        ));
+  }
 }

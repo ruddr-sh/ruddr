@@ -1,0 +1,10 @@
+### Where a template lives (S101; agents.md, Templates, Two places): the
+### project's own, in its repository's `.agents/`, beside the skills its
+### agents share, or yours everywhere, in Ruddr's folder.
+enum: TemplatePlace
+serialized: byName
+default: unknown
+values:
+  - project
+  - yours
+  - unknown

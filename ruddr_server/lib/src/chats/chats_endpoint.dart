@@ -16,6 +16,18 @@ class ChatsEndpoint extends Endpoint {
   Future<void> rename(Session session, int chatId, String? name) =>
       RuddrServices.agents.rename(chatId, name);
 
+  /// Delete (S101; agents.md, A chat's menu, Delete): Ruddr forgets chat
+  /// [chatId], any chat, archived or not, and a coordinator's members with
+  /// it: its messages, its name and its face; its row goes from the list,
+  /// told as `removed`. Its pages and decisions stay with the project, and
+  /// its agent ends, its session never deleted: Claude's or Codex's still,
+  /// which Bring in can find again. Answers once it's forgotten. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<void> delete(Session session, int chatId) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.deletes.delete(chatId);
+  }
+
   /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
   /// it stops showing it: its row's seenAt takes the server's clock, kept
   /// across restarts, on every device. An agent's process is refused (§20,

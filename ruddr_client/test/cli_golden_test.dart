@@ -858,6 +858,37 @@ void main() {
   );
 
   test(
+    "Given a member to start fresh, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "fresh", "review"],
+        replies: ["started review fresh, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "started review fresh, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/fresh",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given agent fresh with no name, when the command line is invalid, then the usage and exit code are printed.",
+    () async {
+      final result = await cli.run(["agent", "fresh"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
     "Given a worktree branch, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

@@ -1,0 +1,7 @@
+### A role as Roles and teams edits it (S101; agents.md, A role): what it
+### runs on and where it lives, and its body, the instructions its agent
+### gets at every launch, edited in place.
+class: RoleTemplate
+fields:
+  role: AgentRole
+  body: String

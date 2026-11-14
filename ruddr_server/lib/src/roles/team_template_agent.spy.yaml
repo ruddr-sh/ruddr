@@ -1,0 +1,11 @@
+### One agent of a team template (S101; agents.md, Templates): its role,
+### and what it runs on, its role's unless given here; a member's name, its
+### handle in the team (SPEC §20), else its role's, numbered when taken.
+class: TeamTemplateAgent
+fields:
+  name: String?
+  ### Its role, by name; none for a coordinator with no role.
+  role: String?
+  agent: AgentKind?
+  model: String?
+  effort: String?

@@ -62,6 +62,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? inPauseAll,
     this.comingIn,
     this.removedLinks,
+    bool? freshing,
+    this.freshFrom,
+    this.deletedAt,
+    this.archivedAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -69,7 +73,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false,
        relaunching = relaunching ?? false,
-       inPauseAll = inPauseAll ?? false;
+       inPauseAll = inPauseAll ?? false,
+       freshing = freshing ?? false;
 
   factory Chat({
     int? id,
@@ -113,6 +118,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks,
+    bool? freshing,
+    String? freshFrom,
+    DateTime? deletedAt,
+    DateTime? archivedAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -206,6 +215,16 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
               jsonSerialization['removedLinks'],
             ),
+      freshing: jsonSerialization['freshing'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['freshing']),
+      freshFrom: jsonSerialization['freshFrom'] as String?,
+      deletedAt: jsonSerialization['deletedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
     );
   }
 
@@ -412,6 +431,29 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// until it goes by again after that.
   Map<String, DateTime>? removedLinks;
 
+  /// Whether Start fresh runs for it (S101; agents.md, Start fresh): set
+  /// as it starts, its agent marked relaunching and ended if it runs, and
+  /// cleared once the new session's agent is in, which then starts from
+  /// its role's instructions alone. A restart takes it up again.
+  bool freshing;
+
+  /// The session its latest Start fresh left (S101), which Undo resumes:
+  /// kept until the next Start fresh, or Undo; null for none.
+  String? freshFrom;
+
+  /// When you deleted it (S101; agents.md, Delete): the row stays as its
+  /// id's alone, with its project and folder and nothing of yours, so no
+  /// later chat takes the id its kept decisions and pages name, and its
+  /// images folder theirs keep. The server reads no row deleted; null for
+  /// every other.
+  DateTime? deletedAt;
+
+  /// When you archived it (S101; agents.md, Archived chats): its agent
+  /// paused as Pause pauses it, a coordinator's members with it, and the
+  /// chat at the list's foot; null once reopened, and for every other
+  /// chat.
+  DateTime? archivedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -462,6 +504,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks =
         const _is.$UndefinedMap<String, DateTime>(),
+    bool? freshing,
+    String? freshFrom,
+    DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -510,6 +556,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (removedLinks != null)
         'removedLinks': removedLinks?.toJson(valueToJson: (v) => v.toJson()),
+      'freshing': freshing,
+      if (freshFrom != null) 'freshFrom': freshFrom,
+      if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -549,6 +599,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      'freshing': freshing,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -625,6 +677,10 @@ class _ChatImpl extends Chat {
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
     Map<String, DateTime>? removedLinks,
+    bool? freshing,
+    String? freshFrom,
+    DateTime? deletedAt,
+    DateTime? archivedAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -667,6 +723,10 @@ class _ChatImpl extends Chat {
          inPauseAll: inPauseAll,
          comingIn: comingIn,
          removedLinks: removedLinks,
+         freshing: freshing,
+         freshFrom: freshFrom,
+         deletedAt: deletedAt,
+         archivedAt: archivedAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -717,6 +777,10 @@ class _ChatImpl extends Chat {
     Object? comingIn = _Undefined,
     Map<String, DateTime>? removedLinks =
         const _is.$UndefinedMap<String, DateTime>(),
+    bool? freshing,
+    Object? freshFrom = _Undefined,
+    DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -780,6 +844,14 @@ class _ChatImpl extends Chat {
               ),
             )
           : removedLinks,
+      freshing: freshing ?? this.freshing,
+      freshFrom: freshFrom is String? ? freshFrom : this.freshFrom,
+      deletedAt: deletedAt is _is.UndefinedSentinel
+          ? this.deletedAt
+          : deletedAt,
+      archivedAt: archivedAt is _is.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
     );
   }
 }
@@ -1002,6 +1074,28 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.removedLinks,
     value,
   );
+
+  _is.ColumnValue<bool, bool> freshing(bool value) => _is.ColumnValue(
+    table.freshing,
+    value,
+  );
+
+  _is.ColumnValue<String, String> freshFrom(String? value) => _is.ColumnValue(
+    table.freshFrom,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> deletedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.deletedAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> archivedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.archivedAt,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1175,6 +1269,23 @@ class ChatTable extends _is.Table<int?> {
     );
     removedLinks = _is.ColumnSerializable<Map<String, DateTime>>(
       'removedLinks',
+      this,
+    );
+    freshing = _is.ColumnBool(
+      'freshing',
+      this,
+      hasDefault: true,
+    );
+    freshFrom = _is.ColumnString(
+      'freshFrom',
+      this,
+    );
+    deletedAt = _is.ColumnDateTime(
+      'deletedAt',
+      this,
+    );
+    archivedAt = _is.ColumnDateTime(
+      'archivedAt',
       this,
     );
   }
@@ -1377,6 +1488,29 @@ class ChatTable extends _is.Table<int?> {
   /// until it goes by again after that.
   late final _is.ColumnSerializable<Map<String, DateTime>> removedLinks;
 
+  /// Whether Start fresh runs for it (S101; agents.md, Start fresh): set
+  /// as it starts, its agent marked relaunching and ended if it runs, and
+  /// cleared once the new session's agent is in, which then starts from
+  /// its role's instructions alone. A restart takes it up again.
+  late final _is.ColumnBool freshing;
+
+  /// The session its latest Start fresh left (S101), which Undo resumes:
+  /// kept until the next Start fresh, or Undo; null for none.
+  late final _is.ColumnString freshFrom;
+
+  /// When you deleted it (S101; agents.md, Delete): the row stays as its
+  /// id's alone, with its project and folder and nothing of yours, so no
+  /// later chat takes the id its kept decisions and pages name, and its
+  /// images folder theirs keep. The server reads no row deleted; null for
+  /// every other.
+  late final _is.ColumnDateTime deletedAt;
+
+  /// When you archived it (S101; agents.md, Archived chats): its agent
+  /// paused as Pause pauses it, a coordinator's members with it, and the
+  /// chat at the list's foot; null once reopened, and for every other
+  /// chat.
+  late final _is.ColumnDateTime archivedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1420,6 +1554,10 @@ class ChatTable extends _is.Table<int?> {
     inPauseAll,
     comingIn,
     removedLinks,
+    freshing,
+    freshFrom,
+    deletedAt,
+    archivedAt,
   ];
 }
 

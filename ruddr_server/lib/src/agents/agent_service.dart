@@ -69,6 +69,7 @@ final class AgentService {
     this.roles,
     this.projectOf,
     this.projectHeld,
+    this.projectFolder,
     this.images,
     this.models,
     String? home,
@@ -151,6 +152,11 @@ final class AgentService {
   /// made: null when none does yet (ProjectService.projectHolding).
   final Future<int?> Function(String cwd)? projectHeld;
 
+  /// A project's folder, where its own roles and team templates are (S101;
+  /// ProjectService.folderOf): with it, a launch's role is its project's
+  /// own when it has one; without it, yours alone.
+  final Future<String?> Function(int projectId)? projectFolder;
+
   /// Your messages' images, each chat's in its folder (S72); a message
   /// with images is refused without them.
   final ChatImages? images;
@@ -230,6 +236,21 @@ final class AgentService {
   /// in a coordinator's chat.
   final _pauses = <int, List<ChatPause>>{};
 
+  /// Each chat's Start freshes (S101), oldest first: its lines, its
+  /// members' in a coordinator's chat, and the watch's lines its
+  /// coordinator is owed.
+  final _freshes = <int, List<ChatFresh>>{};
+
+  /// The coordinators owed a watch line of a member's Start fresh (S101),
+  /// as it comes.
+  final _freshOwed = StreamController<int>.broadcast(sync: true);
+
+  /// Each line of the server's records that left its chat, as Undo takes a
+  /// Start fresh's away (S101): the chat that showed it, and its id.
+  final _linesGone = StreamController<({int chatId, String id})>.broadcast(
+    sync: true,
+  );
+
   /// Each chat's picks that applied or were refused (S85), oldest first:
   /// its lines.
   final _picks = <int, List<ChatPick>>{};
@@ -256,6 +277,11 @@ final class AgentService {
   /// for a chat paused before the chat kept its launch's; without it, the
   /// labels alone are read, and such a chat resumes on your defaults.
   Future<LaunchChoices> Function(int chatId)? launchInTranscript;
+
+  /// Forgets chat `chatId`'s transcript of `session`, as Undo takes a
+  /// fresh session's away (S101; TranscriptService.forgetSession). Set
+  /// once the transcripts are read; without it, its row stays.
+  Future<void> Function(int chatId, String session)? forgetTranscript;
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
@@ -406,7 +432,11 @@ final class AgentService {
   Future<void> start() async {
     final List<Chat> chats;
     try {
-      final rows = await withSession((session) => Chat.db.find(session));
+      // A deleted chat's row is its id's alone (S101): never read.
+      final rows = await withSession(
+        (session) =>
+            Chat.db.find(session, where: (t) => t.deletedAt.equals(null)),
+      );
       final secretless = [
         for (final chat in rows)
           if (chat.tokenSecret == null)
@@ -438,6 +468,12 @@ final class AgentService {
       );
       for (final pause in pauses) {
         (_pauses[pause.chatId] ??= []).add(pause);
+      }
+      final freshes = await withSession(
+        (session) => ChatFresh.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final fresh in freshes) {
+        (_freshes[fresh.chatId] ??= []).add(fresh);
       }
       final picks = await withSession(
         (session) => ChatPick.db.find(session, orderBy: (t) => t.id),
@@ -650,6 +686,8 @@ final class AgentService {
     await _fleet.close();
     await _liveLines.close();
     await _heldGone.close();
+    await _freshOwed.close();
+    await _linesGone.close();
     await _lanesAnswered.close();
     await _readyChats.close();
     await _yoursIn.close();
@@ -1816,7 +1854,14 @@ final class AgentService {
       ChatImages.check(firstImages);
     }
     final roleName = _given(request.role);
-    final role = roleName == null ? null : await _roleOf(roleName, request);
+    final role = roleName == null
+        ? null
+        : await _roleOf(
+            roleName,
+            request,
+            cwd: cwd,
+            coordinatorChatId: member?.coordinatorChatId,
+          );
     final roleBody = switch (role?.body) {
       final body? when body.isNotEmpty => body,
       _ => null,
@@ -2333,8 +2378,15 @@ final class AgentService {
   static String? _given(String? value) =>
       value == null || value.isEmpty ? null : value;
 
-  /// The role [name] a launch starts in, as its file holds it now (§19).
-  Future<RoleFile> _roleOf(String name, LaunchRequest request) async {
+  /// The role [name] a launch in [cwd] starts in, as its file holds it now
+  /// (§19): its project's own when it has one, else yours (S101). A
+  /// member's project is its coordinator's.
+  Future<RoleFile> _roleOf(
+    String name,
+    LaunchRequest request, {
+    required String cwd,
+    required int? coordinatorChatId,
+  }) async {
     if (request.session != null) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -2348,7 +2400,39 @@ final class AgentService {
         message: 'this server keeps no roles',
       );
     }
-    return roles.read(name);
+    final projectId = coordinatorChatId != null
+        ? _chats[coordinatorChatId]?.projectId
+        : await _projectHolding(cwd);
+    return roles.read(
+      name,
+      project: projectId == null ? null : await templatesOf(projectId),
+    );
+  }
+
+  /// The project that holds [cwd], none made for it; null for none, or
+  /// when it can't be found, which is logged.
+  Future<int?> _projectHolding(String cwd) async {
+    final projectHeld = this.projectHeld;
+    if (projectHeld == null) return null;
+    try {
+      return await projectHeld(cwd);
+    } on Object catch (error) {
+      _log('could not find the project of $cwd: $error');
+      return null;
+    }
+  }
+
+  /// Project [projectId]'s folder, where its own roles and team templates
+  /// are (S101; Roles); null without [projectFolder], or for no such
+  /// project.
+  Future<String?> templatesOf(int projectId) async =>
+      await projectFolder?.call(projectId);
+
+  /// The folder of the project that holds [cwd], as a launch there finds
+  /// its roles ([templatesOf]); null for no project yet.
+  Future<String?> templatesFor(String cwd) async {
+    final projectId = await _projectHolding(_folderOf(cwd));
+    return projectId == null ? null : templatesOf(projectId);
   }
 
   /// The checks of a session coming in (§8.5), which hold it from here:
@@ -3279,8 +3363,10 @@ final class AgentService {
       final chat = _chats[chatId];
       if (chat == null || has(chat)) return;
       final revived = chat.endedAt != null && terminal.live;
-      // A resume whose answer hc lost: its agent joins the chat (§21).
+      // A resume whose answer hc lost: its agent joins the chat (§21). A
+      // fresh start's, its mark going too (S101).
       final resumed = chat.pausedAt != null && terminal.live;
+      final fresh = chat.freshing && terminal.live;
       try {
         await withSession(
           (session) => Chat.db.updateRow(
@@ -3293,6 +3379,7 @@ final class AgentService {
               resuming: resumed ? false : chat.resuming,
               relaunching: resumed ? false : chat.relaunching,
               inPauseAll: resumed ? false : chat.inPauseAll,
+              freshing: fresh ? false : chat.freshing,
               // Its agent is in (S100).
               comingIn: null,
             ),
@@ -3307,6 +3394,7 @@ final class AgentService {
                 t.relaunching,
                 t.inPauseAll,
               ],
+              if (fresh) t.freshing,
             ],
           ),
         );
@@ -3325,10 +3413,12 @@ final class AgentService {
         resuming: resumed ? false : current.resuming,
         relaunching: resumed ? false : current.relaunching,
         inPauseAll: resumed ? false : current.inPauseAll,
+        freshing: fresh ? false : current.freshing,
         comingIn: null,
       );
       _announce(_chats[chatId]!);
       if (resumed) await _resumedNow(chatId);
+      if (fresh) await _freshNow(chatId);
       // A terminal that ended meanwhile ends the chat again: the row's end
       // may have been cleared by the write.
       if (!(gateway.terminals[terminal.address]?.live ?? false)) {
@@ -3772,6 +3862,470 @@ final class AgentService {
     _log('relaunching chat $chatId under the launch now');
     await endForPause(chatId);
     return true;
+  }
+
+  /// Start fresh (S101; agents.md, A chat's menu, Start fresh): [chatId]'s
+  /// agent starts a new session in the same chat, its name, face, place,
+  /// role, model and effort kept, from its role's instructions as its file
+  /// holds them now, else as it last launched with them. A live agent is
+  /// marked as a relaunch marks it, with its session, nothing more typed,
+  /// and ends at once, mid-turn too; a paused or ended chat's starts from
+  /// there. Its session stays Claude's or Codex's, and the chat keeps it
+  /// until its next Start fresh, for [undoFresh]. Once the new session's
+  /// agent is in, its line shows, in its coordinator's chat too for a
+  /// member, whose coordinator is owed a watch line ([freshOwedTo]).
+  /// Returns the new agent.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have; `running` for one pausing, coming back, coming in or starting
+  /// fresh already, or whose agent has reported no session yet.
+  Future<AgentView> startFresh(int chatId) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    _checkStands(chat, 'start it fresh');
+    final live = _liveAgentOf(chatId);
+    // An ended chat's is the session it ran last, as its newest transcript
+    // has it, with what it ran on last (S48), as detach reads them.
+    final ended = live == null && chat.endedAt != null;
+    final earlier = live != null
+        ? sessionOf(chatId)
+        : ended
+        ? await _newestSession(chatId) ?? chat.sessionId
+        : chat.sessionId;
+    if (live != null && earlier == null) {
+      throw AgentException(
+        kind: AgentErrorKind.running,
+        message:
+            'chat $chatId\'s agent has reported no session yet: start it '
+            'fresh once it has',
+      );
+    }
+    if (ended) await _keepChoices(chatId);
+    await _keepFreshMark(
+      chatId,
+      (chat) => chat.copyWith(freshing: true, freshFrom: earlier),
+      (t) => [t.freshing, t.freshFrom],
+    );
+    _log('starting chat $chatId fresh, its session $earlier kept');
+    if (live != null) {
+      await _markPausing(
+        chatId,
+        earlier!,
+        ready: () => true,
+        relaunching: true,
+      );
+      // Its end resumes it at once, fresh (§8.6 as a relaunch's).
+      await endForPause(chatId);
+    }
+    return resume(chatId);
+  }
+
+  /// Undo of [chatId]'s latest Start fresh (S101; agents.md, Start fresh,
+  /// while its toast shows): its fresh agent ends, as [startFresh] ends
+  /// one, and the session it left resumes, as Resume resumes it, on the
+  /// chat's model and effort; the fresh session's transcript and its line
+  /// leave the chat. Returns the agent resumed.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have; `invalid` for one with no Start fresh to undo, as after its
+  /// Undo or a restart of the chat's own; `running` as [startFresh] does.
+  Future<AgentView> undoFresh(int chatId) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final earlier = chat.freshFrom;
+    if (earlier == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'chat $chatId has no Start fresh to undo',
+      );
+    }
+    _checkStands(chat, 'undo its Start fresh');
+    // Its record, once its agent came in: one hc refused has none.
+    final fresh = switch (_freshes[chatId]?.lastOrNull) {
+      final latest? when !chat.freshing && latest.fromSession == earlier =>
+        latest,
+      _ => null,
+    };
+    final live = _liveAgentOf(chatId);
+    final freshSession = live == null ? chat.sessionId : sessionOf(chatId);
+    // One Undo per Start fresh: the session it resumes is the chat's from
+    // here.
+    await _keepFreshMark(
+      chatId,
+      (chat) =>
+          chat.copyWith(freshFrom: null, sessionId: earlier, freshing: false),
+      (t) => [t.freshFrom, t.sessionId, t.freshing],
+    );
+    _log('undoing chat $chatId\'s Start fresh: resuming $earlier');
+    if (fresh != null) await _forgetFresh(chatId, fresh);
+    // Its agent ends first, its terminal gone, so nothing tells of its
+    // session again once its transcript goes; marked as a relaunch, the
+    // earlier session resumes at once.
+    if (live != null) {
+      await _markPausing(chatId, earlier, ready: () => true, relaunching: true);
+      await endForPause(chatId);
+    }
+    if (freshSession != null && freshSession != earlier) {
+      try {
+        await forgetTranscript?.call(chatId, freshSession);
+      } on Object catch (error) {
+        _log('could not forget chat $chatId\'s fresh session: $error');
+      }
+    }
+    return resume(chatId);
+  }
+
+  /// Refuses [chat] while it pauses, comes back, comes in, or starts fresh
+  /// (S101): [what] waits for it to stand. A fresh start hc refused, which
+  /// left it paused, stands.
+  void _checkStands(Chat chat, String what) {
+    final chatId = chat.id!;
+    if (chat.pausing ||
+        chat.resuming ||
+        chat.relaunching ||
+        chat.comingIn != null ||
+        _resumes.containsKey(chatId) ||
+        _launching.contains(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.running,
+        message: 'chat $chatId is on its way: $what once it stands',
+      );
+    }
+  }
+
+  /// [chat]'s role's instructions as its file holds them now, its
+  /// project's own when it has one (S101; agents.md, A role: an edit
+  /// reaches who runs in the role at their next launch): what each launch
+  /// after its first gives it, a resume's, a relaunch's and a fresh
+  /// start's. As it last launched with them when it has no role, or its
+  /// role's file can't be read, which is logged.
+  Future<String?> _roleBodyNow(Chat chat) async {
+    final role = chat.role;
+    final roles = this.roles;
+    if (role == null || roles == null) return chat.roleBody;
+    try {
+      final projectId = chat.projectId;
+      final file = await roles.read(
+        role,
+        project: projectId == null ? null : await templatesOf(projectId),
+      );
+      return file.body.isEmpty ? null : file.body;
+    } on Object catch (error) {
+      _log('chat ${chat.id} launches on the role it had: $error');
+      return chat.roleBody;
+    }
+  }
+
+  /// Writes [change] of [chatId]'s row, its [columns], then keeps it.
+  Future<void> _keepFreshMark(
+    int chatId,
+    Chat Function(Chat chat) change,
+    List<Column> Function(ChatTable t) columns,
+  ) async {
+    await withSession(
+      (db) => Chat.db.updateRow(db, change(_chats[chatId]!), columns: columns),
+    );
+    if (_chats[chatId] case final now?) _chats[chatId] = change(now);
+  }
+
+  /// Records [chatId]'s Start fresh, its agent in, and tells its watchers,
+  /// and its coordinator's, of it (S101). A failed write is logged, and no
+  /// line shows.
+  Future<void> _freshNow(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final ChatFresh fresh;
+    try {
+      fresh = await withSession(
+        (db) => ChatFresh.db.insertRow(
+          db,
+          ChatFresh(
+            chatId: chatId,
+            at: _now().toUtc(),
+            fromSession: chat.freshFrom,
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s Start fresh: $error');
+      return;
+    }
+    (_freshes[chatId] ??= []).add(fresh);
+    if (_liveLines.isClosed) return;
+    for (final (:chatId, :line) in _freshLines(fresh)) {
+      _liveLines.add((chatId: chatId, line: line));
+    }
+    if (chat.coordinatorChatId case final coordinator?) {
+      _freshOwed.add(coordinator);
+    }
+  }
+
+  /// Takes [fresh] away, its record and its lines (S101; Undo).
+  Future<void> _forgetFresh(int chatId, ChatFresh fresh) async {
+    try {
+      await withSession((db) => ChatFresh.db.deleteRow(db, fresh));
+    } on Object catch (error) {
+      _log('could not forget chat $chatId\'s Start fresh: $error');
+    }
+    _freshes[chatId]?.removeWhere((each) => each.id == fresh.id);
+    if (_linesGone.isClosed) return;
+    for (final (:chatId, :line) in _freshLines(fresh)) {
+      _linesGone.add((chatId: chatId, id: line.id));
+    }
+  }
+
+  /// [fresh]'s line for each chat that shows it: its own, and its
+  /// coordinator's, naming the member.
+  List<({int chatId, ChatItem line})> _freshLines(ChatFresh fresh) {
+    final chat = _chats[fresh.chatId];
+    ChatItem line({String? name, int? to}) => ChatItem(
+      id: 'fresh:${fresh.id}',
+      kind: ChatItemKind.startedFresh,
+      toName: name,
+      toChatId: to,
+      truncated: false,
+      running: false,
+      queued: false,
+      at: fresh.at,
+    );
+    return [
+      (chatId: fresh.chatId, line: line()),
+      if (chat?.coordinatorChatId case final coordinator?)
+        (
+          chatId: coordinator,
+          line: line(name: chat!.memberName, to: fresh.chatId),
+        ),
+    ];
+  }
+
+  /// The lines of the Start freshes [chatId] shows (S101): its agent's,
+  /// and its members' for a coordinator, oldest first.
+  List<ChatItem> freshLinesOf(int chatId) => [
+    for (final MapEntry(key: started, value: freshes) in _freshes.entries)
+      if (started == chatId || _chats[started]?.coordinatorChatId == chatId)
+        for (final fresh in freshes)
+          for (final shown in _freshLines(fresh))
+            if (shown.chatId == chatId) shown.line,
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// The coordinators owed a watch line of a member's Start fresh, as it
+  /// comes (S101).
+  Stream<int> get freshOwed => _freshOwed.stream;
+
+  /// The watch's lines coordinator [chatId] is owed of its members' Start
+  /// freshes (S101), oldest first: `review started fresh: it has its
+  /// role's instructions alone`.
+  List<({int id, DateTime at, String line})> freshOwedTo(int chatId) => [
+    for (final MapEntry(key: started, value: freshes) in _freshes.entries)
+      if (_chats[started] case final member?
+          when member.coordinatorChatId == chatId)
+        for (final fresh in freshes)
+          if (fresh.toldAt == null)
+            (
+              id: fresh.id!,
+              at: fresh.at,
+              line:
+                  '${member.memberName} started fresh: it has its role\'s '
+                  'instructions alone',
+            ),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// Keeps that the watch's lines of the Start freshes [ids] went into
+  /// their coordinators' agents (S101).
+  Future<void> freshGiven(Iterable<int> ids) async {
+    final given = ids.toSet();
+    final at = _now().toUtc();
+    for (final freshes in _freshes.values) {
+      for (final (index, fresh) in freshes.indexed) {
+        if (!given.contains(fresh.id) || fresh.toldAt != null) continue;
+        final told = fresh.copyWith(toldAt: at);
+        try {
+          await withSession(
+            (db) =>
+                ChatFresh.db.updateRow(db, told, columns: (t) => [t.toldAt]),
+          );
+        } on Object catch (error) {
+          _log(
+            'could not keep that chat ${fresh.chatId}\'s Start fresh '
+            'was told: $error',
+          );
+          continue;
+        }
+        freshes[index] = told;
+      }
+    }
+  }
+
+  /// Marks [chatIds] archived at [at], or reopened with none (S101;
+  /// agents.md, Archived chats): each row, then what shows.
+  Future<void> markArchived(List<int> chatIds, {required DateTime? at}) async {
+    for (final chatId in chatIds) {
+      final chat = _chats[chatId];
+      if (chat == null) continue;
+      final marked = chat.copyWith(archivedAt: at?.toUtc());
+      await withSession(
+        (db) => Chat.db.updateRow(db, marked, columns: (t) => [t.archivedAt]),
+      );
+      if (_chats[chatId] case final now?) {
+        _chats[chatId] = now.copyWith(archivedAt: at?.toUtc());
+        _announce(_chats[chatId]!);
+      }
+    }
+  }
+
+  /// Forgets [chatIds] (S101; agents.md, Delete): each live agent ends,
+  /// its session untouched, Claude's or Codex's still, then what's kept of
+  /// each chat goes: its transcripts' rows, its pauses, picks, Start
+  /// freshes and held messages, its compactions and Allow? lines, its
+  /// units' lines and asks, a coordinator's units; its row stays as its
+  /// id's alone, marked deleted ([_forgetRows]). Then its images, but those
+  /// [keepImages] names for it, its kept decisions' and pages'. What waited
+  /// for one of them to be ready waits no more.
+  ///
+  /// Throws [AgentException] `running` while one of them is launching or
+  /// coming back: nothing is forgotten.
+  Future<void> forget(
+    List<int> chatIds, {
+    Map<int, Set<String>> keepImages = const {},
+  }) async {
+    await _readBoth();
+    for (final chatId in chatIds) {
+      if (_launching.contains(chatId) ||
+          _resumes.containsKey(chatId) ||
+          _bringing.any((session) => _chats[chatId]?.sessionId == session)) {
+        throw AgentException(
+          kind: AgentErrorKind.running,
+          message: 'chat $chatId is on its way: delete it once it stands',
+        );
+      }
+    }
+    final ending = [
+      for (final chatId in chatIds)
+        if (_liveAgentOf(chatId) case final agent?) agent.id,
+    ];
+    // Out of what the server follows first: its terminal's end is no
+    // pause and no end of a chat.
+    final chats = [for (final chatId in chatIds) ?_chats.remove(chatId)];
+    for (final chatId in chatIds) {
+      _pauses.remove(chatId);
+      _picks.remove(chatId);
+      _freshes.remove(chatId);
+      _held.remove(chatId);
+      _unclaimed.remove(chatId)?.cancel();
+      _settles.remove(chatId)?.cancel();
+      _wakeOnPause.remove(chatId);
+    }
+    for (final agentId in ending) {
+      try {
+        await stop(agentId);
+      } on Object catch (error) {
+        _log('could not end $agentId for its chat\'s delete: $error');
+      }
+    }
+    if (chats.isNotEmpty) await _forgetRows(chats);
+    for (final chat in chats) {
+      try {
+        await images?.forget(
+          chat.id!,
+          keep: keepImages[chat.id] ?? const <String>{},
+        );
+      } on FileSystemException catch (error) {
+        _log("could not remove chat ${chat.id}'s images: $error");
+      }
+      _log('forgot chat ${chat.id}');
+      _typeWaitingOn(chat.id!);
+    }
+  }
+
+  /// Forgets [chats]' rows in one transaction (S101): what's kept of each
+  /// beside it goes, and its own row stays as its id's alone, marked
+  /// deleted, so no later chat takes the id its kept decisions and pages
+  /// name, as SQLite would give a deleted newest row's to the next.
+  Future<void> _forgetRows(List<Chat> chats) {
+    final ids = {for (final chat in chats) chat.id!};
+    final at = _now().toUtc();
+    return withSession(
+      (db) => db.db.transaction((tx) async {
+        await UnitLine.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await TeamUnit.db.deleteWhere(
+          db,
+          where: (t) => t.coordinatorChatId.inSet(ids),
+          transaction: tx,
+        );
+        await MemberAsk.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ChatTranscript.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ChatPause.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ChatPick.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ChatFresh.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await HeldMessage.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await Compaction.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ApprovalLine.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await Chat.db.update(
+          db,
+          [
+            for (final chat in chats)
+              Chat(
+                id: chat.id,
+                agentKind: chat.agentKind,
+                cwd: chat.cwd,
+                createdAt: chat.createdAt,
+                projectId: chat.projectId,
+                endedAt: chat.endedAt ?? at,
+                deletedAt: at,
+              ),
+          ],
+          transaction: tx,
+        );
+      }),
+    );
   }
 
   /// What [chatId]'s agent runs on as its session runs (S85;
@@ -4405,7 +4959,10 @@ final class AgentService {
     }
     if (agentOf(chatId) case final agent? when agent.live) return agent;
     final session = chat.sessionId;
-    if (chat.endedAt != null || chat.pausedAt == null || session == null) {
+    // Started fresh, it needs no session, and an ended chat starts too
+    // (S101).
+    if (!chat.freshing &&
+        (chat.endedAt != null || chat.pausedAt == null || session == null)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: 'chat $chatId isn\'t paused: nothing to resume',
@@ -4435,16 +4992,20 @@ final class AgentService {
   /// shows none, and for Claude no live process's record names [session],
   /// the same launch runs again. Throws [AgentException] `running` for a
   /// Claude session a process may still run.
-  Future<AgentView> _replayResume(Chat chat, String session) async {
+  Future<AgentView> _replayResume(Chat chat, String? session) async {
     final chatId = chat.id!;
     HcTerminal? reported() =>
         _reportedFor(chatId) ??
-        switch (_labelledWith(session)) {
+        switch (session == null ? null : _labelledWith(session)) {
           final terminal? when chatIdOf(terminal) == chatId => terminal,
           _ => null,
         };
     if (reported() case final terminal?) return _joined(terminal, chatId);
-    if (chat.agentKind == AgentKind.claude && outside != null) {
+    // A fresh start runs a new session: no process runs it (S101).
+    if (session != null &&
+        !chat.freshing &&
+        chat.agentKind == AgentKind.claude &&
+        outside != null) {
       final run = (await outside!.claudeRuns()).of(session);
       if (run.state != SessionState.notRunning) {
         throw AgentException(
@@ -4467,10 +5028,18 @@ final class AgentService {
   }
 
   /// Runs [chatId]'s resume of [session], its chat marked resuming and
-  /// launching: its terminal joins it, and the marks go.
-  Future<AgentView> _runResume(int chatId, String session) async {
+  /// launching: its terminal joins it, and the marks go. A chat marked
+  /// freshing starts a new session instead, from its role's instructions
+  /// alone, and its Start fresh is recorded once it's in (S101).
+  Future<AgentView> _runResume(int chatId, String? session) async {
     await _keepLaunchOf(chatId);
+    // Its role as its file holds it now, which the row keeps from here
+    // (S101; agents.md, A role).
+    final body = await _roleBodyNow(_chats[chatId]!);
+    _chats[chatId] = _chats[chatId]!.copyWith(roleBody: body);
     final chat = _chats[chatId]!;
+    final fresh = chat.freshing;
+    final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
     // A token of its own, made with the secret the row keeps (§20).
     final token = newToken(_secure, chat.tokenSecret!);
     final before = chat.tokenHash;
@@ -4487,15 +5056,20 @@ final class AgentService {
       model: pick?.model ?? chat.model,
       effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,
-      session: session,
+      session: fresh ? null : session,
       instructions: chat.roleBody,
       token: token,
       quiet: chat.coordinatorChatId == null,
       // Which a resumed Codex session doesn't take: it holds its first
-      // instructions, and is typed the skills it lacks once ready.
-      codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
+      // instructions, and is typed the skills it lacks once ready. A fresh
+      // one takes them, as a new chat's does.
+      codexSkills: skills,
     );
-    _log('resuming chat $chatId\'s session $session');
+    _log(
+      fresh
+          ? 'starting chat $chatId fresh'
+          : 'resuming chat $chatId\'s session $session',
+    );
     final HcTerminal terminal;
     try {
       // As a bring-in's replay revives its chat (§8.5): an end seen while
@@ -4515,7 +5089,8 @@ final class AgentService {
         // Back: a relaunch's mark goes with the resume's (§8.6), and Pause
         // all's (S95); on your pick, which is what it runs on from here,
         // kept as its launch's, the pick waiting gone, unless you made
-        // another meanwhile (S85).
+        // another meanwhile (S85). Started fresh, its mark goes, an ended
+        // one runs again, and a Codex session holds its skills (S101).
         revived: (chat, address) {
           final taken = pick != null && _waitingOf(chat) == pick;
           return chat.copyWith(
@@ -4529,6 +5104,11 @@ final class AgentService {
             launchKept: pick != null || chat.launchKept,
             pickModel: taken ? null : chat.pickModel,
             pickEffort: taken ? null : chat.pickEffort,
+            freshing: fresh ? false : chat.freshing,
+            endedAt: fresh ? null : chat.endedAt,
+            skillsHash: fresh && skills != null
+                ? CodexSkills.hashOf(skills)
+                : chat.skillsHash,
           );
         },
         columns: (t) => [
@@ -4542,8 +5122,13 @@ final class AgentService {
           t.launchKept,
           t.pickModel,
           t.pickEffort,
+          t.roleBody,
+          if (fresh) ...[t.freshing, t.endedAt, t.skillsHash],
         ],
-        joined: (_) => _resumedNow(chatId),
+        joined: (_) async {
+          await _resumedNow(chatId);
+          if (fresh) await _freshNow(chatId);
+        },
       );
     } on _NotRun catch (failed) {
       final error = failed.error;
@@ -5681,6 +6266,7 @@ final class AgentService {
   static const _recordedKinds = {
     ChatItemKind.paused,
     ChatItemKind.resumed,
+    ChatItemKind.startedFresh,
     ChatItemKind.decisionCard,
     ChatItemKind.decisionLine,
     ChatItemKind.approval,
@@ -5966,6 +6552,10 @@ final class AgentService {
 
   /// Each held message that went, by chat and item id: typed in, or dropped.
   Stream<({int chatId, String id})> get heldGone => _heldGone.stream;
+
+  /// Each line of the server's records that left a chat, by chat and item
+  /// id: a Start fresh's that Undo took away (S101).
+  Stream<({int chatId, String id})> get linesGone => _linesGone.stream;
 
   /// Whether [address] is [chatId]'s agent in the fleet: its view names the
   /// chat, and the chat's row names no other terminal.

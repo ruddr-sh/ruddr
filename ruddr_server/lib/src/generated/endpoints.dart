@@ -24,6 +24,12 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
+import 'package:ruddr_server/src/generated/roles/role_template.dart'
+    as _ihfn8etx;
+import 'package:ruddr_server/src/generated/roles/team_template.dart'
+    as _izi3j5yl;
+import 'package:ruddr_server/src/generated/roles/template_place.dart'
+    as _ivikbtwv;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -419,6 +425,107 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).resume(
                     session,
                     params['chatId'],
+                  ),
+        ),
+        'startFresh': _is.MethodConnector(
+          name: 'startFresh',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).startFresh(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'undoFresh': _is.MethodConnector(
+          name: 'undoFresh',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).undoFresh(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'archive': _is.MethodConnector(
+          name: 'archive',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).archive(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'reopen': _is.MethodConnector(
+          name: 'reopen',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).reopen(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'startTeam': _is.MethodConnector(
+          name: 'startTeam',
+          params: {
+            'cwd': _is.ParameterDescription(
+              name: 'cwd',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'template': _is.ParameterDescription(
+              name: 'template',
+              type: _is.getType<_izi3j5yl.TeamTemplate>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).startTeam(
+                    session,
+                    params['cwd'],
+                    params['template'],
                   ),
         ),
         'pauseAll': _is.MethodConnector(
@@ -876,6 +983,24 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['name'],
+              ),
+        ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).delete(
+                session,
+                params['chatId'],
               ),
         ),
         'seen': _is.MethodConnector(
@@ -2281,13 +2406,246 @@ class Endpoints extends _is.EndpointDispatch {
       methodConnectors: {
         'list': _is.MethodConnector(
           name: 'list',
-          params: {},
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).list(
+                session,
+                projectId: params['projectId'],
+              ),
+        ),
+        'role': _is.MethodConnector(
+          name: 'role',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'place': _is.ParameterDescription(
+              name: 'place',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).role(
+                session,
+                params['name'],
+                params['place'],
+                projectId: params['projectId'],
+              ),
+        ),
+        'save': _is.MethodConnector(
+          name: 'save',
+          params: {
+            'template': _is.ParameterDescription(
+              name: 'template',
+              type: _is.getType<_ihfn8etx.RoleTemplate>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).save(
+                session,
+                params['template'],
+                projectId: params['projectId'],
+              ),
+        ),
+        'move': _is.MethodConnector(
+          name: 'move',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).move(
+                session,
+                params['name'],
+                params['from'],
+                params['to'],
+                params['projectId'],
+              ),
+        ),
+        'teams': _is.MethodConnector(
+          name: 'teams',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).teams(
+                session,
+                projectId: params['projectId'],
+              ),
+        ),
+        'team': _is.MethodConnector(
+          name: 'team',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).team(
+                session,
+                params['name'],
+                projectId: params['projectId'],
+              ),
+        ),
+        'saveTeam': _is.MethodConnector(
+          name: 'saveTeam',
+          params: {
+            'template': _is.ParameterDescription(
+              name: 'template',
+              type: _is.getType<_izi3j5yl.TeamTemplate>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['roles'] as _inhwd6cx.RolesEndpoint).list(session),
+                  (endpoints['roles'] as _inhwd6cx.RolesEndpoint).saveTeam(
+                    session,
+                    params['template'],
+                    projectId: params['projectId'],
+                  ),
+        ),
+        'moveTeam': _is.MethodConnector(
+          name: 'moveTeam',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['roles'] as _inhwd6cx.RolesEndpoint).moveTeam(
+                    session,
+                    params['name'],
+                    params['from'],
+                    params['to'],
+                    params['projectId'],
+                  ),
+        ),
+        'saveTeamFrom': _is.MethodConnector(
+          name: 'saveTeamFrom',
+          params: {
+            'coordinatorChatId': _is.ParameterDescription(
+              name: 'coordinatorChatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'place': _is.ParameterDescription(
+              name: 'place',
+              type: _is.getType<_ivikbtwv.TemplatePlace>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['roles'] as _inhwd6cx.RolesEndpoint).saveTeamFrom(
+                    session,
+                    params['coordinatorChatId'],
+                    params['name'],
+                    params['place'],
+                  ),
         ),
       },
     );
@@ -3046,6 +3404,30 @@ class Endpoints extends _is.EndpointDispatch {
                 _is.Session session,
                 Map<String, dynamic> params,
               ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).detach(
+                session,
+                params['token'],
+                params['name'],
+              ),
+        ),
+        'fresh': _is.MethodConnector(
+          name: 'fresh',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).fresh(
                 session,
                 params['token'],
                 params['name'],

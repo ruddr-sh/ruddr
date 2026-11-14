@@ -2424,6 +2424,39 @@ final class Units implements OwedLines {
       ? '${duration.inMinutes}m'
       : '${duration.inSeconds}s';
 
+  /// Forgets what's kept here of [chatIds], deleted (S101; agents.md,
+  /// Delete), whose rows went with their chats': a coordinator's units and
+  /// their files, each one's lines, and the timers and marks of them.
+  Future<void> forgetChats(Iterable<int> chatIds) {
+    final ids = chatIds.toSet();
+    return _locked(() async {
+      final units = [
+        for (final unit in _units.values)
+          if (ids.contains(unit.coordinatorChatId)) unit.id!,
+      ];
+      for (final id in units) {
+        _units.remove(id);
+        _asking.remove(id);
+        _landedAs.remove(id);
+        _landing.remove(id);
+        _afterLand.remove(id);
+      }
+      _lines.removeWhere((_, line) => ids.contains(line.chatId));
+      for (final chatId in ids) {
+        _gathers.remove(chatId)?.cancel();
+        _restingSince.remove(chatId);
+        _handing.remove(chatId);
+        _again.remove(chatId);
+        final folder = Directory(files.folderOf(chatId));
+        try {
+          if (await folder.exists()) await folder.delete(recursive: true);
+        } on FileSystemException catch (error) {
+          _log('could not remove ${folder.path}: $error');
+        }
+      }
+    });
+  }
+
   Future<T> _locked<T>(Future<T> Function() write) {
     final done = _writing.then((_) => write());
     _writing = done.then<void>((_) {}, onError: (Object _) {});

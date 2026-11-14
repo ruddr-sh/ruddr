@@ -51,6 +51,8 @@ abstract class Chat
     this.pickEffort,
     bool? inPauseAll,
     this.comingIn,
+    bool? freshing,
+    this.archivedAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -58,7 +60,8 @@ abstract class Chat
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false,
        relaunching = relaunching ?? false,
-       inPauseAll = inPauseAll ?? false;
+       inPauseAll = inPauseAll ?? false,
+       freshing = freshing ?? false;
 
   factory Chat({
     int? id,
@@ -93,6 +96,8 @@ abstract class Chat
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    bool? freshing,
+    DateTime? archivedAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -160,6 +165,14 @@ abstract class Chat
           ? null
           : _i9s76aw9.ComingIn.fromJson(
               (jsonSerialization['comingIn'] as String),
+            ),
+      freshing: jsonSerialization['freshing'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['freshing']),
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['archivedAt'],
             ),
     );
   }
@@ -320,6 +333,18 @@ abstract class Chat
   /// or when it didn't come in. A restart takes each wait up again.
   _i9s76aw9.ComingIn? comingIn;
 
+  /// Whether Start fresh runs for it (S101; agents.md, Start fresh): set
+  /// as it starts, its agent marked relaunching and ended if it runs, and
+  /// cleared once the new session's agent is in, which then starts from
+  /// its role's instructions alone. A restart takes it up again.
+  bool freshing;
+
+  /// When you archived it (S101; agents.md, Archived chats): its agent
+  /// paused as Pause pauses it, a coordinator's members with it, and the
+  /// chat at the list's foot; null once reopened, and for every other
+  /// chat.
+  DateTime? archivedAt;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -356,6 +381,8 @@ abstract class Chat
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    bool? freshing,
+    DateTime? archivedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -393,6 +420,8 @@ abstract class Chat
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      'freshing': freshing,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -432,6 +461,8 @@ abstract class Chat
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      'freshing': freshing,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -477,6 +508,8 @@ class _ChatImpl extends Chat {
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    bool? freshing,
+    DateTime? archivedAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -510,6 +543,8 @@ class _ChatImpl extends Chat {
          pickEffort: pickEffort,
          inPauseAll: inPauseAll,
          comingIn: comingIn,
+         freshing: freshing,
+         archivedAt: archivedAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -549,6 +584,8 @@ class _ChatImpl extends Chat {
     Object? pickEffort = _Undefined,
     bool? inPauseAll,
     Object? comingIn = _Undefined,
+    bool? freshing,
+    DateTime? archivedAt = const _isc.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -587,6 +624,10 @@ class _ChatImpl extends Chat {
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
       inPauseAll: inPauseAll ?? this.inPauseAll,
       comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
+      freshing: freshing ?? this.freshing,
+      archivedAt: archivedAt is _isc.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
     );
   }
 }

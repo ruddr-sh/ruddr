@@ -285,6 +285,89 @@ final class Pauses {
     ]);
   }
 
+  /// Archive (S101; agents.md, A chat's menu, Archived chats): chat
+  /// [chatId] is marked archived, a coordinator's members with it, then
+  /// its agent pauses as [begin] pauses it, a coordinator's members first,
+  /// and a member that runs under a coordinator that doesn't pauses alone.
+  /// One paused already stays so. Completes once the marks are kept and
+  /// the pauses are under way.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> archive(int chatId) async {
+    final team = await _teamOf(chatId);
+    await agents.markArchived(team, at: _now());
+    final lead = _isLive(chatId);
+    for (final each in team) {
+      // A coordinator's pause takes its members.
+      if (!_isLive(each) || (lead && each != chatId)) continue;
+      unawaited(
+        pause(each).then<void>(
+          (_) {},
+          onError: (Object error) {
+            _logLine(
+              'chat $each\'s pause for its archive didn\'t finish: '
+              '$error',
+            );
+          },
+        ),
+      );
+    }
+  }
+
+  /// Reopen (S101; agents.md, Archived chats, Reopen at its foot): chat
+  /// [chatId]'s mark goes, a coordinator's members' with it, and each one
+  /// paused resumes with its session, as [AgentService.resume] does, the
+  /// coordinator before its members; one whose pause is still under way,
+  /// as one waiting for its turn's end, once it's paused. Completes once
+  /// each is back; one that can't come back is logged, and stays paused,
+  /// reopened.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> reopen(int chatId) async {
+    final team = await _teamOf(chatId);
+    await agents.markArchived(team, at: null);
+    Future<void> back(int each) async {
+      if (_going[each] case final going?) {
+        await going.then<void>((_) {}, onError: (Object _) {});
+      }
+      if (agents.chat(each)?.pausedAt == null) return;
+      try {
+        await agents.resume(each);
+      } on Object catch (error) {
+        _logLine('could not resume chat $each as it reopened: $error');
+      }
+    }
+
+    await back(chatId);
+    await Future.wait([
+      for (final each in team)
+        if (each != chatId) back(each),
+    ]);
+  }
+
+  /// Chat [chatId], then its members for a coordinator's.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<List<int>> _teamOf(int chatId) async {
+    await agents.untilRead();
+    final chat = agents.chat(chatId);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    return [
+      chatId,
+      if (chat.coordinatorChatId == null)
+        for (final member in agents.chats.values)
+          if (member.coordinatorChatId == chatId) member.id!,
+    ];
+  }
+
   /// Starts pausing chat [chatId]'s agent (§21, The calls answer at once),
   /// as [pause] does, and completes once its pause is under way: the chat
   /// is this server's and its agent live; at once for one paused already.
