@@ -17,6 +17,7 @@ import '../shell/decision_text.dart';
 import '../shell/decision_thread.dart';
 import '../shell/decision_view.dart';
 import '../shell/message_text.dart';
+import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/phone_decision.dart';
@@ -77,7 +78,8 @@ class DecisionScreen extends HookConsumerWidget {
       DecisionState.withdrawn => true,
       _ => false,
     };
-    return Padding(
+    // An @ in its words and its thread names its chat's team first.
+    final screen = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -124,6 +126,7 @@ class DecisionScreen extends HookConsumerWidget {
         ],
       ),
     );
+    return MentionsFor(chat: decision?.chat, child: screen);
   }
 }
 

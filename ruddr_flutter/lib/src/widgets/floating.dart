@@ -181,6 +181,43 @@ class FloatOverEnd extends FloatPlace {
   int get hashCode => gap.hashCode;
 }
 
+/// Stands what floats [gap] over its anchor, its left edge on the anchor's,
+/// or with [span] as wide as the anchor, no taller than the room up to the
+/// window's margin, or to [top] (the system's bar at the screen's top),
+/// whichever is lower: the list @ opens over its box (design page 16's
+/// `.ml`, A85). It grows from the anchor's top left corner, and folds back
+/// there.
+class FloatAbove extends FloatPlace {
+  const FloatAbove({required this.gap, this.span = false, this.top = 0});
+
+  final double gap;
+  final bool span;
+  final double top;
+
+  @override
+  Size room(Rect anchor, Size window, double margin) => Size(
+    span ? anchor.width : double.infinity,
+    math.max(0, anchor.top - gap - math.max(margin, top)),
+  );
+
+  @override
+  Offset at(Rect anchor, Size size, Size window) =>
+      Offset(anchor.left, anchor.top - gap - size.height);
+
+  @override
+  Offset home(Rect anchor) => anchor.topLeft;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FloatAbove &&
+      other.gap == gap &&
+      other.span == span &&
+      other.top == top;
+
+  @override
+  int get hashCode => Object.hash(gap, span, top);
+}
+
 class _Float extends SingleChildRenderObjectWidget {
   const _Float({
     required this.anchor,

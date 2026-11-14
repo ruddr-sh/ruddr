@@ -25,6 +25,10 @@ Finder heldLineSaying(String text) => find.descendant(
   matching: find.textContaining(text, findRichText: true),
 );
 
+/// [words] as your bubble draws them: their mention of the reviewer its chip
+/// (A85), which takes one place among them.
+String withChip(String words) => words.replaceFirst('@reviewer', '\uFFFC');
+
 /// A backend whose server refuses to take back what it keeps.
 class RefusesCancel extends FakeBackend {
   RefusesCancel({super.chats, super.threads, super.clock});
@@ -60,7 +64,8 @@ void main() {
     "Given Search's thread with the reviewer's pause at 15:10 and your message for the paused reviewer, and the clock at 15:12,",
     () {
       final now = DateTime(2026, 11, 6, 15, 12);
-      final text = PauseOneState.forReviewer.text;
+      // Your message as its bubble draws it, the reviewer a chip.
+      final text = withChip(PauseOneState.forReviewer.text);
 
       FakeBackend pauseOne() => FakeBackend(
         chats: PauseOneState.atRest,
@@ -238,7 +243,10 @@ void main() {
           'refused',
         ),
       );
-      expect(drawnWith(PauseOneState.forReviewer.text), findsOneWidget);
+      expect(
+        drawnWith(withChip(PauseOneState.forReviewer.text)),
+        findsOneWidget,
+      );
     },
   );
 
@@ -603,7 +611,7 @@ void main() {
 
       expect(
         (
-          drawnWith(words).evaluate().length,
+          drawnWith(withChip(words)).evaluate().length,
           heldLineSaying('Cancel').evaluate().length,
         ),
         (2, 1),
@@ -649,7 +657,7 @@ void main() {
 
       expect(
         (
-          drawnWith(words).evaluate().length,
+          drawnWith(withChip(words)).evaluate().length,
           heldLineSaying('Cancel').evaluate().length,
         ),
         (2, 1),

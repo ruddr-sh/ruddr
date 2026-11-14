@@ -50,7 +50,6 @@ import 'message_text.dart';
 import 'not_sent_line.dart';
 import 'pause.dart';
 import 'queue_link.dart';
-import 'team.dart';
 import 'thread_landing.dart';
 import 'search_engine.dart';
 import 'thread_state.dart';
@@ -103,17 +102,6 @@ class ThreadView extends HookConsumerWidget {
     // The words selected in it, which Search beside Copy searches (L119).
     final selected = useRef('');
     final thread = ref.watch(threadProvider(chat.id));
-    // The names an @ in your messages names (SPEC §20): a member's come from
-    // its coordinator's row, which lists its team.
-    final names = teamNamesOf(chat, switch (chat.coordinator) {
-      final coordinator? => ref.watch(
-        chatsProvider.select(
-          (chats) =>
-              chats.value?.where((each) => each.id == coordinator).firstOrNull,
-        ),
-      ),
-      null => null,
-    });
     // A wheel's notch glides, as a browser's does (chat.md, *Fixes you asked
     // for*, 2).
     final scroll = useMemoized(WheelGlideController.new);
@@ -919,7 +907,6 @@ class ThreadView extends HookConsumerWidget {
                                   arrivals: thread.arrived,
                                   drawnAs: thread.fromQueue,
                                   chat: chat,
-                                  names: names,
                                   onInterrupt: () => pressStopKey(ref, chat.id),
                                   onLeft: () {
                                     folded.add(key);
@@ -1083,7 +1070,6 @@ class _Entry extends StatefulWidget {
     required this.arrivals,
     required this.drawnAs,
     required this.chat,
-    required this.names,
     this.onInterrupt,
     this.onLeft,
   });
@@ -1096,9 +1082,6 @@ class _Entry extends StatefulWidget {
 
   /// The chat it is in, whose Allow?s and stops its cards answer.
   final Chat chat;
-
-  /// The names of its chat's team, which an @ in your message names.
-  final Set<String> names;
   final bool arrived;
 
   /// Whether it left the thread, so that it folds away where it is.
@@ -1234,7 +1217,6 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             now: widget.now,
             arrivals: widget.arrivals,
             drawnAs: widget.drawnAs,
-            names: widget.names,
             onInterrupt: widget.onInterrupt,
             line: switch (bubble) {
               Bubble(held: final message?) => HeldLine(
@@ -1387,9 +1369,9 @@ Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
 /// page, team), or, for one the server keeps until an agent is up, [line].
 /// One on its way from this window is dimmed as a queued one is, with
 /// nothing under it until [line] says it wasn't sent (chat.md, *Your message
-/// shows as you send it*). In yours, an @ naming one of [names] is semibold
-/// (the shell page, pauseone), and the images it carried are under its
-/// words, or alone.
+/// shows as you send it*). Its mentions are chips, in yours and the agent's
+/// (MessageText), and the images yours carried are under its words, or
+/// alone.
 ///
 /// In [BubbleLook.note], in one of a chat's threads, it is drawn as a page's
 /// note is (threads.md, *The panel is a page's margin*): yours as you wrote
@@ -1403,7 +1385,6 @@ class BubbleView extends StatefulWidget {
     required this.now,
     this.arrivals = const {},
     this.drawnAs = const {},
-    this.names = const {},
     this.onInterrupt,
     this.line,
     this.look = BubbleLook.chat,
@@ -1429,10 +1410,6 @@ class BubbleView extends StatefulWidget {
 
   /// The items that arrived while the chat was open.
   final Set<String> arrivals;
-
-  /// The names of its chat's team, which an @ in your message names (SPEC
-  /// §20, *Names*).
-  final Set<String> names;
 
   /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
@@ -1481,7 +1458,6 @@ class _BubbleViewState extends State<BubbleView> {
             gap: index == 0 ? 0 : MessageText.blockGap,
             // A note has no bubble, yours or the agent's.
             onPage: !yours || note,
-            names: yours ? widget.names : const {},
             images: switch (block) {
               YourMessage(:final sending, :final images) =>
                 (sending?.images ?? images).length,
@@ -1802,7 +1778,6 @@ class ThreadNote extends ConsumerWidget {
         now: now,
         arrivals: arrivals,
         drawnAs: drawnAs,
-        names: face == null ? const {} : teamNamesOf(face),
         look: BubbleLook.note,
         face: face,
         onInterrupt: () => unawaited(pressStopKey(ref, chat)),
@@ -1922,7 +1897,6 @@ class _Paragraph extends StatefulWidget {
     required this.text,
     required this.gap,
     required this.onPage,
-    required this.names,
     required this.images,
     required this.joins,
   });
@@ -1935,9 +1909,6 @@ class _Paragraph extends StatefulWidget {
   /// Whether it is drawn on the page, as the agent's words are, rather than
   /// in a bubble ([MessageText.onPage]).
   final bool onPage;
-
-  /// The names an @ in it names ([MessageText.names]).
-  final Set<String> names;
 
   /// How many images its message carried ([MessageText.images]).
   final int images;
@@ -2019,7 +1990,6 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
         child: MessageText(
           widget.text,
           onPage: widget.onPage,
-          names: widget.names,
           images: widget.images,
         ),
       ),

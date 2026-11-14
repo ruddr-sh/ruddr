@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -19,21 +18,28 @@ import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
 import 'image_marks.dart';
 import 'live_pages.dart';
+import 'mentions.dart';
 import 'open_chat.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
-/// written, each @ naming one of [names] a [_Mention], and each token of
-/// one of the [images] the message carried an [_ImageToken].
+/// written, each mention of an agent [targets] has a [_WrittenMention] or a
+/// [_Mention], and each token of one of the [images] the message carried an
+/// [_ImageToken]. Read as a line's words ([line]), each mention written out
+/// reads its name alone ([_MentionAsName]).
 List<md.Node> _parseMessage(
   String text, {
-  Set<String> names = const {},
+  MentionTargets targets = MentionTargets.none,
   int images = 0,
+  bool line = false,
 }) => md.Document(
   extensionSet: md.ExtensionSet.gitHubFlavored,
   encodeHtml: false,
   inlineSyntaxes: [
-    if (names.isNotEmpty) _Mention(names),
+    if (line) _MentionAsName(),
+    if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
+      _WrittenMention(targets),
+    if (targets.bare.isNotEmpty) _Mention(targets.bare),
     if (images > 0) _ImageToken(images),
   ],
 ).parseLines(const LineSplitter().convert(text));
@@ -89,27 +95,71 @@ class _ImageToken extends md.InlineSyntax {
   }
 }
 
-/// An @ naming one of the chat's team (SPEC §20, *Names*), which the
-/// Markdown parser reads among its own syntaxes, so that one in code or in a
-/// link's address stays as written. It reads an @ as the server does: not
-/// after a letter, a digit, `_`, `-` or another @, nor before one, so that an
-/// address or a longer name names no one. It parses to bold's element, which
-/// the bubble draws semibold, as app.css's `.bubble .mention` has it, and in
-/// a link, a heading or a quote as it draws bold there.
+/// An @ naming an agent the app lists by one of the names in [bare]
+/// (mentions.md, *Every message draws its mentions as chips*), its chat's
+/// team's first, else the rail's ([MentionTargets.bare]), which the
+/// Markdown parser reads among its own syntaxes, so that one in code or in
+/// a link's address stays as written. It reads an @ as the server does (SPEC
+/// §20, *Names*): not after a letter, a digit, `_`, `-` or another @, nor
+/// before one, so that an address or a longer name names no one, the
+/// longest name first. An @ written out with its chat is the written
+/// mention's, whatever its words start with ([_WrittenMention]). It parses
+/// to a mention's element ([_MentionMark]).
 class _Mention extends md.InlineSyntax {
-  _Mention(Set<String> names)
+  _Mention(this.bare)
     : super(
-        '(?<![A-Za-z0-9_@-])@(?:${names.map(RegExp.escape).join('|')})'
-        '(?![A-Za-z0-9_-])',
-        startCharacter: _at,
+        '(?<![A-Za-z0-9_@-])@('
+        '${([...bare.keys]..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|')}'
+        ')(?![A-Za-z0-9_-])',
+        startCharacter: _MentionMark.at,
       );
 
-  /// The code unit of the @ it starts with.
-  static const _at = 0x40;
+  final Map<String, ChatId> bare;
 
   @override
   bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(md.Element.text('strong', match[0]!));
+    final name = match[1]!;
+    parser.addNode(_MentionMark.element(Mention(bare[name]!, name)));
+    return true;
+  }
+}
+
+/// A mention as your words went out of the box, `@app-implementer (chat
+/// 8)` (mentions.md, *A mention sends nothing anywhere*), which is its
+/// chat's: of a chat [targets] lists, by a name it goes by, it parses to
+/// the mention's element as a bare one does; any other, of a chat gone or
+/// renamed, stays as written, whole, so that no name it starts with names
+/// another chat (A85, rounds 1 and 2).
+class _WrittenMention extends md.InlineSyntax {
+  _WrittenMention(this.targets)
+    : super(writtenMentions.pattern, startCharacter: _MentionMark.at);
+
+  final MentionTargets targets;
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(switch (targets.writtenAs(
+      match[1]!,
+      ChatId(int.parse(match[2]!)),
+    )) {
+      final mention? => _MentionMark.element(mention),
+      null => md.Text(match[0]!),
+    });
+    return true;
+  }
+}
+
+/// A mention written out, `@app-reviewer (chat 92)`, as a line's words read
+/// it, the rail's and a notification's, read most (the coordinator's gate on
+/// A85): `@app-reviewer`, plain, its chat's number left out; one in code
+/// stays as written.
+class _MentionAsName extends md.InlineSyntax {
+  _MentionAsName()
+    : super(writtenMentions.pattern, startCharacter: _MentionMark.at);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Text('@${match[1]}'));
     return true;
   }
 }
@@ -220,6 +270,7 @@ List<_Run> _readCell(String text, {required bool first}) {
     md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
+      inlineSyntaxes: [_MentionAsName()],
     ).parseInline(text),
     const _Marks(),
     runs,
@@ -264,7 +315,7 @@ List<_Run> _readLines(String text, {required bool first}) {
     close();
   }
 
-  visit(_parseMessage(text));
+  visit(_parseMessage(text, line: true));
   if (lines.isEmpty) {
     final written = text.trim();
     return [_Run(first ? written.split('\n').first.trim() : written)];
@@ -448,14 +499,17 @@ void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
 /// the room it has, and a code block or a table stands on the surface ground
 /// (the chat page's `.b-c` rules).
 ///
-/// With [names], an @ naming one of them is semibold (the shell page,
-/// pauseone), and every other @ stays as it was written.
+/// A mention of an agent the app lists is its chip, a click opening its
+/// chat (mentions.md, *Every message draws its mentions as chips*): one
+/// written out, `@app-implementer (chat 8)`, as your words go, and an @
+/// naming one bare, as an agent's may, the team of the chat its place is
+/// for first ([MentionsFor]), then the rail's chats
+/// ([mentionTargetsProvider]). Every other @ stays as it was written.
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(
     this.text, {
     super.key,
     this.onPage = false,
-    this.names = const {},
     this.images = 0,
   });
 
@@ -463,10 +517,6 @@ class MessageText extends ConsumerStatefulWidget {
 
   /// Whether it is drawn on the page rather than in a bubble.
   final bool onPage;
-
-  /// The names an @ in it can name: those of its chat's team, in your
-  /// bubble (SPEC §20, *Names*).
-  final Set<String> names;
 
   /// How many images the message carried, whose tokens in it are drawn as
   /// their numbered markers (A66): those of yours.
@@ -485,11 +535,14 @@ class _MessageTextState extends ConsumerState<MessageText>
   final _links = <GestureRecognizer>[];
 
   /// The blocks drawn, and what they were drawn from: the screen's pixels a
-  /// point, and the lines' (lineRatioOf), last; and the names, apart, which
-  /// match by what they hold.
+  /// point, and the lines' (lineRatioOf), last; and what a mention can name
+  /// ([MentionTargets]).
   List<Widget>? _blocks;
-  (String, bool, TextStyle, Palette, double, double?, int)? _drawnFrom;
-  Set<String>? _drawnNames;
+  (String, bool, TextStyle, Palette, double, double?, int, MentionTargets)?
+  _drawnFrom;
+
+  /// What a mention in it can name, as it was drawn.
+  MentionTargets _targets = MentionTargets.none;
 
   @override
   void dispose() {
@@ -502,6 +555,9 @@ class _MessageTextState extends ConsumerState<MessageText>
     final text = DefaultTextStyle.of(context).style;
     final palette = Palette.of(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    final targets = ref.watch(
+      mentionTargetsProvider(MentionsFor.of(context, ref)),
+    );
     final from = (
       widget.text,
       widget.onPage,
@@ -510,14 +566,13 @@ class _MessageTextState extends ConsumerState<MessageText>
       ratio,
       lineRatioOf(context),
       widget.images,
+      targets,
     );
-    if (_blocks == null ||
-        _drawnFrom != from ||
-        !setEquals(_drawnNames, widget.names)) {
+    if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
+      _targets = targets;
       _blocks = _draw(text, palette, ratio);
       _drawnFrom = from;
-      _drawnNames = widget.names;
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
     // the package holds each block's lines to its type's height.
@@ -553,6 +608,12 @@ class _MessageTextState extends ConsumerState<MessageText>
       builders: {
         _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
         _ImageMark.tag: _ImageMark(),
+        _MentionMark.tag: _MentionMark(
+          // In your bubble, on the page's ground (design page 16's
+          // `.msg.me .bubble .mn`).
+          ground: onPage ? null : palette.page,
+          open: (mention) => openMentioned(ref, mention),
+        ),
       },
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
@@ -562,7 +623,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     // items sit closer.
     final blocks = <Widget>[];
     for (final node in _shown(
-      _parseMessage(widget.text, names: widget.names, images: widget.images),
+      _parseMessage(widget.text, targets: _targets, images: widget.images),
     )) {
       final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
@@ -1019,6 +1080,55 @@ class _ImageMark extends MarkdownElementBuilder {
       ],
     ),
   );
+}
+
+/// A mention in a message's words, as its chip ([MentionChip]), on
+/// [ground], a click on it opening its chat through [open].
+class _MentionMark extends MarkdownElementBuilder {
+  _MentionMark({required this.ground, required this.open});
+
+  /// The tag the bubble gives a mention.
+  static const tag = 'mention';
+
+  /// The code unit of the @ a mention starts with.
+  static const at = 0x40;
+
+  /// The element [mention] parses to: its name its words, its chat's number
+  /// its attribute.
+  static md.Element element(Mention mention) =>
+      md.Element.text(tag, mention.name)
+        ..attributes['chat'] = '${mention.chat.value}';
+
+  final Color? ground;
+  final void Function(Mention mention) open;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final mention = Mention(
+      ChatId(int.parse(element.attributes['chat']!)),
+      element.textContent,
+    );
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: MentionChip(
+              mention: mention,
+              ground: ground,
+              fontSize: parentStyle?.fontSize,
+              onTap: () => open(mention),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// A code block's Copy, which shows with its message's, on the block's

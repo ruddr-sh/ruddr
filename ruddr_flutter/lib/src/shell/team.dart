@@ -54,19 +54,6 @@ String teamNameOf(Chat member, [Chat? coordinator]) =>
         ?.name ??
     member.name;
 
-/// The names an @ in your message to [chat] names (SPEC §20, *Names*): a
-/// coordinator's members', and a member's coordinator, `coordinator`, and its
-/// siblings', as [coordinator]'s row lists them. A chat in no team names
-/// none.
-Set<String> teamNamesOf(Chat chat, [Chat? coordinator]) =>
-    chat.coordinator == null
-    ? {for (final member in chat.members) member.name}
-    : {
-        'coordinator',
-        for (final member in coordinator?.members ?? const <Member>[])
-          if (member.chat != chat.id) member.name,
-      };
-
 /// The dot [chat]'s avatar carries for it and its [members]: the stop of any
 /// of them, else an Allow? any of them waits on. A member speaks for its
 /// team only once its stop or an Allow? of its reaches you, as Needs you

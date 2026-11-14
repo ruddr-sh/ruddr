@@ -17,11 +17,14 @@ import 'live_line_test.dart' show clickLiveLine;
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
 
-/// The ground of the bubble that holds [text].
-Finder groundOf(String text) => find.descendant(
-  of: find.ancestor(of: inThread(text), matching: find.byType(BubbleView)),
-  matching: find.byType(DecoratedBox),
-);
+/// The ground of the bubble that holds [text]: the outermost of its grounds,
+/// a mention's chip's inside it (A85).
+Finder groundOf(String text) => find
+    .descendant(
+      of: find.ancestor(of: inThread(text), matching: find.byType(BubbleView)),
+      matching: find.byType(DecoratedBox),
+    )
+    .first;
 
 /// Where the message that holds [text] is drawn: your bubble, or the
 /// agent's words on the page.

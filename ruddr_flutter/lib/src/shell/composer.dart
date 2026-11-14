@@ -24,6 +24,7 @@ import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'mentions.dart';
 import 'open_chat.dart';
 import 'search_engine.dart';
 import 'time.dart';
@@ -577,7 +578,18 @@ class MessageBox extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final words = this.words ?? DraftWords(draft);
-    final controller = useComposerText(text: words.read(ref));
+    // Each mention is a chip in the field, and written out wherever its
+    // words go from it: to its place, the agent, the clipboard and Search
+    // (A85).
+    final mentions = ref.read(mentionMarksProvider);
+    // The names a chat is written out by are its own whoever the words
+    // are for.
+    String marked(String text) =>
+        mentions.markedIn(text, ref.read(mentionTargetsProvider(null)));
+    final controller = useComposerText(
+      text: marked(words.read(ref)),
+      mentions: mentions,
+    );
     final images = ref.read(composerImagesProvider.notifier);
     // The images whose marks the words hold, in their order there, then
     // the loose ones.
@@ -591,6 +603,7 @@ class MessageBox extends HookConsumerWidget {
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
     final focused = useListenable(focus).hasFocus;
+    final picker = useMentionPicker(context, ref, controller, focus);
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
     useEffect(() {
@@ -622,17 +635,18 @@ class MessageBox extends HookConsumerWidget {
             return;
           }
         }
-        words.write(ref, controller.text);
+        words.write(ref, mentions.writtenOut(controller.text));
       }
 
       controller.addListener(wrote);
       return () => controller.removeListener(wrote);
     }, [controller, draft]);
     ref.listen(words.kept, (_, text) {
-      if (text == controller.text) return;
+      if (text == mentions.writtenOut(controller.text)) return;
+      final field = marked(text);
       controller.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
+        text: field,
+        selection: TextSelection.collapsed(offset: field.length),
       );
     });
 
@@ -653,7 +667,10 @@ class MessageBox extends HookConsumerWidget {
       final drafts = ref.read(composerDraftsProvider.notifier);
       // The place the message is from, whichever is open when it fails.
       final from = draft;
-      final (:text, images: going) = images.take(from, controller.text);
+      final (:text, images: going) = images.take(
+        from,
+        mentions.writtenOut(controller.text),
+      );
       drafts.sent(from);
       controller.clear();
       try {
@@ -761,7 +778,7 @@ class MessageBox extends HookConsumerWidget {
             text: images.clip(
               draft,
               value.text,
-              selection.textInside(value.text),
+              mentions.writtenOut(selection.textInside(value.text)),
             ),
           ),
         ),
@@ -776,8 +793,8 @@ class MessageBox extends HookConsumerWidget {
 
     // Pasted back here, the tokens Copy or Cut put on the clipboard from
     // this box become the markers of their images again, those whose
-    // markers aren't in the words; else the field pastes the text as it is.
-    // Whether it pasted.
+    // markers aren't in the words, and in any box a mention written out its
+    // chip; else the field pastes the text as it is. Whether it pasted.
     Future<bool> pasteTokens() async {
       final to = draft;
       final pasted = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -788,10 +805,12 @@ class MessageBox extends HookConsumerWidget {
           : TextSelection.collapsed(offset: value.text.length);
       // The words as they will stand around what it pastes: a marker in
       // what it replaces leaves them, its image free to come back.
-      final back = images.unclip(
-        to,
-        selection.textBefore(value.text) + selection.textAfter(value.text),
-        pasted,
+      final back = marked(
+        images.unclip(
+          to,
+          selection.textBefore(value.text) + selection.textAfter(value.text),
+          pasted,
+        ),
       );
       if (back == pasted) return false;
       controller.value = TextEditingValue(
@@ -896,6 +915,8 @@ class MessageBox extends HookConsumerWidget {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
+        // While the list @ opens shows, its keys are its own (A85).
+        if (picker.key(event) case final taken?) return taken;
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
           return up(event);
         }
@@ -932,7 +953,11 @@ class MessageBox extends HookConsumerWidget {
           type: MaterialType.transparency,
           child: Actions(
             actions: {
-              if (takesImages) PasteTextIntent: PasteImageAction(pasteImage),
+              // Every box pastes a mention written out as its chip, and one
+              // that takes images an image too.
+              PasteTextIntent: PasteImageAction(
+                takesImages ? pasteImage : pasteTokens,
+              ),
               CopySelectionTextIntent: ClipAction(clip),
             },
             child: TextField(
@@ -946,17 +971,21 @@ class MessageBox extends HookConsumerWidget {
                     anchors: field.contextMenuAnchors,
                     // Search beside Copy, for the words selected (L119).
                     buttonItems: withSearch(
-                      selected: withoutImageMarks(
-                        field.textEditingValue.selection.textInside(
-                          field.textEditingValue.text,
+                      selected: mentions.writtenOut(
+                        withoutImageMarks(
+                          field.textEditingValue.selection.textInside(
+                            field.textEditingValue.text,
+                          ),
                         ),
                       ),
                       onSearch: () {
                         field.hideToolbar();
                         searchSelected(
                           ref,
-                          withoutImageMarks(
-                            controller.selection.textInside(controller.text),
+                          mentions.writtenOut(
+                            withoutImageMarks(
+                              controller.selection.textInside(controller.text),
+                            ),
                           ),
                           chat: ref.read(openChatProvider)?.id,
                         );
@@ -973,17 +1002,16 @@ class MessageBox extends HookConsumerWidget {
                                 field.hideToolbar();
                               },
                             ),
-                            ContextMenuButtonType.paste when takesImages =>
-                              item.copyWith(
-                                onPressed: () async {
-                                  field.hideToolbar();
-                                  if (!await pasteTokens()) {
-                                    field.pasteText(
-                                      SelectionChangedCause.toolbar,
-                                    );
-                                  }
-                                },
-                              ),
+                            ContextMenuButtonType.paste => item.copyWith(
+                              onPressed: () async {
+                                field.hideToolbar();
+                                if (!await pasteTokens()) {
+                                  field.pasteText(
+                                    SelectionChangedCause.toolbar,
+                                  );
+                                }
+                              },
+                            ),
                             _ => item,
                           },
                       ],
@@ -1178,47 +1206,53 @@ class MessageBox extends HookConsumerWidget {
             );
     }
 
-    return GestureDetector(
-      // The whole box is the field's.
-      onTap: focus.requestFocus,
-      child: StateFade(
-        on: switch (look.line) {
-          BoxLine.none => false,
-          BoxLine.focused => focused,
-          BoxLine.written => typing,
-          BoxLine.always => true,
-        },
-        builder: (context, t, inside) => Container(
-          constraints: BoxConstraints(minHeight: look.least),
-          padding: look.padding,
-          // Against the edge that stays, so that the words stay still as
-          // the box grows past its least height (motion.md).
-          alignment: look.rows
-              ? null
-              : growsUp && !look.wordsAtTop
-              ? Alignment.bottomLeft
-              : Alignment.topLeft,
-          decoration: BoxDecoration(
-            color: ground ?? palette.well,
-            borderRadius: BorderRadius.circular(look.radius),
-          ),
-          // app.css's `.composer.focus`: a line inside its edge, drawn over
-          // it as an inset shadow is, so it takes no room.
-          foregroundDecoration: look.line == BoxLine.none
-              ? null
-              : BoxDecoration(
-                  borderRadius: BorderRadius.circular(look.radius),
-                  border: PixelBorder.allOf(
-                    context,
-                    color: switch (look.line) {
-                      BoxLine.always => palette.line,
-                      _ => palette.line2.withValues(alpha: palette.line2.a * t),
-                    },
+    // The list @ opens stands over the box (A85).
+    return picker.around(
+      context,
+      GestureDetector(
+        // The whole box is the field's.
+        onTap: focus.requestFocus,
+        child: StateFade(
+          on: switch (look.line) {
+            BoxLine.none => false,
+            BoxLine.focused => focused,
+            BoxLine.written => typing,
+            BoxLine.always => true,
+          },
+          builder: (context, t, inside) => Container(
+            constraints: BoxConstraints(minHeight: look.least),
+            padding: look.padding,
+            // Against the edge that stays, so that the words stay still as
+            // the box grows past its least height (motion.md).
+            alignment: look.rows
+                ? null
+                : growsUp && !look.wordsAtTop
+                ? Alignment.bottomLeft
+                : Alignment.topLeft,
+            decoration: BoxDecoration(
+              color: ground ?? palette.well,
+              borderRadius: BorderRadius.circular(look.radius),
+            ),
+            // app.css's `.composer.focus`: a line inside its edge, drawn over
+            // it as an inset shadow is, so it takes no room.
+            foregroundDecoration: look.line == BoxLine.none
+                ? null
+                : BoxDecoration(
+                    borderRadius: BorderRadius.circular(look.radius),
+                    border: PixelBorder.allOf(
+                      context,
+                      color: switch (look.line) {
+                        BoxLine.always => palette.line,
+                        _ => palette.line2.withValues(
+                          alpha: palette.line2.a * t,
+                        ),
+                      },
+                    ),
                   ),
-                ),
+            child: inside,
+          ),
           child: inside,
         ),
-        child: inside,
       ),
     );
   }

@@ -30,6 +30,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
 import 'page_pane.dart';
@@ -1609,6 +1610,16 @@ class _DecisionShows extends HookConsumerWidget {
       passedOnProvider.select((passed) => passed?.to == decision),
     );
     final key = ValueKey((decision, expanded, page, version));
+    // An @ in its words and its thread names its chat's team first, beside
+    // whichever chat it shows.
+    final chat = ref.watch(
+      decisionsProvider.select(
+        (decisions) => decisions.value
+            ?.where((each) => each.id == decision)
+            .firstOrNull
+            ?.chat,
+      ),
+    );
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1626,18 +1637,21 @@ class _DecisionShows extends HookConsumerWidget {
         ),
       ),
       child: switch (page) {
-        PanelPage.history => DecisionHistory(
+        PanelPage.history => MentionsFor(
           key: ValueKey((decision, expanded, page)),
-          id: decision,
-          expanded: expanded,
+          chat: chat,
+          child: DecisionHistory(id: decision, expanded: expanded),
         ),
-        PanelPage.decision || PanelPage.version => DecisionPane(
-          key: ValueKey((decision, expanded, page, version)),
-          id: decision,
-          expanded: expanded,
-          version: page == PanelPage.version ? version : null,
-          threadOpen: shown.thread,
-          seenAtOpen: shown.seenAtOpen,
+        PanelPage.decision || PanelPage.version => MentionsFor(
+          key: key,
+          chat: chat,
+          child: DecisionPane(
+            id: decision,
+            expanded: expanded,
+            version: page == PanelPage.version ? version : null,
+            threadOpen: shown.thread,
+            seenAtOpen: shown.seenAtOpen,
+          ),
         ),
       },
     );

@@ -47,6 +47,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'margin.dart';
+import 'mentions.dart';
 import 'message_text.dart';
 import 'open_item.dart';
 import 'page_web.dart';
@@ -1467,7 +1468,10 @@ class _PagePaneState extends ConsumerState<PagePane>
         ],
       ),
     );
-    if (!phone) return pane;
+    // An @ in its notes and their threads names its chat's team first,
+    // beside whichever chat it shows.
+    final scoped = MentionsFor(chat: page?.chat, child: pane);
+    if (!phone) return scoped;
     // On the phone, Back goes up the sheet's levels first ([_sheetBack]),
     // as it closes what's over a screen, and the next Back leaves the page.
     return PopScope(
@@ -1475,7 +1479,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _sheetBack();
       },
-      child: pane,
+      child: scoped,
     );
   }
 

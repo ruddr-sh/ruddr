@@ -37,6 +37,7 @@ import 'decisions_state.dart';
 import 'info_run.dart';
 import 'list_groups.dart';
 import 'margin.dart';
+import 'mentions.dart';
 import 'thread_state.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
@@ -430,27 +431,34 @@ class ChatThreads extends ConsumerWidget {
     final threads =
         ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
     final phone = FormFactor.of(context) == FormFactor.phone;
+    // An @ in them names its team first, wherever its panel shows.
     if (shows case ThreadFocus(:final thread, panel: true)) {
       if (threads.where((each) => each.id == thread).firstOrNull
           case final found?) {
-        return ThreadWhole(chat: chat, thread: found);
+        return MentionsFor(
+          chat: chat,
+          child: ThreadWhole(chat: chat, thread: found),
+        );
       }
     }
-    return ColoredBox(
-      color: palette.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: phone
-                ? _PhoneCards(chat: chat, threads: threads, shows: shows)
-                : _MarginThreads(chat: chat, threads: threads, shows: shows),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: NewThreadBox(chat: chat),
-          ),
-        ],
+    return MentionsFor(
+      chat: chat,
+      child: ColoredBox(
+        color: palette.surface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: phone
+                  ? _PhoneCards(chat: chat, threads: threads, shows: shows)
+                  : _MarginThreads(chat: chat, threads: threads, shows: shows),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: NewThreadBox(chat: chat),
+            ),
+          ],
+        ),
       ),
     );
   }

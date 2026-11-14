@@ -33,6 +33,7 @@ import 'composer_images.dart';
 import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
+import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
 import 'open_chat.dart';
@@ -318,8 +319,9 @@ class _ChatView extends ConsumerWidget {
     final strip = ref.watch(openTeamStripProvider) == chat.id;
     // Nothing typed or clicked reaches its chat once it leaves: for another
     // chat or a new one, for its agent's screen, as its chat goes from the
-    // list, or as its view takes its new chat's key.
-    return InputWhileShown(
+    // list, or as its view takes its new chat's key. What its boxes and its
+    // thread name with an @ is for its agent, the open chat or a preview.
+    final view = InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,6 +439,12 @@ class _ChatView extends ConsumerWidget {
           ),
         ],
       ),
+    );
+    // A new chat's names no team until its agent starts; its view stays one
+    // as it does, so that its composer keeps the keyboard.
+    return MentionsFor(
+      chat: draft == null ? chat.id : draft.started,
+      child: view,
     );
   }
 }

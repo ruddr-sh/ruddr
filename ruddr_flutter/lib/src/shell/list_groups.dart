@@ -51,7 +51,8 @@ class ListSection extends StatelessWidget {
   final String name;
 
   /// How many it holds; null for a heading that says none, as a new page's
-  /// field's links (design page 19's `.np .wmh`).
+  /// field's links (design page 19's `.np .wmh`) and the parts of the list
+  /// @ opens (design page 16's `.ml-h`).
   final int? count;
   final EdgeInsets padding;
 

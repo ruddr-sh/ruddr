@@ -7,6 +7,7 @@ import 'package:textf/textf.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'image_marks.dart';
+import 'mentions.dart';
 
 /// What you write in a composer, styled as you type (shell.md, *Formatted
 /// messages*): textf styles bold, italics, strikethrough, inline code and
@@ -15,9 +16,17 @@ import 'image_marks.dart';
 /// `==highlight==`, `^super^` and `~sub~`, stay plain, as do underscores
 /// inside a word, as in snake_case, and a fenced code block's lines, where
 /// `**` and `_` mean something else. Its text is what you typed, which Send
-/// sends.
+/// sends. An image's mark is drawn as its numbered marker (A66), and a
+/// mention's, of [mentions], as its chip (A85).
 class ComposerText extends TextEditingController {
-  ComposerText({super.text});
+  ComposerText({super.text, this.mentions});
+
+  /// The mentions whose marks it draws as their chips.
+  final MentionMarks? mentions;
+
+  /// The @ you are typing and what you typed after it, while the list it
+  /// opens shows, which it draws semibold (design page 16's `.typing`).
+  TextRange? mentioning;
 
   /// textf's own controller, which styles the text as [_readable] gives it.
   final _textf = TextfEditingController();
@@ -47,6 +56,14 @@ class ComposerText extends TextEditingController {
       _drawnFrom = from;
     }
     final styles = [..._styles!];
+    if (mentioning case final typed?
+        when typed.isValid && typed.end <= text.length) {
+      for (var i = typed.start; i < typed.end; i++) {
+        styles[i] = (styles[i] ?? const TextStyle()).copyWith(
+          fontWeight: FontWeight.w600,
+        );
+      }
+    }
     final composing = value.composing;
     // Only a range inside the text, as Flutter's own controller has it.
     if (withComposing &&
@@ -62,8 +79,9 @@ class ComposerText extends TextEditingController {
         );
       }
     }
-    // One span for each run of characters drawn alike, and an image's
-    // marker for each of its marks, numbered in their order (A66).
+    // One span for each run of characters drawn alike, an image's marker for
+    // each of its marks, numbered in their order (A66), and a mention's chip
+    // for each of its (A85).
     final spans = <InlineSpan>[];
     var start = 0;
     var images = 0;
@@ -81,6 +99,15 @@ class ComposerText extends TextEditingController {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: ImageMarker(number: ++images),
+          ),
+        );
+        start = i + 1;
+      } else if (mentions?.of(text.codeUnitAt(i)) case final mention?) {
+        runTo(i);
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: MentionChip(mention: mention, fontSize: field.fontSize),
           ),
         );
         start = i + 1;
@@ -246,8 +273,10 @@ const _plus = 0x2B, _equals = 0x3D;
 const _plain = 0xE000;
 
 /// A [ComposerText] for as long as the widget that uses it.
-ComposerText useComposerText({String? text}) {
-  final controller = useMemoized(() => ComposerText(text: text));
+ComposerText useComposerText({String? text, MentionMarks? mentions}) {
+  final controller = useMemoized(
+    () => ComposerText(text: text, mentions: mentions),
+  );
   useEffect(() => controller.dispose, [controller]);
   return controller;
 }
