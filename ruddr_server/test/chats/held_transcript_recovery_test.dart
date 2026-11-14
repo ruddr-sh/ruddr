@@ -38,6 +38,7 @@ void main() {
               path: path,
               source: 'resume',
             );
+            await before.untilTailReads(paused.chatId, path);
             await appendLines(path, [
               claudePrompt('only-first', 'Same', DateTime.now().toUtc()),
             ]);

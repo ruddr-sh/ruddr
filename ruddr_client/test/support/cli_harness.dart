@@ -9,6 +9,9 @@ final class CliHarness {
 
   final Directory folder;
 
+  /// EPIPE: the process closed its end of the pipe.
+  static const _brokenPipe = 32;
+
   static Future<CliHarness> build() async {
     final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
     final harness = CliHarness._(folder);
@@ -101,8 +104,15 @@ final class CliHarness {
       );
       final output = utf8.decoder.bind(process.stdout).join();
       final error = utf8.decoder.bind(process.stderr).join();
-      process.stdin.write(input);
-      await process.stdin.close();
+      // A CLI that stops on its usage exits without reading its input, and
+      // its pipe may close before the input is all in: its exit code and
+      // output tell what it did.
+      try {
+        process.stdin.write(input);
+        await process.stdin.close();
+      } on SocketException catch (error) {
+        if (error.osError?.errorCode != _brokenPipe) rethrow;
+      }
       final code = await process.exitCode;
       await Future.wait(handlers);
       if (errors.isNotEmpty) throw StateError('$errors');

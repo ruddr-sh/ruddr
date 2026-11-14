@@ -16,6 +16,7 @@ import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart' show TailWrote;
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -27,7 +28,8 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
 import 'chat_world.dart' show scratchGit;
-import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
+import 'compaction_world.dart'
+    show claudePermissionMode, claudePrompt, claudeReply, claudeTurnEnd;
 
 /// The services pause and resume use, on a fake core, as `run` wires them
 /// (SPEC §21): agents, the team, transcripts, the chat list and streams,
@@ -258,6 +260,38 @@ final class PauseWorld {
       () =>
           agents.gateway.terminals[agentId]?.labels['ruddr.transcript'] == path,
     );
+  }
+
+  /// Waits until [chatId]'s live tail reads [path], its agent's transcript:
+  /// what is written there after it reaches the tail. A tail finds where
+  /// it starts some time after the label, at the transcript's end then, so
+  /// until it reads one, Claude's permission-mode line, which Claude writes
+  /// as it resumes and the chat shows nothing of, goes in every 50 ms, for
+  /// up to 5 s.
+  Future<void> untilTailReads(int chatId, String path) async {
+    final read = Completer<void>();
+    final told = list.tailEvents.listen((told) {
+      if (told.chatId == chatId &&
+          told.event is TailWrote &&
+          !read.isCompleted) {
+        read.complete();
+      }
+    });
+    try {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (!read.isCompleted) {
+        if (DateTime.now().isAfter(deadline)) {
+          throw TimeoutException('chat $chatId\'s tail never read $path');
+        }
+        await appendLines(path, [claudePermissionMode('default')]);
+        await Future.any([
+          read.future,
+          Future<void>.delayed(const Duration(milliseconds: 50)),
+        ]);
+      }
+    } finally {
+      await told.cancel();
+    }
   }
 
   /// Labels [agentId]'s terminal as [labelSession] does, waiting for

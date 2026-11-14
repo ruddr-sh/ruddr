@@ -61,6 +61,21 @@ void main() {
     },
   );
 
+  // More than a pipe holds: the CLI exits on its usage before it all goes
+  // in, as a short message can when the machine is busy.
+  test(
+    "Given no topic and a first message longer than a pipe holds, when thread open is called, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(
+        ["thread", "open"],
+        replies: [],
+        input: "A first message\n" * 65536,
+      );
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
   test(
     "Given a reply piped in, when thread reply names its thread, then its request carries both and the server's line is printed.",
     () async {
