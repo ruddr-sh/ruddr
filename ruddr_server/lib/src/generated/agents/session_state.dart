@@ -19,6 +19,10 @@ enum SessionState implements _is.SerializableModel {
   runningBusy,
   notRunning,
 
+  /// A Codex thread a process holds (S100): open there, as Codex keeps no
+  /// record of idle or busy.
+  open,
+
   /// The records couldn't be read, so the server doesn't guess.
   unknown;
 
@@ -30,6 +34,8 @@ enum SessionState implements _is.SerializableModel {
         return SessionState.runningBusy;
       case 'notRunning':
         return SessionState.notRunning;
+      case 'open':
+        return SessionState.open;
       case 'unknown':
         return SessionState.unknown;
       default:

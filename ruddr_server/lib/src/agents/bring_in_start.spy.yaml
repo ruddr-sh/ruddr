@@ -1,0 +1,8 @@
+### What bringing a found session in started (S100; agents.md, No form):
+### its chat, at once, and how its session is coming.
+class: BringInStart
+fields:
+  outcome: BringInOutcome
+  chatId: int
+  ### How it's coming; null once it's in.
+  coming: ComingIn?

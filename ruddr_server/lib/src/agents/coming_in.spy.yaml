@@ -1,0 +1,21 @@
+### How a session brought in is coming (S100; docs/features/agents.md, No
+### form; SPEC §8.5): where it runs, it waits until it can come in, then
+### it resumes here. A chat's row says it until its agent is in.
+enum: ComingIn
+serialized: byName
+default: unknown
+values:
+  ### Resuming here: in once its agent has loaded the session.
+  - loading
+  ### An idle Claude session: stopped where it runs, then resumed here.
+  - stopping
+  ### A busy Claude session: stopped where it runs once its turn there
+  ### ends, then resumed here.
+  - afterTurn
+  ### A Codex session open elsewhere, as in Codex Desktop: resumed here
+  ### once you close it there.
+  - onceClosed
+  ### Dropped onto a chat still coming in: in as its member once that
+  ### chat's agent is.
+  - afterCoordinator
+  - unknown

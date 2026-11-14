@@ -226,6 +226,83 @@ final class TeamService {
     }
   }
 
+  /// Brings [request]'s session in, the app's way, as a member of the chat
+  /// you dropped it onto, [LaunchRequest.coordinatorChatId] (S100;
+  /// agents.md, p6 A): from that chat's project only (S67), named in its
+  /// team after the name you gave it, else its first message, as an hc
+  /// name, numbered when it's taken (`review-pages`, `review-pages-2`),
+  /// with no role. It answers once its chat stands, as
+  /// [AgentService.beginBringIn] does, and comes in once that chat's agent
+  /// is in. A repeat comes to the member the session is already.
+  ///
+  /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
+  /// member's chat, or a session whose folder is another project's; and
+  /// what a bring-in throws.
+  Future<BringInStart> bringInDropped(LaunchRequest request) async {
+    await agents.untilRead();
+    final team = request.coordinatorChatId!;
+    final coordinator = agents.chat(team);
+    if (coordinator == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $team',
+      );
+    }
+    if (coordinator.coordinatorChatId != null) {
+      throw _invalid(
+        'chat $team is a member of chat ${coordinator.coordinatorChatId}\'s '
+        'team: drop it onto that one, or bring it in alone',
+      );
+    }
+    if (_closed.contains(team)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'chat $team is pausing: it takes no more members',
+      );
+    }
+    // A member comes from its coordinator's project only (S67).
+    if (!await agents.inProjectOf(team, request.cwd)) {
+      throw _invalid(
+        '${request.cwd} is another project\'s than chat $team\'s: a member '
+        'comes from its coordinator\'s project only. Bring it in alone',
+      );
+    }
+    // A repeat is the member the session is already, by its name, so it
+    // comes to that one (§8.5, Again, safely).
+    final holder = agents.chats.values
+        .where((chat) => chat.sessionId == request.session)
+        .firstOrNull;
+    final again = holder?.coordinatorChatId == team ? holder?.memberName : null;
+    // From here to the reservation nothing is awaited: two bring-ins with
+    // one name make two members.
+    final name = again ?? _numbered(_nameFrom(request.name), _takenIn(team));
+    final starting = _starting[team] ??= {};
+    starting.add(name);
+    try {
+      return await agents.beginBringIn(request, memberName: name);
+    } finally {
+      starting.remove(name);
+      if (starting.isEmpty) {
+        _starting.remove(team);
+        _settled.remove(team)?.complete();
+      }
+    }
+  }
+
+  /// [given], a name you gave a session, as a member's name in its team:
+  /// lowercase, each run of anything but `a-z 0-9 _ -` one `-`, within
+  /// hc's 32 characters; `member` for none left.
+  static String _nameFrom(String? given) {
+    final name = (given ?? '')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_-]+'), '-')
+        .replaceAll(RegExp('-{2,}'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final cut = name.length > 32 ? name.substring(0, 32) : name;
+    final trimmed = cut.replaceAll(RegExp(r'-+$'), '');
+    return trimmed.isEmpty || trimmed == coordinator ? 'member' : trimmed;
+  }
+
   /// A role a session comes in recorded in: lowercase letters, digits and
   /// `-`.
   static final _role = RegExp(r'^[a-z0-9][a-z0-9-]*$');

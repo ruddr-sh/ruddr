@@ -54,9 +54,14 @@ final class ChatWorld {
   /// pages are read as it reads them. [hcTerminals] are the terminals hc
   /// holds as the server starts, as hc sends their records. [beforeRows]
   /// runs once the agents start, before the rail's rows and their tails, as
-  /// `run` starts the threads there (S94).
+  /// `run` starts the threads there (S94). On [core] and its [terminals],
+  /// it is a server started again on the hc a first one left; a session
+  /// coming in looks at where it runs every [sessionPoll].
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
+    FakeHcCore? core,
+    FakeTerminals? terminals,
+    Duration? sessionPoll,
     DateTime Function()? now,
     String? home,
     String hooksDirectory = '/srv/ruddr/hooks',
@@ -72,17 +77,17 @@ final class ChatWorld {
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
   }) async {
-    final core = await FakeHcCore.start();
-    addTearDown(core.stop);
-    final terminals = FakeTerminals(core, outside: outside);
+    final hc = core ?? await FakeHcCore.start();
+    if (core == null) addTearDown(hc.stop);
+    final fakes = terminals ?? FakeTerminals(hc, outside: outside);
     if (hcTerminals.isNotEmpty) {
       for (final record in hcTerminals) {
-        terminals.records[record['address']! as String] = record;
+        fakes.records[record['address']! as String] = record;
       }
-      core.terminals = terminals.records.values.toList();
+      hc.terminals = fakes.records.values.toList();
     }
     final gateway = HcGateway(
-      socketPath: core.socketPath,
+      socketPath: hc.socketPath,
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
     );
@@ -102,6 +107,7 @@ final class ChatWorld {
       pasteHold: pasteHold,
       outside: outside,
       images: images,
+      sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
     );
     final team = TeamService(
       agents: agents,
@@ -118,8 +124,8 @@ final class ChatWorld {
       pager: pager,
     );
     final world = ChatWorld._(
-      core,
-      terminals,
+      hc,
+      fakes,
       agents,
       transcripts,
       team,

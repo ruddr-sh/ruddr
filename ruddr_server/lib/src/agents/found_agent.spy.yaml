@@ -1,0 +1,25 @@
+### A session of yours, found where Claude and Codex keep them, that can
+### come in (S100; agents.md, A first start shows your running agents).
+class: FoundAgent
+fields:
+  kind: AgentKind
+  ### Claude's session id, or Codex's thread id.
+  session: String
+  ### The folder it ran in, where it resumes.
+  folder: String
+  ### How its folder stands to its repository's.
+  via: FoundVia
+  ### Its title: Claude's AI title, else its first message, on one line,
+  ### at most 200 characters; null for none.
+  title: String?
+  ### When its transcript was last written.
+  lastActivityAt: DateTime
+  ### Whether it runs, and how: idle or busy for Claude, open for Codex.
+  state: SessionState
+  ### Where it runs, read from its process; null while it doesn't.
+  place: FoundPlace?
+  ### The place's own name: herdr's terminal's, Orca's worktree's.
+  placeName: String?
+  ### The seed of its face, the same each time it's listed: its chat
+  ### keeps it when it comes in with it (LaunchRequest.avatarSeed).
+  avatarSeed: String

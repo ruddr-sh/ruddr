@@ -1,0 +1,146 @@
+import 'dart:io';
+
+/// A folder's git repository: its common git directory, by which each of
+/// its worktrees finds it wherever that directory is kept; the top of its
+/// main worktree; and the top of the folder's own worktree, the main one's
+/// in it.
+typedef Repository = ({String gitDir, String top, String worktree});
+
+/// What git says of folders' repositories (SPEC §19; S100): which one a
+/// folder is in, and the remotes by which a clone finds the repository it
+/// was cloned from. Read with [git] in [environment]; nothing is written.
+final class Repositories {
+  Repositories({
+    this.git = 'git',
+    this.environment,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  /// The git executable, and the environment it runs in.
+  final String git;
+  final Map<String, String>? environment;
+
+  final void Function(String message) _log;
+
+  /// The git repository [folder] is in, or null for a folder in none, or a
+  /// bare repository. In the main worktree, its top is the main top,
+  /// wherever its git directory is kept; in another, the main top is its
+  /// `.git`'s parent, else, as with a git directory kept apart (`git init
+  /// --separate-git-dir`), which git can't place, its own top: the git
+  /// directory still finds a project its main worktree made.
+  Future<Repository?> of(String folder) async {
+    final read = await _git(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+      '--git-dir',
+      '--show-toplevel',
+    ]);
+    if (read == null) return null;
+    final lines = [
+      for (final line in read.split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    // A bare repository has no worktree top.
+    if (lines.length != 3) return null;
+    final gitDir = await realPath(lines[0]);
+    final worktree = await realPath(lines[2]);
+    if (await realPath(lines[1]) == gitDir) {
+      return (gitDir: gitDir, top: worktree, worktree: worktree);
+    }
+    return (
+      gitDir: gitDir,
+      top: gitDir.endsWith('/.git') ? Directory(gitDir).parent.path : worktree,
+      worktree: worktree,
+    );
+  }
+
+  /// The addresses of [folder]'s repository's remotes, each as
+  /// [remoteKey] reads it: none for a folder in no repository, or a
+  /// repository with no remote.
+  Future<Set<String>> remotesOf(String folder) async {
+    final read = await _git(folder, [
+      'config',
+      '--get-regexp',
+      r'^remote\..*\.url$',
+    ], quiet: true);
+    if (read == null) return const {};
+    return {
+      for (final line in read.split('\n'))
+        if (line.trim().split(RegExp(r'\s+')) case [_, final url, ...])
+          remoteKey(url),
+    };
+  }
+
+  /// [url], a remote's address, as one key for every way of writing it:
+  /// `git@github.com:me/app.git`, `ssh://git@github.com/me/app` and
+  /// `https://github.com/me/app.git/` all read `github.com/me/app`; a
+  /// local repository's path reads as its path, with no `.git` at its end
+  /// and no trailing `/`, as its folder does.
+  static String remoteKey(String url) {
+    var key = url.trim();
+    final scheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').firstMatch(key);
+    if (scheme != null) {
+      key = key.substring(scheme.end);
+      final at = key.indexOf('@');
+      final slash = key.indexOf('/');
+      if (at >= 0 && (slash < 0 || at < slash)) key = key.substring(at + 1);
+    } else if (RegExp(r'^[^/@:]+@[^/:]+:').hasMatch(key)) {
+      // scp-like: `user@host:path`.
+      key = key.substring(key.indexOf('@') + 1).replaceFirst(':', '/');
+    }
+    if (key.startsWith('file:')) key = key.substring('file:'.length);
+    while (key.length > 1 && key.endsWith('/')) {
+      key = key.substring(0, key.length - 1);
+    }
+    if (key.endsWith('/.git')) {
+      key = key.substring(0, key.length - '/.git'.length);
+    } else if (key.endsWith('.git')) {
+      key = key.substring(0, key.length - '.git'.length);
+    }
+    final slash = key.indexOf('/');
+    // The host in lower case, as hosts are.
+    return slash > 0 && !key.startsWith('/')
+        ? '${key.substring(0, slash).toLowerCase()}${key.substring(slash)}'
+        : key;
+  }
+
+  /// [folder] as its real path: `..` and symbolic links read, so a folder
+  /// holds another as it does on disk; as written, trimmed, when it can't
+  /// be read.
+  static Future<String> realPath(String folder) async {
+    try {
+      return trimmed(await Directory(folder).resolveSymbolicLinks());
+    } on FileSystemException {
+      return trimmed(folder);
+    }
+  }
+
+  /// [folder] without a trailing slash.
+  static String trimmed(String folder) =>
+      folder.length > 1 && folder.endsWith('/')
+      ? folder.substring(0, folder.length - 1)
+      : folder;
+
+  /// What git printed for [args] in [folder], or null when it failed: a
+  /// failure to run git at all is logged, unless [quiet].
+  Future<String?> _git(
+    String folder,
+    List<String> args, {
+    bool quiet = false,
+  }) async {
+    final ProcessResult read;
+    try {
+      read = await Process.run(git, [
+        '-C',
+        folder,
+        ...args,
+      ], environment: environment);
+    } on ProcessException catch (error) {
+      if (!quiet) _log('could not run git in $folder: ${error.message}');
+      return null;
+    }
+    if (read.exitCode != 0) return null;
+    return read.stdout as String;
+  }
+}

@@ -15,6 +15,8 @@ import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
 import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
+import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
+    as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
@@ -37,10 +39,16 @@ import 'agents/agent_view.dart' as _i7toboks;
 import 'agents/approval_request.dart' as _ivp3ei8d;
 import 'agents/bring_in_outcome.dart' as _ixn6xgka;
 import 'agents/bring_in_result.dart' as _i1cj2i24;
+import 'agents/bring_in_start.dart' as _iperzs8b;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
+import 'agents/coming_in.dart' as _if6fjrzg;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
+import 'agents/found_agent.dart' as _iz8imw26;
+import 'agents/found_place.dart' as _if64mspp;
+import 'agents/found_repository.dart' as _iy34ghes;
+import 'agents/found_via.dart' as _i3bp1x15;
 import 'agents/held_dequeue.dart' as _iwdp4nuo;
 import 'agents/held_message.dart' as _izmubjjy;
 import 'agents/held_state.dart' as _iphg2u0l;
@@ -156,10 +164,16 @@ export 'agents/agent_view.dart';
 export 'agents/approval_request.dart';
 export 'agents/bring_in_outcome.dart';
 export 'agents/bring_in_result.dart';
+export 'agents/bring_in_start.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
+export 'agents/coming_in.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
+export 'agents/found_agent.dart';
+export 'agents/found_place.dart';
+export 'agents/found_repository.dart';
+export 'agents/found_via.dart';
 export 'agents/held_dequeue.dart';
 export 'agents/held_message.dart';
 export 'agents/held_state.dart';
@@ -290,10 +304,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivp3ei8d.ApprovalRequest>,
           _isc.getType<_ixn6xgka.BringInOutcome>,
           _isc.getType<_i1cj2i24.BringInResult>,
+          _isc.getType<_iperzs8b.BringInStart>,
           _isc.getType<_iz0ttvim.ChatPause>,
           _isc.getType<_iz6dwt1j.ChatPick>,
+          _isc.getType<_if6fjrzg.ComingIn>,
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
+          _isc.getType<_iz8imw26.FoundAgent>,
+          _isc.getType<_if64mspp.FoundPlace>,
+          _isc.getType<_iy34ghes.FoundRepository>,
+          _isc.getType<_i3bp1x15.FoundVia>,
           _isc.getType<_iwdp4nuo.HeldDequeue>,
           _isc.getType<_izmubjjy.HeldMessage>,
           _isc.getType<_iphg2u0l.HeldState>,
@@ -409,10 +429,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivp3ei8d.ApprovalRequest?>,
           _isc.getType<_ixn6xgka.BringInOutcome?>,
           _isc.getType<_i1cj2i24.BringInResult?>,
+          _isc.getType<_iperzs8b.BringInStart?>,
           _isc.getType<_iz0ttvim.ChatPause?>,
           _isc.getType<_iz6dwt1j.ChatPick?>,
+          _isc.getType<_if6fjrzg.ComingIn?>,
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
+          _isc.getType<_iz8imw26.FoundAgent?>,
+          _isc.getType<_if64mspp.FoundPlace?>,
+          _isc.getType<_iy34ghes.FoundRepository?>,
+          _isc.getType<_i3bp1x15.FoundVia?>,
           _isc.getType<_iwdp4nuo.HeldDequeue?>,
           _isc.getType<_izmubjjy.HeldMessage?>,
           _isc.getType<_iphg2u0l.HeldState?>,
@@ -520,6 +546,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_i7toboks.AgentView>>,
           _isc.getType<List<_i7toboks.AgentView>?>,
+          _isc.getType<List<_iz8imw26.FoundAgent>>,
           _isc.getType<List<_i1ptz1t8.ChatImage>>,
           _isc.getType<List<_i1ptz1t8.ChatImage>?>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
@@ -555,6 +582,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ifyec8zy.StateBlockView>?>,
           _isc.getType<List<_i57mmuz2.ChatThread>>,
           _isc.getType<List<_i57mmuz2.ChatThread>?>,
+          _isc.getType<List<_iqhy79nf.FoundRepository>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<int>>,
           _isc.getType<List<_idc6wgbi.AgentModels>>,
@@ -582,10 +610,16 @@ class Protocol extends _isc.SerializationManager
           'ApprovalRequest',
           'BringInOutcome',
           'BringInResult',
+          'BringInStart',
           'ChatPause',
           'ChatPick',
+          'ComingIn',
           'FleetEvent',
           'FleetEventKind',
+          'FoundAgent',
+          'FoundPlace',
+          'FoundRepository',
+          'FoundVia',
           'HeldDequeue',
           'HeldMessage',
           'HeldState',
@@ -752,17 +786,35 @@ class Protocol extends _isc.SerializationManager
     if (t == _i1cj2i24.BringInResult) {
       return _i1cj2i24.BringInResult.fromJson(data) as T;
     }
+    if (t == _iperzs8b.BringInStart) {
+      return _iperzs8b.BringInStart.fromJson(data) as T;
+    }
     if (t == _iz0ttvim.ChatPause) {
       return _iz0ttvim.ChatPause.fromJson(data) as T;
     }
     if (t == _iz6dwt1j.ChatPick) {
       return _iz6dwt1j.ChatPick.fromJson(data) as T;
     }
+    if (t == _if6fjrzg.ComingIn) {
+      return _if6fjrzg.ComingIn.fromJson(data) as T;
+    }
     if (t == _i05vqdbu.FleetEvent) {
       return _i05vqdbu.FleetEvent.fromJson(data) as T;
     }
     if (t == _ibwbjfb4.FleetEventKind) {
       return _ibwbjfb4.FleetEventKind.fromJson(data) as T;
+    }
+    if (t == _iz8imw26.FoundAgent) {
+      return _iz8imw26.FoundAgent.fromJson(data) as T;
+    }
+    if (t == _if64mspp.FoundPlace) {
+      return _if64mspp.FoundPlace.fromJson(data) as T;
+    }
+    if (t == _iy34ghes.FoundRepository) {
+      return _iy34ghes.FoundRepository.fromJson(data) as T;
+    }
+    if (t == _i3bp1x15.FoundVia) {
+      return _i3bp1x15.FoundVia.fromJson(data) as T;
     }
     if (t == _iwdp4nuo.HeldDequeue) {
       return _iwdp4nuo.HeldDequeue.fromJson(data) as T;
@@ -1115,11 +1167,17 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i1cj2i24.BringInResult.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iperzs8b.BringInStart?>()) {
+      return (data != null ? _iperzs8b.BringInStart.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iz0ttvim.ChatPause?>()) {
       return (data != null ? _iz0ttvim.ChatPause.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iz6dwt1j.ChatPick?>()) {
       return (data != null ? _iz6dwt1j.ChatPick.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_if6fjrzg.ComingIn?>()) {
+      return (data != null ? _if6fjrzg.ComingIn.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i05vqdbu.FleetEvent?>()) {
       return (data != null ? _i05vqdbu.FleetEvent.fromJson(data) : null) as T;
@@ -1127,6 +1185,19 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ibwbjfb4.FleetEventKind?>()) {
       return (data != null ? _ibwbjfb4.FleetEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iz8imw26.FoundAgent?>()) {
+      return (data != null ? _iz8imw26.FoundAgent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_if64mspp.FoundPlace?>()) {
+      return (data != null ? _if64mspp.FoundPlace.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iy34ghes.FoundRepository?>()) {
+      return (data != null ? _iy34ghes.FoundRepository.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i3bp1x15.FoundVia?>()) {
+      return (data != null ? _i3bp1x15.FoundVia.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iwdp4nuo.HeldDequeue?>()) {
       return (data != null ? _iwdp4nuo.HeldDequeue.fromJson(data) : null) as T;
@@ -1499,6 +1570,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_iz8imw26.FoundAgent>) {
+      return (data as List)
+              .map((e) => deserialize<_iz8imw26.FoundAgent>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i1ptz1t8.ChatImage>) {
       return (data as List)
               .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
@@ -1737,6 +1814,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_iqhy79nf.FoundRepository>) {
+      return (data as List)
+              .map((e) => deserialize<_iqhy79nf.FoundRepository>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ij3nmn02.AgentSession>) {
       return (data as List)
               .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
@@ -1822,10 +1905,16 @@ class Protocol extends _isc.SerializationManager
       _ivp3ei8d.ApprovalRequest => 'ApprovalRequest',
       _ixn6xgka.BringInOutcome => 'BringInOutcome',
       _i1cj2i24.BringInResult => 'BringInResult',
+      _iperzs8b.BringInStart => 'BringInStart',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
+      _if6fjrzg.ComingIn => 'ComingIn',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
+      _iz8imw26.FoundAgent => 'FoundAgent',
+      _if64mspp.FoundPlace => 'FoundPlace',
+      _iy34ghes.FoundRepository => 'FoundRepository',
+      _i3bp1x15.FoundVia => 'FoundVia',
       _iwdp4nuo.HeldDequeue => 'HeldDequeue',
       _izmubjjy.HeldMessage => 'HeldMessage',
       _iphg2u0l.HeldState => 'HeldState',
@@ -1967,14 +2056,26 @@ class Protocol extends _isc.SerializationManager
         return 'BringInOutcome';
       case _i1cj2i24.BringInResult():
         return 'BringInResult';
+      case _iperzs8b.BringInStart():
+        return 'BringInStart';
       case _iz0ttvim.ChatPause():
         return 'ChatPause';
       case _iz6dwt1j.ChatPick():
         return 'ChatPick';
+      case _if6fjrzg.ComingIn():
+        return 'ComingIn';
       case _i05vqdbu.FleetEvent():
         return 'FleetEvent';
       case _ibwbjfb4.FleetEventKind():
         return 'FleetEventKind';
+      case _iz8imw26.FoundAgent():
+        return 'FoundAgent';
+      case _if64mspp.FoundPlace():
+        return 'FoundPlace';
+      case _iy34ghes.FoundRepository():
+        return 'FoundRepository';
+      case _i3bp1x15.FoundVia():
+        return 'FoundVia';
       case _iwdp4nuo.HeldDequeue():
         return 'HeldDequeue';
       case _izmubjjy.HeldMessage():
@@ -2227,17 +2328,35 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'BringInResult') {
       return deserialize<_i1cj2i24.BringInResult>(data['data']);
     }
+    if (dataClassName == 'BringInStart') {
+      return deserialize<_iperzs8b.BringInStart>(data['data']);
+    }
     if (dataClassName == 'ChatPause') {
       return deserialize<_iz0ttvim.ChatPause>(data['data']);
     }
     if (dataClassName == 'ChatPick') {
       return deserialize<_iz6dwt1j.ChatPick>(data['data']);
     }
+    if (dataClassName == 'ComingIn') {
+      return deserialize<_if6fjrzg.ComingIn>(data['data']);
+    }
     if (dataClassName == 'FleetEvent') {
       return deserialize<_i05vqdbu.FleetEvent>(data['data']);
     }
     if (dataClassName == 'FleetEventKind') {
       return deserialize<_ibwbjfb4.FleetEventKind>(data['data']);
+    }
+    if (dataClassName == 'FoundAgent') {
+      return deserialize<_iz8imw26.FoundAgent>(data['data']);
+    }
+    if (dataClassName == 'FoundPlace') {
+      return deserialize<_if64mspp.FoundPlace>(data['data']);
+    }
+    if (dataClassName == 'FoundRepository') {
+      return deserialize<_iy34ghes.FoundRepository>(data['data']);
+    }
+    if (dataClassName == 'FoundVia') {
+      return deserialize<_i3bp1x15.FoundVia>(data['data']);
     }
     if (dataClassName == 'HeldDequeue') {
       return deserialize<_iwdp4nuo.HeldDequeue>(data['data']);

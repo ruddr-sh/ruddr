@@ -194,6 +194,35 @@ class Endpoints extends _is.EndpointDispatch {
                     params['request'],
                   ),
         ),
+        'found': _is.MethodConnector(
+          name: 'found',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .found(session),
+        ),
+        'bringInFound': _is.MethodConnector(
+          name: 'bringInFound',
+          params: {
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_iu2qilf2.LaunchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .bringInFound(
+                    session,
+                    params['request'],
+                  ),
+        ),
         'sessions': _is.MethodConnector(
           name: 'sessions',
           params: {

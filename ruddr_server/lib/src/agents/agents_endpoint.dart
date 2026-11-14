@@ -28,6 +28,27 @@ class AgentsEndpoint extends Endpoint {
   Future<BringInResult> bringIn(Session session, LaunchRequest request) =>
       RuddrServices.agents.bringIn(request);
 
+  /// Your sessions no chat holds, by repository, running or not (S100;
+  /// agents.md, A first start shows your running agents): each with its
+  /// title, how it stands, where it runs and its face's seed.
+  Future<List<FoundRepository>> found(Session session) =>
+      RuddrServices.found.list();
+
+  /// Brings a found session in, the app's way (S100; agents.md, No form):
+  /// answers once its chat stands, with how it's coming, and the rest goes
+  /// on, the chat's row telling it; with [LaunchRequest.coordinatorChatId],
+  /// as that chat's member. Yours alone: an agent's process is refused
+  /// (§20, Only the app speaks for you), as it stops what runs elsewhere.
+  Future<BringInStart> bringInFound(
+    Session session,
+    LaunchRequest request,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return request.coordinatorChatId == null
+        ? RuddrServices.agents.beginBringIn(request)
+        : RuddrServices.team.bringInDropped(request);
+  }
+
   /// The sessions of [kind] in [folder] that no chat holds, newest first,
   /// at most 20, for `bring_in.dart --list` (§8.5).
   Future<List<AgentSession>> sessions(

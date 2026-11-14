@@ -333,6 +333,14 @@ final class AgentService {
   /// written one at a time in the order they came.
   final _answerReads = <int, Future<void>>{};
 
+  /// The waits of sessions coming in (S100), which [close] wakes and lets
+  /// end, so none ends its chat as the server stops.
+  final _comingWaits = <Future<void>>{};
+
+  /// Completes as the server stops: a wait's look every [sessionPoll]
+  /// comes at once then.
+  final _stopping = Completer<void>();
+
   /// What each chat's reads of its answers asked for so far, the latest of
   /// each, and whether its news moved since its last write: a write takes
   /// all that came before it ran, so a run of turns read at once, as a
@@ -601,6 +609,13 @@ final class AgentService {
   /// the chats' answers is written (S82).
   Future<void> close() async {
     _closed = true;
+    if (!_stopping.isCompleted) _stopping.complete();
+    // Each session coming in stops waiting, its row kept for the next
+    // start (S100).
+    await Future.wait([
+      for (final waiting in _comingWaits.toList())
+        waiting.then<void>((_) {}, onError: (Object _) {}),
+    ]);
     await Future.wait(_answerReads.values.toList());
     if (!_loaded.isCompleted) {
       _loaded.completeError(
@@ -1555,9 +1570,162 @@ final class AgentService {
     return BringInResult(outcome: outcome, agent: agent);
   }
 
+  /// Brings [request]'s session in as [bringIn] does, the app's way (S100;
+  /// agents.md, No form): it answers once the session's chat stands, with
+  /// how it's coming, and the rest goes on, the chat's row saying how it's
+  /// coming until its agent is in, and its line why when it doesn't come
+  /// in. A session that runs elsewhere is never refused for it: a Claude
+  /// session stops there once idle, after its turn when busy, and a Codex
+  /// thread open elsewhere comes in once you close it there. With
+  /// [request]'s coordinatorChatId, it comes in as that chat's member named
+  /// [memberName], a child of that chat's agent once it's in; the caller
+  /// checks that it may.
+  ///
+  /// Throws as [bringIn] does, before the chat stands.
+  Future<BringInStart> beginBringIn(
+    LaunchRequest request, {
+    String? memberName,
+  }) async {
+    if (_given(request.session) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'name the session to bring in',
+      );
+    }
+    final coordinator = request.coordinatorChatId;
+    if (coordinator != null && memberName == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'a member comes in with its name in its team',
+      );
+    }
+    final started = Completer<BringInStart>();
+    final launch = _launch(
+      // Claude's stops where it runs; Codex's waits there for its close.
+      request.copyWith(stop: request.kind == AgentKind.claude),
+      member: coordinator == null
+          ? null
+          : (
+              coordinatorChatId: coordinator,
+              name: memberName!,
+              parent: null,
+              role: null,
+            ),
+      waiting: true,
+      onChat: (chatId, outcome, coming) {
+        if (started.isCompleted) return;
+        started.complete(
+          BringInStart(outcome: outcome, chatId: chatId, coming: coming),
+        );
+      },
+    );
+    unawaited(
+      launch.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          if (!started.isCompleted) {
+            started.completeError(error, stack);
+            return;
+          }
+          final why = switch (error) {
+            AgentException(:final message) => message,
+            _ => '$error',
+          };
+          _log('session ${request.session} didn\'t come in: $why');
+        },
+      ),
+    );
+    return started.future;
+  }
+
+  /// Takes up again [chatId]'s session's wait to come in, which the
+  /// server's stop cut short (S100; §8.5): it waits where it runs, as it
+  /// did, then its chat launches it with the labels and choices it would
+  /// have had. One whose transcript went, or that can't be told, doesn't
+  /// come in, its line saying why; a launch hc refuses is tried again at
+  /// the next start, the chat keeping its hold.
+  Future<void> _takeUpComing(int chatId) async {
+    final chat = _chats[chatId];
+    final session = chat?.sessionId;
+    final outside = this.outside;
+    if (chat == null ||
+        session == null ||
+        outside == null ||
+        !_launching.add(chatId)) {
+      return;
+    }
+    _log('taking up chat $chatId\'s session $session, which was coming in');
+    final kind = chat.agentKind;
+    try {
+      final found = await outside.find(kind, chat.cwd, session);
+      if (found == null) {
+        throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no session $session in ${chat.cwd}',
+        );
+      }
+      final (:run, :open) = await _runsNow(kind, session);
+      final coordinator = chat.coordinatorChatId;
+      // What its process ran with, which the wait reads while it runs
+      // (S48).
+      final LaunchChoices? commandLine;
+      try {
+        commandLine = await _waitToComeIn(
+          chatId,
+          session,
+          kind: kind,
+          member: coordinator == null
+              ? null
+              : (
+                  coordinatorChatId: coordinator,
+                  name: chat.memberName ?? '',
+                  parent: null,
+                  role: chat.role,
+                ),
+          run: run,
+          open: open,
+        );
+      } on Object {
+        // Told already, or left for the next start.
+        return;
+      }
+      await _keepSessionChoices(chatId, found.path, commandLine);
+      await _setUnanswered(chatId, true);
+    } on Object catch (error) {
+      _launching.remove(chatId);
+      // Stopping again, the wait stays for the start after (S100).
+      if (!_closed) await _didNotComeIn(chatId, error);
+      return;
+    }
+    try {
+      await _replay(
+        _chats[chatId]!,
+        LaunchRequest(kind: kind, cwd: chat.cwd, session: session),
+        session,
+        because:
+            'chat $chatId\'s session $session can come in now: '
+            'launching it',
+        // In only once loaded (§8.5).
+        loads: true,
+      );
+    } on Object catch (error) {
+      // A lost answer keeps the chat for its agent, as a replay's does;
+      // one that didn't load ended it, saying why.
+      _log('chat $chatId\'s session $session didn\'t launch: $error');
+    } finally {
+      _launching.remove(chatId);
+    }
+  }
+
+  /// [request]'s launch, or its session's bring-in: [onChat] hears of the
+  /// chat once it stands, with how the session is coming; [waiting], a
+  /// session that runs elsewhere comes in once it can, as [beginBringIn]
+  /// has it.
   Future<({BringInOutcome outcome, AgentView agent})> _launch(
     LaunchRequest request, {
     _Member? member,
+    _OnChat? onChat,
+    bool waiting = false,
   }) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
@@ -1608,7 +1776,7 @@ final class AgentService {
         : await models?.idOf(request.kind, asked);
     final coming = session == null
         ? null
-        : await _toBringIn(request, cwd, session);
+        : await _toBringIn(request, cwd, session, waiting: waiting);
     // A member's repeat is its own team's member of that name (S54).
     final holder = switch (coming) {
       _AlreadyIn(:final agent) => _chats[agent.chatId],
@@ -1630,8 +1798,10 @@ final class AgentService {
     switch (coming) {
       case _AlreadyIn(:final agent):
         _bringing.remove(session);
+        onChat?.call(agent.chatId, BringInOutcome.alreadyIn, null);
         return (outcome: BringInOutcome.alreadyIn, agent: agent);
       case _Stuck(:final chat):
+        onChat?.call(chat.id!, BringInOutcome.replayed, ComingIn.loading);
         try {
           return (
             outcome: BringInOutcome.replayed,
@@ -1654,6 +1824,11 @@ final class AgentService {
     final token = newToken(_secure, secret);
     // A new Codex session holds its skills from its developer instructions.
     final skills = _skillsFor(request.kind, member?.coordinatorChatId);
+    // What it waits for before it can come in (S100), on its row from the
+    // insert, so a restart takes it up again.
+    final wait = fresh == null
+        ? null
+        : _waitOf(member: member, run: fresh.run, open: fresh.open);
     final Chat chat;
     try {
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
@@ -1672,9 +1847,11 @@ final class AgentService {
               final seed? when seed.isNotEmpty => seed,
               _ => _drawSeed(),
             },
-            name: fresh?.found.firstMessage,
+            // The one you gave it (S100), else its first message.
+            name: _given(request.name) ?? fresh?.found.firstMessage,
             // The hold on the session, on disk from here (§8.5).
             sessionId: session,
+            comingIn: wait,
             role: roleName ?? member?.role,
             roleBody: roleBody,
             coordinatorChatId: member?.coordinatorChatId,
@@ -1695,20 +1872,30 @@ final class AgentService {
     }
     _chats[chat.id!] = chat;
     _launching.add(chat.id!);
-    final running = fresh?.run;
-    // Its process's command line, read while it runs (S48).
-    final commandLine = switch (running?.pid) {
-      final pid? => _commandLineOf(request.kind, pid),
-      null => null,
-    };
-    if (running != null) {
-      // The chat exists from the request on, while its session stops.
+    // What its process ran with, which the wait reads while it runs
+    // (S48): a session running outside always waits.
+    LaunchChoices? commandLine;
+    if (session != null) {
+      onChat?.call(
+        chat.id!,
+        BringInOutcome.broughtIn,
+        wait ?? ComingIn.loading,
+      );
+    }
+    // Shown from the request on, while its session waits.
+    final shown = wait != null;
+    if (shown) {
       _announce(chat);
       try {
-        await _stopOutside(chat.id!, session!, running);
+        commandLine = await _waitToComeIn(
+          chat.id!,
+          session!,
+          kind: request.kind,
+          member: member,
+          run: fresh!.run,
+          open: fresh.open,
+        );
       } on Object catch (error) {
-        _launching.remove(chat.id);
-        await _didNotComeIn(chat.id!, error);
         throw _agentError(error) ?? error;
       }
     }
@@ -1758,7 +1945,7 @@ final class AgentService {
       } on Object catch (error) {
         _launching.remove(chat.id);
         _dropHeld(chat.id!);
-        if (running != null) {
+        if (shown) {
           await _didNotComeIn(chat.id!, error);
         } else {
           _chats.remove(chat.id);
@@ -1776,7 +1963,7 @@ final class AgentService {
         kind: AgentErrorKind.invalid,
         message: 'session $session is $labelled',
       );
-      if (running != null) {
+      if (shown) {
         // It never ran: the hold ends with the chat.
         await _setUnanswered(chat.id!, false);
         await _didNotComeIn(chat.id!, error);
@@ -1796,7 +1983,11 @@ final class AgentService {
         cwd: cwd,
         env: recipe.env,
         labels: recipe.labels,
-        parent: member?.parent,
+        // One dropped onto its coordinator, a child of that one's agent,
+        // in now (S100).
+        parent: member == null
+            ? null
+            : member.parent ?? _liveAgentOf(member.coordinatorChatId)?.id,
         outliveParent: member != null,
         noNotify: member != null,
         timeout: runTimeout,
@@ -1806,7 +1997,7 @@ final class AgentService {
       _loading.remove(chat.id);
       if (_refused(error)) {
         _dropHeld(chat.id!);
-        if (running != null) {
+        if (shown) {
           // Shown since the request, and its session stopped outside: it
           // stays, ended, and hc's refusal ends its hold.
           await _setUnanswered(chat.id!, false);
@@ -1831,20 +2022,24 @@ final class AgentService {
           chat,
           terminal.address,
           failure,
-          shown: running != null,
+          shown: shown,
         );
         throw failure;
       }
     }
     _launching.remove(chat.id);
     // Only the address: the terminal may have ended already, and its end
-    // writes endedAt on its own.
+    // writes endedAt on its own. In, its session comes no longer (S100).
     try {
       await withSession(
         (db) => Chat.db.updateRow(
           db,
-          chat.copyWith(hcAddress: terminal.address, launchUnanswered: false),
-          columns: (t) => [t.hcAddress, t.launchUnanswered],
+          chat.copyWith(
+            hcAddress: terminal.address,
+            launchUnanswered: false,
+            comingIn: null,
+          ),
+          columns: (t) => [t.hcAddress, t.launchUnanswered, t.comingIn],
         ),
       );
     } on Object {
@@ -1854,6 +2049,7 @@ final class AgentService {
     _chats[chat.id!] = _chats[chat.id!]!.copyWith(
       hcAddress: terminal.address,
       launchUnanswered: false,
+      comingIn: null,
     );
     // Loaded, its agent joins the fleet as hc reports it now.
     final joined = _loading.remove(chat.id);
@@ -2103,12 +2299,15 @@ final class AgentService {
   /// The checks of a session coming in (§8.5), which hold it from here:
   /// what the chat that holds it, if one does, comes to ([_heldBy]); else
   /// its transcript in [cwd], and whether it runs: for Claude as its
-  /// records say, for Codex whether a process holds it.
+  /// records say, for Codex whether a process holds it. [waiting], as the
+  /// app's Bring in does (S100), a Codex thread another process holds
+  /// comes in once it lets go, where it's refused otherwise.
   Future<_BringIn> _toBringIn(
     LaunchRequest request,
     String cwd,
-    String session,
-  ) async {
+    String session, {
+    bool waiting = false,
+  }) async {
     AgentException refused(AgentErrorKind kind, String message) =>
         AgentException(kind: kind, message: message);
     final outside = this.outside;
@@ -2150,6 +2349,13 @@ final class AgentService {
         throw refused(AgentErrorKind.notFound, 'no session $session in $cwd');
       }
       if (kind != AgentKind.claude) {
+        if (waiting) {
+          return _Coming(
+            found,
+            null,
+            open: outside.codexHolders(session).isNotEmpty,
+          );
+        }
         _refuseIfHeld(session);
         return _Coming(found, null);
       }
@@ -2167,7 +2373,8 @@ final class AgentService {
             'session $session runs in process ${run.pid}, $doing: stop it '
             'there, or bring it in with stop',
           );
-        case SessionState.unknown:
+        // Codex's alone.
+        case SessionState.unknown || SessionState.open:
           throw refused(
             AgentErrorKind.running,
             'can\'t tell whether session $session runs: '
@@ -2257,16 +2464,72 @@ final class AgentService {
   /// on the session kept until hc answers or its terminal joins it. A
   /// refusal leaves the chat as it was, since its first launch may still
   /// run; a lost answer keeps it as [launch] does. Returns the agent hc ran.
+  ///
+  /// With [loads], as a session coming in after its wait (S100), its agent
+  /// stays out of the fleet until it loaded the session (§8.5, In only once
+  /// loaded); one that doesn't ends the chat, saying why, its terminal
+  /// stopped and removed, as a launch's that doesn't load, and throws why.
   Future<AgentView> _replay(
     Chat chat,
     LaunchRequest request,
-    String session,
-  ) async {
+    String session, {
+    String? because,
+    bool loads = false,
+  }) async {
     final chatId = chat.id!;
     _launching.add(chatId);
+    if (loads) _loading.add(chatId);
+    try {
+      return await _replayed(chat, request, session, because, loads);
+    } on _NotLoaded catch (failed) {
+      // Its agent never ran it: the row names no terminal, so the chat
+      // holds the session no more, and its rail says it stopped.
+      await _forgetTerminal(chatId);
+      await _notLoaded(
+        _chats[chatId] ?? chat,
+        failed.address,
+        failed.why,
+        shown: true,
+      );
+      throw failed.why;
+    } finally {
+      if (loads) _loading.remove(chatId);
+    }
+  }
+
+  /// Writes that [chatId]'s row names no terminal, its revival's agent
+  /// having never loaded its session (S100). A failed write is logged:
+  /// what's in memory says it.
+  Future<void> _forgetTerminal(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    _chats[chatId] = chat.copyWith(hcAddress: null);
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          _chats[chatId]!,
+          columns: (t) => [t.hcAddress],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not clear chat $chatId\'s terminal: $error');
+    }
+  }
+
+  /// [_replay]'s launch, its agent loading [session] first with [loads].
+  Future<AgentView> _replayed(
+    Chat chat,
+    LaunchRequest request,
+    String session,
+    String? because,
+    bool loads,
+  ) async {
+    final chatId = chat.id!;
     _log(
-      'chat $chatId\'s launch of session $session had no answer and hc shows '
-      'nothing of it: launching it again',
+      because ??
+          'chat $chatId\'s launch of session $session had no answer and hc '
+              'shows nothing of it: launching it again',
     );
     // A token of its own, made with the secret the row has kept since its
     // insert or its load, so it holds on disk before its agent can call,
@@ -2311,12 +2574,38 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
+        // One that loads it is coming in until it has (S100).
         revived: (chat, address) => chat.copyWith(
           hcAddress: address,
           launchUnanswered: false,
           endedAt: null,
+          comingIn: loads ? ComingIn.loading : null,
         ),
-        columns: (t) => [t.hcAddress, t.launchUnanswered, t.endedAt],
+        columns: (t) => [
+          t.hcAddress,
+          t.launchUnanswered,
+          t.endedAt,
+          t.comingIn,
+        ],
+        // Loaded, it comes no longer, and its agent joins the fleet as hc
+        // reports it now.
+        joined: !loads
+            ? null
+            : (terminal) async {
+                final failure = await _loadOf(
+                  terminal,
+                  chat.agentKind,
+                  session,
+                );
+                if (failure != null) {
+                  throw _NotLoaded(terminal.address, failure);
+                }
+                await _setComing(chatId, null);
+                _loading.remove(chatId);
+                if (gateway.terminals[terminal.address] case final now?) {
+                  _update(now);
+                }
+              },
       );
     } on _NotRun catch (failed) {
       final error = failed.error;
@@ -2346,8 +2635,9 @@ final class AgentService {
   /// its terminal to the chat, the row taking [revived]'s [columns] and its
   /// token's hash (§8.5): a bring-in's replay of a stuck launch, or a
   /// resume (§21). Its launching mark goes once hc answered and the row
-  /// holds the terminal; then [joined] runs, before an end it saw ends the
-  /// chat. Throws [_NotRun] with what [run] threw.
+  /// holds the terminal; then [joined] runs with it, before an end it saw
+  /// ends the chat. Throws [_NotRun] with what [run] threw, and what
+  /// [joined] throws.
   ///
   /// The terminals whose end the server sees until the revival is written:
   /// the chat has no terminal then, so their end ends nothing. A resync's
@@ -2362,7 +2652,7 @@ final class AgentService {
     required Future<HcTerminal> Function() run,
     required Chat Function(Chat chat, String address) revived,
     required List<Column> Function(ChatTable t) columns,
-    Future<void> Function()? joined,
+    Future<void> Function(HcTerminal terminal)? joined,
   }) async {
     final ended = <String>{};
     final known = gateway.terminals.keys.toSet();
@@ -2418,7 +2708,7 @@ final class AgentService {
     // Merged into the row as it is now: a rename may have landed meanwhile.
     _chats[chatId] = revived(_chats[chatId]!, terminal.address);
     _announce(_chats[chatId]!);
-    await joined?.call();
+    await joined?.call(terminal);
     // A terminal that ended or went before the revival was written, its
     // end read while the chat had no terminal, ends the chat now, as any
     // terminal that ends does.
@@ -2539,18 +2829,23 @@ final class AgentService {
         },
       );
     }
-    final held = {
-      ..._bringing,
-      for (final chat in _chats.values)
-        if (chat.sessionId case final session? when _holds(chat)) session,
-      for (final terminal in gateway.terminals.values)
-        for (final label in terminal.labels.keys)
-          if (label.startsWith('ruddr.s.')) label.substring('ruddr.s.'.length),
-      for (final row in await withSession((db) => ChatTranscript.db.find(db)))
-        row.sessionId,
-    };
+    final held = await heldSessions();
     return outside.list(kind, cwd, held: held.contains);
   }
+
+  /// The sessions the app holds (§8.5), which no bring-in lists: those
+  /// coming in, a chat's, one a terminal of the app's labels, and every one
+  /// a chat's transcripts name.
+  Future<Set<String>> heldSessions() async => {
+    ..._bringing,
+    for (final chat in _chats.values)
+      if (chat.sessionId case final session? when _holds(chat)) session,
+    for (final terminal in gateway.terminals.values)
+      for (final label in terminal.labels.keys)
+        if (label.startsWith('ruddr.s.')) label.substring('ruddr.s.'.length),
+    for (final row in await withSession((db) => ChatTranscript.db.find(db)))
+      row.sessionId,
+  };
 
   /// Stops [session] where it runs, as [run] first found it (§8.5): once
   /// its record says it's idle, ends the process the record names, and
@@ -2581,7 +2876,7 @@ final class AgentService {
         switch (now.state) {
           case SessionState.notRunning:
             return;
-          case SessionState.unknown:
+          case SessionState.unknown || SessionState.open:
             throw AgentException(
               kind: AgentErrorKind.running,
               message:
@@ -2589,8 +2884,10 @@ final class AgentService {
                   '${now.unknownBecause}',
             );
           case SessionState.runningBusy:
-            await Future<void>.delayed(sessionPoll);
+            await _setComing(chatId, ComingIn.afterTurn);
+            await _poll();
           case SessionState.runningIdle:
+            await _setComing(chatId, ComingIn.stopping);
             final pid = now.pid!;
             final procStart = now.procStart!;
             // Read again with nothing awaited before the signal: a turn
@@ -2617,6 +2914,217 @@ final class AgentService {
     }
   }
 
+  /// What [session] of [kind], coming in to [chatId], waits for before it
+  /// can (S100; §8.5), or null for nothing: a member's coordinator's agent
+  /// not in yet; a Claude session [run] names running, which stops there;
+  /// a Codex thread another process holds, [open].
+  ComingIn? _waitOf({_Member? member, ClaudeRun? run, bool open = false}) {
+    if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
+      return ComingIn.afterCoordinator;
+    }
+    if (run != null) {
+      return run.state == SessionState.runningBusy
+          ? ComingIn.afterTurn
+          : ComingIn.stopping;
+    }
+    return open ? ComingIn.onceClosed : null;
+  }
+
+  /// Waits until [session] of [kind], coming in to [chatId], can (S100;
+  /// §8.5), the chat's row saying how it's coming: a member's until its
+  /// coordinator's agent is in, then reading again how the session runs,
+  /// which that wait may have changed; then a Claude session that runs, as
+  /// [run] found it, until it stopped there ([_stopOutside]); a Codex
+  /// thread another process holds, [open], until it lets go. Returns the
+  /// choices the Claude process it stopped ran with, read from its command
+  /// line while it ran (S48); null for none. Throws why it can't come in:
+  /// the server stops, the coordinator's chat ends before it's in.
+  Future<LaunchChoices?> _untilFree(
+    int chatId,
+    String session, {
+    required AgentKind kind,
+    _Member? member,
+    ClaudeRun? run,
+    bool open = false,
+  }) async {
+    if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
+      await _untilCoordinator(chatId, member);
+      final now = await _runsNow(kind, session);
+      run = now.run;
+      open = now.open;
+    }
+    if (run != null) {
+      final commandLine = switch (run.pid) {
+        final pid? => _commandLineOf(kind, pid),
+        null => null,
+      };
+      await _stopOutside(chatId, session, run);
+      return commandLine;
+    }
+    if (open) await _untilClosed(chatId, session);
+    return null;
+  }
+
+  /// How [session] of [kind] runs outside now (S100): Claude's run, when
+  /// its records say it runs, else null; for Codex, whether another
+  /// process holds the thread. Throws [AgentException] `running` when
+  /// Claude's records can't tell.
+  Future<({ClaudeRun? run, bool open})> _runsNow(
+    AgentKind kind,
+    String session,
+  ) async {
+    final outside = this.outside!;
+    if (kind != AgentKind.claude) {
+      return (run: null, open: outside.codexHolders(session).isNotEmpty);
+    }
+    final now = (await outside.claudeRuns()).of(session);
+    switch (now.state) {
+      case SessionState.notRunning:
+        return (run: null, open: false);
+      case SessionState.runningIdle || SessionState.runningBusy:
+        return (run: now, open: false);
+      case SessionState.unknown || SessionState.open:
+        throw AgentException(
+          kind: AgentErrorKind.running,
+          message:
+              'can\'t tell whether session $session runs: '
+              '${now.unknownBecause}',
+        );
+    }
+  }
+
+  /// [chatId]'s wait for its session to come in ([_untilFree]), which
+  /// [close] wakes and lets end: a failure ends the chat with its reason,
+  /// unless the server stops, which leaves the wait on its row for the next
+  /// start (S100). Returns what [_untilFree] does; throws what the wait
+  /// threw.
+  Future<LaunchChoices?> _waitToComeIn(
+    int chatId,
+    String session, {
+    required AgentKind kind,
+    _Member? member,
+    ClaudeRun? run,
+    bool open = false,
+  }) {
+    final waiting = () async {
+      try {
+        return await _untilFree(
+          chatId,
+          session,
+          kind: kind,
+          member: member,
+          run: run,
+          open: open,
+        );
+      } on Object catch (error) {
+        _launching.remove(chatId);
+        if (!_closed) await _didNotComeIn(chatId, error);
+        rethrow;
+      }
+    }();
+    _comingWaits.add(waiting);
+    unawaited(
+      waiting
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() => _comingWaits.remove(waiting)),
+    );
+    return waiting;
+  }
+
+  /// A wait's next look, [sessionPoll] from now, or at once as the server
+  /// stops.
+  Future<void> _poll() => Future.any([
+    Future<void>.delayed(sessionPoll),
+    _stopping.future,
+  ]);
+
+  /// Waits until [member]'s coordinator's agent is in (S100), the member
+  /// coming in to [chatId] meanwhile.
+  Future<void> _untilCoordinator(int chatId, _Member member) async {
+    final coordinator = member.coordinatorChatId;
+    if (_liveAgentOf(coordinator) != null) return;
+    await _setComing(chatId, ComingIn.afterCoordinator);
+    _waiting[chatId] = _tell(
+      chatId,
+      'bring',
+      'This session comes in as a member once its coordinator is in',
+    );
+    try {
+      while (_liveAgentOf(coordinator) == null) {
+        if (_closed) {
+          throw AgentException(
+            kind: AgentErrorKind.unavailable,
+            message: 'the server stopped while it waited for its coordinator',
+          );
+        }
+        final chat = _chats[coordinator];
+        if (chat == null ||
+            (chat.endedAt != null &&
+                chat.pausedAt == null &&
+                chat.comingIn == null)) {
+          throw AgentException(
+            kind: AgentErrorKind.stopped,
+            message: 'its coordinator, chat $coordinator, didn\'t come in',
+          );
+        }
+        await _poll();
+      }
+    } finally {
+      _waiting.remove(chatId);
+    }
+  }
+
+  /// Waits until no process holds Codex's thread [session] (S100; §8.5),
+  /// read as [OutsideSessions.codexHolders] reads it, never by taking its
+  /// lock: once you close it where it's open, as in Codex Desktop.
+  Future<void> _untilClosed(int chatId, String session) async {
+    final outside = this.outside!;
+    if (outside.codexHolders(session).isEmpty) return;
+    await _setComing(chatId, ComingIn.onceClosed);
+    _waiting[chatId] = _tell(
+      chatId,
+      'bring',
+      'This session is open elsewhere: it comes in here once you close it '
+          'there',
+    );
+    try {
+      while (outside.codexHolders(session).isNotEmpty) {
+        if (_closed) {
+          throw AgentException(
+            kind: AgentErrorKind.unavailable,
+            message:
+                'the server stopped while session $session was open '
+                'elsewhere',
+          );
+        }
+        await _poll();
+      }
+    } finally {
+      _waiting.remove(chatId);
+    }
+  }
+
+  /// Writes on [chatId]'s row how its session is coming (S100), and tells
+  /// its watchers; nothing when it says so already. A failed write is
+  /// logged, and what's in memory says it.
+  Future<void> _setComing(int chatId, ComingIn? coming) async {
+    final chat = _chats[chatId];
+    if (chat == null || chat.comingIn == coming) return;
+    _chats[chatId] = chat.copyWith(comingIn: coming);
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          _chats[chatId]!,
+          columns: (t) => [t.comingIn],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not write how chat $chatId\'s session is coming: $error');
+    }
+    if (_chats[chatId] case final now?) _announce(now);
+  }
+
   /// Ends [chatId], whose session didn't come in for [error], telling its
   /// watchers why.
   Future<void> _didNotComeIn(int chatId, Object error) async {
@@ -2625,6 +3133,8 @@ final class AgentService {
       _ => _agentError(error)?.message ?? '$error',
     };
     _log('chat $chatId\'s session didn\'t come in: $reason');
+    // No longer coming (S100), and a restart takes nothing up.
+    await _setComing(chatId, null);
     // Its line and the launch's failure come once the row says it ended.
     await _ended(chatId);
     _tell(chatId, 'bring', 'The session didn\'t come in: $reason');
@@ -2728,10 +3238,13 @@ final class AgentService {
               resuming: resumed ? false : chat.resuming,
               relaunching: resumed ? false : chat.relaunching,
               inPauseAll: resumed ? false : chat.inPauseAll,
+              // Its agent is in (S100).
+              comingIn: null,
             ),
             columns: (t) => [
               t.hcAddress,
               t.launchUnanswered,
+              t.comingIn,
               if (revived) t.endedAt,
               if (resumed) ...[
                 t.pausedAt,
@@ -2757,6 +3270,7 @@ final class AgentService {
         resuming: resumed ? false : current.resuming,
         relaunching: resumed ? false : current.relaunching,
         inPauseAll: resumed ? false : current.inPauseAll,
+        comingIn: null,
       );
       _announce(_chats[chatId]!);
       if (resumed) await _resumedNow(chatId);
@@ -3974,7 +4488,7 @@ final class AgentService {
           t.pickModel,
           t.pickEffort,
         ],
-        joined: () => _resumedNow(chatId),
+        joined: (_) => _resumedNow(chatId),
       );
     } on _NotRun catch (failed) {
       final error = failed.error;
@@ -4465,6 +4979,14 @@ final class AgentService {
               chat.pausing &&
               _liveAgentOf(chatId) != null) {
             _endRelaunchLogged(chatId);
+          } else if (chat.comingIn != null &&
+              chat.hcAddress == null &&
+              chat.endedAt == null &&
+              !_launching.contains(chatId) &&
+              _reportedFor(chatId) == null) {
+            // A session that was coming in waits again where it runs
+            // (S100), and comes in once it can.
+            unawaited(_takeUpComing(chatId));
           }
         }
       case HcAdded(:final terminal) || HcChanged(:final terminal):
@@ -5499,8 +6021,11 @@ final class AgentService {
       final address = chat.hcAddress;
       if (chat.endedAt != null || chat.pausedAt != null) continue;
       if (address == null) {
+        // A session coming in (S100) waits again, as its row says.
         final waiting =
-            _launching.contains(chat.id) || _unclaimed.containsKey(chat.id);
+            _launching.contains(chat.id) ||
+            _unclaimed.containsKey(chat.id) ||
+            chat.comingIn != null;
         final reported = terminals.values.any(
           (terminal) => chatIdOf(terminal) == chat.id,
         );
@@ -5783,9 +6308,16 @@ final class _GoingIn {
 typedef _Member = ({
   int coordinatorChatId,
   String name,
-  String parent,
+  // Null for one dropped onto its coordinator (S100): its coordinator's
+  // agent's once it's in.
+  String? parent,
   String? role,
 });
+
+/// What [AgentService._launch] tells of a session coming in once its chat
+/// stands: what it came to, and how it's coming, null once it's in.
+typedef _OnChat =
+    void Function(int chatId, BringInOutcome outcome, ComingIn? coming);
 
 /// What a bring-in comes to (§8.5).
 sealed class _BringIn {}
@@ -5793,10 +6325,14 @@ sealed class _BringIn {}
 /// A session no chat holds, coming in to a new chat: its transcript, and
 /// the run that names it outside, to stop first.
 final class _Coming extends _BringIn {
-  _Coming(this.found, this.run);
+  _Coming(this.found, this.run, {this.open = false});
 
   final FoundSession found;
   final ClaudeRun? run;
+
+  /// A Codex thread another process holds, which comes in once it lets go
+  /// (S100).
+  final bool open;
 }
 
 /// A session whose chat's agent runs it already.
@@ -5820,4 +6356,13 @@ final class _NotRun implements Exception {
   _NotRun(this.error);
 
   final Object error;
+}
+
+/// A replay's agent at [address] that didn't load its session, for [why]
+/// (AgentService._replay, S100).
+final class _NotLoaded implements Exception {
+  _NotLoaded(this.address, this.why);
+
+  final String address;
+  final AgentException why;
 }

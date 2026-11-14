@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/coming_in.dart' as _i9s76aw9;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -49,6 +50,7 @@ abstract class Chat
     this.pickModel,
     this.pickEffort,
     bool? inPauseAll,
+    this.comingIn,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -90,6 +92,7 @@ abstract class Chat
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -153,6 +156,11 @@ abstract class Chat
       inPauseAll: jsonSerialization['inPauseAll'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
+      comingIn: jsonSerialization['comingIn'] == null
+          ? null
+          : _i9s76aw9.ComingIn.fromJson(
+              (jsonSerialization['comingIn'] as String),
+            ),
     );
   }
 
@@ -305,6 +313,13 @@ abstract class Chat
   /// waits and wakes nobody.
   bool inPauseAll;
 
+  /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
+  /// where it runs, its agent stopped there once idle or once its turn
+  /// ends, a Codex thread until no other process holds it, a member
+  /// until its coordinator's agent is in; cleared once its agent is in,
+  /// or when it didn't come in. A restart takes each wait up again.
+  _i9s76aw9.ComingIn? comingIn;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -340,6 +355,7 @@ abstract class Chat
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -376,6 +392,7 @@ abstract class Chat
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -414,6 +431,7 @@ abstract class Chat
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -458,6 +476,7 @@ class _ChatImpl extends Chat {
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -490,6 +509,7 @@ class _ChatImpl extends Chat {
          pickModel: pickModel,
          pickEffort: pickEffort,
          inPauseAll: inPauseAll,
+         comingIn: comingIn,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -528,6 +548,7 @@ class _ChatImpl extends Chat {
     Object? pickModel = _Undefined,
     Object? pickEffort = _Undefined,
     bool? inPauseAll,
+    Object? comingIn = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -565,6 +586,7 @@ class _ChatImpl extends Chat {
       pickModel: pickModel is String? ? pickModel : this.pickModel,
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
       inPauseAll: inPauseAll ?? this.inPauseAll,
+      comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
     );
   }
 }

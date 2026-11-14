@@ -1,0 +1,15 @@
+### How a found session's folder stands to the repository it's listed
+### under (S100; agents.md, By repository, never by folder).
+enum: FoundVia
+serialized: byName
+default: unknown
+values:
+  ### The repository's main worktree.
+  - main
+  ### Another worktree of it, found by git's common folder.
+  - worktree
+  ### A clone of it, found by its remote.
+  - clone
+  ### A folder in no repository, under the project that holds it.
+  - folder
+  - unknown

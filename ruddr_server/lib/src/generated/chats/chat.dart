@@ -14,6 +14,7 @@ import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
@@ -59,6 +60,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pickModel,
     this.pickEffort,
     bool? inPauseAll,
+    this.comingIn,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -108,6 +110,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -191,6 +194,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       inPauseAll: jsonSerialization['inPauseAll'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
+      comingIn: jsonSerialization['comingIn'] == null
+          ? null
+          : _i9s76aw9.ComingIn.fromJson(
+              (jsonSerialization['comingIn'] as String),
+            ),
     );
   }
 
@@ -385,6 +393,13 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// waits and wakes nobody.
   bool inPauseAll;
 
+  /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
+  /// where it runs, its agent stopped there once idle or once its turn
+  /// ends, a Codex thread until no other process holds it, a member
+  /// until its coordinator's agent is in; cleared once its agent is in,
+  /// or when it didn't come in. A restart takes each wait up again.
+  _i9s76aw9.ComingIn? comingIn;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -432,6 +447,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -477,6 +493,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -515,6 +532,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -589,6 +607,7 @@ class _ChatImpl extends Chat {
     String? pickModel,
     String? pickEffort,
     bool? inPauseAll,
+    _i9s76aw9.ComingIn? comingIn,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -629,6 +648,7 @@ class _ChatImpl extends Chat {
          pickModel: pickModel,
          pickEffort: pickEffort,
          inPauseAll: inPauseAll,
+         comingIn: comingIn,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -676,6 +696,7 @@ class _ChatImpl extends Chat {
     Object? pickModel = _Undefined,
     Object? pickEffort = _Undefined,
     bool? inPauseAll,
+    Object? comingIn = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -727,6 +748,7 @@ class _ChatImpl extends Chat {
       pickModel: pickModel is String? ? pickModel : this.pickModel,
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
       inPauseAll: inPauseAll ?? this.inPauseAll,
+      comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
     );
   }
 }
@@ -935,6 +957,13 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.inPauseAll,
     value,
   );
+
+  _is.ColumnValue<_i9s76aw9.ComingIn, _i9s76aw9.ComingIn> comingIn(
+    _i9s76aw9.ComingIn? value,
+  ) => _is.ColumnValue(
+    table.comingIn,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1100,6 +1129,11 @@ class ChatTable extends _is.Table<int?> {
       'inPauseAll',
       this,
       hasDefault: true,
+    );
+    comingIn = _is.ColumnEnum(
+      'comingIn',
+      this,
+      _is.EnumSerialization.byName,
     );
   }
 
@@ -1289,6 +1323,13 @@ class ChatTable extends _is.Table<int?> {
   /// waits and wakes nobody.
   late final _is.ColumnBool inPauseAll;
 
+  /// How its session, brought in, is coming (S100; SPEC §8.5): it waits
+  /// where it runs, its agent stopped there once idle or once its turn
+  /// ends, a Codex thread until no other process holds it, a member
+  /// until its coordinator's agent is in; cleared once its agent is in,
+  /// or when it didn't come in. A restart takes each wait up again.
+  late final _is.ColumnEnum<_i9s76aw9.ComingIn> comingIn;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1330,6 +1371,7 @@ class ChatTable extends _is.Table<int?> {
     pickModel,
     pickEffort,
     inPauseAll,
+    comingIn,
   ];
 }
 

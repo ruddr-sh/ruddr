@@ -111,6 +111,7 @@ String _stateOf(SessionState state) => switch (state) {
   SessionState.runningIdle => 'running idle',
   SessionState.runningBusy => 'running busy',
   SessionState.notRunning => 'not running',
+  SessionState.open => 'open',
   SessionState.unknown => 'unknown',
 };
 

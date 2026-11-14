@@ -434,8 +434,8 @@ stay yours.
 A session that ran outside the app comes in by resuming it under the app's
 launch (SPEC §8.5): `--resume <session>` for Claude, `resume <thread id>`
 for Codex, in its folder, as a new chat named after its first message, with
-no first message of its own. The app has no button for it: you ask an agent
-to run the script, mostly for the first migration. From `ruddr_client/`:
+no first message of its own. The app's way in is its Bring in (below);
+this script is for an agent you ask to run it. From `ruddr_client/`:
 
 ```
 dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
@@ -534,15 +534,61 @@ process that doesn't end leaves the chat ended, with the reason, and the
 session free. A shown chat whose session didn't come in, its stop or its
 launch refused, ends with the reason as a line. A chat's end is written
 first and only then shows anywhere, the line, the launch's failure, the
-rail and a reopened chat alike. A restart during the wait loses the
-request: the chat ends,
-its `resync` says the bring-in didn't finish and the session can be brought
-in again, and if the signal already went, the session no longer runs, so no
-stop is needed. Codex keeps no record, so you stop a Codex agent where it
-runs first. A probe on Claude Code 2.1.319 (`haiku`, a scratch folder, a
+rail and a reopened chat alike. A restart during the wait takes it up
+again (S100): the chat's row keeps how its session is coming
+(`Chat.comingIn`), so the server's next start, at hc's first snapshot,
+reads where the session runs anew, waits again, and then launches it in
+that chat, with its labels and choices; one whose transcript went, or that
+can't be told, ends with the reason. Its agent joins the fleet only once it
+has loaded the session, the row coming in (`loading`) until then; one that
+doesn't load ends the chat with the reason, its terminal stopped and
+removed and off its row, so the session can be brought in again. Codex
+keeps no record, so the script
+and `ruddr agent start` refuse a Codex agent another process holds: you
+stop it where it runs first. A probe on Claude Code 2.1.319 (`haiku`, a scratch folder, a
 core of its own) showed an idle session ended so keeps its transcript whole,
 adds its exit lines, and resumes with `source=resume`, the same id and file,
 and its history.
+
+#### The app's Bring in
+
+`agents.found()` (S100; `lib/src/agents/found_agents.dart`) lists every
+session the agents' homes hold that no chat holds and whose folder is still
+there, in any folder, running or not, by repository (`FoundRepository`): a
+worktree's under its repository by git's common folder, a clone's under the
+repository of its remote, any of its remotes matching the other's or naming
+its folder, as a local clone's does (`git@github.com:me/app.git`,
+`ssh://…` and `https://github.com/me/app.git` read alike;
+`lib/src/projects/repositories.dart`), each under its project's folder,
+else the main top its project would get; a folder in no repository under
+the project holding it, else alone. Each session (`FoundAgent`) says how
+its folder stands (`FoundVia`: main, worktree, clone, folder), its title,
+Claude's first `ai-title` in its start else its first message, how it
+stands (`SessionState`, `open` for a Codex thread a process holds), and
+where it runs, read from its process (`FoundPlace`): under one of hc's
+terminals the app didn't launch (`terminal.list`, beyond the mirror),
+herdr's, by its name; a thread a `codex app-server` holds, Codex
+Desktop's; a folder `orca worktree list --json` names, Windows'
+`\\wsl.localhost\<distro>\…` read as the path inside, Orca's, by the
+worktree's name; else a terminal of yours. A terminal of your own in an
+Orca worktree reads as Orca's. Its face's seed is drawn from its id, so
+every listing shows the same, and its chat takes it. The running come
+first, then the latest written; each transcript's start is read once while
+its size and time stay.
+
+`agents.bringInFound(request)`, yours alone as it stops what runs
+elsewhere, brings one in as `agents.bringIn` does, the same path, and
+answers once its chat stands (`BringInStart`: what it came to, its chat,
+how it's coming), the rest going on: the chat's row says how its session is
+coming (`ChatListRow.comingIn`) until its agent is in, and its line why when
+it doesn't come in. It never refuses a session that runs elsewhere: an idle
+Claude session stops there, a busy one after its turn, and a Codex thread
+open elsewhere comes in once no process holds it, read as the lock's
+holders, never by taking it. `LaunchRequest.name` names its chat, else its
+first message names it; with `.coordinatorChatId`, the chat you dropped it
+onto, it comes in as that chat's member, from that chat's project only
+(S67), named after its name as an hc name, numbered when taken, with no
+role, a child of that chat's agent once it's in, which it waits for.
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
@@ -699,9 +745,12 @@ threshold, with the rule off, or once it ran or was dropped in the stretch.
 is its real path, `..` and links read. A chat in a git repository joins its
 main repository's project, found by its common git directory, wherever
 that is kept (`git rev-parse --git-common-dir`), and made at its main
-worktree's top, so each worktree of it joins too; a chat outside git joins
-the project whose folder holds its own, the deepest; else it makes one of
-its folder. A member always takes
+worktree's top, so each worktree of it joins too; a chat in a clone of no
+project's joins the project of the repository it was cloned from, a remote
+of one naming the other's folder or a remote of it (S100), the earliest
+project first, while a clone with a project of its own keeps it; a chat
+outside git joins the project whose folder holds its own, the deepest;
+else it makes one of its folder. A member always takes
 its coordinator's. A project is named after its folder, and takes its
 palette key by that name in any case (larch warm, field_notebook green,
 pebble_sync_server or pebble_sync purple, serverpod blue, herdr teal),

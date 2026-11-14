@@ -1,0 +1,15 @@
+### Where a found session runs, read from its process (S100; agents.md, A
+### first start shows your running agents).
+enum: FoundPlace
+serialized: byName
+default: unknown
+values:
+  ### A terminal of herdr's, one hc runs that the app didn't launch.
+  - herdr
+  ### A worktree Orca keeps, as its CLI lists them.
+  - orca
+  ### Codex Desktop, whose daemon holds the thread.
+  - codexDesktop
+  ### A terminal of your own.
+  - terminal
+  - unknown

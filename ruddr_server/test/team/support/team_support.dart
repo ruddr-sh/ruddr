@@ -190,3 +190,40 @@ Future<String> gitRepository({String name = 'app', String? refFormat}) async {
   }
   return repository;
 }
+
+/// A clone of [repository] named [name], in a scratch folder of its own.
+Future<String> gitClone(String repository, {required String name}) async {
+  final parent = await Directory('/dev/shm').createTemp('clones.');
+  addTearDown(() => parent.delete(recursive: true));
+  final clone = '${parent.path}/$name';
+  final result = await Process.run('git', [
+    'clone',
+    '-q',
+    repository,
+    clone,
+  ], environment: scratchGit);
+  if (result.exitCode != 0) throw StateError('${result.stderr}');
+  return clone;
+}
+
+/// Sets [repository]'s remote `origin` to [url], adding it when it has
+/// none.
+Future<void> gitOrigin(String repository, String url) async {
+  final has = await Process.run('git', [
+    '-C',
+    repository,
+    'remote',
+  ], environment: scratchGit);
+  final result = await Process.run('git', [
+    '-C',
+    repository,
+    'remote',
+    if ((has.stdout as String).split('\n').contains('origin'))
+      'set-url'
+    else
+      'add',
+    'origin',
+    url,
+  ], environment: scratchGit);
+  if (result.exitCode != 0) throw StateError('${result.stderr}');
+}

@@ -37,7 +37,8 @@ final class OutsideHomes {
   /// [directoryOf] by, as run in [cwd], whose first message is
   /// [firstMessage], last written at [at]. Its reply names the [model] it
   /// answered on, the [requestedModel] it asked for and its [effort], and a
-  /// line after it its [permissionMode], each only when given.
+  /// line after it its [permissionMode], each only when given; then its
+  /// [aiTitle], as Claude titles a session.
   Future<String> claudeSession(
     String id, {
     required String cwd,
@@ -48,6 +49,7 @@ final class OutsideHomes {
     String? requestedModel,
     String? effort,
     String? permissionMode,
+    String? aiTitle,
   }) async {
     final directory = Directory(
       '$claude/projects/${(directoryOf ?? cwd).replaceAll(RegExp('[^A-Za-z0-9]'), '-')}',
@@ -94,6 +96,8 @@ final class OutsideHomes {
             'permissionMode': permissionMode,
             'sessionId': id,
           }),
+        if (aiTitle != null)
+          jsonEncode({'type': 'ai-title', 'aiTitle': aiTitle, 'sessionId': id}),
       ].map((line) => '$line\n').join(),
     );
     if (at != null) await file.setLastModified(at);

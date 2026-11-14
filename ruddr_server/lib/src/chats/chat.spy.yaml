@@ -149,3 +149,9 @@ fields:
   ### each live agent whose chat it holds. Another agent's message to it
   ### waits and wakes nobody.
   inPauseAll: bool, default=false
+  ### How its session, brought in, is coming (S100; SPEC §8.5): it waits
+  ### where it runs, its agent stopped there once idle or once its turn
+  ### ends, a Codex thread until no other process holds it, a member
+  ### until its coordinator's agent is in; cleared once its agent is in,
+  ### or when it didn't come in. A restart takes each wait up again.
+  comingIn: ComingIn?

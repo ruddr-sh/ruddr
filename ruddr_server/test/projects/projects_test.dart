@@ -71,6 +71,70 @@ void main() {
       });
     });
 
+    group(
+      'Given a chat in a git repository "app" whose origin is https://github.com/example/app.git, and a clone of it elsewhere whose origin is git@github.com:example/app.git,',
+      () {
+        late ChatWorld world;
+        late ProjectService projects;
+        late String clone;
+        late AgentView first;
+
+        setUpAll(() async {
+          projects = projectsOn();
+          world = await ChatWorld.start(builder, projects: projects);
+          final repository = await gitRepository(name: 'app');
+          await gitOrigin(repository, 'https://github.com/example/app.git');
+          clone = await gitClone(repository, name: 'app-copy');
+          await gitOrigin(clone, 'git@github.com:example/app.git');
+          first = await launchIn(world, repository);
+        });
+
+        test(
+          'when a chat launches in the clone, '
+          'then it joins the project of the repository it was cloned from (S100).',
+          () async {
+            final agent = await launchIn(world, clone);
+
+            expect(
+              world.agents.chat(agent.chatId)!.projectId,
+              world.agents.chat(first.chatId)!.projectId,
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given projects of the repositories "app" and "app-copy", made before both had the origin https://github.com/example/app.git,',
+      () {
+        late ChatWorld world;
+        late ProjectService projects;
+        late String copy;
+        late int copyProject;
+
+        setUpAll(() async {
+          projects = projectsOn();
+          world = await ChatWorld.start(builder, projects: projects);
+          final repository = await gitRepository(name: 'app');
+          copy = await gitRepository(name: 'app-copy');
+          await projects.projectFor(repository);
+          copyProject = await projects.projectFor(copy);
+          await gitOrigin(repository, 'https://github.com/example/app.git');
+          await gitOrigin(copy, 'https://github.com/example/app.git');
+        });
+
+        test(
+          'when a chat launches in "app-copy", '
+          'then it keeps that repository\'s own project.',
+          () async {
+            final agent = await launchIn(world, copy);
+
+            expect(world.agents.chat(agent.chatId)!.projectId, copyProject);
+          },
+        );
+      },
+    );
+
     group('Given a chat in a git repository "app",', () {
       late ChatWorld world;
       late ProjectService projects;

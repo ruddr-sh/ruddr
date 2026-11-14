@@ -70,13 +70,17 @@ void main() {
             core = await FakeHcCore.start();
             addTearDown(core.stop);
             FakeTerminals(core, outside: homes.sessions);
+            // Its first save alone, the new chat's: the row's later writes,
+            // as how it's coming (S100), find the turn as it is.
+            var saved = false;
             agents = await start(
               homes,
               core,
               sessionPoll: poll,
               withSession: <T>(action) async {
                 final result = await action(builder.build());
-                if (result is Chat && result.cwd == folder) {
+                if (!saved && result is Chat && result.cwd == folder) {
+                  saved = true;
                   await homes.record(
                     process.pid,
                     sessionId: session,

@@ -1,0 +1,13 @@
+### A repository and the sessions found in it, in its worktrees and in
+### its clones (S100; agents.md, By repository, never by folder).
+class: FoundRepository
+fields:
+  ### Its project's name, else its folder's.
+  name: String
+  ### Its project's folder, else the one its project would get: its main
+  ### worktree's top.
+  folder: String
+  ### Its project; null while it has none.
+  projectId: int?
+  ### Its sessions, the running first, then the latest written.
+  agents: List<FoundAgent>

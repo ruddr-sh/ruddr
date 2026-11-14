@@ -21,7 +21,11 @@ import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
 import 'package:ruddr_client/src/protocol/agents/agent_view.dart' as _igaqg2b9;
 import 'package:ruddr_client/src/protocol/agents/bring_in_result.dart'
     as _i3zxcj4u;
+import 'package:ruddr_client/src/protocol/agents/bring_in_start.dart'
+    as _ifgnkg5f;
 import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
+import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
+    as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
     as _i0ppx3sh;
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
@@ -119,6 +123,29 @@ class EndpointAgents extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<_i3zxcj4u.BringInResult>(
     'agents',
     'bringIn',
+    {'request': request},
+  );
+
+  /// Your sessions no chat holds, by repository, running or not (S100;
+  /// agents.md, A first start shows your running agents): each with its
+  /// title, how it stands, where it runs and its face's seed.
+  _ida.Future<List<_iqhy79nf.FoundRepository>> found() =>
+      caller.callServerEndpoint<List<_iqhy79nf.FoundRepository>>(
+        'agents',
+        'found',
+        {},
+      );
+
+  /// Brings a found session in, the app's way (S100; agents.md, No form):
+  /// answers once its chat stands, with how it's coming, and the rest goes
+  /// on, the chat's row telling it; with [LaunchRequest.coordinatorChatId],
+  /// as that chat's member. Yours alone: an agent's process is refused
+  /// (§20, Only the app speaks for you), as it stops what runs elsewhere.
+  _ida.Future<_ifgnkg5f.BringInStart> bringInFound(
+    _i0ppx3sh.LaunchRequest request,
+  ) => caller.callServerEndpoint<_ifgnkg5f.BringInStart>(
+    'agents',
+    'bringInFound',
     {'request': request},
   );
 

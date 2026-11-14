@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
@@ -7,6 +6,7 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 import '../agents/agent_service.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import 'repositories.dart';
 
 /// The projects and their notes (SPEC §6, §19).
 ///
@@ -28,12 +28,17 @@ final class ProjectService {
   ProjectService({
     required this.withSession,
     this.images,
-    this.git = 'git',
-    this.environment,
+    String git = 'git',
+    Map<String, String>? environment,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}),
+       repositories = Repositories(
+         git: git,
+         environment: environment,
+         log: log,
+       );
 
   final WithSession withSession;
 
@@ -41,9 +46,8 @@ final class ProjectService {
   /// with images is refused.
   final ChatImages? images;
 
-  /// The git executable, and the environment it runs in.
-  final String git;
-  final Map<String, String>? environment;
+  /// What git says of the folders' repositories.
+  final Repositories repositories;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -116,14 +120,17 @@ final class ProjectService {
 
   Future<int?> _projectFor(String cwd, {bool make = true}) async {
     await _read.future;
-    final folder = await _realPath(cwd);
-    final repository = await _repositoryOf(folder);
-    if (repository case (:final gitDir, :final top)) {
+    final folder = await Repositories.realPath(cwd);
+    final repository = await repositories.of(folder);
+    if (repository case (:final gitDir, :final top, worktree: _)) {
       for (final project in _projects) {
         if (project.gitDir == gitDir || project.folder == top) {
           return project.id!;
         }
       }
+      // A clone, where its remote's repository is (S100; agents.md, By
+      // repository): the project whose repository it was cloned from.
+      if (await _cloneOf(top) case final project?) return project.id!;
       return make ? _make(top, gitDir: gitDir) : null;
     }
     Project? holder;
@@ -136,54 +143,27 @@ final class ProjectService {
     return holder?.id ?? (make ? await _make(folder) : null);
   }
 
-  /// [folder] as its real path: `..` and symbolic links read, so a folder
-  /// holds another as it does on disk; as written, trimmed, when it can't
-  /// be read.
-  Future<String> _realPath(String folder) async {
-    try {
-      return _trimmed(await Directory(folder).resolveSymbolicLinks());
-    } on FileSystemException {
-      return _trimmed(folder);
+  /// The project whose repository the repository at [top] was cloned from,
+  /// or from whose remote both were (S100): one of [top]'s remotes names
+  /// the project's folder, or one of its remotes. The earliest project
+  /// first; none for a repository with no remote.
+  Future<Project?> _cloneOf(String top) async {
+    final remotes = await repositories.remotesOf(top);
+    if (remotes.isEmpty) return null;
+    for (final project in _projects) {
+      if (project.gitDir == null) continue;
+      final keys = _remotes[project.id!] ??= {
+        project.folder,
+        ...await repositories.remotesOf(project.folder),
+      };
+      if (keys.any(remotes.contains)) return project;
     }
+    return null;
   }
 
-  /// The git repository [folder] is in, or null for a folder in none: its
-  /// common git directory, and the top of its main worktree. In the main
-  /// worktree, that is its own top, wherever its git directory is kept; in
-  /// another, its `.git`'s parent, else, as with a git directory kept apart
-  /// (`git init --separate-git-dir`), which git can't place, its own top:
-  /// the git directory still finds a project its main worktree made.
-  Future<({String gitDir, String top})?> _repositoryOf(String folder) async {
-    final ProcessResult read;
-    try {
-      read = await Process.run(git, [
-        '-C',
-        folder,
-        'rev-parse',
-        '--path-format=absolute',
-        '--git-common-dir',
-        '--git-dir',
-        '--show-toplevel',
-      ], environment: environment);
-    } on ProcessException catch (error) {
-      _log('could not run git in $folder: ${error.message}');
-      return null;
-    }
-    if (read.exitCode != 0) return null;
-    final lines = [
-      for (final line in (read.stdout as String).split('\n'))
-        if (line.trim().isNotEmpty) line.trim(),
-    ];
-    // A bare repository has no worktree top.
-    if (lines.length != 3) return null;
-    final gitDir = await _realPath(lines[0]);
-    final top = await _realPath(lines[2]);
-    if (await _realPath(lines[1]) == gitDir) return (gitDir: gitDir, top: top);
-    return (
-      gitDir: gitDir,
-      top: gitDir.endsWith('/.git') ? Directory(gitDir).parent.path : top,
-    );
-  }
+  /// Each git project's folder and its remotes, as [_cloneOf] read them
+  /// first.
+  final _remotes = <int, Set<String>>{};
 
   Future<int> _make(String folder, {String? gitDir}) async {
     final name = folder == '/'
@@ -471,12 +451,6 @@ final class ProjectService {
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
   );
-
-  /// [folder] without a trailing slash.
-  static String _trimmed(String folder) =>
-      folder.length > 1 && folder.endsWith('/')
-      ? folder.substring(0, folder.length - 1)
-      : folder;
 
   /// Whether [outer] is [inner] or holds it.
   static bool _holds(String outer, String inner) =>

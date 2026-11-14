@@ -1,146 +1,216 @@
-import 'package:ruddr_server/src/agents/agent_service.dart';
-import 'package:ruddr_server/src/agents/outside_sessions.dart';
-import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
-import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/fake_core.dart';
+import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
-import 'support/timer_gate.dart';
 
-/// A restart while a session waits to stop outside loses the request (SPEC
-/// §8.5): the chat ends saying the session can be brought in again, and it
-/// can.
+/// A restart while a session waits where it runs to come in takes the
+/// wait up again (S100; SPEC §8.5): its chat's row keeps how it's coming,
+/// and the session comes in once it can, a restart being everyday here
+/// (agents survive every change, AGENTS.md). The transcripts are made up,
+/// in scratch homes.
 void main() {
-  withServerpod('A bring-in across a restart', (sessionBuilder, endpoints) {
-    Future<AgentService> start(
+  withServerpod('A bring-in across a restart', (sessionBuilder, _) {
+    var sessions = 0;
+
+    /// A session id of its own for each scenario: the database is shared.
+    String newSession() =>
+        '0b0e5d9c-aaaa-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
+
+    /// The chat services reading [homes]; on [core] and its [terminals]
+    /// when given, a server started again on the hc a first one left.
+    Future<ChatWorld> serverOn(OutsideHomes homes, {ChatWorld? after}) =>
+        ChatWorld.start(
+          sessionBuilder,
+          outside: homes.sessions,
+          core: after?.core,
+          terminals: after?.terminals,
+          sessionPoll: const Duration(milliseconds: 20),
+        );
+
+    /// Claude's session [session], busy in a process of its own in a new
+    /// folder of [homes], brought in to [world] and waiting for its turn
+    /// there. Returns its process and its chat.
+    Future<(OutsideProcess, int)> waitingForItsTurn(
+      ChatWorld world,
       OutsideHomes homes,
-      FakeHcCore core, {
-      Duration sessionPoll = const Duration(milliseconds: 20),
-    }) async {
-      final agents = AgentService(
-        gateway: HcGateway(
-          socketPath: core.socketPath,
-          minBackoff: const Duration(milliseconds: 10),
-          maxBackoff: const Duration(milliseconds: 40),
-        ),
-        hooksDirectory: '/srv/ruddr/hooks',
-        withSession: <T>(action) => action(sessionBuilder.build()),
-        outside: OutsideSessions(
-          claudeHome: homes.claude,
-          codexHome: homes.codex,
-        ),
-        sessionPoll: sessionPoll,
+      String session,
+    ) async {
+      final folder = await homes.folder('restart-$session');
+      await homes.claudeSession(session, cwd: folder);
+      final process = await OutsideProcess.start();
+      await homes.record(
+        process.pid,
+        sessionId: session,
+        procStart: process.procStart,
+        status: 'busy',
       );
-      addTearDown(agents.close);
-      await agents.start();
-      await until(() => agents.gateway.connected);
-      return agents;
+      final chatId = (await world.agents.beginBringIn(
+        LaunchRequest(kind: AgentKind.claude, cwd: folder, session: session),
+      )).chatId;
+      await until(
+        () => world.list.rowOf(chatId)?.comingIn == ComingIn.afterTurn,
+      );
+      return (process, chatId);
     }
 
     group(
-      'Given a Claude session waiting to stop outside when its server stops without a word,',
+      'Given Claude\'s session busy in a process of its own, brought in and waiting for its turn there as its server stopped,',
       () {
-        const session = '0b0e5d9c-aaaa-4a1a-8a1a-000000000001';
         late OutsideHomes homes;
-        late FakeHcCore core;
-        late String folder;
+        late ChatWorld before;
+        late OutsideProcess process;
         late int chatId;
 
         setUpAll(() async {
           homes = await OutsideHomes.create();
-          folder = await homes.folder('restart-during-wait');
-          await homes.claudeSession(session, cwd: folder);
-          final outside = await OutsideProcess.start();
-          await homes.record(
-            outside.pid,
-            sessionId: session,
-            procStart: outside.procStart,
-            status: 'busy',
+          before = await serverOn(homes);
+          (process, chatId) = await waitingForItsTurn(
+            before,
+            homes,
+            newSession(),
           );
-          core = await FakeHcCore.start();
-          addTearDown(core.stop);
-          FakeTerminals(core, outside: homes.sessions);
-          // Its next look at the record never comes: the server is gone.
-          final poll = TimerGate(const Duration(hours: 1));
-          final first = await poll.run(
-            () => start(homes, core, sessionPoll: poll.delay),
-          );
-          final before = first.chats.keys.toSet();
-          poll
-              .run(
-                () => first.launch(
-                  LaunchRequest(
-                    kind: AgentKind.claude,
-                    cwd: folder,
-                    session: session,
-                    stop: true,
-                  ),
-                ),
-              )
-              .ignore();
-          await until(() => poll.pending);
-          chatId = first.chats.keys.firstWhere((id) => !before.contains(id));
-          await first.close();
+          await before.close();
         });
 
         group('when the server starts again,', () {
-          late AgentService restarted;
-          late Chat? chat;
-          late List<ChatEvent> events;
-          late List<AgentSession> listed;
+          late ChatWorld after;
+          late Chat chat;
+          late ChatItem? line;
 
           setUpAll(() async {
-            restarted = await start(homes, core);
-            await until(() => restarted.chat(chatId)?.endedAt != null);
-            chat = restarted.chat(chatId);
-            final transcripts = TranscriptService(
-              gateway: restarted.gateway,
-              withSession: <T>(action) => action(sessionBuilder.build()),
-              chatOf: restarted.chat,
-            );
-            addTearDown(transcripts.close);
-            events = [];
-            final watch = ChatStreams(
-              agents: restarted,
-              transcripts: transcripts,
-            ).watch(chatId).listen(events.add);
-            addTearDown(watch.cancel);
-            await until(() => events.isNotEmpty);
-            listed = await restarted.sessions(AgentKind.claude, folder);
-          });
-
-          test('then the chat ends, with no agent.', () {
-            expect((chat?.endedAt != null, chat?.hcAddress), (true, null));
+            after = await serverOn(homes, after: before);
+            await until(() => after.list.rowOf(chatId) != null);
+            await until(() => after.agents.bringLine(chatId) != null);
+            chat = after.agents.chat(chatId)!;
+            line = after.agents.bringLine(chatId);
           });
 
           test(
-            'then its stream says the bring-in didn\'t finish and the session can come in again.',
+            'then its chat still waits, not ended, after its turn there.',
             () {
-              final line = events.first.items!.single;
-
               expect(
-                (events.first.kind, line.kind, line.text),
                 (
-                  ChatEventKind.resync,
-                  ChatItemKind.notice,
-                  'Bringing this session in didn\'t finish: it can be '
-                      'brought in again',
+                  chat.endedAt,
+                  chat.comingIn,
+                  after.list.rowOf(chatId)!.comingIn,
                 ),
+                (null, ComingIn.afterTurn, ComingIn.afterTurn),
               );
-              expect(line.id, startsWith('live:'));
             },
           );
 
-          test('then the session is listed again, to bring in.', () {
-            expect(listed.map((listed) => listed.id), [session]);
+          test('then its line says it comes in once its turn there ends.', () {
+            expect(
+              line?.text,
+              'This session runs outside the app: it comes in here once its '
+              'turn there ends',
+            );
+          });
+
+          test('then its process there runs on.', () {
+            expect(process.running, isTrue);
           });
         });
+      },
+    );
+
+    group(
+      'Given Claude\'s session busy in a process of its own, brought in and waiting for its turn there as its server stopped, and the server started again,',
+      () {
+        late OutsideHomes homes;
+        late ChatWorld after;
+        late OutsideProcess process;
+        late String session;
+        late int chatId;
+
+        setUpAll(() async {
+          homes = await OutsideHomes.create();
+          final before = await serverOn(homes);
+          session = newSession();
+          (process, chatId) = await waitingForItsTurn(before, homes, session);
+          await before.close();
+          after = await serverOn(homes, after: before);
+          await until(() => after.agents.bringLine(chatId) != null);
+        });
+
+        group('when its turn there ends,', () {
+          late Chat chat;
+
+          setUpAll(() async {
+            await homes.record(
+              process.pid,
+              sessionId: session,
+              procStart: process.procStart,
+            );
+            await until(() => after.agents.chat(chatId)?.hcAddress != null);
+            await until(() => !process.running);
+            chat = after.agents.chat(chatId)!;
+          });
+
+          test('then its process there is ended.', () {
+            expect(process.running, isFalse);
+          });
+
+          test(
+            'then the session comes in to that chat, its row coming no longer.',
+            () {
+              expect(
+                (chat.sessionId, chat.hcAddress != null, chat.comingIn),
+                (session, true, null),
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Codex\'s session open in another process, brought in and waiting for you to close it there as its server stopped, and the server started again,',
+      () {
+        late ChatWorld after;
+        late OutsideProcess holder;
+        late String session;
+        late int chatId;
+
+        setUpAll(() async {
+          final homes = await OutsideHomes.create();
+          final before = await serverOn(homes);
+          final folder = await homes.folder('closed-after-restart');
+          session = newSession();
+          await homes.codexRollout(session, cwd: folder);
+          holder = await OutsideProcess.start(
+            holding: homes.sessions.codexLockOf(session),
+          );
+          chatId = (await before.agents.beginBringIn(
+            LaunchRequest(kind: AgentKind.codex, cwd: folder, session: session),
+          )).chatId;
+          await until(
+            () => before.list.rowOf(chatId)?.comingIn == ComingIn.onceClosed,
+          );
+          await before.close();
+          after = await serverOn(homes, after: before);
+          await until(() => after.agents.bringLine(chatId) != null);
+        });
+
+        test(
+          'when you close it there, '
+          'then the session comes in to that chat, its row coming no longer.',
+          () async {
+            Process.killPid(holder.pid);
+            await until(() => after.agents.chat(chatId)?.hcAddress != null);
+            final chat = after.agents.chat(chatId)!;
+
+            expect(
+              (chat.sessionId, chat.hcAddress != null, chat.comingIn),
+              (session, true, null),
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

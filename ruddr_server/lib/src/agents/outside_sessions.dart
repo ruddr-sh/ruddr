@@ -13,6 +13,18 @@ typedef FoundSession = ({
   DateTime lastActivityAt,
 });
 
+/// A session of any folder that Claude's or Codex's home holds (S100): its
+/// folder as its own lines name it, and its title, Claude's AI title else
+/// its first message.
+typedef OutsideSession = ({
+  AgentKind kind,
+  String id,
+  String path,
+  String folder,
+  String? title,
+  DateTime lastActivityAt,
+});
+
 /// Whether a Claude session runs outside the app: the process its record
 /// names, while that process runs, and why its state is unknown.
 typedef ClaudeRun = ({
@@ -266,18 +278,59 @@ final class OutsideSessions {
     } on FileSystemException {
       return const [];
     }
-    final holders = <int>[];
+    return _holders(
+          (target) => target == lock || target == resolved ? thread : null,
+        )[thread] ??
+        const [];
+  }
+
+  /// The processes that hold each Codex thread, as [codexHolders] reads
+  /// them, all in one read of the processes (S100): the threads none holds
+  /// left out.
+  Map<String, List<int>> codexHeld() {
+    final locks = '$codexHome/thread-writer-locks';
+    final String resolved;
+    try {
+      resolved = Directory(locks).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return const {};
+    }
+    String? threadOf(String target) {
+      for (final folder in {locks, resolved}) {
+        if (!target.startsWith('$folder/') || !target.endsWith('.lock')) {
+          continue;
+        }
+        final name = target.substring(
+          folder.length + 1,
+          target.length - '.lock'.length,
+        );
+        if (sessionIdPattern.hasMatch(name)) return name;
+      }
+      return null;
+    }
+
+    return _holders(threadOf);
+  }
+
+  /// The processes with a descriptor open on a file [threadOf] names a
+  /// thread for, by that thread, each lowest first; read from
+  /// `<procRoot>/<pid>/fd` as `fuser` reads them. A process whose
+  /// descriptors can't be read, as one that ended meanwhile, holds
+  /// nothing.
+  Map<String, List<int>> _holders(String? Function(String target) threadOf) {
+    final held = <String, List<int>>{};
     final List<FileSystemEntity> processes;
     try {
       processes = Directory(procRoot).listSync(followLinks: false);
     } on FileSystemException {
-      return const [];
+      return held;
     }
     for (final process in processes) {
       final name = process.path.substring(process.path.lastIndexOf('/') + 1);
       final pid = int.tryParse(name);
       if (pid == null) continue;
       try {
+        final threads = <String>{};
         for (final fd in Directory(
           '${process.path}/fd',
         ).listSync(followLinks: false)) {
@@ -287,16 +340,19 @@ final class OutsideSessions {
           } on FileSystemException {
             continue;
           }
-          if (target == lock || target == resolved) {
-            holders.add(pid);
-            break;
-          }
+          if (threadOf(target) case final thread?) threads.add(thread);
+        }
+        for (final thread in threads) {
+          (held[thread] ??= []).add(pid);
         }
       } on FileSystemException {
         continue;
       }
     }
-    return holders..sort();
+    for (final pids in held.values) {
+      pids.sort();
+    }
+    return held;
   }
 
   /// A record's JSON, read again while it's being written: none when it
@@ -416,9 +472,40 @@ final class OutsideSessions {
     String id,
     File file,
   ) async {
+    final head = await _headOf(kind, id, file, until: folder);
+    if (head == null) return null;
+    final cwd = head.cwd;
+    if (kind == AgentKind.codex
+        ? cwd != folder
+        : cwd != null && cwd != folder) {
+      return null;
+    }
+    return (
+      id: id,
+      path: file.path,
+      firstMessage: head.firstMessage,
+      lastActivityAt: await _modified(file),
+    );
+  }
+
+  /// What the start of [file], [id]'s transcript, tells: the folder its
+  /// own lines name, Claude's first line with a `cwd`, Codex's
+  /// `session_meta`; its first message, yours or a task another agent sent
+  /// it (SPEC §9.4); and, [withTitle], Claude's first AI title. Null for a
+  /// rollout that doesn't read as [id]'s, or a file that can't be read.
+  /// With [until], the read stops at a folder that isn't it, as no session
+  /// of that folder's.
+  Future<({String? cwd, String? firstMessage, String? title})?> _headOf(
+    AgentKind kind,
+    String id,
+    File file, {
+    String? until,
+    bool withTitle = false,
+  }) async {
     final adapter = adapterFor(kind);
     String? cwd;
     String? firstMessage;
+    String? title;
     var first = true;
     try {
       await for (final line in _head(file)) {
@@ -428,37 +515,143 @@ final class OutsideSessions {
           final payload = json?['payload'];
           // A rollout that doesn't read as one is left out.
           if (json?['type'] != 'session_meta' || payload is! Map) return null;
-          if (payload['id'] != id || payload['cwd'] != folder) return null;
-          cwd = folder;
+          if (payload['id'] != id) return null;
+          if (payload['cwd'] case final String value) cwd = value;
+          if (until != null && cwd != until) break;
           continue;
         }
         if (kind == AgentKind.claude && cwd == null) {
           if (json?['cwd'] case final String value) {
             cwd = value;
-            if (cwd != folder) return null;
+            if (until != null && cwd != until) break;
           }
         }
+        final entry = firstMessage == null || (withTitle && title == null)
+            ? adapter.parse(line)
+            : null;
         if (firstMessage == null) {
-          // Yours, or a task another agent sent it (SPEC §9.4).
-          if (adapter.parse(line) case ItemEntry(:final item)
+          if (entry case ItemEntry(:final item)
               when (item.kind == ChatItemKind.userText ||
                       item.kind == ChatItemKind.fromAgent) &&
                   !item.queued) {
             firstMessage = oneLine(item.text ?? '');
           }
         }
-        if (firstMessage != null && cwd != null) break;
+        if (withTitle && title == null) {
+          if (entry case TitleEntry(title: final named)) {
+            title = oneLine(named);
+          }
+        }
+        if (firstMessage != null &&
+            cwd != null &&
+            (!withTitle || title != null)) {
+          break;
+        }
       }
     } on FileSystemException {
       return null;
     }
-    if (kind == AgentKind.codex && cwd != folder) return null;
-    return (
-      id: id,
-      path: file.path,
-      firstMessage: firstMessage,
-      lastActivityAt: await _modified(file),
-    );
+    return (cwd: cwd, firstMessage: firstMessage, title: title);
+  }
+
+  /// Every session Claude's and Codex's homes hold, in any folder (S100;
+  /// agents.md, A first start shows your running agents): its folder as
+  /// its own lines name it, its title, Claude's first AI title in its
+  /// start else its first message, and when it was last written. Each
+  /// transcript is read once while its size and time stay as they were;
+  /// one that names no folder is left out.
+  Future<List<OutsideSession>> all() async {
+    final found = <OutsideSession>[];
+    final seen = <String>{};
+    for (final kind in const [AgentKind.claude, AgentKind.codex]) {
+      final transcripts = switch (kind) {
+        AgentKind.claude => await _claudeTranscripts(),
+        _ => [
+          await for (final file in _rollouts())
+            if (_threadOf(file) case final id?) (id: id, file: file),
+        ],
+      };
+      for (final (:id, :file) in transcripts) {
+        seen.add(file.path);
+        final FileStat stat;
+        try {
+          stat = await file.stat();
+        } on FileSystemException {
+          continue;
+        }
+        if (stat.type != FileSystemEntityType.file) continue;
+        final kept = _heads[file.path];
+        if (kept != null &&
+            kept.size == stat.size &&
+            kept.modified == stat.modified) {
+          if (kept.session case final session?) found.add(session);
+          continue;
+        }
+        final head = await _headOf(kind, id, file, withTitle: true);
+        final cwd = head?.cwd;
+        final session = cwd == null
+            ? null
+            : (
+                kind: kind,
+                id: id,
+                path: file.path,
+                folder: _plain(cwd),
+                title: head?.title ?? head?.firstMessage,
+                lastActivityAt: stat.modified.toUtc(),
+              );
+        _heads[file.path] = (
+          size: stat.size,
+          modified: stat.modified,
+          session: session,
+        );
+        if (session != null) found.add(session);
+      }
+    }
+    _heads.removeWhere((path, _) => !seen.contains(path));
+    return found;
+  }
+
+  /// What [all] read of each transcript, by its path: its size and time
+  /// then, and the session it found in it, if any.
+  final _heads =
+      <String, ({int size, DateTime modified, OutsideSession? session})>{};
+
+  /// Every Claude transcript under `<claudeHome>/projects/`, by its name.
+  Future<List<({String id, File file})>> _claudeTranscripts() async {
+    final transcripts = <({String id, File file})>[];
+    final projects = Directory('$claudeHome/projects');
+    try {
+      if (!await projects.exists()) return transcripts;
+      await for (final directory in projects.list(followLinks: false)) {
+        if (directory is! Directory) continue;
+        await for (final entry in directory.list(followLinks: false)) {
+          final name = entry.uri.pathSegments.last;
+          if (entry is! File || !name.endsWith('.jsonl')) continue;
+          final id = name.substring(0, name.length - '.jsonl'.length);
+          if (sessionIdPattern.hasMatch(id)) {
+            transcripts.add((id: id, file: entry));
+          }
+        }
+      }
+    } on FileSystemException {
+      return transcripts;
+    }
+    return transcripts;
+  }
+
+  /// Process [pid]'s command line, its arguments in order; null when it's
+  /// gone or can't be read.
+  List<String>? commandOf(int pid) {
+    try {
+      final raw = File('$procRoot/$pid/cmdline').readAsStringSync();
+      final arguments = raw.split('\x00');
+      if (arguments.isNotEmpty && arguments.last.isEmpty) {
+        arguments.removeLast();
+      }
+      return arguments;
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// [folder] without the trailing `/` the agents never write in a `cwd`.

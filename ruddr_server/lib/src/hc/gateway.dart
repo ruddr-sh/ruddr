@@ -202,6 +202,14 @@ final class HcGateway {
         ),
       );
 
+  /// hc's live terminals, every one, whatever its labels (`terminal.list`):
+  /// beyond the mirror, which holds the app's alone, the ones you run in
+  /// herdr (S100). Throws as [call] does.
+  Future<List<HcTerminal>> listAll() async {
+    final listed = await call('terminal.list', const {});
+    return terminalsFromJson(listed is Map ? listed['terminals'] : null);
+  }
+
   /// Calls [method] on the live connection. Throws [HcUnavailableException]
   /// while disconnected, and [HcException] for hc's errors.
   Future<Object?> call(

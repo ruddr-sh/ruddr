@@ -29,6 +29,8 @@ abstract class LaunchRequest
     this.session,
     this.stop,
     this.avatarSeed,
+    this.name,
+    this.coordinatorChatId,
     this.role,
   });
 
@@ -42,6 +44,8 @@ abstract class LaunchRequest
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? name,
+    int? coordinatorChatId,
     String? role,
   }) = _LaunchRequestImpl;
 
@@ -62,6 +66,8 @@ abstract class LaunchRequest
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['stop']),
       avatarSeed: jsonSerialization['avatarSeed'] as String?,
+      name: jsonSerialization['name'] as String?,
+      coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
       role: jsonSerialization['role'] as String?,
     );
   }
@@ -98,6 +104,15 @@ abstract class LaunchRequest
   /// when it's missing, and keeps it on the chat row (SPEC §12.2).
   String? avatarSeed;
 
+  /// The name you gave a session coming in (S100), its chat's; else its
+  /// title, Claude's AI title or its first message.
+  String? name;
+
+  /// The chat a session coming in was dropped onto (S100; agents.md, p6
+  /// A): it comes in as that chat's member, from that chat's project only
+  /// (S67), named after [name] in its team.
+  int? coordinatorChatId;
+
   /// The role it starts in (SPEC §19), a file in the server's roles/
   /// folder whose body its agent gets as its own instructions, [task] going
   /// in alone; null for none. [kind] is Runs
@@ -119,6 +134,8 @@ abstract class LaunchRequest
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? name,
+    int? coordinatorChatId,
     String? role,
   });
   @override
@@ -135,6 +152,8 @@ abstract class LaunchRequest
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (role != null) 'role': role,
     };
   }
@@ -153,6 +172,8 @@ abstract class LaunchRequest
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
+      if (name != null) 'name': name,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (role != null) 'role': role,
     };
   }
@@ -176,6 +197,8 @@ class _LaunchRequestImpl extends LaunchRequest {
     String? session,
     bool? stop,
     String? avatarSeed,
+    String? name,
+    int? coordinatorChatId,
     String? role,
   }) : super._(
          kind: kind,
@@ -187,6 +210,8 @@ class _LaunchRequestImpl extends LaunchRequest {
          session: session,
          stop: stop,
          avatarSeed: avatarSeed,
+         name: name,
+         coordinatorChatId: coordinatorChatId,
          role: role,
        );
 
@@ -205,6 +230,8 @@ class _LaunchRequestImpl extends LaunchRequest {
     Object? session = _Undefined,
     Object? stop = _Undefined,
     Object? avatarSeed = _Undefined,
+    Object? name = _Undefined,
+    Object? coordinatorChatId = _Undefined,
     Object? role = _Undefined,
   }) {
     return LaunchRequest(
@@ -219,6 +246,10 @@ class _LaunchRequestImpl extends LaunchRequest {
       session: session is String? ? session : this.session,
       stop: stop is bool? ? stop : this.stop,
       avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
+      name: name is String? ? name : this.name,
+      coordinatorChatId: coordinatorChatId is int?
+          ? coordinatorChatId
+          : this.coordinatorChatId,
       role: role is String? ? role : this.role,
     );
   }

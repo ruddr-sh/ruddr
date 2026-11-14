@@ -22,8 +22,12 @@ import 'package:ruddr_server/src/generated/agents/agent_session.dart'
 import 'package:ruddr_server/src/generated/agents/agent_view.dart' as _ilf6m0r6;
 import 'package:ruddr_server/src/generated/agents/bring_in_result.dart'
     as _ids4dber;
+import 'package:ruddr_server/src/generated/agents/bring_in_start.dart'
+    as _izing8zq;
 import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
     as _ibu35xy6;
+import 'package:ruddr_server/src/generated/agents/found_repository.dart'
+    as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
 import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
@@ -425,6 +429,67 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_ids4dber.BringInResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_iozmkkfm.FoundRepository>> found(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'found',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'found',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_iozmkkfm.FoundRepository>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_izing8zq.BringInStart> bringInFound(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iu2qilf2.LaunchRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'bringInFound',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'bringInFound',
+          parameters: _ist.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_izing8zq.BringInStart>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

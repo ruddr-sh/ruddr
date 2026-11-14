@@ -16,6 +16,7 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
@@ -67,6 +68,7 @@ abstract class ChatListRow
     this.runsOn,
     this.pick,
     this.newsThread,
+    this.comingIn,
   });
 
   factory ChatListRow({
@@ -112,6 +114,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
     _i9mwe651.ChatThread? newsThread,
+    _i9s76aw9.ComingIn? comingIn,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -244,6 +247,11 @@ abstract class ChatListRow
           ? null
           : _iiuo4gst.Protocol().deserialize<_i9mwe651.ChatThread>(
               jsonSerialization['newsThread'],
+            ),
+      comingIn: jsonSerialization['comingIn'] == null
+          ? null
+          : _i9s76aw9.ComingIn.fromJson(
+              (jsonSerialization['comingIn'] as String),
             ),
     );
   }
@@ -419,6 +427,10 @@ abstract class ChatListRow
   /// started; null for none.
   _i9mwe651.ChatThread? newsThread;
 
+  /// How its session, brought in, is coming (S100; Chat.comingIn): it
+  /// waits where it runs; null once it's in, and for every other chat.
+  _i9s76aw9.ComingIn? comingIn;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -466,6 +478,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
+    _i9s76aw9.ComingIn? comingIn,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -516,6 +529,7 @@ abstract class ChatListRow
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (pick != null) 'pick': pick?.toJson(),
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -568,6 +582,7 @@ abstract class ChatListRow
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
+      if (comingIn != null) 'comingIn': comingIn?.toJson(),
     };
   }
 
@@ -638,6 +653,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
     _i9mwe651.ChatThread? newsThread,
+    _i9s76aw9.ComingIn? comingIn,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -681,6 +697,7 @@ class _ChatListRowImpl extends ChatListRow {
          runsOn: runsOn,
          pick: pick,
          newsThread: newsThread,
+         comingIn: comingIn,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -731,6 +748,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
+    Object? comingIn = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -811,6 +829,7 @@ class _ChatListRowImpl extends ChatListRow {
       newsThread: newsThread is _isc.UndefinedSentinel
           ? this.newsThread?.copyWith()
           : newsThread,
+      comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
     );
   }
 }

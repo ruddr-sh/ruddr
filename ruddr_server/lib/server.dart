@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
 import 'src/agents/codex_skills.dart';
+import 'src/agents/found_agents.dart';
 import 'src/agents/model_lists.dart';
 import 'src/agents/outside_sessions.dart';
 import 'src/agents/own_defaults.dart';
@@ -170,6 +171,18 @@ Future<Serverpod> run(List<String> args) async {
     );
   }
   final team = RuddrServices.team = TeamService(agents: agents);
+  // Your sessions by repository, for the app's Bring in (S100): read from
+  // the agents' homes, git and Orca's CLI, never written.
+  if (agents.outside case final outside?) {
+    RuddrServices.found = FoundAgents(
+      agents: agents,
+      outside: outside,
+      projects: projects,
+      orca: OrcaWorktrees(
+        log: (message) => stderr.writeln('found: $message'),
+      ),
+    );
+  }
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside
   // the roles; the checkout's own for a development run (README).

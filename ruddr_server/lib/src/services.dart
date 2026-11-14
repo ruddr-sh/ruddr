@@ -1,4 +1,5 @@
 import 'agents/agent_service.dart';
+import 'agents/found_agents.dart';
 import 'agents/model_lists.dart';
 import 'agents/owner_voice.dart';
 import 'agents/queue_pulls.dart';
@@ -116,6 +117,15 @@ abstract final class RuddrServices {
       _pulls ?? (throw StateError('the queue\'s pulls are not set up'));
 
   static set pulls(QueuePulls? pulls) => _pulls = pulls;
+
+  static FoundAgents? _found;
+
+  /// Your sessions, found by repository for Bring in (S100). Throws
+  /// [StateError] before `run` set them up.
+  static FoundAgents get found =>
+      _found ?? (throw StateError('the found sessions are not set up'));
+
+  static set found(FoundAgents? found) => _found = found;
 
   static TeamService? _team;
 

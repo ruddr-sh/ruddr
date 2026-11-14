@@ -7,5 +7,8 @@ values:
   - runningIdle
   - runningBusy
   - notRunning
+  ### A Codex thread a process holds (S100): open there, as Codex keeps no
+  ### record of idle or busy.
+  - open
   ### The records couldn't be read, so the server doesn't guess.
   - unknown
