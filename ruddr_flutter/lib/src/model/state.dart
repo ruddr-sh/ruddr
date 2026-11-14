@@ -5,10 +5,11 @@ import 'decision.dart';
 
 /// A chat's state as the window shows it (quiet.md, *The state*): its
 /// blocks, in the order each was first written, `now`, the headline, among
-/// them, and when you last looked.
+/// them, and when you last looked; and for a coordinator, its team's units,
+/// which draw Today and Next (state.md).
 @immutable
 class StateView {
-  const StateView({this.blocks = const [], this.seenAt});
+  const StateView({this.blocks = const [], this.seenAt, this.units = const []});
 
   final List<StateBlock> blocks;
 
@@ -16,9 +17,13 @@ class StateView {
   /// for none, when every block counts as changed.
   final DateTime? seenAt;
 
+  /// The units of the chat's team (S102): those open, and those landed or
+  /// dropped in the last 7 days; none for a chat with no team.
+  final List<StateUnit> units;
+
   /// Whether it has no block: its chat shows no strip (quiet.md, *No state,
   /// no strip*).
-  bool get isEmpty => blocks.isEmpty;
+  bool get isEmpty => blocks.isEmpty && units.isEmpty;
 
   /// The headline, `now`'s latest line, if it has one.
   String? get headline => blockOf(StateBlock.now)?.latest?.text;
@@ -93,17 +98,164 @@ class StateView {
     return newest;
   }
 
-  StateView copyWith({List<StateBlock>? blocks, DateTime? seenAt}) =>
-      StateView(blocks: blocks ?? this.blocks, seenAt: seenAt ?? this.seenAt);
+  StateView copyWith({
+    List<StateBlock>? blocks,
+    DateTime? seenAt,
+    List<StateUnit>? units,
+  }) => StateView(
+    blocks: blocks ?? this.blocks,
+    seenAt: seenAt ?? this.seenAt,
+    units: units ?? this.units,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is StateView &&
       listEquals(other.blocks, blocks) &&
-      other.seenAt == seenAt;
+      other.seenAt == seenAt &&
+      listEquals(other.units, units);
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(blocks), seenAt);
+  int get hashCode =>
+      Object.hash(Object.hashAll(blocks), seenAt, Object.hashAll(units));
+}
+
+/// A unit of the team, as its coordinator's state draws it (S102; state.md,
+/// *Today and Next*): a bar on the lane of whoever took each of its steps,
+/// from one to the next, and a block in its member's Next while it waits
+/// there.
+@immutable
+class StateUnit {
+  const StateUnit({
+    required this.name,
+    required this.title,
+    required this.kind,
+    required this.member,
+    this.reviewer,
+    required this.status,
+    required this.place,
+    this.item,
+    this.steps = const [],
+  });
+
+  /// Its name, as `S79`.
+  final String name;
+  final String title;
+
+  /// A feature or a fix.
+  final StateKind kind;
+
+  /// The member who builds it, by its name in the team.
+  final String member;
+
+  /// The member who reviews it; null for a light unit.
+  final String? reviewer;
+  final UnitStatus status;
+
+  /// Its place in its member's order: the lower first.
+  final int place;
+
+  /// The id of the coordinator's item it's under; null for none.
+  final String? item;
+
+  /// Its steps, the oldest first.
+  final List<UnitStep> steps;
+
+  /// When it first started; null while it hasn't.
+  DateTime? get startedAt =>
+      steps.where((step) => step.kind == UnitStepKind.started).firstOrNull?.at;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StateUnit &&
+      other.name == name &&
+      other.title == title &&
+      other.kind == kind &&
+      other.member == member &&
+      other.reviewer == reviewer &&
+      other.status == status &&
+      other.place == place &&
+      other.item == item &&
+      listEquals(other.steps, steps);
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    title,
+    kind,
+    member,
+    reviewer,
+    status,
+    place,
+    item,
+    Object.hashAll(steps),
+  );
+}
+
+/// Where a unit stands (S79).
+enum UnitStatus {
+  queued,
+  working,
+  review,
+  fixing,
+  passed,
+  parked,
+  held,
+  landed,
+  dropped,
+
+  /// One the app doesn't know yet, as from a newer server.
+  other,
+}
+
+/// One step of a unit, with its time, who took it, a member's name or
+/// `coordinator`, and the unit's round then.
+@immutable
+class UnitStep {
+  const UnitStep({
+    required this.at,
+    required this.kind,
+    required this.by,
+    this.round = 1,
+  });
+
+  final DateTime at;
+  final UnitStepKind kind;
+  final String by;
+  final int round;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnitStep &&
+      other.at == at &&
+      other.kind == kind &&
+      other.by == by &&
+      other.round == round;
+
+  @override
+  int get hashCode => Object.hash(at, kind, by, round);
+}
+
+/// What a unit's step is (S79).
+enum UnitStepKind {
+  added,
+  started,
+  done,
+  findings,
+  passed,
+  parked,
+  asked,
+  blocked,
+  answered,
+  held,
+  released,
+  moved,
+  dropped,
+  stalled,
+  landed,
+
+  /// One the app doesn't know yet.
+  other,
 }
 
 /// One block of a chat's state: the headline, `now`, or one with a title

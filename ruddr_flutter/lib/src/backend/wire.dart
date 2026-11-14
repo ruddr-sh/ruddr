@@ -517,6 +517,40 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
   );
 }
 
+/// [unit] of a coordinator's team as its state draws it (S102), a status or
+/// a step the window doesn't know yet as other.
+StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
+  name: unit.name,
+  title: unit.title,
+  kind: switch (unit.kind) {
+    wire.StateItemKind.feature => StateKind.feature,
+    wire.StateItemKind.fix => StateKind.fix,
+    _ => StateKind.other,
+  },
+  member: unit.member,
+  reviewer: unit.reviewer,
+  status:
+      UnitStatus.values
+          .where((status) => status.name == unit.status.name)
+          .firstOrNull ??
+      UnitStatus.other,
+  place: unit.place,
+  item: unit.item,
+  steps: List.unmodifiable([
+    for (final step in unit.steps)
+      UnitStep(
+        at: step.at,
+        kind:
+            UnitStepKind.values
+                .where((kind) => kind.name == step.kind.name)
+                .firstOrNull ??
+            UnitStepKind.other,
+        by: step.by,
+        round: step.round,
+      ),
+  ]),
+);
+
 /// [block] of a chat's state as the window shows it, its members by their
 /// chats, and each entry of its thread the window knows the kind of.
 StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(

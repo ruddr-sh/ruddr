@@ -1,0 +1,1532 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/shell/state_panel.dart';
+import 'package:ruddr_flutter/src/shell/state_today.dart';
+
+import '../support/app.dart';
+import '../support/motion.dart';
+import '../support/state_page_fixtures.dart';
+import '../support/state_strip.dart';
+import '../support/system.dart';
+
+/// A window wide enough for the implementer's whole Next.
+const wide = Size(1600, 800);
+
+/// Opens Sync v2's state on [backend], in a window the size of a drawing,
+/// or [window] when given, at the time page 8 was drawn, or [at].
+Future<void> openToday(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size window = const Size(1280, 800),
+  DateTime? at,
+}) async {
+  await showStatePage(
+    tester,
+    backend,
+    StatePage.syncV2.id,
+    window: window,
+    at: at,
+  );
+  await openState(tester);
+}
+
+/// Whether [a] and [b] are the same place, within a pixel.
+bool near(double a, double b) => (a - b).abs() < 1;
+
+/// The hours its axis names at 4 h, which [xAt] reads.
+final five = StatePage.at(17, 0);
+final six = StatePage.at(18, 0);
+
+void main() {
+  group("Given Sync v2 coming back with its team's units, its state open,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+    testWidgets(
+      'when it shows, '
+      "then its lanes are the coordinator's, the reviewer's and the implementer's, in its team's order.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final tops = [
+          for (final lane in ['coordinator', 'reviewer', 'implementer'])
+            tester.getTopLeft(inToday(find.text(lane))).dy,
+        ];
+
+        expect(tops, orderedEquals([...tops]..sort()));
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      "then Batch uploads waits on you, hatched on the implementer's lane up to now, with waits on you under it.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final wait = barOf('Batch uploads', TodayWork.wait);
+
+        expect(
+          (
+            implementer: onLane(tester, wait, 'implementer'),
+            toNow: near(
+              tester.getRect(wait).right,
+              xAt(tester, StatePage.drawnAt, five, six),
+            ),
+            under: inToday(find.text('waits on you')).evaluate().length,
+          ),
+          (implementer: true, toNow: true, under: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      "then Conflict resolution's re-review goes on at now on the reviewer's lane, ringed, with re-review under it.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final review = barOf('Conflict resolution', TodayWork.review).last;
+
+        expect(
+          (
+            reviewer: onLane(tester, review, 'reviewer'),
+            toNow: near(
+              tester.getRect(review).right,
+              xAt(tester, StatePage.drawnAt, five, six),
+            ),
+            live: tester.widget<TodayBar>(review).live,
+            under: inToday(find.text('re-review')).evaluate().length,
+          ),
+          (reviewer: true, toNow: true, live: true, under: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      "then the implementer's Batch uploads stops at 18:12, where Conflict resolution's fixes begin.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final batch = tester.getRect(barOf('Batch uploads', TodayWork.build));
+        final fixes = tester.getRect(
+          barOf('Conflict resolution', TodayWork.fix).last,
+        );
+
+        expect(
+          (
+            stops: near(
+              batch.right,
+              xAt(tester, StatePage.at(18, 12), five, six),
+            ),
+            fixes: near(fixes.left, batch.right),
+          ),
+          (stops: true, fixes: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      "then Crash on an empty table's review passed on the reviewer's lane, a ✓ in it.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final review = barOf('Crash on an empty table', TodayWork.review);
+
+        expect(
+          (
+            reviewer: onLane(tester, review, 'reviewer'),
+            check: find
+                .descendant(of: review, matching: find.text('✓'))
+                .evaluate()
+                .length,
+          ),
+          (reviewer: true, check: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      "then the coordinator's lane marks 0.9.2 released, Retry backoff landed and two re-reviews, in the order they came.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final marks = [
+          inToday(find.text('0.9.2 released')),
+          inToday(find.text('Retry backoff landed')),
+          inToday(find.text('To re-review')).first,
+          inToday(find.text('To re-review')).last,
+        ];
+        final lefts = [for (final mark in marks) tester.getTopLeft(mark).dx];
+
+        expect(
+          (
+            coordinator: marks.every(
+              (mark) => onLane(tester, mark, 'coordinator'),
+            ),
+            inOrder: listEquals(lefts, [...lefts]..sort()),
+          ),
+          (coordinator: true, inOrder: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      'then the dashed line stands at 16:30, where you last read it, under its words.',
+      (tester) async {
+        await openToday(tester, backend);
+
+        expect(
+          (
+            line: near(
+              readLineX(tester),
+              xAt(tester, StatePage.readAt, five, six),
+            ),
+            words: near(
+              tester.getCenter(inToday(find.text('read 16:30'))).dx,
+              readLineX(tester),
+            ),
+          ),
+          (line: true, words: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      'then the legend names Conflict resolution, Batch uploads, Crash on an empty table and Retry backoff, in the order they first came.',
+      (tester) async {
+        await openToday(tester, backend);
+
+        // The legend comes after the lanes, so its words are the last.
+        final lefts = [
+          for (final title in [
+            'Conflict resolution',
+            'Batch uploads',
+            'Crash on an empty table',
+            'Retry backoff',
+          ])
+            tester.getTopLeft(inToday(find.text(title)).last).dx,
+        ];
+
+        expect(lefts, orderedEquals([...lefts]..sort()));
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then each unit's bars share its colour, apart from the others'.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      Color colourOf(Finder bar) => tester.widget<TodayBar>(bar).colour;
+      final conflicts = {
+        colourOf(barOf('Conflict resolution', TodayWork.build)),
+        colourOf(barOf('Conflict resolution', TodayWork.fix).first),
+        colourOf(barOf('Conflict resolution', TodayWork.review).first),
+      };
+      final others = {
+        colourOf(barOf('Batch uploads', TodayWork.build)),
+        colourOf(barOf('Crash on an empty table', TodayWork.build)),
+        colourOf(barOf('Retry backoff', TodayWork.build)),
+      };
+
+      expect(
+        (
+          conflicts: conflicts.length,
+          others: others.length,
+          apart: !others.contains(conflicts.first),
+        ),
+        (conflicts: 1, others: 3, apart: true),
+      );
+    });
+
+    testWidgets(
+      'when it shows, '
+      "then the implementer's Next holds Batch retries first, and says how many more of its order there are.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final shown = nextOn(tester, 'implementer');
+        final more = tester.widget<Text>(inToday(find.textContaining('+')));
+
+        expect(
+          (first: shown.first, all: shown.length + int.parse(more.data!)),
+          (first: 'Batch retries', all: 4),
+        );
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then its units' items are no rows under it, and Flags' fold is.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      expect(
+        (
+          conflicts: blockRow('Conflict resolution').evaluate().length,
+          flags: inState(find.text('FLAGS')).evaluate().length,
+        ),
+        (conflicts: 0, flags: 1),
+      );
+    });
+
+    testWidgets(
+      "when the mouse rests on Batch retries' block, "
+      "then its card shows it, a feature up next, first in the implementer's order.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        await restMouseOn(tester, nextBlockOf('Batch retries'));
+
+        expect(
+          [
+            for (final words in [
+              'Batch retries',
+              'a feature',
+              'Up next',
+              "First in the implementer's order",
+            ])
+              onCard(find.text(words)).evaluate().length,
+          ],
+          [1, 1, 1, 1],
+        );
+      },
+    );
+
+    testWidgets("when the mouse rests on Conflict resolution's re-review, "
+        'then its card says it is in review.', (tester) async {
+      await openToday(tester, backend);
+
+      await restMouseOn(
+        tester,
+        barOf('Conflict resolution', TodayWork.review).last,
+      );
+
+      expect(onCard(find.text('In review')), findsOneWidget);
+    });
+
+    testWidgets("when the mouse rests on Retry backoff's landing, "
+        'then its card says it landed at 16:50.', (tester) async {
+      await openToday(tester, backend);
+
+      await restMouseOn(
+        tester,
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is TodayMarkView &&
+              widget.mark.label == 'Retry backoff landed',
+        ),
+      );
+
+      expect(onCard(find.text('Landed at 16:50')), findsOneWidget);
+    });
+
+    testWidgets("when the mouse rests a second on Batch uploads' wait, "
+        'then the strip still counts 4 new.', (tester) async {
+      await openToday(tester, backend);
+
+      await restMouseOn(tester, barOf('Batch uploads', TodayWork.wait));
+      await tester.pump(StatePanel.restFor);
+      await letMotionEnd(tester);
+
+      expect(onStrip(find.text('4 new')), findsOneWidget);
+    });
+
+    testWidgets("when you click Conflict resolution's re-review, "
+        "then its item's row opens under Today and Next, its history open.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(
+        tester,
+        barOf('Conflict resolution', TodayWork.review).last,
+      );
+
+      expect(
+        (
+          under:
+              tester.getTopLeft(blockRow('Conflict resolution')).dy >=
+              tester.getBottomLeft(find.byType(TodayAndNext)).dy,
+          history: openedOf(tester, find.byType(StateHistory)),
+        ),
+        (under: true, history: 1),
+      );
+    });
+
+    testWidgets("when you click Conflict resolution's re-review, "
+        'then the strip counts 3 new.', (tester) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(
+        tester,
+        barOf('Conflict resolution', TodayWork.review).last,
+      );
+
+      expect(onStrip(find.text('3 new')), findsOneWidget);
+    });
+
+    testWidgets("when you click Batch retries' block, "
+        "then its item's row opens under Today and Next.", (tester) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(tester, nextBlockOf('Batch retries'));
+
+      expect(
+        tester.getTopLeft(blockRow('Batch retries')).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.byType(TodayAndNext)).dy,
+        ),
+      );
+    });
+
+    testWidgets('when you choose 1 h, '
+        'then the day shows the last hour, its quarters on its axis.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(tester, inToday(find.text('1 h')));
+
+      expect(
+        (
+          quarter: inToday(find.text('18:15')).evaluate().length,
+          before: inToday(find.text('17:00')).evaluate().length,
+        ),
+        (quarter: 1, before: 0),
+      );
+    });
+
+    testWidgets('when you choose Today, '
+        'then the day reaches back to the morning, 06:00 on its axis.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(tester, inToday(find.text('Today')));
+
+      expect(inToday(find.text('06:00')), findsOneWidget);
+    });
+
+    testWidgets('when the wheel turns up over the day, '
+        'then the day goes back, the dashed line further right.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+      final before = readLineX(tester);
+
+      await turnWheel(
+        tester,
+        tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+        -100,
+      );
+      await letMotionEnd(tester);
+
+      expect(readLineX(tester), greaterThan(before));
+    });
+
+    testWidgets(
+      'when the wheel turns up over the dashed line with Ctrl held, '
+      'then the day zooms in there, the dashed line staying under the pointer.',
+      (tester) async {
+        await openToday(tester, backend);
+        final before = readLineX(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await turnWheel(
+          tester,
+          Offset(
+            before,
+            tester.getCenter(barOf('Retry backoff', TodayWork.review)).dy,
+          ),
+          -100,
+        );
+        await letMotionEnd(tester);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+        expect(readLineX(tester), moreOrLessEquals(before, epsilon: 1));
+      },
+    );
+
+    testWidgets('when the wheel turns up over the dashed line with Ctrl held, '
+        'then the hours stand further apart.', (tester) async {
+      await openToday(tester, backend);
+      double hour() =>
+          tester.getCenter(inToday(find.text('17:00'))).dx -
+          tester.getCenter(inToday(find.text('16:00'))).dx;
+      final before = hour();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await turnWheel(
+        tester,
+        Offset(
+          readLineX(tester),
+          tester.getCenter(barOf('Retry backoff', TodayWork.review)).dy,
+        ),
+        -100,
+      );
+      await letMotionEnd(tester);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+      expect(hour(), greaterThan(before));
+    });
+
+    testWidgets('when you click Mark all read and half a short motion passes, '
+        'then the dashed line is on its way from 16:30 to 18:40.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+      final from = readLineX(tester);
+      final to = xAt(tester, StatePage.at(18, 40), five, six);
+
+      await tester.tap(inState(find.text('Mark all read')));
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      expect(readLineX(tester), inExclusiveRange(from + 1, to - 1));
+    });
+
+    testWidgets("when you click Mark all read and motion.md's limit passes, "
+        'then the dashed line stands at 18:40.', (tester) async {
+      await openToday(tester, backend);
+      final to = xAt(tester, StatePage.at(18, 40), five, six);
+
+      await tester.tap(inState(find.text('Mark all read')));
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(readLineX(tester), moreOrLessEquals(to, epsilon: 1));
+    });
+
+    testWidgets(
+      'when you choose 1 h and half a short motion passes, '
+      "then the re-review's start is on its way from its place at 4 h to its place at 1 h.",
+      (tester) async {
+        await openToday(tester, backend);
+        final review = barOf('Conflict resolution', TodayWork.review).last;
+        final at4 = tester.getRect(review);
+        // A quarter of the span, ending at now as it did.
+        final at1 = at4.right - at4.width * 4;
+
+        await tester.tap(inToday(find.text('1 h')));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          tester.getRect(review).left,
+          inExclusiveRange(at1 + 1, at4.left - 1),
+        );
+      },
+    );
+
+    testWidgets("when you choose 1 h and motion.md's limit passes, "
+        "then the re-review's start stands at its place at 1 h.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+      final review = barOf('Conflict resolution', TodayWork.review).last;
+      final at4 = tester.getRect(review);
+      final at1 = at4.right - at4.width * 4;
+
+      await tester.tap(inToday(find.text('1 h')));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(tester.getRect(review).left, moreOrLessEquals(at1, epsilon: 1));
+    });
+  });
+
+  group(
+    "Given reduced motion and Sync v2 coming back with its team's units, its state open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets('when you click Mark all read and a frame passes, '
+          'then the dashed line stands at 18:40 at once.', (tester) async {
+        setReducedMotion(tester);
+        await openToday(tester, backend);
+        final to = xAt(tester, StatePage.at(18, 40), five, six);
+
+        await tester.tap(inState(find.text('Mark all read')));
+        await deliver(tester);
+        await tester.pump();
+
+        expect(readLineX(tester), moreOrLessEquals(to, epsilon: 1));
+      });
+
+      testWidgets('when you choose 1 h and a frame passes, '
+          "then the re-review's start stands at its place at 1 h at once.", (
+        tester,
+      ) async {
+        setReducedMotion(tester);
+        await openToday(tester, backend);
+        final review = barOf('Conflict resolution', TodayWork.review).last;
+        final at4 = tester.getRect(review);
+        final at1 = at4.right - at4.width * 4;
+
+        await tester.tap(inToday(find.text('1 h')));
+        await tester.pump();
+        await tester.pump();
+
+        expect(tester.getRect(review).left, moreOrLessEquals(at1, epsilon: 1));
+      });
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, in a window wide enough for the implementer's Next, its state open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets(
+        'when it shows, '
+        "then the implementer's Next holds Batch retries, Schema export, Offline banner wraps and Export to CSV, in its order.",
+        (tester) async {
+          await openToday(tester, backend, window: wide);
+
+          expect(nextOn(tester, 'implementer'), [
+            'Batch retries',
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when the mouse rests on Schema export's block, "
+        "then its card places it second in the implementer's order, after Batch retries.",
+        (tester) async {
+          await openToday(tester, backend, window: wide);
+
+          await restMouseOn(tester, nextBlockOf('Schema export'));
+
+          expect(
+            onCard(
+              find.text(
+                "Second in the implementer's order, after Batch retries",
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with Offline banner wraps done at 18:45 while the reviewer re-reviews Conflict resolution, '
+    'when its state opens, '
+    "then Offline banner wraps waits in the reviewer's Next, with no bar of its review.",
+    (tester) async {
+      final view = StatePage.today;
+      final backend = StatePage.backend(
+        state: view.copyWith(
+          units: [
+            for (final unit in view.units)
+              if (unit.name == StatePage.offlineBannerUnit.name)
+                StatePage.unit(
+                  unit.name,
+                  unit.title,
+                  kind: unit.kind,
+                  status: UnitStatus.review,
+                  place: unit.place,
+                  item: unit.item,
+                  steps: [
+                    ...unit.steps,
+                    StatePage.step(UnitStepKind.started, 18, 40, 'implementer'),
+                    StatePage.step(UnitStepKind.done, 18, 45, 'implementer'),
+                  ],
+                )
+              else
+                unit,
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          next: nextOn(tester, 'reviewer').join(', '),
+          bars: barOf(
+            'Offline banner wraps',
+            TodayWork.review,
+          ).evaluate().length,
+        ),
+        (next: 'Offline banner wraps', bars: 0),
+      );
+    },
+  );
+
+  group(
+    'Given Sync v2 with a unit built from 17:00, done at 17:30 and held in its review at 18:00,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              StatePage.unit(
+                'R1',
+                'The review',
+                status: UnitStatus.held,
+                place: 1,
+                steps: [
+                  StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                  StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                  StatePage.step(UnitStepKind.held, 18, 0, 'coordinator'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets('when its state opens, '
+          'then its review ends at 18:00.', (tester) async {
+        await openToday(tester, backend);
+
+        expect(
+          tester
+              .widget<TodayBar>(barOf('The review', TodayWork.review))
+              .span
+              .to,
+          StatePage.at(18, 0),
+        );
+      });
+
+      testWidgets(
+        'when its state opens, '
+        "then it waits in the reviewer's Next, none of it in the implementer's.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          expect(
+            (
+              reviewer: nextOn(tester, 'reviewer').join(', '),
+              implementer: nextOn(tester, 'implementer').join(', '),
+            ),
+            (reviewer: 'The review', implementer: ''),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit done at 17:30, held in its review at 18:00 and released at 18:30, '
+    'when its state opens, '
+    'then its review shows from 17:30 to 18:00 and again from 18:30, none during the hold.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The review',
+              status: UnitStatus.review,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(UnitStepKind.held, 18, 0, 'coordinator'),
+                StatePage.step(UnitStepKind.released, 18, 30, 'coordinator'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        [
+          for (final bar in tester.widgetList<TodayBar>(
+            barOf('The review', TodayWork.review),
+          ))
+            (bar.span.from, bar.span.to),
+        ],
+        [
+          (StatePage.at(17, 30), StatePage.at(18, 0)),
+          (StatePage.at(18, 30), null),
+        ],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 18:00 on a repeated finding and released for another fix at 18:30, '
+    'when its state opens, '
+    "then its fix shows from 18:30 on the implementer's lane.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.fixing,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(
+                  UnitStepKind.findings,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.parked,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  30,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      final fix = barOf('The repeat', TodayWork.fix);
+      expect(
+        (
+          from: tester.widget<TodayBar>(fix).span.from,
+          implementer: onLane(tester, fix, 'implementer'),
+        ),
+        (from: StatePage.at(18, 30), implementer: true),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 18:00 on a repeated finding and released at 18:30 with its repeat kept as a flag, '
+    'when its state opens, '
+    'then it shows its build and no fix.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.passed,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(
+                  UnitStepKind.findings,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.parked,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  30,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.passed,
+                  18,
+                  30,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          builds: barOf('The repeat', TodayWork.build).evaluate().length,
+          fixes: barOf('The repeat', TodayWork.fix).evaluate().length,
+        ),
+        (builds: 1, fixes: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 18:00 on a repeated finding, held at 18:10 and released at 18:20, '
+    'when its state opens, '
+    'then it shows its build and no fix, as it is parked still.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.parked,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(
+                  UnitStepKind.findings,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.parked,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.held,
+                  18,
+                  10,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  20,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          builds: barOf('The repeat', TodayWork.build).evaluate().length,
+          fixes: barOf('The repeat', TodayWork.fix).evaluate().length,
+        ),
+        (builds: 1, fixes: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 18:00 on a repeated finding, held at 18:10, released at 18:20 and released for another fix at 18:30, '
+    'when its state opens, '
+    'then its fix shows from 18:30.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.fixing,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(
+                  UnitStepKind.findings,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.parked,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.held,
+                  18,
+                  10,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  20,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  30,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        tester.widget<TodayBar>(barOf('The repeat', TodayWork.fix)).span.from,
+        StatePage.at(18, 30),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a light unit done at 17:30 and passed by its coordinator at 18:00, '
+    'when its state opens, '
+    "then its review shows on the coordinator's lane from 17:30 to 18:00.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StateUnit(
+              name: 'L1',
+              title: 'A light unit',
+              kind: StateKind.fix,
+              member: 'implementer',
+              status: UnitStatus.passed,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(UnitStepKind.passed, 18, 0, 'coordinator'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      final review = barOf('A light unit', TodayWork.review);
+      final span = tester.widget<TodayBar>(review).span;
+      expect(
+        (
+          coordinator: onLane(tester, review, 'coordinator'),
+          from: span.from,
+          to: span.to,
+        ),
+        (
+          coordinator: true,
+          from: StatePage.at(17, 30),
+          to: StatePage.at(18, 0),
+        ),
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 with a first unit in review since its done at 17:00 and a second done at 17:30, held at 18:00 while it waited behind the first,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              StatePage.unit(
+                'R1',
+                'The first',
+                status: UnitStatus.review,
+                place: 1,
+                steps: [
+                  StatePage.step(UnitStepKind.started, 16, 30, 'implementer'),
+                  StatePage.step(UnitStepKind.done, 17, 0, 'implementer'),
+                ],
+              ),
+              StatePage.unit(
+                'R2',
+                'The second',
+                status: UnitStatus.held,
+                place: 2,
+                steps: [
+                  StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                  StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                  StatePage.step(UnitStepKind.held, 18, 0, 'coordinator'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets('when its state opens, '
+          "then the first's review starts at 17:00.", (tester) async {
+        await openToday(tester, backend);
+
+        expect(
+          tester
+              .widget<TodayBar>(barOf('The first', TodayWork.review))
+              .span
+              .from,
+          StatePage.at(17, 0),
+        );
+      });
+
+      testWidgets(
+        'when its state opens, '
+        "then the second shows no review, and waits in the reviewer's Next.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          expect(
+            (
+              reviews: barOf('The second', TodayWork.review).evaluate().length,
+              next: nextOn(tester, 'reviewer').join(', '),
+            ),
+            (reviews: 0, next: 'The second'),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit held in its review at 18:00 and dropped at 18:30, '
+    'when its state opens, '
+    "then it shows its build, and waits in no one's Next.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The drop',
+              status: UnitStatus.dropped,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(UnitStepKind.held, 18, 0, 'coordinator'),
+                StatePage.step(UnitStepKind.dropped, 18, 30, 'coordinator'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          builds: barOf('The drop', TodayWork.build).evaluate().length,
+          next: [
+            ...nextOn(tester, 'reviewer'),
+            ...nextOn(tester, 'implementer'),
+          ].join(', '),
+        ),
+        (builds: 1, next: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit passed at 18:00 and held at 18:30 before its land, '
+    'when its state opens, '
+    "then it shows its build, and waits in no one's Next.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The pass',
+              status: UnitStatus.held,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(UnitStepKind.passed, 18, 0, 'reviewer'),
+                StatePage.step(UnitStepKind.held, 18, 30, 'coordinator'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          builds: barOf('The pass', TodayWork.build).evaluate().length,
+          next: [
+            ...nextOn(tester, 'reviewer'),
+            ...nextOn(tester, 'implementer'),
+          ].join(', '),
+        ),
+        (builds: 1, next: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 18:00 on a repeated finding and held at 18:30 before your answer, '
+    'when its state opens, '
+    "then it shows its build, and waits in no one's Next.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.held,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 0, 'implementer'),
+                StatePage.step(UnitStepKind.done, 17, 30, 'implementer'),
+                StatePage.step(
+                  UnitStepKind.findings,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.parked,
+                  18,
+                  0,
+                  'reviewer',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.held,
+                  18,
+                  30,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          builds: barOf('The repeat', TodayWork.build).evaluate().length,
+          next: [
+            ...nextOn(tester, 'reviewer'),
+            ...nextOn(tester, 'implementer'),
+          ].join(', '),
+        ),
+        (builds: 1, next: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 at 00:30 with a unit built from 23:45 yesterday, done at midnight, '
+    'when you choose Today, '
+    'then the day starts at midnight, its review in it and its build out of it.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'Late work',
+              status: UnitStatus.review,
+              place: 1,
+              steps: [
+                UnitStep(
+                  at: StatePage.at(0, 0).subtract(const Duration(minutes: 15)),
+                  kind: UnitStepKind.started,
+                  by: 'implementer',
+                ),
+                StatePage.step(UnitStepKind.done, 0, 0, 'implementer'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await openToday(tester, backend, at: StatePage.at(0, 30));
+
+      await tapAndLetEnd(tester, inToday(find.text('Today')));
+
+      expect(
+        (
+          reviews: barOf('Late work', TodayWork.review).evaluate().length,
+          builds: barOf('Late work', TodayWork.build).evaluate().length,
+        ),
+        (reviews: 1, builds: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit under way since midnight and Today chosen, '
+    'when an hour passes, '
+    "then the day still starts at midnight, the unit's start uncut.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'M1',
+              'Midnight work',
+              status: UnitStatus.working,
+              place: 1,
+              steps: [
+                StatePage.step(UnitStepKind.started, 0, 0, 'implementer'),
+              ],
+            ),
+          ],
+        ),
+      );
+      await openToday(tester, backend);
+      await tapAndLetEnd(tester, inToday(find.text('Today')));
+      final before = tester
+          .widget<TodayBar>(barOf('Midnight work', TodayWork.build))
+          .cutStart;
+
+      await tester.pump(const Duration(hours: 1));
+
+      expect(
+        (
+          before: before,
+          after: tester
+              .widget<TodayBar>(barOf('Midnight work', TodayWork.build))
+              .cutStart,
+        ),
+        (before: false, after: false),
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 with Batch retries the implementer's only unit, queued, its state open,",
+    () {
+      late FakeBackend backend;
+      late StateView started;
+
+      setUp(() {
+        final queued = StatePage.batchRetriesUnit;
+        backend = StatePage.backend(
+          state: StatePage.today.copyWith(units: [queued]),
+        );
+        started = StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              queued.name,
+              queued.title,
+              status: UnitStatus.working,
+              place: queued.place,
+              item: queued.item,
+              steps: [
+                ...queued.steps,
+                StatePage.step(UnitStepKind.started, 18, 40, 'implementer'),
+              ],
+            ),
+          ],
+        );
+      });
+
+      testWidgets('when it starts and half a short motion passes, '
+          'then its block is folding away in its place.', (tester) async {
+        await openToday(tester, backend);
+
+        backend.tellState(StatePage.syncV2.id, started);
+        await deliver(tester);
+        await tester.pump(midMotion);
+
+        expect(
+          openedOf(tester, nextBlockOf('Batch retries')),
+          inExclusiveRange(0, 1),
+        );
+      });
+
+      testWidgets("when it starts and motion.md's limit passes, "
+          'then its block is gone, its build under way.', (tester) async {
+        await openToday(tester, backend);
+
+        backend.tellState(StatePage.syncV2.id, started);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            blocks: nextBlockOf('Batch retries').evaluate().length,
+            builds: barOf('Batch retries', TodayWork.build).evaluate().length,
+          ),
+          (blocks: 0, builds: 1),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given reduced motion and Sync v2 with Batch retries the implementer's only unit, queued, its state open,",
+    () {
+      late FakeBackend backend;
+      late StateView started;
+
+      setUp(() {
+        final queued = StatePage.batchRetriesUnit;
+        backend = StatePage.backend(
+          state: StatePage.today.copyWith(units: [queued]),
+        );
+        started = StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              queued.name,
+              queued.title,
+              status: UnitStatus.working,
+              place: queued.place,
+              item: queued.item,
+              steps: [
+                ...queued.steps,
+                StatePage.step(UnitStepKind.started, 18, 40, 'implementer'),
+              ],
+            ),
+          ],
+        );
+      });
+
+      testWidgets('when it starts and a frame passes, '
+          'then its block is gone at once, its build under way.', (
+        tester,
+      ) async {
+        setReducedMotion(tester);
+        await openToday(tester, backend);
+
+        backend.tellState(StatePage.syncV2.id, started);
+        await deliver(tester);
+        await tester.pump();
+
+        expect(
+          (
+            blocks: nextBlockOf('Batch retries').evaluate().length,
+            builds: barOf('Batch retries', TodayWork.build).evaluate().length,
+          ),
+          (blocks: 0, builds: 1),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, on the phone, "
+    'when its state opens, '
+    "then it shows the one list, its units' items as rows, and no Today and Next.",
+    (tester) async {
+      await showStatePageOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        StatePage.syncV2.id,
+      );
+
+      await openState(tester);
+
+      expect(
+        (
+          today: find.byType(TodayAndNext).evaluate().length,
+          conflicts: blockRow('Conflict resolution').evaluate().length,
+        ),
+        (today: 0, conflicts: 1),
+      );
+    },
+  );
+
+  testWidgets('Given Sync v2 coming back with no units, '
+      'when its state opens, '
+      'then it shows no Today and Next.', (tester) async {
+    await showStatePage(tester, StatePage.backend(), StatePage.syncV2.id);
+
+    await openState(tester);
+
+    expect(find.byType(TodayAndNext), findsNothing);
+  });
+
+  group(
+    'Given a build from 17:50, still under way, and a fix from 18:12 to 18:38 on one lane,',
+    () {
+      late List<TodaySpan> spans;
+
+      setUp(
+        () => spans = [
+          TodaySpan(
+            unit: StatePage.batchesUnit,
+            lane: 'implementer',
+            work: TodayWork.build,
+            from: StatePage.at(17, 50),
+          ),
+          TodaySpan(
+            unit: StatePage.conflictsUnit,
+            lane: 'implementer',
+            work: TodayWork.fix,
+            from: StatePage.at(18, 12),
+            to: StatePage.at(18, 38),
+          ),
+        ],
+      );
+
+      test(
+        'when its pieces are drawn at 18:51, '
+        'then the build shows to 18:12 and again from 18:38 to now, the fix between.',
+        () {
+          final pieces = piecesOf(spans, StatePage.drawnAt);
+
+          expect(
+            [
+              for (final piece in pieces)
+                (piece.span.work, piece.from, piece.to),
+            ],
+            [
+              (TodayWork.build, StatePage.at(17, 50), StatePage.at(18, 12)),
+              (TodayWork.build, StatePage.at(18, 38), StatePage.drawnAt),
+              (TodayWork.fix, StatePage.at(18, 12), StatePage.at(18, 38)),
+            ],
+          );
+        },
+      );
+    },
+  );
+}

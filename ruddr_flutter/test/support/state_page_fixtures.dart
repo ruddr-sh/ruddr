@@ -296,6 +296,221 @@ abstract final class StatePage {
     ),
   );
 
+  /// A step of a unit, taken at [hour]:[minute] by [by], in [round].
+  static UnitStep step(
+    UnitStepKind kind,
+    int hour,
+    int minute,
+    String by, {
+    int round = 1,
+  }) => UnitStep(at: at(hour, minute), kind: kind, by: by, round: round);
+
+  /// A unit of Sync v2's team, built by its implementer and reviewed by its
+  /// reviewer.
+  static StateUnit unit(
+    String name,
+    String title, {
+    StateKind kind = StateKind.feature,
+    required UnitStatus status,
+    required int place,
+    String? item,
+    List<UnitStep> steps = const [],
+  }) => StateUnit(
+    name: name,
+    title: title,
+    kind: kind,
+    member: 'implementer',
+    reviewer: 'reviewer',
+    status: status,
+    place: place,
+    item: item,
+    steps: steps,
+  );
+
+  /// Conflict resolution in its third round's review, after two rounds of
+  /// fixes (design page 8, G).
+  static final conflictsUnit = unit(
+    'A1',
+    'Conflict resolution',
+    status: UnitStatus.review,
+    place: 1,
+    item: conflicts.id,
+    steps: [
+      step(UnitStepKind.added, 9, 0, 'coordinator'),
+      step(UnitStepKind.started, 15, 15, 'implementer'),
+      step(UnitStepKind.done, 16, 30, 'implementer'),
+      step(UnitStepKind.findings, 17, 10, 'reviewer'),
+      step(UnitStepKind.done, 17, 45, 'implementer', round: 2),
+      step(UnitStepKind.findings, 18, 12, 'reviewer', round: 2),
+      step(UnitStepKind.done, 18, 38, 'implementer', round: 3),
+    ],
+  );
+
+  /// Batch uploads, waiting on your batch size since 18:38.
+  static final batchesUnit = unit(
+    'A2',
+    'Batch uploads',
+    status: UnitStatus.working,
+    place: 2,
+    item: batches.id,
+    steps: [
+      step(UnitStepKind.added, 9, 5, 'coordinator'),
+      step(UnitStepKind.started, 17, 50, 'implementer'),
+      step(UnitStepKind.blocked, 18, 38, 'implementer'),
+    ],
+  );
+
+  /// The empty table's crash, passed and waiting to land.
+  static final emptyTableUnit = unit(
+    'A3',
+    'Crash on an empty table',
+    kind: StateKind.fix,
+    status: UnitStatus.passed,
+    place: 3,
+    item: emptyTable.id,
+    steps: [
+      step(UnitStepKind.added, 9, 10, 'coordinator'),
+      step(UnitStepKind.started, 16, 32, 'implementer'),
+      step(UnitStepKind.done, 17, 8, 'implementer'),
+      step(UnitStepKind.passed, 17, 25, 'reviewer'),
+    ],
+  );
+
+  /// Retry backoff, landed at 16:50.
+  static final retryUnit = unit(
+    'A4',
+    'Retry backoff',
+    kind: StateKind.fix,
+    status: UnitStatus.landed,
+    place: 4,
+    item: retryToday.id,
+    steps: [
+      step(UnitStepKind.added, 9, 15, 'coordinator'),
+      step(UnitStepKind.started, 14, 30, 'implementer'),
+      step(UnitStepKind.done, 15, 10, 'implementer'),
+      step(UnitStepKind.passed, 15, 30, 'reviewer'),
+      step(UnitStepKind.landed, 16, 50, 'ruddr'),
+    ],
+  );
+
+  /// The implementer's queue, in its order: one more than its Next fits.
+  static final batchRetriesUnit = unit(
+    'A5',
+    'Batch retries',
+    status: UnitStatus.queued,
+    place: 5,
+    item: batchRetries.id,
+    steps: [step(UnitStepKind.added, 9, 20, 'coordinator')],
+  );
+  static final schemaUnit = unit(
+    'A6',
+    'Schema export',
+    status: UnitStatus.queued,
+    place: 6,
+    item: schema.id,
+    steps: [step(UnitStepKind.added, 9, 25, 'coordinator')],
+  );
+  static final offlineBannerUnit = unit(
+    'A7',
+    'Offline banner wraps',
+    kind: StateKind.fix,
+    status: UnitStatus.queued,
+    place: 7,
+    item: offlineBanner.id,
+    steps: [step(UnitStepKind.added, 9, 30, 'coordinator')],
+  );
+  static final csvUnit = unit(
+    'A8',
+    'Export to CSV',
+    status: UnitStatus.queued,
+    place: 8,
+    item: csv.id,
+    steps: [step(UnitStepKind.added, 9, 35, 'coordinator')],
+  );
+
+  /// Retry backoff's item, done as its unit landed.
+  static final retryToday = StateBlock(
+    id: 'backoff',
+    title: 'Retry backoff',
+    lines: [
+      line(3, 16, 50, 'Landed on main'),
+      line(2, 15, 30, 'Passed its review'),
+      line(1, 14, 30, 'Started on the cap'),
+    ],
+    changedAt: at(16, 50),
+    droppedAt: at(16, 50),
+  );
+
+  /// The items of the implementer's queue after Batch uploads.
+  static final batchRetries = StateBlock(
+    id: 'batch-retries',
+    title: 'Batch retries',
+    kind: StateKind.feature,
+    upNext: true,
+    lines: [line(1, 9, 20, 'After batch uploads')],
+    changedAt: at(9, 20),
+  );
+  static final offlineBanner = StateBlock(
+    id: 'offline-banner',
+    title: 'Offline banner wraps',
+    upNext: true,
+    lines: [line(1, 9, 30, 'On narrow windows')],
+    changedAt: at(9, 30),
+  );
+  static final csv = StateBlock(
+    id: 'csv',
+    title: 'Export to CSV',
+    kind: StateKind.feature,
+    upNext: true,
+    lines: [line(1, 9, 35, 'After schema export')],
+    changedAt: at(9, 35),
+  );
+
+  /// 0.9.2 released at 15:40.
+  static final releasedToday = StateBlock(
+    id: 'released',
+    title: 'Released',
+    kind: StateKind.fact,
+    lines: [line(1, 15, 40, '0.9.2 on pub.dev')],
+    changedAt: at(15, 40),
+  );
+
+  /// Sync v2's state with its team's units (the page's gtoday): Today and
+  /// Next over the flags and the routine, four items new to you since
+  /// 16:30, Conflict resolution, Batch uploads, Retry backoff and the slow
+  /// CI.
+  static final today = toldOf(
+    StateView(
+      blocks: [
+        headline,
+        tempFolder,
+        conflicts,
+        retryToday,
+        emptyTable,
+        batches,
+        schema,
+        batchRetries,
+        offlineBanner,
+        csv,
+        slowCi,
+        releasedToday,
+        exampleApp,
+        ci,
+      ],
+      units: [
+        conflictsUnit,
+        batchesUnit,
+        emptyTableUnit,
+        retryUnit,
+        batchRetriesUnit,
+        schemaUnit,
+        offlineBannerUnit,
+        csvUnit,
+      ],
+      seenAt: readAt,
+    ),
+  );
+
   /// Flaky test, Basalt upkeep's agent on its own, at work.
   static final flaky = Chat(
     id: const ChatId(95),

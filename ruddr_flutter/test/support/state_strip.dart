@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -5,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
+import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'app.dart';
@@ -39,19 +41,23 @@ Future<void> showRound2(
 }
 
 /// Starts the app on [backend] in a desktop window the size of a drawing,
-/// at one pixel a point, at the time design page 8 was drawn, and opens
-/// [chat], letting it come in with its state.
+/// or [window] when given, at one pixel a point, at the time design page 8
+/// was drawn, or [at] when given, and opens [chat], letting it come in with
+/// its state.
 Future<void> showStatePage(
   WidgetTester tester,
   FakeBackend backend,
-  ChatId chat,
-) async {
+  ChatId chat, {
+  Size window = desktopDrawing,
+  DateTime? at,
+}) async {
   setDesktopDrawingSize(tester);
+  tester.view.physicalSize = window;
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
-    clock: drawingClock(StatePage.drawnAt),
+    clock: drawingClock(at ?? StatePage.drawnAt),
   );
   await readDecisions(tester);
   await showChat(tester, chat);
@@ -214,6 +220,80 @@ double openedOf(WidgetTester tester, Finder finder) {
       )
       .fold(1.0, (opened, fold) => opened * fold.sizeFactor.value);
 }
+
+/// Finds what [finder] finds in Today and Next.
+Finder inToday(Finder finder) =>
+    find.descendant(of: find.byType(TodayAndNext), matching: finder);
+
+/// The bars of the unit titled [title] for [work], the earliest first.
+Finder barOf(String title, TodayWork work) => find.byWidgetPredicate(
+  (widget) =>
+      widget is TodayBar &&
+      widget.span.unit.title == title &&
+      widget.span.work == work,
+);
+
+/// The block of the unit titled [title] in a member's Next.
+Finder nextBlockOf(String title) => find.byWidgetPredicate(
+  (widget) => widget is NextBlock && widget.unit.title == title,
+);
+
+/// The blocks of a member's Next on the lane headed [lane], in their order.
+List<String> nextOn(WidgetTester tester, String lane) {
+  final blocks =
+      tester
+          .widgetList<NextBlock>(find.byType(NextBlock))
+          .where((block) => onLane(tester, find.byWidget(block), lane))
+          .toList()
+        ..sort(
+          (a, b) => tester
+              .getCenter(find.byWidget(a))
+              .dx
+              .compareTo(tester.getCenter(find.byWidget(b)).dx),
+        );
+  return [for (final block in blocks) block.unit.title];
+}
+
+/// Whether what [finder] finds stands on the lane headed [lane].
+bool onLane(WidgetTester tester, Finder finder, String lane) =>
+    (tester.getCenter(finder).dy -
+            tester.getCenter(inToday(find.text(lane))).dy)
+        .abs() <
+    TodayAndNext.lane / 2;
+
+/// Where [at] stands across the day, as its axis reads, from the hours
+/// [early] and [late] it names, as `17:00` and `18:00`.
+double xAt(WidgetTester tester, DateTime at, DateTime early, DateTime late) {
+  String named(DateTime hour) =>
+      '${hour.hour.toString().padLeft(2, '0')}:'
+      '${hour.minute.toString().padLeft(2, '0')}';
+  final from = tester.getCenter(inToday(find.text(named(early)))).dx;
+  final to = tester.getCenter(inToday(find.text(named(late)))).dx;
+  return from +
+      (to - from) *
+          at.difference(early).inSeconds /
+          late.difference(early).inSeconds;
+}
+
+/// Where the dashed line where you last read it stands across the day.
+double readLineX(WidgetTester tester) =>
+    tester.getCenter(find.byType(ReadLine)).dx;
+
+/// Moves the mouse onto what [finder] finds, and lets what that opens
+/// end; it stays there until the test ends.
+Future<void> restMouseOn(WidgetTester tester, Finder finder) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(finder));
+  // The frame what it opens starts in, then its end.
+  await tester.pump();
+  await letMotionEnd(tester);
+}
+
+/// Finds what [finder] finds on a unit's card, as a rest shows it.
+Finder onCard(Finder finder) =>
+    find.descendant(of: find.byType(UnitCard), matching: finder);
 
 /// The tops of [texts] in the state, in the order given.
 List<double> topsInState(WidgetTester tester, List<String> texts) => [

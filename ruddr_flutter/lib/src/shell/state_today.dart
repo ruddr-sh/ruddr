@@ -1,0 +1,1942 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/state.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/chips.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/state_fade.dart';
+import 'chat_avatar.dart';
+import 'state_panel.dart' show StateMarker;
+import 'time.dart';
+
+/// The timeline's type (design page 8's `.tg2`), and its words under a bar
+/// or a mark (`.bl2`, `.ml`).
+const _type = 10.5;
+const _small = 10.0;
+
+/// The coordinator's lane, by the name its steps carry.
+const _coordinator = 'coordinator';
+
+/// Today and Next, for a chat with units (state.md, *Today and Next*; design
+/// page 8, G): a lane an agent, the coordinator's first with its marks, then
+/// each member's; each unit a bar in its colour while it was built, reviewed
+/// or fixed, on the lane of whoever did it, a wait on you hatched in the
+/// accent, a line at now and a dashed one where you last read it; right of
+/// now, Next, each member's queue in its order, a block a unit, and how
+/// many more than fit. The wheel scrolls the day back through the units'
+/// days, Ctrl with it zooms at the pointer, and 1 h, 4 h and Today set it,
+/// the lanes' heads and Next staying as it moves. A rest on a bar, a block
+/// or a unit's mark shows its unit's card, and a click opens it ([onOpen]).
+/// A legend names the units by colour.
+class TodayAndNext extends HookConsumerWidget {
+  const TodayAndNext({
+    super.key,
+    required this.chat,
+    required this.state,
+    required this.onOpen,
+  });
+
+  /// The coordinator's chat.
+  final Chat chat;
+  final StateView state;
+
+  /// Opens a unit as the state's item.
+  final ValueChanged<StateUnit> onOpen;
+
+  /// The lanes' heads' width, the day's at most and at least, and the
+  /// room Next keeps at least: its inset, a block and how many more.
+  static const _heads = 112.0;
+  static const _dayMost = 480.0;
+  static const _dayLeast = 200.0;
+  static const _nextLeast = 12 + NextBlock.width + 6 + 24;
+
+  /// The axis's height, a lane's, and the scrollbar's under them.
+  static const _axis = 26.0;
+  static const lane = 44.0;
+  static const _bar = 12.0;
+
+  /// Room around the lanes (the page's `.tg2`).
+  static const _padding = EdgeInsets.fromLTRB(26, 2, 10, 0);
+
+  /// The least and the most the day shows, in minutes, and how far back the
+  /// wheel goes at the most: the watch's week.
+  static const _spanLeast = 60.0;
+  static const _spanMost = 24 * 60.0;
+
+  /// Today's span at the least, a second, so that just past midnight the
+  /// day still has a width to draw.
+  static const _spanTiny = 1 / 60;
+  static const _kept = Duration(days: 7);
+
+  /// What it shows as it opens: the last 4 hours.
+  static const _opens = _Window(240, 0);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    // The day's right edge is now, which moves on each minute.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => DateTime(now.year, now.month, now.day, now.hour, now.minute + 1),
+    );
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final team = useMemoized(() => TodayTeam.of(state, now), [state, now]);
+    final extent = now.difference(team.earliest).inSeconds / 60;
+    // The spans the wheel and 1 h and 4 h set are an hour at the least;
+    // Today's [least] is none.
+    _Window clamped(_Window window, [double least = _spanLeast]) {
+      final span = window.span.clamp(least, _spanMost);
+      return _Window(
+        span,
+        window.back.clamp(0, math.max(0, extent - span)).toDouble(),
+      );
+    }
+
+    // Today reaches back to midnight as time goes on, however little of it
+    // has gone, until another span is chosen.
+    final midnight = DateTime(now.year, now.month, now.day);
+    final today = math.max(
+      _spanTiny,
+      now.difference(midnight).inMilliseconds / 60000,
+    );
+    final target = useState(_opens);
+    final daily = useState(false);
+    final aim = daily.value ? _Window(today, 0) : target.value;
+    final from = useRef(_opens);
+    final glide = useAnimationController(initialValue: 1);
+    useAnimation(glide);
+    // What it glides between may be shorter than an hour: Today's, after
+    // midnight.
+    final shown = clamped(
+      from.value.lerp(aim, Motion.curve.transform(glide.value)),
+      math.min(_spanLeast, math.min(from.value.span, aim.span)),
+    );
+    void moveTo(_Window next, Duration duration, {bool isToday = false}) {
+      final to = clamped(next, isToday ? _spanTiny : _spanLeast);
+      final at = clamped(aim, daily.value ? _spanTiny : _spanLeast);
+      daily.value = isToday;
+      target.value = to;
+      if (to == at) return;
+      from.value = shown;
+      glide.duration = duration;
+      glide.forward(from: 0);
+    }
+
+    final chosen = switch (aim) {
+      _ when daily.value => _Zoom.today,
+      _Window(:final span) when span == _spanLeast => _Zoom.hour,
+      _Window(:final span) when span == 240 => _Zoom.four,
+      _ => _Zoom.other,
+    };
+    final lanes = [
+      (name: _coordinator, chat: chat),
+      for (final member in chat.members)
+        (
+          name: member.name,
+          chat: chats.where((each) => each.id == member.chat).firstOrNull,
+        ),
+    ];
+    final places = <String, String>{
+      for (final MapEntry(key: member, value: units) in team.next.entries)
+        for (final (at, unit) in units.indexed)
+          unit.name: _placeWords(member, at, at > 0 ? units[at - 1] : null),
+    };
+    Widget card(StateUnit unit) =>
+        UnitCard(unit: unit, place: places[unit.name], now: now);
+
+    return LayoutBuilder(
+      builder: (context, room) {
+        final rest = room.maxWidth - _padding.horizontal - _heads;
+        final dayWidth = (rest - _nextLeast).clamp(_dayLeast, _dayMost);
+        final nextWidth = math.max(0.0, rest - dayWidth);
+        final end = now.subtract(_minutes(shown.back));
+        final start = end.subtract(_minutes(shown.span));
+        double xOf(DateTime at) =>
+            at.difference(start).inMilliseconds / 60000 / shown.span * dayWidth;
+        final ticks = _ticks(start, end, shown.span, dayWidth);
+
+        void wheel(PointerSignalEvent event) {
+          if (event is! PointerScrollEvent) return;
+          final delta = event.scrollDelta;
+          final at = clamped(aim, daily.value ? _spanTiny : _spanLeast);
+          final _Window next;
+          if (HardwareKeyboard.instance.isControlPressed) {
+            // Zoomed at the pointer: what's under it stays there.
+            final span = (at.span * math.exp(delta.dy / 400)).clamp(
+              _spanLeast,
+              _spanMost,
+            );
+            final after =
+                (dayWidth - event.localPosition.dx.clamp(0, dayWidth)) /
+                dayWidth;
+            next = _Window(span, at.back + after * (at.span - span));
+          } else {
+            final moved = delta.dy + delta.dx;
+            next = _Window(at.span, at.back - moved * at.span / dayWidth);
+          }
+          // It takes the wheel while the day moves, else what holds it
+          // scrolls.
+          if (clamped(next) == at) return;
+          GestureBinding.instance.pointerSignalResolver.register(
+            event,
+            (_) => moveTo(next, motion.short),
+          );
+        }
+
+        // The pieces of each lane's spans that show, those begun later
+        // covering those before.
+        final pieces = {
+          for (final lane in lanes)
+            lane.name: [
+              for (final piece in piecesOf([
+                for (final span in team.spans)
+                  if (span.lane == lane.name) span,
+              ], now))
+                if (piece.to.isAfter(start) && piece.from.isBefore(end)) piece,
+            ],
+        };
+        final shownUnits = {
+          for (final lanePieces in pieces.values)
+            for (final piece in lanePieces) piece.span.unit.name,
+        };
+        final waits = pieces.values.any(
+          (lanePieces) =>
+              lanePieces.any((piece) => piece.span.work == TodayWork.wait),
+        );
+        final seen = state.seenAt;
+
+        Widget day(double? readMs) {
+          final readX = readMs == null
+              ? null
+              : xOf(DateTime.fromMillisecondsSinceEpoch(readMs.round()));
+          final readShows = readX != null && readX >= 0 && readX <= dayWidth;
+          return Stack(
+            children: [
+              Column(
+                children: [
+                  SizedBox(
+                    height: _axis,
+                    child: _Axis(
+                      ticks: [
+                        for (final tick in ticks)
+                          (x: xOf(tick), label: _tickLabel(tick, now)),
+                      ],
+                      read: readShows && seen != null
+                          ? (
+                              x: readX,
+                              label: 'read ${lineTimeLabel(seen, now)}',
+                            )
+                          : null,
+                      width: dayWidth,
+                    ),
+                  ),
+                  for (final (index, lane) in lanes.indexed)
+                    _LaneDay(
+                      last: index == lanes.length - 1,
+                      gridlines: [for (final tick in ticks) xOf(tick)],
+                      children: [
+                        for (final piece in pieces[lane.name]!)
+                          ..._pieceViews(
+                            context,
+                            piece,
+                            now: now,
+                            xOf: xOf,
+                            width: dayWidth,
+                            colour: team.colourOf(piece.span.unit, palette),
+                            card: card,
+                            onOpen: onOpen,
+                          ),
+                        if (lane.name == _coordinator)
+                          for (final mark in team.marks)
+                            if (!mark.at.isBefore(start) &&
+                                !mark.at.isAfter(end))
+                              ..._markViews(
+                                context,
+                                mark,
+                                x: xOf(mark.at),
+                                width: dayWidth,
+                                card: card,
+                                onOpen: onOpen,
+                              ),
+                      ],
+                    ),
+                  SizedBox(
+                    height: _bar,
+                    child: _Scrollbar(
+                      extent: extent,
+                      span: shown.span,
+                      back: shown.back,
+                    ),
+                  ),
+                ],
+              ),
+              if (readShows)
+                Positioned(
+                  left: readX - .5,
+                  top: _axis,
+                  height: lane * lanes.length,
+                  child: const IgnorePointer(child: ReadLine()),
+                ),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: _padding,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: _heads,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: _axis,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Tabs<_Zoom>(
+                              compact: true,
+                              values: const [
+                                _Zoom.hour,
+                                _Zoom.four,
+                                _Zoom.today,
+                              ],
+                              chosen: chosen,
+                              labelOf: (zoom) => zoom.label,
+                              onChosen: (zoom) => moveTo(
+                                switch (zoom) {
+                                  _Zoom.hour => _Window(60, aim.back),
+                                  _Zoom.four => _Window(240, aim.back),
+                                  _ => _Window(today, 0),
+                                },
+                                motion.medium,
+                                isToday: zoom == _Zoom.today,
+                              ),
+                            ),
+                          ),
+                        ),
+                        for (final (index, lane) in lanes.indexed)
+                          _LaneHead(
+                            name: lane.name,
+                            chat: lane.chat,
+                            last: index == lanes.length - 1,
+                          ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: dayWidth,
+                    child: Listener(
+                      onPointerSignal: wheel,
+                      child: seen == null
+                          ? day(null)
+                          : TweenAnimationBuilder<double>(
+                              // Mark all read glides it to the time it reads
+                              // up to.
+                              tween: Tween(
+                                end: seen.millisecondsSinceEpoch.toDouble(),
+                              ),
+                              duration: motion.medium,
+                              curve: Motion.curve,
+                              builder: (context, readMs, _) => day(readMs),
+                            ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: nextWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _NextHead(now: now),
+                        for (final (index, lane) in lanes.indexed)
+                          _NextLane(
+                            units: team.next[lane.name] ?? const [],
+                            width: nextWidth,
+                            last: index == lanes.length - 1,
+                            card: card,
+                            onOpen: onOpen,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _Legend(
+              units: [
+                for (final unit in team.coloured)
+                  if (shownUnits.contains(unit.name))
+                    (title: unit.title, colour: team.colourOf(unit, palette)),
+              ],
+              waits: waits,
+              next: team.next.values.any((units) => units.isNotEmpty),
+              read: seen != null,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+Duration _minutes(double minutes) =>
+    Duration(microseconds: (minutes * 60e6).round());
+
+/// How wide [words] are drawn in [style] under [context], on one line.
+double _widthOf(BuildContext context, String words, TextStyle style) =>
+    (TextPainter(
+      text: TextSpan(
+        text: words,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout()).width;
+
+/// What the day shows: [span] minutes, up to [back] minutes before now.
+@immutable
+class _Window {
+  const _Window(this.span, this.back);
+
+  final double span;
+  final double back;
+
+  _Window lerp(_Window to, double t) =>
+      _Window(lerpDouble(span, to.span, t)!, lerpDouble(back, to.back, t)!);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Window && other.span == span && other.back == back;
+
+  @override
+  int get hashCode => Object.hash(span, back);
+}
+
+/// What 1 h, 4 h and Today set, and none of them, as Ctrl's wheel leaves
+/// it.
+enum _Zoom {
+  hour('1 h'),
+  four('4 h'),
+  today('Today'),
+  other('');
+
+  const _Zoom(this.label);
+
+  final String label;
+}
+
+/// The hours the axis names between [start] and [end], [span] minutes over
+/// [width]: the fewest apart that stand at least 100 px apart, from
+/// midnight.
+List<DateTime> _ticks(DateTime start, DateTime end, double span, double width) {
+  const steps = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+  final step = steps.firstWhere(
+    (step) => step * width / span >= 100,
+    orElse: () => steps.last,
+  );
+  final local = start.toLocal();
+  final midnight = DateTime(local.year, local.month, local.day);
+  final past = local.difference(midnight).inMinutes;
+  var tick = midnight.add(Duration(minutes: (past ~/ step + 1) * step));
+  final ticks = <DateTime>[];
+  while (!tick.isAfter(end)) {
+    ticks.add(tick);
+    tick = tick.add(Duration(minutes: step));
+  }
+  return ticks;
+}
+
+/// [tick]'s name on the axis: its time, and its day at midnight.
+String _tickLabel(DateTime tick, DateTime now) =>
+    tick.hour == 0 && tick.minute == 0
+    ? dayLabel(tick, now)
+    : stampLabel(tick, tick);
+
+/// Where a unit stands in [member]'s order, at [at], after [before] (state
+/// page 8's rest card): `Second in the implementer's order, after Batch
+/// retries`.
+String _placeWords(String member, int at, StateUnit? before) {
+  const ordinals = [
+    'First',
+    'Second',
+    'Third',
+    'Fourth',
+    'Fifth',
+    'Sixth',
+    'Seventh',
+    'Eighth',
+    'Ninth',
+    'Tenth',
+  ];
+  final ordinal = at < ordinals.length ? ordinals[at] : '${at + 1}th';
+  final after = before == null ? '' : ', after ${before.title}';
+  return "$ordinal in the $member's order$after";
+}
+
+/// What a bar of Today is: a unit built, reviewed or fixed, or a wait on
+/// you.
+enum TodayWork { build, review, fix, wait }
+
+/// How a review ended: it passed, it asked fixes, or the unit stopped under
+/// it.
+enum ReviewEnd { passed, findings, stopped }
+
+/// One span of a unit's work on a lane (state.md, *Today and Next*): from
+/// the step that starts it to the one that ends it; open, to now, while none
+/// has.
+@immutable
+class TodaySpan {
+  const TodaySpan({
+    required this.unit,
+    required this.lane,
+    required this.work,
+    required this.from,
+    this.to,
+    this.round = 1,
+    this.outcome,
+  });
+
+  final StateUnit unit;
+
+  /// The lane it's on, by the name of whoever did it.
+  final String lane;
+  final TodayWork work;
+  final DateTime from;
+
+  /// When it ended; null while it goes on.
+  final DateTime? to;
+
+  /// The unit's round it was in.
+  final int round;
+
+  /// How it ended, for a review that has.
+  final ReviewEnd? outcome;
+
+  /// Whether it's a review that passed.
+  bool get passed => outcome == ReviewEnd.passed;
+
+  /// Whether it's a review that asked fixes.
+  bool get askedFixes => outcome == ReviewEnd.findings;
+
+  TodaySpan _endingAt(DateTime at, [ReviewEnd? outcome]) => TodaySpan(
+    unit: unit,
+    lane: lane,
+    work: work,
+    from: from,
+    to: at,
+    round: round,
+    outcome: outcome,
+  );
+
+  TodaySpan _startingAt(DateTime at) => TodaySpan(
+    unit: unit,
+    lane: lane,
+    work: work,
+    from: at,
+    to: to,
+    round: round,
+    outcome: outcome,
+  );
+}
+
+/// The part of a [span] that shows on its lane, from [from] to [to]; [last]
+/// for the latest of its parts, which its words under it go with.
+typedef TodayPiece = ({TodaySpan span, DateTime from, DateTime to, bool last});
+
+/// The pieces of [spans], one lane's, that show at [now]: a span begun later
+/// covers those begun before it, which go on where it ends, so that a lane
+/// shows one bar at a time (A91b, answer 1).
+List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
+  final sorted = [for (final (at, span) in spans.indexed) (at: at, span: span)]
+    ..sort(
+      (a, b) => switch (a.span.from.compareTo(b.span.from)) {
+        0 => a.at.compareTo(b.at),
+        final by => by,
+      },
+    );
+  final pieces = <TodayPiece>[];
+  for (final (index, (at: _, :span)) in sorted.indexed) {
+    var parts = [(span.from, span.to ?? now)];
+    for (final (at: _, span: later) in sorted.skip(index + 1)) {
+      final (cutFrom, cutTo) = (later.from, later.to ?? now);
+      parts = [
+        for (final (from, to) in parts) ...[
+          if (cutFrom.isAfter(from))
+            (from, cutFrom.isBefore(to) ? cutFrom : to),
+          if (cutTo.isBefore(to)) (cutTo.isAfter(from) ? cutTo : from, to),
+        ],
+      ].where((part) => part.$2.isAfter(part.$1)).toList();
+    }
+    for (final (at, (from, to)) in parts.indexed) {
+      pieces.add((
+        span: span,
+        from: from,
+        to: to,
+        last: at == parts.length - 1,
+      ));
+    }
+  }
+  return pieces;
+}
+
+/// What Today and Next draws of a team's units at a time: each unit's
+/// spans begun, each member's Next, the coordinator's marks, and the units'
+/// colours.
+@immutable
+class TodayTeam {
+  const TodayTeam._({
+    required this.spans,
+    required this.next,
+    required this.marks,
+    required this.coloured,
+    required this.earliest,
+  });
+
+  /// [state]'s team at [now].
+  factory TodayTeam.of(StateView state, DateTime now) {
+    final spans = <TodaySpan>[];
+    final reviews = <TodaySpan>[];
+    final heldFrom = <String, UnitStatus?>{};
+    for (final unit in state.units) {
+      final of = _spansOf(unit);
+      heldFrom[unit.name] = of.heldFrom;
+      for (final span in of.spans) {
+        // The coordinator gates its light units as their dones come, each
+        // from its done.
+        final queues =
+            span.work == TodayWork.review && span.lane != _coordinator;
+        (queues ? reviews : spans).add(span);
+      }
+    }
+    // When each unit came to its reviewer: its latest done by [at].
+    DateTime doneBy(StateUnit unit, DateTime at) => unit.steps
+        .lastWhere(
+          (step) => step.kind == UnitStepKind.done && !step.at.isAfter(at),
+        )
+        .at;
+    // The reviews that wait in each reviewer's Next, and when each came.
+    final waiting = <String, List<({DateTime at, StateUnit unit})>>{};
+    // Each reviewer takes one review at a time, as the server hands them:
+    // once free, the one that came first of those waiting, else the next
+    // to come. One stopped before its turn, as a hold stops it, was never
+    // reviewed, and one still waiting waits in its reviewer's Next.
+    final byReviewer = <String, List<TodaySpan>>{};
+    for (final review in reviews) {
+      (byReviewer[review.lane] ??= []).add(review);
+    }
+    for (final MapEntry(key: reviewer, value: theirs) in byReviewer.entries) {
+      bool takes(TodaySpan review, DateTime at) =>
+          !review.from.isAfter(at) &&
+          (review.to == null || review.to!.isAfter(at));
+      final left = [
+        for (final review in theirs)
+          if (review.to == null || review.to!.isAfter(review.from)) review,
+      ];
+      DateTime? free;
+      while (true) {
+        final from = free;
+        if (from != null) {
+          left.removeWhere(
+            (review) => review.to != null && !review.to!.isAfter(from),
+          );
+        }
+        if (left.isEmpty) break;
+        final at = from != null && left.any((review) => takes(review, from))
+            ? from
+            : left
+                  .map((review) => review.from)
+                  .reduce((a, b) => a.isBefore(b) ? a : b);
+        final taken = left
+            .where((review) => takes(review, at))
+            .reduce(
+              (a, b) => doneBy(b.unit, b.from).isBefore(doneBy(a.unit, a.from))
+                  ? b
+                  : a,
+            );
+        left.remove(taken);
+        spans.add(taken.from.isBefore(at) ? taken._startingAt(at) : taken);
+        // Under review still: the rest wait.
+        if (taken.to == null) break;
+        free = taken.to;
+      }
+      for (final review in left) {
+        if (review.to == null) {
+          (waiting[reviewer] ??= []).add((
+            at: doneBy(review.unit, review.from),
+            unit: review.unit,
+          ));
+        }
+      }
+    }
+    // Each builder's Next: the units it builds that wait, a held one among
+    // them unless the hold took it from its review, its pass or its park,
+    // as the server's queue has it; one held in its review waits in its
+    // reviewer's.
+    final next = <String, List<StateUnit>>{};
+    for (final unit in state.units) {
+      final from = heldFrom[unit.name];
+      final builds = switch (unit.status) {
+        UnitStatus.queued => true,
+        UnitStatus.held => switch (from) {
+          UnitStatus.review || UnitStatus.passed || UnitStatus.parked => false,
+          _ => true,
+        },
+        _ => false,
+      };
+      if (builds) (next[unit.member] ??= []).add(unit);
+      if (unit.status == UnitStatus.held && from == UnitStatus.review) {
+        if (unit.reviewer case final reviewer?) {
+          (waiting[reviewer] ??= []).add((
+            at: doneBy(unit, unit.steps.last.at),
+            unit: unit,
+          ));
+        }
+      }
+    }
+    for (final units in next.values) {
+      units.sort((a, b) => a.place.compareTo(b.place));
+    }
+    for (final MapEntry(key: reviewer, value: theirs) in waiting.entries) {
+      theirs.sort((a, b) => a.at.compareTo(b.at));
+      (next[reviewer] ??= []).addAll([
+        for (final (at: _, :unit) in theirs) unit,
+      ]);
+    }
+    final marks = [
+      for (final unit in state.units)
+        for (final step in unit.steps)
+          ?switch (step.kind) {
+            UnitStepKind.landed => TodayMark(
+              at: step.at,
+              unit: unit,
+              glyph: unit.kind == StateKind.feature
+                  ? Glyphs.featureDone
+                  : Glyphs.fixDone,
+              landed: true,
+              label: '${unit.title} landed',
+            ),
+            UnitStepKind.done when step.round >= 2 && unit.reviewer != null =>
+              TodayMark(
+                at: step.at,
+                unit: unit,
+                glyph: unit.kind == StateKind.feature
+                    ? Glyphs.feature
+                    : Glyphs.fix,
+                label: 'To re-review',
+              ),
+            UnitStepKind.moved => TodayMark(
+              at: step.at,
+              unit: unit,
+              glyph: unit.kind == StateKind.feature
+                  ? Glyphs.feature
+                  : Glyphs.fix,
+              label: 'Handed over',
+            ),
+            _ => null,
+          },
+      // Only a release's mark is the routine's, at its fact's time.
+      for (final fact in state.facts)
+        if ((fact.title ?? '').toLowerCase().startsWith('released'))
+          for (final line in fact.lines)
+            TodayMark(
+              at: line.at,
+              glyph: Glyphs.flag,
+              label: switch (line.text.trim().split(' ').first) {
+                '' => 'Released',
+                final version => '$version released',
+              },
+            ),
+    ];
+    final begun = {for (final span in spans) span.unit.name};
+    final firsts = {
+      for (final unit in state.units)
+        unit.name: unit.steps.firstOrNull?.at ?? now,
+    };
+    final coloured =
+        [
+          for (final (at, unit) in state.units.indexed)
+            if (begun.contains(unit.name)) (at: at, unit: unit),
+        ]..sort(
+          (a, b) =>
+              switch (firsts[a.unit.name]!.compareTo(firsts[b.unit.name]!)) {
+                0 => a.at.compareTo(b.at),
+                final by => by,
+              },
+        );
+    final week = now.subtract(TodayAndNext._kept);
+    var earliest = now;
+    for (final at in [
+      for (final unit in state.units)
+        for (final step in unit.steps) step.at,
+      for (final mark in marks) mark.at,
+    ]) {
+      if (at.isBefore(earliest)) earliest = at;
+    }
+    return TodayTeam._(
+      spans: spans,
+      next: next,
+      marks: marks,
+      coloured: [for (final (at: _, :unit) in coloured) unit],
+      earliest: earliest.isBefore(week) ? week : earliest,
+    );
+  }
+
+  /// The spans begun, a review's from when its reviewer took it.
+  final List<TodaySpan> spans;
+
+  /// Each member's Next by its name: the units it builds that wait, in its
+  /// order, then the reviews that wait for it, held ones too, in the order
+  /// they came.
+  final Map<String, List<StateUnit>> next;
+
+  /// The coordinator's marks: landings, releases and hand-overs.
+  final List<TodayMark> marks;
+
+  /// The units with a bar, in the order each first appeared, which gives
+  /// each its colour.
+  final List<StateUnit> coloured;
+
+  /// How far back the wheel goes: the units' earliest step, a week back at
+  /// the most.
+  final DateTime earliest;
+
+  /// [unit]'s colour: the drawing's hues, in the order the units first
+  /// appeared, again from the first after the fourth.
+  Color colourOf(StateUnit unit, Palette palette) {
+    final at = coloured.indexWhere((each) => each.name == unit.name);
+    final (hue, share) = switch (at < 0 ? 0 : at % 4) {
+      0 => (palette.kind1, .32),
+      1 => (palette.kind2, .32),
+      2 => (palette.kind3, .30),
+      _ => (palette.kind4, .34),
+    };
+    return Color.lerp(palette.page, hue, share)!;
+  }
+
+  /// [unit]'s spans from its steps: built from a start to its done, reviewed
+  /// from a done to its findings or its pass, by its reviewer or, a light
+  /// unit's, its coordinator, fixed from findings to the next done and from
+  /// a parked unit's release for another fix, a wait on you from an ask that
+  /// blocks to its answer. A hold ends the work or the review it takes,
+  /// which goes on from its release; `heldFrom` is where a hold not
+  /// released yet took it from, as the server keeps it.
+  static ({List<TodaySpan> spans, UnitStatus? heldFrom}) _spansOf(
+    StateUnit unit,
+  ) {
+    final spans = <TodaySpan>[];
+    TodaySpan? work;
+    TodaySpan? review;
+    TodaySpan? wait;
+    // Where it stands as its steps go, where a hold took it from while one
+    // is on, and the work or review the hold took, if any.
+    var stands = UnitStatus.queued;
+    UnitStatus? heldFrom;
+    TodayWork? heldWork;
+    var builder = unit.member;
+    final reviewer = unit.reviewer ?? _coordinator;
+    void endWork(DateTime at) {
+      if (work case final open?) spans.add(open._endingAt(at));
+      work = null;
+    }
+
+    void endReview(DateTime at, ReviewEnd outcome) {
+      if (review case final open?) spans.add(open._endingAt(at, outcome));
+      review = null;
+    }
+
+    void endWait(DateTime at) {
+      if (wait case final open?) spans.add(open._endingAt(at));
+      wait = null;
+    }
+
+    for (final (index, step) in unit.steps.indexed) {
+      final at = step.at;
+      switch (step.kind) {
+        case UnitStepKind.started:
+          endWork(at);
+          builder = step.by;
+          work = TodaySpan(
+            unit: unit,
+            lane: builder,
+            work: TodayWork.build,
+            from: at,
+            round: step.round,
+          );
+          stands = UnitStatus.working;
+        case UnitStepKind.done:
+          endWork(at);
+          endReview(at, ReviewEnd.stopped);
+          review = TodaySpan(
+            unit: unit,
+            lane: reviewer,
+            work: TodayWork.review,
+            from: at,
+            round: step.round,
+          );
+          stands = UnitStatus.review;
+        case UnitStepKind.findings:
+          endReview(at, ReviewEnd.findings);
+          endWork(at);
+          work = TodaySpan(
+            unit: unit,
+            lane: builder,
+            work: TodayWork.fix,
+            from: at,
+            round: step.round,
+          );
+          stands = UnitStatus.fixing;
+        case UnitStepKind.passed:
+          endReview(at, ReviewEnd.passed);
+          stands = UnitStatus.passed;
+        case UnitStepKind.parked:
+          endWork(at);
+          stands = UnitStatus.parked;
+        case UnitStepKind.blocked:
+          endWait(at);
+          wait = TodaySpan(
+            unit: unit,
+            lane: step.by,
+            work: TodayWork.wait,
+            from: at,
+          );
+        case UnitStepKind.answered:
+          endWait(at);
+        case UnitStepKind.held:
+          heldFrom = stands;
+          heldWork = review != null ? TodayWork.review : work?.work;
+          endWork(at);
+          endReview(at, ReviewEnd.stopped);
+          stands = UnitStatus.held;
+        // A held unit released goes on where it was held.
+        case UnitStepKind.released when heldFrom != null:
+          stands = heldFrom;
+          if (heldWork == TodayWork.review) {
+            review = TodaySpan(
+              unit: unit,
+              lane: reviewer,
+              work: TodayWork.review,
+              from: at,
+              round: step.round,
+            );
+          } else if (heldWork case final kind?) {
+            work = TodaySpan(
+              unit: unit,
+              lane: builder,
+              work: kind,
+              from: at,
+              round: step.round,
+            );
+          }
+          heldFrom = null;
+          heldWork = null;
+        // A parked unit released goes back to its builder for another fix,
+        // unless its repeat is kept as a flag, which passes it at once.
+        case UnitStepKind.released when stands == UnitStatus.parked:
+          final next = unit.steps.elementAtOrNull(index + 1);
+          if (next?.kind != UnitStepKind.passed) {
+            work = TodaySpan(
+              unit: unit,
+              lane: builder,
+              work: TodayWork.fix,
+              from: at,
+              round: step.round,
+            );
+            stands = UnitStatus.fixing;
+          }
+        case UnitStepKind.moved:
+          endWork(at);
+          heldWork = null;
+        // Over, it leaves its hold too, as the server clears it.
+        case UnitStepKind.dropped || UnitStepKind.landed:
+          endWork(at);
+          endReview(at, ReviewEnd.stopped);
+          endWait(at);
+          stands = step.kind == UnitStepKind.dropped
+              ? UnitStatus.dropped
+              : UnitStatus.landed;
+          heldFrom = null;
+          heldWork = null;
+        case _:
+          break;
+      }
+    }
+    return (spans: [...spans, ?work, ?review, ?wait], heldFrom: heldFrom);
+  }
+}
+
+/// A mark on the coordinator's lane: a unit landed, handed over or back to
+/// its review, or a release, the routine's.
+@immutable
+class TodayMark {
+  const TodayMark({
+    required this.at,
+    this.unit,
+    required this.glyph,
+    this.landed = false,
+    required this.label,
+  });
+
+  final DateTime at;
+
+  /// The unit it marks; null for a release.
+  final StateUnit? unit;
+  final GlyphData glyph;
+
+  /// Whether it marks a landing, in the positive's colour.
+  final bool landed;
+  final String label;
+}
+
+/// Where [unit] stands, as its marker draws it.
+Stand _standOf(StateUnit unit) => switch (unit.status) {
+  UnitStatus.queued ||
+  UnitStatus.held ||
+  UnitStatus.dropped ||
+  UnitStatus.other => Stand.next,
+  UnitStatus.landed => Stand.done,
+  _ => Stand.on,
+};
+
+/// Where [unit] stands, in a few words (A91b, its card): `Up next`, `Under
+/// way since 18:12`, `In review`, `Fixing round 2's findings`, `Passed, to
+/// land`, `Parked, waits on you`, `Held`, `Landed at 17:30`, `Dropped`.
+String unitStatusWords(StateUnit unit, DateTime now) {
+  UnitStep? last(UnitStepKind kind) =>
+      unit.steps.where((step) => step.kind == kind).lastOrNull;
+  final findings = last(UnitStepKind.findings);
+  return switch (unit.status) {
+    UnitStatus.queued => 'Up next',
+    UnitStatus.working => switch (unit.startedAt) {
+      final at? => 'Under way since ${lineTimeLabel(at, now)}',
+      null => 'Under way',
+    },
+    UnitStatus.review => 'In review',
+    UnitStatus.fixing => switch (findings) {
+      final step? => "Fixing round ${step.round}'s findings",
+      null => 'Fixing its findings',
+    },
+    UnitStatus.passed => 'Passed, to land',
+    UnitStatus.parked => 'Parked, waits on you',
+    UnitStatus.held => 'Held',
+    UnitStatus.landed => switch (last(UnitStepKind.landed)) {
+      final step? => 'Landed at ${lineTimeLabel(step.at, now)}',
+      null => 'Landed',
+    },
+    UnitStatus.dropped => 'Dropped',
+    UnitStatus.other => '',
+  };
+}
+
+/// A unit's card, as a rest on its bar, its block or its mark shows it
+/// (design page 8's `.qcard`): its marker, its title and its kind, where it
+/// stands, and its place in its member's order while it waits there.
+class UnitCard extends StatelessWidget {
+  const UnitCard({
+    super.key,
+    required this.unit,
+    required this.place,
+    required this.now,
+  });
+
+  final StateUnit unit;
+
+  /// Its place in its member's order, while it waits there.
+  final String? place;
+  final DateTime now;
+
+  /// Its width, as the page draws it.
+  static const width = 244.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final stands = unitStatusWords(unit, now);
+    return PopPanel(
+      width: width,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            StateMarker(kind: unit.kind, stand: _standOf(unit)),
+            Expanded(
+              child: Text(
+                unit.title,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink,
+                ),
+              ),
+            ),
+            Text(
+              unit.kind == StateKind.feature ? 'a feature' : 'a fix',
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+          ],
+        ),
+        if (stands.isNotEmpty)
+          Text(
+            stands,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        if (place case final place?)
+          Text(
+            place,
+            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+          ),
+      ],
+    );
+  }
+}
+
+/// [child], something of [unit]'s on Today and Next: a rest on it shows
+/// its [card], and a click opens it ([onOpen]).
+Widget _ofUnit({
+  required StateUnit unit,
+  required Widget Function(StateUnit unit) card,
+  required ValueChanged<StateUnit> onOpen,
+  required Widget child,
+}) => Popover(
+  hover: true,
+  anchor: (context, _) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onOpen(unit),
+      child: child,
+    ),
+  ),
+  panel: (context, _) => card(unit),
+);
+
+/// The bar and its words under it for [piece], in a lane [width] wide.
+List<Widget> _pieceViews(
+  BuildContext context,
+  TodayPiece piece, {
+  required DateTime now,
+  required double Function(DateTime at) xOf,
+  required double width,
+  required Color colour,
+  required Widget Function(StateUnit unit) card,
+  required ValueChanged<StateUnit> onOpen,
+}) {
+  final span = piece.span;
+  final left = xOf(piece.from);
+  final right = xOf(piece.to);
+  final shownLeft = math.max(0.0, left);
+  final shownRight = math.min(width, right);
+  if (shownRight - shownLeft < 1) return const [];
+  final palette = Palette.of(context);
+  // It goes on at now: its span hasn't ended, and nothing covers it since.
+  final open = span.to == null && !piece.to.isBefore(now);
+  final under = !piece.last
+      ? null
+      : switch (span.work) {
+          TodayWork.wait when open => 'waits on you',
+          TodayWork.review when open =>
+            span.round >= 2 ? 're-review' : 'review',
+          TodayWork.review when span.askedFixes => 'asked fixes',
+          _ => null,
+        };
+  final style = TextStyle(
+    fontSize: _small,
+    color: span.work == TodayWork.wait ? palette.ink : palette.ink3,
+    fontWeight: span.work == TodayWork.wait ? FontWeight.w500 : FontWeight.w400,
+  );
+  return [
+    Positioned(
+      left: shownLeft,
+      top: 6,
+      width: shownRight - shownLeft,
+      height: 20,
+      child: _ofUnit(
+        unit: span.unit,
+        card: card,
+        onOpen: onOpen,
+        child: TodayBar(
+          span: span,
+          colour: colour,
+          live: open && span.work != TodayWork.wait,
+          cutStart: left < 0,
+          cutEnd: right > width,
+          width: shownRight - shownLeft,
+        ),
+      ),
+    ),
+    if (under != null)
+      if (open)
+        Positioned(
+          right: math.max(3.0, width - shownRight + 3),
+          top: 28,
+          child: Text(under, maxLines: 1, softWrap: false, style: style),
+        )
+      else
+        Positioned(
+          left: shownLeft,
+          top: 28,
+          child: Text(under, maxLines: 1, softWrap: false, style: style),
+        ),
+  ];
+}
+
+/// A bar on a lane (the page's `.bar`): a unit built, reviewed or fixed,
+/// in its colour, its title in it, or ✓ for a review that passed; while it
+/// goes on, a ring of ink around it; a wait on you, hatched in the accent.
+/// Cut at the day's edge, its corners there are square.
+class TodayBar extends StatelessWidget {
+  const TodayBar({
+    super.key,
+    required this.span,
+    required this.colour,
+    required this.live,
+    required this.cutStart,
+    required this.cutEnd,
+    required this.width,
+  });
+
+  final TodaySpan span;
+  final Color colour;
+
+  /// Whether it goes on at now.
+  final bool live;
+
+  /// Whether the day's edges cut it at its start, or at its end.
+  final bool cutStart;
+  final bool cutEnd;
+  final double width;
+
+  /// The width a bar shows its title in at the least, ending in … when it
+  /// has less room; narrower, only words that fit whole show.
+  static const _titleLeast = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final radius = BorderRadius.horizontal(
+      left: Radius.circular(cutStart ? 0 : 6),
+      right: Radius.circular(cutEnd ? 0 : 6),
+    );
+    if (span.work == TodayWork.wait) {
+      return CustomPaint(
+        painter: _Hatch(
+          stripe: palette.accentSoft,
+          ring: palette.accent,
+          radius: radius,
+          gap: 10,
+        ),
+        child: const SizedBox.expand(),
+      );
+    }
+    final words = switch (span.work) {
+      TodayWork.review => span.passed ? '✓' : '',
+      _ => span.unit.title,
+    };
+    final style = TextStyle(
+      fontSize: _type,
+      fontWeight: FontWeight.w500,
+      height: 20 / _type,
+      color: palette.ink,
+    );
+    final room = width - 10;
+    final shows =
+        words.isNotEmpty &&
+        (width >= _titleLeast || _widthOf(context, words, style) <= room);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(color: colour, borderRadius: radius),
+      foregroundDecoration: live
+          ? BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: palette.ink2, width: 1.5),
+            )
+          : null,
+      alignment: Alignment.centerLeft,
+      child: shows
+          ? Text(
+              words,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            )
+          : null,
+    );
+  }
+}
+
+/// A wait on you, hatched in the accent's soft colour at 135°, a stripe
+/// every [gap] px, with the accent's ring inside its edge.
+class _Hatch extends CustomPainter {
+  const _Hatch({
+    required this.stripe,
+    required this.ring,
+    required this.radius,
+    required this.gap,
+    this.ringWidth = 1.5,
+  });
+
+  final Color stripe;
+  final Color ring;
+  final BorderRadius radius;
+  final double gap;
+  final double ringWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = radius.toRRect(Offset.zero & size);
+    canvas
+      ..save()
+      ..clipRRect(shape);
+    final stripes = Paint()
+      ..color = stripe
+      ..strokeWidth = gap / 2;
+    // Along 135°, a stripe a [gap]: across, √2 of it apart.
+    final step = gap * math.sqrt2;
+    for (var x = -size.height; x < size.width + size.height; x += step) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        stripes,
+      );
+    }
+    canvas.restore();
+    canvas.drawRRect(
+      shape.deflate(ringWidth / 2),
+      Paint()
+        ..color = ring
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ringWidth,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Hatch old) =>
+      old.stripe != stripe ||
+      old.ring != ring ||
+      old.radius != radius ||
+      old.gap != gap;
+}
+
+/// A mark on the coordinator's lane (the page's `.mark`), at [x] in a lane
+/// [width] wide: a ring on the page, its glyph in it, and its words under
+/// it, at its right end near the day's.
+List<Widget> _markViews(
+  BuildContext context,
+  TodayMark mark, {
+  required double x,
+  required double width,
+  required Widget Function(StateUnit unit) card,
+  required ValueChanged<StateUnit> onOpen,
+}) {
+  final palette = Palette.of(context);
+  final style = TextStyle(fontSize: _small, color: palette.ink3);
+  final labelWidth = _widthOf(context, mark.label, style) + 6;
+  final centred = x - labelWidth / 2;
+  final labelLeft = centred + labelWidth > width
+      ? math.min(width, x + 19) - labelWidth
+      : math.max(0.0, centred);
+  final ring = TodayMarkView(mark: mark);
+  return [
+    Positioned(
+      left: x - TodayMarkView.size / 2,
+      top: 5,
+      child: switch (mark.unit) {
+        final unit? => _ofUnit(
+          unit: unit,
+          card: card,
+          onOpen: onOpen,
+          child: ring,
+        ),
+        null => ring,
+      },
+    ),
+    Positioned(
+      left: labelLeft,
+      top: 25,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          color: palette.page,
+          child: Text(mark.label, maxLines: 1, softWrap: false, style: style),
+        ),
+      ),
+    ),
+  ];
+}
+
+/// A mark's ring and its glyph.
+class TodayMarkView extends StatelessWidget {
+  const TodayMarkView({super.key, required this.mark});
+
+  final TodayMark mark;
+
+  static const size = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.page,
+        shape: BoxShape.circle,
+        border: Border.all(color: palette.line2),
+      ),
+      child: Glyph(
+        mark.glyph,
+        size: 11,
+        color: mark.landed ? palette.positive : palette.ink2,
+      ),
+    );
+  }
+}
+
+/// The dashed line where you last read it (the page's `.rdl`).
+class ReadLine extends StatelessWidget {
+  const ReadLine({super.key});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _Dashes(Palette.of(context).ink4),
+    child: const SizedBox(width: 1, height: double.infinity),
+  );
+}
+
+/// A dashed line down the middle of its box.
+class _Dashes extends CustomPainter {
+  const _Dashes(this.colour);
+
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = colour
+      ..strokeWidth = 1;
+    final x = size.width / 2;
+    for (var y = 0.0; y < size.height; y += 6) {
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(x, math.min(y + 3, size.height)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.colour != colour;
+}
+
+/// The axis over the day (the page's `.ax`): each hour's time at its
+/// gridline, and where you last read it, in ink; an hour's too near those
+/// words, or the day's edges, goes unsaid.
+class _Axis extends StatelessWidget {
+  const _Axis({required this.ticks, required this.read, required this.width});
+
+  final List<({double x, String label})> ticks;
+  final ({double x, String label})? read;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = TextStyle(
+      fontSize: _type,
+      color: palette.ink3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget at(double x, String label, TextStyle style) => Positioned(
+      left: x,
+      top: 7,
+      child: FractionalTranslation(
+        translation: const Offset(-.5, 0),
+        child: Text(label, maxLines: 1, softWrap: false, style: style),
+      ),
+    );
+    final read = this.read;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final tick in ticks)
+          if (tick.x >= 14 &&
+              tick.x <= width - 14 &&
+              (read == null || (tick.x - read.x).abs() >= 52))
+            at(tick.x, tick.label, style),
+        if (read != null)
+          at(
+            read.x,
+            read.label,
+            style.copyWith(color: palette.ink2, fontWeight: FontWeight.w500),
+          ),
+      ],
+    );
+  }
+}
+
+/// A lane's head (the page's `.lh`): its agent's avatar and its name.
+class _LaneHead extends StatelessWidget {
+  const _LaneHead({required this.name, required this.chat, required this.last});
+
+  final String name;
+
+  /// Its agent's chat; null for one the window doesn't have.
+  final Chat? chat;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final chat = this.chat;
+    return Container(
+      height: TodayAndNext.lane,
+      decoration: _laneEdges(palette, last: last),
+      child: Row(
+        spacing: 7,
+        children: [
+          if (chat != null)
+            ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                fontWeight: FontWeight.w500,
+                color: palette.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A lane's lines: one over it, and one under the last.
+BoxDecoration _laneEdges(Palette palette, {required bool last, Color? left}) =>
+    BoxDecoration(
+      border: Border(
+        top: BorderSide(color: palette.line),
+        bottom: last ? BorderSide(color: palette.line) : BorderSide.none,
+        left: left == null
+            ? BorderSide.none
+            : BorderSide(color: left, width: 1.5),
+      ),
+    );
+
+/// A lane's day (the page's `.lb`): its gridlines at the axis's hours, and
+/// what's on it, cut at its edges.
+class _LaneDay extends StatelessWidget {
+  const _LaneDay({
+    required this.last,
+    required this.gridlines,
+    required this.children,
+  });
+
+  final bool last;
+  final List<double> gridlines;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      height: TodayAndNext.lane,
+      decoration: _laneEdges(palette, last: last),
+      child: ClipRect(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _Gridlines(gridlines, palette.line)),
+            ),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Gridlines extends CustomPainter {
+  const _Gridlines(this.xs, this.colour);
+
+  final List<double> xs;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = colour;
+    for (final x in xs) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, 1, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Gridlines old) =>
+      old.colour != colour || !_same(old.xs, xs);
+
+  static bool _same(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var at = 0; at < a.length; at++) {
+      if (a[at] != b[at]) return false;
+    }
+    return true;
+  }
+}
+
+/// Where the day sits in the days the wheel goes back through (the page's
+/// `.sb`): a thumb as long as it is of them, none while it shows them all.
+class _Scrollbar extends StatelessWidget {
+  const _Scrollbar({
+    required this.extent,
+    required this.span,
+    required this.back,
+  });
+
+  final double extent;
+  final double span;
+  final double back;
+
+  @override
+  Widget build(BuildContext context) {
+    if (extent <= span) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, room) {
+        final track = room.maxWidth - 1;
+        final thumb = math.max(16.0, track * span / extent);
+        final left = (extent - back - span) / (extent - span) * (track - thumb);
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: 4,
+              width: thumb,
+              height: 4,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Palette.of(context).ink4,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Next's head (the page's `.nx`): now's time, in the accent, on the line
+/// at now, and Next.
+class _NextHead extends StatelessWidget {
+  const _NextHead({required this.now});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = TextStyle(fontSize: _type, fontWeight: FontWeight.w600);
+    return Container(
+      height: TodayAndNext._axis,
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: palette.accent, width: 1.5)),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          Text(
+            'now ${stampLabel(now, now)}',
+            maxLines: 1,
+            softWrap: false,
+            style: style.copyWith(color: palette.accent),
+          ),
+          Flexible(
+            child: Text(
+              'Next',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style.copyWith(color: palette.ink3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A member's Next (the page's `.lq`): its queue in its order, a block a
+/// unit, as many as fit in [width], and how many more. A block that comes
+/// opens in at its place, and one that goes folds away as the rest glide
+/// to theirs.
+class _NextLane extends StatelessWidget {
+  const _NextLane({
+    required this.units,
+    required this.width,
+    required this.last,
+    required this.card,
+    required this.onOpen,
+  });
+
+  final List<StateUnit> units;
+  final double width;
+  final bool last;
+  final Widget Function(StateUnit unit) card;
+  final ValueChanged<StateUnit> onOpen;
+
+  /// The room a block takes, with the gap after it, and how many more's.
+  static const _step = NextBlock.width + 6;
+  static const _more = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final room = width - 1.5 - 12;
+    // As many places as the lane has room for, whatever comes and goes, so
+    // that a block keeps its size and place as it folds away, the last one
+    // too.
+    final places = (room + 6) ~/ _step;
+    final fit = units.length * _step - 6 <= room
+        ? units.length
+        : math.max(0, (room - _more) ~/ _step);
+    final more = units.length - fit;
+    return Container(
+      height: TodayAndNext.lane,
+      padding: const EdgeInsets.fromLTRB(12, 6, 0, 0),
+      decoration: _laneEdges(palette, last: last, left: palette.accent),
+      alignment: Alignment.topLeft,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (places > 0)
+            SizedBox(
+              width: places * _step - 6,
+              child: GlideColumn(
+                children: [
+                  for (final unit in units.take(fit))
+                    GlideTile(
+                      key: ValueKey(unit.name),
+                      columns: places,
+                      across: 6,
+                      child: _ofUnit(
+                        unit: unit,
+                        card: card,
+                        onOpen: onOpen,
+                        child: NextBlock(unit: unit),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (more > 0)
+            Positioned(
+              left: fit * _step,
+              top: 0,
+              child: Text(
+                '+$more',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: _type,
+                  fontWeight: FontWeight.w500,
+                  height: 20 / _type,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A unit in a member's Next (the page's `.qb`): its marker, empty, and its
+/// title, all the same size, with no estimate; raised in ink under the
+/// pointer.
+class NextBlock extends HookWidget {
+  const NextBlock({super.key, required this.unit});
+
+  final StateUnit unit;
+
+  static const width = 96.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: StateFade(
+        on: hovered.value,
+        builder: (context, t, child) => Container(
+          width: width,
+          height: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: palette.page,
+            borderRadius: BorderRadius.circular(Radii.control),
+            border: Border.all(
+              color: Color.lerp(palette.line2, palette.ink3, t)!,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * t,
+                ),
+                spreadRadius: 3,
+              ),
+            ],
+          ),
+          child: Row(
+            spacing: 5,
+            children: [
+              Glyph(
+                unit.kind == StateKind.feature ? Glyphs.feature : Glyphs.fix,
+                size: 11,
+                color: palette.ink3,
+              ),
+              Flexible(
+                child: Text(
+                  unit.title,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: _type,
+                    fontWeight: FontWeight.w500,
+                    color: Color.lerp(palette.ink2, palette.ink, t),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        child: const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
+/// The legend under the lanes (the page's `.tleg.g2`): each unit with a
+/// bar in sight by its colour, then a wait on you, a block of Next and the
+/// line where you last read it, each while it shows.
+class _Legend extends StatelessWidget {
+  const _Legend({
+    required this.units,
+    required this.waits,
+    required this.next,
+    required this.read,
+  });
+
+  final List<({String title, Color colour})> units;
+  final bool waits;
+  final bool next;
+  final bool read;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    Widget item(Widget swatch, String words) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        swatch,
+        const SizedBox(width: 6),
+        Text(
+          words,
+          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+        ),
+      ],
+    );
+    Widget swatch(BoxDecoration decoration) =>
+        Container(width: 14, height: 9, decoration: decoration);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        TodayAndNext._padding.left + TodayAndNext._heads,
+        10,
+        TodayAndNext._padding.right,
+        0,
+      ),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 6,
+        children: [
+          for (final unit in units)
+            item(
+              swatch(
+                BoxDecoration(
+                  color: unit.colour,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              unit.title,
+            ),
+          if (waits)
+            item(
+              CustomPaint(
+                painter: _Hatch(
+                  stripe: palette.accentSoft,
+                  ring: palette.accent,
+                  radius: BorderRadius.circular(3),
+                  gap: 6,
+                  ringWidth: 1,
+                ),
+                child: const SizedBox(width: 14, height: 9),
+              ),
+              'waiting on you',
+            ),
+          if (next)
+            item(
+              swatch(
+                BoxDecoration(
+                  color: palette.page,
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: palette.line2),
+                ),
+              ),
+              "next, in its member's order",
+            ),
+          if (read)
+            item(
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: CustomPaint(
+                  painter: _Dashes(palette.ink4),
+                  child: const SizedBox(width: 1, height: 11),
+                ),
+              ),
+              'where you last read it',
+            ),
+        ],
+      ),
+    );
+  }
+}

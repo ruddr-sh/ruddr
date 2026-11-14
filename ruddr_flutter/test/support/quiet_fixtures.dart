@@ -14,6 +14,7 @@ StateView toldOf(StateView view) {
   final mark = view.seenAt;
   return StateView(
     seenAt: mark,
+    units: view.units,
     blocks: [
       for (final block in view.blocks)
         StateBlock(

@@ -911,6 +911,24 @@ final class ServerBackend implements Backend {
                 stateBlockOf(block),
             ]),
             seenAt: event.seenAt,
+            units: List.unmodifiable([
+              for (final unit in event.units ?? const <wire.StateUnit>[])
+                stateUnitOf(unit),
+            ]),
+          );
+        // A unit stepped or moved: the unit whole, in its place, or last
+        // when it's new.
+        case wire.StateEventKind.unit:
+          final unit = event.unit;
+          if (shown == null || unit == null) return const <StateView>[];
+          final changed = stateUnitOf(unit);
+          final known = shown.units.any((each) => each.name == changed.name);
+          view = shown.copyWith(
+            units: List.unmodifiable([
+              for (final each in shown.units)
+                each.name == changed.name ? changed : each,
+              if (!known) changed,
+            ]),
           );
         // A block written, a question or an answer on it, or its drop: the
         // block whole, in its place, or last when it's new.
@@ -937,10 +955,7 @@ final class ServerBackend implements Backend {
           );
         case wire.StateEventKind.seen:
           if (shown == null) return const <StateView>[];
-          view = StateView(
-            blocks: shown.blocks,
-            seenAt: event.seenAt ?? shown.seenAt,
-          );
+          view = shown.copyWith(seenAt: event.seenAt);
         default:
           return const <StateView>[];
       }

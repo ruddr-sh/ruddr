@@ -28,6 +28,7 @@ import 'news.dart' show ThreadCover;
 import 'open_chat.dart';
 import 'queue_link.dart';
 import 'state_strip.dart';
+import 'state_today.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -188,7 +189,19 @@ class StatePanel extends HookConsumerWidget {
     final doneOpen = useState(false);
     final flagsOpen = useState(false);
     final unread = unreadOf(state, reads);
-    final done = state.done;
+    // A chat with units draws Today and Next on the desktop (state.md), and
+    // its units' items aren't rows of the list under it: a click on a unit
+    // opens its item's row there, with its history.
+    final today = !phone && state.units.isNotEmpty;
+    final unitItems = today
+        ? {for (final unit in state.units) ?unit.item}
+        : const <String>{};
+    bool listed(StateBlock block) => !unitItems.contains(block.id);
+    final openedUnit = switch (opened.value) {
+      final id? when unitItems.contains(id) => state.blockOf(id),
+      _ => null,
+    };
+    final done = state.done.where(listed).toList();
     final flags = state.flags;
     final facts = state.facts;
     // A finished item is another row under Done than the one it was, so
@@ -230,8 +243,29 @@ class StatePanel extends HookConsumerWidget {
                 now: now,
                 onReadAll: () => reader.readAll(state),
               ),
-            for (final block in state.underWay) item(block),
-            for (final block in state.upNext) item(block),
+            if (today)
+              TodayAndNext(
+                key: const ValueKey(TodayAndNext),
+                chat: chat,
+                state: state,
+                onOpen: (unit) {
+                  final block = switch (unit.item) {
+                    final id? => state.blockOf(id),
+                    null => null,
+                  };
+                  if (block == null) return;
+                  opened.value = opened.value == block.id ? null : block.id;
+                  reader.read(block);
+                },
+              ),
+            ?switch (openedUnit) {
+              final block? => item(block),
+              null => null,
+            },
+            for (final block in state.underWay)
+              if (listed(block)) item(block),
+            for (final block in state.upNext)
+              if (listed(block)) item(block),
             if (done.isNotEmpty)
               _FoldHead(
                 key: const ValueKey('Done'),

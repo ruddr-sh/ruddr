@@ -67,11 +67,29 @@ wire.StateBlockView now() => wire.StateBlockView(
   thread: [],
 );
 
-/// Round 2's state's snapshot: the headline and S24, seen up to 19:50.
-wire.StateEvent snapshot() => wire.StateEvent(
+/// Round 2's state's snapshot: the headline and S24, seen up to 19:50, and
+/// [units].
+wire.StateEvent snapshot({List<wire.StateUnit>? units}) => wire.StateEvent(
   kind: wire.StateEventKind.snapshot,
   blocks: [now(), s24()],
   seenAt: DateTime.utc(2026, 11, 6, 19, 50),
+  units: units,
+);
+
+/// S24's unit as the server sends it, [status], with [steps].
+wire.StateUnit s24Unit(
+  wire.UnitStatus status, {
+  List<wire.UnitStep> steps = const [],
+}) => wire.StateUnit(
+  name: 'S24',
+  title: 'Pause one agent',
+  kind: wire.StateItemKind.fix,
+  member: 'server-implementer',
+  reviewer: 'server-reviewer',
+  status: status,
+  place: 4,
+  item: 's24',
+  steps: steps,
 );
 
 void main() {
@@ -417,6 +435,143 @@ void main() {
 
       expect(state.seenAt, DateTime.utc(2026, 11, 6, 20, 2));
     });
+
+    test(
+      "when its snapshot comes with S24's unit fixing round 3's findings, "
+      'then the state has S24 with its title, its kind, its member and reviewer, where it stands, its place, its item and its step.',
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 20, 2);
+        api.states[80]!.last.add(
+          snapshot(
+            units: [
+              s24Unit(
+                wire.UnitStatus.fixing,
+                steps: [
+                  wire.UnitStep(
+                    unitId: 1,
+                    at: at,
+                    kind: wire.UnitStepKind.findings,
+                    by: 'server-reviewer',
+                    round: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(state.units, [
+          StateUnit(
+            name: 'S24',
+            title: 'Pause one agent',
+            kind: StateKind.fix,
+            member: 'server-implementer',
+            reviewer: 'server-reviewer',
+            status: UnitStatus.fixing,
+            place: 4,
+            item: 's24',
+            steps: [
+              UnitStep(
+                at: at,
+                kind: UnitStepKind.findings,
+                by: 'server-reviewer',
+                round: 3,
+              ),
+            ],
+          ),
+        ]);
+      },
+    );
+
+    test("when S24's unit starts after a snapshot that had it queued, "
+        'then the state has S24 under way, its start its step.', () async {
+      api.states[80]!.last.add(
+        snapshot(units: [s24Unit(wire.UnitStatus.queued)]),
+      );
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(
+          kind: wire.StateEventKind.unit,
+          unit: s24Unit(
+            wire.UnitStatus.working,
+            steps: [
+              wire.UnitStep(
+                unitId: 1,
+                at: DateTime.utc(2026, 11, 6, 20, 2),
+                kind: wire.UnitStepKind.started,
+                by: 'server-implementer',
+                round: 0,
+              ),
+            ],
+          ),
+        ),
+      );
+      final unit = (await states.next).units.single;
+
+      expect(
+        (
+          status: unit.status,
+          steps: [for (final step in unit.steps) step.kind.name].join(', '),
+        ),
+        (status: UnitStatus.working, steps: 'started'),
+      );
+    });
+
+    test("when a unit the snapshot hadn't comes after it, "
+        "then it comes after S24's.", () async {
+      api.states[80]!.last.add(
+        snapshot(units: [s24Unit(wire.UnitStatus.queued)]),
+      );
+      await states.next;
+      api.states[80]!.last.add(
+        wire.StateEvent(
+          kind: wire.StateEventKind.unit,
+          unit: s24Unit(
+            wire.UnitStatus.queued,
+          ).copyWith(name: 'S25', title: 'Projects and notes', place: 5),
+        ),
+      );
+      final state = await states.next;
+
+      expect([for (final unit in state.units) unit.name], ['S24', 'S25']);
+    });
+
+    test(
+      "when the mark moves after S24's unit started, "
+      'then the state has S24 under way still, seen up to the new mark.',
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 20, 2);
+        api.states[80]!.last
+          ..add(snapshot(units: [s24Unit(wire.UnitStatus.queued)]))
+          ..add(
+            wire.StateEvent(
+              kind: wire.StateEventKind.unit,
+              unit: s24Unit(
+                wire.UnitStatus.working,
+                steps: [
+                  wire.UnitStep(
+                    unitId: 1,
+                    at: at,
+                    kind: wire.UnitStepKind.started,
+                    by: 'server-implementer',
+                    round: 0,
+                  ),
+                ],
+              ),
+            ),
+          )
+          ..add(wire.StateEvent(kind: wire.StateEventKind.seen, seenAt: at));
+        await states.next;
+        await states.next;
+        final state = await states.next;
+
+        expect(
+          (status: state.units.single.status, seenAt: state.seenAt),
+          (status: UnitStatus.working, seenAt: at),
+        );
+      },
+    );
 
     test('when an event of a kind the app does not know comes before S24 goes, '
         'then the next state is the one S24 left.', () async {

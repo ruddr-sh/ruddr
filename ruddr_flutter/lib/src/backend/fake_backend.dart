@@ -2579,7 +2579,7 @@ class FakeBackend implements Backend {
     if (state.seenAt case final mark? when !at.isAfter(mark)) return;
     tellState(
       chat,
-      StateView(
+      state.copyWith(
         blocks: [
           for (final block in state.blocks)
             block.changedAt.isAfter(at) ? block : block.copyWith(news: null),

@@ -491,6 +491,17 @@ abstract final class Glyphs {
   ]);
 
   /// Design page 8's `#i-tag`: a release, in the routine's pills.
+  /// Design page 8's `#i-flag`: a release, as a mark on the coordinator's
+  /// lane in Today.
+  static const flag = GlyphData([
+    PathMark(
+      'M4 14V2.6M4 3.2h7.6L9.8 6l1.8 2.8H4',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   static const tag = GlyphData([
     PathMark(
       'M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z',

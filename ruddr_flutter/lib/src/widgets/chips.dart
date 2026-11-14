@@ -97,7 +97,9 @@ class _HeaderChipState extends State<HeaderChip> {
 /// one raised on the page's ground, which fades in under it. With [fill],
 /// they fill the row, each as wide, and the raised ground slides from one
 /// to the next as another is chosen (design page 12, a row's mark slides to
-/// the pick; motion.md).
+/// the pick; motion.md). [compact], they are design page 8's `.seg`, as
+/// over a timeline's lanes. A [chosen] that isn't among [values] raises
+/// none.
 class Tabs<T> extends StatelessWidget {
   const Tabs({
     super.key,
@@ -107,6 +109,7 @@ class Tabs<T> extends StatelessWidget {
     required this.onChosen,
     this.fill = false,
     this.height = 24,
+    this.compact = false,
   });
 
   final List<T> values;
@@ -120,6 +123,11 @@ class Tabs<T> extends StatelessWidget {
   /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet.
   final double height;
 
+  /// Whether they are small and outlined, as page 8's `.seg`: 18 tall, the
+  /// timeline's type, a line around them for their well, and the chosen one
+  /// on the surface with a line of its own.
+  final bool compact;
+
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
 
@@ -127,6 +135,19 @@ class Tabs<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: palette.line2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [for (final value in values) _compactTab(context, value)],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(_gap),
       decoration: BoxDecoration(
@@ -176,6 +197,49 @@ class Tabs<T> extends StatelessWidget {
                 for (final value in values) _tab(context, value, raised: true),
               ],
             ),
+    );
+  }
+
+  /// [value]'s tab, [compact]: its label, and the surface and its line
+  /// fading in under it while it is chosen.
+  Widget _compactTab(BuildContext context, T value) {
+    final palette = Palette.of(context);
+    return Semantics(
+      button: true,
+      selected: value == chosen,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onChosen(value),
+          child: StateFade(
+            on: value == chosen,
+            builder: (context, t, _) => Container(
+              height: 18,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: palette.surface.withValues(alpha: palette.surface.a * t),
+                borderRadius: BorderRadius.circular(Radii.control),
+                border: Border.all(
+                  color: palette.line2.withValues(alpha: palette.line2.a * t),
+                ),
+              ),
+              child: Text(
+                labelOf(value),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                  color: Color.lerp(palette.ink3, palette.ink, t),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
