@@ -43,6 +43,12 @@ class StateOverThread extends HookConsumerWidget {
   final Chat chat;
   final Widget child;
 
+  /// How far past the thread's foot the state's room reaches: two points,
+  /// past its line, a point wide at most, and half a screen's pixel more at
+  /// any zoom from half a pixel a point, whichever way the thread's clip
+  /// rounds its foot to the screen's pixels.
+  static const _footPast = 2.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(openStateProvider) == chat.id;
@@ -103,7 +109,14 @@ class StateOverThread extends HookConsumerWidget {
           ),
         ),
         if (shown != null)
-          Positioned.fill(
+          // Taller than the thread, it goes under the message box as the
+          // thread does: its room reaches a point past the thread's foot,
+          // where the thread clips its line away (L110).
+          Positioned(
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: -_footPast,
             child: Align(
               alignment: Alignment.topCenter,
               // Its foot at the fold's, which brings the state down.

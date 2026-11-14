@@ -14,14 +14,17 @@ import 'phone.dart';
 import 'quiet_fixtures.dart';
 
 /// Starts the app on [backend] in a desktop window the size of the quiet
-/// page's, at [at], the time its states at rest were drawn unless given,
-/// and opens Round 2, letting it come in with its state.
+/// page's, or [window] when given, at one pixel a point, at [at], the time
+/// its states at rest were drawn unless given, and opens Round 2, letting
+/// it come in with its state.
 Future<void> showRound2(
   WidgetTester tester,
   FakeBackend backend, {
   DateTime? at,
+  Size window = desktopDrawing,
 }) async {
   setDesktopDrawingSize(tester);
+  tester.view.physicalSize = window;
   await pumpApp(
     tester,
     backend: backend,
