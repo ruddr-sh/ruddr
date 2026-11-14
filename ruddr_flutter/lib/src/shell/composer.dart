@@ -24,6 +24,8 @@ import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'open_chat.dart';
+import 'search_engine.dart';
 import 'time.dart';
 import 'window_frame.dart';
 
@@ -942,30 +944,50 @@ class MessageBox extends HookConsumerWidget {
               contextMenuBuilder: (context, field) =>
                   AdaptiveTextSelectionToolbar.buttonItems(
                     anchors: field.contextMenuAnchors,
-                    buttonItems: [
-                      for (final item in field.contextMenuButtonItems)
-                        switch (item.type) {
-                          ContextMenuButtonType.copy ||
-                          ContextMenuButtonType.cut => item.copyWith(
-                            onPressed: () {
-                              clip(cut: item.type == ContextMenuButtonType.cut);
-                              field.hideToolbar();
-                            },
+                    // Search beside Copy, for the words selected (L119).
+                    buttonItems: withSearch(
+                      selected: withoutImageMarks(
+                        field.textEditingValue.selection.textInside(
+                          field.textEditingValue.text,
+                        ),
+                      ),
+                      onSearch: () {
+                        field.hideToolbar();
+                        searchSelected(
+                          ref,
+                          withoutImageMarks(
+                            controller.selection.textInside(controller.text),
                           ),
-                          ContextMenuButtonType.paste when takesImages =>
-                            item.copyWith(
-                              onPressed: () async {
+                          chat: ref.read(openChatProvider)?.id,
+                        );
+                      },
+                      [
+                        for (final item in field.contextMenuButtonItems)
+                          switch (item.type) {
+                            ContextMenuButtonType.copy ||
+                            ContextMenuButtonType.cut => item.copyWith(
+                              onPressed: () {
+                                clip(
+                                  cut: item.type == ContextMenuButtonType.cut,
+                                );
                                 field.hideToolbar();
-                                if (!await pasteTokens()) {
-                                  field.pasteText(
-                                    SelectionChangedCause.toolbar,
-                                  );
-                                }
                               },
                             ),
-                          _ => item,
-                        },
-                    ],
+                            ContextMenuButtonType.paste when takesImages =>
+                              item.copyWith(
+                                onPressed: () async {
+                                  field.hideToolbar();
+                                  if (!await pasteTokens()) {
+                                    field.pasteText(
+                                      SelectionChangedCause.toolbar,
+                                    );
+                                  }
+                                },
+                              ),
+                            _ => item,
+                          },
+                      ],
+                    ),
                   ),
               minLines: 1,
               maxLines: look.lines,

@@ -13,6 +13,7 @@ import 'src/phone/push.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/reopen.dart';
@@ -67,6 +68,9 @@ Future<void> main(List<String> args) async {
   // places (live.md; L105).
   final livePages = desktop ? LivePagesFile.here() : null;
   final pagesAtStart = await livePages?.read() ?? const LivePages();
+  // Your search engine as this device keeps it, the phone its own (L119).
+  final searchEngine = SearchEngineFile.here();
+  final engineAtStart = await searchEngine?.read();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
@@ -98,6 +102,8 @@ Future<void> main(List<String> args) async {
         buildsFileProvider.overrideWithValue(builds),
         livePagesFileProvider.overrideWithValue(livePages),
         livePagesAtStartProvider.overrideWithValue(pagesAtStart),
+        searchEngineFileProvider.overrideWithValue(searchEngine),
+        searchEngineAtStartProvider.overrideWithValue(engineAtStart),
       ],
       child: const RuddrApp(),
     ),

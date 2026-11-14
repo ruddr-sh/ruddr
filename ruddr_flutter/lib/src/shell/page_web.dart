@@ -360,9 +360,10 @@ final class SiteAt {
 }
 
 /// A key the page's head answers, pressed while the page has the focus
-/// (live.md, *Its head*): Ctrl+L for its address, Ctrl+W to close it. The
-/// site's own view takes Alt+←, Alt+→ and Ctrl+R itself.
-enum SiteKey { address, close }
+/// (live.md, *Its head*): Ctrl+L for its address, Ctrl+W to close it,
+/// Ctrl+T for a new page (L119). The site's own view takes Alt+←, Alt+→
+/// and Ctrl+R itself.
+enum SiteKey { address, close, newPage }
 
 /// What shows a web page by its address in the panel (decisions.md, *Any
 /// page by its address*): the site's own page, its own ways working, its
@@ -883,6 +884,7 @@ class _WebSite implements SiteSurface {
         final key = switch (arguments.firstOrNull) {
           'l' => SiteKey.address,
           'w' => SiteKey.close,
+          't' => SiteKey.newPage,
           _ => null,
         };
         if (key != null && !_keys.isClosed) _keys.add(key);
@@ -1063,14 +1065,14 @@ class _WebSite implements SiteSurface {
 const siteKeysHandler = 'ruddrKey';
 
 /// What a site's page runs for the head's keys (live.md, *Its head*):
-/// Ctrl+L and Ctrl+W, which WebView2 leaves to the page, go to the app
-/// instead, and nothing else of the page's changes.
+/// Ctrl+L, Ctrl+W and Ctrl+T, which WebView2 leaves to the page, go to the
+/// app instead, and nothing else of the page's changes.
 const siteKeys =
     '''
 addEventListener('keydown', (e) => {
   if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
   const key = e.key.toLowerCase();
-  if (key !== 'l' && key !== 'w') return;
+  if (key !== 'l' && key !== 'w' && key !== 't') return;
   e.preventDefault();
   e.stopImmediatePropagation();
   try { window.flutter_inappwebview.callHandler('$siteKeysHandler', key); } catch (_) {}

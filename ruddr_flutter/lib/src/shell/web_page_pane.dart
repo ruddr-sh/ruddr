@@ -16,6 +16,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -25,6 +26,7 @@ import 'chat_pages.dart' show ListedRow;
 import 'live_pages.dart';
 import 'message_text.dart';
 import 'page_web.dart';
+import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
 
@@ -81,6 +83,10 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
     final surface = page == null
         ? null
         : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+    // A new page's options stand over the page, which stays as it is
+    // under them (live.md, *A new page*).
+    final asked = ref.watch(liveNewPageProvider);
+    final newing = asked != null && asked.chat == widget.chat;
     return LiveShortcuts(
       page: page,
       child: ColoredBox(
@@ -105,23 +111,29 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                   final width = expanded
                       ? widths?.whole ?? room.maxWidth
                       : widths?.docked ?? room.maxWidth;
-                  return ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topLeft,
-                      minWidth: width,
-                      maxWidth: width,
-                      child: Semantics(
-                        container: true,
-                        label: 'The web page',
-                        // Each page's own view, as it was left.
-                        child: KeyedSubtree(
-                          key: ValueKey(page?.id),
-                          child:
-                              surface?.build(context) ??
-                              const SizedBox.expand(),
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: width,
+                          maxWidth: width,
+                          child: Semantics(
+                            container: true,
+                            label: 'The web page',
+                            // Each page's own view, as it was left.
+                            child: KeyedSubtree(
+                              key: ValueKey(page?.id),
+                              child:
+                                  surface?.build(context) ??
+                                  const SizedBox.expand(),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      if (newing) _NewPageOptions(asked: asked),
+                    ],
                   );
                 },
               ),
@@ -148,10 +160,64 @@ class LiveAddress extends Notifier<int?> {
   void edit(int? id) => state = id;
 }
 
+/// A new page asked for in a chat's head (live.md, *A new page*): the
+/// chat, and the words or the address typed in its field so far.
+@immutable
+class NewPageAsked {
+  const NewPageAsked(this.chat, [this.typed = '']);
+
+  final ChatId? chat;
+  final String typed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NewPageAsked && other.chat == chat && other.typed == typed;
+
+  @override
+  int get hashCode => Object.hash(chat, typed);
+}
+
+/// The new page asked for, whose field takes the head's title's place, and
+/// whose options stand over the page; null for none.
+final liveNewPageProvider = NotifierProvider<LiveNewPage, NewPageAsked?>(
+  LiveNewPage.new,
+);
+
+class LiveNewPage extends Notifier<NewPageAsked?> {
+  @override
+  NewPageAsked? build() => null;
+
+  /// Asks for a new page in [chat]'s head, as Ctrl+T, + and New page do,
+  /// in place of an address typed there.
+  void open(ChatId? chat) {
+    ref.read(liveAddressProvider.notifier).edit(null);
+    state = NewPageAsked(chat);
+  }
+
+  /// What its field holds now.
+  void type(String typed) {
+    final asked = state;
+    if (asked != null) state = NewPageAsked(asked.chat, typed);
+  }
+
+  /// Gives the head its title back.
+  void close() => state = null;
+
+  /// Opens what its field took, and gives the head its title back
+  /// ([openNewPage]).
+  void go() {
+    final asked = state;
+    if (asked == null) return;
+    state = null;
+    openNewPage(ref.read, asked.typed, chat: asked.chat);
+  }
+}
+
 /// Does what the head's [key] asks of [page].
 void liveKey(WidgetRef ref, LivePage page, SiteKey key) => switch (key) {
   SiteKey.address => ref.read(liveAddressProvider.notifier).edit(page.id),
   SiteKey.close => ref.read(livePagesProvider.notifier).close(page.id),
+  SiteKey.newPage => ref.read(liveNewPageProvider.notifier).open(page.chat),
 };
 
 /// Runs [doing] on the view, reporting what fails.
@@ -172,9 +238,9 @@ void quietly(Future<void>? done, String doing) {
 }
 
 /// The head's keys while the app has the focus by [page] (live.md, *Its
-/// head*): Alt+← and Alt+→, Ctrl+R, Ctrl+L and Ctrl+W. In the page's own
-/// view, WebView2 takes the first three, and the page hands the app the
-/// others ([siteKeys]).
+/// head*): Alt+← and Alt+→, Ctrl+R, Ctrl+L, Ctrl+W and Ctrl+T. In the
+/// page's own view, WebView2 takes the first three, and the page hands the
+/// app the others ([siteKeys]).
 class LiveShortcuts extends ConsumerWidget {
   const LiveShortcuts({super.key, required this.page, required this.child});
 
@@ -199,6 +265,8 @@ class LiveShortcuts extends ConsumerWidget {
             liveKey(ref, page, SiteKey.address),
         const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
             liveKey(ref, page, SiteKey.close),
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
+            liveKey(ref, page, SiteKey.newPage),
       },
       child: child,
     );
@@ -312,7 +380,8 @@ class _LineLink extends StatelessWidget {
 /// A live page's head, the panel's (live.md, *Its head*; design page 19's
 /// `.wh`): ‹ to the chat's pages when it has them to go back to; the page's
 /// title, the site's icon and the site, or, with more pages open in the
-/// chat, its tabs; its address in their place while you type one; then
+/// chat, its tabs; its address in their place while you type one, or a new
+/// page's field while you ask for one ([NewPageAsked]); then
 /// Back, dimmed with nowhere to go, Reload and ⋯ for the rest, and what
 /// [trailing] holds, as the panel's Expand and ✕.
 class LiveHead extends ConsumerWidget {
@@ -335,6 +404,7 @@ class LiveHead extends ConsumerWidget {
     final pages = ref.watch(livePagesProvider);
     final page = pages.currentOf(chat);
     final editing = ref.watch(liveAddressProvider);
+    final asked = ref.watch(liveNewPageProvider);
     SiteSurface? surface() => page == null
         ? null
         : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
@@ -346,9 +416,11 @@ class LiveHead extends ConsumerWidget {
           if (onPages case final onPages?)
             _HeadButton(Glyphs.back, 'Back to Pages', onPages),
           Expanded(
-            child: page != null && editing == page.id
+            child: asked != null && asked.chat == chat
+                ? _NewPageField(key: ValueKey(('new', chat)), chat: chat)
+                : page != null && editing == page.id
                 ? _AddressField(key: ValueKey(page.id), page: page)
-                : _Tabs(pages: pages.of(chat), current: page?.id),
+                : _Tabs(pages: pages.of(chat), current: page?.id, chat: chat),
           ),
           _HeadButton(
             Glyphs.left,
@@ -563,11 +635,14 @@ class SiteIcon extends StatelessWidget {
 /// The one title turns into the first tab where it stands, its ground
 /// fading in at Motion.short, as the new tab opens in at Motion.medium;
 /// one that closes folds away.
-class _Tabs extends StatefulWidget {
-  const _Tabs({required this.pages, required this.current});
+class _Tabs extends ConsumerStatefulWidget {
+  const _Tabs({required this.pages, required this.current, required this.chat});
 
   final List<LivePage> pages;
   final int? current;
+
+  /// The chat whose pages they are, which + asks a new page in.
+  final ChatId? chat;
 
   /// How narrow a tab gets before the rest fold under "N more": to the
   /// site's icon and a few letters, as page 19's docked tabs do (its
@@ -583,14 +658,15 @@ class _Tabs extends StatefulWidget {
   static const widest = 150.0;
   static const widestCurrent = 170.0;
 
-  /// The room "N more" takes.
+  /// The room "N more" takes, and + with the room after it.
   static const moreWidth = 72.0;
+  static const addWidth = 32.0;
 
   @override
-  State<_Tabs> createState() => _TabsState();
+  ConsumerState<_Tabs> createState() => _TabsState();
 }
 
-class _TabsState extends State<_Tabs> {
+class _TabsState extends ConsumerState<_Tabs> {
   /// The tabs on show: the pages', and those folding away.
   late var _shown = [...widget.pages];
   final _leaving = <int>{};
@@ -629,13 +705,15 @@ class _TabsState extends State<_Tabs> {
     builder: (context, room) {
       final pages = widget.pages;
       final alone = pages.length <= 1;
+      // + takes its room from the tabs, which are cut a little past their
+      // least for it rather than fold sooner.
       final fits = alone || pages.length * _Tabs.narrowest <= room.maxWidth;
       // Those that fit, the one on screen among them, and the rest under
       // "N more".
       var shown = _shown;
       var rest = const <LivePage>[];
       if (!fits) {
-        final space = room.maxWidth - _Tabs.moreWidth;
+        final space = room.maxWidth - _Tabs.moreWidth - _Tabs.addWidth;
         final count = (space / _Tabs.narrowest).floor().clamp(1, pages.length);
         final kept = pages.take(count).toList();
         if (!kept.any((page) => page.id == widget.current)) {
@@ -645,6 +723,14 @@ class _TabsState extends State<_Tabs> {
         shown = kept;
         rest = [...pages.where((page) => !kept.contains(page))];
       }
+      // + where the head has room for it beside a tab and "N more"; in
+      // less, Ctrl+T and New page in the list still ask for one.
+      final adds =
+          !alone &&
+          room.maxWidth >=
+              _Tabs.narrowest +
+                  _Tabs.addWidth +
+                  (rest.isEmpty ? 0 : _Tabs.moreWidth);
       // Each takes its share of the room, no wider than a tab is.
       return Row(
         children: [
@@ -666,18 +752,45 @@ class _TabsState extends State<_Tabs> {
                               ? _Tabs.widestCurrent
                               : _Tabs.widest,
                         ),
-                        child: _Tab(
-                          page: page,
-                          alone: alone,
-                          current: page.id == widget.current,
-                        ),
+                        child: alone
+                            // The title alone opens the chat's open pages,
+                            // with New page under them (page 19's `sw`).
+                            ? Popover(
+                                anchor: (context, toggle) => _Tab(
+                                  page: page,
+                                  alone: true,
+                                  current: page.id == widget.current,
+                                  onTap: toggle,
+                                ),
+                                panel: (context, close) => _OpenPagesList(
+                                  ids: [page.id],
+                                  chat: widget.chat,
+                                  close: close,
+                                ),
+                              )
+                            : _Tab(
+                                page: page,
+                                alone: false,
+                                current: page.id == widget.current,
+                              ),
                       ),
                     ),
                   ),
               ],
             ),
           ),
-          if (rest.isNotEmpty) _MoreTabs(pages: rest),
+          if (rest.isNotEmpty) _MoreTabs(pages: rest, chat: widget.chat),
+          // + at the strip's end asks for a new page (page 19's `.add`).
+          if (adds)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _HeadButton(
+                Glyphs.plus,
+                'New page',
+                () => ref.read(liveNewPageProvider.notifier).open(widget.chat),
+                small: true,
+              ),
+            ),
         ],
       );
     },
@@ -770,11 +883,19 @@ class _TabSlotState extends State<_TabSlot>
 /// one on screen on the soft ground. [alone], it is the head's title
 /// instead, with the site after it, on no ground.
 class _Tab extends HookConsumerWidget {
-  const _Tab({required this.page, required this.alone, required this.current});
+  const _Tab({
+    required this.page,
+    required this.alone,
+    required this.current,
+    this.onTap,
+  });
 
   final LivePage page;
   final bool alone;
   final bool current;
+
+  /// What a click on it does [alone]: open the chat's pages.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -810,12 +931,18 @@ class _Tab extends HookConsumerWidget {
       label: alone ? null : page.label,
       excludeSemantics: !alone,
       child: MouseRegion(
-        cursor: alone ? MouseCursor.defer : SystemMouseCursors.click,
+        cursor: alone && onTap == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: alone || current ? null : () => live.show(page.id),
+          onTap: alone
+              ? onTap
+              : current
+              ? null
+              : () => live.show(page.id),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: ground ? 1 : 0),
             duration: motion.short,
@@ -936,9 +1063,10 @@ class _TabClose extends StatelessWidget {
 /// its address, ✕ on a row closing it; at the foot, how many are awake
 /// across your chats.
 class _MoreTabs extends ConsumerWidget {
-  const _MoreTabs({required this.pages});
+  const _MoreTabs({required this.pages, required this.chat});
 
   final List<LivePage> pages;
+  final ChatId? chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -977,16 +1105,25 @@ class _MoreTabs extends ConsumerWidget {
       ),
       panel: (context, close) => _OpenPagesList(
         ids: [for (final page in pages) page.id],
+        chat: chat,
         close: close,
       ),
     );
   }
 }
 
+/// A chat's open pages, under its title alone or "N more" (page 19's
+/// `sw`), each its row, ✕ on a row closing it; New page, Ctrl+T beside it;
+/// and how many are awake across your chats.
 class _OpenPagesList extends ConsumerWidget {
-  const _OpenPagesList({required this.ids, required this.close});
+  const _OpenPagesList({
+    required this.ids,
+    required this.chat,
+    required this.close,
+  });
 
   final List<int> ids;
+  final ChatId? chat;
   final VoidCallback close;
 
   @override
@@ -1010,6 +1147,21 @@ class _OpenPagesList extends ConsumerWidget {
             onClose: () => live.close(page.id),
           ),
         const MenuDivider(),
+        MenuItem(
+          glyph: Glyphs.search,
+          label: 'New page: search or an address…',
+          trailing: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Text(
+              'Ctrl+T',
+              style: TextStyle(fontSize: 11.5, color: palette.ink3),
+            ),
+          ),
+          onTap: () {
+            close();
+            ref.read(liveNewPageProvider.notifier).open(chat);
+          },
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
           child: Text(
@@ -1197,6 +1349,245 @@ class _AddressField extends HookConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// What a new page's field and its options tap within: a tap anywhere else
+/// gives the head its title back.
+const _newPageGroup = NewPageAsked;
+
+/// A new page's field in place of the head's title (design page 19's `.wh
+/// .fld`; live.md, *A new page*): the search glyph and what you type, words
+/// or an address, on the page's ground in the accent's ring. Enter opens
+/// it; Escape, or a tap away from it and its options, gives the title back.
+class _NewPageField extends HookConsumerWidget {
+  const _NewPageField({super.key, required this.chat});
+
+  final ChatId? chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final asked = ref.read(liveNewPageProvider.notifier);
+    final typed = useTextEditingController(
+      text: ref.read(liveNewPageProvider)?.typed ?? '',
+    );
+    final typing = useFocusNode(debugLabel: 'A new page');
+    useEffect(() {
+      typing.requestFocus();
+      return null;
+    }, const []);
+    final ring = BorderRadius.circular(Radii.control);
+    return TapRegion(
+      groupId: _newPageGroup,
+      onTapOutside: (_) => asked.close(),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): asked.close,
+        },
+        child: Container(
+          height: 30,
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: palette.page, borderRadius: ring),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: ring,
+            border: Border.all(color: palette.accent, width: 1.5),
+          ),
+          child: Row(
+            spacing: 8,
+            children: [
+              Glyph(Glyphs.search, size: 14, color: palette.ink3),
+              Expanded(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: TextField(
+                    controller: typed,
+                    focusNode: typing,
+                    groupId: _newPageGroup,
+                    maxLines: 1,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.go,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: asked.type,
+                    onSubmitted: (_) => asked.go(),
+                    cursorColor: palette.ink,
+                    style: TextStyle(
+                      fontSize: FontSizes.m,
+                      height: 1.2,
+                      color: palette.ink,
+                    ),
+                    decoration: InputDecoration.collapsed(
+                      hintText: 'Search or an address',
+                      hintStyle: TextStyle(color: palette.ink4),
+                    ).copyWith(isDense: true),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a new page's field opens, over the page (design page 19's `.np`):
+/// the address you typed, or a search for your words, Enter beside it; and
+/// at its foot how it takes them, with your search engine to choose.
+class _NewPageOptions extends ConsumerWidget {
+  const _NewPageOptions({required this.asked});
+
+  final NewPageAsked asked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final typed = asked.typed.trim();
+    final address = newPageAddressOf(typed);
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final words = TextStyle(fontSize: FontSizes.m, color: palette.ink);
+    return TapRegion(
+      groupId: _newPageGroup,
+      child: ColoredBox(
+        color: palette.page,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (typed.isNotEmpty)
+                Semantics(
+                  button: true,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: ref.read(liveNewPageProvider.notifier).go,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.hover,
+                          borderRadius: BorderRadius.circular(Radii.control),
+                        ),
+                        child: Row(
+                          spacing: 10,
+                          children: [
+                            Glyph(
+                              address == null ? Glyphs.search : Glyphs.web,
+                              size: 14,
+                              color: palette.ink3,
+                            ),
+                            Expanded(
+                              child: Text.rich(
+                                address == null
+                                    ? TextSpan(
+                                        text: 'Search for ',
+                                        children: [
+                                          TextSpan(
+                                            text: typed,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : TextSpan(
+                                        text: addressShownOf(address),
+                                        style: const TextStyle(
+                                          fontFamily: Fonts.mono,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: words,
+                              ),
+                            ),
+                            Text('Enter', style: small),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                decoration: BoxDecoration(
+                  border: PixelBorder.of(
+                    context,
+                    top: BorderSide(color: palette.line),
+                  ),
+                ),
+                // Page 19's words until you choose an engine; chosen, the
+                // chip names it, and the clause about Google goes.
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Words search with ',
+                    children: [
+                      const WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: _EngineChip(),
+                      ),
+                      TextSpan(
+                        text: ref.watch(searchEngineProvider) == null
+                            ? ', Google unless you choose another; an '
+                                  'address goes straight there.'
+                            : '; an address goes straight there.',
+                      ),
+                    ],
+                  ),
+                  style: small,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "your search engine" in a new page's foot line (live.md, *A new page*;
+/// L119), or the one you chose by its name: a chip whose menu chooses among
+/// the engines, the one you search with marked, kept on this machine.
+class _EngineChip extends ConsumerWidget {
+  const _EngineChip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chosen = ref.watch(searchEngineProvider);
+    final engine = searchingWith(chosen);
+    return Popover(
+      anchor: (context, toggle) => HeaderChip(
+        label: chosen?.label ?? 'your search engine',
+        ground: palette.hover,
+        onTap: toggle,
+      ),
+      panel: (context, close) => TapRegion(
+        groupId: _newPageGroup,
+        child: MenuPanel(
+          width: 200,
+          children: [
+            for (final each in SearchEngine.values)
+              MenuItem(
+                label: each.label,
+                chosen: each == engine,
+                onTap: () {
+                  close();
+                  ref.read(searchEngineProvider.notifier).choose(each);
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

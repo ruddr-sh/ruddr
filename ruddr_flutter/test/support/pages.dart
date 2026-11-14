@@ -20,6 +20,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/search_engine.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
@@ -732,6 +733,37 @@ void agentBringsBack(
       for (final each in backend.agentPages)
         each.id == page.id ? each.copyWith(droppedAt: () => null) : each,
     ];
+}
+
+/// Where the window keeps your search engine in the window's tests: in
+/// memory, as the file holds it, for the next window to start with
+/// ([startsWith]) (L119).
+class KeptSearchEngine extends SearchEngineFile {
+  KeptSearchEngine() : super(File('search_engine.json'));
+
+  /// What it holds, as the file would.
+  String? kept;
+
+  @override
+  Future<SearchEngine?> read() async =>
+      kept == null ? null : SearchEngineFile.decode(kept!);
+
+  @override
+  Future<void> write(SearchEngine engine) async =>
+      kept = SearchEngineFile.encode(engine);
+
+  /// The window's overrides for it to keep your engine here.
+  List<Override> get keeps => [
+    searchEngineFileProvider.overrideWithValue(this),
+  ];
+
+  /// The next window's overrides, to start with what it holds.
+  List<Override> get startsWith => [
+    searchEngineFileProvider.overrideWithValue(this),
+    searchEngineAtStartProvider.overrideWithValue(
+      kept == null ? null : SearchEngineFile.decode(kept!),
+    ),
+  ];
 }
 
 /// Where the window keeps its live pages in the window's tests: in memory,
