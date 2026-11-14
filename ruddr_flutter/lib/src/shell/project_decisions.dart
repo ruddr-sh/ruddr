@@ -105,13 +105,14 @@ List<(Decision, DecisionMatch)>? _useFound(
 /// Find, at the right of a project's Decisions view's header (the decisions
 /// page's `.dv-find`, and its find state, How it behaves 1): it looks as you
 /// type, among the project's decisions or every project's, says how many it
-/// found, and Escape clears it (decisions-app.md, A38's answer 8).
+/// found, and Escape clears it (decisions-app.md, A38's answer 8). In the
+/// phone's app bar it narrows to the room the bar leaves it.
 class DecisionsFind extends HookConsumerWidget {
   const DecisionsFind({super.key, required this.project});
 
   final Project project;
 
-  /// Its width (`.dv-find`).
+  /// Its width, at most (`.dv-find`).
   static const width = 280.0;
 
   @override
@@ -135,8 +136,8 @@ class DecisionsFind extends HookConsumerWidget {
         return KeyEventResult.handled;
       },
       child: Container(
-        width: width,
         height: 30,
+        constraints: const BoxConstraints(maxWidth: width),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: palette.well,

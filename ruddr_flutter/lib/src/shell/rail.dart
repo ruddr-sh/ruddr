@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../app.dart';
 import '../backend/backend.dart';
 import '../model/page.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -37,8 +38,6 @@ class Rail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final view = ref.watch(railProvider.select((rail) => rail.view));
-    final views = ref.read(railProvider.notifier);
     // A desktop's window has its bar in the rail's top row, which + ends.
     final bar = ref.watch(windowFrameProvider) != null;
     final newChat = IconButtonGhost(
@@ -84,17 +83,7 @@ class Rail extends ConsumerWidget {
               padding: const EdgeInsets.only(left: 8),
               child: Row(
                 children: [
-                  RailViewLink(
-                    label: 'Chats',
-                    shown: view == RailView.chats,
-                    onTap: views.showChats,
-                  ),
-                  const SizedBox(width: 14),
-                  RailViewLink(
-                    label: 'Projects',
-                    shown: view == RailView.projects,
-                    onTap: views.showProjects,
-                  ),
+                  const ViewLinks(),
                   if (!bar) ...[const Spacer(), newChat],
                 ],
               ),
@@ -133,6 +122,54 @@ class _Lockup extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The rail's two views, Chats and Projects (app.css's `.rh-v`), in the
+/// rail's header, or in the phone's app bar (`.appbar .rh-v`), at the form
+/// factor's size. Projects opens on the project's Overview, and on the
+/// phone on its views and chats, each view opening as a screen over them
+/// (the shell page's phone, note 1).
+class ViewLinks extends ConsumerWidget {
+  const ViewLinks({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(railProvider.select((rail) => rail.view));
+    final views = ref.read(railProvider.notifier);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RailViewLink(
+          label: 'Chats',
+          shown: view == RailView.chats,
+          onTap: views.showChats,
+        ),
+        SizedBox(width: Sizes.of(context).viewLinksGap),
+        RailViewLink(
+          label: 'Projects',
+          shown: view == RailView.projects,
+          onTap: () => views.showProjects(overview: !phone),
+        ),
+      ],
+    );
+  }
+}
+
+/// A scroll controller for a list around the rail's views, which, going to
+/// a view, starts the list at its top, scrolling there as its rows move
+/// (motion.md, *Rail views*).
+ScrollController useViewsScroll(RailView view) {
+  final scroll = useScrollController();
+  final motion = Motion.of(useContext());
+  useValueChanged<RailView, void>(view, (_, _) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scroll.hasClients || scroll.offset == 0) return;
+      if (motion.medium == Duration.zero) return scroll.jumpTo(0);
+      scroll.animateTo(0, duration: motion.medium, curve: Motion.curve);
+    });
+  });
+  return scroll;
 }
 
 /// One of the rail's views in its header (app.css's `.rh-v a`): its name,
@@ -178,7 +215,7 @@ class RailViewLink extends HookWidget {
                 builder: (context, show, _) => Text(
                   label,
                   style: TextStyle(
-                    fontSize: FontSizes.m,
+                    fontSize: Sizes.of(context).viewLink,
                     fontWeight: FontWeight.w600,
                     color: Color.lerp(
                       Color.lerp(palette.ink3, palette.ink2, hover),
@@ -215,18 +252,9 @@ class _Views extends HookConsumerWidget {
     final palette = Palette.of(context);
     final sizes = Sizes.of(context);
     final motion = Motion.of(context);
-    final scroll = useScrollController();
     final rail = ref.watch(railProvider);
     final projects = rail.view == RailView.projects;
-    // Going to a view, the list starts at its top, scrolling there as its
-    // rows move.
-    useValueChanged<RailView, void>(rail.view, (_, _) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!scroll.hasClients || scroll.offset == 0) return;
-        if (motion.medium == Duration.zero) return scroll.jumpTo(0);
-        scroll.animateTo(0, duration: motion.medium, curve: Motion.curve);
-      });
-    });
+    final scroll = useViewsScroll(rail.view);
     // The first list shows at once; only what changes after it moves.
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();

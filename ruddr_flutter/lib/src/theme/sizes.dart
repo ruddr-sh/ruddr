@@ -29,6 +29,14 @@ class Sizes {
     required this.bubbleText,
     required this.cardWidth,
     required this.composerMargin,
+    required this.viewLink,
+    required this.viewLinksGap,
+    required this.menuRow,
+    required this.viewRowPadding,
+    required this.viewRowSpacing,
+    required this.projectRowPadding,
+    required this.projectRowSpacing,
+    required this.foldedCount,
   });
 
   /// The window's: app.css's `.win`, `.rail`, `.lrow`, `.thread`, `.bubble`,
@@ -53,6 +61,14 @@ class Sizes {
     bubbleText: FontSizes.m,
     cardWidth: 470,
     composerMargin: EdgeInsets.fromLTRB(24, 0, 24, 14),
+    viewLink: FontSizes.m,
+    viewLinksGap: 14,
+    menuRow: 30,
+    viewRowPadding: EdgeInsets.symmetric(horizontal: 8),
+    viewRowSpacing: 10,
+    projectRowPadding: EdgeInsets.only(left: 12, right: 8),
+    projectRowSpacing: 12,
+    foldedCount: FontSizes.s,
   );
 
   /// The phone's: app.css's `.phone` rules, which the phone's screen draws
@@ -77,6 +93,14 @@ class Sizes {
     bubbleText: 15,
     cardWidth: double.infinity,
     composerMargin: EdgeInsets.fromLTRB(8, 0, 8, 8),
+    viewLink: 20,
+    viewLinksGap: 18,
+    menuRow: 44,
+    viewRowPadding: EdgeInsets.symmetric(horizontal: 16),
+    viewRowSpacing: 14,
+    projectRowPadding: EdgeInsets.only(left: 20, right: 16),
+    projectRowSpacing: 16,
+    foldedCount: 13,
   );
 
   /// The sizes of [context]'s form factor.
@@ -145,4 +169,28 @@ class Sizes {
 
   /// The room around the composer.
   final EdgeInsets composerMargin;
+
+  /// The type size of the links to the rail's views, Chats and Projects, in
+  /// the rail's header or the phone's app bar (`.rh-v a`, `.appbar .rh-v
+  /// a`), and the room between them.
+  final double viewLink;
+  final double viewLinksGap;
+
+  /// How tall a row of the open project's views, or of the projects at the
+  /// foot of Projects, is (`.prow`, `.prj`).
+  final double menuRow;
+
+  /// The room around a row of the project's views, and between its icon,
+  /// its name and its count (`.prow`).
+  final EdgeInsets viewRowPadding;
+  final double viewRowSpacing;
+
+  /// The room around a project's row at the foot of Projects, and between
+  /// its colour, its name and its dot (`.prj`).
+  final EdgeInsets projectRowPadding;
+  final double projectRowSpacing;
+
+  /// The type size of the count of folded projects that need you, on the
+  /// open project's row (`.prj .fn`).
+  final double foldedCount;
 }

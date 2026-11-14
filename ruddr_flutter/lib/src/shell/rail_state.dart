@@ -14,8 +14,18 @@ import 'open_chat.dart';
 enum RailView { chats, projects }
 
 /// The views of a project this round backs (*Only what the app can do*),
-/// which the chat area shows in place of a chat, in the rail's order.
-enum ProjectPage { overview, decisions, notes }
+/// which the chat area shows in place of a chat, or the phone as a screen,
+/// in the rail's order.
+enum ProjectPage {
+  overview('Overview'),
+  decisions('Decisions'),
+  notes('Notes');
+
+  const ProjectPage(this.label);
+
+  /// Its name, as its row in the rail names it.
+  final String label;
+}
 
 /// Which view the rail shows, the project open in Projects, and the view of
 /// it the chat area shows.
@@ -51,9 +61,11 @@ class RailViews extends Notifier<RailState> {
   @override
   RailState build() => const RailState();
 
-  /// Shows Projects, if it doesn't already, on the Overview of the open
-  /// chat's project, else of the one open there last, else of the first.
-  void showProjects() {
+  /// Shows Projects, if it doesn't already, on the open chat's project, else
+  /// the one open there last, else the first: on its Overview, or, with no
+  /// [overview], on its views and chats alone, as the phone's Projects
+  /// opens (the shell page's phone, note 1).
+  void showProjects({bool overview = true}) {
     if (state.view == RailView.projects) return;
     final projects = ref.read(projectsProvider).value ?? const <Project>[];
     bool listed(ProjectId? id) => projects.any((project) => project.id == id);
@@ -65,19 +77,23 @@ class RailViews extends Notifier<RailState> {
           : listed(state.project)
           ? state.project
           : projects.firstOrNull?.id,
+      overview: overview,
     );
   }
 
   /// Opens [project] in Projects, on its Overview (the shell page, project,
-  /// note 4), as its name in a chat's header does.
-  void openProject(ProjectId project) => _open(project);
+  /// note 4), as its name in a chat's header does; with no [overview], on
+  /// its views and chats alone, as a tap at the phone's foot does (the
+  /// shell page's phone, note 3).
+  void openProject(ProjectId project, {bool overview = true}) =>
+      _open(project, overview: overview);
 
-  void _open(ProjectId? project) {
+  void _open(ProjectId? project, {required bool overview}) {
     ref.read(newChatProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: project ?? state.project,
-      page: ProjectPage.overview,
+      page: overview ? ProjectPage.overview : null,
     );
   }
 

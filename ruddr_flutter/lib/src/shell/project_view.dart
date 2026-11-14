@@ -227,16 +227,25 @@ class _OverviewHeader extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Button(
-          label: 'New chat',
-          glyph: Glyphs.plus,
-          look: ButtonLook.primary,
-          small: true,
-          onPressed: ref.read(newChatProvider.notifier).open,
-        ),
+        const OverviewNewChat(),
       ],
     );
   }
+}
+
+/// The Overview's New chat, which opens a new chat in the project open in
+/// Projects, in its header, or in the phone's app bar over it.
+class OverviewNewChat extends ConsumerWidget {
+  const OverviewNewChat({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Button(
+    label: 'New chat',
+    glyph: Glyphs.plus,
+    look: ButtonLook.primary,
+    small: true,
+    onPressed: ref.read(newChatProvider.notifier).open,
+  );
 }
 
 /// A project's Overview (the shell page, project, note 5): the pause sheet's

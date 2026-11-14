@@ -1,0 +1,38 @@
+import 'package:flutter/widgets.dart';
+
+import '../model/project.dart';
+import '../shell/project_decisions.dart';
+import '../shell/project_view.dart';
+import '../shell/rail_state.dart';
+import 'page_screen.dart';
+
+/// One of the open project's views on the phone, as a screen over Home,
+/// from its row in Projects (the shell page's phone, note 2): a list's
+/// screen ([ListScreen]), with ← and the view's name over the project's,
+/// and the desktop header's action in its app bar, the Overview's New chat
+/// or Decisions' Find; then the desktop's view. ← brings Projects back.
+class ProjectScreen extends StatelessWidget {
+  const ProjectScreen({super.key, required this.project, required this.page});
+
+  final Project project;
+  final ProjectPage page;
+
+  @override
+  Widget build(BuildContext context) => ListScreen(
+    title: page.label,
+    detail: project.name,
+    actions: switch (page) {
+      ProjectPage.overview => const [OverviewNewChat()],
+      // Find narrows to the room the app bar leaves it.
+      ProjectPage.decisions => [
+        Flexible(child: DecisionsFind(project: project)),
+      ],
+      ProjectPage.notes => const [],
+    },
+    child: switch (page) {
+      ProjectPage.overview => ProjectOverview(project: project),
+      ProjectPage.decisions => ProjectDecisions(project: project),
+      ProjectPage.notes => ProjectNotes(project: project),
+    },
+  );
+}

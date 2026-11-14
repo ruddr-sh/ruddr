@@ -35,15 +35,15 @@ ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
 /// A chat's pages on the phone, over its chat ([ListScreen]): the desktop's
 /// list, the chat's own and then its project's others; a pick opens the
 /// page full screen over it, which ← brings back here.
-class PagesScreen extends StatelessWidget {
+class PagesScreen extends ConsumerWidget {
   const PagesScreen({super.key, required this.chat});
 
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context) => ListScreen(
-    chat: chat,
-    kind: PanelKind.pages,
+  Widget build(BuildContext context, WidgetRef ref) => ListScreen(
+    title: PanelKind.pages.label,
+    detail: _nameOf(ref, chat),
     child: ChatPagesList(chat: chat),
   );
 }
@@ -51,84 +51,98 @@ class PagesScreen extends StatelessWidget {
 /// A chat's decisions on the phone, over its chat ([ListScreen]): the
 /// desktop's list (navigation.md, *The phone*); a pick opens the decision
 /// on its own screen over it, and a page's question its page, full screen.
-class DecisionsScreen extends StatelessWidget {
+class DecisionsScreen extends ConsumerWidget {
   const DecisionsScreen({super.key, required this.chat});
 
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context) => ListScreen(
-    chat: chat,
-    kind: PanelKind.decisions,
+  Widget build(BuildContext context, WidgetRef ref) => ListScreen(
+    title: PanelKind.decisions.label,
+    detail: _nameOf(ref, chat),
     child: ChatDecisions(chat: chat),
   );
 }
 
-/// One of a chat's lists on the phone, behind its door in the chat's app
-/// bar: the app bar, with ← and [kind]'s name over the chat's name, muted,
-/// then [child], the list.
-class ListScreen extends ConsumerWidget {
+/// [chat]'s name, as the list of chats has it; null while it lists none.
+String? _nameOf(WidgetRef ref, ChatId chat) => ref.watch(
+  chatsProvider.select(
+    (chats) => chats.value?.where((each) => each.id == chat).firstOrNull?.name,
+  ),
+);
+
+/// A list on the phone, over what opened it: one of a chat's, behind its
+/// door in the chat's app bar, or one of a project's views, from Projects.
+/// The app bar, with ← and [title] over [detail], what it is of, muted, and
+/// [actions] at its end; then [child], the list, which ends at the
+/// keyboard's top while it is up, as a chat's screen and a decision's do,
+/// so that what you write there scrolls into sight.
+class ListScreen extends StatelessWidget {
   const ListScreen({
     super.key,
-    required this.chat,
-    required this.kind,
+    required this.title,
+    required this.detail,
+    this.actions = const [],
     required this.child,
   });
 
-  final ChatId chat;
-  final PanelKind kind;
+  final String title;
+
+  /// What it is of, such as the chat's name; none while it isn't known.
+  final String? detail;
+
+  final List<Widget> actions;
   final Widget child;
 
   /// The type size of the app bar's first line (`.ab-t b`).
   static const _titleSize = 16.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final name = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == chat).firstOrNull?.name,
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PhoneAppBar(
-          onBack: () => Navigator.of(context).maybePop(),
-          title: DefaultTextStyle.merge(
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  kind.label,
-                  style: TextStyle(
-                    fontSize: _titleSize,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                    color: palette.ink,
-                  ),
-                ),
-                if (name != null)
+    final detail = this.detail;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhoneAppBar(
+            onBack: () => Navigator.of(context).maybePop(),
+            title: DefaultTextStyle.merge(
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    name,
+                    title,
                     style: TextStyle(
-                      fontSize: FontSizes.s,
+                      fontSize: _titleSize,
+                      fontWeight: FontWeight.w600,
                       height: 1.25,
-                      color: palette.ink3,
+                      color: palette.ink,
                     ),
                   ),
-              ],
+                  if (detail != null)
+                    Text(
+                      detail,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        height: 1.25,
+                        color: palette.ink3,
+                      ),
+                    ),
+                ],
+              ),
             ),
+            actions: actions,
           ),
-        ),
-        Container(height: 1, color: palette.line),
-        Expanded(child: child),
-      ],
+          Container(height: 1, color: palette.line),
+          Expanded(child: child),
+        ],
+      ),
     );
   }
 }

@@ -16,6 +16,7 @@ import '../shell/open_chat.dart';
 import '../shell/news.dart';
 import '../shell/pause.dart';
 import '../shell/phone_decision.dart';
+import '../shell/rail_state.dart';
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
@@ -30,6 +31,7 @@ import 'emergency_screen.dart';
 import 'home.dart';
 import 'page_screen.dart';
 import 'phone_page.dart';
+import 'project_screen.dart';
 
 /// The window's content on the phone: Home, and the chat open over it, between
 /// Android's status and navigation bars, on the page's ground, which runs
@@ -88,6 +90,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// phone*).
   static const _decisions = ValueKey(DecisionsScreen);
 
+  /// One of the open project's views, from its row in Projects.
+  static const _project = ValueKey(ProjectScreen);
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -115,6 +120,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
     final decision = ref.watch(phoneDecisionProvider);
+    final view = ref.watch(openPageProvider);
     final panel = ref.watch(sidePanelProvider);
     final pages = pagesListedOn(panel);
     final listed = decisionsListedOn(panel);
@@ -148,10 +154,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final screenOver = draft == null && chat != null && screen == chat.id;
     // What stands over the open chat as a screen of its own covers its
     // thread, which you don't see then (round 2 of design page 2, rlist 4
-    // and 5; A67b's review): its agent's screen, its pages, a page or a
-    // decision. A member's chat covers its coordinator's.
+    // and 5; A67b's review): its agent's screen, a project's view, its
+    // pages, a page or a decision. A member's chat covers its
+    // coordinator's.
     final chatCovered =
         screenOver ||
+        view != null ||
         pages != null ||
         listed != null ||
         page != null ||
@@ -259,6 +267,30 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
+                      if (view case (final project, final shown))
+                        PhonePage(
+                          key: _project,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // for a chat or a new one, or while a decision
+                            // or a page is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  uncovered(ref) &&
+                                  switch (ref.read(openPageProvider)) {
+                                    (final open, final page) =>
+                                      open.id == project.id && page == shown,
+                                    null => false,
+                                  },
+                              child: ProjectScreen(
+                                key: ValueKey((project.id, shown)),
+                                project: project,
+                                page: shown,
+                              ),
+                            ),
+                          ),
+                        ),
                       if (pages != null)
                         PhonePage(
                           key: _pages,
@@ -353,6 +385,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
     if (page.key == _decisions) {
       ref.read(sidePanelProvider.notifier).close();
+      return;
+    }
+    if (page.key == _project) {
+      ref.read(railProvider.notifier).leavePage();
       return;
     }
     if (page.key == _page || page.key == _pages) {

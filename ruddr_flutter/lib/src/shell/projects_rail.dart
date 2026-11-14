@@ -6,13 +6,16 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
 import 'rail_state.dart';
 
@@ -40,7 +43,7 @@ bool needsYouIn(
 /// how many of them wait on you (the decisions page's view state, How it
 /// behaves 1), then Notes with how many it has, each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
-/// open.
+/// open. On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
   const ProjectViews({super.key, required this.project, required this.page});
 
@@ -74,14 +77,14 @@ class ProjectViews extends ConsumerWidget {
           ProjectViewRow(
             key: const ValueKey(ProjectPage.overview),
             glyph: Glyphs.grid,
-            label: 'Overview',
+            label: ProjectPage.overview.label,
             selected: page == ProjectPage.overview,
             onTap: () => views.openPage(ProjectPage.overview),
           ),
           ProjectViewRow(
             key: const ValueKey(ProjectPage.decisions),
             glyph: Glyphs.decide,
-            label: 'Decisions',
+            label: ProjectPage.decisions.label,
             count: waiting,
             selected: page == ProjectPage.decisions,
             onTap: () => views.openPage(ProjectPage.decisions),
@@ -89,7 +92,7 @@ class ProjectViews extends ConsumerWidget {
           ProjectViewRow(
             key: const ValueKey(ProjectPage.notes),
             glyph: Glyphs.note,
-            label: 'Notes',
+            label: ProjectPage.notes.label,
             count: project.notes,
             selected: page == ProjectPage.notes,
             onTap: () => views.openPage(ProjectPage.notes),
@@ -100,23 +103,25 @@ class ProjectViews extends ConsumerWidget {
   }
 }
 
-/// A selected row's ground in the rail's Projects view: the rail's raised
-/// hover (app.css's `.prow.sel` and `.prj.sel`).
+/// A selected row's ground in the rail's Projects view: a list row's, the
+/// rail's raised hover, or the page's on the phone (app.css's `.prow.sel`,
+/// `.prj.sel` and `.phone .prj.sel`).
 class _RailSelection extends StatelessWidget {
   const _RailSelection();
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: Palette.of(context).hoverRaised,
-      borderRadius: BorderRadius.circular(Radii.control),
+      color: rowGround(context),
+      borderRadius: BorderRadius.circular(Sizes.of(context).rowRadius),
     ),
   );
 }
 
 /// One of a project's views (app.css's `.prow`): its icon, its name, and how
 /// many it holds at its end, none when it holds nothing. Hovered, or
-/// selected, it is drawn in ink on the raised hover.
+/// selected, it is drawn in ink on a list row's ground ([rowGround]), at
+/// the form factor's size.
 class ProjectViewRow extends HookWidget {
   const ProjectViewRow({
     super.key,
@@ -136,6 +141,8 @@ class ProjectViewRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final ground = rowGround(context);
     final hovered = useState(false);
     return TouchTarget(
       child: Semantics(
@@ -155,17 +162,15 @@ class ProjectViewRow extends HookWidget {
             child: StateFade(
               on: hovered.value || selected,
               builder: (context, t, _) => Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                height: sizes.menuRow,
+                padding: sizes.viewRowPadding,
                 // The selection's ground is drawn under it; a hovered row
                 // takes its own.
                 decoration: BoxDecoration(
                   color: selected
                       ? null
-                      : palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * t,
-                        ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                      : ground.withValues(alpha: ground.a * t),
+                  borderRadius: BorderRadius.circular(sizes.rowRadius),
                 ),
                 child: Row(
                   children: [
@@ -178,14 +183,14 @@ class ProjectViewRow extends HookWidget {
                         color: Color.lerp(palette.ink3, palette.ink2, darker),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: sizes.viewRowSpacing),
                     Expanded(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: FontSizes.m,
+                          fontSize: sizes.rowName,
                           color: Color.lerp(palette.ink2, palette.ink, t),
                         ),
                       ),
@@ -218,12 +223,15 @@ class ProjectViewRow extends HookWidget {
 /// come open in at their place, while the open one glides to its own.
 /// Folded, the open row counts the folded projects that need you, beside
 /// its dot; unfolded, each dot is on its own project, so no dot moves.
-/// Another project's row opens it, on its Overview.
+/// Another project's row opens it, on its Overview; on the phone, where
+/// it sits at Home's foot under your thumb, on its views and chats (the
+/// shell page's phone, note 3).
 class ProjectList extends ConsumerWidget {
   const ProjectList({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final open = ref.watch(openProjectProvider);
     final folded = ref.watch(projectsFoldedProvider);
@@ -255,7 +263,7 @@ class ProjectList extends ConsumerWidget {
                     ? ref.read(projectsFoldedProvider.notifier).toggle
                     : () => ref
                           .read(railProvider.notifier)
-                          .openProject(project.id),
+                          .openProject(project.id, overview: !phone),
               ),
         ],
       ),
@@ -298,6 +306,8 @@ class ProjectRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final ground = rowGround(context);
     final hovered = useState(false);
     final dot = needsYou || foldedNeeding > 0;
     // What its dot and its count say.
@@ -325,16 +335,12 @@ class ProjectRow extends HookWidget {
             child: StateFade(
               on: hovered.value || open,
               builder: (context, t, _) => Container(
-                height: 30,
-                padding: const EdgeInsets.only(left: 12, right: 8),
+                height: sizes.menuRow,
+                padding: sizes.projectRowPadding,
                 // The open one's ground is the selection's, drawn under it.
                 decoration: BoxDecoration(
-                  color: open
-                      ? null
-                      : palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * t,
-                        ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  color: open ? null : ground.withValues(alpha: ground.a * t),
+                  borderRadius: BorderRadius.circular(sizes.rowRadius),
                 ),
                 child: Row(
                   children: [
@@ -346,26 +352,26 @@ class ProjectRow extends HookWidget {
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: sizes.projectRowSpacing),
                     Expanded(
                       child: Text(
                         project.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: FontSizes.m,
+                          fontSize: sizes.rowName,
                           fontWeight: open ? FontWeight.w500 : null,
                           color: Color.lerp(palette.ink2, palette.ink, t),
                         ),
                       ),
                     ),
                     if (foldedNeeding > 0) ...[
-                      const SizedBox(width: 12),
+                      SizedBox(width: sizes.projectRowSpacing),
                       Text(
                         '$foldedNeeding',
                         style: TextStyle(
                           fontFamily: Fonts.mono,
-                          fontSize: FontSizes.s,
+                          fontSize: sizes.foldedCount,
                           fontWeight: FontWeight.w500,
                           height: 1,
                           color: palette.ink3,
@@ -375,7 +381,11 @@ class ProjectRow extends HookWidget {
                     ],
                     if (dot) ...[
                       // Beside the count, the dot stays in its column.
-                      SizedBox(width: foldedNeeding > 0 ? 18 : 12),
+                      SizedBox(
+                        width:
+                            sizes.projectRowSpacing +
+                            (foldedNeeding > 0 ? 6 : 0),
+                      ),
                       Container(
                         width: 7,
                         height: 7,

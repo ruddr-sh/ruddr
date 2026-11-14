@@ -14,10 +14,6 @@ class PhoneAppBar extends StatelessWidget {
     this.actions = const [],
   });
 
-  /// The type size of a title that is a heading, such as Home's Chats
-  /// (`.appbar h4`).
-  static const headingSize = 20.0;
-
   /// How tall the bar is.
   static const height = 56.0;
 
