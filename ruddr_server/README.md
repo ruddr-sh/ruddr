@@ -655,6 +655,16 @@ into at most one chat item with a stable id; pages read newest first in
 windows from the end; the live tail follows the current transcript and moves
 with `ruddr.transcript`.
 
+Claude writes a `frame-link` during each publish of an artifact, between
+the call and its result, with no uuid (S105): its `frameUrl`, `title` and
+`path` draw the artifact's chip where it went by. Its id is `frame-link:`,
+the address and its line's place, `@<session>@<offset>`, as a line too
+large to read names its stub: the pages and the live tail give a line the
+same id, and a chat draws a chip at each publish, none of which moves
+however its pages are read. The publish's call and result stay as they
+are. A `frame-link` with no address, only the session's `artifactCount`,
+draws nothing.
+
 What another agent sends through hc reaches the agent wrapped, as
 `<hc from="t7 review">…</hc>` (or `from="t7"` from a terminal with no
 name), and the adapters read it as its own item, `fromAgent`, never your

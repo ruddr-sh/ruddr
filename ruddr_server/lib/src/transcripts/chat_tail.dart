@@ -533,7 +533,7 @@ final class ChatTail {
         );
         continue;
       }
-      switch (adapter.parse(text)) {
+      switch (placedAt(adapter.parse(text), _key, line.offset)) {
         case ItemEntry(
           :final item,
           :final after,

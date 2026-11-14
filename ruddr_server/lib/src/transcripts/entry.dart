@@ -21,9 +21,17 @@ final class ItemEntry extends TranscriptEntry {
     this.runsNoCommand = false,
     this.images,
     this.after,
+    this.placed = false,
   });
 
   final ChatItem item;
+
+  /// Whether [item]'s line carries no id of its own, as Claude's
+  /// frame-link (S105): a reader that knows where the line lies, a page or
+  /// the live tail, gives [item] its line's place after its id
+  /// ([placedAt]), so each such line draws an item of its own, under the
+  /// same id however it's read.
+  final bool placed;
 
   /// The item drawn right after [item], from the same line: another
   /// agent's message that Claude's box joined to yours (L103), when [item]
@@ -44,6 +52,7 @@ final class ItemEntry extends TranscriptEntry {
     runsNoCommand: runsNoCommand,
     images: images,
     after: after,
+    placed: placed,
   );
 
   /// This entry, drawing [after] after its item.
@@ -55,6 +64,7 @@ final class ItemEntry extends TranscriptEntry {
     runsNoCommand: runsNoCommand,
     images: images,
     after: after,
+    placed: placed,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -74,6 +84,17 @@ final class ItemEntry extends TranscriptEntry {
   /// The agent's context the line tells, as Claude's assistant lines do.
   final ContextReading? context;
 }
+
+/// [entry], read from the line that starts at [offset] in transcript [key]:
+/// a [ItemEntry.placed] item takes that place after its id, as a line too
+/// large to read takes it for its stub's (S105).
+TranscriptEntry placedAt(TranscriptEntry entry, String key, int offset) =>
+    switch (entry) {
+      ItemEntry(placed: true, :final item) => entry.drawing(
+        item.copyWith(id: '${item.id}@$key@$offset'),
+      ),
+      _ => entry,
+    };
 
 /// The images a message of yours holds, as its line tells them (S72): its
 /// [words] alone, and for each image, in order, the path its line names, as

@@ -464,19 +464,25 @@ final class ClaudeAdapter implements TranscriptAdapter {
     );
   }
 
+  /// An artifact Claude linked to the chat (SPEC §11), as its chip, where
+  /// the link went by (S105). Claude writes a frame-link at each publish,
+  /// with no uuid, so each takes its artifact's address and its line's
+  /// place as its id ([ItemEntry.placed]): two links to one artifact draw
+  /// two chips, and none moves. One with no address, its count of the
+  /// session's artifacts alone, draws nothing.
   TranscriptEntry _frameLink(Map<String, Object?> json, DateTime at) {
     final url = json['frameUrl'];
-    final id = json['uuid'];
-    if (url is! String || id is! String) return const Skipped();
+    if (url is! String || url.isEmpty) return const Skipped();
     return ItemEntry(
       chatItem(
-        id: id,
+        id: 'frame-link:$url',
         kind: ChatItemKind.artifact,
         at: at,
         artifactUrl: url,
         artifactTitle: stringOf(json['title']),
         artifactPath: stringOf(json['path']),
       ),
+      placed: true,
     );
   }
 

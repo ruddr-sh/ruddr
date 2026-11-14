@@ -113,3 +113,39 @@ List<String> claudePublish(
     },
   }),
 ];
+
+/// Claude's frame-link of the artifact at [url], titled [title], published
+/// from [path], the [count]th artifact of session [session], as Claude
+/// writes one during each publish, between its call and its result, with
+/// no uuid (S105). Its keys are those the owner's records show, counted
+/// alone; every value is made up.
+String claudeFrameLink({
+  required String url,
+  required String title,
+  required String path,
+  required int count,
+  required String session,
+  required DateTime at,
+}) => jsonEncode({
+  'type': 'frame-link',
+  'frameUrl': url,
+  'title': title,
+  'path': path,
+  'artifactCount': count,
+  'sessionId': session,
+  'timestamp': at.toUtc().toIso8601String(),
+});
+
+/// Claude's frame-link with no address, its count of session [session]'s
+/// artifacts, [count], alone, as it writes most of them (S105). Its keys
+/// are those the owner's records show; every value is made up.
+String claudeArtifactCount({
+  required int count,
+  required String session,
+  required DateTime at,
+}) => jsonEncode({
+  'type': 'frame-link',
+  'artifactCount': count,
+  'sessionId': session,
+  'timestamp': at.toUtc().toIso8601String(),
+});

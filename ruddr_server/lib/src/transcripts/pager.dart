@@ -382,7 +382,7 @@ final class TranscriptPager {
           for (final (:offset, :text) in _linesAt(bytes, first, bytes.length))
             if (adapter.parse(text) case final entry
                 when file.takes(from + offset, entry))
-              entry,
+              placedAt(entry, file.key, from + offset),
         ];
         for (final entry in entries) {
           _collectEnds(entry, ended);
