@@ -13,7 +13,7 @@ Usage:
                [--check <command>] [--keep]
   team.py stop <role>
 
-Agents: opus-max, opus-xhigh, astra and terra (AGENTS below).
+Agents: opus-max, opus-xhigh, opus-high, astra and terra (AGENTS below).
 
 `start` launches the agent in an hc terminal named after the role, through a
 login shell (hc's own PATH lacks ~/.local/bin), with the first message in its
@@ -81,6 +81,7 @@ CODEX = ['codex', '--no-daemon', '-c', 'check_for_update_on_startup=false']
 AGENTS = {
     'opus-max': ['claude', '--model', 'opus', '--effort', 'max', '--permission-mode', 'auto', '--autocompact', '400k'],
     'opus-xhigh': ['claude', '--model', 'opus', '--effort', 'xhigh', '--permission-mode', 'auto', '--autocompact', '400k'],
+    'opus-high': ['claude', '--model', 'opus', '--effort', 'high', '--permission-mode', 'auto', '--autocompact', '400k'],
     'astra': CODEX + ['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort=xhigh'],
     'terra': CODEX + ['-m', 'gpt-6.1-terra', '-c', 'model_reasoning_effort=xhigh'],
 }
