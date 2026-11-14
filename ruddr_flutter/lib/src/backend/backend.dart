@@ -8,6 +8,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -140,6 +141,17 @@ abstract interface class Backend {
   /// its number. Each device watching the chat's thread gets it too (SPEC
   /// §6).
   Future<ChatDraft> setDraft(ChatId chat, String text);
+
+  /// What [chat]'s Pages lists after its open pages (S103's chat.links;
+  /// live.md, *The chat's Pages*): its artifacts, then every link that went
+  /// by in it, each once, the newest first; none you removed, until it goes
+  /// by again.
+  Future<ChatLinks> links(ChatId chat);
+
+  /// Removes the link to [url], as [links] gave it, from [chat]'s Pages on
+  /// every device, until it goes by in the chat again (S103's
+  /// chat.removeLink).
+  Future<void> removeLink(ChatId chat, String url);
 
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a

@@ -1,0 +1,108 @@
+import 'package:flutter/foundation.dart';
+
+// A chat's artifacts and links, as its Pages lists them after its open
+// pages (live.md, *The chat's Pages*; S103's chat.links; L118).
+
+/// An artifact of a chat, as its agent's record tells it: published there,
+/// linked to it, or linked in its messages.
+@immutable
+class ArtifactLink {
+  const ArtifactLink({
+    required this.url,
+    required this.at,
+    this.title,
+    this.path,
+    this.version,
+  });
+
+  /// Its address on claude.ai.
+  final Uri url;
+
+  /// When it last went by.
+  final DateTime at;
+
+  /// Its title as last published or linked; null when none tells it.
+  final String? title;
+
+  /// The file it was last published from; null when none names it.
+  final String? path;
+
+  /// Its latest publish's number, as `v3` counts it; null when none here
+  /// tells it.
+  final int? version;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ArtifactLink &&
+      other.url == url &&
+      other.at == at &&
+      other.title == title &&
+      other.path == path &&
+      other.version == version;
+
+  @override
+  int get hashCode => Object.hash(url, at, title, path, version);
+}
+
+/// A link that went by in a chat: in a message, in a call its agent made,
+/// or as an address one of its commands printed.
+@immutable
+class ChatLink {
+  const ChatLink({
+    required this.url,
+    required this.at,
+    this.title,
+    this.from,
+    this.local = false,
+  });
+
+  /// Its address, as the server keeps it, which removing it names.
+  final String url;
+
+  /// When it last went by.
+  final DateTime at;
+
+  /// The words of the latest Markdown link to it that aren't its address;
+  /// null for none.
+  final String? title;
+
+  /// The call it last went by in, as its line sums it up; null when that
+  /// was a message.
+  final String? from;
+
+  /// Whether it is on your own machines, as localhost is.
+  final bool local;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatLink &&
+      other.url == url &&
+      other.at == at &&
+      other.title == title &&
+      other.from == from &&
+      other.local == local;
+
+  @override
+  int get hashCode => Object.hash(url, at, title, from, local);
+}
+
+/// What a chat's Pages lists after its open pages: its artifacts, then
+/// every link that went by in it, each once, the newest first; none you
+/// removed, until it goes by again.
+@immutable
+class ChatLinks {
+  const ChatLinks({this.artifacts = const [], this.links = const []});
+
+  final List<ArtifactLink> artifacts;
+  final List<ChatLink> links;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatLinks &&
+      listEquals(other.artifacts, artifacts) &&
+      listEquals(other.links, links);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(artifacts), Object.hashAll(links));
+}

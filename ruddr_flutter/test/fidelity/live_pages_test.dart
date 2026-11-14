@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -42,13 +43,14 @@ List<LivePage> get twoKept => [
   ),
 ];
 
-/// Draws Design pages in [brightness], the pages in [pages] kept from the
-/// window before, then the artifact opened from its line, titled
-/// Search flow map.
+/// Draws Design pages in [brightness], on [backend], else with the
+/// artifact's line alone, the pages in [pages] kept from the window
+/// before, then the artifact opened from its line, titled Search flow map.
 Future<FakePageWeb> drawLive(
   WidgetTester tester,
   Brightness brightness, {
   List<LivePage> pages = const [],
+  FakeBackend? backend,
 }) async {
   final web = siteWeb()..siteTitles[ClaudeArtifact.url] = 'Search flow map';
   final keeps = KeptLivePages()
@@ -57,7 +59,7 @@ Future<FakePageWeb> drawLive(
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
-    backend: artifactBackend(),
+    backend: backend ?? artifactBackend(),
     frame: FakeFrame(),
     clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
     overrides: [pageWebProvider.overrideWithValue(web), ...keeps.startsWith],
@@ -70,13 +72,15 @@ Future<FakePageWeb> drawLive(
   return web;
 }
 
-/// Draws Design pages on the phone in [brightness], the pages in [pages]
-/// kept from the window before, then the artifact opened from its line on
-/// its own screen, titled Search flow map (A93).
+/// Draws Design pages on the phone in [brightness], on [backend], else with
+/// the artifact's line alone, the pages in [pages] kept from the window before,
+/// then the artifact opened from its line on its own screen, titled Search
+/// flow map (A93).
 Future<FakePageWeb> drawLivePhone(
   WidgetTester tester,
   Brightness brightness, {
   List<LivePage> pages = const [],
+  FakeBackend? backend,
 }) async {
   final web = FakePageWeb()
     ..siteStill = siteStill(
@@ -89,7 +93,7 @@ Future<FakePageWeb> drawLivePhone(
   setSystemBrightness(tester, brightness);
   await startPhoneWithPage(
     tester,
-    artifactBackend(),
+    backend ?? artifactBackend(),
     web,
     overrides: keeps.startsWith,
   );

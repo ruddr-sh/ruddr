@@ -10,6 +10,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -637,6 +638,52 @@ class FakeBackend implements Backend {
   Future<ChatDraft> setDraft(ChatId chat, String text) async {
     draftsWritten.add((chat, text));
     return _storeDraft(chat, text);
+  }
+
+  /// Each chat's artifacts and links, as the server lists them now, which
+  /// [links] gives: none where none is set.
+  final chatLinks = <ChatId, ChatLinks>{};
+
+  /// The links removed from a chat's Pages, in order, as [removeLink] took
+  /// them.
+  final linksRemoved = <(ChatId, String)>[];
+
+  @override
+  Future<ChatLinks> links(ChatId chat) async =>
+      chatLinks[chat] ?? const ChatLinks();
+
+  /// Takes the link to [url] off [chat]'s, as the server keeps it off until
+  /// it goes by again ([linkGoesBy]).
+  @override
+  Future<void> removeLink(ChatId chat, String url) async {
+    linksRemoved.add((chat, url));
+    final links = chatLinks[chat] ?? const ChatLinks();
+    chatLinks[chat] = ChatLinks(
+      artifacts: links.artifacts,
+      links: [
+        for (final link in links.links)
+          if (link.url != url) link,
+      ],
+    );
+  }
+
+  /// [link] goes by in [chat] again, as the server reads it from its agent's
+  /// record: first among its links, once, removed or not before; and the
+  /// chat's row says something came then.
+  void linkGoesBy(ChatId chat, ChatLink link) {
+    final links = chatLinks[chat] ?? const ChatLinks();
+    chatLinks[chat] = ChatLinks(
+      artifacts: links.artifacts,
+      links: [
+        link,
+        for (final each in links.links)
+          if (each.url != link.url) each,
+      ],
+    );
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(latestAt: link.at) : each,
+    ];
   }
 
   /// Writes [text] as [chat]'s draft from another device, as the server

@@ -8,6 +8,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -519,6 +520,39 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatDraft> setDraft(ChatId chat, String text) async =>
       draftOf(await _api.setDraft(chat.value, text));
+
+  /// An artifact whose address isn't on the web is left out.
+  @override
+  Future<ChatLinks> links(ChatId chat) async {
+    final links = await _api.chatLinks(chat.value);
+    return ChatLinks(
+      artifacts: [
+        for (final artifact in links.artifacts)
+          if (webAddressOf(artifact.url) case final url?)
+            ArtifactLink(
+              url: url,
+              at: artifact.at,
+              title: artifact.title,
+              path: artifact.path,
+              version: artifact.version,
+            ),
+      ],
+      links: [
+        for (final link in links.links)
+          ChatLink(
+            url: link.url,
+            at: link.at,
+            title: link.title,
+            from: link.from,
+            local: link.local,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> removeLink(ChatId chat, String url) =>
+      _api.removeChatLink(chat.value, url);
 
   @override
   Future<List<AgentModels>> agentModels() async => [

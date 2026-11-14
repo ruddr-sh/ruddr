@@ -49,7 +49,10 @@ class ListSection extends StatelessWidget {
   });
 
   final String name;
-  final int count;
+
+  /// How many it holds; null for a heading that says none, as a new page's
+  /// field's links (design page 19's `.np .wmh`).
+  final int? count;
   final EdgeInsets padding;
 
   @override
@@ -70,15 +73,16 @@ class ListSection extends StatelessWidget {
               color: palette.ink3,
             ),
           ),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w400,
-              height: 1.3,
-              color: palette.ink3,
+          if (count case final count?)
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                fontWeight: FontWeight.w400,
+                height: 1.3,
+                color: palette.ink3,
+              ),
             ),
-          ),
         ],
       ),
     );

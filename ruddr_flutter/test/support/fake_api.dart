@@ -244,6 +244,18 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
+  /// where none is set.
+  final chatLinksOf = <int, wire.ChatLinks>{};
+
+  @override
+  Future<wire.ChatLinks> chatLinks(int chatId) async =>
+      chatLinksOf[chatId] ?? wire.ChatLinks(artifacts: [], links: []);
+
+  @override
+  Future<void> removeChatLink(int chatId, String url) async =>
+      calls.add(['removeLink', chatId, url]);
+
   /// The projects, in the order they were made, which [projects] lists.
   var projectViews = <wire.ProjectView>[];
 

@@ -258,33 +258,67 @@ void main() {
       );
     });
 
-    testWidgets('when a seventh opens and the chat\'s Pages shows, '
-        'then it lists the seven open, the first asleep.', (tester) async {
-      await startWithPage(tester, PagesPage.backend(), web);
-      await openEach(tester, six);
-      await openLink(tester, Uri.parse('https://example.com/7'));
+    testWidgets(
+      'when a seventh opens and the chat\'s Pages shows, '
+      'then it lists the first five open, the other two folded under 2 more.',
+      (tester) async {
+        await startWithPage(tester, PagesPage.backend(), web);
+        await openEach(tester, six);
+        await openLink(tester, Uri.parse('https://example.com/7'));
 
-      await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
-      await letPageSettle(tester);
+        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await letPageSettle(tester);
 
-      expect(
-        [
-          for (final row in tester.widgetList<LivePageRow>(
-            find.byType(LivePageRow),
-          ))
-            (row.page.url.path, row.page.asleep),
-        ],
-        [
-          ('/1', true),
-          ('/2', false),
-          ('/3', false),
-          ('/4', false),
-          ('/5', false),
-          ('/6', false),
-          ('/7', false),
-        ],
-      );
-    });
+        expect(
+          [
+            for (final row in tester.widgetList<LivePageRow>(
+              find.byType(LivePageRow),
+            ))
+              row.page.url.path,
+          ],
+          ['/1', '/2', '/3', '/4', '/5'],
+        );
+        expect(
+          find.descendant(of: pagesList, matching: find.text('2 more')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      "when a seventh opens, the chat's Pages shows and its 2 more is clicked, "
+      'then it lists the seven open, the first asleep.',
+      (tester) async {
+        await startWithPage(tester, PagesPage.backend(), web);
+        await openEach(tester, six);
+        await openLink(tester, Uri.parse('https://example.com/7'));
+        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await letPageSettle(tester);
+
+        await tester.tap(
+          find.descendant(of: pagesList, matching: find.text('2 more')),
+        );
+        await letPageSettle(tester);
+
+        expect(
+          [
+            for (final row in tester.widgetList<LivePageRow>(
+              find.byType(LivePageRow),
+            ))
+              (row.page.url.path, row.page.asleep),
+          ],
+          [
+            ('/1', true),
+            ('/2', false),
+            ('/3', false),
+            ('/4', false),
+            ('/5', false),
+            ('/6', false),
+            ('/7', false),
+          ],
+        );
+      },
+    );
   });
 
   testWidgets(

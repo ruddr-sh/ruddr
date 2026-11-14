@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_pages.dart' show ListedRow;
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show SiteKey;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -28,6 +30,11 @@ final drift = Uri.parse('https://pub.dev/packages/drift');
 
 /// Flutter's testing docs, another.
 final testing = Uri.parse('https://docs.flutter.dev/testing');
+
+/// drift's page on transactions, a link of Design pages'.
+final transactions = Uri.parse(
+  'https://drift.simonbinder.eu/docs/transactions/',
+);
 
 /// What the agent of Design pages said, which a test selects.
 const said = 'Reads inside a transaction see the rows it wrote';
@@ -305,4 +312,99 @@ void main() {
       expect(find.byType(ThreadView), findsOneWidget);
     });
   });
+
+  group(
+    "Given drift's page live in Design pages' panel, "
+    "and drift's package, drift's transactions, Flutter's testing docs and SQLite's isolation page, untitled, among the chat's links,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = withSaid()
+          ..chatLinks[PagesPage.chat.id] = ChatLinks(
+            links: [
+              ChatLink(
+                url: '$testing',
+                at: DateTime(2026, 11, 6, 13, 55),
+                title: 'Testing Flutter apps',
+              ),
+              ChatLink(
+                url: '$drift',
+                at: DateTime(2026, 11, 6, 11, 40),
+                title: 'drift',
+              ),
+              ChatLink(
+                url: '$transactions',
+                at: DateTime(2026, 11, 6, 11, 20),
+                title: 'Transactions',
+              ),
+              ChatLink(
+                url: 'https://sqlite.org/isolation.html',
+                at: DateTime(2026, 11, 6, 10, 5),
+              ),
+            ],
+          );
+      });
+
+      testWidgets(
+        'when Ctrl+T is pressed in it and isolation typed, '
+        "then SQLite's link under the field says its address once, with no line under it.",
+        (tester) async {
+          final web = await openPages(tester, [drift], backend: backend);
+          web.shownSite.press(SiteKey.newPage);
+          await letPageSettle(tester);
+
+          await tester.enterText(newPageField, 'isolation');
+          await tester.pump();
+
+          expect(
+            inWebPage(find.textContaining('sqlite.org/isolation.html')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when Ctrl+T is pressed in it and Drift typed, '
+        "then under the field, under In this chat's links, it lists the two whose address or title holds it, the newest first.",
+        (tester) async {
+          final web = await openPages(tester, [drift], backend: backend);
+          web.shownSite.press(SiteKey.newPage);
+          await letPageSettle(tester);
+
+          await tester.enterText(newPageField, 'Drift');
+          await tester.pump();
+
+          expect(inWebPage(find.text("IN THIS CHAT'S LINKS")), findsOneWidget);
+          expect(
+            [
+              for (final row in tester.widgetList<ListedRow>(
+                inWebPage(find.byType(ListedRow)),
+              ))
+                row.title,
+            ],
+            ['drift', 'Transactions'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when Ctrl+T is pressed in it, drift typed and Transactions clicked under the field, '
+        'then the chat has a new live page there, on screen.',
+        (tester) async {
+          final web = await openPages(tester, [drift], backend: backend);
+          web.shownSite.press(SiteKey.newPage);
+          await letPageSettle(tester);
+          await tester.enterText(newPageField, 'drift');
+          await tester.pump();
+
+          await tester.tap(inWebPage(find.text('Transactions')));
+          await letPageSettle(tester);
+
+          expect(livePagesOf(tester), [drift, transactions]);
+          expect(web.shownSite.loads, [transactions]);
+        },
+      );
+    },
+  );
 }

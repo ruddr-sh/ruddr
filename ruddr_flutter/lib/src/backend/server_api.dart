@@ -74,6 +74,12 @@ abstract interface class ServerApi {
   /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
   Future<wire.ChatDraft> setDraft(int chatId, String text);
 
+  /// `chat.links(chatId)`: its artifacts and links.
+  Future<wire.ChatLinks> chatLinks(int chatId);
+
+  /// `chat.removeLink(chatId, url)`.
+  Future<void> removeChatLink(int chatId, String url);
+
   /// `projects.list()`.
   Future<List<wire.ProjectView>> projects();
 
@@ -349,6 +355,13 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatDraft> setDraft(int chatId, String text) =>
       client.chat.setDraft(chatId, text);
+
+  @override
+  Future<wire.ChatLinks> chatLinks(int chatId) => client.chat.links(chatId);
+
+  @override
+  Future<void> removeChatLink(int chatId, String url) =>
+      client.chat.removeLink(chatId, url);
 
   @override
   Future<List<wire.ProjectView>> projects() => client.projects.list();

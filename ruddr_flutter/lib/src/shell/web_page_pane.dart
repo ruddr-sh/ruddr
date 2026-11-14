@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../model/chat.dart';
+import '../model/links.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -23,7 +24,9 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
+import 'list_groups.dart' show ListSection;
 import 'live_pages.dart';
 import 'message_text.dart';
 import 'page_web.dart';
@@ -212,6 +215,15 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     if (asked == null) return;
     state = null;
     openNewPage(ref.read, asked.typed, chat: asked.chat);
+  }
+
+  /// Opens [url], one of the chat's links its field lists, as Enter on its
+  /// address would, and gives the head its title back.
+  void goTo(Uri url) {
+    final asked = state;
+    if (asked == null) return;
+    state = null;
+    openLivePage(ref.read, url, from: asked.chat);
   }
 }
 
@@ -1515,8 +1527,10 @@ class _NewPageField extends HookConsumerWidget {
 }
 
 /// What a new page's field opens, over the page (design page 19's `.np`):
-/// the address you typed, or a search for your words, Enter beside it; and
-/// at its foot how it takes them, with your search engine to choose.
+/// the address you typed, or a search for your words, Enter beside it;
+/// under it this chat's links that match what you typed, from the list its
+/// Pages shows ([linksMatching]; L118), a click going there; and at its
+/// foot how it takes them, with your search engine to choose.
 class _NewPageOptions extends ConsumerWidget {
   const _NewPageOptions({required this.asked});
 
@@ -1527,6 +1541,12 @@ class _NewPageOptions extends ConsumerWidget {
     final palette = Palette.of(context);
     final typed = asked.typed.trim();
     final address = newPageAddressOf(typed);
+    // This chat's links that match, from its Pages' one list (L118).
+    final chat = asked.chat;
+    final matches = chat == null
+        ? const <ChatLink>[]
+        : linksMatching(ref.watch(chatLinksProvider(chat)).links, typed);
+    final now = ref.watch(clockProvider).now();
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final words = TextStyle(fontSize: FontSizes.m, color: palette.ink);
     return TapRegion(
@@ -1596,6 +1616,28 @@ class _NewPageOptions extends ConsumerWidget {
                     ),
                   ),
                 ),
+              if (matches.isNotEmpty) ...[
+                const ListSection(
+                  "In this chat's links",
+                  null,
+                  padding: EdgeInsets.fromLTRB(8, 10, 8, 4),
+                ),
+                for (final link in matches)
+                  LinkRow(
+                    link: link,
+                    named: true,
+                    now: now,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                    onTap: () {
+                      if (webAddressOf(link.url) case final url?) {
+                        ref.read(liveNewPageProvider.notifier).goTo(url);
+                      }
+                    },
+                  ),
+              ],
               Container(
                 margin: const EdgeInsets.only(top: 4),
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),

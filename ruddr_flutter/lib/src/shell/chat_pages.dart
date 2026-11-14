@@ -8,8 +8,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/links.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/thread.dart' show webAddressOf;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -18,11 +20,14 @@ import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_links.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
+import 'message_text.dart' show openWebPage;
 import 'pages_state.dart';
 import 'time.dart';
 import 'web_page_pane.dart' show LivePageRow;
@@ -396,6 +401,11 @@ class PagesStyleButton extends ConsumerWidget {
   }
 }
 
+/// How many of a group of the chat's Pages show before the rest fold under
+/// "N more" (design page 19's rule 15), but Waiting on you's, which never
+/// folds.
+const _shownInGroup = 5;
+
 /// How wide a list of pages keeps its rows given the window, as a reading
 /// width (design page 15's 860), and its gallery (its 1,440).
 const pagesReadingWidth = 860.0;
@@ -487,10 +497,18 @@ class _Look {
 /// the list in place. A pick opens the page as the panel is, its bar going
 /// back here. Over them, the chat's open live pages, each awake or asleep
 /// (live.md, *The chat's Pages*; L105), which a click shows again: rows in
-/// every style, as a live page has no picture. A project's, from its Pages
+/// every style, as a live page has no picture. After its pages, its
+/// artifacts, then every link that went by in it, once each, the newest
+/// first, local ones marked (L118; design page 19's `links`), rows too,
+/// a click opening each as a link in a bubble does; resting on a link puts
+/// × in place of its time, which removes it from Pages until it goes by
+/// again, and on the phone a swipe on it does. Each group shows its first
+/// five and folds the rest under "N more", but Waiting on you, which never
+/// folds, so that Links stays in reach. A project's, from its Pages
 /// view ([ChatPagesList.ofProject]; L121), is the same list with the
 /// project as its scope: every page of its chats in the three groups, each
-/// naming its chat, and none open or folded after them.
+/// naming its chat, and none open, no artifact or link, and none folded
+/// after them.
 class ChatPagesList extends HookConsumerWidget {
   const ChatPagesList({super.key, required ChatId this.chat, this.wide = false})
     : project = null;
@@ -527,10 +545,19 @@ class ChatPagesList extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final project = chats.where((each) => each.id == chat).firstOrNull?.project;
     final listed = [for (final group in own.values) ...group, ...others];
+    // A chat's artifacts and links after its pages; none in a project's.
+    final ChatLinks(:artifacts, :links) = chat == null
+        ? const ChatLinks()
+        : ref.watch(chatLinksProvider(chat));
+    // The groups opened past their first five, by their keys.
+    final unfolded = useState(const <Object>{});
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
-      for (final each in listed) {
-        final at = each.at;
+      for (final at in [
+        for (final each in listed) each.at,
+        for (final each in artifacts) each.at,
+        for (final each in links) each.at,
+      ]) {
         final next = at == null ? null : stampLabelChanges(at, now);
         if (next != null && (soonest == null || next.isBefore(soonest))) {
           soonest = next;
@@ -545,6 +572,8 @@ class ChatPagesList extends HookConsumerWidget {
         ? const <LivePage>[]
         : ref.watch(livePagesProvider.select((live) => live.of(chat)));
     final live = ref.read(livePagesProvider.notifier);
+    void remove(String url) =>
+        ref.read(chatLinksProvider(chat!).notifier).remove(url);
     // The panel draws no scrollbar, for calm, as the decisions' list does.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
 
@@ -614,6 +643,66 @@ class ChatPagesList extends HookConsumerWidget {
       }
     }
 
+    // [items], group [group]'s, as it shows them through [rows]: its first
+    // five, then "N more", which a click opens, the rest under it, and
+    // folds again (design page 19's rule 15).
+    List<Widget> foldedIn<T>(
+      Object group,
+      List<T> items,
+      List<Widget> Function(List<T> items) rows,
+    ) {
+      if (items.length <= _shownInGroup) return rows(items);
+      final isOpen = unfolded.value.contains(group);
+      return [
+        ...rows(items.take(_shownInGroup).toList()),
+        GroupRow(
+          key: ValueKey(('more', group)),
+          label: '${items.length - _shownInGroup} more',
+          info: '',
+          open: isOpen,
+          onTap: () => unfolded.value = isOpen
+              ? {...unfolded.value}.difference({group})
+              : {...unfolded.value, group},
+        ),
+        if (isOpen) ...rows(items.skip(_shownInGroup).toList()),
+      ];
+    }
+
+    // [link]'s row: × in place of its time as the pointer rests on it, and
+    // on the phone a swipe on it, removing it from Pages, the row following
+    // the finger, then folding away in place, the column keeping it as it
+    // folds.
+    Widget linkRow(ChatLink link, _Look look) {
+      void open() {
+        if (webAddressOf(link.url) case final url?) {
+          openWebPage(ref, url, from: chat);
+        }
+      }
+
+      if (!phone) {
+        return LinkRow(
+          key: ValueKey(('link', link.url)),
+          link: link,
+          now: now,
+          padding: look.listRow,
+          onTap: open,
+          onRemove: () => remove(link.url),
+        );
+      }
+      return SwipeAway(
+        key: ValueKey(('link', link.url)),
+        label: 'Remove from Pages',
+        onGone: () => remove(link.url),
+        onFolded: () {},
+        child: LinkRow(
+          link: link,
+          now: now,
+          padding: look.listRow,
+          onTap: open,
+        ),
+      );
+    }
+
     Widget listIn(PagesStyle style) => LayoutBuilder(
       builder: (context, room) {
         final look = _Look(style: style, wide: wide, phone: phone);
@@ -636,16 +725,22 @@ class ChatPagesList extends HookConsumerWidget {
                       open.length,
                       key: const ValueKey('open'),
                     ),
-                    for (final page in open)
-                      LivePageRow(
-                        key: ValueKey(('live', page.id)),
-                        page: page,
-                        padding: look.listRow,
-                        onTap: () {
-                          live.show(page.id);
-                          panel.openWeb(page.url, from: chat);
-                        },
-                      ),
+                    ...foldedIn(
+                      'open',
+                      open,
+                      (pages) => [
+                        for (final page in pages)
+                          LivePageRow(
+                            key: ValueKey(('live', page.id)),
+                            page: page,
+                            padding: look.listRow,
+                            onTap: () {
+                              live.show(page.id);
+                              panel.openWeb(page.url, from: chat);
+                            },
+                          ),
+                      ],
+                    ),
                   ],
                   for (final standing in Standing.values)
                     if (own[standing] case final pages?) ...[
@@ -654,8 +749,52 @@ class ChatPagesList extends HookConsumerWidget {
                         pages.length,
                         key: ValueKey(standing),
                       ),
-                      ...rowsOf(pages, look, width),
+                      // What waits on you never folds.
+                      if (standing == Standing.waiting)
+                        ...rowsOf(pages, look, width)
+                      else
+                        ...foldedIn(
+                          standing,
+                          pages,
+                          (pages) => rowsOf(pages, look, width),
+                        ),
                     ],
+                  if (artifacts.isNotEmpty) ...[
+                    ListSection(
+                      'Artifacts',
+                      artifacts.length,
+                      key: const ValueKey('artifacts'),
+                    ),
+                    ...foldedIn(
+                      'artifacts',
+                      artifacts,
+                      (artifacts) => [
+                        for (final artifact in artifacts)
+                          ArtifactRow(
+                            key: ValueKey(('artifact', artifact.url)),
+                            artifact: artifact,
+                            now: now,
+                            padding: look.listRow,
+                            onTap: () =>
+                                openWebPage(ref, artifact.url, from: chat),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (links.isNotEmpty) ...[
+                    ListSection(
+                      'Links',
+                      links.length,
+                      key: const ValueKey('links'),
+                    ),
+                    ...foldedIn(
+                      'links',
+                      links,
+                      (links) => [
+                        for (final link in links) linkRow(link, look),
+                      ],
+                    ),
+                  ],
                   if (others.isNotEmpty)
                     GroupRow(
                       key: const ValueKey('others'),
@@ -871,7 +1010,9 @@ class _PageRow extends StatelessWidget {
 /// A row of a list of pages (design page 14's `.pl-r`; design page 19's
 /// `.op`): [leading], 16 px, its [title], [meta] muted after it, and [end]
 /// at its end, or [onHover] in its place while the pointer rests on it, as
-/// a live page's ✕; then [under] in the mono type; [padding] inside it. A
+/// a live page's ✕, or [cover] over it, centred on the row, as a link's ×
+/// (design page 19's `.pl-r.lk .x`), [end] keeping its place unseen; then
+/// [under], if any, in the mono type; [padding] inside it. A
 /// click goes to it, through [onTap]; it is grounded while the pointer
 /// rests on it, as every page's row is ([_RowGround]), or on its [ground]
 /// at rest. A [large] one is the phone's sheet's (design page 19's
@@ -885,9 +1026,10 @@ class ListedRow extends HookWidget {
     this.meta,
     this.end,
     this.onHover,
+    this.cover,
     this.titleColor,
     this.titleWeight,
-    required this.under,
+    this.under,
     this.padding = room,
     this.large = false,
     this.ground,
@@ -905,6 +1047,10 @@ class ListedRow extends HookWidget {
   final String? meta;
   final Widget? end;
   final Widget? onHover;
+  final Widget? cover;
+
+  /// How far in from the row's end [cover] stands.
+  static const coverInset = 6.0;
 
   /// Its title's ink: the first, unless given.
   final Color? titleColor;
@@ -912,7 +1058,8 @@ class ListedRow extends HookWidget {
   /// Its title's weight: 500, unless given.
   final FontWeight? titleWeight;
 
-  final String under;
+  /// The line under its title; none for a row of its title alone.
+  final String? under;
   final EdgeInsets padding;
   final bool large;
   final Color? ground;
@@ -921,8 +1068,52 @@ class ListedRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final hovered = useState(false);
-    final end = hovered.value ? onHover ?? this.end : this.end;
+    final cover = hovered.value ? this.cover : null;
+    final end = switch (hovered.value ? onHover ?? this.end : this.end) {
+      final end? when cover != null => Visibility.maintain(
+        visible: false,
+        child: end,
+      ),
+      final end => end,
+    };
     final leadingSize = large ? largeLeading : 16.0;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: large ? 12 : 10,
+      children: [
+        SizedBox(
+          width: leadingSize,
+          height: large ? 20 : 18,
+          child: Center(child: leading),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: large ? 2 : 1,
+            children: [
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: _titleLine(
+                      context,
+                      title,
+                      meta,
+                      size: large ? FontSizes.l : FontSizes.s,
+                      color: titleColor,
+                      weight: titleWeight,
+                    ),
+                  ),
+                  ?end,
+                ],
+              ),
+              if (under case final under?)
+                _fileLine(context, under, size: large ? 12.5 : 11.5),
+            ],
+          ),
+        ),
+      ],
+    );
     return _RowGround(
       padding: padding,
       onTap: onTap,
@@ -930,40 +1121,17 @@ class ListedRow extends HookWidget {
       ground: ground,
       radius: large ? Radii.card : Radii.control,
       minHeight: large ? 56 : 0,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: large ? 12 : 10,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          SizedBox(
-            width: leadingSize,
-            height: large ? 20 : 18,
-            child: Center(child: leading),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: large ? 2 : 1,
-              children: [
-                Row(
-                  spacing: 10,
-                  children: [
-                    Expanded(
-                      child: _titleLine(
-                        context,
-                        title,
-                        meta,
-                        size: large ? FontSizes.l : FontSizes.s,
-                        color: titleColor,
-                        weight: titleWeight,
-                      ),
-                    ),
-                    ?end,
-                  ],
-                ),
-                _fileLine(context, under, size: large ? 12.5 : 11.5),
-              ],
+          row,
+          if (cover != null)
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: coverInset - padding.right,
+              child: Center(child: cover),
             ),
-          ),
         ],
       ),
     );
