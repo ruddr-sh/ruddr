@@ -22,7 +22,8 @@ class Machine {
     this.remaining = const [],
   });
 
-  /// Windows' CPU in use, in percent, as Task Manager shows it.
+  /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
+  /// it.
   final double? cpu;
 
   /// Windows' RAM, in bytes.
