@@ -3522,73 +3522,78 @@ class _Margin extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: "The page's margin",
+      // Its line over what it holds, which the head and a question shown
+      // whole would otherwise cover (L102).
       child: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          color: palette.surface,
           border: PixelBorder.of(
             context,
             left: BorderSide(color: palette.line),
           ),
         ),
-        // Laid out once at the width it rests at, as the page is (L45),
-        // while the margin narrows or widens with the panel around it.
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            minWidth: laidWidth,
-            maxWidth: laidWidth,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                AnimatedSwitcher(
-                  duration: motion.medium,
-                  switchInCurve: Motion.curve,
-                  switchOutCurve: Motion.reverseCurve,
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
-                  child: switch (shows) {
-                    // Under the head, the decision's own header without its ‹.
-                    PageQuestionShows(:final question) => Padding(
-                      key: ValueKey(shows),
-                      padding: const EdgeInsets.only(top: _marginHead),
-                      child: ColoredBox(
-                        color: palette.page,
-                        child: _PageQuestion(
-                          page: page,
-                          id: question,
-                          active: active,
+        child: ColoredBox(
+          color: palette.surface,
+          // Laid out once at the width it rests at, as the page is (L45),
+          // while the margin narrows or widens with the panel around it.
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: laidWidth,
+              maxWidth: laidWidth,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedSwitcher(
+                    duration: motion.medium,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: switch (shows) {
+                      // Under the head, the decision's own header without its ‹.
+                      PageQuestionShows(:final question) => Padding(
+                        key: ValueKey(shows),
+                        padding: const EdgeInsets.only(top: _marginHead),
+                        child: ColoredBox(
+                          color: palette.page,
+                          child: _PageQuestion(
+                            page: page,
+                            id: question,
+                            active: active,
+                          ),
                         ),
                       ),
-                    ),
-                    _ => _MarginCards(
-                      key: const ValueKey(PageList),
+                      _ => _MarginCards(
+                        key: const ValueKey(PageList),
+                        page: page,
+                        shows: shows,
+                        active: active,
+                        places: places,
+                        showingNotes: showingNotes,
+                        showingQuestions: showingQuestions,
+                        pageWidth: pageWidth,
+                        cards: cards,
+                        onShowVersion: onShowVersion,
+                        composer: composer,
+                      ),
+                    },
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    height: _marginHead,
+                    child: _MarginHead(
                       page: page,
                       shows: shows,
-                      active: active,
-                      places: places,
-                      showingNotes: showingNotes,
-                      showingQuestions: showingQuestions,
-                      pageWidth: pageWidth,
-                      cards: cards,
-                      onShowVersion: onShowVersion,
-                      composer: composer,
+                      onClose: onClose,
                     ),
-                  },
-                ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  right: 0,
-                  height: _marginHead,
-                  child: _MarginHead(
-                    page: page,
-                    shows: shows,
-                    onClose: onClose,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

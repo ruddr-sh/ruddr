@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -25,6 +26,60 @@ void setDesktopDrawingSize(WidgetTester tester) {
 ///
 /// Returns the size of the capture, in pixels.
 Future<Size> captureWindow(WidgetTester tester, String name) async {
+  final capture = await _paint(tester, (image) async {
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    return (
+      size: Size(image.width.toDouble(), image.height.toDouble()),
+      png: png!,
+    );
+  });
+  if (capturesDir.isNotEmpty) {
+    File('$capturesDir/$name.png')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(capture.png.buffer.asUint8List());
+  }
+  return capture.size;
+}
+
+/// Paints the test's window as the app paints it, as [captureWindow] does,
+/// and returns its pixels.
+Future<PaintedWindow> paintWindow(WidgetTester tester) => _paint(
+  tester,
+  (image) async => PaintedWindow._(
+    (await image.toByteData())!,
+    image.width,
+    tester.view.devicePixelRatio,
+  ),
+);
+
+/// The test's window as it was painted, by its pixels.
+class PaintedWindow {
+  PaintedWindow._(this._rgba, this._width, this._ratio);
+
+  final ByteData _rgba;
+  final int _width;
+  final double _ratio;
+
+  /// The colour of the pixel at [point], in the window's points.
+  Color at(Offset point) {
+    final pixel =
+        ((point.dy * _ratio).floor() * _width + (point.dx * _ratio).floor()) *
+        4;
+    return Color.fromARGB(
+      _rgba.getUint8(pixel + 3),
+      _rgba.getUint8(pixel),
+      _rgba.getUint8(pixel + 1),
+      _rgba.getUint8(pixel + 2),
+    );
+  }
+}
+
+/// Paints the test's window as the app paints it, its shadows blurred, and
+/// returns what [read] reads from the image.
+Future<T> _paint<T>(
+  WidgetTester tester,
+  Future<T> Function(ui.Image image) read,
+) async {
   final view = tester.binding.renderViews.single;
   // Tests paint shadows without their blur; a capture paints them blurred.
   final shadowsWereOff = debugDisableShadows;
@@ -32,26 +87,17 @@ Future<Size> captureWindow(WidgetTester tester, String name) async {
   try {
     _repaint(view);
     await tester.pump();
-    final capture = await tester.runAsync(() async {
+    final painted = await tester.runAsync(() async {
       final image = await (view.debugLayer! as OffsetLayer).toImage(
         view.paintBounds,
       );
       try {
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        return (
-          size: Size(image.width.toDouble(), image.height.toDouble()),
-          png: png!,
-        );
+        return await read(image);
       } finally {
         image.dispose();
       }
     });
-    if (capturesDir.isNotEmpty) {
-      File('$capturesDir/$name.png')
-        ..parent.createSync(recursive: true)
-        ..writeAsBytesSync(capture!.png.buffer.asUint8List());
-    }
-    return capture!.size;
+    return painted as T;
   } finally {
     debugDisableShadows = shadowsWereOff;
     _repaint(view);

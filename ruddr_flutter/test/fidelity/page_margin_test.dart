@@ -34,6 +34,24 @@ Future<void> drawResting(WidgetTester tester, Brightness brightness) async {
   await settle(tester);
 }
 
+/// The decisions page given the window in [brightness], as wide as page 14
+/// draws it, its threads beside it, and P9, the question waiting on you,
+/// opened from its card whole in the margin: the owner's case of L102,
+/// where the line between the page and its margin went missing.
+Future<void> drawQuestion(WidgetTester tester, Brightness brightness) async {
+  await drawPage(
+    tester,
+    brightness,
+    backend: marginBackend(),
+    window: navigationDrawing,
+    notePlaces: {'n4': n4At, 'n1': n1At},
+    questionPlaces: {'9': p9At},
+  );
+  await openThreads(tester);
+  await tester.tap(p9Card);
+  await settle(tester);
+}
+
 /// The decisions page on the phone in [brightness], opened from its card
 /// at P9, the question waiting on you, whole in the page's sheet under its
 /// head.
@@ -95,5 +113,25 @@ void main() {
     final size = await captureWindow(tester, 'margin-phone-question.dark');
 
     expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given P9 whole in the margin in the light theme, '
+      'when the window is captured, '
+      "then the capture is the size of page 14's drawing.", (tester) async {
+    await drawQuestion(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'margin-question.light');
+
+    expect(size, navigationDrawing);
+  });
+
+  testWidgets('Given P9 whole in the margin in the dark theme, '
+      'when the window is captured, '
+      "then the capture is the size of page 14's drawing.", (tester) async {
+    await drawQuestion(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'margin-question.dark');
+
+    expect(size, navigationDrawing);
   });
 }
