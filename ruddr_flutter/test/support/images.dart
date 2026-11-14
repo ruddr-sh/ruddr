@@ -78,8 +78,13 @@ void waitInComposer(
 
 /// Writes [text] where the caret is in the composer that has the keys, as
 /// typing it does, after what it holds.
-Future<void> typeInComposer(WidgetTester tester, String text) async {
-  final value = tester.widget<EditableText>(composerField).controller.value;
+Future<void> typeInComposer(WidgetTester tester, String text) =>
+    typeInField(tester, composerField, text);
+
+/// Writes [text] where the caret is in the field [field] finds, as typing
+/// it does, after what it holds.
+Future<void> typeInField(WidgetTester tester, Finder field, String text) async {
+  final value = tester.widget<EditableText>(field).controller.value;
   final at = value.selection.isValid ? value.selection.end : value.text.length;
   tester.testTextInput.updateEditingValue(
     TextEditingValue(
@@ -93,7 +98,12 @@ Future<void> typeInComposer(WidgetTester tester, String text) async {
 /// What the open composer's field draws: its words, with each image's
 /// marker as its number between angle brackets, as `<1>`.
 String drawnInComposer(WidgetTester tester) =>
-    _drawn(tester.state<EditableTextState>(composerField).buildTextSpan());
+    drawnInField(tester, composerField);
+
+/// What the field [field] finds draws: its words, with each image's marker
+/// as its number between angle brackets, as `<1>`.
+String drawnInField(WidgetTester tester, Finder field) =>
+    _drawn(tester.state<EditableTextState>(field).buildTextSpan());
 
 /// What each paragraph under [within] draws: its words, with each image's
 /// marker as its number between angle brackets, as `<1>`.

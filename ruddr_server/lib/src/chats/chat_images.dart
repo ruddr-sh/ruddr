@@ -19,6 +19,10 @@ import '../generated/protocol.dart';
 /// Once a line draws the message, its note goes: a line that names the
 /// paths needs none, and one Claude drew a message taken mid-turn with
 /// keeps the images' ids by its id ([taken]), for the pages read later.
+///
+/// A note of yours on a project keeps its images in the same store, by the
+/// same names (L114): a note has no chat, so its folder is its own,
+/// `images/notes/<note>/` ([ImageFolder]).
 final class ChatImages {
   ChatImages({required String directory, DateTime Function()? now})
     : directory = directory.endsWith('/')
@@ -27,7 +31,7 @@ final class ChatImages {
       _now = now ?? DateTime.now;
 
   /// The images' folder, `<data>/images`, an absolute path: chat 17's are
-  /// in `17/` under it.
+  /// in `17/` under it, and a note's in `notes/<note>/` ([ImageFolder]).
   final String directory;
 
   final DateTime Function() _now;
@@ -38,6 +42,9 @@ final class ChatImages {
   /// An image's id: when it came, then its own name, kept to letters,
   /// digits and `.-_`. No other name in a chat's folder is an image's.
   static final _id = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-[A-Za-z0-9._-]+$');
+
+  /// Whether [id] is named as an image's id is.
+  static bool isId(String id) => _id.hasMatch(id);
 
   /// What an image's own name keeps.
   static final _unsafe = RegExp(r'[^A-Za-z0-9._-]+');
@@ -84,8 +91,26 @@ final class ChatImages {
     List<ChatImage> images, {
     bool typed = false,
   }) {
+    final (:paths, :savedAt) = _saveIn(ImageFolder.chat(chatId), images);
+    if (typed) {
+      _typed(chatId, [for (final path in paths) idOf(chatId, path)!], savedAt);
+    }
+    return paths;
+  }
+
+  /// Saves [images] in [folder], as [save] saves a chat's, and returns where
+  /// each went.
+  ///
+  /// Throws [AgentException] `invalid`.
+  List<String> saveIn(ImageFolder folder, List<ChatImage> images) =>
+      _saveIn(folder, images).paths;
+
+  ({List<String> paths, DateTime savedAt}) _saveIn(
+    ImageFolder into,
+    List<ChatImage> images,
+  ) {
     final formats = [for (final image in images) _formatOf(image)];
-    final folder = _folderOf(chatId);
+    final folder = _folderAt(into);
     Directory(folder).createSync(recursive: true);
     // Each a millisecond after the one before: their names keep their order.
     final savedAt = _now().toUtc();
@@ -101,19 +126,22 @@ final class ChatImages {
       paths.add(saved.path);
       at = saved.at.add(const Duration(milliseconds: 1));
     }
-    if (typed) {
-      _typed(chatId, [for (final path in paths) idOf(chatId, path)!], savedAt);
-    }
-    return paths;
+    return (paths: paths, savedAt: savedAt);
   }
 
   /// Removes the images at [paths], chat [chatId]'s that a message which
   /// never went in saved, with its note, and its folder when they were all
   /// it held.
-  void drop(int chatId, List<String> paths) {
+  void drop(int chatId, List<String> paths) =>
+      _drop(chatId, dropIn(ImageFolder.chat(chatId), paths));
+
+  /// Removes the images at [paths], [folder]'s, and the folder when they
+  /// were all it held, as [drop] removes a chat's. Returns the ids of those
+  /// it removed, or found gone.
+  List<String> dropIn(ImageFolder folder, List<String> paths) {
     final dropped = <String>[];
     for (final path in paths) {
-      final id = idOf(chatId, path);
+      final id = idIn(folder, path);
       if (id == null) continue;
       dropped.add(id);
       try {
@@ -122,13 +150,13 @@ final class ChatImages {
         // Gone already.
       }
     }
-    _drop(chatId, dropped);
-    final folder = Directory(_folderOf(chatId));
+    final kept = Directory(_folderAt(folder));
     try {
-      if (folder.listSync().isEmpty) folder.deleteSync();
+      if (kept.listSync().isEmpty) kept.deleteSync();
     } on FileSystemException {
       // Gone, or not empty.
     }
+    return dropped;
   }
 
   /// Moves chat [from]'s images [ids] into chat [to]'s folder, by the same
@@ -271,12 +299,20 @@ final class ChatImages {
 
   /// Where chat [chatId]'s image [id] is kept, as [save] returned it.
   /// Reads nothing.
-  String pathOf(int chatId, String id) => '${_folderOf(chatId)}/$id';
+  String pathOf(int chatId, String id) => pathIn(ImageFolder.chat(chatId), id);
+
+  /// Where [folder]'s image [id] is kept, as [saveIn] returned it. Reads
+  /// nothing.
+  String pathIn(ImageFolder folder, String id) => '${_folderAt(folder)}/$id';
 
   /// The id of the image of chat [chatId] at [path], when [path] is one of
   /// its folder's images; else null. Reads nothing.
-  String? idOf(int chatId, String path) {
-    final folder = '${_folderOf(chatId)}/';
+  String? idOf(int chatId, String path) => idIn(ImageFolder.chat(chatId), path);
+
+  /// The id of [of]'s image at [path], when [path] is one of its images;
+  /// else null. Reads nothing.
+  String? idIn(ImageFolder of, String path) {
+    final folder = '${_folderAt(of)}/';
     if (!path.startsWith(folder)) return null;
     final id = path.substring(folder.length);
     return _id.hasMatch(id) ? id : null;
@@ -311,14 +347,20 @@ final class ChatImages {
   /// folder's, nor any other path.
   ///
   /// Throws [AgentException] `notFound`.
-  Future<ByteData> read(int chatId, String id) async {
+  Future<ByteData> read(int chatId, String id) =>
+      readIn(ImageFolder.chat(chatId), id);
+
+  /// The bytes of [folder]'s image [id], as [read] reads a chat's.
+  ///
+  /// Throws [AgentException] `notFound`.
+  Future<ByteData> readIn(ImageFolder folder, String id) async {
     if (_id.hasMatch(id)) {
       try {
         final real = await File(
-          '${_folderOf(chatId)}/$id',
+          '${_folderAt(folder)}/$id',
         ).resolveSymbolicLinks();
         final root = await Directory(directory).resolveSymbolicLinks();
-        if (real == '$root/$chatId/$id') {
+        if (real == '$root/${folder.path}/$id') {
           return ByteData.sublistView(await File(real).readAsBytes());
         }
       } on FileSystemException {
@@ -327,15 +369,14 @@ final class ChatImages {
     }
     throw AgentException(
       kind: AgentErrorKind.notFound,
-      message: 'no image $id in chat $chatId',
+      message: 'no image $id in ${folder.whose}',
     );
   }
 
   /// Removes chat [chatId]'s images, its folder and its notes with them.
   Future<void> forget(int chatId) async {
     _notes.remove(chatId);
-    final folder = Directory(_folderOf(chatId));
-    if (await folder.exists()) await folder.delete(recursive: true);
+    await forgetIn(ImageFolder.chat(chatId));
     for (final notes in [
       File('$directory/$chatId.typed.jsonl'),
       File('$directory/$chatId.items.jsonl'),
@@ -344,7 +385,15 @@ final class ChatImages {
     }
   }
 
-  String _folderOf(int chatId) => '$directory/$chatId';
+  /// Removes [folder]'s images, and the folder with them.
+  Future<void> forgetIn(ImageFolder folder) async {
+    final kept = Directory(_folderAt(folder));
+    if (await kept.exists()) await kept.delete(recursive: true);
+  }
+
+  String _folderOf(int chatId) => _folderAt(ImageFolder.chat(chatId));
+
+  String _folderAt(ImageFolder folder) => '$directory/${folder.path}';
 
   /// Writes [bytes] in [folder] as [name] after [at]'s time, a millisecond
   /// later for each one there already of that time and name. Returns where
@@ -430,6 +479,22 @@ final class ChatImages {
           message: '${image.name} is not a PNG, JPEG, GIF or WebP image',
         ));
   }
+}
+
+/// Whose images a folder of the store keeps, by its path under its
+/// [ChatImages.directory]: a chat's, in `17/`, or a note's on a project, in
+/// `notes/<note>/`, since a note has no chat (L114).
+extension type const ImageFolder._(String path) {
+  /// Chat [chatId]'s.
+  ImageFolder.chat(int chatId) : path = '$chatId';
+
+  /// Note [noteId]'s, its UUID in lower case, as the server keeps it.
+  ImageFolder.note(String noteId) : path = 'notes/$noteId';
+
+  /// Whose they are, as a refusal names them: `chat 17`, `note <id>`.
+  String get whose => path.startsWith('notes/')
+      ? 'note ${path.substring('notes/'.length)}'
+      : 'chat $path';
 }
 
 /// A chat's notes of its image messages (S72), beside its folder, which

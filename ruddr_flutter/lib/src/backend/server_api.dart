@@ -80,8 +80,14 @@ abstract interface class ServerApi {
   /// `notes.list(projectId)`.
   Future<List<wire.NoteView>> notes(int projectId);
 
-  /// `notes.save(note)`.
-  Future<wire.NoteView> saveNote(wire.NoteView note);
+  /// `notes.save(note, images:)`.
+  Future<wire.NoteView> saveNote(
+    wire.NoteView note, {
+    List<wire.ChatImage> images = const [],
+  });
+
+  /// `notes.image(noteId, imageId)`: its bytes.
+  Future<ByteData> noteImage(String noteId, String imageId);
 
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
@@ -323,7 +329,16 @@ class ClientApi implements ServerApi {
       client.notes.list(projectId);
 
   @override
-  Future<wire.NoteView> saveNote(wire.NoteView note) => client.notes.save(note);
+  Future<wire.NoteView> saveNote(
+    wire.NoteView note, {
+    List<wire.ChatImage> images = const [],
+  }) =>
+      // A note without new images goes as one did before them.
+      client.notes.save(note, images: images.isEmpty ? null : images);
+
+  @override
+  Future<ByteData> noteImage(String noteId, String imageId) =>
+      client.notes.image(noteId, imageId);
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);

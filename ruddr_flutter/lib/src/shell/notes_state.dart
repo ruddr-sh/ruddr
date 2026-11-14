@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
 import '../model/project.dart';
+import '../model/thread.dart';
+import 'composer_images.dart';
+import 'image_marks.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
 // notes; shell.md, *Notes stay plain* and *Notes show their last update*).
@@ -16,12 +19,17 @@ import '../model/project.dart';
 class Notes {
   const Notes({
     this.notes = const [],
+    this.words = const {},
     this.read = false,
     this.open,
     this.added,
   });
 
   final List<Note> notes;
+
+  /// Each note's text as its box holds it, by id: its images' tokens their
+  /// marks there, each image waiting in the box as a chip does (L114).
+  final Map<String, String> words;
 
   /// Whether the server's notes were read, or failed to be: until then the
   /// list shows none, so that they show at once as they come.
@@ -34,9 +42,12 @@ class Notes {
   final String? added;
 }
 
-/// Each project's notes, read from the server as its Notes view opens. While
-/// one of yours waits to be saved, or is being saved, they stay as you left
-/// them, and Notes shows them so if it opens again meanwhile.
+/// Each project's notes, read from the server as its Notes view opens, with
+/// their images' bytes. While one of yours waits to be saved, or is being
+/// saved, they stay as you left them, and Notes shows them so if it opens
+/// again meanwhile. A note's images wait in its box as a message's do
+/// before it goes ([noteDraftOf]), and each new one goes with every save of
+/// it until one lands, which keeps it by its id (L114).
 final notesProvider = NotifierProvider.autoDispose
     .family<NotesNotifier, Notes, ProjectId>(NotesNotifier.new);
 
@@ -69,6 +80,14 @@ class NotesNotifier extends Notifier<Notes> {
   /// Each note's writes, one after another, in the order they were made.
   final _writes = <String, Future<void>>{};
 
+  /// Each note's text as its box holds it, with its images' marks, by id
+  /// ([Notes.words]).
+  final _words = <String, String>{};
+
+  /// Each note's images by the marks that stand for them in its box, by
+  /// the note's id.
+  final _marks = <String, Map<String, NoteImage>>{};
+
   String? _open;
   String? _added;
 
@@ -96,7 +115,9 @@ class NotesNotifier extends Notifier<Notes> {
   Future<void> _read() async {
     final List<Note> read;
     try {
-      read = await _backend.notes(project);
+      read = await Future.wait([
+        for (final note in await _backend.notes(project)) _withBytes(note),
+      ]);
     } catch (error, stack) {
       _report(error, stack, 'while reading notes');
       if (!ref.mounted) return;
@@ -108,12 +129,72 @@ class NotesNotifier extends Notifier<Notes> {
     _wasRead = true;
     final here = {for (final note in _notes) note.id: note};
     _known.addAll(read.map((note) => note.id));
-    _show([
+    _notes = [
       for (final note in _notes)
         if (!read.any((each) => each.id == note.id)) note,
       for (final note in read)
         _unsaved.contains(note.id) ? here[note.id] ?? note : note,
-    ]);
+    ];
+    for (final note in read) {
+      if (!_unsaved.contains(note.id)) _bind(note.id);
+    }
+    _show(_notes);
+  }
+
+  /// [note] with its images' bytes, as the server keeps them. One it can't
+  /// read is reported, and stands as its token in the note's box.
+  Future<Note> _withBytes(Note note) async {
+    if (note.images.isEmpty) return note;
+    return note.copyWith(
+      images: await Future.wait([
+        for (final image in note.images)
+          switch (image) {
+            NoteImage(:final id?, image: null) =>
+              _backend
+                  .noteImage(note.id, id)
+                  .then(
+                    (bytes) => NoteImage.kept(
+                      id,
+                      image: YourImage(name: imageNameOf(id), bytes: bytes),
+                    ),
+                    onError: (Object error, StackTrace stack) {
+                      _report(error, stack, 'while reading a note\'s image');
+                      return image;
+                    },
+                  ),
+            _ => Future.value(image),
+          },
+      ]),
+    );
+  }
+
+  /// Puts the note [id]'s images in its box, each that has its bytes marked
+  /// once, and its text there as the box holds it, each token the mark of
+  /// the image it names ([Notes.words]). The first time, the marks left in
+  /// its box from before go.
+  void _bind(String id) {
+    final note = _noteOf(id);
+    if (note == null) return;
+    final draft = noteDraftOf(id);
+    final images = ref.read(composerImagesProvider.notifier);
+    if (!_marks.containsKey(id)) images.take(draft, '');
+    final marks = _marks[id] ??= {};
+    String? markOf(NoteImage image) {
+      for (final MapEntry(key: mark, value: marked) in marks.entries) {
+        if (identical(marked, image)) return mark;
+      }
+      final bytes = image.image;
+      if (bytes == null) return null;
+      final mark = images.mark(draft, [bytes]).single.mark;
+      marks[mark] = image;
+      return mark;
+    }
+
+    _words[id] = note.text.replaceAllMapped(imageTokens, (token) {
+      final number = int.parse(token[1]!);
+      if (number > note.images.length) return token[0]!;
+      return markOf(note.images[number - 1]) ?? token[0]!;
+    });
   }
 
   /// Adds a new note at the top, open, its title taking the focus, and
@@ -128,12 +209,22 @@ class NotesNotifier extends Notifier<Notes> {
     return note.id;
   }
 
-  /// Keeps a note of [title] and [text], written elsewhere, as the note
-  /// dialog keeps one (design page 20, v2): saved at once, at the top until
-  /// the server dates it, and opened nothing. Returns its id.
-  String keep({required String title, required String text}) {
-    final note = Note.newOn(project).copyWith(title: title, text: text);
+  /// Keeps a note of [title] and [text], written elsewhere, with the
+  /// [images] its tokens name, as the note dialog keeps one (design page 20,
+  /// v2): saved at once, at the top until the server dates it, and opened
+  /// nothing. Returns its id.
+  String keep({
+    required String title,
+    required String text,
+    List<YourImage> images = const [],
+  }) {
+    final note = Note.newOn(project).copyWith(
+      title: title,
+      text: text,
+      images: [for (final image in images) NoteImage.added(image)],
+    );
     _notes = [note, ..._notes];
+    _bind(note.id);
     _unsaved.add(note.id);
     _save(note.id);
     _show(_notes);
@@ -177,14 +268,43 @@ class NotesNotifier extends Notifier<Notes> {
     if (_unsaved.contains(id)) _save(id);
   }
 
-  /// Writes [title] and [text] in the note [id], which is saved a moment
-  /// after you stop.
-  void write(String id, {String? title, String? text}) {
+  /// Writes [words] in the note [id]'s box, its text as its box holds it,
+  /// with the marks of the images waiting there ([Notes.words]): the note
+  /// keeps each mark's image as its token, and a new one as one to save;
+  /// one whose mark left the words leaves the note with it (L114).
+  void writeWords(String id, String words) {
+    if (_noteOf(id) == null) return;
+    final marks = _marks[id] ??= {};
+    final (:text, images: placed) = keptForm(
+      words,
+      ref.read(composerImagesProvider)[noteDraftOf(id)] ?? const [],
+    );
+    _words[id] = words;
+    write(
+      id,
+      text: text,
+      images: [
+        for (final image in placed)
+          marks[image.mark] ??= NoteImage.added(image.image),
+      ],
+    );
+  }
+
+  /// Writes [title], and [text] with its [images], in the note [id], which
+  /// is saved a moment after you stop.
+  void write(
+    String id, {
+    String? title,
+    String? text,
+    List<NoteImage>? images,
+  }) {
     final note = _noteOf(id);
     if (note == null) return;
     _notes = [
       for (final each in _notes)
-        each.id == id ? each.copyWith(title: title, text: text) : each,
+        each.id == id
+            ? each.copyWith(title: title, text: text, images: images)
+            : each,
     ];
     _unsaved.add(id);
     _keep();
@@ -198,6 +318,10 @@ class NotesNotifier extends Notifier<Notes> {
   void delete(String id) {
     _waits.remove(id)?.cancel();
     _unsaved.remove(id);
+    _words.remove(id);
+    if (_marks.remove(id) != null) {
+      ref.read(composerImagesProvider.notifier).take(noteDraftOf(id), '');
+    }
     if (_open == id) _open = null;
     if (_added == id) _added = null;
     _notes = [
@@ -211,15 +335,19 @@ class NotesNotifier extends Notifier<Notes> {
     _keep();
   }
 
-  /// Saves the note [id] as it is now; the server's time dates it once the
-  /// save lands. One that fails is still yours to save, kept as you wrote
-  /// it, and saved again as you write in it or leave it, or as Notes goes.
+  /// Saves the note [id] as it is once the saves before it have landed, so
+  /// that it names each image they kept by its id, the new ones with their
+  /// bytes; the server's time dates it once the save lands, and each new
+  /// image it carried is kept by its id from then on. One that fails is
+  /// still yours to save, kept as you wrote it, and saved again as you
+  /// write in it or leave it, or as Notes goes, its new images with it.
   void _save(String id) {
     _waits.remove(id)?.cancel();
-    final note = _noteOf(id);
-    if (note == null || !_unsaved.remove(id)) return;
+    final asked = _noteOf(id);
+    if (asked == null || !_unsaved.remove(id)) return;
     _known.add(id);
     _write(id, () async {
+      final note = _noteOf(id) ?? asked;
       final Note saved;
       try {
         saved = await _backend.saveNote(note);
@@ -228,12 +356,35 @@ class NotesNotifier extends Notifier<Notes> {
         rethrow;
       }
       if (!ref.mounted) return;
-      _notes = [
-        for (final each in _notes)
-          each.id == id ? each.copyWith(updatedAt: saved.updatedAt) : each,
-      ];
-      _show(_notes);
+      _landed(id, note, saved);
     }, 'while saving a note');
+  }
+
+  /// The save of [sent], the note [id], landed as [saved]: it takes the
+  /// server's time, and each new image it carried the id the server keeps
+  /// it by, wherever it stands now, in the note and in its box.
+  void _landed(String id, Note sent, Note saved) {
+    final kept = Map<NoteImage, NoteImage>.identity();
+    for (final (index, image) in sent.images.indexed) {
+      if (image.id == null && index < saved.images.length) {
+        kept[image] = saved.images[index];
+      }
+    }
+    _notes = [
+      for (final each in _notes)
+        each.id == id
+            ? each.copyWith(
+                updatedAt: saved.updatedAt,
+                images: [for (final image in each.images) kept[image] ?? image],
+              )
+            : each,
+    ];
+    if (_marks[id] case final marks?) {
+      for (final MapEntry(key: mark, value: image) in [...marks.entries]) {
+        if (kept[image] case final now?) marks[mark] = now;
+      }
+    }
+    _show(_notes);
   }
 
   /// Runs [write] after the note [id]'s writes before it. One that fails is
@@ -307,6 +458,7 @@ class NotesNotifier extends Notifier<Notes> {
     _notes = sorted;
     state = Notes(
       notes: List.unmodifiable(sorted),
+      words: Map.unmodifiable(_words),
       read: _wasRead,
       open: open,
       added: _added,
@@ -329,6 +481,10 @@ class NotesNotifier extends Notifier<Notes> {
     return [for (final (_, note) in indexed) note];
   }
 }
+
+/// What the note [id]'s box is known by among the message boxes, which
+/// keeps its images ([composerImagesProvider]).
+(String, String) noteDraftOf(String id) => ('note', id);
 
 /// Reports [error], which came [doing], as the app's other refusals are.
 void _report(Object error, StackTrace stack, String doing) {

@@ -14,6 +14,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
@@ -439,8 +440,9 @@ class DraftWords implements BoxWords {
 /// waiting, loose, after the words, until your × drops one. Send takes them
 /// with your words, each marker its token, or alone, and Up brings back
 /// those of what you queued with its words, each where its token stood.
-/// They come and go at once. Where it doesn't, there is no clip, and an
-/// image pasted does nothing.
+/// They come and go at once, but in a box of one row, as a note's, where
+/// their row opens in over the words and folds away (L114). Where it
+/// doesn't, there is no clip, and an image pasted does nothing.
 class MessageBox extends HookConsumerWidget {
   const MessageBox({
     super.key,
@@ -452,6 +454,9 @@ class MessageBox extends HookConsumerWidget {
     this.onEnter,
     this.onNotSent,
     this.takesImages = true,
+    this.clip = true,
+    this.pick,
+    this.chips = true,
     this.send = BoxSend.always,
     this.lead,
     this.trailing,
@@ -497,6 +502,20 @@ class MessageBox extends HookConsumerWidget {
 
   /// Whether its place takes images (A66; S84 for a thread's).
   final bool takesImages;
+
+  /// Whether it shows its own clip, where it takes images. A place that
+  /// puts its clip elsewhere, as the note dialog's foot does (design page
+  /// 20), asks it to pick with [pick].
+  final bool clip;
+
+  /// An ask to pick image files into it, as its own clip does, from a clip
+  /// its place puts elsewhere ([clip]): each new one opens the picker, the
+  /// one it's built with none.
+  final Object? pick;
+
+  /// Whether the images waiting show as chips over its words; a note at
+  /// rest shows them under them, as a message does (L114).
+  final bool chips;
 
   /// When it shows Send.
   final BoxSend send;
@@ -810,6 +829,17 @@ class MessageBox extends HookConsumerWidget {
       }
     }
 
+    // Its place's clip asks it to pick: each new ask once, never the one it
+    // was built with.
+    final picked = useRef(pick);
+    useEffect(() {
+      if (pick != null && !identical(pick, picked.value)) {
+        picked.value = pick;
+        unawaited(pickImages());
+      }
+      return null;
+    }, [pick]);
+
     // An image the phone's keyboard inserts, named as a pasted one.
     void inserted(KeyboardInsertedContent content) {
       final bytes = content.data;
@@ -1018,7 +1048,7 @@ class MessageBox extends HookConsumerWidget {
       label: 'Attach an image',
       onPressed: () => unawaited(pickImages()),
     );
-    final chips = waiting.isEmpty
+    final chips = waiting.isEmpty || !this.chips
         ? null
         : ImageChips(images: waiting, onDrop: drop);
 
@@ -1035,7 +1065,7 @@ class MessageBox extends HookConsumerWidget {
           SizedBox(height: look.gap),
           Row(
             children: [
-              if (takesImages) clipButton,
+              if (takesImages && this.clip) clipButton,
               const Spacer(),
               // What sits before Send fades in once there is something,
               // and out once there isn't (motion.md).
@@ -1085,7 +1115,7 @@ class MessageBox extends HookConsumerWidget {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (takesImages)
+          if (takesImages && this.clip)
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: clipButton,
@@ -1104,14 +1134,23 @@ class MessageBox extends HookConsumerWidget {
           ?trailing,
         ],
       );
-      inside = chips == null
+      // The images' row opens in over the words and folds away as they
+      // come and go, or as its place shows them elsewhere ([chips]), the
+      // words gliding under it (L114).
+      inside = !takesImages
           ? row
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 2), child: chips),
-                const SizedBox(height: 6),
+                Fold(
+                  child: chips == null
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 6),
+                          child: chips,
+                        ),
+                ),
                 row,
               ],
             );

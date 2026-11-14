@@ -83,6 +83,7 @@ notes:
   - list:
   - save:
   - delete:
+  - image:
 projects:
   - list:
 roles:

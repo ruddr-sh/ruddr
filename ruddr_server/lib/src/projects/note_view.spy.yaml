@@ -6,5 +6,10 @@ fields:
   projectId: int
   title: String
   text: String
+  ### The ids of the images its text carries (L114), image N's the Nth,
+  ### as its `[image N]` marker names it; null for none. A save sends an
+  ### empty one for each new image, whose bytes go with it, in order, and
+  ### gets each one's id back in its place.
+  images: List<String>?
   ### When the server last saved it; what a save sends is ignored.
   updatedAt: DateTime?

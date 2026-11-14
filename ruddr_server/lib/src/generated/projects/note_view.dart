@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// A note as the app shows and saves it (SPEC §19): its id is a UUID v4
@@ -21,6 +22,7 @@ abstract class NoteView
     required this.projectId,
     required this.title,
     required this.text,
+    this.images,
     this.updatedAt,
   });
 
@@ -29,6 +31,7 @@ abstract class NoteView
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     DateTime? updatedAt,
   }) = _NoteViewImpl;
 
@@ -38,6 +41,11 @@ abstract class NoteView
       projectId: jsonSerialization['projectId'] as int,
       title: jsonSerialization['title'] as String,
       text: jsonSerialization['text'] as String,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       updatedAt: jsonSerialization['updatedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['updatedAt']),
@@ -52,6 +60,12 @@ abstract class NoteView
 
   String text;
 
+  /// The ids of the images its text carries (L114), image N's the Nth,
+  /// as its `[image N]` marker names it; null for none. A save sends an
+  /// empty one for each new image, whose bytes go with it, in order, and
+  /// gets each one's id back in its place.
+  List<String>? images;
+
   /// When the server last saved it; what a save sends is ignored.
   DateTime? updatedAt;
 
@@ -63,6 +77,7 @@ abstract class NoteView
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -73,6 +88,7 @@ abstract class NoteView
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
     };
   }
@@ -85,6 +101,7 @@ abstract class NoteView
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
     };
   }
@@ -101,12 +118,14 @@ class _NoteViewImpl extends NoteView {
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     DateTime? updatedAt,
   }) : super._(
          id: id,
          projectId: projectId,
          title: title,
          text: text,
+         images: images,
          updatedAt: updatedAt,
        );
 
@@ -119,6 +138,7 @@ class _NoteViewImpl extends NoteView {
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
   }) {
     return NoteView(
@@ -126,6 +146,9 @@ class _NoteViewImpl extends NoteView {
       projectId: projectId ?? this.projectId,
       title: title ?? this.title,
       text: text ?? this.text,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       updatedAt: updatedAt is _is.UndefinedSentinel
           ? this.updatedAt
           : updatedAt,

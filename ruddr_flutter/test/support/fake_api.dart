@@ -285,11 +285,51 @@ class FakeApi implements ServerApi {
     return [...?noteViews[projectId]];
   }
 
+  /// The images each save of a note carried, in order, as
+  /// [saveNote] got them (L114).
+  final savedNoteImages = <List<wire.ChatImage>>[];
+
+  /// The notes' images the server keeps, by note and id, which [noteImage]
+  /// reads.
+  final noteImages = <(String, String), ByteData>{};
+
+  /// Saves [note] as the server answers it, dated 14:05: each new image's
+  /// empty id the server's for it, its name after the time.
   @override
-  Future<wire.NoteView> saveNote(wire.NoteView note) async {
-    calls.add(['saveNote', note.id, note.projectId, note.title, note.text]);
+  Future<wire.NoteView> saveNote(
+    wire.NoteView note, {
+    List<wire.ChatImage> images = const [],
+  }) async {
+    calls.add([
+      'saveNote',
+      note.id,
+      note.projectId,
+      note.title,
+      note.text,
+      ...?note.images,
+    ]);
+    savedNoteImages.add([...images]);
     if (noteRefusal case final refusal?) throw refusal;
-    return note.copyWith(updatedAt: DateTime.utc(2026, 11, 9, 14, 5));
+    var next = 0;
+    return note.copyWith(
+      images: note.images == null
+          ? null
+          : [
+              for (final id in note.images!)
+                id.isEmpty ? '20261109T140500.000Z-${images[next++].name}' : id,
+            ],
+      updatedAt: DateTime.utc(2026, 11, 9, 14, 5),
+    );
+  }
+
+  @override
+  Future<ByteData> noteImage(String noteId, String imageId) async {
+    calls.add(['noteImage', noteId, imageId]);
+    return noteImages[(noteId, imageId)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no image $imageId in note $noteId',
+        ));
   }
 
   @override

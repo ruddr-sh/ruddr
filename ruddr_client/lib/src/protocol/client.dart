@@ -1309,19 +1309,41 @@ class EndpointNotes extends _isc.EndpointRef {
       );
 
   /// Saves [note], new or over the one with its id, a UUID v4 the app made;
-  /// the last save wins. A note deleted since is refused as `gone`.
-  _ida.Future<_i0459iad.NoteView> save(_i0459iad.NoteView note) =>
-      caller.callServerEndpoint<_i0459iad.NoteView>(
-        'notes',
-        'save',
-        {'note': note},
-      );
+  /// the last save wins. A note deleted since is refused as `gone`. Its
+  /// new [images] go with it (L114), one for each empty id it names, as a
+  /// message's do (S72); an app built before L114 calls without them.
+  _ida.Future<_i0459iad.NoteView> save(
+    _i0459iad.NoteView note, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'save',
+    {
+      'note': note,
+      'images': images,
+    },
+  );
 
   /// Deletes note [id]; its id is never used again.
   _ida.Future<void> delete(String id) => caller.callServerEndpoint<void>(
     'notes',
     'delete',
     {'id': id},
+  );
+
+  /// The bytes of note [noteId]'s image [imageId], as its `images` names
+  /// it (L114): from the note's own folder, since a note has no chat for
+  /// `chat.image` to read it from; `notFound` for one that isn't there.
+  _ida.Future<_idt.ByteData> image(
+    String noteId,
+    String imageId,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'notes',
+    'image',
+    {
+      'noteId': noteId,
+      'imageId': imageId,
+    },
   );
 }
 

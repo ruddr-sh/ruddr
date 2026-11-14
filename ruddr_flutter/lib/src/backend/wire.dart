@@ -193,22 +193,38 @@ ProjectPalette paletteOf(wire.ProjectPalette palette) => switch (palette) {
   wire.ProjectPalette.unknown => ProjectPalette.teal,
 };
 
-/// [view] as a note of its project.
+/// [view] as a note of its project, with the images it names by their ids
+/// (L114).
 Note noteOfView(wire.NoteView view) => Note(
   id: view.id,
   project: ProjectId(view.projectId),
   title: view.title,
   text: view.text,
+  images: [
+    for (final id in view.images ?? const <String>[]) NoteImage.kept(id),
+  ],
   updatedAt: view.updatedAt,
 );
 
-/// [note] as the server saves it: its time is the server's.
+/// [note] as the server saves it: its time is the server's. Each image it
+/// keeps by its id, and an empty one for each new one, whose bytes go with
+/// it ([addedImagesOf]).
 wire.NoteView viewOfNote(Note note) => wire.NoteView(
   id: note.id,
   projectId: note.project.value,
   title: note.title,
   text: note.text,
+  images: note.images.isEmpty
+      ? null
+      : [for (final image in note.images) image.id ?? ''],
 );
+
+/// The images [note] carries that the server doesn't keep yet, in order,
+/// which go with its save (L114).
+List<YourImage> addedImagesOf(Note note) => [
+  for (final image in note.images)
+    if (image.id == null) image.image!,
+];
 
 /// [row] as the app lists the decision it points at, or null for one it
 /// can't: a row with no id, or in a state or of a kind the app doesn't know

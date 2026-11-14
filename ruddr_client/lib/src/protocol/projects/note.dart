@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
@@ -24,6 +25,7 @@ abstract class Note
     required this.projectId,
     required this.title,
     required this.text,
+    this.images,
     required this.updatedAt,
     this.deletedAt,
   });
@@ -34,6 +36,7 @@ abstract class Note
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
   }) = _NoteImpl;
@@ -45,6 +48,11 @@ abstract class Note
       projectId: jsonSerialization['projectId'] as int,
       title: jsonSerialization['title'] as String,
       text: jsonSerialization['text'] as String,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       updatedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
       ),
@@ -67,6 +75,10 @@ abstract class Note
 
   String text;
 
+  /// The ids of the images its text carries (L114), in the order of their
+  /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
+  List<String>? images;
+
   /// When it was last saved, as the server's clock read it.
   DateTime updatedAt;
 
@@ -82,6 +94,7 @@ abstract class Note
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _isc.$UndefinedDateTime(),
   });
@@ -94,6 +107,7 @@ abstract class Note
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
@@ -108,6 +122,7 @@ abstract class Note
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
@@ -128,6 +143,7 @@ class _NoteImpl extends Note {
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
   }) : super._(
@@ -136,6 +152,7 @@ class _NoteImpl extends Note {
          projectId: projectId,
          title: title,
          text: text,
+         images: images,
          updatedAt: updatedAt,
          deletedAt: deletedAt,
        );
@@ -150,6 +167,7 @@ class _NoteImpl extends Note {
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _isc.$UndefinedDateTime(),
   }) {
@@ -159,6 +177,9 @@ class _NoteImpl extends Note {
       projectId: projectId ?? this.projectId,
       title: title ?? this.title,
       text: text ?? this.text,
+      images: images is _isc.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt is _isc.UndefinedSentinel
           ? this.deletedAt

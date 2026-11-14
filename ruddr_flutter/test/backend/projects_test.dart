@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
@@ -6,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
@@ -296,6 +298,88 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given pebble_sync with no notes, followed by the app, and a picture search.png,',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      final picture = YourImage(
+        name: 'search.png',
+        bytes: Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2]),
+      );
+      const kept = '20261106T143200.000Z-pasted-1432.png';
+
+      setUp(() async {
+        api = FakeApi()..projectViews = [pebbleSyncView()];
+        backend = backendOver(api);
+      });
+
+      group(
+        'when a note is saved naming a kept image followed by the new picture,',
+        () {
+          late Note saved;
+
+          setUp(() async {
+            saved = await backend.saveNote(
+              retryNote().copyWith(
+                text: 'Before [image 1], after [image 2]',
+                images: [const NoteImage.kept(kept), NoteImage.added(picture)],
+              ),
+            );
+          });
+
+          test(
+            'then the server gets the kept one by its id, an empty one for the picture, and its bytes.',
+            () {
+              expect(api.calls.last.skip(5), [kept, '']);
+              expect(
+                [
+                  for (final images in api.savedNoteImages)
+                    [for (final image in images) image.name],
+                ],
+                [
+                  ['search.png'],
+                ],
+              );
+              expect(
+                [
+                  for (final images in api.savedNoteImages)
+                    for (final image in images)
+                      image.bytes.buffer.asUint8List(
+                        image.bytes.offsetInBytes,
+                        image.bytes.lengthInBytes,
+                      ),
+                ],
+                [picture.bytes],
+              );
+            },
+          );
+
+          test(
+            'then the note comes back with each by its id, the picture with its bytes still.',
+            () {
+              expect(
+                [for (final image in saved.images) (image.id, image.image)],
+                [(kept, null), ('20261109T140500.000Z-search.png', picture)],
+              );
+            },
+          );
+        },
+      );
+
+      test("when a note's image is read, "
+          "then the app gets its bytes from the note's.", () async {
+        api.noteImages[(retryNote().id, kept)] = ByteData.sublistView(
+          picture.bytes,
+        );
+
+        final bytes = await backend.noteImage(retryNote().id, kept);
+
+        expect(bytes, picture.bytes);
+      });
+    },
+  );
 
   group('Given pebble_sync with one note, followed by the app,', () {
     late FakeApi api;

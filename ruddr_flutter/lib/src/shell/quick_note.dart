@@ -19,6 +19,8 @@ import '../widgets/popover.dart';
 import '../widgets/toast.dart';
 import 'chat_area.dart';
 import 'composer.dart';
+import 'composer_images.dart';
+import 'image_marks.dart';
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
@@ -178,8 +180,9 @@ class QuickNotes extends Notifier<QuickNote> {
   void write(String title) => state = state._with(title: title);
 
   /// Keeps the note as Notes writes one, in the project its chip names,
-  /// and puts the dialog away as its notification; nothing while it holds
-  /// no words or there is no project to file it in.
+  /// with the images its box holds (L114), and puts the dialog away as its
+  /// notification; nothing while it holds no words and no image, or there
+  /// is no project to file it in.
   void keep() {
     final project = _filesInto(
       ref.read,
@@ -187,12 +190,19 @@ class QuickNotes extends Notifier<QuickNote> {
       last: state.last,
     );
     final title = state.title.trim();
-    final text = ref.read(composerDraftsProvider)[state.draft] ?? '';
+    final (:text, :images) = keptForm(
+      ref.read(composerDraftsProvider)[state.draft] ?? '',
+      ref.read(composerImagesProvider)[state.draft] ?? const [],
+    );
     if (!state.open || project == null) return;
     if (title.isEmpty && text.trim().isEmpty) return;
     final id = ref
         .read(notesProvider(project.id).notifier)
-        .keep(title: title, text: text);
+        .keep(
+          title: title,
+          text: text,
+          images: [for (final image in images) image.image],
+        );
     state = QuickNote(
       last: project.id,
       draft: state.draft.next,
@@ -229,9 +239,12 @@ class QuickNotes extends Notifier<QuickNote> {
     _forget(kept);
   }
 
-  /// The words [kept] was kept by go, as its notification does.
-  void _forget(KeptNote kept) =>
-      ref.read(composerDraftsProvider.notifier).take(kept.draft, '');
+  /// The words [kept] was kept by go, as its notification does, and their
+  /// images.
+  void _forget(KeptNote kept) {
+    ref.read(composerDraftsProvider.notifier).take(kept.draft, '');
+    ref.read(composerImagesProvider.notifier).take(kept.draft, '');
+  }
 }
 
 /// The project the note dialog files into, as its chip names it: the one
@@ -602,6 +615,8 @@ class _NoteDialog extends HookConsumerWidget {
           ),
         );
     final keep = written && project != null ? notes.keep : null;
+    // The foot's clip asks the box to pick image files (L114).
+    final pick = useState<Object?>(null);
     final head = Row(
       spacing: 8,
       children: [
@@ -725,7 +740,10 @@ class _NoteDialog extends HookConsumerWidget {
               MediaQuery.textScalerOf(context),
             ),
           ),
-          takesImages: false,
+          // Its images wait as chips over its words, its clip at the
+          // dialog's foot (design page 20; L114).
+          clip: false,
+          pick: pick.value,
           send: BoxSend.none,
           enterSends: false,
           onEnter: keep,
@@ -756,6 +774,14 @@ class _NoteDialog extends HookConsumerWidget {
               Flexible(child: messageBox),
               Row(
                 children: [
+                  Tooltip(
+                    message: 'Attach an image',
+                    child: IconButtonGhost(
+                      glyph: Glyphs.clip,
+                      label: 'Attach an image',
+                      onPressed: () => pick.value = Object(),
+                    ),
+                  ),
                   const Spacer(),
                   Button(
                     label: 'Keep',

@@ -96,14 +96,15 @@ Future<Serverpod> run(List<String> args) async {
     directory: '${pod.serverDirectory.path}/roles',
     log: (message) => stderr.writeln('roles: $message'),
   );
-  final projects = RuddrServices.projects = ProjectService(
-    withSession: withSession,
-    log: (message) => stderr.writeln('projects: $message'),
-  );
   // Your messages' images, in the data directory beside the decisions
   // (S72): the service's own folder, or the checkout's for a development
-  // run (README).
+  // run (README). Your notes' are kept there too (L114).
   final images = ChatImages(directory: '${pod.serverDirectory.path}/images');
+  final projects = RuddrServices.projects = ProjectService(
+    withSession: withSession,
+    images: images,
+    log: (message) => stderr.writeln('projects: $message'),
+  );
   // Where the agents keep their own settings and sessions, as they find it
   // themselves.
   final claudeHome =

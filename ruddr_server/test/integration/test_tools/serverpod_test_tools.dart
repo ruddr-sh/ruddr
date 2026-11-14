@@ -2966,8 +2966,9 @@ class _NotesEndpoint {
 
   _ida.Future<_i0g739lz.NoteView> save(
     _ist.TestSessionBuilder sessionBuilder,
-    _i0g739lz.NoteView note,
-  ) async {
+    _i0g739lz.NoteView note, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2979,7 +2980,10 @@ class _NotesEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'notes',
           methodName: 'save',
-          parameters: _ist.testObjectToJson({'note': note}),
+          parameters: _ist.testObjectToJson({
+            'note': note,
+            'images': images,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -3019,6 +3023,41 @@ class _NotesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_idt.ByteData> image(
+    _ist.TestSessionBuilder sessionBuilder,
+    String noteId,
+    String imageId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'image',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'image',
+          parameters: _ist.testObjectToJson({
+            'noteId': noteId,
+            'imageId': imageId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_idt.ByteData>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

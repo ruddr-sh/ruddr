@@ -10,10 +10,12 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
+import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../theme/form_factor.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
@@ -26,6 +28,7 @@ import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
+import 'message_images.dart';
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
@@ -769,6 +772,8 @@ class NoteCard extends HookConsumerWidget {
     final title = useTextEditingController(text: note.title);
     final titleFocus = useFocusNode(debugLabel: 'Note title');
     final textFocus = useFocusNode(debugLabel: 'Note text');
+    // Its foot's clip asks its box to pick image files (L114).
+    final pick = useState<Object?>(null);
     // What the server says of a note you aren't writing in shows; its text
     // comes into its box as it changes ([_NoteText]).
     if (!open) {
@@ -973,13 +978,17 @@ class NoteCard extends HookConsumerWidget {
                           // (A70), in a note's look: Markdown styled as you
                           // type, and Enter starting a new line.
                           MessageBox(
-                            draft: ('note', note.id),
+                            draft: noteDraftOf(note.id),
                             words: _NoteText(note.project, note.id),
                             // Its hint shows while it is open and empty, as
                             // a new note's does.
                             hint: open ? 'Note' : '',
                             look: BoxLook.note,
-                            takesImages: false,
+                            // Its images wait as chips over its words while
+                            // it is open, its clip at its foot (L114).
+                            clip: false,
+                            pick: pick.value,
+                            chips: open,
                             send: BoxSend.none,
                             enterSends: false,
                             ground: palette.page.withValues(alpha: 0),
@@ -988,6 +997,39 @@ class NoteCard extends HookConsumerWidget {
                             cursor: open
                                 ? SystemMouseCursors.text
                                 : SystemMouseCursors.click,
+                          ),
+                          // At rest, its images stand under its words, as
+                          // a message's do, folding away as it opens, while
+                          // their chips' row opens over the words (L114).
+                          Fold(
+                            child: open || note.images.isEmpty
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: _NoteShots(note: note),
+                                  ),
+                          ),
+                          // Open, its foot, with its clip at its start, as
+                          // the note dialog's (design page 20; L114).
+                          Fold(
+                            child: !open
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Row(
+                                      children: [
+                                        tipped(
+                                          'Attach an image',
+                                          IconButtonGhost(
+                                            glyph: Glyphs.clip,
+                                            label: 'Attach an image',
+                                            onPressed: () =>
+                                                pick.value = Object(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                           ),
                         ],
                       ),
@@ -1015,9 +1057,38 @@ class NoteCard extends HookConsumerWidget {
   static const _actionsGap = 2.0;
 }
 
+/// A note's images at rest, under its words, as a message's are under its
+/// (L114): each its picture, once this device has it, and the number its
+/// marker in the words shows. A click opens one whole.
+class _NoteShots extends StatelessWidget {
+  const _NoteShots({required this.note});
+
+  final Note note;
+
+  @override
+  Widget build(BuildContext context) {
+    final marked = markedImagesIn(note.text, note.images.length);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: MessageShots(
+        shots: [
+          for (final (index, image) in note.images.indexed)
+            MessageShot(
+              key: ValueKey(index),
+              bytes: image.image?.bytes,
+              label: image.image?.name ?? imageNameOf(image.id ?? ''),
+              number: marked.contains(index + 1) ? index + 1 : null,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Where a note's text keeps as you write it in its box: in its project's
-/// notes, which save it a moment after you stop ([NotesNotifier.write]).
-/// What the box holds already, as its caret moves, isn't written again.
+/// notes, which save it a moment after you stop ([NotesNotifier.writeWords]),
+/// with the images whose marks it holds. What the box holds already, as its
+/// caret moves, isn't written again.
 class _NoteText implements BoxWords {
   const _NoteText(this.project, this.id);
 
@@ -1025,6 +1096,7 @@ class _NoteText implements BoxWords {
   final String id;
 
   String? _of(Notes notes) =>
+      notes.words[id] ??
       notes.notes.where((note) => note.id == id).firstOrNull?.text;
 
   @override
@@ -1033,7 +1105,7 @@ class _NoteText implements BoxWords {
   @override
   void write(WidgetRef ref, String text) {
     if (read(ref) == text) return;
-    ref.read(notesProvider(project).notifier).write(id, text: text);
+    ref.read(notesProvider(project).notifier).writeWords(id, text);
   }
 
   @override

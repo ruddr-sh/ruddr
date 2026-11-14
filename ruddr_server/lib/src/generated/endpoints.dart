@@ -2091,6 +2091,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i0g739lz.NoteView>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2099,6 +2104,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).save(
                 session,
                 params['note'],
+                images: params['images'],
               ),
         ),
         'delete': _is.MethodConnector(
@@ -2117,6 +2123,30 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).delete(
                 session,
                 params['id'],
+              ),
+        ),
+        'image': _is.MethodConnector(
+          name: 'image',
+          params: {
+            'noteId': _is.ParameterDescription(
+              name: 'noteId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'imageId': _is.ParameterDescription(
+              name: 'imageId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).image(
+                session,
+                params['noteId'],
+                params['imageId'],
               ),
         ),
       },

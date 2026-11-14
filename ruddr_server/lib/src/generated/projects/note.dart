@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
@@ -24,6 +25,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.projectId,
     required this.title,
     required this.text,
+    this.images,
     required this.updatedAt,
     this.deletedAt,
   });
@@ -34,6 +36,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
   }) = _NoteImpl;
@@ -45,6 +48,11 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       projectId: jsonSerialization['projectId'] as int,
       title: jsonSerialization['title'] as String,
       text: jsonSerialization['text'] as String,
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['images'],
+            ),
       updatedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
       ),
@@ -69,6 +77,10 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String text;
 
+  /// The ids of the images its text carries (L114), in the order of their
+  /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
+  List<String>? images;
+
   /// When it was last saved, as the server's clock read it.
   DateTime updatedAt;
 
@@ -87,6 +99,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   });
@@ -99,6 +112,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
@@ -113,6 +127,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'projectId': projectId,
       'title': title,
       'text': text,
+      if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
@@ -155,6 +170,7 @@ class _NoteImpl extends Note {
     required int projectId,
     required String title,
     required String text,
+    List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
   }) : super._(
@@ -163,6 +179,7 @@ class _NoteImpl extends Note {
          projectId: projectId,
          title: title,
          text: text,
+         images: images,
          updatedAt: updatedAt,
          deletedAt: deletedAt,
        );
@@ -177,6 +194,7 @@ class _NoteImpl extends Note {
     int? projectId,
     String? title,
     String? text,
+    List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   }) {
@@ -186,6 +204,9 @@ class _NoteImpl extends Note {
       projectId: projectId ?? this.projectId,
       title: title ?? this.title,
       text: text ?? this.text,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0).toList()
+          : images,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
@@ -216,6 +237,12 @@ class NoteUpdateTable extends _is.UpdateTable<NoteTable> {
     table.text,
     value,
   );
+
+  _is.ColumnValue<List<String>, List<String>> images(List<String>? value) =>
+      _is.ColumnValue(
+        table.images,
+        value,
+      );
 
   _is.ColumnValue<DateTime, DateTime> updatedAt(DateTime value) =>
       _is.ColumnValue(
@@ -249,6 +276,10 @@ class NoteTable extends _is.Table<int?> {
       'text',
       this,
     );
+    images = _is.ColumnSerializable<List<String>>(
+      'images',
+      this,
+    );
     updatedAt = _is.ColumnDateTime(
       'updatedAt',
       this,
@@ -269,6 +300,10 @@ class NoteTable extends _is.Table<int?> {
 
   late final _is.ColumnString text;
 
+  /// The ids of the images its text carries (L114), in the order of their
+  /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
+  late final _is.ColumnSerializable<List<String>> images;
+
   /// When it was last saved, as the server's clock read it.
   late final _is.ColumnDateTime updatedAt;
 
@@ -282,6 +317,7 @@ class NoteTable extends _is.Table<int?> {
     projectId,
     title,
     text,
+    images,
     updatedAt,
     deletedAt,
   ];

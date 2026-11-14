@@ -35,6 +35,7 @@ class FakeBackend implements Backend {
     Map<ChatId, ChatDraft> drafts = const {},
     List<Project>? projects,
     Map<ProjectId, List<Note>> notes = const {},
+    Map<(String, String), Uint8List> noteImages = const {},
     List<Decision> decisions = const [],
     Map<DecisionId, DecisionView> decisionViews = const {},
     Map<(DecisionId, int), DecisionView> decisionVersions = const {},
@@ -58,6 +59,7 @@ class FakeBackend implements Backend {
        _finds = {...decisionFinds},
        _captures = {...captures},
        _images = {...images},
+       _noteImages = {...noteImages},
        _pages = List.unmodifiable(_pagesGiven(pages, pageViews)),
        _pageViews = {...pageViews},
        _pageFiles = {...pageFiles},
@@ -459,8 +461,6 @@ class FakeBackend implements Backend {
   /// still where the chat holds that name then.
   List<String> _keepImages(ChatId chat, List<YourImage> images) {
     if (images.isEmpty) return const [];
-    String idOf(DateTime at, String name) =>
-        '${at.toIso8601String().replaceAll(RegExp('[-:]'), '')}-$name';
     final now = _clock.now().toUtc();
     var at = DateTime.fromMillisecondsSinceEpoch(
       now.millisecondsSinceEpoch,
@@ -469,16 +469,21 @@ class FakeBackend implements Backend {
     final ids = <String>[];
     for (final image in images) {
       sentImages.add((chat, image));
-      while (_images.containsKey((chat, idOf(at, image.name)))) {
+      while (_images.containsKey((chat, _imageIdOf(at, image.name)))) {
         at = at.add(const Duration(milliseconds: 1));
       }
-      final id = idOf(at, image.name);
+      final id = _imageIdOf(at, image.name);
       _images[(chat, id)] = image.bytes;
       ids.add(id);
       at = at.add(const Duration(milliseconds: 1));
     }
     return List.unmodifiable(ids);
   }
+
+  /// The id the server keeps an image named [name] by, saved at [at], in
+  /// UTC.
+  static String _imageIdOf(DateTime at, String name) =>
+      '${at.toIso8601String().replaceAll(RegExp('[-:]'), '')}-$name';
 
   /// The bytes of the image [id] of a message of yours in [chat], as the
   /// server keeps them: one set, or one a send or a launch carried.
@@ -1031,33 +1036,78 @@ class FakeBackend implements Backend {
   static DateTime _dateOf(Note note) =>
       note.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Each note's images the server keeps, by the note's id and the image's
+  /// (L114).
+  final Map<(String, String), Uint8List> _noteImages;
+
+  /// The ids of note [note]'s images the server keeps, in the order they
+  /// came.
+  List<String> noteImagesOf(String note) => [
+    for (final (owner, id) in _noteImages.keys)
+      if (owner == note) id,
+  ];
+
   /// Saves [note] as the server does: new, or over the one with its id,
   /// dated by the clock; one deleted is refused. A new one counts in its
-  /// project's notes.
+  /// project's notes. Its new images are kept by ids of their own, named as
+  /// the server names them, and one it kept that the note no longer names
+  /// goes (L114).
   @override
   Future<Note> saveNote(Note note) async {
     savedNotes.add(note);
     if (_gone.contains(note.id)) {
       throw StateError('note ${note.id} was deleted');
     }
-    final saved = note.copyWith(updatedAt: _clock.now());
+    final at = _clock.now();
+    final images = [
+      for (final image in note.images)
+        switch (image) {
+          NoteImage(:final id?) => NoteImage.kept(id),
+          NoteImage(:final image?) => NoteImage.kept(
+            _keepNoteImage(note.id, at, image),
+          ),
+          _ => throw StateError('an image with neither id nor bytes'),
+        },
+    ];
+    final named = {for (final image in images) image.id};
+    _noteImages.removeWhere(
+      (key, _) => key.$1 == note.id && !named.contains(key.$2),
+    );
+    final saved = note.copyWith(images: images, updatedAt: at);
     final notes = _notes.putIfAbsent(note.project, () => []);
-    final at = notes.indexWhere((each) => each.id == note.id);
-    if (at < 0) {
+    final index = notes.indexWhere((each) => each.id == note.id);
+    if (index < 0) {
       notes.add(saved);
       _count(note.project);
     } else {
-      notes[at] = saved;
+      notes[index] = saved;
     }
-    return saved;
+    return saved.copyWith(images: keptImagesOf(note, images));
   }
 
+  /// Keeps [image] with note [note]'s, as of [at], and returns its id.
+  String _keepNoteImage(String note, DateTime at, YourImage image) {
+    var id = _imageIdOf(at.toUtc(), image.name);
+    while (_noteImages.containsKey((note, id))) {
+      at = at.add(const Duration(milliseconds: 1));
+      id = _imageIdOf(at, image.name);
+    }
+    _noteImages[(note, id)] = image.bytes;
+    return id;
+  }
+
+  @override
+  Future<Uint8List> noteImage(String note, String id) async =>
+      _noteImages[(note, id)] ??
+      (throw StateError('no image $id in note $note'));
+
   /// Deletes the note [id] as the server does: it leaves its project's
-  /// notes and count, and its id is never saved again.
+  /// notes and count, with its images, and its id is never saved again.
   @override
   Future<void> deleteNote(String id) async {
     deletedNotes.add(id);
     _gone.add(id);
+    _noteImages.removeWhere((key, _) => key.$1 == id);
     for (final MapEntry(key: project, value: notes) in _notes.entries) {
       if (!notes.any((note) => note.id == id)) continue;
       notes.removeWhere((note) => note.id == id);

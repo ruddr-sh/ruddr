@@ -9,6 +9,9 @@ fields:
   projectId: int, relation(parent=project, onDelete=Cascade)
   title: String
   text: String
+  ### The ids of the images its text carries (L114), in the order of their
+  ### `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
+  images: List<String>?
   ### When it was last saved, as the server's clock read it.
   updatedAt: DateTime
   ### When it was deleted; null for a note that stands.

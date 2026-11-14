@@ -214,9 +214,19 @@ final class ServerBackend implements Backend {
   /// The projects are listed again after it, with their notes' counts.
   @override
   Future<Note> saveNote(Note note) async {
-    final saved = noteOfView(await _api.saveNote(viewOfNote(note)));
+    final view = await _api.saveNote(
+      viewOfNote(note),
+      images: wireImagesOf(addedImagesOf(note)),
+    );
+    final saved = noteOfView(view);
     _listProjects();
-    return saved;
+    return saved.copyWith(images: keptImagesOf(note, saved.images));
+  }
+
+  @override
+  Future<Uint8List> noteImage(String note, String id) async {
+    final bytes = await _api.noteImage(note, id);
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
   /// The projects are listed again after it, with their notes' counts.

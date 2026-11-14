@@ -125,6 +125,34 @@ List<MarkedImage> placedIn(String text, List<MarkedImage> images) {
   return (text: sent.toString(), images: waiting);
 }
 
+/// [text], a box's words with its images' marks, as a note keeps them
+/// (L114): each mark of [images] it holds its token, numbered in their
+/// order there ([placedIn]), with nothing added round it, so that
+/// [fieldForm] gives the words back as they were, and no mark else; with
+/// those images, in their numbers' order.
+({String text, List<MarkedImage> images}) keptForm(
+  String text,
+  List<MarkedImage> images,
+) {
+  final placed = placedIn(text, images);
+  final numbers = {
+    for (final (index, image) in placed.indexed) image.mark: index + 1,
+  };
+  final kept = StringBuffer();
+  final told = <String>{};
+  for (final unit in text.codeUnits) {
+    if (!isImageMark(unit)) {
+      kept.writeCharCode(unit);
+      continue;
+    }
+    final mark = String.fromCharCode(unit);
+    if (numbers[mark] case final number? when told.add(mark)) {
+      kept.write(imageToken(number));
+    }
+  }
+  return (text: kept.toString(), images: placed);
+}
+
 /// What follows a word with no space before it.
 const _closing = {'.', ',', ';', ':', '!', '?', ')', ']', '}'};
 

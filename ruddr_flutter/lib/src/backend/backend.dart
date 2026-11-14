@@ -151,7 +151,14 @@ abstract interface class Backend {
   /// Saves [note], new or over the one with its id; the last save wins, and
   /// the server's clock dates it. Returns it as saved. A note deleted since
   /// is refused.
+  ///
+  /// Its images (L114) go with it: those the server keeps by their ids, and
+  /// the new ones' bytes. The note it returns has each image in its place,
+  /// by the id the server keeps it as, the new ones with their bytes still.
   Future<Note> saveNote(Note note);
+
+  /// The bytes of note [note]'s image [id], one its text carries (L114).
+  Future<Uint8List> noteImage(String note, String id);
 
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);

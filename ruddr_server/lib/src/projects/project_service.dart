@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_service.dart';
+import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 
 /// The projects and their notes (SPEC §6, §19).
@@ -18,10 +20,14 @@ import '../generated/protocol.dart';
 ///
 /// A note is yours: a title and text, its id a UUID v4 the app made. A save
 /// creates it or overwrites it, the last one winning; a deleted note's id is
-/// kept, so a later save of it is refused as gone.
+/// kept, so a later save of it is refused as gone. The images its text
+/// carries are kept as a message's are (L114, S72), in the note's own
+/// folder of [images], since a note has no chat: one a save leaves out
+/// leaves the disk then, and a deleted note's go with its words.
 final class ProjectService {
   ProjectService({
     required this.withSession,
+    this.images,
     this.git = 'git',
     this.environment,
     DateTime Function()? now,
@@ -30,6 +36,10 @@ final class ProjectService {
        _log = log ?? ((_) {});
 
   final WithSession withSession;
+
+  /// Where the notes' images are kept, with the chats'; none, and a note
+  /// with images is refused.
+  final ChatImages? images;
 
   /// The git executable, and the environment it runs in.
   final String git;
@@ -260,14 +270,21 @@ final class ProjectService {
 
   /// Saves [note]: a new one in its project, or over the one with its id,
   /// the last save winning; its time is the server's. Returns it as saved.
+  /// Its images (L114) are the ids it names, each empty one the next of
+  /// [images], saved in the note's folder, and its id in that place; an
+  /// image the note kept that it no longer names leaves the disk.
   ///
-  /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4, or
-  /// a note moved to another project; `notFound` for no such project;
-  /// `gone` for a note deleted since.
-  Future<NoteView> save(NoteView note) =>
-      _write(() => _save(note.copyWith(id: note.id.toLowerCase())));
+  /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4, a
+  /// note moved to another project, an image's id that isn't one, new
+  /// images that aren't as many as its empty ids, or one refused as a
+  /// message's is; `notFound` for no such project; `gone` for a note
+  /// deleted since.
+  Future<NoteView> save(
+    NoteView note, {
+    List<ChatImage> images = const [],
+  }) => _write(() => _save(note.copyWith(id: note.id.toLowerCase()), images));
 
-  Future<NoteView> _save(NoteView note) async {
+  Future<NoteView> _save(NoteView note, List<ChatImage> added) async {
     await _read.future;
     if (!_uuid.hasMatch(note.id)) {
       throw AgentException(
@@ -276,42 +293,124 @@ final class ProjectService {
       );
     }
     _project(note.projectId);
+    final named = note.images ?? const <String>[];
+    _checkImages(note.id, named, added);
     final at = _now().toUtc();
-    final saved = await withSession((session) async {
+    final folder = ImageFolder.note(note.id);
+    final (saved, left) = await withSession((session) async {
       final kept = await Note.db.findFirstRow(
         session,
         where: (t) => t.uuid.equals(note.id),
       );
-      if (kept == null) {
-        return Note.db.insertRow(
-          session,
-          Note(
-            uuid: note.id,
-            projectId: note.projectId,
-            title: note.title,
-            text: note.text,
-            updatedAt: at,
-          ),
-        );
-      }
-      if (kept.deletedAt != null) {
+      if (kept?.deletedAt != null) {
         throw AgentException(
           kind: AgentErrorKind.gone,
           message: 'note ${note.id} was deleted',
         );
       }
-      if (kept.projectId != note.projectId) {
+      if (kept != null && kept.projectId != note.projectId) {
         throw AgentException(
           kind: AgentErrorKind.invalid,
           message: 'note ${note.id} is project ${kept.projectId}\'s',
         );
       }
-      return Note.db.updateRow(
-        session,
-        kept.copyWith(title: note.title, text: note.text, updatedAt: at),
-      );
+      // The new images are kept first, so the row names them once it is
+      // written, and go again if it isn't.
+      final store = images;
+      final paths = store == null || added.isEmpty
+          ? const <String>[]
+          : store.saveIn(folder, added);
+      final newIds = [for (final path in paths) store!.idIn(folder, path)!];
+      var next = 0;
+      final ids = [for (final id in named) id.isEmpty ? newIds[next++] : id];
+      final Note row;
+      try {
+        row = kept == null
+            ? await Note.db.insertRow(
+                session,
+                Note(
+                  uuid: note.id,
+                  projectId: note.projectId,
+                  title: note.title,
+                  text: note.text,
+                  images: ids.isEmpty ? null : ids,
+                  updatedAt: at,
+                ),
+              )
+            : await Note.db.updateRow(
+                session,
+                kept.copyWith(
+                  title: note.title,
+                  text: note.text,
+                  images: ids.isEmpty ? null : ids,
+                  updatedAt: at,
+                ),
+              );
+      } catch (_) {
+        if (paths.isNotEmpty) store!.dropIn(folder, paths);
+        rethrow;
+      }
+      final left = [
+        for (final id in kept?.images ?? const <String>[])
+          if (!ids.contains(id)) id,
+      ];
+      return (row, left);
     });
+    // What it no longer names leaves the disk once it no longer names it.
+    if (left.isNotEmpty) {
+      final store = images;
+      store?.dropIn(folder, [for (final id in left) store.pathIn(folder, id)]);
+    }
     return _viewOf(saved);
+  }
+
+  /// Refuses a save of note [id] naming the images [named], with the new
+  /// [added], before anything is kept: an id that isn't an image's, new
+  /// ones that aren't as many as its empty ids, or one refused as a
+  /// message's is (S72).
+  ///
+  /// Throws [AgentException] `invalid`.
+  void _checkImages(String id, List<String> named, List<ChatImage> added) {
+    for (final each in named) {
+      if (each.isNotEmpty && !ChatImages.isId(each)) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: '$each is no image\'s id',
+        );
+      }
+    }
+    final empty = named.where((each) => each.isEmpty).length;
+    if (empty != added.length) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'note $id names $empty new images and carries ${added.length}',
+      );
+    }
+    if (added.isEmpty) return;
+    if (images == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'this server keeps no images',
+      );
+    }
+    ChatImages.check(added);
+  }
+
+  /// The bytes of note [noteId]'s image [imageId], from the note's own
+  /// folder (L114).
+  ///
+  /// Throws [AgentException] `notFound` for one that isn't there, a note's
+  /// id that isn't a UUID v4, or with no [images] store.
+  Future<ByteData> image(String noteId, String imageId) async {
+    final id = noteId.toLowerCase();
+    final store = images;
+    if (store == null || !_uuid.hasMatch(id)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no image $imageId in note $noteId',
+      );
+    }
+    return store.readIn(ImageFolder.note(id), imageId);
   }
 
   /// Deletes note [id], keeping its id so it is never saved again; nothing
@@ -332,11 +431,17 @@ final class ProjectService {
         );
       }
       if (kept.deletedAt != null) return;
-      // Its words go: only the id stays.
+      // Its words go, and its images: only the id stays.
       await Note.db.updateRow(
         session,
-        kept.copyWith(title: '', text: '', deletedAt: _now().toUtc()),
+        kept.copyWith(
+          title: '',
+          text: '',
+          images: null,
+          deletedAt: _now().toUtc(),
+        ),
       );
+      await images?.forgetIn(ImageFolder.note(kept.uuid));
     });
   });
 
@@ -358,6 +463,7 @@ final class ProjectService {
     projectId: note.projectId,
     title: note.title,
     text: note.text,
+    images: note.images,
     updatedAt: note.updatedAt,
   );
 

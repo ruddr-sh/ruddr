@@ -45,10 +45,8 @@ class MessageImages extends StatelessWidget {
     final count = (message.sending?.images ?? message.images).length;
     final marked = markedImagesIn(message.text, count);
     int? numberOf(int index) => marked.contains(index + 1) ? index + 1 : null;
-    return _SpacedWrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
+    return MessageShots(
+      shots: [
         if (message.sending case Sending(:final images))
           for (final (index, image) in images.indexed)
             MessageShot(
@@ -68,6 +66,19 @@ class MessageImages extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Images under words, as your bubble's are (the shell page's `.shot`): in
+/// a row that wraps, as wide at its widest as they are side by side. A
+/// note's at rest too (L114).
+class MessageShots extends StatelessWidget {
+  const MessageShots({super.key, required this.shots});
+
+  final List<Widget> shots;
+
+  @override
+  Widget build(BuildContext context) =>
+      _SpacedWrap(spacing: 6, runSpacing: 6, children: shots);
 }
 
 /// A [Wrap] as wide at its widest as its children side by side with the
