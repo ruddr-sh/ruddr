@@ -903,6 +903,11 @@ class _WebSite implements SiteSurface {
   /// What it told last.
   SiteAt? _at;
 
+  /// The title its view told last, kept for the address it tells after,
+  /// which comes only once the view says whether it can go back: a title
+  /// can come before it, as a page opens or wakes (L124).
+  var _title = '';
+
   Future<PlatformInAppWebViewController> get _controller async {
     await _created.future;
     return _view!;
@@ -980,6 +985,7 @@ class _WebSite implements SiteSurface {
     String? title,
     Uri? icon,
   }) {
+    if (title != null) _title = title;
     final last = _at;
     final at = url ?? last?.url;
     if (at == null || _events.isClosed) return;
@@ -987,7 +993,7 @@ class _WebSite implements SiteSurface {
       url: at,
       canBack: canBack ?? last?.canBack ?? false,
       canForward: canForward ?? last?.canForward ?? false,
-      title: title ?? last?.title ?? '',
+      title: _title,
       // Another site's icon is its own to find.
       icon:
           icon ??

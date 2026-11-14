@@ -124,13 +124,16 @@ class AndroidWebViewCreation {
   var made = 0;
 
   /// The channels the plugin tells the views' events on, each named for its
-  /// view's keeping when it's kept alive, else for the view.
+  /// view's keeping when it's kept alive, else for the view, in the order
+  /// they were made.
   final _channels = <String>{};
 
-  /// Answers the platform views' channel, still as the view goes, after the
-  /// test.
+  /// Answers the platform views' channel, and each view's own as Android
+  /// would, its history holding one page, still as the view goes, after
+  /// the test.
   void answer(WidgetTester tester) {
     AndroidInAppWebViewPlatform.registerWith();
+    final messenger = tester.binding.defaultBinaryMessenger;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform_views,
       (call) async {
@@ -147,16 +150,45 @@ class AndroidWebViewCreation {
               in (params['initialSettings'] as Map).entries)
             '$key': value,
         });
-        _channels.add(
-          viewChannelOf(
-            params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
-          ),
+        final channel = viewChannelOf(
+          params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
+        );
+        _channels.add(channel);
+        messenger.setMockMethodCallHandler(
+          MethodChannel(channel),
+          (call) async => switch (call.method) {
+            'canGoBack' || 'canGoForward' => false,
+            _ => null,
+          },
+        );
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(MethodChannel(channel), null),
         );
         made++;
         return null;
       },
     );
   }
+
+  /// Has the view made last tell the app its page's title is [title], as
+  /// Android tells it, on its own.
+  Future<void> tellsTitle(WidgetTester tester, String title) =>
+      _tellsLast(tester, MethodCall('onTitleChanged', {'title': title}));
+
+  /// Has the view made last tell the app it went to [url], as Android tells
+  /// a page's history, on its own.
+  Future<void> goesTo(WidgetTester tester, Uri url) => _tellsLast(
+    tester,
+    MethodCall('onUpdateVisitedHistory', {'url': '$url', 'isReload': false}),
+  );
+
+  Future<void> _tellsLast(WidgetTester tester, MethodCall call) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        _channels.last,
+        const StandardMethodCodec().encodeMethodCall(call),
+        (_) {},
+      );
 
   /// Has the renderer go, as Android ends it under memory pressure: Android
   /// tells every view made so far, shown or kept out of the window, and the
@@ -269,8 +301,9 @@ class AndroidHeadlessRun {
 /// [size] big in the app's points, at the window's top left or [at] from it
 /// in the app's points as that changes, under the app's zoom of [zoom], on
 /// a screen of a pixel a point, and lets the view take its size; each time
-/// its surface tells its renderer went goes to [onGone]. Returns the view's
-/// middle, in the window's points.
+/// its surface tells its renderer went goes to [onGone], and each place a
+/// site's tells it is at to [onSite]. Returns the view's middle, in the
+/// window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
@@ -278,6 +311,7 @@ Future<Offset> showPageView(
   ValueListenable<Offset>? at,
   bool site = false,
   void Function()? onGone,
+  void Function(SiteAt at)? onSite,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -290,6 +324,8 @@ Future<Offset> showPageView(
     addTearDown(surface.dispose);
     build = surface.build;
     gone = surface.gone;
+    final told = surface.events.listen((at) => onSite?.call(at));
+    addTearDown(told.cancel);
   } else {
     final surface = web.surface();
     addTearDown(surface.dispose);
