@@ -390,6 +390,75 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a Claude chat launched with --model haiku --effort low, reporting session "c-restart", '
+        'its transcript\'s last reply asked for claude-haiku-4-5 at high, '
+        'paused on its own as the server started again on an hc that kept its terminal finished for the reason stopped_by_restart, as after WSL restarts,',
+        () {
+          late PauseWorld after;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final before = await PauseWorld.start(builder);
+            agent = await idleChat(
+              before,
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: await workFolder(),
+                model: 'haiku',
+                effort: 'low',
+              ),
+              session: 'c-restart',
+              lines: [
+                claudeReply(
+                  'reply',
+                  'Ready.',
+                  ended,
+                  tokens: 40000,
+                  model: 'claude-haiku-4-5-20251001',
+                  requestedModel: 'claude-haiku-4-5',
+                  effort: 'high',
+                ),
+                claudeTurnEnd('end', ended),
+              ],
+              ended: ended,
+            );
+            await before.close();
+            before.terminals.finishedAway(
+              agent.id,
+              reason: 'stopped_by_restart',
+            );
+            after = await PauseWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+            );
+            await until(() {
+              final chat = after.chatOf(agent.chatId);
+              return chat.pausedAt != null || chat.endedAt != null;
+            });
+          });
+
+          test(
+            'when you resume it, '
+            'then hc runs Claude on claude-haiku-4-5 at high on its session.',
+            () async {
+              await after.agents.resume(agent.chatId);
+              final argv = after.runsOf(agent.chatId).last;
+
+              expect(argv.sublist(argv.indexOf('--model')), [
+                '--model',
+                'claude-haiku-4-5',
+                '--effort',
+                'high',
+                '--resume',
+                'c-restart',
+              ]);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

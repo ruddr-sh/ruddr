@@ -148,6 +148,38 @@ final class FakeTerminals {
     });
   }
 
+  /// Ends [terminal]'s program for [reason] with no exit code, as hc
+  /// reports one its holder lost (`holder_lost`), and pushes the
+  /// `finished` event.
+  void finish(String terminal, {required String reason}) {
+    final finished = DateTime.now().millisecondsSinceEpoch;
+    records[terminal]!
+      ..['state'] = 'finished'
+      ..['reason'] = reason
+      ..['finished_ms'] = finished;
+    core.terminals = records.values.toList();
+    _letGo(terminal);
+    push(terminal, 'finished', {
+      'exit_code': null,
+      'finished_ms': finished,
+      'reason': reason,
+      'signal': null,
+    });
+  }
+
+  /// Keeps [terminal] finished for [reason] while no server listens, as a
+  /// core started again keeps one nothing runs any more
+  /// (`stopped_by_restart`): its record alone, with no event.
+  void finishedAway(String terminal, {required String reason}) {
+    records[terminal]!
+      ..['state'] = 'finished'
+      ..['reason'] = reason
+      ..['status'] = null
+      ..['finished_ms'] = DateTime.now().millisecondsSinceEpoch;
+    core.terminals = records.values.toList();
+    _letGo(terminal);
+  }
+
   /// The session [argv] resumes, with its agent's kind, or null.
   static ({String agent, String session})? _resumeIn(List<Object?> argv) {
     final args = argv.whereType<String>().toList();

@@ -4411,8 +4411,10 @@ final class AgentService {
         }
       case HcAdded(:final terminal) || HcChanged(:final terminal):
         _update(terminal);
+        // Read as a snapshot's is: a program lost, as with its holder
+        // while the server runs, pauses its chat (S99).
         if (!terminal.live && _isTheChats(terminal)) {
-          _endChat(chatIdOf(terminal));
+          _endChat(chatIdOf(terminal), gone: terminal.lost);
         }
       case HcRemoved(:final terminal):
         _drop(terminal.address);
@@ -5409,7 +5411,9 @@ final class AgentService {
   }
 
   /// Ends the chats whose terminal is gone or finished, as found in a
-  /// snapshot: they ended while the server was away.
+  /// snapshot: they ended while the server was away. One whose terminal is
+  /// gone, or whose program was lost ([HcTerminal.lost]), pauses instead
+  /// when it can.
   ///
   /// A chat whose launch lost hc's answer has no address: its terminal
   /// would have joined it from this snapshot, so it ended too, unless it is
@@ -5428,9 +5432,10 @@ final class AgentService {
         continue;
       }
       final terminal = terminals[address];
-      // Gone from hc while its agent ran, as after WSL or Windows restarts:
-      // paused, when it had a session (§21).
-      if (terminal == null) {
+      // Gone from hc while its agent ran, as after WSL or Windows restarts,
+      // or its program lost with no one choosing it, as hc keeps one after
+      // its restart (S99): paused, when it had a session (§21).
+      if (terminal == null || terminal.lost) {
         _endChat(chat.id, gone: true);
       } else if (!terminal.live) {
         _endChat(chat.id);
@@ -5449,7 +5454,8 @@ final class AgentService {
   ///
   /// A pausing chat's end pauses it instead (§21), and so does the end of
   /// one whose terminal is [gone] from hc, as after WSL or Windows
-  /// restarts, when it had a session: its newest transcript's.
+  /// restarts, or whose program was lost ([HcTerminal.lost]), when it had a
+  /// session: its newest transcript's.
   Future<void> _ended(int? chatId, {bool gone = false}) {
     final chat = _chats[chatId];
     if (chat == null) return Future.value();

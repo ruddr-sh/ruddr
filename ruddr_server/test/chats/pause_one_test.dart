@@ -684,6 +684,282 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a live Claude chat reporting session "s99-restart", as the server stopped,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(before, session: 's99-restart');
+            await before.close();
+          });
+
+          group(
+            'when the server starts again on an hc that keeps its terminal finished for the reason stopped_by_restart, as after WSL restarts,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                before.terminals.finishedAway(
+                  agent.id,
+                  reason: 'stopped_by_restart',
+                );
+                final after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                );
+                await until(() {
+                  final chat = after.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test(
+                'then its chat reads as paused with that session, ready to resume.',
+                () {
+                  expect(
+                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (true, 's99-restart', null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat reporting session "s99-shutdown", as the server stopped,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(before, session: 's99-shutdown');
+            await before.close();
+          });
+
+          group(
+            'when the server starts again on an hc that keeps its terminal finished for the reason host_shutdown, as after Windows shuts down or logs out,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                before.terminals.finishedAway(
+                  agent.id,
+                  reason: 'host_shutdown',
+                );
+                final after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                );
+                await until(() {
+                  final chat = after.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test(
+                'then its chat reads as paused with that session, ready to resume.',
+                () {
+                  expect(
+                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (true, 's99-shutdown', null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat reporting session "s99-holder", as the server stopped,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(before, session: 's99-holder');
+            await before.close();
+          });
+
+          group(
+            'when the server starts again on an hc that keeps its terminal finished for the reason holder_lost, its holder having died,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                before.terminals.finishedAway(agent.id, reason: 'holder_lost');
+                final after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                );
+                await until(() {
+                  final chat = after.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test(
+                'then its chat reads as paused with that session, ready to resume.',
+                () {
+                  expect(
+                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (true, 's99-holder', null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat reporting session "s99-running", on a server that runs,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(world, session: 's99-running');
+          });
+
+          group(
+            'when hc tells its terminal finished for the reason holder_lost, its holder having died,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                world.terminals.finish(agent.id, reason: 'holder_lost');
+                await until(() {
+                  final chat = world.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test(
+                'then its chat reads as paused with that session, ready to resume.',
+                () {
+                  expect(
+                    (stored.pausedAt != null, stored.sessionId, stored.endedAt),
+                    (true, 's99-running', null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat reporting session "s99-quits", on a server that runs,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(world, session: 's99-quits');
+          });
+
+          group(
+            'when its agent exits, hc telling its terminal finished for the reason exited,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                world.terminals.exit(agent.id, exitCode: 0);
+                await until(() {
+                  final chat = world.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test('then its chat reads as ended, not paused.', () {
+                expect(
+                  (stored.endedAt != null, stored.pausedAt),
+                  (true, null),
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat reporting session "s99-exited", as the server stopped,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(before, session: 's99-exited');
+            await before.close();
+          });
+
+          group(
+            'when the server starts again on an hc that keeps its terminal finished for the reason exited, its program ended,',
+            () {
+              late Chat stored;
+
+              setUpAll(() async {
+                before.terminals.finishedAway(agent.id, reason: 'exited');
+                final after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                );
+                await until(() {
+                  final chat = after.chatOf(agent.chatId);
+                  return chat.pausedAt != null || chat.endedAt != null;
+                });
+                stored = (await Chat.db.findById(
+                  builder.build(),
+                  agent.chatId,
+                ))!;
+              });
+
+              test('then its chat reads as ended, not paused.', () {
+                expect(
+                  (stored.endedAt != null, stored.pausedAt),
+                  (true, null),
+                );
+              });
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

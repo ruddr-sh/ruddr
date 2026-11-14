@@ -170,6 +170,20 @@ final class HcTerminal {
 
   bool get live => state == 'live';
 
+  /// Whether its program finished with no one choosing it (S99): nothing
+  /// ran it any more after hc's restart (`stopped_by_restart`), as after
+  /// WSL restarts, Windows ended the session, shutting down or logging out
+  /// (`host_shutdown`), or its holder died (`holder_lost`). The other
+  /// reasons, `exited`, `killed` and the rest, are the agent's or someone's
+  /// choice.
+  bool get lost => !live && _lostReasons.contains(reason);
+
+  static const _lostReasons = {
+    'stopped_by_restart',
+    'host_shutdown',
+    'holder_lost',
+  };
+
   HcTerminal copyWith({
     String? state,
     Map<String, String>? labels,
