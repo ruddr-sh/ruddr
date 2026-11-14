@@ -195,11 +195,14 @@ def hc(*args, check=True):
 
 
 def terminal(address):
-    """The terminal's record, or None once it is gone."""
+    """The terminal's record, or None once it is gone or finished: hc keeps a
+    finished terminal, as WSL's restart left them all (2026-11-13), and its
+    chat goes on in a new one."""
     result = hc('get', address, '--json', check=False)
     if result.returncode:
         return None
-    return json.loads(result.stdout)
+    record = json.loads(result.stdout)
+    return None if record.get('state') == 'finished' else record
 
 
 def chat_of(address):
