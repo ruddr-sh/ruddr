@@ -119,7 +119,7 @@ final _listedPageProvider = Provider.autoDispose.family<ListedPage?, PageId>((
 
 /// Chat [id]'s list of pages: those it holds, by where each stands, then
 /// the others of its project, each the latest first, one with no time
-/// last.
+/// last; none its agent dropped (S83), until it brings it back.
 final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   ref,
   id,
@@ -132,12 +132,13 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   );
   final own = [
     for (final page in pages)
-      if (page.chat == id) ?ref.watch(_listedPageProvider(page.id)),
+      if (page.chat == id && !page.dropped)
+        ?ref.watch(_listedPageProvider(page.id)),
   ];
   final ProjectId? project = chat?.projectId ?? own.firstOrNull?.page.project;
   final others = [
     for (final page in pages)
-      if (page.chat != id && page.project == project)
+      if (page.chat != id && page.project == project && !page.dropped)
         ?ref.watch(_listedPageProvider(page.id)),
   ];
   final byStanding = <Standing, List<ListedPage>>{};

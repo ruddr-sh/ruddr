@@ -197,7 +197,9 @@ class PageCardView extends ConsumerWidget {
 /// A page's line in its chat (pages.md, *S52's rule* 8; A43's default 8):
 /// your note, with the page and your words; your words in a note; or a
 /// version its agent published, with the notes it answers and the
-/// questions it opened. On the desktop it opens the page there: at the
+/// questions it opened; or its agent's drop of the page, with the
+/// questions it withdrew, or its coming back (S83). On the desktop it opens
+/// the page there: at the
 /// note, or at the version. A line of its run, as a decision's is.
 class PageLineView extends ConsumerWidget {
   const PageLineView({super.key, required this.line, this.resting = false});
@@ -232,6 +234,22 @@ class PageLineView extends ConsumerWidget {
           final summary? => InfoDetail.plain(summary),
           null => null,
         },
+      ),
+      // Its agent dropped it, with the questions it took along, or brought
+      // it back (S83).
+      PageEntryKind.drop => InfoLineRow(
+        glyph: resting ? Glyphs.chevronRight : Glyphs.close,
+        what: 'Dropped $label',
+        detail: entry.opened.isEmpty
+            ? null
+            : InfoDetail.plain(
+                'withdrew '
+                '${entry.opened.map((code) => code.toUpperCase()).join(', ')}',
+              ),
+      ),
+      PageEntryKind.back => InfoLineRow(
+        glyph: resting ? Glyphs.chevronRight : Glyphs.pages,
+        what: '$label back',
       ),
       PageEntryKind.reply ||
       PageEntryKind.resolve ||

@@ -799,9 +799,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     }
   }
 
-  /// Whether page [page] is still among the pages.
+  /// Whether page [page] is still among the pages, not dropped (S83).
   bool _pageStands(PageId page) =>
-      ref.read(agentPagesProvider).value?.any((each) => each.id == page) ??
+      ref
+          .read(agentPagesProvider)
+          .value
+          ?.any((each) => each.id == page && !each.dropped) ??
       false;
 
   /// Whether what [shown]'s page showed beside it still stands: its

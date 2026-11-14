@@ -222,6 +222,7 @@ Decision? decisionOf(wire.Decision row) {
     wire.DecisionState.notBlocking => DecisionState.notBlocking,
     wire.DecisionState.settled => DecisionState.settled,
     wire.DecisionState.built => DecisionState.built,
+    wire.DecisionState.withdrawn => DecisionState.withdrawn,
     _ => null,
   };
   final kind = switch (row.kind) {
@@ -254,6 +255,8 @@ Decision? decisionOf(wire.Decision row) {
     commits: row.commits,
     settledAt: row.settledAt,
     linkedAt: row.linkedAt,
+    withdrawnAt: row.withdrawnAt,
+    withdrawnReason: row.withdrawnReason,
     pageAt: row.pageAt,
     pageOn: row.pageOn,
     fromNote: row.fromNote,
@@ -354,6 +357,7 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     wire.DecisionEntryKind.link => DecisionEntryKind.link,
     wire.DecisionEntryKind.delete => DecisionEntryKind.delete,
     wire.DecisionEntryKind.send => DecisionEntryKind.send,
+    wire.DecisionEntryKind.withdraw => DecisionEntryKind.withdraw,
     _ => null,
   };
   if (kind == null) return null;
@@ -396,6 +400,7 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     },
     sentUpTo: row.sentUpTo,
     watchedUpTo: row.watchedUpTo,
+    droppedAt: row.droppedAt,
   ),
   null => null,
 };
@@ -439,6 +444,8 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.read => PageEntryKind.read,
     wire.PageEntryKind.delete => PageEntryKind.delete,
     wire.PageEntryKind.send => PageEntryKind.send,
+    wire.PageEntryKind.drop => PageEntryKind.drop,
+    wire.PageEntryKind.back => PageEntryKind.back,
     _ => null,
   };
   if (kind == null) return null;
@@ -777,8 +784,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       _ => null,
     },
     // A page's card, which the window keeps current from the page, and the
-    // lines for your notes and writes and for its versions, from the page's
-    // thread.
+    // lines for your notes and writes, for its versions, and for its drop
+    // and its coming back (S83), from the page's thread.
     wire.ChatItemKind.pageCard => switch (item.pageId) {
       final page? => PageCard(id: id, at: at, page: PageId(page)),
       null => null,
@@ -796,7 +803,9 @@ ThreadItem? itemOf(wire.ChatItem item) {
             PageEntry(
               kind: PageEntryKind.note ||
                   PageEntryKind.write ||
-                  PageEntryKind.version,
+                  PageEntryKind.version ||
+                  PageEntryKind.drop ||
+                  PageEntryKind.back,
             ),
       ) =>
         PageLine(id: id, at: at, page: PageId(page), entry: entry),

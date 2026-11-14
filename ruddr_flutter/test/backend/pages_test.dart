@@ -187,6 +187,31 @@ void main() {
         );
       });
 
+      test(
+        "when its agent drops the decisions page at 14:40 UTC after their snapshot, "
+        'then the app keeps it, in its place, dropped at 14:40 UTC.',
+        () async {
+          api.pageLists.last.add(pagesOf([decisionsPageRow(), shellPageRow()]));
+          await lists.next;
+          api.pageLists.last.add(
+            pageChangedTo(
+              decisionsPageRow().copyWith(
+                droppedAt: DateTime.utc(2026, 11, 6, 14, 40),
+              ),
+            ),
+          );
+          final listed = await lists.next;
+
+          expect(
+            [for (final page in listed) (page.topic, page.droppedAt)],
+            [
+              ('decisions-page', DateTime.utc(2026, 11, 6, 14, 40)),
+              ('shell', null),
+            ],
+          );
+        },
+      );
+
       test('when a page opens after their snapshot, '
           'then it is listed last.', () async {
         api.pageLists.last.add(pagesOf([decisionsPageRow(), shellPageRow()]));

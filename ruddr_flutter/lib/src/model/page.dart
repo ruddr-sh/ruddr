@@ -65,6 +65,7 @@ class AgentPage {
     this.notes = PageNotes.atOnce,
     this.sentUpTo = 0,
     this.watchedUpTo = 0,
+    this.droppedAt,
   });
 
   final PageId id;
@@ -116,6 +117,16 @@ class AgentPage {
   /// given, as 3 for `n3`; 0 for none.
   final int watchedUpTo;
 
+  /// When its agent dropped it, opened by mistake (`ruddr page drop`,
+  /// S83): it left its chat's pages and its project's, and takes no notes
+  /// from then on, while its card and its lines in the chat still name it.
+  /// Null while its chat holds it, and again once `ruddr page open` brings
+  /// it back.
+  final DateTime? droppedAt;
+
+  /// Whether its agent dropped it ([droppedAt]).
+  bool get dropped => droppedAt != null;
+
   /// Whether your note or write numbered [number] on it waits to be sent,
   /// as the server holds it (S81's `_waits`): its notes go together, it came
   /// after the last Send notes, and its agent wasn't given it.
@@ -147,6 +158,7 @@ class AgentPage {
     PageNotes? notes,
     int? sentUpTo,
     int? watchedUpTo,
+    ValueGetter<DateTime?>? droppedAt,
   }) => AgentPage(
     id: id,
     project: project,
@@ -161,6 +173,7 @@ class AgentPage {
     notes: notes ?? this.notes,
     sentUpTo: sentUpTo ?? this.sentUpTo,
     watchedUpTo: watchedUpTo ?? this.watchedUpTo,
+    droppedAt: droppedAt == null ? this.droppedAt : droppedAt(),
   );
 
   @override
@@ -178,7 +191,8 @@ class AgentPage {
       other.title == title &&
       other.notes == notes &&
       other.sentUpTo == sentUpTo &&
-      other.watchedUpTo == watchedUpTo;
+      other.watchedUpTo == watchedUpTo &&
+      other.droppedAt == droppedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -195,6 +209,7 @@ class AgentPage {
     notes,
     sentUpTo,
     watchedUpTo,
+    droppedAt,
   );
 
   @override
@@ -234,6 +249,15 @@ enum PageEntryKind {
   /// (S81). A view's thread doesn't keep it: the page's row says how far
   /// your notes were sent ([AgentPage.sentUpTo]).
   send,
+
+  /// Its agent's drop of the page (`ruddr page drop`, S83), with the open
+  /// questions it withdrew ([PageEntry.opened]): its line in the chat says
+  /// so.
+  drop,
+
+  /// Its agent's `ruddr page open` of the page it dropped (S83), which
+  /// brings it back on its chat's pages: its line in the chat says so.
+  back,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -289,7 +313,7 @@ class PageEntry {
   final List<String> answers;
 
   /// A version's: the questions its agent opened since the version before,
-  /// by their codes, as `p9`.
+  /// by their codes, as `p9`; a drop's, the open questions it withdrew.
   final List<String> opened;
 
   /// A resolve's or a version's: the number of the latest of your notes and
@@ -627,8 +651,12 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
-      // A view's thread keeps neither ([AgentPageView.gained]).
-      case PageEntryKind.delete || PageEntryKind.send:
+      // A view's thread keeps neither ([AgentPageView.gained]), and a
+      // drop or a coming back is the page's, no note's.
+      case PageEntryKind.delete ||
+          PageEntryKind.send ||
+          PageEntryKind.drop ||
+          PageEntryKind.back:
         continue;
     }
   }

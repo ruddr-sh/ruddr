@@ -304,7 +304,9 @@ class NeedDots extends Notifier<Set<NeedRowKey>> {
     final notBlocking = switch (decision.state) {
       DecisionState.waiting => false,
       DecisionState.notBlocking => true,
-      DecisionState.settled || DecisionState.built => null,
+      DecisionState.settled ||
+      DecisionState.built ||
+      DecisionState.withdrawn => null,
     };
     if (notBlocking == null) return null;
     final chats = ref.read(chatsProvider).value ?? const <Chat>[];

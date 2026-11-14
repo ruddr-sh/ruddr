@@ -1180,6 +1180,11 @@ Widget? decisionBackOf(WidgetRef ref, {String? step}) {
         DecisionStands.done,
       ),
       Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
+      // Nobody answered it, so it takes no positive colour (S83).
+      Decision(state: DecisionState.withdrawn) => (
+        'Withdrawn',
+        DecisionStands.answered,
+      ),
     };
 
 /// How a decision's pill looks for where it stands.
@@ -1299,7 +1304,8 @@ class _DecisionPillState extends State<DecisionPill> {
 
 /// The band over the question (the decisions page's `.dband`): the option
 /// an agent that goes on meanwhile goes on with, or the settle, with its
-/// time and, once built, its commits. Open, round 2's (design page 2): your
+/// time and, once built, its commits, or the withdraw, with its time and
+/// its agent's reason (S83). Open, round 2's (design page 2): your
 /// answer while it waits on its agent with it, its options locked, and its
 /// agent's reply to your answer or note, which puts it back on you.
 class _Band extends HookConsumerWidget {
@@ -1312,6 +1318,7 @@ class _Band extends HookConsumerWidget {
       Decision(state: DecisionState.settled || DecisionState.built)
           when look.view.settle != null =>
         _BandKind.settled,
+      Decision(state: DecisionState.withdrawn) => _BandKind.withdrawn,
       Decision(onAgent: true, answered: _?) when look.answer != null =>
         _BandKind.answered,
       // A reply to your answer opens its options again (round 2's back
@@ -1337,6 +1344,7 @@ class _Band extends HookConsumerWidget {
     final at = switch (kind) {
       _BandKind.settled => settle?.at,
       _BandKind.answered => look.answer?.at,
+      _BandKind.withdrawn => decision.withdrawnAt ?? look.view.withdraw?.at,
       _ => null,
     };
     final now = useTime(
@@ -1344,6 +1352,11 @@ class _Band extends HookConsumerWidget {
       (now) => at == null ? null : _whenChanges(at, now),
     );
     final check = decision.kind == DecisionKind.check;
+    // A withdraw's reason, as its agent wrote it, goes under it; its
+    // page's drop gives none.
+    final reason = kind == _BandKind.withdrawn
+        ? withdrawnReasonOf(decision, look.view)
+        : null;
     final words = switch (kind) {
       _BandKind.goes =>
         '${look.chat} goes on with ${decision.goesOnWith}. '
@@ -1358,6 +1371,11 @@ class _Band extends HookConsumerWidget {
       _BandKind.back =>
         '$agent replied to your answer, so it waits on you again.',
       _BandKind.settled => _settledWords(decision, settle!, now),
+      _BandKind.withdrawn => [
+        'Withdrawn',
+        if (at != null) _when(at, now),
+        if (reason == null) 'with its page',
+      ].join(' '),
     };
     final (ground, glyph, mark, ink) = switch (kind) {
       _BandKind.goes => (
@@ -1384,6 +1402,12 @@ class _Band extends HookConsumerWidget {
         palette.positive,
         palette.ink,
       ),
+      _BandKind.withdrawn => (
+        palette.hoverRaised,
+        Glyphs.close,
+        palette.ink3,
+        palette.ink2,
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1400,9 +1424,15 @@ class _Band extends HookConsumerWidget {
             child: Glyph(glyph, size: 14, color: mark),
           ),
           Expanded(
-            child: Text(
-              words,
+            child: DefaultTextStyle.merge(
               style: TextStyle(fontSize: FontSizes.s, height: 1.35, color: ink),
+              child: reason == null
+                  ? Text(words)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [Text(words), DecisionText(reason)],
+                    ),
             ),
           ),
         ],
@@ -1549,7 +1579,7 @@ DateTime? answeredWhenChanges(DateTime at, DateTime now) =>
 /// What a decision's band tells: what its agent goes on with, your answer
 /// it waits on its agent with, its agent's reply that puts it back on you,
 /// or its settle.
-enum _BandKind { goes, answered, back, settled }
+enum _BandKind { goes, answered, back, settled, withdrawn }
 
 /// The question (the decisions page's `.dq`), over the decision and over
 /// its history, as its bubble reads it (A69).
@@ -1824,6 +1854,8 @@ class _OptionState extends State<_Option> {
     // Once settled, every other option keeps its words, muted, and its
     // captures are deleted.
     final gone = settled && !chosen;
+    // Withdrawn, none was chosen, and none takes a pick (S83).
+    final withdrawn = !readOnly && decision.state == DecisionState.withdrawn;
     final onPick = look.onPick;
     final picked = look.picked.contains(option.id);
     final had = look.capturesOf(option);
@@ -1855,7 +1887,7 @@ class _OptionState extends State<_Option> {
       if (goesOn) '${look.chat} goes on with this one',
       if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
     ];
-    final ink = gone ? palette.ink3 : palette.ink;
+    final ink = gone || withdrawn ? palette.ink3 : palette.ink;
     final mark = Padding(
       padding: EdgeInsets.only(top: chosen || (locked && yours) ? 3 : 2),
       child: SizedBox.square(
@@ -1863,7 +1895,7 @@ class _OptionState extends State<_Option> {
         child: switch ((settled, chosen)) {
           (_, true) => Glyph(Glyphs.check, size: 14, color: palette.positive),
           (true, false) => null,
-          _ when readOnly => null,
+          _ when readOnly || withdrawn => null,
           _ when locked && yours => Glyph(
             Glyphs.check,
             size: 14,

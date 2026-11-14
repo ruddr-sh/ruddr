@@ -70,8 +70,11 @@ class DecisionScreen extends HookConsumerWidget {
     useDecisionSeen(ref, id, versions: false, showing: showing);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
+    // Withdrawn, it shows as a settled one does (S83).
     final settled = switch (decision?.state) {
-      DecisionState.settled || DecisionState.built => true,
+      DecisionState.settled ||
+      DecisionState.built ||
+      DecisionState.withdrawn => true,
       _ => false,
     };
     return Padding(
@@ -216,6 +219,7 @@ class _Title extends ConsumerWidget {
       Decision(state: DecisionState.notBlocking) => 'not blocking',
       Decision(state: DecisionState.settled) => 'settled',
       Decision(state: DecisionState.built) => 'built',
+      Decision(state: DecisionState.withdrawn) => 'withdrawn',
     };
     final under = [?chat, stands].join(' · ');
     return Column(
@@ -1291,7 +1295,8 @@ class _Answered extends StatelessWidget {
 
 /// How a decision was settled (the decisions page's `.dband`, on the phone):
 /// on which options, by their titles, a check's Done, and once built, by
-/// how many commits.
+/// how many commits; or that its agent withdrew it, with its reason under
+/// it (S83).
 class _SettledBand extends StatelessWidget {
   const _SettledBand({required this.decision, required this.view});
 
@@ -1319,27 +1324,45 @@ class _SettledBand extends StatelessWidget {
             '${[for (final option in chosen) option.title ?? ''].join(', ')}',
     };
     final commits = view.commits.length;
-    final words = decision.state == DecisionState.built
-        ? '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}'
-        : settled;
+    final withdrawn = decision.state == DecisionState.withdrawn;
+    final reason = withdrawnReasonOf(decision, view);
+    final words = switch (decision.state) {
+      DecisionState.built =>
+        '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}',
+      DecisionState.withdrawn when reason == null => 'Withdrawn with its page',
+      DecisionState.withdrawn => 'Withdrawn',
+      _ => settled,
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: palette.positiveSoft,
+        color: withdrawn ? palette.hoverRaised : palette.positiveSoft,
         borderRadius: BorderRadius.circular(Radii.control),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Glyph(Glyphs.check, size: 14, color: palette.positive),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: withdrawn
+                ? Glyph(Glyphs.close, size: 14, color: palette.ink3)
+                : Glyph(Glyphs.check, size: 14, color: palette.positive),
+          ),
           Expanded(
-            child: Text(
-              words,
+            child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontSize: FontSizes.s,
                 height: 1.35,
-                color: palette.ink,
+                color: withdrawn ? palette.ink2 : palette.ink,
               ),
+              child: reason == null
+                  ? Text(words)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [Text(words), DecisionText(reason)],
+                    ),
             ),
           ),
         ],

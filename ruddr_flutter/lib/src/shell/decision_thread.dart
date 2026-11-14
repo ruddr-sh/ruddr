@@ -300,6 +300,22 @@ class _EntryOf extends StatelessWidget {
           what: settledLabel(decision, entry.options),
         ),
       ),
+      // As the settle's line, with its agent's reason (S83); its page's
+      // drop gives none.
+      DecisionEntryKind.withdraw => Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: switch (entry.text?.trim()) {
+          final reason? when reason.isNotEmpty => InfoLineRow(
+            glyph: Glyphs.close,
+            what: 'Withdrawn',
+            detail: InfoDetail.quote(reason),
+          ),
+          _ => const InfoLineRow(
+            glyph: Glyphs.close,
+            what: 'Withdrawn with its page',
+          ),
+        },
+      ),
       // A view's thread keeps no delete and no send
       // ([DecisionView.gained]).
       DecisionEntryKind.link ||

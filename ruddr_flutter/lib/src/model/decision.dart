@@ -18,8 +18,11 @@ String topicLabelOf(String topic) {
 
 /// Where a decision stands (decisions.md): its agent waits for your answer,
 /// or goes on meanwhile; or it settled it on your answer, and it is built
-/// once one of the commits linked to it is on main.
-enum DecisionState { waiting, notBlocking, settled, built }
+/// once one of the commits linked to it is on main; or its agent withdrew
+/// it, opened by mistake, before you answered it (`ruddr decision
+/// withdraw`, or its page's drop, S83), and it takes no answer from then
+/// on.
+enum DecisionState { waiting, notBlocking, settled, built, withdrawn }
 
 /// How a decision is answered: with one of its options, lettered A, B…,
 /// with any of them, numbered 1, 2…, or, for a check, with its one answer,
@@ -108,6 +111,8 @@ class Decision {
     this.commits,
     this.settledAt,
     this.linkedAt,
+    this.withdrawnAt,
+    this.withdrawnReason,
     this.pageAt,
     this.pageOn,
     this.fromNote,
@@ -189,6 +194,14 @@ class Decision {
   /// When its agent last linked commits to it; null while none are.
   final DateTime? linkedAt;
 
+  /// When its agent withdrew it; null while it isn't withdrawn.
+  final DateTime? withdrawnAt;
+
+  /// Why its agent withdrew it, Markdown, as `ruddr decision withdraw` had
+  /// it piped in; null for one its page's drop withdrew, which gives none,
+  /// and while it isn't withdrawn.
+  final String? withdrawnReason;
+
   /// A page's question (decisions.md, *Questions as decisions on the
   /// page*): the page's address with the state it decides, as `#d-card`;
   /// null for a decision on no page.
@@ -268,11 +281,13 @@ class Decision {
 
   /// When it came to stand where it does, as the Decisions view orders and
   /// stamps it (decisions-app.md, A38's answer 6): when it last got commits
-  /// once built, when it settled once settled, and when it opened while it
-  /// is open, each the one before it where it isn't known.
+  /// once built, when it settled once settled, when it was withdrawn once
+  /// withdrawn, and when it opened while it is open, each the one before
+  /// it where it isn't known.
   DateTime? get standsSince => switch (state) {
     DecisionState.built => linkedAt ?? settledAt ?? openedAt,
     DecisionState.settled => settledAt ?? openedAt,
+    DecisionState.withdrawn => withdrawnAt ?? openedAt,
     DecisionState.waiting || DecisionState.notBlocking => openedAt,
   };
 
@@ -298,6 +313,8 @@ class Decision {
     int? commits,
     DateTime? settledAt,
     DateTime? linkedAt,
+    DateTime? withdrawnAt,
+    String? withdrawnReason,
     ValueGetter<WaitsOn?>? waitsOn,
     ValueGetter<List<TitledOption>?>? answered,
     ValueGetter<DateTime?>? waitsSince,
@@ -323,6 +340,8 @@ class Decision {
     commits: commits ?? this.commits,
     settledAt: settledAt ?? this.settledAt,
     linkedAt: linkedAt ?? this.linkedAt,
+    withdrawnAt: withdrawnAt ?? this.withdrawnAt,
+    withdrawnReason: withdrawnReason ?? this.withdrawnReason,
     pageAt: pageAt,
     pageOn: pageOn,
     fromNote: fromNote,
@@ -356,6 +375,8 @@ class Decision {
       other.commits == commits &&
       other.settledAt == settledAt &&
       other.linkedAt == linkedAt &&
+      other.withdrawnAt == withdrawnAt &&
+      other.withdrawnReason == withdrawnReason &&
       other.pageAt == pageAt &&
       other.pageOn == pageOn &&
       other.fromNote == fromNote &&
@@ -397,11 +418,22 @@ class Decision {
       checkAnswer,
       sentUpTo,
       watchedUpTo,
+      withdrawnAt,
+      withdrawnReason,
     ),
   );
 
   @override
   String toString() => 'Decision(${id.value}, $topic/$code, ${state.name})';
+}
+
+/// Why [decision]'s agent withdrew it, as its row says, else as [view]'s
+/// withdraw does: null for one its page's drop withdrew, which gives no
+/// reason, and for one not withdrawn.
+String? withdrawnReasonOf(Decision decision, [DecisionView? view]) {
+  if (decision.state != DecisionState.withdrawn) return null;
+  final reason = (decision.withdrawnReason ?? view?.withdraw?.text)?.trim();
+  return reason == null || reason.isEmpty ? null : reason;
 }
 
 /// Whether any of [decisions] that [chats]' agents opened waits for your
@@ -520,6 +552,10 @@ enum DecisionEntryKind {
   /// answer that sent your notes that waited (S81). A view's thread doesn't
   /// keep it: the decision's row says how far your notes were sent.
   send,
+
+  /// Its agent's withdraw (S83), with its reason as its text: `ruddr
+  /// decision withdraw`, or its page's drop, which gives none.
+  withdraw,
 }
 
 /// One entry of a decision's thread, in the order the server took it.
@@ -595,7 +631,8 @@ class DecisionEntry {
     DecisionEntryKind.settle ||
     DecisionEntryKind.link ||
     DecisionEntryKind.delete ||
-    DecisionEntryKind.send => false,
+    DecisionEntryKind.send ||
+    DecisionEntryKind.withdraw => false,
   };
 
   @override
@@ -763,6 +800,11 @@ class DecisionView {
   /// The settle, once its agent settled it.
   DecisionEntry? get settle => thread
       .where((entry) => entry.kind == DecisionEntryKind.settle)
+      .lastOrNull;
+
+  /// The withdraw, once its agent withdrew it (S83).
+  DecisionEntry? get withdraw => thread
+      .where((entry) => entry.kind == DecisionEntryKind.withdraw)
       .lastOrNull;
 
   /// How much of its thread is talk, your notes and answers and its agent's

@@ -292,6 +292,53 @@ void main() {
     expect(decision?.replyUnseen, isTrue);
   });
 
+  test("Given P8's row withdrawn by its agent at 17:44 UTC, with its reason, "
+      'when the app maps it, '
+      'then the decision is withdrawn, at 17:44 UTC, with the reason.', () {
+    final decision = decisionOf(
+      wire.Decision(
+        id: 8,
+        projectId: 3,
+        topic: 'shell',
+        code: 'p8',
+        chatId: 3,
+        state: wire.DecisionState.withdrawn,
+        kind: wire.DecisionKind.one,
+        latestVersion: 1,
+        folder: 'decisions/3/shell/p8',
+        openedAt: DateTime.utc(2026, 11, 6, 17, 31),
+        withdrawnAt: DateTime.utc(2026, 11, 6, 17, 44),
+        withdrawnReason: 'Opened twice: P7 asks it.',
+      ),
+    );
+
+    expect(
+      (decision?.state, decision?.withdrawnAt, decision?.withdrawnReason),
+      (
+        DecisionState.withdrawn,
+        DateTime.utc(2026, 11, 6, 17, 44),
+        'Opened twice: P7 asks it.',
+      ),
+    );
+  });
+
+  test("Given P8's withdraw in its thread, with its agent's reason, "
+      'when the app maps it, '
+      'then the entry is the withdraw, with the reason.', () {
+    final entry = decisionEntryOf(
+      wire.DecisionEntry(
+        kind: wire.DecisionEntryKind.withdraw,
+        at: DateTime.utc(2026, 11, 6, 17, 44),
+        text: 'Opened twice: P7 asks it.',
+      ),
+    );
+
+    expect(
+      (entry?.kind, entry?.text),
+      (DecisionEntryKind.withdraw, 'Opened twice: P7 asks it.'),
+    );
+  });
+
   test("Given P8's row at v2, the newest you had seen v1, "
       'when the app maps it, '
       'then the decision has seen v1.', () {

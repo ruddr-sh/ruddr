@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
@@ -677,6 +678,60 @@ Future<void> openLink(WidgetTester tester, Uri url) async {
     from: PagesPage.chat.id,
   );
   await letPageSettle(tester);
+}
+
+/// Tells, as the server does when [page]'s agent drops it at [at] (S83):
+/// each of its open questions [withdrew] names, by their codes, withdrawn,
+/// with no reason; the drop in its thread, naming them; then its row,
+/// dropped.
+void agentDrops(
+  FakeBackend backend,
+  AgentPage page, {
+  required List<String> withdrew,
+  required DateTime at,
+}) {
+  backend.decisions = [
+    for (final each in backend.decisions)
+      each.project == page.project &&
+              each.topic == page.topic &&
+              withdrew.contains(each.code)
+          ? each.copyWith(state: DecisionState.withdrawn, withdrawnAt: at)
+          : each,
+  ];
+  backend
+    ..tellPage(
+      page.id,
+      backend
+          .pageViewOf(page.id)!
+          .gained(
+            PageEntry(kind: PageEntryKind.drop, at: at, opened: withdrew),
+          ),
+    )
+    ..agentPages = [
+      for (final each in backend.agentPages)
+        each.id == page.id ? each.copyWith(droppedAt: () => at) : each,
+    ];
+}
+
+/// Tells, as the server does when [page]'s agent brings it back with
+/// `ruddr page open` at [at] (S83): its coming back in its thread, then its
+/// row, no longer dropped.
+void agentBringsBack(
+  FakeBackend backend,
+  AgentPage page, {
+  required DateTime at,
+}) {
+  backend
+    ..tellPage(
+      page.id,
+      backend
+          .pageViewOf(page.id)!
+          .gained(PageEntry(kind: PageEntryKind.back, at: at)),
+    )
+    ..agentPages = [
+      for (final each in backend.agentPages)
+        each.id == page.id ? each.copyWith(droppedAt: () => null) : each,
+    ];
 }
 
 /// Where the window keeps its live pages in the window's tests: in memory,

@@ -42,7 +42,8 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         var any = false;
         var waiting = 0;
         for (final page in pages) {
-          if (page.chat != chat) continue;
+          // One its agent dropped left its chat's pages (S83).
+          if (page.chat != chat || page.dropped) continue;
           any = true;
           if (ref.watch(pageStandingProvider(page.id)).standing ==
               Standing.waiting) {

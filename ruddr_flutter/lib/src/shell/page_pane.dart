@@ -537,8 +537,12 @@ class _PagePaneState extends ConsumerState<PagePane>
           PageAt(:final address, :final name):
         _address = address;
         reading.named({address: name});
-      case PageNoteClick():
+      // A page its agent dropped takes no notes (S83).
+      case PageNoteClick()
+          when !(ref.read(agentPageProvider(widget.page))?.dropped ?? false):
         _compose(event);
+      case PageNoteClick():
+        break;
       case PageRect(:final rect, :final viewport):
         setState(() {
           if (rect != null) _at = rect;
@@ -1009,6 +1013,16 @@ class _PagePaneState extends ConsumerState<PagePane>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
+    // Dropped as it shows, it takes no more notes: Note turns off, and a
+    // note being written goes (S83).
+    ref.listen(
+      agentPageProvider(widget.page).select((page) => page?.dropped ?? false),
+      (_, dropped) {
+        if (!dropped) return;
+        if (_noting) _toggleNoting();
+        if (_composing) _closeComposer();
+      },
+    );
     final view = ref.watch(pageViewProvider(widget.page)).value;
     final questions = ref.watch(pageQuestionsProvider(widget.page));
     final reading = ref.watch(pageReadingProvider(widget.page));
@@ -1110,12 +1124,19 @@ class _PagePaneState extends ConsumerState<PagePane>
               onSeen: shown == null
                   ? null
                   : () => unawaited(_seeIn(version: shown)),
-              onNoting: _toggleNoting,
+              onNoting: page?.dropped ?? false ? null : _toggleNoting,
               onList: _toggleList,
               onBack: widget.onBack,
               onTitle: toItsCard,
               toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
+          // Over the page, once its agent dropped it (S83).
+          Fold(
+            child: switch (page?.droppedAt) {
+              final at? => _Dropped(at: at, view: view),
+              null => null,
+            },
+          ),
           Expanded(
             child: ListenableBuilder(
               // As the margin slides in and out, and as its line moves.
@@ -1488,7 +1509,10 @@ class _PageBar extends StatelessWidget {
   final bool listOpen;
 
   final VoidCallback? onSeen;
-  final VoidCallback onNoting;
+
+  /// Turns Note on or off; null for a page that takes no notes, one its
+  /// agent dropped, whose bar has no Note.
+  final VoidCallback? onNoting;
   final VoidCallback onList;
 
   /// Back to Pages, leaving the page from any depth (L115); null for none.
@@ -1627,12 +1651,13 @@ class _PageBar extends StatelessWidget {
                       ghost: true,
                       onPressed: onList,
                     ),
-                    _BarButton(
-                      glyph: Glyphs.notePlus,
-                      label: 'Note',
-                      on: noting,
-                      onPressed: onNoting,
-                    ),
+                    if (onNoting case final onNoting?)
+                      _BarButton(
+                        glyph: Glyphs.notePlus,
+                        label: 'Note',
+                        on: noting,
+                        onPressed: onNoting,
+                      ),
                   ],
                 ),
               ),
@@ -3382,6 +3407,54 @@ class _VersionEntry extends ConsumerWidget {
         trailing: latest
             ? QueueLink(label: 'Show v$version', style: style, onTap: onShow)
             : null,
+      ),
+    );
+  }
+}
+
+/// The line over a page its agent dropped (S83): when, and the questions
+/// its drop withdrew, as its line in the chat names them.
+class _Dropped extends HookConsumerWidget {
+  const _Dropped({required this.at, required this.view});
+
+  /// When its agent dropped it.
+  final DateTime at;
+
+  /// The page's view, whose thread's last drop names the questions it
+  /// withdrew; null until it comes.
+  final AgentPageView? view;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(at, now),
+    );
+    final withdrew =
+        view?.thread
+            .where((entry) => entry.kind == PageEntryKind.drop)
+            .lastOrNull
+            ?.opened ??
+        const <String>[];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: InfoLineRow(
+        glyph: Glyphs.close,
+        what: 'Dropped',
+        detail: withdrew.isEmpty
+            ? null
+            : InfoDetail.plain(
+                'withdrew '
+                '${withdrew.map((code) => code.toUpperCase()).join(', ')}',
+              ),
+        when: stampLabel(at, now),
       ),
     );
   }
@@ -5562,9 +5635,12 @@ class _CardThread extends HookConsumerWidget {
               ),
               // Your reads join no thread, and its view's keeps no
               // delete and no send ([AgentPageView.gained]).
+              // A drop or a coming back is the page's, no note's.
               PageEntryKind.read ||
               PageEntryKind.delete ||
-              PageEntryKind.send => const SizedBox.shrink(),
+              PageEntryKind.send ||
+              PageEntryKind.drop ||
+              PageEntryKind.back => const SizedBox.shrink(),
               PageEntryKind.version => _VersionEntry(
                 page: page,
                 entry: entry,

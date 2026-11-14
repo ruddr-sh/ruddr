@@ -104,6 +104,38 @@ void agentSettlesP8OnA(FakeBackend backend) {
     );
 }
 
+/// Tells, as the server does when [decision]'s agent withdraws it at [at]
+/// with [reason], none for its page's drop (S83): its thread's withdraw,
+/// after [view]'s thread, then its row, withdrawn.
+void agentWithdraws(
+  FakeBackend backend,
+  Decision decision, {
+  required DecisionView view,
+  required String? reason,
+  required DateTime at,
+}) {
+  backend
+    ..tellView(
+      decision.id,
+      view.copyWith(
+        thread: [
+          ...view.thread,
+          DecisionEntry(kind: DecisionEntryKind.withdraw, at: at, text: reason),
+        ],
+      ),
+    )
+    ..decisions = [
+      for (final each in backend.decisions)
+        each.id == decision.id
+            ? decision.copyWith(
+                state: DecisionState.withdrawn,
+                withdrawnAt: at,
+                withdrawnReason: reason,
+              )
+            : each,
+    ];
+}
+
 /// The field at the foot of the panel's decision, the docked one's or the
 /// expanded one's.
 Finder get decisionFoot => inPanel(find.byType(DecisionFoot));

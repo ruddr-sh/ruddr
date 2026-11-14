@@ -110,6 +110,49 @@ void main() {
     });
 
     test(
+      "when it holds the line for its agent's drop of the decisions page, "
+      "then the line is the page's drop, naming P9, the question it withdrew.",
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+            id: 'page:1:drop',
+            pageId: 1,
+            pageEntry: wire.PageEntry(
+              kind: wire.PageEntryKind.drop,
+              at: DateTime.utc(2026, 11, 6, 14, 40),
+              questions: ['p9'],
+            ),
+          ),
+        );
+
+        expect(item, isA<PageLine>());
+        item as PageLine;
+        expect(
+          [item.entry.kind, ...item.entry.opened],
+          [PageEntryKind.drop, 'p9'],
+        );
+      },
+    );
+
+    test("when it holds the line for the decisions page's coming back, "
+        "then the line is the page's coming back.", () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+          id: 'page:1:back',
+          pageId: 1,
+          pageEntry: wire.PageEntry(
+            kind: wire.PageEntryKind.back,
+            at: DateTime.utc(2026, 11, 6, 14, 50),
+          ),
+        ),
+      );
+
+      expect(item, isA<PageLine>());
+      item as PageLine;
+      expect(item.entry.kind, PageEntryKind.back);
+    });
+
+    test(
       "when it holds a line for the agent's reply, which the chat's own words say, "
       'then it draws nothing for it.',
       () {

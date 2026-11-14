@@ -33,13 +33,15 @@ import 'time.dart';
 /// How a project's Decisions view's header counts its decisions after
 /// [project], its name, as its list's groups hold them ([standingOf]): how
 /// many wait on you, Not blocking ones among them, how many you answered,
-/// waiting on their agents, and how many are settled and built, each left
-/// out at none (decisions-app.md, A38's answer 6; design page 2's round 2).
+/// waiting on their agents, and how many are settled, built and withdrawn,
+/// each left out at none (decisions-app.md, A38's answer 6; design page 2's
+/// round 2; S83).
 String decisionsSummary(String project, Iterable<Decision> decisions) {
   var onYou = 0;
   var answered = 0;
   var settled = 0;
   var built = 0;
+  var withdrawn = 0;
   for (final decision in decisions) {
     switch (standingOf(decision)) {
       case Standing.waiting:
@@ -48,6 +50,8 @@ String decisionsSummary(String project, Iterable<Decision> decisions) {
         answered++;
       case Standing.settled when decision.state == DecisionState.built:
         built++;
+      case Standing.settled when decision.state == DecisionState.withdrawn:
+        withdrawn++;
       case Standing.settled:
         settled++;
     }
@@ -58,6 +62,7 @@ String decisionsSummary(String project, Iterable<Decision> decisions) {
     if (answered > 0) '$answered answered',
     if (settled > 0) '$settled settled',
     if (built > 0) '$built built',
+    if (withdrawn > 0) '$withdrawn withdrawn',
   ].join(' · ');
 }
 
@@ -975,13 +980,16 @@ class _MoreRow extends HookWidget {
 /// How a decision's answer column is marked (the decisions page's `.m`): a
 /// waiting one's recommendation, a not-blocking one's option its agent goes
 /// on with, your answer or note one waits on its agent with (round 2's
-/// `.m.ans`), a settled one's choice, or a built one's.
-enum _Mark { recommended, goesOn, answered, settled, built }
+/// `.m.ans`), a settled one's choice, a built one's, or a withdrawn one's
+/// reason (S83).
+enum _Mark { recommended, goesOn, answered, settled, built, withdrawn }
 
 /// What a row says a decision goes with, and its mark (How it behaves 3):
 /// the recommendation while it waits, the option its agent goes on with
 /// meanwhile, the settle's choice, with how many commits built it once
-/// built, and a check's answer given, Done or Approved. While it waits on
+/// built, a check's answer given, Done or Approved, and once withdrawn its
+/// agent's reason, its first line, or that its page took it along
+/// (S83). While it waits on
 /// its agent, called [agent], your answer, or that you wrote it a note
 /// (design page 2's round 2). Null where there's none to say, and nothing
 /// of what the server doesn't say, as one before S46.
@@ -1025,6 +1033,9 @@ enum _Mark { recommended, goesOn, answered, settled, built }
           '$commits ${commits == 1 ? 'commit' : 'commits'}',
       ];
       return said.isEmpty ? null : (_Mark.built, said.join(' · '));
+    case DecisionState.withdrawn:
+      final reason = withdrawnReasonOf(decision)?.split('\n').first.trim();
+      return (_Mark.withdrawn, 'withdrawn · ${reason ?? 'with its page'}');
   }
 }
 
@@ -1434,7 +1445,7 @@ class _MarkDot extends StatelessWidget {
           _Mark.goesOn => null,
           _Mark.settled => palette.positive,
           _Mark.built => palette.ink3,
-          _Mark.answered => palette.ink4,
+          _Mark.answered || _Mark.withdrawn => palette.ink4,
         },
         border: mark == _Mark.goesOn
             ? Border.all(color: palette.ink3, width: 1.5)

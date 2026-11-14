@@ -61,7 +61,8 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// and a clear Settled with the option chosen ([_settledWords]), and a click
 /// on it opens the decision (decisions.md, *The agent settles*): the rest
 /// folds away as its foot cross-fades into what the settle says (motion.md,
-/// *Cards*). Try it waits for a project's harness. On the phone, Open
+/// *Cards*); once its agent withdraws it, it folds the same way, saying
+/// Withdrawn (S83). Try it waits for a project's harness. On the phone, Open
 /// decision opens the decision on its own screen over the chat
 /// ([openDecisionFromChat]). Until the window has read the decision, it draws
 /// nothing.
@@ -93,9 +94,12 @@ class DecisionCardView extends ConsumerWidget {
     if (decision == null || view == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
     final check = decision.kind == DecisionKind.check;
+    // Withdrawn, it folds as a settled one does (S83).
+    final withdrawn = decision.state == DecisionState.withdrawn;
     final settled =
         decision.state == DecisionState.settled ||
-        decision.state == DecisionState.built;
+        decision.state == DecisionState.built ||
+        withdrawn;
     final captures = [for (final name in view.captures) ?Capture.of(name)];
     final meta = TextStyle(
       fontSize: FontSizes.xs,
@@ -153,7 +157,8 @@ class DecisionCardView extends ConsumerWidget {
           Flexible(
             child: DecisionPill(
               words: _settledWords(decision),
-              look: DecisionStands.done,
+              // Nobody answered a withdrawn one.
+              look: withdrawn ? DecisionStands.answered : DecisionStands.done,
             ),
           ),
         ],
@@ -373,8 +378,9 @@ class CardFoot extends StatelessWidget {
 /// *The agent settles*): Settled, or Built once a commit of it is on main,
 /// then the option chosen with its title, as `Settled · A · Docked, with
 /// Expand`, several by their numbers, or none; a check's answer given, Done
-/// or Approved.
+/// or Approved; or Withdrawn, once its agent withdrew it (S83).
 String _settledWords(Decision decision) {
+  if (decision.state == DecisionState.withdrawn) return 'Withdrawn';
   if (decision.kind == DecisionKind.check) return decision.checkAnswer.given;
   final stands = decision.state == DecisionState.built ? 'Built' : 'Settled';
   return switch (decision.chosen) {
@@ -539,7 +545,8 @@ class DecisionLineView extends ConsumerWidget {
           DecisionEntryKind.settle ||
           DecisionEntryKind.link ||
           DecisionEntryKind.delete ||
-          DecisionEntryKind.send:
+          DecisionEntryKind.send ||
+          DecisionEntryKind.withdraw:
         return const SizedBox.shrink();
     }
   }
