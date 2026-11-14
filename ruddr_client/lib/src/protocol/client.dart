@@ -2000,6 +2000,24 @@ class EndpointUnits extends _isc.EndpointRef {
       'unit': unit,
     },
   );
+
+  /// `ruddr unit land <unit>…`, with `--check` [check], the commit's
+  /// message [message] piped in ([Units.land], S80).
+  _ida.Future<String> land(
+    String token,
+    List<String> units,
+    String? check,
+    String message,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'land',
+    {
+      'token': token,
+      'units': units,
+      'check': check,
+      'message': message,
+    },
+  );
 }
 
 class Client extends _isc.ServerpodClientShared {

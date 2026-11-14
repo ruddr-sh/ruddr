@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
+import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
@@ -39,6 +40,7 @@ final class UnitWorld {
     this._gather,
     this._now,
     this._timers,
+    this._landEnvironment,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -75,6 +77,18 @@ final class UnitWorld {
     if (team != null) {
       await File('${directory.path}/team.yaml').writeAsString(team);
     }
+    // A land's git and its commands read no configuration of yours, and its
+    // login shell no profile of yours.
+    final home = await Directory('/dev/shm').createTemp('home.');
+    addTearDown(() => home.delete(recursive: true));
+    final landEnvironment = {
+      ...scratchGit,
+      'HOME': home.path,
+      'GIT_AUTHOR_NAME': 'Test',
+      'GIT_AUTHOR_EMAIL': 'test@example.com',
+      'GIT_COMMITTER_NAME': 'Test',
+      'GIT_COMMITTER_EMAIL': 'test@example.com',
+    };
     final log = CompactionLog(withSession: withSession);
     await log.start();
     final compactor = Compactor(
@@ -92,6 +106,7 @@ final class UnitWorld {
       gather,
       now,
       timers,
+      landEnvironment,
     );
     await world._startUnits();
     return world;
@@ -124,6 +139,9 @@ final class UnitWorld {
   final _transcripts = <int, String>{};
   var _turns = 0;
 
+  /// What a land's git and its commands run with.
+  final Map<String, String> _landEnvironment;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -153,6 +171,7 @@ final class UnitWorld {
       files: UnitFiles(directory: directory),
       settings: TeamSettings(path: teamYaml, log: logLines.add),
       worktrees: ReviewWorktrees(environment: scratchGit),
+      landing: Landing(environment: _landEnvironment),
       compactor: compactor,
       state: state,
       gather: _gather,
@@ -393,6 +412,23 @@ final class UnitWorld {
     return found()!;
   }
 
+  /// Waits, as [watchWith] does, until a watch typed into [teammate] holds
+  /// its unit's line that starts with [start], and returns that line's own
+  /// lines as the watch held them: its first and those it carries under
+  /// it, whatever wakes were gathered with it (S80).
+  Future<List<String>> lineIn(Teammate teammate, String start) async {
+    final watch = await watchWith(teammate, start);
+    final rows = await UnitLine.db.find(
+      _sessionBuilder.build(),
+      where: (t) => t.chatId.equals(teammate.chatId),
+      orderBy: (t) => t.id,
+    );
+    final own = rows.lastWhere((row) => row.line.startsWith(start)).line;
+    final at = watch.indexWhere((line) => line.startsWith(start));
+    final end = at + own.split('\n').length;
+    return watch.sublist(at, end > watch.length ? watch.length : end);
+  }
+
   /// [coordinator]'s unit [name]'s row now.
   Future<TeamUnit> unitOf(Teammate coordinator, String name) async =>
       (await TeamUnit.db.findFirstRow(
@@ -469,6 +505,42 @@ final class UnitWorld {
     final file = File('${repositoryOf(coordinator)}/$path');
     return file.existsSync() ? file.readAsStringSync() : null;
   }
+
+  /// What git prints in [repository] for [args], trimmed. Throws
+  /// [StateError] when it fails (mechanics only).
+  Future<String> git(String repository, List<String> args) async {
+    final result = await Process.run('git', [
+      '-C',
+      repository,
+      ...args,
+    ], environment: _landEnvironment);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+    return '${result.stdout}'.trim();
+  }
+
+  /// A bare repository, [coordinator]'s repository's `origin`, which takes
+  /// its main as it is now; returns its path.
+  Future<String> remoteOf(Teammate coordinator) async {
+    final folder = await Directory('/dev/shm').createTemp('remote.');
+    addTearDown(() => folder.delete(recursive: true));
+    final remote = '${folder.path}/app.git';
+    await git(folder.path, ['init', '-q', '--bare', remote]);
+    final repository = repositoryOf(coordinator);
+    await git(repository, ['remote', 'add', 'origin', remote]);
+    await git(repository, ['push', '-q', 'origin', 'main']);
+    return remote;
+  }
+
+  /// The lines that woke [coordinator], told or not, in the order they
+  /// came.
+  Future<List<String>> wakesOf(Teammate coordinator) async => [
+    for (final line in await UnitLine.db.find(
+      _sessionBuilder.build(),
+      where: (t) => t.chatId.equals(coordinator.chatId) & t.wakes.equals(true),
+      orderBy: (t) => t.id,
+    ))
+      line.line,
+  ];
 
   /// Adds unit [name] for [implementer], both resting, then hands it on to
   /// [reviewer] round after round until its round [round]'s review is

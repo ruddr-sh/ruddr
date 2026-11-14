@@ -407,6 +407,28 @@ whenever it changes; a file it can't parse, or read at all, is refused with
 its line or its reason, logged, and the last good one stays; with none, our workflow holds, with no
 member's defaults. The checkout's is ours.
 
+`ruddr unit land <unit>… [--check <command>]` lands passed units as one
+commit, its message piped in, as the settings' `projects` say for the
+coordinator's project (S80): its `branch`, the branches its remote takes
+the commit as (`push`), the `guard` its check runs under, handed `<log>
+<command…>`, its own `check`, before `--check`'s, and the `after` script,
+handed the commit and the units. The call returns once the units are found
+ready; the land runs on in `<repository>/.ruddr/land-<units>`, a worktree
+of the branch's tip with each unit's patch, the one its pass names,
+applied to its index. The commit is made there, as your git makes one, and
+the branch moves to it only from the tip it checked; the index of the tree
+that has the branch then takes the commit's files, and its working tree is
+the after-land script's to bring up to date. Commands run through a login
+shell, as agents launch. A check that fails keeps the worktree and its
+log, `land-<units>.log`; it, a branch that moved, an index that didn't take
+the commit's files, a push that failed and an after-land script that failed
+wake the coordinator with their last lines, and once committed, what
+follows the failure doesn't run. A unit added `--after-land` one of them
+starts once the after-land script is done, and is held, for you to
+release, when the land fails after its commit. A land that passes shows in
+the units' items alone. The server's install, and the after-land script,
+stay yours.
+
 ### Bringing a session in
 
 A session that ran outside the app comes in by resuming it under the app's

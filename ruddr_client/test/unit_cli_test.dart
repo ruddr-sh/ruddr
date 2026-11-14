@@ -394,6 +394,46 @@ void main() {
   );
 
   test(
+    "Given a commit's message piped in, when unit land names two units with --check between them, then its request carries the units, the check and the message, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "land", "S94", "--check", "dart test", "A84"],
+        replies: [
+          "S94 and A84 · landing on projects: its check runs, and a failure wakes you",
+        ],
+        input: "feat: Keep a chat's threads\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "S94 and A84 · landing on projects: its check runs, and a failure wakes you\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/land",
+            "body": {
+              "token": "test-token",
+              "units": ["S94", "A84"],
+              "check": "dart test",
+              "message": "feat: Keep a chat's threads",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no unit, when unit land is called, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "land"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
     "Given a member with a unit in hand, a queue and a context, when agent ls is called, then its line names them before its message.",
     () async {
       final result = await cli.run(

@@ -17,7 +17,9 @@ final class ReviewWorktreeException implements Exception {
 /// repository, where a Codex reviewer's sandbox writes too, and kept out of
 /// its status by the repository's `info/exclude`. Each review makes it, or
 /// resets it, detached at the coordinator's HEAD, and applies the unit's
-/// patches on it in order: the one it's built over first, then its own.
+/// patches on it in order: the one it's built over first, then its own. A
+/// land's worktree, `land-<units>`, is made the same way at its branch's
+/// tip, the patches applied to its index too (S80).
 final class ReviewWorktrees {
   ReviewWorktrees({this.git = 'git', this.environment});
 
@@ -45,13 +47,18 @@ final class ReviewWorktrees {
     return (head.stdout as String).trim();
   }
 
-  /// Null when [patches] apply in order on [cwd]'s HEAD, else git's words,
-  /// tried on a scratch index: nothing in [cwd] changes.
-  Future<String?> check(String cwd, List<String> patches) => _locked(() async {
+  /// Null when [patches] apply in order on [cwd]'s HEAD, or on the commit
+  /// [at], else git's words, tried on a scratch index: nothing in [cwd]
+  /// changes.
+  Future<String?> check(
+    String cwd,
+    List<String> patches, {
+    String at = 'HEAD',
+  }) => _locked(() async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
       final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
-      final read = await _git(cwd, ['read-tree', 'HEAD'], index);
+      final read = await _git(cwd, ['read-tree', at], index);
       if (read.exitCode != 0) return _words(read);
       for (final patch in patches) {
         final applied = await _git(cwd, [
@@ -78,13 +85,50 @@ final class ReviewWorktrees {
     String unit,
     List<String> patches,
   ) => _locked(() async {
-    final (:repository, :common) = await _repositoryOf(cwd);
     final head = await headOf(cwd);
+    final path = await _prepare(
+      cwd,
+      'review-${unit.toLowerCase()}',
+      head,
+      patches,
+    );
+    return (path: path, head: head);
+  });
+
+  /// The worktree land [name] checks and commits in (S80), as
+  /// `<repository>/.ruddr/land-<name>`, made or reset detached at [at],
+  /// with [patches] applied in order to its files and its index, so a
+  /// commit there takes them alone. Returns its path.
+  ///
+  /// Throws [ReviewWorktreeException] as [prepare] does.
+  Future<String> prepareLand(
+    String cwd,
+    String name,
+    String at,
+    List<String> patches,
+  ) => _locked(
+    () => _prepare(cwd, 'land-${name.toLowerCase()}', at, patches, index: true),
+  );
+
+  /// Removes land [name]'s worktree of [cwd]'s repository, if any.
+  Future<void> removeLand(String cwd, String name) =>
+      _locked(() => _remove(cwd, 'land-${name.toLowerCase()}'));
+
+  /// The worktree [name] of [cwd]'s repository, made or reset detached at
+  /// [at], with [patches] applied in order, to its index too with [index].
+  Future<String> _prepare(
+    String cwd,
+    String name,
+    String at,
+    List<String> patches, {
+    bool index = false,
+  }) async {
+    final (:repository, :common) = await _repositoryOf(cwd);
     await _exclude(common);
-    final path = '$repository/$folder/review-${unit.toLowerCase()}';
+    final path = '$repository/$folder/$name';
     if (await Directory(path).exists()) {
       for (final args in [
-        ['reset', '-q', '--hard', head],
+        ['reset', '-q', '--hard', at],
         ['clean', '-fdq'],
       ]) {
         final result = await _git(path, args);
@@ -100,18 +144,18 @@ final class ReviewWorktrees {
         '-q',
         '--detach',
         path,
-        head,
+        at,
       ]);
       if (added.exitCode != 0) throw ReviewWorktreeException(_words(added));
     }
     for (final patch in patches) {
-      final applied = await _git(path, ['apply', patch]);
+      final applied = await _git(path, ['apply', if (index) '--index', patch]);
       if (applied.exitCode != 0) {
         throw ReviewWorktreeException(_words(applied));
       }
     }
-    return (path: path, head: head);
-  });
+    return path;
+  }
 
   /// Where unit [unit]'s review worktree is for [cwd]'s repository, made
   /// or not; [cwd] itself's `.ruddr/` for a folder in no repository.
@@ -126,17 +170,20 @@ final class ReviewWorktrees {
   }
 
   /// Removes unit [unit]'s review worktree of [cwd]'s repository, if any.
-  Future<void> remove(String cwd, String unit) => _locked(() async {
+  Future<void> remove(String cwd, String unit) =>
+      _locked(() => _remove(cwd, 'review-${unit.toLowerCase()}'));
+
+  Future<void> _remove(String cwd, String name) async {
     final String repository;
     try {
       repository = (await _repositoryOf(cwd)).repository;
     } on ReviewWorktreeException {
       return;
     }
-    final path = '$repository/$folder/review-${unit.toLowerCase()}';
+    final path = '$repository/$folder/$name';
     if (!await Directory(path).exists()) return;
     await _git(repository, ['worktree', 'remove', '--force', path]);
-  });
+  }
 
   /// The main repository of [cwd]: its common git folder's parent, also
   /// when [cwd] is in another of its worktrees.

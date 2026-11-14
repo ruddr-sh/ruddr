@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+import '../team/branches.dart';
+
 /// A lane of the team's settings (S79): who reviews a unit in it, the
 /// coordinator's gate, whose every done wakes it, or its member's
 /// reviewer; who may rewrite its tests; what of a reviewer's review wakes
@@ -19,6 +21,22 @@ typedef Lane = ({
 /// A member's defaults for the units it builds: its lane and its reviewer.
 typedef MemberDefaults = ({String lane, String? reviewer});
 
+/// How a project's units land (S80; design page 10, Our workflow, as
+/// settings): the branch a land commits on; the branches its remote takes
+/// the landed commit as, `main` following `projects` here; the guard a
+/// check runs under, a command handed `<log> <command…>`; the project's
+/// check, run before a land's own, a shell's script; and the script run
+/// after a land, a command handed its commit and its units. A command
+/// handed words is one a shell runs with them after its own, such as
+/// `GUARD_PROFILE=small guarded-test.sh` or `~/after-land.sh`.
+typedef ProjectLand = ({
+  String branch,
+  List<String> push,
+  String? guard,
+  String? check,
+  String? after,
+});
+
 /// The team's workflow, as one instance's settings hold it (S79; design
 /// page 10, Our workflow, as settings).
 final class TeamWorkflow {
@@ -28,6 +46,7 @@ final class TeamWorkflow {
     required this.compactReviewer,
     required this.compactImplementer,
     required this.stall,
+    this.projects = const {},
   });
 
   /// The lanes, by name.
@@ -48,9 +67,12 @@ final class TeamWorkflow {
   /// coordinator is woken; null never.
   final Duration? stall;
 
+  /// How each project's units land, by the project's name (S80).
+  final Map<String, ProjectLand> projects;
+
   /// The workflow with no file: our lanes, no member's defaults, a
   /// reviewer compacted before each unit, an implementer over 250k before
-  /// its next, and a stall at 15 minutes.
+  /// its next, a stall at 15 minutes, and no project to land in.
   static const fallback = TeamWorkflow(
     lanes: {
       'light': (
@@ -96,12 +118,13 @@ final class TeamWorkflow {
 ///   reviewer: before each unit
 ///   implementer: before its next, over 250k
 /// stall: 15m
+/// projects:
+///   herdr: { branch: projects, push: [projects, main], check: … }
 /// ```
 ///
 /// A file it can't read is refused, logged with its line, and the last
 /// good one stays ([refusal]); with none yet, or no file,
-/// [TeamWorkflow.fallback]. `projects` is S80's, the land's, and read
-/// there.
+/// [TeamWorkflow.fallback].
 final class TeamSettings {
   TeamSettings({required this.path, void Function(String message)? log})
     : _log = log ?? ((_) {});
@@ -176,8 +199,9 @@ final class TeamSettingsException implements Exception {
 /// other than `coordinator` or `reviewer`, a `wake` other than `pass` and
 /// `third round`, a member whose lane isn't one, a compaction other than
 /// `before each unit`, `over <n>k` or `never`, a stall other than
-/// `<n>s`, `<n>m`, `<n>h` or `never`, or a number in either over
-/// 1000000000.
+/// `<n>s`, `<n>m`, `<n>h` or `never`, a number in either over
+/// 1000000000, a project with no branch, or a branch, its own or pushed,
+/// that isn't one's name.
 TeamWorkflow parseTeamWorkflow(String text) {
   final Object? document;
   try {
@@ -237,12 +261,65 @@ TeamWorkflow parseTeamWorkflow(String text) {
   }
   var stall = TeamWorkflow.fallback.stall;
   if (document.nodes['stall'] case final node?) stall = _stall(node);
+  final projects = <String, ProjectLand>{};
+  if (document.nodes['projects'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(
+      node,
+      'projects',
+    ).nodes.entries) {
+      projects[_text(key, 'a project')] = _project(value, '$key');
+    }
+  }
   return TeamWorkflow(
     lanes: lanes,
     members: members,
     compactReviewer: compactReviewer,
     compactImplementer: compactImplementer,
     stall: stall,
+    projects: projects,
+  );
+}
+
+ProjectLand _project(YamlNode node, String name) {
+  final fields = _map(node, 'project $name');
+  _known(fields, const {'branch', 'push', 'guard', 'check', 'after'});
+  // A branch by git's rule, as the CLI's server takes one.
+  String branchAt(YamlNode node, String what) {
+    final branch = _text(node, what);
+    if (!isBranchName(branch)) {
+      throw TeamSettingsException('${_at(node)}: $branch is no branch\'s name');
+    }
+    return branch;
+  }
+
+  final branch = fields.nodes['branch'];
+  if (branch == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: project $name names the branch it lands on: branch: '
+      'projects',
+    );
+  }
+  final push = <String>[];
+  if (fields.nodes['push'] case final pushed?) {
+    if (pushed is! YamlList) {
+      throw TeamSettingsException(
+        '${_at(pushed)}: project $name\'s push is a list: [projects, main]',
+      );
+    }
+    for (final item in pushed.nodes) {
+      push.add(branchAt(item, 'a branch'));
+    }
+  }
+  String? command(String key) => switch (fields.nodes[key]) {
+    final node? => _text(node, 'project $name\'s $key'),
+    null => null,
+  };
+  return (
+    branch: branchAt(branch, 'project $name\'s branch'),
+    push: push,
+    guard: command('guard'),
+    check: command('check'),
+    after: command('after'),
   );
 }
 

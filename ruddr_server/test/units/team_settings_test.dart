@@ -72,7 +72,92 @@ void main() {
         );
       },
     );
+
+    test(
+      'then herdr lands on projects, pushed as projects and main, under our guard, with the changelog\'s check and its after-land script.',
+      () {
+        final herdr = workflow.projects['herdr'];
+
+        expect(
+          (
+            herdr?.branch,
+            herdr?.push.join(' '),
+            herdr?.guard,
+            herdr?.check,
+            herdr?.after,
+          ),
+          (
+            'projects',
+            'projects main',
+            'GUARD_PROFILE=small '
+                '.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+            'dart run tool/changelog.dart check',
+            '~/.local/share/ruddr/after-land/herdr.sh',
+          ),
+        );
+      },
+    );
   });
+
+  test(
+    'Given a team.yaml whose project herdr lands on projects, pushed as projects and main, under our guard, with its check and its after-land script, when the server reads it, then herdr lands as it says.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    push: [projects, main] # main follows projects
+    guard: GUARD_PROFILE=small .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
+    check: dart run tool/changelog.dart check
+    after: ~/.local/share/ruddr/after-land/herdr.sh
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect(
+        [
+          for (final MapEntry(key: name, value: land) in projects.entries)
+            (
+              name,
+              land.branch,
+              land.push.join(' '),
+              land.guard,
+              land.check,
+              land.after,
+            ),
+        ],
+        [
+          (
+            'herdr',
+            'projects',
+            'projects main',
+            'GUARD_PROFILE=small '
+                '.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+            'dart run tool/changelog.dart check',
+            '~/.local/share/ruddr/after-land/herdr.sh',
+          ),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project herdr lands on fix/ação, when the server reads it, then herdr lands on fix/ação.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(
+        path,
+      ).writeAsString('projects:\n  herdr:\n    branch: fix/ação\n');
+
+      final settings = TeamSettings(path: path);
+
+      expect(
+        (settings.current.projects['herdr']?.branch, settings.refusal),
+        ('fix/ação', null),
+      );
+    },
+  );
 
   group('Given a team.yaml read once with stall: 30m,', () {
     late String path;
@@ -170,6 +255,43 @@ void main() {
             'line 2: 999999999999999999999 is more than 1000000000',
           ),
         );
+      },
+    );
+
+    test(
+      'when it\'s rewritten with a project that names no branch, then the file is refused with the project\'s line.',
+      () async {
+        await File(
+          path,
+        ).writeAsString('stall: 10m\nprojects:\n  herdr:\n    push: [main]\n');
+
+        expect(
+          settings.refusal,
+          'line 4: project herdr names the branch it lands on: branch: '
+          'projects',
+        );
+      },
+    );
+
+    test(
+      'when it\'s rewritten with a project that pushes a branch no git names, then the file is refused with its line.',
+      () async {
+        await File(path).writeAsString(
+          'projects:\n  herdr:\n    branch: projects\n    push: [main, "-f"]\n',
+        );
+
+        expect(settings.refusal, 'line 4: -f is no branch\'s name');
+      },
+    );
+
+    test(
+      'when it\'s rewritten with a project that pushes main.lock, a name git keeps for its locks, then the file is refused with its line.',
+      () async {
+        await File(path).writeAsString(
+          'projects:\n  herdr:\n    branch: projects\n    push: [main.lock]\n',
+        );
+
+        expect(settings.refusal, 'line 4: main.lock is no branch\'s name');
       },
     );
 

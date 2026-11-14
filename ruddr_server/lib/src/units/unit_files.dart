@@ -64,6 +64,16 @@ final class UnitFiles {
     return (path: path, sha: sha256.convert(bytes).toString());
   }
 
+  /// The sha256 of the patch at [path], as [keepPatch] gave it; null when
+  /// it can't be read.
+  Future<String?> shaOf(String path) async {
+    try {
+      return sha256.convert(await File(path).readAsBytes()).toString();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   static Future<void> _writeWhole(String path, String text) async {
     final part = File('$path.part');
     await part.writeAsString(text, flush: true);

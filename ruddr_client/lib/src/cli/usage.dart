@@ -70,6 +70,14 @@ Usage:
       with --flag, its repeat is kept as a flag and it passes.
   $cliName unit answer <unit> <<'MD'
       Answers the last question on the unit, to the member that asked.
+  $cliName unit land <unit>… [--check <command>] <<'MD'
+      Lands passed units as one commit, its message piped in, on your
+      project's branch, as the team's settings give it: in a scratch
+      worktree with their patches applied, the project's check, then
+      --check, under its guard; then the commit, the push, and the
+      project's after-land script. Prints `S80 · landing on <branch>` at
+      once, and the land runs on: a failure wakes you, and a land that
+      passes shows in the units' items.
   $cliName unit show <unit>
       Prints the unit: its status, its member and reviewer, its steps and
       its brief.

@@ -9,6 +9,7 @@ import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../state/state_service.dart';
 import '../team/team_service.dart';
+import 'landing.dart';
 import 'review_worktrees.dart';
 import 'team_settings.dart';
 import 'unit_files.dart';
@@ -67,6 +68,7 @@ final class Units implements OwedLines {
     required this.files,
     required this.settings,
     ReviewWorktrees? worktrees,
+    Landing? landing,
     this.compactor,
     this.state,
     this.gather = const Duration(minutes: 1),
@@ -75,6 +77,7 @@ final class Units implements OwedLines {
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : worktrees = worktrees ?? ReviewWorktrees(),
+       landing = landing ?? Landing(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
@@ -92,6 +95,9 @@ final class Units implements OwedLines {
   final TeamSettings settings;
 
   final ReviewWorktrees worktrees;
+
+  /// A land's git and its commands (S80).
+  final Landing landing;
 
   /// What tells a member rests, compacts it, and gives its context; set by
   /// `run` before [follow], as it's made after the decisions. Without it, a
@@ -148,6 +154,16 @@ final class Units implements OwedLines {
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _writing = Future<void>.value();
   var _closed = false;
+
+  /// The units a land under way takes, by their rows' ids, and the lands
+  /// called, one after another (S80).
+  final _landing = <int>{};
+  var _lands = Future<void>.value();
+
+  /// The units committed whose land's index, push and after-land script
+  /// are still to end, by their rows' ids: a unit started after one's land
+  /// waits for them too (design page 10, The land).
+  final _afterLand = <int>{};
 
   /// A unit's name, as its brief's first line gives it: `S79`, `A71`.
   static final _name = RegExp(r'^[A-Za-z]+[0-9]+[a-z]?$');
@@ -1001,6 +1017,400 @@ final class Units implements OwedLines {
 
   // The land's (S80).
 
+  /// Lands the caller's units [names], each passed, as one commit with
+  /// [message] on its project's branch, as `ruddr unit land` does (design
+  /// page 10, The land; the team's settings' `projects`): it returns once
+  /// they're found ready, and the land runs on. In a scratch worktree of
+  /// the branch's tip with each unit's patch applied, the one its pass
+  /// names, those it's built over first, the project's check, then
+  /// [check], run under the project's guard; then the commit, the branch
+  /// moved only from the tip it checked, the index of the tree that has the
+  /// branch taking the commit's files, the units landed, the push, and the
+  /// project's after-land script, handed the commit and the units; then the
+  /// units that start after their land, which waited for all of it. A
+  /// failure wakes the coordinator: a check that fails, which commits
+  /// nothing and keeps its worktree and its log, a branch that moved, an
+  /// index that didn't take the commit's files, a push, or the after-land
+  /// script; once committed, what follows doesn't run, and the units that
+  /// start after their land are held, for the coordinator to release. A
+  /// land that passes shows in the units' items alone. Returns the CLI's
+  /// line, as `S80 · landing on
+  /// projects: its check runs, and a failure wakes you`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, no message, a unit not passed
+  /// or landing now, one built over a unit not landed that the land
+  /// doesn't take, a project the team's settings have no land for, a
+  /// branch the repository hasn't, a patch changed since its pass, or
+  /// patches that don't apply on the branch; `notFound` for a unit the
+  /// team hasn't.
+  Future<String> land(
+    String token,
+    List<String> names, {
+    required String message,
+    String? check,
+  }) async {
+    final caller = await _coordinator(token);
+    final teamId = caller.id!;
+    if (message.trim().isEmpty) {
+      throw _invalid(
+        "pipe the commit's message in: unit land ${names.join(' ')} <<'MD'",
+      );
+    }
+    final (:project, :land) = await _projectOf(caller);
+    final units = _toLand(teamId, names);
+    final cwd = caller.cwd;
+    final tip =
+        await landing.tipOf(cwd, land.branch) ??
+        (throw _invalid('$cwd has no branch ${land.branch} to land on'));
+    final patches = <String>[];
+    for (final unit in units) {
+      final patch = files.patchOf(teamId, unit.name, unit.round);
+      if (await files.shaOf(patch) != unit.patchSha) {
+        throw _invalid(
+          '${unit.name}\'s patch changed since its pass: $patch',
+        );
+      }
+      patches.add(patch);
+    }
+    final words = await worktrees.check(cwd, patches, at: tip);
+    if (words != null) {
+      throw _invalid(
+        '${_namesOf(units)} ${units.length > 1 ? 'don\'t' : 'doesn\'t'} '
+        'apply on ${land.branch}: $words',
+      );
+    }
+    _landing.addAll([for (final unit in units) unit.id!]);
+    final command = [
+      ?land.check,
+      ?check,
+    ].where((each) => each.trim().isNotEmpty).toList();
+    final done = _lands.then(
+      (_) => _landRun(
+        teamId,
+        cwd,
+        project,
+        land,
+        units,
+        patches,
+        message: message.trim(),
+        checks: command,
+      ),
+    );
+    _lands = done.then<void>((_) {}, onError: (Object _) {});
+    return '${_namesOf(units)} · landing on ${land.branch}: '
+        '${command.isEmpty ? '' : 'its check runs, and '}a failure wakes you';
+  }
+
+  /// Completes once the lands called so far have ended (S80).
+  Future<void> get lands => _lands;
+
+  /// The caller's project, by its chat's, and how its units land, as the
+  /// team's settings say.
+  Future<({String project, ProjectLand land})> _projectOf(Chat caller) async {
+    final projectId = caller.projectId;
+    final project = projectId == null
+        ? null
+        : await withSession(
+            (session) => Project.db.findById(session, projectId),
+          );
+    final land = project == null
+        ? null
+        : settings.current.projects[project.name];
+    if (project == null || land == null) {
+      throw _invalid(
+        'the team\'s settings say nothing of how ${project?.name ?? 'your '
+                'chat\'s project'} lands: give it projects: '
+        '${project?.name ?? '<project>'}: branch: <branch>',
+      );
+    }
+    return (project: project.name, land: land);
+  }
+
+  /// Team [teamId]'s units [names], each passed and landing in no land now,
+  /// in the order they land: each after the units it's built over, which
+  /// must land with it.
+  List<TeamUnit> _toLand(int teamId, List<String> names) {
+    final named = <TeamUnit>[];
+    for (final name in names) {
+      final unit = _unitIn(teamId, name);
+      if (named.any((each) => each.id == unit.id)) continue;
+      if (_landing.contains(unit.id)) throw _invalid('${unit.name} lands now');
+      if (unit.status != UnitStatus.passed) {
+        throw _invalid(
+          '${unit.name} is ${_statusOf(unit)}: a land takes passed units',
+        );
+      }
+      named.add(unit);
+    }
+    final ordered = <TeamUnit>[];
+    void place(TeamUnit unit) {
+      if (ordered.any((each) => each.id == unit.id)) return;
+      for (final over in _overChain(unit)) {
+        final taken = named.where((each) => each.id == over.id).firstOrNull;
+        if (taken == null) {
+          throw _invalid(
+            '${unit.name} is built over ${over.name}, not landed: land them '
+            'together, ruddr unit land ${over.name} ${unit.name}',
+          );
+        }
+        place(taken);
+      }
+      ordered.add(unit);
+    }
+
+    named.forEach(place);
+    return ordered;
+  }
+
+  /// The land of team [teamId]'s [units], with their [patches], in [cwd]'s
+  /// repository as [land] says, run on once [Units.land] returned: what
+  /// fails wakes the coordinator, and once it committed, holds the units
+  /// that start after its land.
+  Future<void> _landRun(
+    int teamId,
+    String cwd,
+    String project,
+    ProjectLand land,
+    List<TeamUnit> units,
+    List<String> patches, {
+    required String message,
+    required List<String> checks,
+  }) async {
+    final names = [for (final unit in units) unit.name];
+    final name = names.join('-').toLowerCase();
+    String? commit;
+    // What failed, for the coordinator: its words and its last lines.
+    ({String words, String tail})? failed;
+    try {
+      final tip =
+          await landing.tipOf(cwd, land.branch) ??
+          (throw LandException('$cwd has no branch ${land.branch} now'));
+      final String worktree;
+      try {
+        worktree = await worktrees.prepareLand(cwd, name, tip, patches);
+      } on ReviewWorktreeException catch (error) {
+        throw LandException(
+          '${units.length > 1 ? 'they don\'t' : 'it doesn\'t'} apply on '
+          '${land.branch} now: ${error.message}',
+        );
+      }
+      final log = '$worktree.log';
+      if (checks.isNotEmpty) {
+        final command = [for (final each in checks) '(\n$each\n)'].join(' && ');
+        final guard = land.guard;
+        final ran = await landing.run(
+          worktree,
+          guard == null ? command : '$guard "\$@"',
+          guard == null ? const [] : [log, '/bin/bash', '-c', command],
+          log: guard == null ? log : null,
+        );
+        if (ran.exit != 0) {
+          failed = (
+            words:
+                'not landed: its check failed with exit ${ran.exit}, so '
+                'nothing was committed · its log $log · its worktree '
+                '$worktree',
+            tail: ran.tail,
+          );
+          return;
+        }
+      }
+      final holder = await landing.holderOf(cwd, land.branch);
+      String? unsynced;
+      await _locked(() async {
+        for (final unit in units) {
+          final current = _units[unit.id]!;
+          if (current.status != UnitStatus.passed ||
+              current.patchSha != unit.patchSha) {
+            throw LandException(
+              '${current.name} is ${_statusOf(current)} now, so nothing was '
+              'committed',
+            );
+          }
+        }
+        final made = await landing.commit(worktree, message);
+        final paths = await landing.changed(cwd, tip, made);
+        if (holder != null && await landing.staged(holder, paths)) {
+          throw LandException(
+            '$holder\'s index holds staged changes to its files, so nothing '
+            'was committed: commit or unstage them, then land again',
+          );
+        }
+        if (await landing.move(cwd, land.branch, made, tip) case final now?) {
+          throw LandException(
+            '${land.branch} moved while its check ran, from '
+            '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so nothing was '
+            'committed: land again',
+          );
+        }
+        final short = made.substring(0, 7);
+        commit = made;
+        // What starts after its land waits for the rest of it.
+        _afterLand.addAll([for (final unit in units) unit.id!]);
+        await _markLanded(teamId, names, commit: short);
+        if (holder != null) {
+          try {
+            await landing.sync(holder, paths);
+          } on LandException catch (error) {
+            _log('$holder\'s index didn\'t take $short\'s files: $error');
+            unsynced = error.message;
+          }
+        }
+      });
+      final made = commit!;
+      final short = made.substring(0, 7);
+      await worktrees.removeLand(cwd, name);
+      await _deleteIfThere(log);
+      if (unsynced case final words?) {
+        // What it leaves you: what didn't run, then what to do.
+        final skipped = [
+          if (land.push.isNotEmpty) 'it wasn\'t pushed',
+          if (land.after != null) 'its after-land script didn\'t run',
+        ];
+        final todo = [
+          'git reset them there',
+          if (land.push.isNotEmpty) 'push it',
+          if (land.after != null) 'run it',
+        ];
+        failed = (
+          words:
+              'landed as $short, but $holder\'s index didn\'t take its '
+              'files${skipped.isEmpty ? '' : ', so ${skipped.join(' and ')}'}: '
+              '${todo.join(', then ')}',
+          tail: words,
+        );
+        return;
+      }
+      if (land.push.isNotEmpty) {
+        final words = await landing.push(cwd, land.branch, land.push, made);
+        if (words != null) {
+          failed = (
+            words:
+                'landed as $short, but its push failed, so its after-land '
+                'script didn\'t run: push it, then run it',
+            tail: words,
+          );
+          return;
+        }
+      }
+      if (land.after case final after?) {
+        final afterLog =
+            '${worktree.substring(0, worktree.lastIndexOf('/'))}/'
+            'after-land-$name.log';
+        final ran = await landing.run(cwd, '$after "\$@"', [
+          made,
+          ...names,
+        ], log: afterLog);
+        if (ran.exit != 0) {
+          failed = (
+            words:
+                'landed as $short · its after-land script failed with exit '
+                '${ran.exit} · its log $afterLog',
+            tail: ran.tail,
+          );
+          return;
+        }
+        await _deleteIfThere(afterLog);
+      }
+    } on LandException catch (error) {
+      failed = (
+        words: commit == null
+            ? 'not landed: ${error.message}'
+            : 'landed as ${commit!.substring(0, 7)}, then ${error.message}',
+        tail: '',
+      );
+    } on Object catch (error) {
+      _log('the land of ${_namesOf(units)} in $project stopped: $error');
+      failed = (
+        words: commit == null
+            ? 'not landed: $error'
+            : 'landed as ${commit!.substring(0, 7)}, then $error',
+        tail: '',
+      );
+    } finally {
+      _landing.removeAll([for (final unit in units) unit.id!]);
+      // Once committed, what waits for its land starts, or is held when
+      // the rest of it failed, for you to release.
+      final held = commit == null
+          ? const <String>[]
+          : await _afterLandEnded(teamId, units, hold: failed != null);
+      if (failed case (:final words, :final tail)) {
+        final waiting = held.join(' ');
+        await _landWake(
+          units,
+          held.isEmpty
+              ? words
+              : '$words · $waiting ${held.length > 1 ? 'wait' : 'waits'} '
+                    'for its land, held: ruddr unit release $waiting',
+          tail,
+        );
+      }
+    }
+  }
+
+  /// Ends team [teamId]'s land of [landed] for the units that start after
+  /// it: they start now, or, with [hold], since what followed its commit
+  /// failed, they're held for the coordinator to release. Returns the names
+  /// of those held.
+  Future<List<String>> _afterLandEnded(
+    int teamId,
+    List<TeamUnit> landed, {
+    required bool hold,
+  }) => _locked(() async {
+    final names = {for (final unit in landed) unit.name.toLowerCase()};
+    _afterLand.removeAll([for (final unit in landed) unit.id!]);
+    final waiting = [
+      for (final unit in _units.values)
+        if (unit.coordinatorChatId == teamId &&
+            unit.status == UnitStatus.queued &&
+            names.contains(unit.afterLand?.toLowerCase()))
+          unit,
+    ];
+    if (!hold) {
+      for (final unit in waiting) {
+        _soonByName(teamId, unit.member);
+      }
+      return const <String>[];
+    }
+    for (final unit in waiting) {
+      final saved = await _write(
+        unit.copyWith(
+          status: UnitStatus.held,
+          heldFrom: UnitStatus.queued,
+          handedAt: null,
+        ),
+        steps: [_stepOf(UnitStepKind.held, 'ruddr')],
+      );
+      _changed(saved);
+    }
+    return [for (final unit in waiting) unit.name];
+  });
+
+  /// Wakes [units]' coordinator: `unit S80 <words>`, then [tail], the last
+  /// lines of what failed.
+  Future<void> _landWake(List<TeamUnit> units, String words, String tail) =>
+      _locked(() async {
+        final first = _units[units.first.id] ?? units.first;
+        await _write(
+          first,
+          lines: [
+            _wakeOf(
+              first,
+              'unit ${_namesOf(units)} $words${tail.isEmpty ? '' : '\n$tail'}',
+            ),
+          ],
+        );
+      });
+
+  static Future<void> _deleteIfThere(String path) async {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // Never written.
+    }
+  }
+
   /// Marks coordinator [coordinatorChatId]'s units [names] landed, in
   /// [commit]: each one's item is done with its row ([_write]), its brief
   /// stays where it is, landed by its row, its review worktree goes, and
@@ -1009,7 +1419,14 @@ final class Units implements OwedLines {
     int coordinatorChatId,
     List<String> names, {
     String? commit,
-  }) => _locked(() async {
+  }) => _locked(() => _markLanded(coordinatorChatId, names, commit: commit));
+
+  /// [landed]'s work, within the units' lock.
+  Future<void> _markLanded(
+    int coordinatorChatId,
+    List<String> names, {
+    String? commit,
+  }) async {
     for (final name in names) {
       final unit = _unitIn(coordinatorChatId, name);
       if (unit.status == UnitStatus.landed) continue;
@@ -1035,7 +1452,7 @@ final class Units implements OwedLines {
         }
       }
     }
-  });
+  }
 
   /// [views], the caller's team as `ruddr agent ls` lists it, each with
   /// its unit in hand, its queue after it and its context (S79).
@@ -1734,10 +2151,14 @@ final class Units implements OwedLines {
     return null;
   }
 
+  /// Whether [unit] waits for the land of the unit it starts after: until
+  /// that one is landed, and its land's after-land script is done.
   bool _waitsForLand(TeamUnit unit) {
     final first = unit.afterLand;
     if (first == null) return false;
-    return _named(unit.coordinatorChatId, first)?.status != UnitStatus.landed;
+    final landed = _named(unit.coordinatorChatId, first);
+    return landed?.status != UnitStatus.landed ||
+        _afterLand.contains(landed!.id);
   }
 
   /// Member [name]'s queue in team [teamId]: what it has in hand, then the

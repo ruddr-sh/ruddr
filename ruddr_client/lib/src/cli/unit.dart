@@ -146,6 +146,24 @@ final class UnitCommand extends RuddrFamily {
       const ArgumentShape(positional: ['unit']),
       (client, token, args) => client.units.pass(token, args[0]),
     );
+    action(
+      'land',
+      // --check before or after the units.
+      const ArgumentShape(
+        rest: 'unit',
+        minimumRest: 1,
+        intermixed: true,
+        options: {'check': CliOption.value},
+      ),
+      (client, token, args) async => client.units.land(
+        token,
+        args.tail(0),
+        args.value('check'),
+        await context.piped(),
+      ),
+      // The patches are tried on the branch's tip first; the land runs on.
+      timeout: (_) => const Duration(minutes: 2),
+    );
   }
 
   @override

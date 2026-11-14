@@ -3318,6 +3318,42 @@ class Endpoints extends _is.EndpointDispatch {
                 params['unit'],
               ),
         ),
+        'land': _is.MethodConnector(
+          name: 'land',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'units': _is.ParameterDescription(
+              name: 'units',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'message': _is.ParameterDescription(
+              name: 'message',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).land(
+                session,
+                params['token'],
+                params['units'],
+                params['check'],
+                params['message'],
+              ),
+        ),
       },
     );
   }

@@ -110,4 +110,14 @@ class UnitsEndpoint extends Endpoint {
   /// `ruddr unit pass <unit>` ([Units.pass]).
   Future<String> pass(Session session, String token, String unit) =>
       RuddrServices.units.pass(token, unit);
+
+  /// `ruddr unit land <unit>…`, with `--check` [check], the commit's
+  /// message [message] piped in ([Units.land], S80).
+  Future<String> land(
+    Session session,
+    String token,
+    List<String> units,
+    String? check,
+    String message,
+  ) => RuddrServices.units.land(token, units, message: message, check: check);
 }
