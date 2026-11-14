@@ -1,0 +1,54 @@
+### A unit of a coordinator's team (S79; design page 10, The team through
+### Ruddr): who builds it and who reviews it, its place in its member's
+### queue, where it stands, its rounds and its patch. Its brief is a file in
+### the server's folder, units/<chat>/<name>.md, which the coordinator may
+### edit; its place and status are this row's alone.
+class: TeamUnit
+table: team_unit
+fields:
+  ### The coordinator's chat, whose team it is.
+  coordinatorChatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its name, as its brief's first line gives it, as `S79`.
+  name: String
+  ### The rest of that line.
+  title: String
+  ### The member who builds it, by its name in the team.
+  member: String
+  ### The member who reviews it; null for a light unit, which the
+  ### coordinator's gate takes.
+  reviewer: String?
+  ### Its lane in the team's settings: light, standard or shared.
+  lane: String
+  status: UnitStatus
+  ### What it was before it was held, which its release brings back.
+  heldFrom: UnitStatus?
+  ### Its place in its member's queue: the lower first.
+  place: int
+  ### The unit not landed yet it's built over, whose patch its review
+  ### applies first.
+  overUnit: String?
+  ### The unit whose land it waits for before it starts.
+  afterLand: String?
+  ### The coordinator's state item that shows it.
+  item: String?
+  ### Its reviews so far: the round its last done began.
+  round: int
+  ### The sha256 of its last done's patch, as the server copied it.
+  patchSha: String?
+  addedAt: DateTime
+  startedAt: DateTime?
+  doneAt: DateTime?
+  passedAt: DateTime?
+  landedAt: DateTime?
+  ### When the one who holds it now was handed it: its member, its
+  ### reviewer at a review, once its line was owed; null while it waits in
+  ### a queue, or for the coordinator.
+  handedAt: DateTime?
+  ### Its last step's time, from which a stall counts.
+  steppedAt: DateTime
+  ### When its stall woke the coordinator; cleared by its next step.
+  stalledAt: DateTime?
+indexes:
+  team_unit_name_idx:
+    fields: coordinatorChatId, name
+    unique: true

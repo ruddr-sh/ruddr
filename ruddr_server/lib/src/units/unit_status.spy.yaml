@@ -1,0 +1,16 @@
+### Where a unit stands (S79): in its member's queue, worked on, in review
+### (a light unit's at the coordinator's gate), back with its findings,
+### passed, parked as the owner's question, held, landed or dropped.
+enum: UnitStatus
+serialized: byName
+default: queued
+values:
+  - queued
+  - working
+  - review
+  - fixing
+  - passed
+  - parked
+  - held
+  - landed
+  - dropped

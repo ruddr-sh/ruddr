@@ -84,6 +84,12 @@ final class AgentCommand extends RuddrFamily {
               member.role ?? '-',
               member.agentKind.name,
               member.state,
+              // Its unit in hand, its queue after it and its context (S79).
+              if (member.unit case final unit?) 'unit:$unit',
+              if (member.queue case final queue? when queue.isNotEmpty)
+                'queue:${queue.join(',')}',
+              if (member.contextTokens case final tokens?)
+                'context:${(tokens / 1000).round()}k',
               if (member.message case final message? when message.isNotEmpty)
                 message.replaceAll(RegExp(r'\s+'), ' ').trim(),
             ].join(' '),

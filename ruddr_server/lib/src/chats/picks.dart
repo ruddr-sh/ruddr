@@ -321,35 +321,10 @@ final class Picks {
     }
   }
 
-  /// Waits until [done], or [timeout]; whether [done] came first. Asked at
-  /// each change of a chat, a row, the fleet or a lane.
-  Future<bool> _until(bool Function() done, {Duration? timeout}) async {
-    if (done()) return true;
-    final reached = Completer<bool>();
-    void check(Object? _) {
-      if (!reached.isCompleted && done()) reached.complete(true);
-    }
-
-    final subscriptions = [
-      compactor.list.changes.listen(check),
-      agents.watchFleet().listen(check),
-      agents.lanesAnswered.listen(check),
-      agents.chatChanges.listen(check),
-    ];
-    final timer = timeout == null
-        ? null
-        : Timer(timeout, () {
-            if (!reached.isCompleted) reached.complete(false);
-          });
-    try {
-      return await reached.future;
-    } finally {
-      timer?.cancel();
-      for (final subscription in subscriptions) {
-        await subscription.cancel();
-      }
-    }
-  }
+  /// Waits until [done], or [timeout]; whether [done] came first
+  /// ([Compactor.until]).
+  Future<bool> _until(bool Function() done, {Duration? timeout}) =>
+      compactor.until(done, timeout: timeout);
 }
 
 /// What became of a pick the server typed in: its agent took it, didn't, or

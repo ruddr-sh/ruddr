@@ -42,6 +42,9 @@ import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/transcripts/transcript_service.dart';
+import 'src/units/team_settings.dart';
+import 'src/units/unit_files.dart';
+import 'src/units/units.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -164,6 +167,19 @@ Future<Serverpod> run(List<String> args) async {
     );
   }
   final team = RuddrServices.team = TeamService(agents: agents);
+  // The coordinators' units (S79): their briefs and queues in the data
+  // directory's units/, and the team's workflow in its team.yaml, beside
+  // the roles; the checkout's own for a development run (README).
+  final units = RuddrServices.units = Units(
+    withSession: withSession,
+    team: team,
+    files: UnitFiles(directory: pod.serverDirectory.path),
+    settings: TeamSettings(
+      path: '${pod.serverDirectory.path}/team.yaml',
+      log: (message) => stderr.writeln('units: $message'),
+    ),
+    log: (message) => stderr.writeln('units: $message'),
+  );
   // A member's Allow?s and stops, which reach its coordinator first (S55).
   final asks = MemberAsks(
     withSession: withSession,
@@ -178,6 +194,8 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     agents: agents,
     asks: asks,
+    // The units' lines, owed as your notes are (S79).
+    units: units,
     // Your notes' images, with their chat's (S84).
     images: images,
     log: (message) => stderr.writeln('decisions: $message'),
@@ -324,6 +342,11 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     logLine: (message) => stderr.writeln('pick: $message'),
   );
+  // A unit's member rests, compacts and has its context by the compactor's
+  // reading, and its item is the coordinator's state's (S79).
+  units
+    ..compactor = compactor
+    ..state = state;
   await onLoopbackOnly(pod.start);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
@@ -335,8 +358,12 @@ Future<Serverpod> run(List<String> args) async {
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
   await asks.start();
-  await decisions.start();
+  // Before the units and the decisions, which give their lines: a unit's
+  // item a stop left is whole first (S79).
   await state.start();
+  // Before the decisions, which give its lines.
+  await units.start();
+  await decisions.start();
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
   // Before the chats load, whose sessions' words it takes (S98).
@@ -349,6 +376,7 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(pauses.start());
   unawaited(relaunches.start());
   unawaited(picks.start());
+  unawaited(units.follow());
   await history.start();
   return pod;
 }

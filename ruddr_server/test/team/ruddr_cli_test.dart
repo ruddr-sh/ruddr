@@ -368,6 +368,37 @@ void main() {
     );
   });
 
+  group(
+    'Given a chat the server launched, with no units, and the token its agent got,',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+      });
+
+      group('when its agent asks for unit S1 (S79),', () {
+        late ProcessResult shown;
+
+        setUpAll(() async {
+          shown = await ruddr(['unit', 'show', 'S1'], token: token);
+        });
+
+        test('then it prints that its team has none.', () {
+          expect(
+            shown.stdout,
+            'refused: no unit S1 in your team\n',
+            reason: '${shown.stderr}',
+          );
+        });
+
+        test('then it exits 1.', () {
+          expect(shown.exitCode, 1);
+        });
+      });
+    },
+  );
+
   group('Given a chat the server launched, and the token its agent got,', () {
     late String token;
 

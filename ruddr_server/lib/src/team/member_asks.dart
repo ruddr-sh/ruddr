@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 
 /// One of a member's items as the calls see it (S51's key): an Allow?, by
@@ -22,7 +23,7 @@ typedef MemberItem = ({
 /// the coordinator a line for each of them not yet given and not
 /// forwarded ([owedTo]), as they owe your notes; the rail shows each
 /// forward ([forwardOf], [stopForwardOf]).
-final class MemberAsks {
+final class MemberAsks implements OwedLines {
   MemberAsks({
     required this.withSession,
     required this.agents,
@@ -54,6 +55,7 @@ final class MemberAsks {
 
   /// The coordinators' chats owed a new line, as it comes: their watch
   /// gives it, else it's typed in.
+  @override
   Stream<int> get owed => _owed.stream;
 
   /// The members' chats one of whose forwards changed, or whose stop did.
@@ -183,18 +185,21 @@ final class MemberAsks {
   };
 
   /// Whether coordinator [chatId]'s agent is owed a line.
+  @override
   bool owes(int chatId) => _rows.values.any((row) => _isOwedTo(row, chatId));
 
   /// The lines coordinator [chatId]'s agent is owed: one for each item of
   /// its members' that they have now, not given, and not forwarded, as a
   /// watch prints it, with its time and its row's id.
-  List<({int id, DateTime at, String line})> owedTo(int chatId) => [
+  @override
+  List<OwedLine> owedTo(int chatId) => [
     for (final row in _rows.values)
       if (_isOwedTo(row, chatId)) (id: row.id!, at: row.at, line: _lineOf(row)),
   ];
 
   /// Keeps that the lines of the rows [ids] went into their coordinator's
   /// agent.
+  @override
   Future<void> given(Iterable<int> ids) => _locked(() async {
     final wanted = ids.toSet();
     if (wanted.isEmpty) return;

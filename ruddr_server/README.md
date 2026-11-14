@@ -51,7 +51,9 @@ The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `hooks/`, and the database,
 `ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an
 install copies a role from the checkout only when the service has none of
-that name, whole or not at all. The install also builds the agents' CLI,
+that name, whole or not at all. The team's workflow, `team.yaml`, goes the
+same way, and the units' briefs and queues in `units/` stay with the
+database. The install also builds the agents' CLI,
 `ruddr`, from `ruddr_client` beside this folder, and puts it on PATH as
 `~/.local/bin/ruddr`, the one file it writes there, whole or not at all: a
 failed move there leaves the server running and says so, and removal takes
@@ -337,6 +339,73 @@ wrong command line. A start prints `started <name>, chat <id>` and a send
 that output only, a chat of the caller's team, so it has none before the
 output comes, and the live stream sends it again, with its chat, once it
 does.
+
+### Units
+
+A coordinator's work goes to its team as units (S79; design page 10, The
+team through Ruddr), through the `units` endpoint:
+
+```sh
+ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] \
+  [--after-land <unit>] [--hold] [--item <item>] <<'MD'
+- **S79. Its title**
+The brief.
+MD
+ruddr unit move <unit> --after <unit> | --first | --to <member>
+ruddr unit drop <unit>
+ruddr unit hold <unit>…  /  ruddr unit release <unit>… [--flag]
+ruddr unit answer <unit> <<'MD'
+ruddr unit show <unit>
+ruddr unit next                     # a member's unit, or the one to review
+ruddr unit done <unit> --patch <file> <<'MD'
+ruddr unit ask <unit> [--block] <<'MD'
+ruddr unit findings <unit> [--repeats] <<'MD'
+ruddr unit pass <unit>
+```
+
+A unit's brief is a file in the data directory,
+`units/<coordinator's chat>/<unit>.md`, named by its first line, its text
+alone, which the coordinator may edit and any worktree reads, and which
+stays there once it lands; beside it, each done's patch as the server copied
+it, `<unit>.r<round>.patch`. Its status, place, rounds, patch sha and times
+are its `team_unit` row's, its steps `unit_step` rows, and no file copies
+them (team/p7 C): a member reads its queue through `ruddr unit next`, which
+lists it after the unit in hand, and `ruddr unit show`. The coordinator's
+item a unit names (`--item`) gets its line in the same transaction as the
+unit's row, its Markdown set aside until it commits and kept by the next
+start if a stop came between, so a restart finds the item saying what the
+rows say, and a member's line goes only once its item says it. A Codex
+member runs `ruddr unit next` and `show` by one sandbox rule,
+`$CODEX_HOME/rules/ruddr.rules`, which `bin/install_codex_hooks.dart`
+writes beside the owner's rules. A member is handed its next unit once it rests with
+none in hand, its transcript marking its turn's end after all the server
+typed (§22), whatever hc says: compacted first when the workflow says so
+(`/compact`, recorded as the idle rule's), then its line; `unit next`
+within its turn hands none it would compact before. A done goes to its
+reviewer the same way, once its patch applies on the coordinator's HEAD:
+its worktree, `<repository>/.ruddr/review-<unit>`, kept out of git's status
+by `info/exclude`, is made or reset there, detached, with the patches of
+the units it's built over (`--over`, the whole chain not landed yet)
+applied first. In a lane whose `tests` is `reviewer`, its line and `unit
+next` tell the reviewer it rewrites the unit's tests. Findings go back to
+the member at once. A pass, a light unit's done, a question, a block, a
+third round and each after it, a repeat's park (`findings --repeats`, from
+a third review) and a stall wake the coordinator; the wakes that come
+within a minute of the first go as one. A parked unit goes on with `unit
+release`: back to its member with its findings, or, with `--flag`, passed
+with its repeat kept as a flag. Each line is a `unit_line` row, written in
+one transaction with its unit's row and steps, and given as your notes are
+(`OwedLines`): through a watch that waits, else typed in as a line of the
+`<ruddr-watch>` message, once, across a restart too.
+`ruddr agent ls` adds each member's unit in hand, its queue and its
+context.
+
+The workflow is `team.yaml` beside the roles (`TeamSettings`): its lanes,
+who reviews in each and what wakes the coordinator, each member's lane and
+reviewer, the compaction before a unit, and the stall. It's read again
+whenever it changes; a file it can't parse, or read at all, is refused with
+its line or its reason, logged, and the last good one stays; with none, our workflow holds, with no
+member's defaults. The checkout's is ours.
 
 ### Bringing a session in
 

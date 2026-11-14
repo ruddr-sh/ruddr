@@ -358,6 +358,91 @@ WantedBy=default.target
   );
 
   group(
+    'Given a service installed with no team.yaml and a checkout that ships one now,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'team new');
+        await scripts.run('install_service.sh');
+        scripts.shipTeam('stall: 15m\n');
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test('then its team.yaml is copied in, as the checkout has it.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            File('${scripts.serviceDir}/team.yaml').readAsStringSync(),
+            'stall: 15m\n',
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a checkout that ships a team.yaml and the service\'s team.yaml you have edited,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'team kept');
+        scripts.shipTeam('stall: 15m\n');
+        await scripts.run('install_service.sh');
+        File(
+          '${scripts.serviceDir}/team.yaml',
+        ).writeAsStringSync('stall: 30m\n');
+        scripts.shipTeam('stall: 10m\n');
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test('then your team.yaml stays as you edited it.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            File('${scripts.serviceDir}/team.yaml').readAsStringSync(),
+            'stall: 30m\n',
+          );
+        });
+      });
+    },
+  );
+
+  group('Given a service installed with the checkout\'s team.yaml,', () {
+    late _Scripts scripts;
+
+    setUpAll(() async {
+      scripts = await _Scripts.create(root, 'team removed');
+      scripts.shipTeam('stall: 15m\n');
+      await scripts.run('install_service.sh');
+    });
+
+    group('when the service is removed,', () {
+      late ProcessResult removed;
+
+      setUpAll(() async {
+        removed = await scripts.run('remove_service.sh');
+      });
+
+      test('then the team.yaml is left in its folder.', () {
+        expect(removed.exitCode, 0, reason: '${removed.stderr}');
+        expect(scripts.serviceFiles(), ['team.yaml']);
+      });
+    });
+  });
+
+  group(
     'Given an installed service with the checkout\'s coordinator role and a database its server made,',
     () {
       late _Scripts scripts;
@@ -1878,6 +1963,10 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
       ..createSync(recursive: true)
       ..writeAsStringSync(text);
   }
+
+  /// Puts [text] in the checkout's team.yaml, the team's workflow (S79).
+  void shipTeam(String text) =>
+      File('$source/team.yaml').writeAsStringSync(text);
 
   File get unit => File('$root/config home/systemd/user/ruddr-server.service');
 

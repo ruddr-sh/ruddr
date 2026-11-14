@@ -1,0 +1,587 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/state/state_service.dart';
+import 'package:ruddr_server/src/units/review_worktrees.dart';
+import 'package:ruddr_server/src/units/team_settings.dart';
+import 'package:ruddr_server/src/units/unit_files.dart';
+import 'package:ruddr_server/src/units/units.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../chats/support/chat_world.dart';
+import '../../chats/support/compaction_world.dart'
+    show claudeReply, claudeTurnEnd;
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart';
+import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
+
+/// The team through Ruddr as `run` wires it (S79): a chat world whose
+/// coordinators start members in the `implementer` and `reviewer` roles,
+/// both on Claude, joining projects; the compactor on its chat list; the
+/// decisions, which type the units' lines; the state, whose items show
+/// them; and the units, with their files and the team's settings in a data
+/// directory of their own. Stopped after the test or group that started
+/// it.
+final class UnitWorld {
+  UnitWorld._(
+    this.chats,
+    this.directory,
+    this.compactor,
+    this._sessionBuilder,
+    this._gather,
+    this._now,
+    this._timers,
+  );
+
+  /// Starts the services; [team] is the team's settings, team.yaml, when
+  /// given, [gather] how long the coordinator's wakes wait for those that
+  /// come with them, [now] the units' clock, the wall clock's unless
+  /// given, and [timers] their timers, held until the test fires them,
+  /// when given.
+  static Future<UnitWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    String? team,
+    Duration gather = const Duration(milliseconds: 300),
+    DateTime Function()? now,
+    HeldTimers? timers,
+  }) async {
+    final roles = await Directory.systemTemp.createTemp('roles.');
+    addTearDown(() => roles.delete(recursive: true));
+    for (final role in ['implementer', 'reviewer']) {
+      await File(
+        '${roles.path}/$role.md',
+      ).writeAsString('---\nagent: claude\n---\nYou are the $role.\n');
+    }
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(sessionBuilder.build());
+    final chats = await ChatWorld.start(
+      sessionBuilder,
+      roles: Roles(directory: roles.path),
+      projects: ProjectService(
+        withSession: withSession,
+        environment: scratchGit,
+      ),
+    );
+    final directory = await Directory.systemTemp.createTemp('data.');
+    addTearDown(() => directory.delete(recursive: true));
+    if (team != null) {
+      await File('${directory.path}/team.yaml').writeAsString(team);
+    }
+    final log = CompactionLog(withSession: withSession);
+    await log.start();
+    final compactor = Compactor(
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      list: chats.list,
+      log: log,
+    )..start();
+    addTearDown(compactor.close);
+    final world = UnitWorld._(
+      chats,
+      directory.path,
+      compactor,
+      sessionBuilder,
+      gather,
+      now,
+      timers,
+    );
+    await world._startUnits();
+    return world;
+  }
+
+  final ChatWorld chats;
+
+  /// The server's data directory: the units' files and team.yaml.
+  final String directory;
+  final Compactor compactor;
+
+  /// The state now, whose items show the units: the latest [restart]'s.
+  late StateService state;
+
+  /// The units now: the latest [restart]'s.
+  late Units units;
+
+  /// The decisions now, which type the units' lines.
+  late DecisionService decisions;
+
+  /// What the units logged, across restarts.
+  final logLines = <String>[];
+
+  final TestSessionBuilder _sessionBuilder;
+  final Duration _gather;
+  final DateTime Function()? _now;
+  final HeldTimers? _timers;
+
+  /// Each member's transcript, by its chat, and the turns ended in them.
+  final _transcripts = <int, String>{};
+  var _turns = 0;
+
+  String get teamYaml => '$directory/team.yaml';
+
+  /// Starts the state, the units and the decisions, as `run` does: the
+  /// state first, so a unit's item a stop left is whole before a line
+  /// goes; the units' writes through [unitSessions] when given. The units
+  /// follow the members once [beforeFollow] is done, as one that comes as
+  /// the server starts is.
+  Future<void> _startUnits({
+    WithSession? unitSessions,
+    Future<void> Function()? beforeFollow,
+  }) async {
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(_sessionBuilder.build());
+    final state = StateService(
+      directory: directory,
+      withSession: withSession,
+      team: chats.team,
+      agents: chats.agents,
+      rowOf: chats.list.rowOf,
+    );
+    await state.start();
+    addTearDown(state.close);
+    this.state = state;
+    final units = Units(
+      withSession: unitSessions ?? withSession,
+      team: chats.team,
+      files: UnitFiles(directory: directory),
+      settings: TeamSettings(path: teamYaml, log: logLines.add),
+      worktrees: ReviewWorktrees(environment: scratchGit),
+      compactor: compactor,
+      state: state,
+      gather: _gather,
+      compactWait: const Duration(seconds: 10),
+      now: _now,
+      timer: _timers?.create,
+      log: logLines.add,
+    );
+    final decisions = DecisionService(
+      directory: directory,
+      withSession: withSession,
+      team: chats.team,
+      agents: chats.agents,
+      asks: chats.asks,
+      units: units,
+      environment: scratchGit,
+    );
+    await units.start();
+    await decisions.start();
+    addTearDown(units.close);
+    addTearDown(decisions.close);
+    this.units = units;
+    this.decisions = decisions;
+    await beforeFollow?.call();
+    await units.follow();
+  }
+
+  /// Stops the state, the units and the decisions and starts them again on
+  /// the same rows and data directory, as a restart of the server does;
+  /// the units follow the members once [beforeFollow] is done, as what
+  /// comes as the server starts does.
+  Future<void> restart({Future<void> Function()? beforeFollow}) async {
+    await decisions.close();
+    await units.close();
+    await state.close();
+    await _startUnits(beforeFollow: beforeFollow);
+  }
+
+  /// Starts the units again on a database whose writes stop once
+  /// [written] holds after one, as the server's process stopping there
+  /// does: that write is kept, and the units' every action after it fails
+  /// (mechanics only). [restart] then is the server coming back.
+  Future<void> restartStoppingWhen(Future<bool> Function() written) async {
+    await decisions.close();
+    await units.close();
+    await state.close();
+    var stopped = false;
+    Future<T> stopping<T>(Future<T> Function(Session) action) async {
+      if (stopped) throw StateError('the server stopped');
+      final result = await action(_sessionBuilder.build());
+      if (await written()) {
+        stopped = true;
+        throw StateError('the server stopped');
+      }
+      return result;
+    }
+
+    await _startUnits(unitSessions: stopping);
+  }
+
+  /// A coordinator in a git repository of its own, with one commit on
+  /// main and the file `notes.txt`, so its chat is in that repository's
+  /// project.
+  Future<Teammate> coordinator() async {
+    final repository = await gitRepository();
+    await File('$repository/notes.txt').writeAsString('first\n');
+    for (final args in [
+      ['add', 'notes.txt'],
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '-q',
+        '-m',
+        'Notes',
+      ],
+    ]) {
+      final result = await Process.run('git', [
+        '-C',
+        repository,
+        ...args,
+      ], environment: scratchGit);
+      if (result.exitCode != 0) throw StateError('${result.stderr}');
+    }
+    return coordinatorIn(chats, cwd: repository);
+  }
+
+  /// [coordinator]'s member [name] in [role], started and ready: its first
+  /// message went in, its turn ended, and it rests, idle.
+  Future<Teammate> member(
+    Teammate coordinator,
+    String role, {
+    required String name,
+  }) async {
+    final member = await startIn(chats, coordinator, role, name: name);
+    await readyIn(chats, member);
+    await _sessionOf(member);
+    return member;
+  }
+
+  /// The coordinator's repository.
+  String repositoryOf(Teammate coordinator) =>
+      chats.agents.chat(coordinator.chatId)!.cwd;
+
+  /// A patch of [coordinator]'s repository that adds [line] to
+  /// `notes.txt`, over the lines [over] added before it, as a unit built
+  /// over another's patch writes it, written to a file of its own; returns
+  /// its path.
+  Future<String> patchAdding(
+    Teammate coordinator,
+    String line, {
+    List<String> over = const [],
+  }) async {
+    final repository = repositoryOf(coordinator);
+    final file = File('$repository/notes.txt');
+    final before = await file.readAsString();
+    Future<void> git(List<String> args) => Process.run('git', [
+      '-C',
+      repository,
+      ...args,
+    ], environment: scratchGit);
+    final base = '$before${[for (final added in over) '$added\n'].join()}';
+    await file.writeAsString(base);
+    await git(['add', 'notes.txt']);
+    await file.writeAsString('$base$line\n');
+    final diff = await Process.run('git', [
+      '-C',
+      repository,
+      'diff',
+    ], environment: scratchGit);
+    await git(['reset', '-q', 'notes.txt']);
+    await file.writeAsString(before);
+    final folder = await Directory('/dev/shm').createTemp('patch.');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/unit.patch';
+    await File(path).writeAsString(diff.stdout as String);
+    return path;
+  }
+
+  /// Reports [teammate]'s agent [state], as hc does, and waits for the
+  /// fleet to show it.
+  Future<void> status(Teammate teammate, String state) async {
+    chats.terminals.status(teammate.agent.id, state);
+    await until(
+      () => chats.agents.agents[teammate.agent.id]?.status?.state.name == state,
+    );
+  }
+
+  /// Gives [teammate]'s session its transcript, whose one turn ended now,
+  /// after its first message, and waits for its row to read it.
+  Future<void> _sessionOf(Teammate teammate) async {
+    final folder = await Directory('/dev/shm').createTemp('session.');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/session.jsonl';
+    final at = DateTime.now().toUtc();
+    await writeLines(path, [
+      claudeReply('reply-0', 'Ready.', at, tokens: 20000),
+      claudeTurnEnd('end-0', at),
+    ]);
+    _transcripts[teammate.chatId] = path;
+    await chats.labelSession(
+      teammate.agent.id,
+      sessionId: 'session-${teammate.chatId}',
+      path: path,
+    );
+    await until(
+      () => chats.list.rowOf(teammate.chatId)?.lastTurnEndedAt == at,
+    );
+  }
+
+  /// Ends [teammate]'s turn as Claude does, its transcript marking the
+  /// turn's end after all it was typed, with a context of [tokens]; waits
+  /// for its row to read it, and returns when it ended.
+  Future<DateTime> endTurn(Teammate teammate, {int tokens = 20000}) async {
+    final at = DateTime.now().toUtc();
+    final n = ++_turns;
+    await appendLines(_transcripts[teammate.chatId]!, [
+      claudeReply('reply-$n', 'Done.', at, tokens: tokens),
+      claudeTurnEnd('end-$n', at),
+    ]);
+    await until(() {
+      final row = chats.list.rowOf(teammate.chatId);
+      return row?.lastTurnEndedAt == at && row?.contextTokens == tokens;
+    });
+    return at;
+  }
+
+  /// Has each agent compact as Claude does once `/compact` is typed in:
+  /// once its row says it compacts, hc tells it working, then idle
+  /// (mechanics only).
+  void compactOnCommand() {
+    chats.terminals.answeringSend = (terminal, text) {
+      if (text != '/compact') return;
+      final chatId = chats.agents.agents[terminal]!.chatId;
+      unawaited(() async {
+        await until(() => chats.list.rowOf(chatId)?.compactingSince != null);
+        chats.terminals.status(terminal, 'working');
+        await until(
+          () =>
+              chats.agents.agents[terminal]?.status?.state ==
+              AgentState.working,
+        );
+        chats.terminals.status(terminal, 'idle');
+      }());
+    };
+  }
+
+  /// The messages the server typed into [teammate]'s agent, in order.
+  List<String> typedInto(Teammate teammate) => [
+    for (final (terminal, text, _) in sends(chats.core))
+      if (terminal == teammate.agent.id) text! as String,
+  ];
+
+  /// The `<ruddr-watch>` messages typed into [teammate]'s agent, each as
+  /// its lines between the tags.
+  List<List<String>> watchesOf(Teammate teammate) => [
+    for (final text in typedInto(teammate))
+      if (text.startsWith('<ruddr-watch>\n'))
+        text
+            .substring(
+              '<ruddr-watch>\n'.length,
+              text.length - '\n</ruddr-watch>'.length,
+            )
+            .split('\n'),
+  ];
+
+  /// Waits until [teammate] was typed a `<ruddr-watch>` message holding a
+  /// line that starts with [start], and returns that message's lines; for
+  /// up to 15 s, as a test process beside others can stall for seconds (a
+  /// 300 ms gather's timer once fired 3.7 s late).
+  Future<List<String>> watchWith(Teammate teammate, String start) async {
+    List<String>? found() => watchesOf(
+      teammate,
+    ).where((lines) => lines.any((line) => line.startsWith(start))).firstOrNull;
+    await until(() => found() != null, within: const Duration(seconds: 15));
+    return found()!;
+  }
+
+  /// [coordinator]'s unit [name]'s row now.
+  Future<TeamUnit> unitOf(Teammate coordinator, String name) async =>
+      (await TeamUnit.db.findFirstRow(
+        _sessionBuilder.build(),
+        where: (t) =>
+            t.coordinatorChatId.equals(coordinator.chatId) &
+            t.name.equals(name),
+      ))!;
+
+  /// [coordinator]'s unit [name]'s steps, oldest first, as (kind, by).
+  Future<List<(UnitStepKind, String)>> stepsOf(
+    Teammate coordinator,
+    String name,
+  ) async {
+    final unit = await unitOf(coordinator, name);
+    return [
+      for (final step in await UnitStep.db.find(
+        _sessionBuilder.build(),
+        where: (t) => t.unitId.equals(unit.id!),
+        orderBy: (t) => t.id,
+      ))
+        (step.kind, step.by),
+    ];
+  }
+
+  /// The file [path] of [coordinator]'s units' folder, relative to it,
+  /// as it is now; null when it's not there.
+  String? fileOf(Teammate coordinator, String path) {
+    final file = File('$directory/units/${coordinator.chatId}/$path');
+    return file.existsSync() ? file.readAsStringSync() : null;
+  }
+
+  /// Member [member]'s queue in [coordinator]'s team as `ruddr agent ls`
+  /// gives it, from the rows: its unit in hand, then the rest, by name.
+  Future<List<String>> queueOf(Teammate coordinator, String member) async {
+    final view = units
+        .withWork(await chats.team.list(coordinator.token))
+        .firstWhere((view) => view.name == member);
+    return [?view.unit, ...?view.queue];
+  }
+
+  /// The line [coordinator]'s state item [block] says now, as its folder's
+  /// latest version holds it, read at once, as from a hook that can't
+  /// wait (mechanics only); null for none.
+  String? itemLineOf(Teammate coordinator, String block) {
+    final chat = chats.agents.chat(coordinator.chatId)!;
+    final folder = Directory(
+      '$directory/state/${chat.projectId}/${chat.id}/$block',
+    );
+    if (!folder.existsSync()) return null;
+    final versions = [
+      for (final entry in folder.listSync())
+        if (RegExp(r'/v([0-9]+)\.md$').firstMatch(entry.path) case final match?)
+          (int.parse(match[1]!), entry.path),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (versions.isEmpty) return null;
+    return File(versions.last.$2).readAsLinesSync().first.trim();
+  }
+
+  /// The names of what [coordinator]'s units' folder holds now, files and
+  /// folders alike.
+  List<String> filesOf(Teammate coordinator) {
+    final folder = Directory('$directory/units/${coordinator.chatId}');
+    if (!folder.existsSync()) return const [];
+    return [
+      for (final entry in folder.listSync())
+        entry.path.substring(entry.path.lastIndexOf('/') + 1),
+    ];
+  }
+
+  /// The file [path] of [coordinator]'s repository, relative to it, as it
+  /// is now; null when it's not there.
+  String? fileIn(Teammate coordinator, String path) {
+    final file = File('${repositoryOf(coordinator)}/$path');
+    return file.existsSync() ? file.readAsStringSync() : null;
+  }
+
+  /// Adds unit [name] for [implementer], both resting, then hands it on to
+  /// [reviewer] round after round until its round [round]'s review is
+  /// handed to the reviewer: each round before it given back with the
+  /// findings `fix: round <n>.` (mechanics only).
+  Future<void> inReview(
+    Teammate coordinator,
+    Teammate implementer,
+    Teammate reviewer,
+    String name, {
+    required int round,
+  }) async {
+    await units.add(
+      coordinator.token,
+      member: memberNameOf(implementer),
+      brief: briefOf(name, 'Reviewed'),
+    );
+    await watchWith(implementer, 'unit $name is yours');
+    for (var n = 1; n <= round; n++) {
+      await units.done(
+        implementer.token,
+        name,
+        await patchAdding(coordinator, '$name round $n'),
+        '',
+      );
+      await endTurn(implementer);
+      await watchWith(reviewer, 'unit $name to review, round $n');
+      if (n < round) {
+        await units.findings(reviewer.token, name, 'fix: round $n.');
+        await endTurn(reviewer);
+        await watchWith(implementer, 'unit $name findings, round $n');
+      }
+    }
+  }
+
+  /// [teammate]'s name in its team.
+  String memberNameOf(Teammate teammate) =>
+      chats.agents.chat(teammate.chatId)!.memberName!;
+}
+
+/// The units' timers, each held until the test fires it, whatever its
+/// clock reads then (mechanics only).
+final class HeldTimers {
+  final _made = <_HeldTimer>[];
+
+  /// A timer for [duration] that runs [callback] once fired, as the units
+  /// make theirs.
+  Timer create(Duration duration, void Function() callback) {
+    final timer = _HeldTimer(duration, callback);
+    _made.add(timer);
+    return timer;
+  }
+
+  /// What each timer neither fired nor cancelled was set for.
+  List<Duration> get running => [
+    for (final timer in _made)
+      if (timer.isActive) timer.duration,
+  ];
+
+  /// Fires the one timer running. Throws [StateError] when none, or more
+  /// than one, runs.
+  void fire() {
+    final running = [
+      for (final timer in _made)
+        if (timer.isActive) timer,
+    ];
+    if (running.length != 1) {
+      throw StateError('${running.length} of the units\' timers run, not one');
+    }
+    running.single.fire();
+  }
+}
+
+final class _HeldTimer implements Timer {
+  _HeldTimer(this.duration, this._callback);
+
+  final Duration duration;
+  final void Function() _callback;
+  var _active = true;
+  var _tick = 0;
+
+  void fire() {
+    _active = false;
+    _tick++;
+    _callback();
+  }
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _tick;
+}
+
+/// A brief for unit [name], titled [title]: its first line names it.
+String briefOf(String name, String title, {String body = 'Build it.'}) =>
+    '- **$name. $title** (a made-up unit)\n  $body';
+
+/// Our settings for these tests: the server-implementer's units in the
+/// standard lane, reviewed by the server-reviewer, the light-implementer's
+/// in the light lane, no compaction, and no stall.
+const quietTeam = '''
+lanes:
+  light: { review: coordinator }
+  standard: { review: reviewer, wake: [pass, third round], repeats: park }
+members:
+  server-implementer: { lane: standard, reviewer: server-reviewer }
+  light-implementer: { lane: light }
+compact:
+  reviewer: never
+  implementer: never
+stall: never
+''';

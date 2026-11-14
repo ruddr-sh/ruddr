@@ -9,6 +9,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../team/member_asks.dart';
+import 'owed_lines.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
 import 'asked_questions.dart';
@@ -60,6 +61,7 @@ final class DecisionService {
     required this.team,
     this.agents,
     this.asks,
+    this.units,
     this.images,
     this.git = 'git',
     this.environment,
@@ -91,6 +93,14 @@ final class DecisionService {
   /// The members' asks (S55), whose lines their coordinators are owed as
   /// your notes are; none without it.
   final MemberAsks? asks;
+
+  /// The units' lines (S79): the work handed on to the members of a
+  /// coordinator's team, and what wakes the coordinator, owed as your notes
+  /// are; none without it.
+  final OwedLines? units;
+
+  /// The sources of lines owed beside your notes: [asks] and [units].
+  late final List<OwedLines> _lineSources = [?asks, ?units];
 
   /// The chats' images (S72): your notes' and answers' images, and your
   /// writes' on pages, are kept with those of the decision's or the
@@ -173,8 +183,9 @@ final class DecisionService {
   /// The agents ready again, as [agents] tells them.
   StreamSubscription<int>? _ready;
 
-  /// The coordinators owed a member's ask, as [asks] tells them.
-  StreamSubscription<int>? _asksOwed;
+  /// The chats owed a member's ask or a unit's line, as [asks] and [units]
+  /// tell them.
+  final _linesOwed = <StreamSubscription<int>>[];
 
   /// The writes, one at a time, in the order the server took them.
   Future<void> _writing = Future.value();
@@ -182,6 +193,10 @@ final class DecisionService {
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
   var _isRead = false;
+
+  /// [loaded]'s: completed at once, its listeners told before [start]
+  /// returns; never for a start that failed.
+  final _loaded = Completer<void>.sync();
 
   /// Whether [close] ran: nothing follows a main after it.
   var _closed = false;
@@ -240,8 +255,10 @@ final class DecisionService {
         _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
       await _followMains();
-      // A member's ask is owed as a note is.
-      _asksOwed = asks?.owed.listen(_noteCame);
+      // A member's ask and a unit's line are owed as a note is.
+      for (final source in _lineSources) {
+        _linesOwed.add(source.owed.listen(_noteCame));
+      }
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
         if (_typing.contains(chatId)) {
@@ -252,6 +269,7 @@ final class DecisionService {
       });
       _isRead = true;
       if (!_read.isCompleted) _read.complete();
+      if (!_loaded.isCompleted) _loaded.complete();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
@@ -266,7 +284,10 @@ final class DecisionService {
     }
     _mains.clear();
     await _ready?.cancel();
-    await _asksOwed?.cancel();
+    for (final subscription in _linesOwed) {
+      await subscription.cancel();
+    }
+    _linesOwed.clear();
     for (final timer in _graces.values) {
       timer.cancel();
     }
@@ -1111,7 +1132,7 @@ final class DecisionService {
         return sendable > row.watchedUpTo;
       }) ||
       pages._owes(chatId) ||
-      (asks?.owes(chatId) ?? false);
+      _lineSources.any((source) => source.owes(chatId));
 
   /// One of your notes on chat [chatId]'s decisions or pages came: its
   /// watch gives it, else it's typed in.
@@ -1333,6 +1354,12 @@ final class DecisionService {
     }
     return null;
   }
+
+  /// Done once [start] read the decisions, [decisionIn] giving them from
+  /// then on: its listeners are told at once, before [start] returns, so
+  /// what they do comes before anything that follows the start. Never done
+  /// for a start that failed.
+  Future<void> get loaded => _loaded.future;
 
   /// Each decision's row as it changes, as [watch] tells it, at once: a
   /// listener reads [decisionIn] as it now stands.
@@ -1755,24 +1782,28 @@ final class DecisionService {
 
   /// Your notes and answers on chat [chatId]'s decisions, and your notes
   /// and writes on the pages it holds, that no watch had, and none typed
-  /// in, with its members' asks it wasn't given (S55): their lines, as
-  /// [nextNotes] prints them, oldest first, by decision and by page the
-  /// latest of them, and the asks' rows.
+  /// in, with its members' asks (S55) and its units' lines (S79) it wasn't
+  /// given: their lines, as [nextNotes] prints them, oldest first, by
+  /// decision and by page the latest of them, and by source the ids of the
+  /// asks' and the units' lines.
   Future<
     ({
       List<String> lines,
       Map<int, int> upTo,
       Map<int, int> pagesUpTo,
-      List<int> asked,
+      Map<OwedLines, List<int>> asked,
     })
   >
   _owedTo(int chatId) async {
     final onPages = await pages._owedTo(chatId);
-    final asked = asks?.owedTo(chatId) ?? const [];
+    final asked = {
+      for (final source in _lineSources) source: source.owedTo(chatId),
+    };
     final owed = <({DateTime at, int taken, String line, List<String> paths})>[
       ...onPages.lines,
-      for (final ask in asked)
-        (at: ask.at, taken: 0, line: ask.line, paths: const <String>[]),
+      for (final lines in asked.values)
+        for (final ask in lines)
+          (at: ask.at, taken: 0, line: ask.line, paths: const <String>[]),
     ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
@@ -1817,18 +1848,21 @@ final class DecisionService {
       lines: lines,
       upTo: upTo,
       pagesUpTo: onPages.upTo,
-      asked: [for (final ask in asked) ask.id],
+      asked: {
+        for (final MapEntry(key: source, value: lines) in asked.entries)
+          source: [for (final line in lines) line.id],
+      },
     );
   }
 
   /// Keeps in each row [upTo] names the latest of your notes and answers
   /// its agent had, by its id, in each page's row [pagesUpTo] names, the
-  /// latest of your notes and writes, and that the members' asks [asked]
-  /// went in.
+  /// latest of your notes and writes, and that the asks' and the units'
+  /// lines [asked] went in.
   Future<void> _given(
     Map<int, int> upTo,
     Map<int, int> pagesUpTo,
-    List<int> asked,
+    Map<OwedLines, List<int>> asked,
   ) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id]!;
@@ -1837,7 +1871,9 @@ final class DecisionService {
       }
     }
     await pages._given(pagesUpTo);
-    await asks?.given(asked);
+    for (final MapEntry(key: source, value: ids) in asked.entries) {
+      await source.given(ids);
+    }
   }
 
   /// The number of the latest of your notes and answers in [thread], the

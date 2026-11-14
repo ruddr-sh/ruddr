@@ -109,3 +109,16 @@ team:
   - stop:
   - detach:
   - addWorktree:
+units:
+  - add:
+  - move:
+  - drop:
+  - hold:
+  - release:
+  - answer:
+  - show:
+  - next:
+  - done:
+  - ask:
+  - findings:
+  - pass:

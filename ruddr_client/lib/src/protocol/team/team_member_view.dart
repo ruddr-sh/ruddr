@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 
@@ -25,6 +26,9 @@ abstract class TeamMemberView
     required this.agentKind,
     required this.state,
     this.message,
+    this.unit,
+    this.queue,
+    this.contextTokens,
   });
 
   factory TeamMemberView({
@@ -34,6 +38,9 @@ abstract class TeamMemberView
     required _i36msw6e.AgentKind agentKind,
     required String state,
     String? message,
+    String? unit,
+    List<String>? queue,
+    int? contextTokens,
   }) = _TeamMemberViewImpl;
 
   factory TeamMemberView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -46,6 +53,13 @@ abstract class TeamMemberView
       ),
       state: jsonSerialization['state'] as String,
       message: jsonSerialization['message'] as String?,
+      unit: jsonSerialization['unit'] as String?,
+      queue: jsonSerialization['queue'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['queue'],
+            ),
+      contextTokens: jsonSerialization['contextTokens'] as int?,
     );
   }
 
@@ -66,6 +80,15 @@ abstract class TeamMemberView
   /// Its status message, as hc reports it.
   String? message;
 
+  /// The unit it works on or reviews now (S79), as `S79`; null for none.
+  String? unit;
+
+  /// Its units after that one, in its queue's order (S79).
+  List<String>? queue;
+
+  /// Its agent's context now, in tokens; null when unknown.
+  int? contextTokens;
+
   /// Returns a shallow copy of this [TeamMemberView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -76,6 +99,9 @@ abstract class TeamMemberView
     _i36msw6e.AgentKind? agentKind,
     String? state,
     String? message,
+    String? unit,
+    List<String>? queue = const _isc.$UndefinedList<String>(),
+    int? contextTokens,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -87,6 +113,9 @@ abstract class TeamMemberView
       'agentKind': agentKind.toJson(),
       'state': state,
       if (message != null) 'message': message,
+      if (unit != null) 'unit': unit,
+      if (queue != null) 'queue': queue?.toJson(),
+      if (contextTokens != null) 'contextTokens': contextTokens,
     };
   }
 
@@ -100,6 +129,9 @@ abstract class TeamMemberView
       'agentKind': agentKind.toJson(),
       'state': state,
       if (message != null) 'message': message,
+      if (unit != null) 'unit': unit,
+      if (queue != null) 'queue': queue?.toJson(),
+      if (contextTokens != null) 'contextTokens': contextTokens,
     };
   }
 
@@ -119,6 +151,9 @@ class _TeamMemberViewImpl extends TeamMemberView {
     required _i36msw6e.AgentKind agentKind,
     required String state,
     String? message,
+    String? unit,
+    List<String>? queue,
+    int? contextTokens,
   }) : super._(
          name: name,
          chatId: chatId,
@@ -126,6 +161,9 @@ class _TeamMemberViewImpl extends TeamMemberView {
          agentKind: agentKind,
          state: state,
          message: message,
+         unit: unit,
+         queue: queue,
+         contextTokens: contextTokens,
        );
 
   /// Returns a shallow copy of this [TeamMemberView]
@@ -139,6 +177,9 @@ class _TeamMemberViewImpl extends TeamMemberView {
     _i36msw6e.AgentKind? agentKind,
     String? state,
     Object? message = _Undefined,
+    Object? unit = _Undefined,
+    List<String>? queue = const _isc.$UndefinedList<String>(),
+    Object? contextTokens = _Undefined,
   }) {
     return TeamMemberView(
       name: name ?? this.name,
@@ -147,6 +188,11 @@ class _TeamMemberViewImpl extends TeamMemberView {
       agentKind: agentKind ?? this.agentKind,
       state: state ?? this.state,
       message: message is String? ? message : this.message,
+      unit: unit is String? ? unit : this.unit,
+      queue: queue is _isc.UndefinedSentinel
+          ? this.queue?.map((e0) => e0).toList()
+          : queue,
+      contextTokens: contextTokens is int? ? contextTokens : this.contextTokens,
     );
   }
 }

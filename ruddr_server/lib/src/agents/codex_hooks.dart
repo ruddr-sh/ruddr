@@ -119,3 +119,26 @@ Future<CodexHookInstall> installCodexSessionStartHook({
   await next.rename(file.path);
   return replacing ? CodexHookInstall.replaced : CodexHookInstall.installed;
 }
+
+/// The one sandbox rule a Codex member needs for the team through Ruddr
+/// (S79; design page 10, Its sandbox): it reads its queue and its units
+/// with `ruddr unit next` and `ruddr unit show`, which reach the server,
+/// beside `team.rules`' rule for mail.
+const codexUnitRule =
+    'prefix_rule(pattern=["ruddr", "unit", ["next", "show"]], '
+    'decision="allow")\n';
+
+/// Writes [codexUnitRule] as `rules/ruddr.rules` in [codexHome], the file
+/// of Ruddr's own beside the owner's: whole, so an install from before is
+/// replaced. Returns whether it changed the file.
+Future<bool> installCodexUnitRule({required String codexHome}) async {
+  final file = File('$codexHome/rules/ruddr.rules');
+  if (await file.exists() && await file.readAsString() == codexUnitRule) {
+    return false;
+  }
+  await file.parent.create(recursive: true);
+  final next = File('${file.path}.tmp-$pid');
+  await next.writeAsString(codexUnitRule);
+  await next.rename(file.path);
+  return true;
+}

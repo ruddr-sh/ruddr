@@ -1,0 +1,20 @@
+### A line a unit's step owes a chat (S79): the work handed on to a member,
+### or what wakes the coordinator. It goes once, as a line of the chat's
+### watch, or typed in as one when no watch waits, as your notes do.
+class: UnitLine
+table: unit_line
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  unitId: int, relation(parent=team_unit, onDelete=Cascade)
+  at: DateTime
+  ### The line, its first line, and any text it carries under it.
+  line: String
+  ### Whether it wakes the coordinator: such lines wait a minute for those
+  ### that come with them, and go as one.
+  wakes: bool
+  ### When it went in: given by a watch, or typed in and taken by hc. Null
+  ### while it's owed.
+  toldAt: DateTime?
+indexes:
+  unit_line_chat_idx:
+    fields: chatId

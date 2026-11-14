@@ -12,6 +12,7 @@ import 'note.dart';
 import 'page.dart';
 import 'savings.dart';
 import 'state.dart';
+import 'unit.dart';
 import 'usage.dart';
 import 'worktree.dart';
 
@@ -33,6 +34,7 @@ final class RuddrCommandRunner
       PageCommand(context),
       NoteCommand(context),
       StateCommand(context),
+      UnitCommand(context),
       savingsCommand(context),
     ]);
   }

@@ -34,7 +34,9 @@ Usage:
       gave, in the owner's Needs you, with the note you pipe in, where it
       calls: `forwarded <name>'s <item>`. Allowing is the owner's alone.
   $cliName agent ls
-      Lists your team, one line each: name, role, agent, state, message.
+      Lists your team, one line each: name, role, agent, state, then, when
+      known, its unit in hand, `unit:S79`, its queue after it,
+      `queue:S80,S93`, and its context, `context:182k`, then its message.
   $cliName agent stop <name>
       Stops a member of yours.
   $cliName agent detach <name>
@@ -44,6 +46,54 @@ Usage:
       launch is a chat's own; a stopped one resumes as one.
   $cliName worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.
+  $cliName unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] <<'MD'
+      Adds a unit for your member from the brief you pipe in, whose first
+      line names it, as `- **S79. Its title**`: in the member's lane, with
+      its reviewer, as the team's settings give them, else --review; queued
+      after its last, or the unit --after names; built over a unit not
+      landed yet with --over, whose patch its review applies first; started
+      once another lands with --after-land; held until released with
+      --hold; shown by your state's item --item. Its brief is a file in
+      Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints
+      `S79 · queued for <member> · 2nd`.
+  $cliName unit move <unit> --after <unit> | --first | --to <member>
+      Moves a unit not started yet in its member's queue, or to another
+      member's, last: `S79 · <member>'s 1st`.
+  $cliName unit drop <unit>
+      Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.
+  $cliName unit hold <unit>…
+  $cliName unit release <unit>… [--flag]
+      Holds units where they are: a member that has one in hand keeps its
+      work as a patch and takes it out of its tree, and none starts until
+      released, which hands it on again. A parked unit, released once the
+      owner allows another fix, goes back to its member with its findings;
+      with --flag, its repeat is kept as a flag and it passes.
+  $cliName unit answer <unit> <<'MD'
+      Answers the last question on the unit, to the member that asked.
+  $cliName unit show <unit>
+      Prints the unit: its status, its member and reviewer, its steps and
+      its brief.
+  $cliName unit next
+      Prints your unit: the one you work on, its findings first, else your
+      next, which you start; for a reviewer, the one to review, its
+      worktree made at the coordinator's HEAD with its patch applied, and
+      its round; then your queue after it. After a compaction, the same
+      call brings it back.
+  $cliName unit done <unit> --patch <file> <<'MD'
+      Hands your unit on with its patch and the note you pipe in, its flags
+      too: to its reviewer, or to your coordinator for a light one. The
+      patch must apply on the coordinator's HEAD. Prints
+      `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn:
+      your next comes as a line.
+  $cliName unit ask <unit> [--block] <<'MD'
+      Asks your coordinator the question you pipe in, your default first;
+      with --block, one you can't go on without. Its answer comes as a line.
+  $cliName unit findings <unit> [--repeats] <<'MD'
+      Gives the findings you pipe in of a unit you review to its member. From
+      a third review on, --repeats says a blocker repeats what an earlier
+      round fixed, which parks the unit as the owner's question.
+  $cliName unit pass <unit>
+      Passes a unit you review: it's ready to land.
   $cliName decision open --topic <topic> --waits [--several] <<'MD'
   $cliName decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
       Opens a decision in your project's topic, lowercase letters, digits

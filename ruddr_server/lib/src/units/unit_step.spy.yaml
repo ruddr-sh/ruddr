@@ -1,0 +1,19 @@
+### One step of a unit (S79), with its time: what `ruddr unit show` lists,
+### and what the state's items draw. A question, an answer, a done's note
+### and findings keep their text on the unit.
+class: UnitStep
+table: unit_step
+fields:
+  unitId: int, relation(parent=team_unit, onDelete=Cascade)
+  at: DateTime
+  kind: UnitStepKind
+  ### Who took it: a member's name, or `coordinator`; `ruddr` for the
+  ### server's own.
+  by: String
+  ### The unit's round then.
+  round: int
+  text: String?
+  patchSha: String?
+indexes:
+  unit_step_unit_idx:
+    fields: unitId

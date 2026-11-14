@@ -1688,7 +1688,8 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
-  /// The caller's team, and what each is doing.
+  /// The caller's team, and what each is doing: with each member's unit in
+  /// hand, its queue and its context (S79; Units.withWork).
   _ida.Future<List<_iliqunfn.TeamMemberView>> list(String token) =>
       caller.callServerEndpoint<List<_iliqunfn.TeamMemberView>>(
         'team',
@@ -1739,6 +1740,209 @@ class EndpointTeam extends _isc.EndpointRef {
   );
 }
 
+/// `ruddr unit` (S79; design page 10, Through Ruddr): a coordinator's
+/// units, their files and their handing on. Each call carries the calling
+/// agent's token, from its RUDDR_TOKEN, and acts in that chat's team, and
+/// returns the CLI's line. Errors are [AgentException]s, as [Units] says.
+/// {@category Endpoint}
+class EndpointUnits extends _isc.EndpointRef {
+  EndpointUnits(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'units';
+
+  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]).
+  _ida.Future<String> add(
+    String token,
+    String member,
+    String? review,
+    String? after,
+    String? over,
+    String? afterLand,
+    bool hold,
+    String? item,
+    String brief,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'add',
+    {
+      'token': token,
+      'member': member,
+      'review': review,
+      'after': after,
+      'over': over,
+      'afterLand': afterLand,
+      'hold': hold,
+      'item': item,
+      'brief': brief,
+    },
+  );
+
+  /// `ruddr unit move <unit>` ([Units.move]).
+  _ida.Future<String> move(
+    String token,
+    String unit,
+    String? after,
+    bool first,
+    String? to,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'move',
+    {
+      'token': token,
+      'unit': unit,
+      'after': after,
+      'first': first,
+      'to': to,
+    },
+  );
+
+  /// `ruddr unit drop <unit>` ([Units.drop]).
+  _ida.Future<String> drop(
+    String token,
+    String unit,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'drop',
+    {
+      'token': token,
+      'unit': unit,
+    },
+  );
+
+  /// `ruddr unit hold <unit>…` ([Units.hold]).
+  _ida.Future<String> hold(
+    String token,
+    List<String> units,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'hold',
+    {
+      'token': token,
+      'units': units,
+    },
+  );
+
+  /// `ruddr unit release <unit>…`, a parked one's repeat kept as a flag
+  /// with [flag] ([Units.release]).
+  _ida.Future<String> release(
+    String token,
+    List<String> units,
+    bool flag,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'release',
+    {
+      'token': token,
+      'units': units,
+      'flag': flag,
+    },
+  );
+
+  /// `ruddr unit answer <unit>`, the answer [text] piped in
+  /// ([Units.answer]).
+  _ida.Future<String> answer(
+    String token,
+    String unit,
+    String text,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'answer',
+    {
+      'token': token,
+      'unit': unit,
+      'text': text,
+    },
+  );
+
+  /// `ruddr unit show <unit>` ([Units.show]).
+  _ida.Future<String> show(
+    String token,
+    String unit,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'show',
+    {
+      'token': token,
+      'unit': unit,
+    },
+  );
+
+  /// `ruddr unit next` ([Units.next]).
+  _ida.Future<String> next(String token) => caller.callServerEndpoint<String>(
+    'units',
+    'next',
+    {'token': token},
+  );
+
+  /// `ruddr unit done <unit> --patch <file>`, [patch] an absolute path and
+  /// its note [note] piped in ([Units.done]).
+  _ida.Future<String> done(
+    String token,
+    String unit,
+    String patch,
+    String note,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'done',
+    {
+      'token': token,
+      'unit': unit,
+      'patch': patch,
+      'note': note,
+    },
+  );
+
+  /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
+  /// piped in ([Units.ask]).
+  _ida.Future<String> ask(
+    String token,
+    String unit,
+    bool block,
+    String text,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'ask',
+    {
+      'token': token,
+      'unit': unit,
+      'block': block,
+      'text': text,
+    },
+  );
+
+  /// `ruddr unit findings <unit>`, with `--repeats` [repeats], the findings
+  /// [text] piped in ([Units.findings]).
+  _ida.Future<String> findings(
+    String token,
+    String unit,
+    bool repeats,
+    String text,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'findings',
+    {
+      'token': token,
+      'unit': unit,
+      'repeats': repeats,
+      'text': text,
+    },
+  );
+
+  /// `ruddr unit pass <unit>` ([Units.pass]).
+  _ida.Future<String> pass(
+    String token,
+    String unit,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'pass',
+    {
+      'token': token,
+      'unit': unit,
+    },
+  );
+}
+
 class Client extends _isc.ServerpodClientShared {
   Client(
     String host, {
@@ -1781,6 +1985,7 @@ class Client extends _isc.ServerpodClientShared {
     roles = EndpointRoles(this);
     state = EndpointState(this);
     team = EndpointTeam(this);
+    units = EndpointUnits(this);
   }
 
   late final EndpointAgents agents;
@@ -1813,6 +2018,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointTeam team;
 
+  late final EndpointUnits units;
+
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
@@ -1830,6 +2037,7 @@ class Client extends _isc.ServerpodClientShared {
     'roles': roles,
     'state': state,
     'team': team,
+    'units': units,
   };
 
   @override

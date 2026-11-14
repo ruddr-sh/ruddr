@@ -308,4 +308,54 @@ void main() {
       },
     );
   });
+
+  group('Given a Codex home whose team.rules allows mail,', () {
+    late Directory codexHome;
+
+    setUpAll(() async {
+      codexHome = await Directory.systemTemp.createTemp('codex.');
+      addTearDown(() => codexHome.delete(recursive: true));
+      await Directory('${codexHome.path}/rules').create();
+      await File('${codexHome.path}/rules/team.rules').writeAsString(
+        'prefix_rule(pattern=["python3", "team.py", "mail"], '
+        'decision="allow")\n',
+      );
+    });
+
+    group('when the members\' unit rule is installed,', () {
+      late bool changed;
+      late String rule;
+      late String team;
+
+      setUpAll(() async {
+        changed = await installCodexUnitRule(codexHome: codexHome.path);
+        rule = await File(
+          '${codexHome.path}/rules/ruddr.rules',
+        ).readAsString();
+        team = await File('${codexHome.path}/rules/team.rules').readAsString();
+      });
+
+      test(
+        'then ruddr.rules beside it holds one rule, for `ruddr unit next` and `show` alone.',
+        () {
+          expect(
+            (changed, rule),
+            (
+              true,
+              'prefix_rule(pattern=["ruddr", "unit", ["next", "show"]], '
+                  'decision="allow")\n',
+            ),
+          );
+        },
+      );
+
+      test('then team.rules is as it was.', () {
+        expect(
+          team,
+          'prefix_rule(pattern=["python3", "team.py", "mail"], '
+          'decision="allow")\n',
+        );
+      });
+    });
+  });
 }

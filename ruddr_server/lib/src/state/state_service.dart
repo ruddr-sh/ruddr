@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:serverpod/serverpod.dart' show Session, Transaction;
+
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
@@ -215,6 +217,21 @@ final class StateService {
           }),
         ),
       );
+      // The state starts before the decisions (`run`), so a watch till
+      // they're read shows no wait: once they are, whatever the order, the
+      // items' waits are read again and each watch told them.
+      if (decisions case final decisions?) {
+        unawaited(
+          decisions.loaded.then((_) => _write(_waitsRead)).catchError((
+            Object error,
+          ) {
+            _log(
+              'could not tell the items that wait on a decision: '
+              '$error',
+            );
+          }),
+        );
+      }
       if (!_read.isCompleted) _read.complete();
       _headlines.keys.forEach(_tellHeadline);
     } on Object catch (error, stack) {
@@ -372,6 +389,181 @@ final class StateService {
       );
       return '$block · v${written.latestVersion}';
     });
+  }
+
+  /// Whether chat [chatId]'s state has the feature or fix [block], in
+  /// progress, up next or done: what a unit's `--item` names (S79).
+  Future<bool> hasItem(int chatId, String block) async {
+    await _read.future;
+    final row = _rowOf(chatId, block);
+    return row != null && _isWork(row.kind);
+  }
+
+  /// Runs [write], a unit's write, with the next version of chat
+  /// [chatId]'s feature or fix that shows the unit, [item], written in its
+  /// transaction (S79; design page 10; team/p7 C): [write] calls what it's
+  /// given inside its transaction, and a restart finds the item saying what
+  /// the unit's rows say. Its record goes first, its Markdown beside it
+  /// aside until the transaction commits ([_settled] finishes one a stop
+  /// left), and its row in the transaction; then the watchers are told,
+  /// before [write]'s caller goes on. One at a time with the state's other
+  /// writes.
+  ///
+  /// The version holds the item's new line, in progress, an item up next
+  /// or done going on, or done as the unit landed or went; its members the
+  /// item's [UnitItem.who] when given. Nothing for no [item], an item that's
+  /// gone or a fact or a flag now, which the log says unless it's done, as
+  /// an item done and cleared is, or one that says it already.
+  Future<T> unitItem<T>(
+    int chatId,
+    UnitItem? item,
+    Future<T> Function(
+      Future<void> Function(Session session, Transaction transaction) writeItem,
+    )
+    write,
+  ) async {
+    await _read.future;
+    final chat = team.agents.chat(chatId);
+    final projectId = chat?.projectId;
+    if (item == null || chat == null || projectId == null) {
+      return write((_, _) async {});
+    }
+    final _Caller caller = (chat: chat, projectId: projectId);
+    return _write(() async {
+      _UnitVersion? written;
+      final result = await write((session, transaction) async {
+        written = await _unitVersion(caller, item, session, transaction);
+      });
+      if (written case final written?) {
+        try {
+          await File('${written.markdown}$_aside').rename(written.markdown);
+          await _kept(
+            written.row,
+            written.saved,
+            item.line,
+            version: written.version,
+            at: written.at,
+          );
+        } on FileSystemException catch (error) {
+          // Committed: the next start finishes it ([_settled]).
+          _log(
+            'chat $chatId\'s ${item.block}: its unit\'s version waits for the '
+            'next start: ${error.message}',
+          );
+        }
+      }
+      return result;
+    });
+  }
+
+  /// What chat [caller]'s unit [item] writes in [transaction]: the record
+  /// and the Markdown, aside, of its block's next version, and its row;
+  /// null when it writes none.
+  Future<_UnitVersion?> _unitVersion(
+    _Caller caller,
+    UnitItem item,
+    Session session,
+    Transaction transaction,
+  ) async {
+    final row = _rowOf(caller.chat.id!, item.block);
+    if (row == null || !_isWork(row.kind)) {
+      if (!item.done) {
+        _log(
+          'chat ${caller.chat.id} has no item ${item.block} for its unit\'s '
+          'line: ${item.line}',
+        );
+      }
+      return null;
+    }
+    final members = item.who == null
+        ? row.members
+        : [
+            for (final name in {...?item.who})
+              ?_memberOrNull(caller.chat, name),
+          ];
+    if (!row.upNext &&
+        (row.droppedAt != null) == item.done &&
+        _sameMembers(row.members, members) &&
+        await _latestIs(row, item.line)) {
+      return null;
+    }
+    final next = await _nextRecord(
+      caller,
+      row,
+      item.block,
+      title: row.title,
+      members: members,
+      dropped: item.done,
+      item: (
+        kind: row.kind,
+        upNext: false,
+        waits: item.done ? null : row.waits,
+      ),
+    );
+    await _writeWhole('${next.markdown}$_aside', item.line);
+    final saved = await StateBlock.db.updateRow(
+      session,
+      next.row,
+      transaction: transaction,
+    );
+    return (
+      row: row,
+      saved: saved,
+      version: next.version,
+      at: next.at,
+      markdown: next.markdown,
+    );
+  }
+
+  /// What a version's Markdown is named while the unit's transaction that
+  /// writes it hasn't committed ([unitItem]).
+  static const _aside = '.aside';
+
+  /// Finishes the version a unit's transaction wrote in [row]'s folder and
+  /// committed, its Markdown still aside as the server stopped, and removes
+  /// one whose transaction never committed ([unitItem]).
+  Future<void> _settled(StateBlock row) async {
+    final folder = Directory('$directory/${row.folder}');
+    if (!await folder.exists()) return;
+    await for (final entry in folder.list(followLinks: false)) {
+      final name = _nameOf(entry);
+      if (entry is! File || !name.endsWith('.md$_aside')) continue;
+      final kept = '${folder.path}/v${row.latestVersion}.md';
+      if (entry.path == '$kept$_aside' && !await File(kept).exists()) {
+        await entry.rename(kept);
+        _log('chat ${row.chatId}\'s ${row.block} v${row.latestVersion} kept');
+      } else {
+        await entry.delete();
+      }
+    }
+  }
+
+  /// Whether [a] and [b] are the same members, in the same order.
+  static bool _sameMembers(List<StateMember> a, List<StateMember> b) =>
+      a.length == b.length &&
+      [
+        for (var i = 0; i < a.length; i++)
+          a[i].name == b[i].name && a[i].chatId == b[i].chatId,
+      ].every((same) => same);
+
+  /// Whether [row]'s latest version says [markdown], its blank lines at
+  /// either end aside; a version that can't be read doesn't.
+  Future<bool> _latestIs(StateBlock row, String markdown) async {
+    try {
+      return _trimmedMarkdown(await _markdownOf(row, row.latestVersion)) ==
+          _trimmedMarkdown(markdown);
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// [name] of [chat]'s team as an item's member; null for none now.
+  StateMember? _memberOrNull(Chat chat, String name) {
+    try {
+      return StateMember(name: name, chatId: team.chatNamed(chat, name).id!);
+    } on AgentException {
+      return null;
+    }
   }
 
   /// Moves feature or fix [block] of the caller's chat to done with its
@@ -1065,6 +1257,38 @@ final class StateService {
     bool dropped = false,
     required _Item item,
   }) async {
+    final next = await _nextRecord(
+      caller,
+      row,
+      block,
+      title: title,
+      members: members,
+      dropped: dropped,
+      item: item,
+    );
+    await _writeOnce(next.markdown, markdown);
+    final saved = await withSession(
+      (session) => row == null
+          ? StateBlock.db.insertRow(session, next.row)
+          : StateBlock.db.updateRow(session, next.row),
+    );
+    return _kept(row, saved, markdown, version: next.version, at: next.at);
+  }
+
+  /// Block [block]'s next version's record, in [row]'s folder or a new one
+  /// of [caller]'s chat for no [row], as [item] has it, written; returns
+  /// its row, unsaved, its number, its time, and the path its Markdown
+  /// goes to.
+  Future<({StateBlock row, int version, DateTime at, String markdown})>
+  _nextRecord(
+    _Caller caller,
+    StateBlock? row,
+    String block, {
+    required String? title,
+    required List<StateMember> members,
+    required bool dropped,
+    required _Item item,
+  }) async {
     final folder =
         row?.folder ?? 'state/${caller.projectId}/${caller.chat.id}/$block';
     final path = '$directory/$folder';
@@ -1087,28 +1311,39 @@ final class StateService {
         'waits': ?item.waits,
       }),
     );
-    await _writeOnce('$path/v$version.md', markdown);
-    final written = StateBlock(
-      id: row?.id,
-      chatId: caller.chat.id!,
-      block: block,
-      title: title,
-      members: members,
-      latestVersion: version,
-      changedAt: at,
-      droppedAt: dropped ? at : null,
-      folder: folder,
-      typedUpTo: row?.typedUpTo ?? 0,
-      kind: item.kind,
-      upNext: item.upNext,
-      waits: item.waits,
-      readVersion: row?.readVersion ?? 0,
+    return (
+      row: StateBlock(
+        id: row?.id,
+        chatId: caller.chat.id!,
+        block: block,
+        title: title,
+        members: members,
+        latestVersion: version,
+        changedAt: at,
+        droppedAt: dropped ? at : null,
+        folder: folder,
+        typedUpTo: row?.typedUpTo ?? 0,
+        kind: item.kind,
+        upNext: item.upNext,
+        waits: item.waits,
+        readVersion: row?.readVersion ?? 0,
+      ),
+      version: version,
+      at: at,
+      markdown: '$path/v$version.md',
     );
-    final saved = await withSession(
-      (session) => row == null
-          ? StateBlock.db.insertRow(session, written)
-          : StateBlock.db.updateRow(session, written),
-    );
+  }
+
+  /// Keeps [saved], the row of [row]'s block, or a new one, written at
+  /// [version], [markdown], at [at], and tells the watchers.
+  Future<StateBlock> _kept(
+    StateBlock? row,
+    StateBlock saved,
+    String markdown, {
+    required int version,
+    required DateTime at,
+  }) async {
+    final block = saved.block;
     // The lines read so far, while they end at the version before: one a
     // failed write left in the folder is read again.
     final lines = row == null ? null : _lines.remove(row.id!);
@@ -1385,6 +1620,8 @@ final class StateService {
     }
     for (final row in [..._rows.values]) {
       folders.remove(row.folder);
+      // A unit's version its row holds comes in first (S79).
+      await _settled(row);
       final last = await _lastVersionIn(row.folder);
       if (last == null) {
         await withSession((session) => StateBlock.db.deleteRow(session, row));
@@ -1645,6 +1882,20 @@ final class StateService {
     }
   }
 
+  /// Tells the watchers each item that waits on a decision and was shown
+  /// again, its wait as the decisions read it now: a view made before they
+  /// were read showed none, and one made since may show it, so each watcher
+  /// is told, whatever it saw, with no write.
+  Future<void> _waitsRead() async {
+    for (final row in [..._rows.values]) {
+      if (row.waits == null || !_toldWaits.containsKey(row.id)) continue;
+      _tell(
+        row.chatId,
+        StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
+      );
+    }
+  }
+
   /// The project [row]'s chat is in, as its folder names it.
   static int _projectOf(StateBlock row) => int.parse(row.folder.split('/')[1]);
 
@@ -1797,6 +2048,21 @@ typedef _Version = ({
 /// What an item is and where it stands, as a version has it: its kind,
 /// whether it's up next, and the decision it waits on, as `sync/p3`.
 typedef _Item = ({StateItemKind kind, bool upNext, String? waits});
+
+/// The item a unit shows, as its unit writes it (S79): its [block], its
+/// new [line], its members [who] when given, and whether it's [done].
+typedef UnitItem = ({String block, String line, List<String>? who, bool done});
+
+/// A unit's version of its item, written in the unit's transaction: [row]
+/// as it was, [saved] as its transaction writes it, and the version's
+/// number, time and Markdown's path.
+typedef _UnitVersion = ({
+  StateBlock row,
+  StateBlock saved,
+  int version,
+  DateTime at,
+  String markdown,
+});
 
 /// What a block of `ruddr state set` is: a fix, in progress.
 const _Item _aBlock = (kind: StateItemKind.fix, upNext: false, waits: null);

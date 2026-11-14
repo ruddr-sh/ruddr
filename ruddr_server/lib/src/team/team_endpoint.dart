@@ -94,9 +94,10 @@ class TeamEndpoint extends Endpoint {
     String note,
   ) => RuddrServices.memberAnswers.forward(token, name, item, note);
 
-  /// The caller's team, and what each is doing.
-  Future<List<TeamMemberView>> list(Session session, String token) =>
-      RuddrServices.team.list(token);
+  /// The caller's team, and what each is doing: with each member's unit in
+  /// hand, its queue and its context (S79; Units.withWork).
+  Future<List<TeamMemberView>> list(Session session, String token) async =>
+      RuddrServices.units.withWork(await RuddrServices.team.list(token));
 
   /// Stops the caller's member [name]; false when it had ended.
   Future<bool> stop(Session session, String token, String name) =>

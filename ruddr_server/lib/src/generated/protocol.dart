@@ -138,6 +138,11 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'units/team_unit.dart' as _i3jseyln;
+import 'units/unit_line.dart' as _ij5p11qa;
+import 'units/unit_status.dart' as _ifp8tk3f;
+import 'units/unit_step.dart' as _ilhkkugp;
+import 'units/unit_step_kind.dart' as _ixpy1uf2;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -249,6 +254,11 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'units/team_unit.dart';
+export 'units/unit_line.dart';
+export 'units/unit_status.dart';
+export 'units/unit_step.dart';
+export 'units/unit_step_kind.dart';
 
 class Protocol extends _is.DatabaseSerializationManager
     implements _is.DatabaseProtocolDeserializationProvider {
@@ -374,6 +384,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead>,
           _is.getType<_i6c78sgh.ChatTranscript>,
           _is.getType<_it4fccl7.CompactionCause>,
+          _is.getType<_i3jseyln.TeamUnit>,
+          _is.getType<_ij5p11qa.UnitLine>,
+          _is.getType<_ifp8tk3f.UnitStatus>,
+          _is.getType<_ilhkkugp.UnitStep>,
+          _is.getType<_ixpy1uf2.UnitStepKind>,
           _is.getType<_itog65rr.AgentErrorKind?>,
           _is.getType<_i5njomxk.AgentException?>,
           _is.getType<_izkpm8ig.AgentKind?>,
@@ -485,6 +500,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead?>,
           _is.getType<_i6c78sgh.ChatTranscript?>,
           _is.getType<_it4fccl7.CompactionCause?>,
+          _is.getType<_i3jseyln.TeamUnit?>,
+          _is.getType<_ij5p11qa.UnitLine?>,
+          _is.getType<_ifp8tk3f.UnitStatus?>,
+          _is.getType<_ilhkkugp.UnitStep?>,
+          _is.getType<_ixpy1uf2.UnitStepKind?>,
           _is.getType<List<String>>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _is.getType<List<_i7toboks.AgentView>>,
@@ -649,6 +669,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'TeamUnit',
+          'UnitLine',
+          'UnitStatus',
+          'UnitStep',
+          'UnitStepKind',
         ],
       );
 
@@ -2378,6 +2403,359 @@ class Protocol extends _is.DatabaseSerializationManager
       ],
       managed: true,
     ),
+    _isp.TableDefinition(
+      name: 'team_unit',
+      dartName: 'TeamUnit',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'coordinatorChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'member',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'reviewer',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lane',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'status',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:UnitStatus',
+        ),
+        _isp.ColumnDefinition(
+          name: 'heldFrom',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:UnitStatus?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'place',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'overUnit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'afterLand',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'item',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'round',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'patchSha',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'addedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'doneAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'passedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'landedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'handedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'steppedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'stalledAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'team_unit_fk_0',
+          columns: ['coordinatorChatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'team_unit_name_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'coordinatorChatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'name',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'unit_line',
+      dartName: 'UnitLine',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'unitId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'line',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wakes',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toldAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'unit_line_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+        _isp.ForeignKeyDefinition(
+          constraintName: 'unit_line_fk_1',
+          columns: ['unitId'],
+          referenceTable: 'team_unit',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'unit_line_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'unit_step',
+      dartName: 'UnitStep',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'unitId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:UnitStepKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'by',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'round',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'patchSha',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'unit_step_fk_0',
+          columns: ['unitId'],
+          referenceTable: 'team_unit',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'unit_step_unit_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'unitId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
@@ -2737,6 +3115,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
+    }
+    if (t == _i3jseyln.TeamUnit) {
+      return _i3jseyln.TeamUnit.fromJson(data) as T;
+    }
+    if (t == _ij5p11qa.UnitLine) {
+      return _ij5p11qa.UnitLine.fromJson(data) as T;
+    }
+    if (t == _ifp8tk3f.UnitStatus) {
+      return _ifp8tk3f.UnitStatus.fromJson(data) as T;
+    }
+    if (t == _ilhkkugp.UnitStep) {
+      return _ilhkkugp.UnitStep.fromJson(data) as T;
+    }
+    if (t == _ixpy1uf2.UnitStepKind) {
+      return _ixpy1uf2.UnitStepKind.fromJson(data) as T;
     }
     if (t == _is.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
@@ -3116,6 +3509,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_it4fccl7.CompactionCause?>()) {
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i3jseyln.TeamUnit?>()) {
+      return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ij5p11qa.UnitLine?>()) {
+      return (data != null ? _ij5p11qa.UnitLine.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ifp8tk3f.UnitStatus?>()) {
+      return (data != null ? _ifp8tk3f.UnitStatus.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ilhkkugp.UnitStep?>()) {
+      return (data != null ? _ilhkkugp.UnitStep.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixpy1uf2.UnitStepKind?>()) {
+      return (data != null ? _ixpy1uf2.UnitStepKind.fromJson(data) : null) as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -3569,6 +3977,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _i3jseyln.TeamUnit => 'TeamUnit',
+      _ij5p11qa.UnitLine => 'UnitLine',
+      _ifp8tk3f.UnitStatus => 'UnitStatus',
+      _ilhkkugp.UnitStep => 'UnitStep',
+      _ixpy1uf2.UnitStepKind => 'UnitStepKind',
       _ => null,
     };
   }
@@ -3805,6 +4218,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _i3jseyln.TeamUnit():
+        return 'TeamUnit';
+      case _ij5p11qa.UnitLine():
+        return 'UnitLine';
+      case _ifp8tk3f.UnitStatus():
+        return 'UnitStatus';
+      case _ilhkkugp.UnitStep():
+        return 'UnitStep';
+      case _ixpy1uf2.UnitStepKind():
+        return 'UnitStepKind';
     }
     className = _isp.Protocol().getClassNameForObject(data);
     if (className != null) {
@@ -4152,6 +4575,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
     }
+    if (dataClassName == 'TeamUnit') {
+      return deserialize<_i3jseyln.TeamUnit>(data['data']);
+    }
+    if (dataClassName == 'UnitLine') {
+      return deserialize<_ij5p11qa.UnitLine>(data['data']);
+    }
+    if (dataClassName == 'UnitStatus') {
+      return deserialize<_ifp8tk3f.UnitStatus>(data['data']);
+    }
+    if (dataClassName == 'UnitStep') {
+      return deserialize<_ilhkkugp.UnitStep>(data['data']);
+    }
+    if (dataClassName == 'UnitStepKind') {
+      return deserialize<_ixpy1uf2.UnitStepKind>(data['data']);
+    }
     if (dataClassName.startsWith('serverpod.')) {
       return _isp.Protocol().deserializeByClassName({
         ...data,
@@ -4208,6 +4646,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iijholvw.MemberAsk.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
+      case _i3jseyln.TeamUnit:
+        return _i3jseyln.TeamUnit.t;
+      case _ij5p11qa.UnitLine:
+        return _ij5p11qa.UnitLine.t;
+      case _ilhkkugp.UnitStep:
+        return _ilhkkugp.UnitStep.t;
     }
     return null;
   }

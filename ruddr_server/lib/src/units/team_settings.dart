@@ -1,0 +1,372 @@
+import 'dart:io';
+
+import 'package:yaml/yaml.dart';
+
+/// A lane of the team's settings (S79): who reviews a unit in it, the
+/// coordinator's gate, whose every done wakes it, or its member's
+/// reviewer; who may rewrite its tests; what of a reviewer's review wakes
+/// the coordinator, beside what wakes it in every lane; and whether, from a
+/// third review on, a blocker that repeats what an earlier round fixed
+/// parks the unit as the owner's question.
+typedef Lane = ({
+  bool byCoordinator,
+  String? tests,
+  bool wakesOnPass,
+  bool wakesOnThirdRound,
+  bool parksRepeats,
+});
+
+/// A member's defaults for the units it builds: its lane and its reviewer.
+typedef MemberDefaults = ({String lane, String? reviewer});
+
+/// The team's workflow, as one instance's settings hold it (S79; design
+/// page 10, Our workflow, as settings).
+final class TeamWorkflow {
+  const TeamWorkflow({
+    required this.lanes,
+    required this.members,
+    required this.compactReviewer,
+    required this.compactImplementer,
+    required this.stall,
+  });
+
+  /// The lanes, by name.
+  final Map<String, Lane> lanes;
+
+  /// Each member's defaults, by its name in the team.
+  final Map<String, MemberDefaults> members;
+
+  /// Over how many tokens a reviewer compacts before a new unit's review:
+  /// 0 always, null never.
+  final int? compactReviewer;
+
+  /// Over how many tokens an idle implementer compacts before its next
+  /// unit: 0 always, null never.
+  final int? compactImplementer;
+
+  /// How long a unit's member may rest with no step before its
+  /// coordinator is woken; null never.
+  final Duration? stall;
+
+  /// The workflow with no file: our lanes, no member's defaults, a
+  /// reviewer compacted before each unit, an implementer over 250k before
+  /// its next, and a stall at 15 minutes.
+  static const fallback = TeamWorkflow(
+    lanes: {
+      'light': (
+        byCoordinator: true,
+        tests: null,
+        wakesOnPass: false,
+        wakesOnThirdRound: false,
+        parksRepeats: false,
+      ),
+      'standard': (
+        byCoordinator: false,
+        tests: null,
+        wakesOnPass: true,
+        wakesOnThirdRound: true,
+        parksRepeats: true,
+      ),
+      'shared': (
+        byCoordinator: false,
+        tests: 'reviewer',
+        wakesOnPass: true,
+        wakesOnThirdRound: true,
+        parksRepeats: true,
+      ),
+    },
+    members: {},
+    compactReviewer: 0,
+    compactImplementer: 250000,
+    stall: Duration(minutes: 15),
+  );
+}
+
+/// The team's settings (S79): [path], `team.yaml` in the server's folder
+/// beside the roles, read again whenever it changed, so changing the
+/// workflow needs no build or restart:
+///
+/// ```yaml
+/// lanes:
+///   light: { review: coordinator }
+///   standard: { review: reviewer, wake: [pass, third round], repeats: park }
+/// members:
+///   server-implementer: { lane: standard, reviewer: server-reviewer }
+/// compact:
+///   reviewer: before each unit
+///   implementer: before its next, over 250k
+/// stall: 15m
+/// ```
+///
+/// A file it can't read is refused, logged with its line, and the last
+/// good one stays ([refusal]); with none yet, or no file,
+/// [TeamWorkflow.fallback]. `projects` is S80's, the land's, and read
+/// there.
+final class TeamSettings {
+  TeamSettings({required this.path, void Function(String message)? log})
+    : _log = log ?? ((_) {});
+
+  final String path;
+  final void Function(String message) _log;
+
+  TeamWorkflow _workflow = TeamWorkflow.fallback;
+  String? _refusal;
+
+  /// What the file was when it was read: its modification time and size.
+  String? _readAt;
+
+  /// The workflow as the file holds it now, or the last good one.
+  TeamWorkflow get current {
+    _look();
+    return _workflow;
+  }
+
+  /// Why the file as it is now is refused, as `line 3: …`; null when it's
+  /// read, or missing.
+  String? get refusal {
+    _look();
+    return _refusal;
+  }
+
+  void _look() {
+    final stat = FileStat.statSync(path);
+    final missing = stat.type == FileSystemEntityType.notFound;
+    final now = missing
+        ? 'missing'
+        : '${stat.modified.microsecondsSinceEpoch}:${stat.size}';
+    if (now == _readAt) return;
+    _readAt = now;
+    if (missing) {
+      _refusal = null;
+      _log('no team settings: $path is missing; the fallback holds');
+      _workflow = TeamWorkflow.fallback;
+      return;
+    }
+    try {
+      _workflow = parseTeamWorkflow(File(path).readAsStringSync());
+      _refusal = null;
+    } on Object catch (error) {
+      // A file that can't be read is refused as one that can't be parsed.
+      _refusal = switch (error) {
+        TeamSettingsException(:final message) => message,
+        FileSystemException(:final message, :final osError) =>
+          'can\'t be read: $message'
+              '${osError == null ? '' : ': ${osError.message}'}',
+        _ => 'can\'t be read: $error',
+      };
+      _log('refused $path: $_refusal; the last good settings hold');
+    }
+  }
+}
+
+/// Why a team's settings can't be read, with the line it's on.
+final class TeamSettingsException implements Exception {
+  const TeamSettingsException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The workflow [text], a team.yaml, holds ([TeamSettings]).
+///
+/// Throws [TeamSettingsException] for text that isn't one: YAML that
+/// doesn't parse, a key it doesn't know, a lane with no `review` or one
+/// other than `coordinator` or `reviewer`, a `wake` other than `pass` and
+/// `third round`, a member whose lane isn't one, a compaction other than
+/// `before each unit`, `over <n>k` or `never`, a stall other than
+/// `<n>s`, `<n>m`, `<n>h` or `never`, or a number in either over
+/// 1000000000.
+TeamWorkflow parseTeamWorkflow(String text) {
+  final Object? document;
+  try {
+    document = loadYaml(text);
+  } on YamlException catch (error) {
+    throw TeamSettingsException(
+      'line ${error.span?.start.line == null ? '?' : error.span!.start.line + 1}: '
+      '${error.message}',
+    );
+  }
+  if (document is! YamlMap) {
+    throw const TeamSettingsException('line 1: the settings are a map');
+  }
+  _known(document, const {'lanes', 'members', 'compact', 'stall', 'projects'});
+  final lanes = <String, Lane>{};
+  final lanesNode = document.nodes['lanes'];
+  if (lanesNode == null) {
+    lanes.addAll(TeamWorkflow.fallback.lanes);
+  } else {
+    for (final MapEntry(:key, :value) in _map(
+      lanesNode,
+      'lanes',
+    ).nodes.entries) {
+      lanes[_text(key, 'a lane')] = _lane(value, '$key');
+    }
+  }
+  final members = <String, MemberDefaults>{};
+  if (document.nodes['members'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(node, 'members').nodes.entries) {
+      final fields = _map(value, '$key');
+      _known(fields, const {'lane', 'reviewer'});
+      final lane = _text(fields.nodes['lane'] ?? value, '$key\'s lane');
+      if (!lanes.containsKey(lane)) {
+        throw TeamSettingsException(
+          '${_at(fields.nodes['lane'] ?? value)}: $key\'s lane $lane is none '
+          'of ${lanes.keys.join(', ')}',
+        );
+      }
+      final reviewer = fields.nodes['reviewer'];
+      members[_text(key, 'a member')] = (
+        lane: lane,
+        reviewer: reviewer == null ? null : _text(reviewer, '$key\'s reviewer'),
+      );
+    }
+  }
+  var compactReviewer = TeamWorkflow.fallback.compactReviewer;
+  var compactImplementer = TeamWorkflow.fallback.compactImplementer;
+  if (document.nodes['compact'] case final node?) {
+    final fields = _map(node, 'compact');
+    _known(fields, const {'reviewer', 'implementer'});
+    if (fields.nodes['reviewer'] case final reviewer?) {
+      compactReviewer = _compaction(reviewer);
+    }
+    if (fields.nodes['implementer'] case final implementer?) {
+      compactImplementer = _compaction(implementer);
+    }
+  }
+  var stall = TeamWorkflow.fallback.stall;
+  if (document.nodes['stall'] case final node?) stall = _stall(node);
+  return TeamWorkflow(
+    lanes: lanes,
+    members: members,
+    compactReviewer: compactReviewer,
+    compactImplementer: compactImplementer,
+    stall: stall,
+  );
+}
+
+Lane _lane(YamlNode node, String name) {
+  final fields = _map(node, 'lane $name');
+  _known(fields, const {'review', 'tests', 'wake', 'repeats'});
+  final review = fields.nodes['review'];
+  if (review == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: lane $name names who reviews: review: reviewer, or '
+      'review: coordinator',
+    );
+  }
+  final reviewer = _text(review, 'lane $name\'s review');
+  if (reviewer != 'coordinator' && reviewer != 'reviewer') {
+    throw TeamSettingsException(
+      '${_at(review)}: lane $name\'s review is coordinator or reviewer, not '
+      '$reviewer',
+    );
+  }
+  final wakes = <String>{};
+  if (fields.nodes['wake'] case final wake?) {
+    if (wake is! YamlList) {
+      throw TeamSettingsException(
+        '${_at(wake)}: lane $name\'s wake is a list: [pass, third round]',
+      );
+    }
+    for (final item in wake.nodes) {
+      final what = _text(item, 'a wake');
+      if (what != 'pass' && what != 'third round') {
+        throw TeamSettingsException(
+          '${_at(item)}: a wake is pass or third round, not $what',
+        );
+      }
+      wakes.add(what);
+    }
+  }
+  final repeats = fields.nodes['repeats'];
+  if (repeats != null && _text(repeats, 'repeats') != 'park') {
+    throw TeamSettingsException(
+      '${_at(repeats)}: lane $name\'s repeats is park, or left out',
+    );
+  }
+  final tests = fields.nodes['tests'];
+  return (
+    byCoordinator: reviewer == 'coordinator',
+    tests: tests == null ? null : _text(tests, 'lane $name\'s tests'),
+    wakesOnPass: wakes.contains('pass'),
+    wakesOnThirdRound: wakes.contains('third round'),
+    parksRepeats: repeats != null,
+  );
+}
+
+final _over = RegExp(r'^(?:before its next, )?over (\d+)k$');
+
+/// The largest number a compaction or a stall takes, so none overflows.
+const _largest = 1000000000;
+
+/// [digits] as a number, at most [_largest]. Throws
+/// [TeamSettingsException] at [node]'s line for a larger one.
+int _amount(String digits, YamlNode node) => switch (int.tryParse(digits)) {
+  final amount? when amount <= _largest => amount,
+  _ => throw TeamSettingsException(
+    '${_at(node)}: $digits is more than $_largest',
+  ),
+};
+
+int? _compaction(YamlNode node) {
+  final text = _text(node, 'a compaction');
+  if (text == 'before each unit') return 0;
+  if (text == 'never') return null;
+  if (_over.firstMatch(text) case final match?) {
+    return _amount(match[1]!, node) * 1000;
+  }
+  throw TeamSettingsException(
+    '${_at(node)}: a compaction is before each unit, over <n>k or never, '
+    'not $text',
+  );
+}
+
+final _duration = RegExp(r'^(\d+)([smh])$');
+
+Duration? _stall(YamlNode node) {
+  final text = _text(node, 'stall');
+  if (text == 'never') return null;
+  if (_duration.firstMatch(text) case final match?) {
+    final amount = _amount(match[1]!, node);
+    return switch (match[2]) {
+      's' => Duration(seconds: amount),
+      'm' => Duration(minutes: amount),
+      _ => Duration(hours: amount),
+    };
+  }
+  throw TeamSettingsException(
+    '${_at(node)}: stall is <n>s, <n>m, <n>h or never, not $text',
+  );
+}
+
+YamlMap _map(Object? node, String what) {
+  final value = node is YamlNode && node is! YamlMap ? null : node;
+  if (value is YamlMap) return value;
+  throw TeamSettingsException(
+    '${node is YamlNode ? _at(node) : 'line ?'}: $what is a map',
+  );
+}
+
+String _text(Object? node, String what) {
+  final value = node is YamlScalar ? node.value : node;
+  if (value is String && value.trim().isNotEmpty) return value.trim();
+  throw TeamSettingsException(
+    '${node is YamlNode ? _at(node) : 'line ?'}: $what is a word',
+  );
+}
+
+void _known(YamlMap map, Set<String> keys) {
+  for (final key in map.nodes.keys) {
+    final name = key is YamlScalar ? key.value : key;
+    if (!keys.contains(name)) {
+      throw TeamSettingsException(
+        '${key is YamlNode ? _at(key) : 'line ?'}: no setting $name; '
+        'one of ${keys.join(', ')}',
+      );
+    }
+  }
+}
+
+String _at(YamlNode node) => 'line ${node.span.start.line + 1}';

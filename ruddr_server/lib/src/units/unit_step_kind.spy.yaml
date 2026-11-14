@@ -1,0 +1,21 @@
+### What a unit's step was (S79).
+enum: UnitStepKind
+serialized: byName
+default: unknown
+values:
+  - added
+  - started
+  - done
+  - findings
+  - passed
+  - parked
+  - asked
+  - blocked
+  - answered
+  - held
+  - released
+  - moved
+  - dropped
+  - stalled
+  - landed
+  - unknown

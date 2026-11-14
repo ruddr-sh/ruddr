@@ -51,13 +51,7 @@ final class StateWorld {
     final world = StateWorld._(chats, directory.path, sessionBuilder)
       ..clock = clock;
     if (withDecisions) {
-      final decisions = world.decisions = DecisionService(
-        directory: directory.path,
-        withSession: <T>(action) => action(sessionBuilder.build()),
-        team: chats.team,
-        asks: chats.asks,
-        environment: scratchGit,
-      );
+      final decisions = world.decisions = world._decisionsOn();
       await decisions.start();
       addTearDown(decisions.close);
     }
@@ -92,6 +86,15 @@ final class StateWorld {
 
   final TestSessionBuilder _sessionBuilder;
 
+  /// The decisions on this world's chats and data directory, not started.
+  DecisionService _decisionsOn() => DecisionService(
+    directory: directory,
+    withSession: <T>(action) => action(_sessionBuilder.build()),
+    team: chats.team,
+    asks: chats.asks,
+    environment: scratchGit,
+  );
+
   Future<StateService> _stateOn(WithSession withSession) async {
     final state = StateService(
       directory: directory,
@@ -111,13 +114,29 @@ final class StateWorld {
 
   /// Stops the state and starts it again on the same rows and data
   /// directory, at [at] when given, as a restart of the server does.
-  /// [stateSessions] can hold a write made after that restart.
-  Future<void> restart({DateTime? at, WithSession? stateSessions}) async {
+  /// [stateSessions] can hold a write made after that restart. With
+  /// [beforeDecisions], the decisions stop too and come back as `run`
+  /// starts them: the state first, then [beforeDecisions], as the app
+  /// reconnecting meanwhile, then the decisions.
+  Future<void> restart({
+    DateTime? at,
+    WithSession? stateSessions,
+    Future<void> Function()? beforeDecisions,
+  }) async {
     await state.close();
     if (at != null) clock = at;
+    if (beforeDecisions != null) {
+      await decisions!.close();
+      decisions = _decisionsOn();
+    }
     state = await _stateOn(
       stateSessions ?? <T>(action) => action(_sessionBuilder.build()),
     );
+    if (beforeDecisions != null) {
+      await beforeDecisions();
+      await decisions!.start();
+      addTearDown(decisions!.close);
+    }
   }
 
   /// A coordinator in a folder named [name] of its own, outside git, so
@@ -225,6 +244,18 @@ final class StateWorld {
     where: (t) => t.chatId.equals(caller.chatId),
     orderBy: (t) => t.id,
   );
+
+  /// The view of block [block] that [events] told last, by a snapshot or a
+  /// change; null for none.
+  static StateBlockView? lastViewOf(List<StateEvent> events, String block) {
+    StateBlockView? last;
+    for (final event in events) {
+      for (final view in [?event.block, ...?event.blocks]) {
+        if (view.block == block) last = view;
+      }
+    }
+    return last;
+  }
 
   /// What the app gets of chat [chatId]'s state, as it comes: the stream's
   /// snapshot first, waited for, then each change. Followed until the test

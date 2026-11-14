@@ -1,0 +1,153 @@
+import 'dart:io';
+
+import 'arguments.dart';
+import 'command.dart';
+
+/// `ruddr unit` (S79): a coordinator's units, their files and their
+/// handing on.
+final class UnitCommand extends RuddrFamily {
+  UnitCommand(super.context) {
+    action(
+      'add',
+      const ArgumentShape(
+        positional: ['member'],
+        options: {
+          'review': CliOption.value,
+          'after': CliOption.value,
+          'over': CliOption.value,
+          'after-land': CliOption.value,
+          'hold': CliOption.flag,
+          'item': CliOption.value,
+        },
+      ),
+      (client, token, args) async => client.units.add(
+        token,
+        args[0],
+        args.value('review'),
+        args.value('after'),
+        args.value('over'),
+        args.value('after-land'),
+        args.flag('hold'),
+        args.value('item'),
+        await context.piped(),
+      ),
+    );
+    action(
+      'move',
+      ArgumentShape(
+        positional: const ['unit'],
+        options: const {
+          'after': CliOption.value,
+          'first': CliOption.flag,
+          'to': CliOption.value,
+        },
+        validate: (raw, args) => requireArguments(
+          [
+                args.value('after') != null,
+                args.flag('first'),
+                args.value('to') != null,
+              ].where((given) => given).length ==
+              1,
+        ),
+      ),
+      (client, token, args) => client.units.move(
+        token,
+        args[0],
+        args.value('after'),
+        args.flag('first'),
+        args.value('to'),
+      ),
+    );
+    action(
+      'drop',
+      const ArgumentShape(positional: ['unit']),
+      (client, token, args) => client.units.drop(token, args[0]),
+    );
+    action(
+      'hold',
+      const ArgumentShape(rest: 'unit', minimumRest: 1),
+      (client, token, args) => client.units.hold(token, args.tail(0)),
+    );
+    action(
+      'release',
+      // --flag before or after the units.
+      const ArgumentShape(
+        rest: 'unit',
+        minimumRest: 1,
+        intermixed: true,
+        options: {'flag': CliOption.flag},
+      ),
+      (client, token, args) =>
+          client.units.release(token, args.tail(0), args.flag('flag')),
+    );
+    action(
+      'answer',
+      const ArgumentShape(positional: ['unit']),
+      (client, token, args) async =>
+          client.units.answer(token, args[0], await context.piped()),
+    );
+    action(
+      'show',
+      const ArgumentShape(positional: ['unit']),
+      (client, token, args) => client.units.show(token, args[0]),
+    );
+    action(
+      'next',
+      const ArgumentShape(),
+      (client, token, args) => client.units.next(token),
+      // A review's worktree is made and its patches applied first.
+      timeout: (_) => const Duration(minutes: 2),
+    );
+    action(
+      'done',
+      ArgumentShape(
+        positional: const ['unit'],
+        options: const {'patch': CliOption.value},
+        validate: (raw, args) => requireArguments(args.value('patch') != null),
+      ),
+      (client, token, args) async => client.units.done(
+        token,
+        args[0],
+        // As the member names it, from its own folder.
+        File(args.value('patch')!).absolute.path,
+        await context.piped(),
+      ),
+      // Its patch is tried on the coordinator's HEAD first.
+      timeout: (_) => const Duration(minutes: 2),
+    );
+    action(
+      'ask',
+      const ArgumentShape(
+        positional: ['unit'],
+        options: {'block': CliOption.flag},
+      ),
+      (client, token, args) async => client.units.ask(
+        token,
+        args[0],
+        args.flag('block'),
+        await context.piped(),
+      ),
+    );
+    action(
+      'findings',
+      const ArgumentShape(
+        positional: ['unit'],
+        options: {'repeats': CliOption.flag},
+      ),
+      (client, token, args) async => client.units.findings(
+        token,
+        args[0],
+        args.flag('repeats'),
+        await context.piped(),
+      ),
+    );
+    action(
+      'pass',
+      const ArgumentShape(positional: ['unit']),
+      (client, token, args) => client.units.pass(token, args[0]),
+    );
+  }
+
+  @override
+  String get name => 'unit';
+}

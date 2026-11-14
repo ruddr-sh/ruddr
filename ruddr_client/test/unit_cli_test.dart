@@ -1,0 +1,443 @@
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'support/cli_harness.dart';
+
+// `ruddr unit` (S79): each command's request and printed line, against a
+// fake server. All data is synthetic.
+void main() {
+  late CliHarness cli;
+  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+
+  setUpAll(() async {
+    cli = await CliHarness.build();
+  });
+
+  tearDownAll(() async {
+    await cli.close();
+  });
+
+  test(
+    "Given a brief piped in, when unit add names its member with every option, then its request carries them and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        [
+          "unit",
+          "add",
+          "server-implementer",
+          "--review",
+          "server-reviewer",
+          "--after",
+          "S78",
+          "--over",
+          "S77",
+          "--after-land",
+          "S76",
+          "--hold",
+          "--item",
+          "s79",
+        ],
+        replies: ["S79 · held for server-implementer · 2nd"],
+        input: "- **S79. A unit**\nIts brief.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · held for server-implementer · 2nd\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/add",
+            "body": {
+              "token": "test-token",
+              "member": "server-implementer",
+              "review": "server-reviewer",
+              "after": "S78",
+              "over": "S77",
+              "afterLand": "S76",
+              "hold": true,
+              "item": "s79",
+              "brief": "- **S79. A unit**\nIts brief.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no member, when unit add is called, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "add"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a unit, when unit move names --after, then its request carries it and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "move", "S80", "--after", "S79"],
+        replies: ["S80 · server-implementer's 2nd"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · server-implementer's 2nd\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/move",
+            "body": {
+              "token": "test-token",
+              "unit": "S80",
+              "after": "S79",
+              "first": false,
+              "to": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit, when unit move names both --first and --to, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "unit",
+        "move",
+        "S80",
+        "--first",
+        "--to",
+        "app-implementer",
+      ], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a unit, when unit drop is called, then its request names it and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "drop", "S80"],
+        replies: ["S80 · dropped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · dropped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/drop",
+            "body": {"token": "test-token", "unit": "S80"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two units, when unit hold names both, then its request carries both in order and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "hold", "S79", "S80"],
+        replies: ["S79 S80 · held"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 S80 · held\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/hold",
+            "body": {
+              "token": "test-token",
+              "units": ["S79", "S80"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a parked unit, when unit release names it with --flag, then its request carries the flag and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "release", "S79", "--flag"],
+        replies: ["S79 · passed, its repeat kept as a flag"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · passed, its repeat kept as a flag\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/release",
+            "body": {
+              "token": "test-token",
+              "units": ["S79"],
+              "flag": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no unit, when unit release is called, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "release"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given an answer piped in, when unit answer is called, then its request carries it and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "answer", "S79"],
+        replies: ["S79 · answered server-implementer"],
+        input: "Take A.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · answered server-implementer\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/answer",
+            "body": {"token": "test-token", "unit": "S79", "text": "Take A."},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit, when unit show is called, then the server's text is printed as it comes.",
+    () async {
+      final result = await cli.run(
+        ["unit", "show", "S79"],
+        replies: ["unit S79 · A unit · queued\nsteps:"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "unit S79 · A unit · queued\nsteps:\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/show",
+            "body": {"token": "test-token", "unit": "S79"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member, when unit next is called, then its request carries its token alone and the server's text is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "next"],
+        replies: ["unit S79 · A unit · working"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "unit S79 · A unit · working\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/next",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a patch named from the member's folder and a note piped in, when unit done is called, then its request carries the patch's absolute path and the note.",
+    () async {
+      final result = await cli.run(
+        ["unit", "done", "S79", "--patch", "work/s79.patch"],
+        replies: ["S79 · to server-reviewer, round 1 · sha256 3b10923f1846"],
+        input: "Tests: 12 pass.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · to server-reviewer, round 1 · sha256 3b10923f1846\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/done",
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "patch": "${Directory.current.path}/work/s79.patch",
+              "note": "Tests: 12 pass.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no patch, when unit done is called, then the usage is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "done", "S79"], replies: []);
+
+      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+    },
+  );
+
+  test(
+    "Given a question piped in, when unit ask is called with --block, then its request says it blocks and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "ask", "S79", "--block"],
+        replies: ["S79 · blocked: the coordinator is told"],
+        input: "Which store?\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · blocked: the coordinator is told\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/ask",
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "block": true,
+              "text": "Which store?",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given findings piped in, when unit findings is called with --repeats, then its request says it repeats and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "findings", "S79", "--repeats"],
+        replies: ["S79 · parked: a repeat, for the owner"],
+        input: "blocker: the hold again.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · parked: a repeat, for the owner\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/findings",
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "repeats": true,
+              "text": "blocker: the hold again.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit in review, when unit pass is refused, then the refusal is printed with exit code 1.",
+    () async {
+      final result = await cli.run(
+        ["unit", "pass", "S79"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "S79 is server-reviewer's to review",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: S79 is server-reviewer's to review\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/pass",
+            "body": {"token": "test-token", "unit": "S79"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member with a unit in hand, a queue and a context, when agent ls is called, then its line names them before its message.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          [
+            {
+              "__className__": "TeamMemberView",
+              "name": "server-implementer",
+              "chatId": 11,
+              "role": "implementer",
+              "agentKind": "claude",
+              "state": "working",
+              "message": "Writing tests",
+              "unit": "S79",
+              "queue": ["S80", "S93"],
+              "contextTokens": 182400,
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "coordinator",
+              "chatId": 5,
+              "agentKind": "claude",
+              "state": "idle",
+              "contextTokens": 340000,
+            },
+          ],
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "server-implementer implementer claude working unit:S79 "
+            "queue:S80,S93 context:182k Writing tests\n"
+            "coordinator - claude idle context:340k\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+}

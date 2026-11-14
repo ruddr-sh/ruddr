@@ -41,6 +41,7 @@ import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
+import '../units/units_endpoint.dart' as _idwbktqj;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -134,6 +135,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'team',
+          null,
+        ),
+      'units': _idwbktqj.UnitsEndpoint()
+        ..initialize(
+          server,
+          'units',
           null,
         ),
     };
@@ -2812,6 +2819,404 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['branch'],
                   ),
+        ),
+      },
+    );
+    connectors['units'] = _is.EndpointConnector(
+      name: 'units',
+      endpoint: endpoints['units']!,
+      methodConnectors: {
+        'add': _is.MethodConnector(
+          name: 'add',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'member': _is.ParameterDescription(
+              name: 'member',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'review': _is.ParameterDescription(
+              name: 'review',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'after': _is.ParameterDescription(
+              name: 'after',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'over': _is.ParameterDescription(
+              name: 'over',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'afterLand': _is.ParameterDescription(
+              name: 'afterLand',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'hold': _is.ParameterDescription(
+              name: 'hold',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'item': _is.ParameterDescription(
+              name: 'item',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'brief': _is.ParameterDescription(
+              name: 'brief',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).add(
+                session,
+                params['token'],
+                params['member'],
+                params['review'],
+                params['after'],
+                params['over'],
+                params['afterLand'],
+                params['hold'],
+                params['item'],
+                params['brief'],
+              ),
+        ),
+        'move': _is.MethodConnector(
+          name: 'move',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'after': _is.ParameterDescription(
+              name: 'after',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'first': _is.ParameterDescription(
+              name: 'first',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).move(
+                session,
+                params['token'],
+                params['unit'],
+                params['after'],
+                params['first'],
+                params['to'],
+              ),
+        ),
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).drop(
+                session,
+                params['token'],
+                params['unit'],
+              ),
+        ),
+        'hold': _is.MethodConnector(
+          name: 'hold',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'units': _is.ParameterDescription(
+              name: 'units',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).hold(
+                session,
+                params['token'],
+                params['units'],
+              ),
+        ),
+        'release': _is.MethodConnector(
+          name: 'release',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'units': _is.ParameterDescription(
+              name: 'units',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'flag': _is.ParameterDescription(
+              name: 'flag',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).release(
+                    session,
+                    params['token'],
+                    params['units'],
+                    params['flag'],
+                  ),
+        ),
+        'answer': _is.MethodConnector(
+          name: 'answer',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).answer(
+                session,
+                params['token'],
+                params['unit'],
+                params['text'],
+              ),
+        ),
+        'show': _is.MethodConnector(
+          name: 'show',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).show(
+                session,
+                params['token'],
+                params['unit'],
+              ),
+        ),
+        'next': _is.MethodConnector(
+          name: 'next',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).next(
+                session,
+                params['token'],
+              ),
+        ),
+        'done': _is.MethodConnector(
+          name: 'done',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'patch': _is.ParameterDescription(
+              name: 'patch',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).done(
+                session,
+                params['token'],
+                params['unit'],
+                params['patch'],
+                params['note'],
+              ),
+        ),
+        'ask': _is.MethodConnector(
+          name: 'ask',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).ask(
+                session,
+                params['token'],
+                params['unit'],
+                params['block'],
+                params['text'],
+              ),
+        ),
+        'findings': _is.MethodConnector(
+          name: 'findings',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'repeats': _is.ParameterDescription(
+              name: 'repeats',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).findings(
+                    session,
+                    params['token'],
+                    params['unit'],
+                    params['repeats'],
+                    params['text'],
+                  ),
+        ),
+        'pass': _is.MethodConnector(
+          name: 'pass',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'unit': _is.ParameterDescription(
+              name: 'unit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).pass(
+                session,
+                params['token'],
+                params['unit'],
+              ),
         ),
       },
     );

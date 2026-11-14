@@ -14,3 +14,9 @@ fields:
   state: String
   ### Its status message, as hc reports it.
   message: String?
+  ### The unit it works on or reviews now (S79), as `S79`; null for none.
+  unit: String?
+  ### Its units after that one, in its queue's order (S79).
+  queue: List<String>?
+  ### Its agent's context now, in tokens; null when unknown.
+  contextTokens: int?

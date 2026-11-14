@@ -1,0 +1,113 @@
+import 'package:serverpod/serverpod.dart';
+
+import '../services.dart';
+import 'units.dart';
+
+/// `ruddr unit` (S79; design page 10, Through Ruddr): a coordinator's
+/// units, their files and their handing on. Each call carries the calling
+/// agent's token, from its RUDDR_TOKEN, and acts in that chat's team, and
+/// returns the CLI's line. Errors are [AgentException]s, as [Units] says.
+class UnitsEndpoint extends Endpoint {
+  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]).
+  Future<String> add(
+    Session session,
+    String token,
+    String member,
+    String? review,
+    String? after,
+    String? over,
+    String? afterLand,
+    bool hold,
+    String? item,
+    String brief,
+  ) => RuddrServices.units.add(
+    token,
+    member: member,
+    brief: brief,
+    review: review,
+    after: after,
+    over: over,
+    afterLand: afterLand,
+    hold: hold,
+    item: item,
+  );
+
+  /// `ruddr unit move <unit>` ([Units.move]).
+  Future<String> move(
+    Session session,
+    String token,
+    String unit,
+    String? after,
+    bool first,
+    String? to,
+  ) =>
+      RuddrServices.units.move(token, unit, after: after, first: first, to: to);
+
+  /// `ruddr unit drop <unit>` ([Units.drop]).
+  Future<String> drop(Session session, String token, String unit) =>
+      RuddrServices.units.drop(token, unit);
+
+  /// `ruddr unit hold <unit>…` ([Units.hold]).
+  Future<String> hold(Session session, String token, List<String> units) =>
+      RuddrServices.units.hold(token, units);
+
+  /// `ruddr unit release <unit>…`, a parked one's repeat kept as a flag
+  /// with [flag] ([Units.release]).
+  Future<String> release(
+    Session session,
+    String token,
+    List<String> units,
+    bool flag,
+  ) => RuddrServices.units.release(token, units, flag: flag);
+
+  /// `ruddr unit answer <unit>`, the answer [text] piped in
+  /// ([Units.answer]).
+  Future<String> answer(
+    Session session,
+    String token,
+    String unit,
+    String text,
+  ) => RuddrServices.units.answer(token, unit, text);
+
+  /// `ruddr unit show <unit>` ([Units.show]).
+  Future<String> show(Session session, String token, String unit) =>
+      RuddrServices.units.show(token, unit);
+
+  /// `ruddr unit next` ([Units.next]).
+  Future<String> next(Session session, String token) =>
+      RuddrServices.units.next(token);
+
+  /// `ruddr unit done <unit> --patch <file>`, [patch] an absolute path and
+  /// its note [note] piped in ([Units.done]).
+  Future<String> done(
+    Session session,
+    String token,
+    String unit,
+    String patch,
+    String note,
+  ) => RuddrServices.units.done(token, unit, patch, note);
+
+  /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
+  /// piped in ([Units.ask]).
+  Future<String> ask(
+    Session session,
+    String token,
+    String unit,
+    bool block,
+    String text,
+  ) => RuddrServices.units.ask(token, unit, text, block: block);
+
+  /// `ruddr unit findings <unit>`, with `--repeats` [repeats], the findings
+  /// [text] piped in ([Units.findings]).
+  Future<String> findings(
+    Session session,
+    String token,
+    String unit,
+    bool repeats,
+    String text,
+  ) => RuddrServices.units.findings(token, unit, text, repeats: repeats);
+
+  /// `ruddr unit pass <unit>` ([Units.pass]).
+  Future<String> pass(Session session, String token, String unit) =>
+      RuddrServices.units.pass(token, unit);
+}

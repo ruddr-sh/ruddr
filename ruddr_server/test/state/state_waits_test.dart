@@ -212,6 +212,70 @@ void main() {
       );
 
       group(
+        'Given a coordinator whose batch, "Batch uploads", waits on sync/p1, which waits on you,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 11, 13, 18),
+              withDecisions: true,
+            );
+            coordinator = await world.coordinatorOf('sync');
+            await world.decisions!.open(
+              coordinator.token,
+              topic: 'sync',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: batchSize,
+            );
+            await world.state.item(
+              coordinator.token,
+              'batch',
+              kind: StateItemKind.feature,
+              title: 'Batch uploads',
+              waits: 'sync/p1',
+              markdown: 'Server half built',
+            );
+          });
+
+          group(
+            'when the server restarts, the state starting before the decisions, and the app watches its chat again in between,',
+            () {
+              late StateBlockView? watched;
+              late StateBlockView fresh;
+
+              setUpAll(() async {
+                late List<StateEvent> events;
+                await world.restart(
+                  beforeDecisions: () async {
+                    events = await world.watching(coordinator.chatId);
+                  },
+                );
+                fresh = await world.viewOf(coordinator, 'batch');
+                await until(
+                  () => StateWorld.lastViewOf(events, 'batch')?.waits != null,
+                ).catchError((Object _) {});
+                watched = StateWorld.lastViewOf(events, 'batch');
+              });
+
+              test(
+                'then the app\'s watch from before the decisions shows batch waiting on sync/p1, as a new watch does.',
+                () {
+                  expect(
+                    [watched?.waits?.decision, fresh.waits?.decision],
+                    ['sync/p1', 'sync/p1'],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator whose batch waits on sync/p1, which waits on you,',
         () {
           late StateWorld world;

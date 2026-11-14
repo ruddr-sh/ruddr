@@ -1,0 +1,26 @@
+# This instance's team workflow (S79; design page 10, Our workflow, as
+# settings): the server reads it again whenever it changes, so changing the
+# workflow needs no build. A file it can't read is refused with its line,
+# and the last good one stays. An install copies this one into the
+# service's folder only when there's none there; yours stays as it is.
+lanes:
+  light: # the coordinator's gate alone
+    review: coordinator
+  standard: # a reviewer's findings, no rewrites
+    review: reviewer
+    wake: [pass, third round]
+    repeats: park # from a third review, a repeated blocker is the owner's question
+  shared: # shared state: the reviewer rewrites its tests
+    review: reviewer
+    tests: reviewer
+    wake: [pass, third round]
+    repeats: park
+members: # a unit's defaults, by its member
+  app-implementer: { lane: standard, reviewer: app-reviewer }
+  server-implementer: { lane: standard, reviewer: server-reviewer }
+  cli-implementer: { lane: standard, reviewer: server-reviewer }
+  light-implementer: { lane: light }
+compact:
+  reviewer: before each unit
+  implementer: before its next, over 250k
+stall: 15m # a unit with no step while its member rests

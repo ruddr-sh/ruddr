@@ -135,6 +135,11 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'units/team_unit.dart' as _i3jseyln;
+import 'units/unit_line.dart' as _ij5p11qa;
+import 'units/unit_status.dart' as _ifp8tk3f;
+import 'units/unit_step.dart' as _ilhkkugp;
+import 'units/unit_step_kind.dart' as _ixpy1uf2;
 export 'agents/agent_error_kind.dart';
 export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
@@ -245,6 +250,11 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'units/team_unit.dart';
+export 'units/unit_line.dart';
+export 'units/unit_status.dart';
+export 'units/unit_step.dart';
+export 'units/unit_step_kind.dart';
 export 'client.dart';
 
 class Protocol extends _isc.SerializationManager
@@ -370,6 +380,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead>,
           _isc.getType<_i6c78sgh.ChatTranscript>,
           _isc.getType<_it4fccl7.CompactionCause>,
+          _isc.getType<_i3jseyln.TeamUnit>,
+          _isc.getType<_ij5p11qa.UnitLine>,
+          _isc.getType<_ifp8tk3f.UnitStatus>,
+          _isc.getType<_ilhkkugp.UnitStep>,
+          _isc.getType<_ixpy1uf2.UnitStepKind>,
           _isc.getType<_itog65rr.AgentErrorKind?>,
           _isc.getType<_i5njomxk.AgentException?>,
           _isc.getType<_izkpm8ig.AgentKind?>,
@@ -480,6 +495,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
           _isc.getType<_it4fccl7.CompactionCause?>,
+          _isc.getType<_i3jseyln.TeamUnit?>,
+          _isc.getType<_ij5p11qa.UnitLine?>,
+          _isc.getType<_ifp8tk3f.UnitStatus?>,
+          _isc.getType<_ilhkkugp.UnitStep?>,
+          _isc.getType<_ixpy1uf2.UnitStepKind?>,
           _isc.getType<List<String>>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_i7toboks.AgentView>>,
@@ -641,6 +661,11 @@ class Protocol extends _isc.SerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'TeamUnit',
+          'UnitLine',
+          'UnitStatus',
+          'UnitStep',
+          'UnitStepKind',
         ],
       );
 
@@ -997,6 +1022,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
+    }
+    if (t == _i3jseyln.TeamUnit) {
+      return _i3jseyln.TeamUnit.fromJson(data) as T;
+    }
+    if (t == _ij5p11qa.UnitLine) {
+      return _ij5p11qa.UnitLine.fromJson(data) as T;
+    }
+    if (t == _ifp8tk3f.UnitStatus) {
+      return _ifp8tk3f.UnitStatus.fromJson(data) as T;
+    }
+    if (t == _ilhkkugp.UnitStep) {
+      return _ilhkkugp.UnitStep.fromJson(data) as T;
+    }
+    if (t == _ixpy1uf2.UnitStepKind) {
+      return _ixpy1uf2.UnitStepKind.fromJson(data) as T;
     }
     if (t == _isc.getType<_itog65rr.AgentErrorKind?>()) {
       return (data != null ? _itog65rr.AgentErrorKind.fromJson(data) : null)
@@ -1372,6 +1412,21 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_it4fccl7.CompactionCause?>()) {
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i3jseyln.TeamUnit?>()) {
+      return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ij5p11qa.UnitLine?>()) {
+      return (data != null ? _ij5p11qa.UnitLine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ifp8tk3f.UnitStatus?>()) {
+      return (data != null ? _ifp8tk3f.UnitStatus.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ilhkkugp.UnitStep?>()) {
+      return (data != null ? _ilhkkugp.UnitStep.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ixpy1uf2.UnitStepKind?>()) {
+      return (data != null ? _ixpy1uf2.UnitStepKind.fromJson(data) : null) as T;
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
@@ -1800,6 +1855,11 @@ class Protocol extends _isc.SerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _i3jseyln.TeamUnit => 'TeamUnit',
+      _ij5p11qa.UnitLine => 'UnitLine',
+      _ifp8tk3f.UnitStatus => 'UnitStatus',
+      _ilhkkugp.UnitStep => 'UnitStep',
+      _ixpy1uf2.UnitStepKind => 'UnitStepKind',
       _ => null,
     };
   }
@@ -2034,6 +2094,16 @@ class Protocol extends _isc.SerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _i3jseyln.TeamUnit():
+        return 'TeamUnit';
+      case _ij5p11qa.UnitLine():
+        return 'UnitLine';
+      case _ifp8tk3f.UnitStatus():
+        return 'UnitStatus';
+      case _ilhkkugp.UnitStep():
+        return 'UnitStep';
+      case _ixpy1uf2.UnitStepKind():
+        return 'UnitStepKind';
     }
     return null;
   }
@@ -2373,6 +2443,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
+    }
+    if (dataClassName == 'TeamUnit') {
+      return deserialize<_i3jseyln.TeamUnit>(data['data']);
+    }
+    if (dataClassName == 'UnitLine') {
+      return deserialize<_ij5p11qa.UnitLine>(data['data']);
+    }
+    if (dataClassName == 'UnitStatus') {
+      return deserialize<_ifp8tk3f.UnitStatus>(data['data']);
+    }
+    if (dataClassName == 'UnitStep') {
+      return deserialize<_ilhkkugp.UnitStep>(data['data']);
+    }
+    if (dataClassName == 'UnitStepKind') {
+      return deserialize<_ixpy1uf2.UnitStepKind>(data['data']);
     }
     return super.deserializeByClassName(data);
   }

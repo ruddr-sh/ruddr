@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to put a page you draw before the owner, answer their notes on it, or drop it; to keep your chat's state or answer a question on it; or when a `<ruddr-watch>` message arrives.
 ---
 
 # Work through Ruddr
@@ -26,7 +26,8 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
   It goes in from your terminal, so that chat's agent reads it as from you, and Ruddr shows it as
   your chat's message. A paused chat resumes for it; one waiting on the owner refuses it as
   `not sent`. Ruddr's own send, the app's, is the owner's voice: never send through it.
-- `ruddr agent ls` lists your team, one line each: name, role, agent, state and latest message.
+- `ruddr agent ls` lists your team, one line each: name, role, agent, state, then, when known, its
+  unit in hand, its queue after it and its context, then its latest message.
 - `ruddr agent stop <name>` stops a member. Only a coordinator stops members.
 - `ruddr agent detach <name>` makes a member a chat of its own, out of your team, in its own
   folder's project, with its session and history, and prints `detached <name>, chat <id>`. It
@@ -54,7 +55,59 @@ once, as a `<ruddr-watch>` line: `<name> asks to use <tool>: <what> (approval <i
 - While you're paused or not running, your members' asks go to the owner on their own.
 
 A member asks its coordinator, not the owner: send your question with
-`ruddr agent send coordinator <<'MD'`. A member opens no decisions or checks.
+`ruddr agent send coordinator <<'MD'`, or one on your unit with `unit ask`. A member opens no
+decisions or checks.
+
+## Units
+
+A unit is one piece of work for a member: its brief, its reviewer and its rounds. Ruddr keeps each
+member's queue, hands a member its next once it rests, takes a done to its reviewer and the
+findings back, and wakes the coordinator only for what needs it: a pass, a light unit's done, a
+question, a block, a third round, a repeat's park or a stall. Each step for you comes once, as
+your notes do, a line of a `<ruddr-watch>` message, as
+`unit S79 is yours: <its title> · ruddr unit next`.
+
+The coordinator's:
+
+- `ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>]
+  [--after-land <unit>] [--hold] [--item <item>] <<'MD'` adds a unit for the member from the
+  brief you pipe in, whose first line names it, as `- **S79. Its title**`. Its lane and reviewer
+  are the team's settings', else `--review`. It's queued after the member's last, or the unit
+  `--after` names, and starts when the one before it ends; `--after-land` starts it once that unit
+  lands. `--over` builds it over a unit not landed yet, whose patch its review applies first;
+  `--hold` holds it until released; `--item` is your state's item that shows it. Its brief is a
+  file in Ruddr's folder, `units/<chat>/<unit>.md`, yours to edit. It prints
+  `S79 · queued for <member> · 2nd`.
+- `ruddr unit move <unit> --after <unit> | --first | --to <member>` moves a unit not started yet
+  in its member's queue, or last in another's. `ruddr unit drop <unit>` takes it out.
+- `ruddr unit hold <unit>…` stops units where they are: a member with one in hand keeps its work
+  as a patch and takes it out of its tree, and none starts. `ruddr unit release <unit>…` hands
+  them on again. A unit parked on a repeat goes back to its member with its findings once
+  released, or with `--flag` passes, its repeat kept as a flag.
+- `ruddr unit answer <unit> <<'MD'` answers the unit's last question, to the member that asked.
+- `ruddr unit show <unit>` prints a unit of your team, for anyone in it: its status, member and
+  reviewer, steps and brief.
+- At your gate, a light unit's findings and pass are yours, with a reviewer's calls.
+
+A member's:
+
+- `ruddr unit next` prints your unit: the one you work on, its findings first, else your next,
+  which you start; then your queue after it. After a compaction, it brings your unit back.
+- `ruddr unit done <unit> --patch <file> <<'MD'` hands it on with its patch, which must apply on
+  the coordinator's HEAD, and the note you pipe in, its flags too: to its reviewer, or to the
+  coordinator for a light unit. It prints `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end
+  your turn: your next comes as a line.
+- `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator the question you pipe in, your
+  default first; with `--block`, one you can't go on without. Its answer comes as a line.
+
+A reviewer's:
+
+- `ruddr unit next` prints the unit to review: its brief, its round, and its worktree, made at the
+  coordinator's HEAD with its patch applied.
+- `ruddr unit findings <unit> [--repeats] <<'MD'` gives the findings you pipe in to its member.
+  From a third review on, `--repeats` says a blocker repeats what an earlier round fixed, which
+  parks the unit as the owner's question.
+- `ruddr unit pass <unit>` passes it: it's ready to land.
 
 ## Asking the owner
 

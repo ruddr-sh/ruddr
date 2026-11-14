@@ -24,7 +24,8 @@
 # The roles, roles/*.md, are yours to change (SPEC §19): an install copies the
 # checkout's into the service's roles/ only when one of that name is missing,
 # and never overwrites one; tool/remove_service.sh leaves them with the
-# database.
+# database. The team's workflow, team.yaml (S79), goes the same way: the
+# checkout's is copied in only when the service has none.
 #
 # The agents' CLI, ruddr (SPEC §20), is built from ruddr_client beside this
 # folder, staged with the rest, and put on PATH as ~/.local/bin/ruddr, the one
@@ -291,6 +292,23 @@ copy_roles() {
 }
 copy_roles ||
   printf '%s\n' "install_service.sh: copying the roles into $service_dir/roles failed; the server runs without the missing ones. Run the install again to copy them." >&2
+
+# The checkout's team.yaml, the team's workflow (S79), when the service has
+# none: yours stays as it is. Whole or not at all, as a role.
+copy_team() {
+  [ -e "$source_dir/team.yaml" ] || return 0
+  target=$service_dir/team.yaml
+  part=$service_dir/.team.yaml.part
+  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+    if ! { cp -p "$source_dir/team.yaml" "$part" && mv -n "$part" "$target"; }; then
+      rm -f "$part"
+      return 1
+    fi
+    rm -f "$part"
+  fi
+}
+copy_team ||
+  printf '%s\n' "install_service.sh: copying team.yaml into $service_dir failed; the server runs on its fallback workflow. Run the install again to copy it." >&2
 
 # What is left of the service from before the rename: its unit goes, and of
 # its folder, the build it ran and the hooks/ the link replaced.

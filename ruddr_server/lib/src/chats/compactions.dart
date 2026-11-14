@@ -250,6 +250,37 @@ final class Compactor {
     return typed == null || (ended != null && ended.isAfter(typed));
   }
 
+  /// Waits until [done], or [timeout]; whether [done] came first. Asked at
+  /// each change of a chat, a row, the fleet or a lane: what [settled] and
+  /// a row's compaction read (S85's picks; S79's units).
+  Future<bool> until(bool Function() done, {Duration? timeout}) async {
+    if (done()) return true;
+    final reached = Completer<bool>();
+    void check(Object? _) {
+      if (!reached.isCompleted && done()) reached.complete(true);
+    }
+
+    final subscriptions = [
+      list.changes.listen(check),
+      agents.watchFleet().listen(check),
+      agents.lanesAnswered.listen(check),
+      agents.chatChanges.listen(check),
+    ];
+    final timer = timeout == null
+        ? null
+        : Timer(timeout, () {
+            if (!reached.isCompleted) reached.complete(false);
+          });
+    try {
+      return await reached.future;
+    } finally {
+      timer?.cancel();
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+    }
+  }
+
   void _changed(int chatId) {
     if (_asked.contains(chatId)) {
       if (!(agents.agentOf(chatId)?.live ?? false)) {

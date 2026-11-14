@@ -8,7 +8,9 @@ import 'package:ruddr_server/src/agents/codex_hooks.dart';
 /// `$RUDDR_HOOKS` ([codexSessionStartCommand]), so the server's agents
 /// reach it from the service or a checkout, and the owner's own Codex
 /// sessions run nothing. It takes the place of the entry from before the
-/// rename to Ruddr ([formerCodexSessionStartCommand]).
+/// rename to Ruddr ([formerCodexSessionStartCommand]). Beside it, the one
+/// sandbox rule a Codex member needs for `ruddr unit next` and `show`
+/// (S79), in `rules/ruddr.rules` ([codexUnitRule]).
 Future<void> main() async {
   final environment = Platform.environment;
   final codexHome =
@@ -30,6 +32,14 @@ Future<void> main() async {
     CodexHookInstall.alreadyInstalled =>
       '$codexHome/hooks.json already runs the SessionStart hook: $command',
   });
+  // The members' one sandbox rule for `ruddr unit next` and `show` (S79).
+  stdout.writeln(
+    await installCodexUnitRule(codexHome: codexHome)
+        ? 'Wrote $codexHome/rules/ruddr.rules: a Codex member runs '
+              '`ruddr unit next` and `ruddr unit show` with no approval'
+        : '$codexHome/rules/ruddr.rules already lets a Codex member run '
+              '`ruddr unit next` and `ruddr unit show`',
+  );
   stdout.writeln(
     'Codex 0.167 runs a new hook only once trusted. Its next start shows '
     '"Hooks need review": choose "Trust all and continue" once, in a Codex '
