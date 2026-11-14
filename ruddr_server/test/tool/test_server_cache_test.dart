@@ -48,6 +48,28 @@ void main() {
     );
   });
 
+  group(
+    'Given a compiled server taking a package from a path beside it, whose source then changes,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.pathPackage('package-first');
+        await project.build();
+        await project.pathPackage('package-second');
+      });
+
+      test(
+        'when another test requests its executable, '
+        'then it runs the package\'s changed source.',
+        () async {
+          final path = await project.build();
+
+          expect(await project.run(path), 'first+package-second|sdk-one');
+        },
+      );
+    },
+  );
+
   group('Given a server cached by a different Dart SDK,', () {
     setUp(() async {
       await project.source('first');
@@ -200,7 +222,8 @@ void main() {
   });
 }
 
-/// A private package plus a compiler double. The real cache script still
+/// A private package plus a compiler double, in a folder of its own beside
+/// which a package it takes from a path can go. The real cache script still
 /// hashes, locks, publishes and prunes; the compiler records what it read.
 class _Project {
   _Project(this.directory);
@@ -211,7 +234,8 @@ class _Project {
   File file(String name) => File('${directory.path}/$name');
 
   static Future<_Project> create() async {
-    final project = _Project(await Directory.systemTemp.createTemp('cache.'));
+    final root = await Directory.systemTemp.createTemp('cache.');
+    final project = _Project(Directory('${root.path}/server'));
     for (final path in ['lib/src/generated', 'bin', 'tool', 'tools']) {
       await Directory(
         '${project.directory.path}/$path',
@@ -237,6 +261,16 @@ class _Project {
 
   Future<void> source(String value) =>
       file('lib/src/generated/marker.dart').writeAsString(value);
+
+  /// Takes the package "package" from the folder beside this one, as the
+  /// server takes ruddr_client, its source [value].
+  Future<void> pathPackage(String value) async {
+    final package = '${directory.parent.path}/package';
+    await Directory('$package/lib').create(recursive: true);
+    await File('$package/pubspec.yaml').writeAsString('name: package\n');
+    await File('$package/lib/marker.dart').writeAsString(value);
+    await file('pubspec.lock').writeAsString(_lockTakingPackage);
+  }
 
   Future<ProcessResult> invoke({String sdk = 'sdk-one'}) async {
     final process = await Process.start(
@@ -307,9 +341,24 @@ class _Project {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode;
     }
-    await directory.delete(recursive: true);
+    await directory.parent.delete(recursive: true);
   }
 }
+
+/// The lock of a project taking "package" from the folder beside its own,
+/// as `dart pub get` writes it.
+const _lockTakingPackage = '''
+packages:
+  package:
+    dependency: "direct main"
+    description:
+      path: "../package"
+      relative: true
+    source: path
+    version: "0.0.0"
+sdks:
+  dart: ">=3.12.2 <4.0.0"
+''';
 
 const _compiler = r'''#!/usr/bin/python3
 import os
@@ -341,6 +390,9 @@ if (root / 'hold-compiler').exists():
         time.sleep(0.005)
 
 source = (root / 'lib/src/generated/marker.dart').read_text()
+package = root.parent / 'package' / 'lib' / 'marker.dart'
+if package.exists():
+    source += '+' + package.read_text()
 executable.write_text('#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + ')\n')
 executable.chmod(0o755)
 ''';

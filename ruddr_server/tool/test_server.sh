@@ -3,9 +3,10 @@
 # the current sources with `dart build cli`, building it first when those
 # sources have no build yet. Every test that starts the server as a process
 # runs this one executable, reused until lib/, bin/, the target, the
-# dependencies or the Dart that compiles change, however many test files run
-# at once: builds go one at a time, under a lock, and each test still gives
-# its server its own port, folder and database.
+# dependencies (the lib/ of those taken from a path among them) or the Dart
+# that compiles change, however many test files run at once: builds go one
+# at a time, under a lock, and each test still gives its server its own
+# port, folder and database.
 #
 #   tool/test_server.sh [target]
 #
@@ -25,14 +26,29 @@ cd "$package"
 [ -f "$target" ] || { echo "test_server.sh: no $target" >&2; exit 64; }
 name=$(printf '%s' "$target" | tr '/.' '__')
 
-# The key of the sources as they are now, and of the Dart that compiles
-# them: another Dart can be put in place at the same path.
+# The folders of the packages the lock takes from a path, as ruddr_client
+# (S93): their sources compile into the server too.
+path_packages() {
+  awk '
+    /^  [^ ]/ { path = "" }
+    /^      path: / { sub(/^      path: /, ""); gsub(/"/, ""); path = $0 }
+    /^    source: path$/ && path != "" { print path }
+  ' pubspec.lock
+}
+
+# The key of the sources as they are now, the path packages' among them,
+# and of the Dart that compiles them: another Dart can be put in place at
+# the same path.
 key() {
   {
     printf '%s\n' "$target"
     "$dart" --version 2>&1
     find lib bin -type f | LC_ALL=C sort | xargs sha256sum
     sha256sum "$target" pubspec.yaml pubspec.lock
+    path_packages | while read -r dependency; do
+      find "$dependency/lib" -type f | LC_ALL=C sort | xargs sha256sum
+      sha256sum "$dependency/pubspec.yaml"
+    done
   } | sha256sum | cut -c1-16
 }
 

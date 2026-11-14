@@ -233,7 +233,7 @@ void main() {
 
         test(
           'when it opens a stylesheet, '
-          'then it is refused, as no HTML file.',
+          'then it is refused, as no HTML or Markdown file.',
           () async {
             final refusal = await world.pages
                 .open(
@@ -245,7 +245,7 @@ void main() {
 
             expect(
               (refusal as AgentException?)?.message,
-              'design/styles.css is no HTML file: a page is one',
+              'design/styles.css is no HTML or Markdown file: a page is one',
             );
           },
         );

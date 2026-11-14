@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
+import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
@@ -1711,6 +1712,80 @@ class Endpoints extends _is.EndpointDispatch {
                 params['version'],
                 params['path'],
               ),
+        ),
+        'picture': _is.MethodConnector(
+          name: 'picture',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'dark': _is.ParameterDescription(
+              name: 'dark',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).picture(
+                    session,
+                    params['pageId'],
+                    params['version'],
+                    params['dark'],
+                  ),
+        ),
+        'style': _is.MethodConnector(
+          name: 'style',
+          params: {
+            'phone': _is.ParameterDescription(
+              name: 'phone',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).style(
+                session,
+                params['phone'],
+              ),
+        ),
+        'setStyle': _is.MethodConnector(
+          name: 'setStyle',
+          params: {
+            'phone': _is.ParameterDescription(
+              name: 'phone',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'style': _is.ParameterDescription(
+              name: 'style',
+              type: _is.getType<_izv4c110.PagesStyle>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).setStyle(
+                    session,
+                    params['phone'],
+                    params['style'],
+                  ),
         ),
         'note': _is.MethodConnector(
           name: 'note',

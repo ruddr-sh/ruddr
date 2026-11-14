@@ -54,7 +54,8 @@ abstract class PageVersion
   int version;
 
   /// The page's file, as its path from the repository's root, which the
-  /// app opens.
+  /// app opens: a Markdown page's is the page the server drew of it,
+  /// beside it, as `docs/features/threads.md.html` (S93).
   String file;
 
   /// The files the version keeps, the page's own first, then each it

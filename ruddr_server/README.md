@@ -759,6 +759,31 @@ and "Resumed at" lines (`paused`, `resumed`), a coordinator's its members'
 too, after a restart as well; a server that starts writes the record a
 failed write lost.
 
+## Pages
+
+A page is an agent's HTML or Markdown file, put on its chat by `ruddr page
+open` (`lib/src/decisions/pages.dart`; SPEC §25). Each version keeps the
+file and what it loads; a Markdown file's also keeps the page the server
+draws of it (`lib/src/pages/markdown_page.dart`), which the app opens:
+the chat's Markdown look (GitHub's flavour, as flutter_markdown_plus
+parses it) in both themes, at a reading width, its first heading its title.
+
+Each version is pictured as it's opened or published, light and dark, its
+top at 1,280 by 800, kept as `picture-light.webp` and `picture-dark.webp`
+beside its `files/` (`lib/src/pages/page_pictures.dart`), and
+`pages.picture` gives them to the app; a version from before is pictured
+as it's first asked for. Headless Chromium takes them, the engine of the
+app's WebView2: `CHROME_PATH`, else `chromium`, `chromium-browser` or
+`google-chrome` on the service's `PATH`, else the snap's
+`/snap/bin/chromium`. One browser per version, both themes, one version at
+a time, within 30 s, stopped by its pid once done, its profile a folder
+under your home removed after; nothing stays running between them. With
+no Chromium, pages have no pictures, logged once.
+
+`pages.style` and `pages.setStyle` keep the style of your lists of pages, a
+list, pictures or a gallery, one for the desktop and one for the phone, in
+`pages_style_choice`.
+
 ## Approvals
 
 `lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending

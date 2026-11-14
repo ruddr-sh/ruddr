@@ -113,7 +113,8 @@ abstract class Page
   int chatId;
 
   /// Its file, as its path from the repository's root, as
-  /// `design/decisions/index.html`.
+  /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
+  /// `docs/features/threads.md`, which the server draws as a page (S93).
   String file;
 
   /// Its folder, from the data directory: `pages/<project>/<topic>`.

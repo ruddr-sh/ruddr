@@ -72,6 +72,27 @@ class PagesEndpoint extends Endpoint {
     String path,
   ) => RuddrServices.pages.file(pageId, version, path);
 
+  /// Version [version] of page [pageId] pictured in the app's [dark] or
+  /// light theme, its top at 1,280 by 800 as WebP (S93): taken as the
+  /// version was opened or published, or now for a version from before,
+  /// so it may take some seconds; null for one that can't be pictured.
+  Future<ByteData?> picture(
+    Session session,
+    int pageId,
+    int version,
+    bool dark,
+  ) => RuddrServices.pages.picture(pageId, version, dark: dark);
+
+  /// The style your lists of pages take on the [phone] or the desktop
+  /// (S93): the one you left them in, a list until you choose another.
+  Future<PagesStyle> style(Session session, bool phone) =>
+      RuddrServices.pages.style(phone: phone);
+
+  /// Keeps [style] as the one your lists of pages take on the [phone] or
+  /// the desktop (S93), through a restart.
+  Future<void> setStyle(Session session, bool phone, PagesStyle style) =>
+      RuddrServices.pages.setStyle(phone: phone, style: style);
+
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
   /// [address] with its state, null for none; your [text], with its

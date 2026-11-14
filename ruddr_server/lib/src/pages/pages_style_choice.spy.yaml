@@ -1,0 +1,14 @@
+### The style your lists of pages take, kept as yours (S93; pages.md, One
+### style everywhere): one row for the desktop and one for the phone, each
+### written as you change it there; none while you haven't, a list.
+class: PagesStyleChoice
+serverOnly: true
+table: pages_style_choice
+fields:
+  ### Whether it's the phone's, else the desktop's.
+  phone: bool
+  style: PagesStyle
+indexes:
+  pages_style_choice_phone_idx:
+    fields: phone
+    unique: true

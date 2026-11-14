@@ -118,7 +118,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   int chatId;
 
   /// Its file, as its path from the repository's root, as
-  /// `design/decisions/index.html`.
+  /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
+  /// `docs/features/threads.md`, which the server draws as a page (S93).
   String file;
 
   /// Its folder, from the data directory: `pages/<project>/<topic>`.
@@ -534,7 +535,8 @@ class PageTable extends _is.Table<int?> {
   late final _is.ColumnInt chatId;
 
   /// Its file, as its path from the repository's root, as
-  /// `design/decisions/index.html`.
+  /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
+  /// `docs/features/threads.md`, which the server draws as a page (S93).
   late final _is.ColumnString file;
 
   /// Its folder, from the data directory: `pages/<project>/<topic>`.

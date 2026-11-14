@@ -110,6 +110,8 @@ import 'pages/page_notes.dart' as _iev1fdm4;
 import 'pages/page_version.dart' as _i3e0tjjv;
 import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
+import 'pages/pages_style.dart' as _iv05v7cv;
+import 'pages/pages_style_choice.dart' as _ixninb5k;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -226,6 +228,8 @@ export 'pages/page_notes.dart';
 export 'pages/page_version.dart';
 export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
+export 'pages/pages_style.dart';
+export 'pages/pages_style_choice.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -356,6 +360,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3e0tjjv.PageVersion>,
           _is.getType<_ifc85y26.PageViewEvent>,
           _is.getType<_iz9rjmps.PageViewEventKind>,
+          _is.getType<_iv05v7cv.PagesStyle>,
+          _is.getType<_ixninb5k.PagesStyleChoice>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_ihroa95k.NoteView>,
           _is.getType<_il77500d.Project>,
@@ -472,6 +478,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3e0tjjv.PageVersion?>,
           _is.getType<_ifc85y26.PageViewEvent?>,
           _is.getType<_iz9rjmps.PageViewEventKind?>,
+          _is.getType<_iv05v7cv.PagesStyle?>,
+          _is.getType<_ixninb5k.PagesStyleChoice?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_ihroa95k.NoteView?>,
           _is.getType<_il77500d.Project?>,
@@ -641,6 +649,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'PageVersion',
           'PageViewEvent',
           'PageViewEventKind',
+          'PagesStyle',
+          'PagesStyleChoice',
           'Note',
           'NoteView',
           'Project',
@@ -2051,6 +2061,50 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'pages_style_choice',
+      dartName: 'PagesStyleChoice',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'phone',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'style',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:PagesStyle',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'pages_style_choice_phone_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'phone',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'project',
       dartName: 'Project',
       schema: 'public',
@@ -3032,6 +3086,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iz9rjmps.PageViewEventKind) {
       return _iz9rjmps.PageViewEventKind.fromJson(data) as T;
     }
+    if (t == _iv05v7cv.PagesStyle) {
+      return _iv05v7cv.PagesStyle.fromJson(data) as T;
+    }
+    if (t == _ixninb5k.PagesStyleChoice) {
+      return _ixninb5k.PagesStyleChoice.fromJson(data) as T;
+    }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
     }
@@ -3416,6 +3476,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iz9rjmps.PageViewEventKind?>()) {
       return (data != null ? _iz9rjmps.PageViewEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iv05v7cv.PagesStyle?>()) {
+      return (data != null ? _iv05v7cv.PagesStyle.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixninb5k.PagesStyleChoice?>()) {
+      return (data != null ? _ixninb5k.PagesStyleChoice.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_iiahb00e.Note?>()) {
@@ -3949,6 +4016,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _i3e0tjjv.PageVersion => 'PageVersion',
       _ifc85y26.PageViewEvent => 'PageViewEvent',
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
+      _iv05v7cv.PagesStyle => 'PagesStyle',
+      _ixninb5k.PagesStyleChoice => 'PagesStyleChoice',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -4162,6 +4231,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PageViewEvent';
       case _iz9rjmps.PageViewEventKind():
         return 'PageViewEventKind';
+      case _iv05v7cv.PagesStyle():
+        return 'PagesStyle';
+      case _ixninb5k.PagesStyleChoice():
+        return 'PagesStyleChoice';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -4491,6 +4564,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'PageViewEventKind') {
       return deserialize<_iz9rjmps.PageViewEventKind>(data['data']);
     }
+    if (dataClassName == 'PagesStyle') {
+      return deserialize<_iv05v7cv.PagesStyle>(data['data']);
+    }
+    if (dataClassName == 'PagesStyleChoice') {
+      return deserialize<_ixninb5k.PagesStyleChoice>(data['data']);
+    }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
@@ -4632,6 +4711,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ismbzuvx.Decision.t;
       case _ig0e5iww.Page:
         return _ig0e5iww.Page.t;
+      case _ixninb5k.PagesStyleChoice:
+        return _ixninb5k.PagesStyleChoice.t;
       case _iiahb00e.Note:
         return _iiahb00e.Note.t;
       case _il77500d.Project:

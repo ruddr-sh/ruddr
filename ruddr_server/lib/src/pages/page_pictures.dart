@@ -1,0 +1,205 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_client/content_types.dart';
+
+import 'headless_chromium.dart';
+
+/// A page's pictures (S93; pages.md, A page's picture): each version
+/// pictured twice, light and dark, the page's top at 1,280 by 800 as WebP,
+/// kept in the version's folder as `picture-light.webp` and
+/// `picture-dark.webp`, beside its `files/`, and never changed.
+///
+/// A [HeadlessChromium] takes them, WebView2's engine, so a picture is what
+/// the app shows: one browser for both of a version's pictures, started
+/// for them and stopped once they're taken, so nothing stays running
+/// between them. The version's kept files are served to it on 127.0.0.1
+/// at a free port, as the app serves them. One version is pictured at a
+/// time, the rest waiting in turn, and each within [deadline].
+///
+/// A version that can't be pictured, as on a machine with no Chromium or
+/// for a page that doesn't load within [deadline], has none, logged, and
+/// isn't tried again while the server runs.
+final class PagePictures {
+  PagePictures({
+    required this.chromium,
+    required this.home,
+    this.deadline = const Duration(seconds: 30),
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  /// Chromium's program, by its path or as PATH finds it ([find]); null on
+  /// a machine with none, where no picture is taken.
+  final String? chromium;
+
+  /// The folder each browser's profile goes in, a folder of its own: the
+  /// home folder.
+  final String home;
+
+  /// The most a version's pictures may take, from Chromium's start.
+  final Duration deadline;
+
+  final void Function(String message) _log;
+
+  /// The WebP quality pictures are kept at.
+  static const quality = 85;
+
+  /// The pictures being taken or waiting to be, by version folder.
+  final _taking = <String, Future<void>>{};
+
+  /// The version folders that couldn't be pictured.
+  final _failed = <String>{};
+
+  /// The latest picture taken or waiting: each waits for the one before.
+  Future<void> _last = Future.value();
+
+  /// The profiles left under [home] by servers that ended mid-picture,
+  /// removed before the first picture ([HeadlessChromium.sweep]).
+  Future<void>? _swept;
+
+  var _closed = false;
+  var _toldNone = false;
+
+  /// Chromium on this machine: `CHROME_PATH` in [environment] when it's
+  /// set, else the first of `chromium`, `chromium-browser` and
+  /// `google-chrome` on its `PATH`, else the snap's `/snap/bin/chromium`;
+  /// null for none.
+  static String? find(Map<String, String> environment) {
+    final named = environment['CHROME_PATH'];
+    if (named != null && named.isNotEmpty) return named;
+    final folders = (environment['PATH'] ?? '').split(':');
+    for (final name in ['chromium', 'chromium-browser', 'google-chrome']) {
+      for (final folder in folders) {
+        if (folder.isEmpty) continue;
+        if (File('$folder/$name').existsSync()) return '$folder/$name';
+      }
+    }
+    const snap = '/snap/bin/chromium';
+    return File(snap).existsSync() ? snap : null;
+  }
+
+  /// The file [folder]'s picture in its [dark] or light theme is kept in.
+  static String fileOf(String folder, {required bool dark}) =>
+      '$folder/picture-${dark ? 'dark' : 'light'}.webp';
+
+  /// Pictures the version in [folder], whose page is `files/[page]`, once
+  /// the versions before it are, unless it has its pictures: its open or
+  /// publish doesn't wait for it.
+  void take(String folder, String page) => unawaited(_taken(folder, page));
+
+  /// [folder]'s picture in its [dark] or light theme, its page at
+  /// `files/[page]`: the one kept, else taken now, in its turn; null for a
+  /// version that can't be pictured.
+  Future<Uint8List?> of(
+    String folder,
+    String page, {
+    required bool dark,
+  }) async {
+    final file = File(fileOf(folder, dark: dark));
+    if (!await file.exists()) await _taken(folder, page);
+    return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  /// Takes no picture from now on, and waits for the one being taken.
+  Future<void> close() async {
+    _closed = true;
+    await _last;
+  }
+
+  Future<void> _taken(String folder, String page) {
+    if (_has(folder) || _failed.contains(folder) || _closed) {
+      return Future.value();
+    }
+    if (_taking[folder] case final taking?) return taking;
+    final taking = _last.then((_) async {
+      try {
+        if (!_has(folder) && !_closed) await _picture(folder, page);
+      } finally {
+        _taking.removeWhere((taken, _) => taken == folder);
+      }
+    });
+    _last = taking;
+    return _taking[folder] = taking;
+  }
+
+  bool _has(String folder) =>
+      File(fileOf(folder, dark: false)).existsSync() &&
+      File(fileOf(folder, dark: true)).existsSync();
+
+  Future<void> _picture(String folder, String page) async {
+    final program = chromium;
+    if (program == null) {
+      _failed.add(folder);
+      if (!_toldNone) {
+        _toldNone = true;
+        _log('no Chromium on this machine: pages have no pictures');
+      }
+      return;
+    }
+    await (_swept ??= HeadlessChromium.sweep(home, log: _log));
+    final started = DateTime.now();
+    HttpServer? server;
+    HeadlessChromium? browser;
+    try {
+      server = await _serve('$folder/files');
+      final url = Uri(
+        scheme: 'http',
+        host: '127.0.0.1',
+        port: server.port,
+        pathSegments: page.split('/'),
+      );
+      final launched = browser = await HeadlessChromium.launch(
+        program,
+        home: home,
+      );
+      await () async {
+        for (final dark in [false, true]) {
+          await launched.open(url, dark: dark);
+          final bytes = await launched.picture(quality: quality);
+          final part = File('${fileOf(folder, dark: dark)}.part');
+          await part.writeAsBytes(bytes, flush: true);
+          await part.rename(fileOf(folder, dark: dark));
+        }
+      }().timeout(deadline);
+      _log(
+        'pictured $folder in '
+        '${DateTime.now().difference(started).inMilliseconds} ms',
+      );
+    } on Object catch (error) {
+      _failed.add(folder);
+      _log('could not picture $folder (${error.runtimeType}): $error');
+    } finally {
+      await browser?.stop();
+      await server?.close(force: true);
+    }
+  }
+
+  /// Serves the files under [root] on 127.0.0.1 at a free port, each at
+  /// its path from it; anything else is 404.
+  static Future<HttpServer> _serve(String root) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final response = request.response;
+      try {
+        final segments = request.uri.pathSegments;
+        final file = File('$root/${segments.join('/')}');
+        if (request.method != 'GET' ||
+            segments.isEmpty ||
+            segments.any((part) => part == '..' || part.isEmpty) ||
+            !await file.exists()) {
+          response.statusCode = HttpStatus.notFound;
+        } else {
+          // As the app serves it.
+          response.headers.contentType = contentTypeOf(segments.last);
+          await response.addStream(file.openRead());
+        }
+      } on Object {
+        response.statusCode = HttpStatus.internalServerError;
+      } finally {
+        await response.close();
+      }
+    });
+    return server;
+  }
+}

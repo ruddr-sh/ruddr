@@ -7,7 +7,8 @@ fields:
   ### Its number: 1 as opened, one more each publish.
   version: int
   ### The page's file, as its path from the repository's root, which the
-  ### app opens.
+  ### app opens: a Markdown page's is the page the server drew of it,
+  ### beside it, as `docs/features/threads.md.html` (S93).
   file: String
   ### The files the version keeps, the page's own first, then each it
   ### loads by a relative address, as paths from the repository's root

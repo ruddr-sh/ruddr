@@ -18,6 +18,13 @@ part of 'decision_service.dart';
 /// resolves, each version it published, and each read of a note's replies
 /// ([read]). Nothing goes into the project's repository.
 ///
+/// A page's file is an HTML or a Markdown file; for a Markdown one, each
+/// version keeps the page the server draws of it too, which the app opens
+/// (S93). Each version is pictured as it's opened or published, light and
+/// dark, its pictures beside its `files/` ([PagePictures]). The style your
+/// lists of pages take is kept as yours, the desktop's and the phone's
+/// ([style]).
+///
 /// Its writes go one at a time with the decisions' ([DecisionService]),
 /// and each of your notes and writes reaches its agent once, with them:
 /// through the watch that waits for them, else typed in, to the chat that
@@ -106,7 +113,19 @@ final class PageService {
   Future<void> _close() async {
     await _changes.close();
     await _views.close();
+    await _decisions.pictures?.close();
   }
+
+  /// The file the app opens for a page of [file], its path from the
+  /// repository's root: the file itself, or for a Markdown file the page
+  /// the server draws of it, beside it as `<file>.html` (S93).
+  static String _openedAs(String file) =>
+      isMarkdownFile(file) ? '$file.html' : file;
+
+  /// Has version [number] of the page in [folder], of [file], pictured
+  /// light and dark (S93), the open or publish not waiting for it.
+  void _picture(String folder, int number, String file) => _decisions.pictures
+      ?.take('$_directory/$folder/v$number', _openedAs(file));
 
   /// Puts the page at [file], an absolute path in the caller's folder, on
   /// the caller's chat under [topic], as `ruddr page open` does. A new
@@ -119,11 +138,15 @@ final class PageService {
   /// Returns the CLI's line, as `decisions · page · v1`, with the files the
   /// page names that weren't there, as `· 1 missing: design/x/app.css`.
   ///
+  /// A Markdown file is a page as an HTML one is (S93): each version keeps
+  /// the page the server draws of it ([markdownPage]), which the app opens
+  /// ([_openedAs]), beside the file and what that page loads.
+  ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a chat of no project, a topic that isn't
-  /// lowercase letters, digits and `-`, a file that isn't an HTML file in
-  /// the caller's repository, or a topic whose page is another file;
-  /// `notFound` for no such file.
+  /// lowercase letters, digits and `-`, a file that isn't an HTML or a
+  /// Markdown file in the caller's repository, or a topic whose page is
+  /// another file; `notFound` for no such file.
   Future<String> open(
     String token, {
     required String file,
@@ -145,8 +168,11 @@ final class PageService {
         '$file is outside your repository: a page is a file in it',
       );
     }
-    if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(path)) {
-      throw DecisionService._invalid('$path is no HTML file: a page is one');
+    if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(path) &&
+        !isMarkdownFile(path)) {
+      throw DecisionService._invalid(
+        '$path is no HTML or Markdown file: a page is one',
+      );
     }
     while (true) {
       final opened = await _decisions._write(() async {
@@ -205,6 +231,7 @@ final class PageService {
       folder: folder,
       number: await _nextVersion(folder, 0),
     );
+    _picture(folder, version.version, path);
     final inserted = await _decisions.withSession(
       (session) => Page.db.insertRow(
         session,
@@ -313,6 +340,7 @@ final class PageService {
         folder: row.folder,
         number: await _nextVersion(row.folder, row.latestVersion),
       );
+      _picture(row.folder, version.version, row.file);
       final since = _lastVersionAt(thread) ?? row.openedAt;
       final questions = [
         for (final question in _decisions._rows.values)
@@ -600,6 +628,56 @@ final class PageService {
     ).readAsBytes();
     return ByteData.sublistView(bytes);
   }
+
+  /// Version [version] of page [pageId] pictured in the app's [dark] or
+  /// light theme, its top at 1,280 by 800 as WebP (S93; [PagePictures]):
+  /// as it was taken when the version was opened or published, else taken
+  /// now, as a version from before is when first asked for. Null for one
+  /// that can't be pictured.
+  ///
+  /// Throws [AgentException] `notFound` for no such page or version.
+  Future<ByteData?> picture(
+    int pageId,
+    int version, {
+    required bool dark,
+  }) async {
+    final row = await _pageById(pageId);
+    await _versionOf(row, version);
+    final pictures = _decisions.pictures;
+    if (pictures == null) return null;
+    final bytes = await pictures.of(
+      '$_directory/${row.folder}/v$version',
+      _openedAs(row.file),
+      dark: dark,
+    );
+    return bytes == null ? null : ByteData.sublistView(bytes);
+  }
+
+  /// The style your lists of pages take on the [phone] or the desktop
+  /// (S93; pages.md, One style everywhere): the one you left them in,
+  /// kept as yours, a list until you choose another.
+  Future<PagesStyle> style({required bool phone}) async {
+    final kept = await _decisions.withSession(
+      (session) => PagesStyleChoice.db.findFirstRow(
+        session,
+        where: (t) => t.phone.equals(phone),
+      ),
+    );
+    return kept?.style ?? PagesStyle.list;
+  }
+
+  /// Keeps [style] as the one your lists of pages take on the [phone] or
+  /// the desktop, the other's left as it is: in one statement, so of two
+  /// choices made at once the last stays.
+  Future<void> setStyle({required bool phone, required PagesStyle style}) =>
+      _decisions.withSession((session) async {
+        await PagesStyleChoice.db.upsertRow(
+          session,
+          PagesStyleChoice(phone: phone, style: style),
+          conflictColumns: (t) => [t.phone],
+          updateColumns: (t) => [t.style],
+        );
+      });
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
@@ -1454,7 +1532,8 @@ final class PageService {
   /// [row] with its latest version's `<title>`, read from its folder.
   Future<Page> _summed(Page row) async {
     final file = File(
-      '$_directory/${row.folder}/v${row.latestVersion}/files/${row.file}',
+      '$_directory/${row.folder}/v${row.latestVersion}/files/'
+      '${_openedAs(row.file)}',
     );
     try {
       return row.copyWith(title: _titleOf(await file.readAsString()));
@@ -1509,7 +1588,7 @@ final class PageService {
     return PageVersion(
       pageId: row.id!,
       version: number,
-      file: row.file,
+      file: _openedAs(row.file),
       files: (kept['files'] as List).cast<String>(),
       missing: (kept['missing'] as List).cast<String>(),
     );
@@ -1538,6 +1617,10 @@ final class PageService {
   /// from [root], and `v<N>/version.json` naming them and those the page
   /// names that weren't there. Written in a part folder, then renamed, so
   /// a version is whole or none, and never written twice.
+  ///
+  /// For a Markdown file, the page the server draws of it comes first, at
+  /// [_openedAs]'s path, then the file, then what the drawn page loads
+  /// (S93).
   Future<PageVersion> _snapshot({
     required String root,
     required String path,
@@ -1547,6 +1630,18 @@ final class PageService {
     final kept = <String>[];
     final missing = <String>[];
     final queue = [path];
+    final opened = _openedAs(path);
+    final drawn = opened == path
+        ? null
+        : markdownPage(await File('$root/$path').readAsString());
+    if (drawn != null) {
+      kept.add(opened);
+      for (final address in _loadsOf(drawn, _LoadsIn.html)) {
+        if (_resolved(opened, address) case final resolved?) {
+          queue.add(resolved);
+        }
+      }
+    }
     while (queue.isNotEmpty) {
       final next = queue.removeAt(0);
       if (kept.contains(next) || missing.contains(next)) continue;
@@ -1572,7 +1667,11 @@ final class PageService {
     for (final file in kept) {
       final target = File('${part.path}/files/$file');
       await target.parent.create(recursive: true);
-      await File('$root/$file').copy(target.path);
+      if (drawn != null && file == opened) {
+        await target.writeAsString(drawn, flush: true);
+      } else {
+        await File('$root/$file').copy(target.path);
+      }
     }
     await File(
       '${part.path}/version.json',
@@ -1584,7 +1683,7 @@ final class PageService {
     return PageVersion(
       pageId: 0,
       version: number,
-      file: path,
+      file: opened,
       files: kept,
       missing: missing,
     );

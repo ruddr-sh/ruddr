@@ -35,6 +35,7 @@ import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
 import 'src/machine/machine_service.dart';
+import 'src/pages/page_pictures.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
@@ -198,6 +199,13 @@ Future<Serverpod> run(List<String> args) async {
     units: units,
     // Your notes' images, with their chat's (S84).
     images: images,
+    // Each page version's pictures (S93), by this machine's Chromium, its
+    // profile under the home folder; none without either.
+    pictures: PagePictures(
+      chromium: home == null ? null : PagePictures.find(environment),
+      home: home ?? '',
+      log: (message) => stderr.writeln('pages: $message'),
+    ),
     log: (message) => stderr.writeln('decisions: $message'),
   );
   // Beside the decisions.

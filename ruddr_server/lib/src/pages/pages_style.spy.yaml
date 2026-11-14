@@ -1,0 +1,10 @@
+### The style a list of pages takes (S93; pages.md, Three styles, one
+### button): a list, a row a page with no picture; pictures on the rows,
+### each row led by its page's picture; or a gallery of the pictures.
+enum: PagesStyle
+serialized: byName
+default: list
+values:
+  - list
+  - pictures
+  - gallery

@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -44,7 +45,9 @@ final class DecisionWorld {
   /// tell the chats their news (S89), as the server does; else each waits
   /// for a watch, and none is told. Its chats start in [roles], read the
   /// time from [chatsNow] when given, and an agent with no status
-  /// [attentionAfter] after launch has stopped.
+  /// [attentionAfter] after launch has stopped. The pages are pictured by
+  /// what [pictures] makes at each start (S93); with none, as by default,
+  /// a page has no pictures.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -55,6 +58,7 @@ final class DecisionWorld {
     Roles? roles,
     Duration attentionAfter = const Duration(seconds: 20),
     DateTime Function()? chatsNow,
+    PagePictures Function()? pictures,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -86,7 +90,7 @@ final class DecisionWorld {
       hold,
       typesNotes,
       mainEvery,
-    );
+    ).._pictures = pictures;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -118,6 +122,9 @@ final class DecisionWorld {
   final bool _typesNotes;
   final Duration? _mainEvery;
 
+  /// What makes the pages' pictures at each start; none without it.
+  PagePictures Function()? _pictures;
+
   /// The chats' streams, as `run` wires them, with the decisions now.
   ChatStreams get streams => ChatStreams(
     agents: chats.agents,
@@ -133,6 +140,7 @@ final class DecisionWorld {
       agents: _typesNotes ? chats.agents : null,
       asks: chats.asks,
       images: images,
+      pictures: _pictures?.call(),
       environment: scratchGit,
       hold: _hold,
       mainEvery: _mainEvery,
@@ -145,9 +153,11 @@ final class DecisionWorld {
   }
 
   /// Stops the decisions and starts them again on the same rows and data
-  /// directory, as a restart of the server does.
-  Future<void> restart() async {
+  /// directory, as a restart of the server does; with [pictures], the
+  /// pages pictured by what it makes from then on.
+  Future<void> restart({PagePictures Function()? pictures}) async {
     await decisions.close();
+    if (pictures != null) _pictures = pictures;
     decisions = await _decisionsOn(
       <T>(action) => action(_sessionBuilder.build()),
     );
@@ -270,6 +280,18 @@ final class DecisionWorld {
     return events;
   }
 }
+
+/// The pages' pictures as `run` takes them (S93): by this machine's
+/// Chromium, as the server finds it, each browser's profile under the home
+/// folder, logging to [log]. Throws [StateError] on a machine with none.
+PagePictures chromiumPictures({void Function(String message)? log}) =>
+    PagePictures(
+      chromium:
+          PagePictures.find(Platform.environment) ??
+          (throw StateError('the pictures\' tests need Chromium')),
+      home: Platform.environment['HOME']!,
+      log: log,
+    );
 
 /// Writes [text] at [path], from the root of [repository], its folders
 /// made as needed.

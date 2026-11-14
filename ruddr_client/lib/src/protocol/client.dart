@@ -59,6 +59,7 @@ import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
 import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
+import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
@@ -1111,6 +1112,47 @@ class EndpointPages extends _isc.EndpointRef {
       'pageId': pageId,
       'version': version,
       'path': path,
+    },
+  );
+
+  /// Version [version] of page [pageId] pictured in the app's [dark] or
+  /// light theme, its top at 1,280 by 800 as WebP (S93): taken as the
+  /// version was opened or published, or now for a version from before,
+  /// so it may take some seconds; null for one that can't be pictured.
+  _ida.Future<_idt.ByteData?> picture(
+    int pageId,
+    int version,
+    bool dark,
+  ) => caller.callServerEndpoint<_idt.ByteData?>(
+    'pages',
+    'picture',
+    {
+      'pageId': pageId,
+      'version': version,
+      'dark': dark,
+    },
+  );
+
+  /// The style your lists of pages take on the [phone] or the desktop
+  /// (S93): the one you left them in, a list until you choose another.
+  _ida.Future<_i2mgvgpu.PagesStyle> style(bool phone) =>
+      caller.callServerEndpoint<_i2mgvgpu.PagesStyle>(
+        'pages',
+        'style',
+        {'phone': phone},
+      );
+
+  /// Keeps [style] as the one your lists of pages take on the [phone] or
+  /// the desktop (S93), through a restart.
+  _ida.Future<void> setStyle(
+    bool phone,
+    _i2mgvgpu.PagesStyle style,
+  ) => caller.callServerEndpoint<void>(
+    'pages',
+    'setStyle',
+    {
+      'phone': phone,
+      'style': style,
     },
   );
 

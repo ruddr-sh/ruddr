@@ -68,6 +68,9 @@ pages:
   - watch:
   - get:
   - file:
+  - picture:
+  - style:
+  - setStyle:
   - note:
   - write:
   - setNotes:

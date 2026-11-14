@@ -8,6 +8,8 @@ import 'package:serverpod/serverpod.dart' show Column;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../pages/markdown_page.dart';
+import '../pages/page_pictures.dart';
 import '../team/member_asks.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
@@ -63,6 +65,7 @@ final class DecisionService {
     this.asks,
     this.units,
     this.images,
+    this.pictures,
     this.git = 'git',
     this.environment,
     Duration? hold,
@@ -106,6 +109,10 @@ final class DecisionService {
   /// writes' on pages, are kept with those of the decision's or the
   /// page's chat (S84). Without it, one that carries images is refused.
   final ChatImages? images;
+
+  /// The pages' pictures (S93): each version's, taken as it's opened or
+  /// published. Without it, a page has none.
+  final PagePictures? pictures;
 
   /// The git executable that reads the projects' commits, and the
   /// environment it runs in.

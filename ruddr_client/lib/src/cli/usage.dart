@@ -164,9 +164,10 @@ Usage:
       address names, as '#d-card', and the element the selector finds;
       --from starts its thread with that note of the page's, as n3.
   $cliName page open <file> --topic <topic>
-      Puts the HTML file, in your repository, on your chat as the topic's
-      page, and prints `<topic> · page · v1`. Opening a topic's page again,
-      the same file, moves it to your chat, with its notes and questions.
+      Puts the HTML or Markdown file, in your repository, on your chat as
+      the topic's page, a Markdown one drawn as the chat draws Markdown,
+      and prints `<topic> · page · v1`. Opening a topic's page again, the
+      same file, moves it to your chat, with its notes and questions.
   $cliName page publish <topic> [--answers <note…>]
       Ends a round: the page's next version, from the file as it is now,
       resolving the notes it answers, as n3. Prints

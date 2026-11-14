@@ -107,6 +107,7 @@ import 'pages/page_notes.dart' as _iev1fdm4;
 import 'pages/page_version.dart' as _i3e0tjjv;
 import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
+import 'pages/pages_style.dart' as _iv05v7cv;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/project.dart' as _il77500d;
@@ -222,6 +223,7 @@ export 'pages/page_notes.dart';
 export 'pages/page_version.dart';
 export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
+export 'pages/pages_style.dart';
 export 'projects/note.dart';
 export 'projects/note_view.dart';
 export 'projects/project.dart';
@@ -352,6 +354,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i3e0tjjv.PageVersion>,
           _isc.getType<_ifc85y26.PageViewEvent>,
           _isc.getType<_iz9rjmps.PageViewEventKind>,
+          _isc.getType<_iv05v7cv.PagesStyle>,
           _isc.getType<_iiahb00e.Note>,
           _isc.getType<_ihroa95k.NoteView>,
           _isc.getType<_il77500d.Project>,
@@ -467,6 +470,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i3e0tjjv.PageVersion?>,
           _isc.getType<_ifc85y26.PageViewEvent?>,
           _isc.getType<_iz9rjmps.PageViewEventKind?>,
+          _isc.getType<_iv05v7cv.PagesStyle?>,
           _isc.getType<_iiahb00e.Note?>,
           _isc.getType<_ihroa95k.NoteView?>,
           _isc.getType<_il77500d.Project?>,
@@ -633,6 +637,7 @@ class Protocol extends _isc.SerializationManager
           'PageVersion',
           'PageViewEvent',
           'PageViewEventKind',
+          'PagesStyle',
           'Note',
           'NoteView',
           'Project',
@@ -938,6 +943,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iz9rjmps.PageViewEventKind) {
       return _iz9rjmps.PageViewEventKind.fromJson(data) as T;
+    }
+    if (t == _iv05v7cv.PagesStyle) {
+      return _iv05v7cv.PagesStyle.fromJson(data) as T;
     }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
@@ -1320,6 +1328,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iz9rjmps.PageViewEventKind?>()) {
       return (data != null ? _iz9rjmps.PageViewEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iv05v7cv.PagesStyle?>()) {
+      return (data != null ? _iv05v7cv.PagesStyle.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
@@ -1827,6 +1838,7 @@ class Protocol extends _isc.SerializationManager
       _i3e0tjjv.PageVersion => 'PageVersion',
       _ifc85y26.PageViewEvent => 'PageViewEvent',
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
+      _iv05v7cv.PagesStyle => 'PagesStyle',
       _iiahb00e.Note => 'Note',
       _ihroa95k.NoteView => 'NoteView',
       _il77500d.Project => 'Project',
@@ -2038,6 +2050,8 @@ class Protocol extends _isc.SerializationManager
         return 'PageViewEvent';
       case _iz9rjmps.PageViewEventKind():
         return 'PageViewEventKind';
+      case _iv05v7cv.PagesStyle():
+        return 'PagesStyle';
       case _iiahb00e.Note():
         return 'Note';
       case _ihroa95k.NoteView():
@@ -2359,6 +2373,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PageViewEventKind') {
       return deserialize<_iz9rjmps.PageViewEventKind>(data['data']);
+    }
+    if (dataClassName == 'PagesStyle') {
+      return deserialize<_iv05v7cv.PagesStyle>(data['data']);
     }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
