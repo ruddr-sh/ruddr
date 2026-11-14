@@ -490,6 +490,31 @@ class FakeApi implements ServerApi {
         ));
   }
 
+  /// Each page's pictures, by its row's id, the version and whether dark,
+  /// which [pagePicture] reads; a picture not set is one the server can't
+  /// take.
+  final pagePictures = <(int, int, bool), ByteData>{};
+
+  @override
+  Future<ByteData?> pagePicture(int pageId, int version, bool dark) async {
+    calls.add(['pagePicture', pageId, version, dark]);
+    return pagePictures[(pageId, version, dark)];
+  }
+
+  /// The style the server keeps for your lists of pages, on the phone
+  /// (true) and the desktop (false); a list where none is kept.
+  final pagesStyles = <bool, wire.PagesStyle>{};
+
+  @override
+  Future<wire.PagesStyle> pagesStyle(bool phone) async =>
+      pagesStyles[phone] ?? wire.PagesStyle.list;
+
+  @override
+  Future<void> setPagesStyle(bool phone, wire.PagesStyle style) async {
+    calls.add(['setPagesStyle', phone, style]);
+    pagesStyles[phone] = style;
+  }
+
   /// What [notePage], [writePage] and [resolvePageNote] answer when set,
   /// as the server refusing them; else the entry each makes.
   Object? pageRefusal;

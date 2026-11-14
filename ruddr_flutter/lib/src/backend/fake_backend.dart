@@ -1585,6 +1585,60 @@ class FakeBackend implements Backend {
   void setPageFile(PageId id, int version, String path, Uint8List bytes) =>
       _pageFiles[(id, version, path)] = bytes;
 
+  /// Each page's pictures, by its id, the version and whether dark.
+  final _pagePictures = <(PageId, int, bool), Uint8List>{};
+
+  /// Puts [bytes] as [version] of page [id] pictured, [dark] or light.
+  void setPagePicture(
+    PageId id,
+    int version, {
+    required bool dark,
+    required Uint8List bytes,
+  }) => _pagePictures[(id, version, dark)] = bytes;
+
+  /// Each picture asked for, by its page, version and whether dark, in
+  /// order.
+  final picturesAsked = <(PageId, int, bool)>[];
+
+  /// Whether the server's pictures wait for [picture] before they come, as
+  /// a version from before is pictured as it's first asked for.
+  bool picturesWait = false;
+
+  /// What the pictures that wait wait for, made as the first is asked for,
+  /// in the zone that asks.
+  Completer<void>? _pictured;
+
+  /// Lets the pictures that wait come, and the next come at once.
+  void picture() {
+    picturesWait = false;
+    _pictured?.complete();
+    _pictured = null;
+  }
+
+  /// A version with no picture set is one the server can't picture.
+  @override
+  Future<Uint8List?> agentPagePicture(
+    PageId id,
+    int version, {
+    required bool dark,
+  }) async {
+    picturesAsked.add((id, version, dark));
+    if (picturesWait) await (_pictured ??= Completer()).future;
+    return _pagePictures[(id, version, dark)];
+  }
+
+  /// The style your lists of pages take, as the server keeps it, on the
+  /// phone (true) and the desktop (false); a list where none is kept.
+  final pagesStyles = <bool, PagesStyle>{};
+
+  @override
+  Future<PagesStyle> pagesStyle({required bool phone}) async =>
+      pagesStyles[phone] ?? PagesStyle.list;
+
+  @override
+  Future<void> keepPagesStyle(PagesStyle style, {required bool phone}) async =>
+      pagesStyles[phone] = style;
+
   /// Each note and words in one the server took, in order: its page and the
   /// entry it made.
   final pageNotes = <(PageId, PageEntry)>[];

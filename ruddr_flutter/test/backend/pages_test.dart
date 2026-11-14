@@ -466,6 +466,66 @@ void main() {
     });
   });
 
+  group("Given the decisions page's v2 pictured dark on the server,", () {
+    late FakeApi api;
+
+    setUp(() {
+      api = FakeApi()
+        ..pagePictures[(1, 2, true)] = ByteData.sublistView(
+          Uint8List.fromList(const [0x52, 0x49, 0x46, 0x46]),
+        );
+    });
+
+    test('when the app asks for its dark picture, '
+        'then it has its bytes.', () async {
+      final bytes = await backendOver(
+        api,
+      ).agentPagePicture(const PageId(1), 2, dark: true);
+
+      expect(bytes, [0x52, 0x49, 0x46, 0x46]);
+    });
+
+    test('when the app asks for its light picture, '
+        "then it has none, as the server can't picture it.", () async {
+      final bytes = await backendOver(
+        api,
+      ).agentPagePicture(const PageId(1), 2, dark: false);
+
+      expect(bytes, isNull);
+    });
+  });
+
+  group("Given the server keeping the gallery as the phone's style,", () {
+    late FakeApi api;
+
+    setUp(() {
+      api = FakeApi()..pagesStyles[true] = wire.PagesStyle.gallery;
+    });
+
+    test("when the app asks for the phone's style, "
+        'then it is the gallery.', () async {
+      final style = await backendOver(api).pagesStyle(phone: true);
+
+      expect(style, PagesStyle.gallery);
+    });
+
+    test("when the app asks for the desktop's style, "
+        'then it is a list, none being kept for it.', () async {
+      final style = await backendOver(api).pagesStyle(phone: false);
+
+      expect(style, PagesStyle.list);
+    });
+
+    test("when the app keeps pictures as the desktop's style, "
+        'then the server is asked to keep pictures for the desktop.', () async {
+      await backendOver(api).keepPagesStyle(PagesStyle.pictures, phone: false);
+
+      expect(api.calls, [
+        ['setPagesStyle', false, wire.PagesStyle.pictures],
+      ]);
+    });
+  });
+
   group('Given the decisions page on the server,', () {
     late FakeApi api;
     late Backend backend;

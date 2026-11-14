@@ -248,6 +248,25 @@ abstract interface class Backend {
   /// hasn't is [Refused].
   Future<Uint8List> agentPageFile(PageId id, int version, String path);
 
+  /// [version] of page [id] pictured in the [dark] theme or the light, its
+  /// top at 1,280 by 800 (S93's pages.picture): taken as the version was
+  /// published, or as it's first asked for, for a version from before, which
+  /// can take some seconds; null for one the server can't picture.
+  Future<Uint8List?> agentPagePicture(
+    PageId id,
+    int version, {
+    required bool dark,
+  });
+
+  /// The style your lists of pages take on the [phone] or the desktop
+  /// (S93's pages.style): the one you left them in, a list until you choose
+  /// another.
+  Future<PagesStyle> pagesStyle({required bool phone});
+
+  /// Keeps [style] as the one your lists of pages take on the [phone] or
+  /// the desktop, through a restart (S93's pages.setStyle).
+  Future<void> keepPagesStyle(PagesStyle style, {required bool phone});
+
   /// Your note [words] on page [id]'s element at [path], whose text was
   /// [text], written on [version] at [address], the page's state (pages.md,
   /// *S52's rule* 4). Returns its entry, which the page's thread gains too,

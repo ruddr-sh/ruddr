@@ -727,6 +727,32 @@ final class ServerBackend implements Backend {
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
+  @override
+  Future<Uint8List?> agentPagePicture(
+    PageId id,
+    int version, {
+    required bool dark,
+  }) async {
+    final bytes = await _api.pagePicture(id.value, version, dark);
+    return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  @override
+  Future<PagesStyle> pagesStyle({required bool phone}) async =>
+      switch (await _api.pagesStyle(phone)) {
+        wire.PagesStyle.list => PagesStyle.list,
+        wire.PagesStyle.pictures => PagesStyle.pictures,
+        wire.PagesStyle.gallery => PagesStyle.gallery,
+      };
+
+  @override
+  Future<void> keepPagesStyle(PagesStyle style, {required bool phone}) =>
+      _api.setPagesStyle(phone, switch (style) {
+        PagesStyle.list => wire.PagesStyle.list,
+        PagesStyle.pictures => wire.PagesStyle.pictures,
+        PagesStyle.gallery => wire.PagesStyle.gallery,
+      });
+
   /// The server's refusal comes as [Refused], in its words. An [address]
   /// that is empty is none.
   @override

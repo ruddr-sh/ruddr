@@ -143,6 +143,15 @@ abstract interface class ServerApi {
   /// `pages.file(pageId, version, path)`.
   Future<ByteData> pageFile(int pageId, int version, String path);
 
+  /// `pages.picture(pageId, version, dark)`.
+  Future<ByteData?> pagePicture(int pageId, int version, bool dark);
+
+  /// `pages.style(phone)`.
+  Future<wire.PagesStyle> pagesStyle(bool phone);
+
+  /// `pages.setStyle(phone, style)`.
+  Future<void> setPagesStyle(bool phone, wire.PagesStyle style);
+
   /// `pages.note(pageId, version, path, element, address, text)`: its
   /// entry.
   Future<wire.PageEntry> notePage(
@@ -388,6 +397,17 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
       client.pages.file(pageId, version, path);
+
+  @override
+  Future<ByteData?> pagePicture(int pageId, int version, bool dark) =>
+      client.pages.picture(pageId, version, dark);
+
+  @override
+  Future<wire.PagesStyle> pagesStyle(bool phone) => client.pages.style(phone);
+
+  @override
+  Future<void> setPagesStyle(bool phone, wire.PagesStyle style) =>
+      client.pages.setStyle(phone, style);
 
   @override
   Future<wire.PageEntry> notePage(

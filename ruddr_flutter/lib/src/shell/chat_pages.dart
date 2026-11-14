@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -7,12 +10,16 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
@@ -186,24 +193,290 @@ List<String> standsLabel(ListedPage listed) {
   }
 }
 
-/// Chat [chat]'s list of pages under the side panel's Pages (design page
-/// 14's `.plist`; navigation.md, *Every list in three groups*): its own in
-/// Waiting on you, Answered and Settled, each while it holds any, then its
-/// project's other pages, folded under one row until a click opens them;
-/// each row with its title, version, what stands it where it is, its time
-/// and its file, and the others' with their chat. A page that comes to
-/// stand elsewhere glides there (motion.md). A pick opens the page as the
-/// panel is, its bar going back here. Over them, the chat's open live
-/// pages, each awake or asleep (live.md, *The chat's Pages*; L105), which a
-/// click shows again.
-class ChatPagesList extends HookConsumerWidget {
-  const ChatPagesList({super.key, required this.chat});
+/// The style your lists of pages take on the phone, true, or the desktop,
+/// false, as the server keeps it (pages.md, *One style everywhere*): none
+/// until it says, then the one you turn them to, which every list takes at
+/// once and the server keeps.
+final pagesStyleProvider =
+    NotifierProvider.family<PagesStyleNotifier, PagesStyle?, bool>(
+      PagesStyleNotifier.new,
+    );
 
-  final ChatId chat;
+class PagesStyleNotifier extends Notifier<PagesStyle?> {
+  PagesStyleNotifier(this.phone);
+
+  final bool phone;
+
+  @override
+  PagesStyle? build() {
+    // A style the server can't say is a list, until you turn it.
+    unawaited(
+      ref
+          .watch(backendProvider)
+          .pagesStyle(phone: phone)
+          .then(_heard, onError: (Object _, StackTrace _) => _heard(null)),
+    );
+    return null;
+  }
+
+  /// Takes [kept], the server's, unless you turned the style meanwhile.
+  void _heard(PagesStyle? kept) {
+    if (ref.mounted && state == null) state = kept ?? PagesStyle.list;
+  }
+
+  /// The styles sent to the server, each after the one before it has gone,
+  /// so that it keeps the last you chose however quickly you turn them.
+  Future<void> _sent = Future.value();
+
+  /// Turns your lists of pages to the next style, list, pictures, gallery
+  /// and back to the list, which the server keeps: sent once the style
+  /// turned before has gone, one that can't go reported.
+  void turn() {
+    final style = (state ?? PagesStyle.list).next;
+    state = style;
+    final backend = ref.read(backendProvider);
+    _sent = _sent.then(
+      (_) => backend
+          .keepPagesStyle(style, phone: phone)
+          .catchError(
+            (Object error, StackTrace stack) => FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stack,
+                library: 'ruddr',
+                context: ErrorDescription("while keeping the pages' style"),
+              ),
+            ),
+          ),
+    );
+  }
+}
+
+/// Version [key].$2 of page [key].$1 pictured in the dark theme, [key].$3
+/// true, or the light (S93): kept while the window runs once it comes, as
+/// a version's picture stays as it was taken; none while the server can't
+/// picture it, which a list asks again as it shows the page again.
+final pagePictureProvider = FutureProvider.autoDispose
+    .family<Uint8List?, (PageId, int, bool)>((ref, key) async {
+      final (id, version, dark) = key;
+      final bytes = await ref
+          .watch(backendProvider)
+          .agentPagePicture(id, version, dark: dark);
+      if (bytes != null) ref.keepAlive();
+      return bytes;
+    }, retry: (_, _) => null);
+
+/// [page]'s picture (design page 15's `.th`): its latest version's top, in
+/// the app's theme, [width] wide at 16 by 10, its corners rounded and its
+/// line inside its edge, on the surface until it comes, when it fades in,
+/// as a decision's capture does (pages.md, *Motion*). It is decoded at
+/// about the size it's drawn, not at its own 1,280 by 800.
+class PagePicture extends ConsumerWidget {
+  const PagePicture({super.key, required this.page, required this.width});
+
+  final AgentPage page;
+  final double width;
+
+  /// Its width by its height, as the server takes it.
+  static const shape = 16 / 10;
+
+  /// The pixels its decoded width rounds up to a whole step of, so that a
+  /// panel dragged wider decodes it again only now and then.
+  static const decodeStep = 32;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final shown = (page.id, page.latestVersion, dark);
+    final bytes = ref.watch(pagePictureProvider(shown)).value;
+    final pixels = width * MediaQuery.devicePixelRatioOf(context);
+    final decoded = (pixels / decodeStep).ceil() * decodeStep;
+    final shape = BorderRadius.circular(Radii.control);
+    return SizedBox(
+      width: width,
+      child: AspectRatio(
+        aspectRatio: PagePicture.shape,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: shape,
+          ),
+          // Its line inside its edge, over the picture, as the page's
+          // outline is.
+          foregroundDecoration: BoxDecoration(
+            borderRadius: shape,
+            border: PixelBorder.allOf(context, color: palette.line),
+          ),
+          child: AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: bytes == null
+                ? const SizedBox.expand(key: ValueKey('none'))
+                : Image(
+                    key: ValueKey(shown),
+                    image: ResizeImage.resizeIfNeeded(
+                      decoded,
+                      null,
+                      MemoryImage(bytes),
+                    ),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topLeft,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The style button (design page 15's `.ib.sty`), in the head of a panel
+/// that lists pages and in the phone's bar over them: its icon the style
+/// your lists of pages are in, its tip the one a click turns them to, which
+/// the server keeps (pages.md, *Three styles, one button*).
+class PagesStyleButton extends ConsumerWidget {
+  const PagesStyleButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    // The device's style, whatever frame its window takes.
+    final onPhone = ref.watch(onPhoneProvider);
+    final style = ref.watch(pagesStyleProvider(onPhone));
+    final next = (style ?? PagesStyle.list).next;
+    return Tooltip(
+      message: next.label,
+      child: IconButtonGhost(
+        glyph: switch (style ?? PagesStyle.list) {
+          PagesStyle.list => Glyphs.list,
+          PagesStyle.pictures => Glyphs.rows,
+          PagesStyle.gallery => Glyphs.grid,
+        },
+        label: next.label,
+        small: !phone,
+        onPressed: style == null
+            ? null
+            : ref.read(pagesStyleProvider(onPhone).notifier).turn,
+      ),
+    );
+  }
+}
+
+/// How wide a list of pages keeps its rows given the window, as a reading
+/// width (design page 15's 860), and its gallery (its 1,440).
+const pagesReadingWidth = 860.0;
+const galleryReadingWidth = 1440.0;
+
+/// How a list of pages lays out in its style (design page 15): its rows'
+/// grounds, how large a row's picture is and how far from its words, and
+/// the gallery's room between its pictures; docked, given the window
+/// ([wide]) or on the phone.
+@immutable
+class _Look {
+  const _Look({required this.style, required this.wide, required this.phone});
+
+  final PagesStyle style;
+  final bool wide;
+  final bool phone;
+
+  /// How wide its rows keep given the window, as a reading width, and its
+  /// gallery.
+  double get readingWidth => !wide
+      ? double.infinity
+      : style == PagesStyle.gallery
+      ? galleryReadingWidth
+      : pagesReadingWidth;
+
+  /// The room around the list, under the panel's head.
+  EdgeInsets get padding => EdgeInsets.fromLTRB(10, wide ? 16 : 8, 10, 10);
+
+  /// The room inside a list's row (`.pl-r`).
+  EdgeInsets get listRow => wide
+      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 9)
+      : const EdgeInsets.all(8);
+
+  /// The room inside a row led by its picture (`.pr`).
+  EdgeInsets get pictureRow => wide || phone
+      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+      : const EdgeInsets.symmetric(horizontal: 8, vertical: 7);
+
+  /// How wide a row's picture is.
+  double get picture => phone
+      ? 72
+      : wide
+      ? 128
+      : 80;
+
+  /// The room between a row's picture and its words.
+  double get pictureGap => wide ? 16 : 12;
+
+  /// The room around a part's pictures in the gallery (`.gal`).
+  EdgeInsets get gallery =>
+      EdgeInsets.fromLTRB(phone ? 10 : 8, 2, phone ? 10 : 8, 6);
+
+  /// The room between two pictures side by side, and between two lines of
+  /// them.
+  double get across => phone
+      ? 12
+      : wide
+      ? 18
+      : 14;
+  double get down => phone
+      ? 14
+      : wide
+      ? 20
+      : 16;
+
+  /// A picture's least width in the gallery given the window, so that as
+  /// many columns as fit are five at 1,600 px (pages.md).
+  static const _leastTile = 240.0;
+
+  /// How many pictures a line of the gallery holds, [width] wide inside its
+  /// room: two docked and on the phone, and as many as fit given the
+  /// window.
+  int columnsIn(double width) => wide
+      ? math.max(2, ((width + across) / (_leastTile + across)).floor())
+      : 2;
+}
+
+/// Chat [chat]'s list of pages under the side panel's Pages (design page
+/// 14's `.plist`; navigation.md, *Every list in three groups*): its own in
+/// Waiting on you, Answered and Settled, each while it holds any, then its
+/// project's other pages, folded under one row until a click opens them,
+/// in the style the style button left it in (design page 15; pages.md,
+/// *Three styles, one button*): a row a page; each row led by its page's
+/// picture; or a gallery of the pictures, two a row docked and as many as
+/// fit given the window ([wide]), where its rows keep to a reading width.
+/// Each row says its title, version, what stands it where it is, its time
+/// and its file, and the others' their chat. A page that comes to stand
+/// elsewhere glides there (motion.md), and a change of style cross-fades
+/// the list in place. A pick opens the page as the panel is, its bar going
+/// back here. Over them, the chat's open live pages, each awake or asleep
+/// (live.md, *The chat's Pages*; L105), which a click shows again: rows in
+/// every style, as a live page has no picture.
+class ChatPagesList extends HookConsumerWidget {
+  const ChatPagesList({super.key, required this.chat, this.wide = false});
+
+  final ChatId chat;
+
+  /// Whether it has the window.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    // The device's style, whatever frame its window takes; the look the
+    // frame's.
+    final style = ref.watch(pagesStyleProvider(ref.watch(onPhoneProvider)));
     final ChatPages(:own, :others) = ref.watch(chatPagesProvider(chat));
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
@@ -227,61 +500,201 @@ class ChatPagesList extends HookConsumerWidget {
     final live = ref.read(livePagesProvider.notifier);
     // The panel draws no scrollbar, for calm, as the decisions' list does.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
+
+    // [pages] in [look]'s style, the others' with their chat: a row each,
+    // or a tile each in the gallery's lines, [width] wide, each known by its
+    // page.
+    List<Widget> rowsOf(
+      List<ListedPage> pages,
+      _Look look,
+      double width, {
+      bool others = false,
+    }) {
+      String? chatFor(ListedPage listed) => others ? chatOf(listed.page) : null;
+      void open(ListedPage listed) => panel.pickPage(listed.page.id);
+      switch (look.style) {
+        case PagesStyle.list:
+          return [
+            for (final listed in pages)
+              _PageRow(
+                key: ValueKey(listed.page.id),
+                listed: listed,
+                now: now,
+                padding: look.listRow,
+                chat: chatFor(listed),
+                onTap: () => open(listed),
+              ),
+          ];
+        case PagesStyle.pictures:
+          return [
+            for (final listed in pages)
+              _PictureRow(
+                key: ValueKey(listed.page.id),
+                listed: listed,
+                now: now,
+                look: look,
+                chat: chatFor(listed),
+                onTap: () => open(listed),
+              ),
+          ];
+        case PagesStyle.gallery:
+          final inside = width - look.gallery.horizontal;
+          final columns = look.columnsIn(inside);
+          final tile = (inside - (columns - 1) * look.across) / columns;
+          // A tile each, known by its page as a row is, so that one that
+          // changes group glides there (motion.md, *Lists*), the room
+          // around and between the lines the column's, so that one
+          // crossing lines carries none of it.
+          return [
+            for (final listed in pages)
+              GlideTile(
+                key: ValueKey(listed.page.id),
+                columns: columns,
+                across: look.across,
+                down: look.down,
+                inset: look.gallery,
+                child: _PageTile(
+                  listed: listed,
+                  now: now,
+                  width: tile,
+                  phone: phone,
+                  chat: chatFor(listed),
+                  onTap: () => open(listed),
+                ),
+              ),
+          ];
+      }
+    }
+
+    Widget listIn(PagesStyle style) => LayoutBuilder(
+      builder: (context, room) {
+        final look = _Look(style: style, wide: wide, phone: phone);
+        final padding = look.padding;
+        final width = math.max(
+          0.0,
+          math.min(room.maxWidth - padding.horizontal, look.readingWidth),
+        );
+        return SingleChildScrollView(
+          padding: padding,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: width,
+              child: GlideColumn(
+                children: [
+                  if (open.isNotEmpty) ...[
+                    ListSection(
+                      'Open',
+                      open.length,
+                      key: const ValueKey('open'),
+                    ),
+                    for (final page in open)
+                      LivePageRow(
+                        key: ValueKey(('live', page.id)),
+                        page: page,
+                        padding: look.listRow,
+                        onTap: () {
+                          live.show(page.id);
+                          panel.openWeb(page.url, from: chat);
+                        },
+                      ),
+                  ],
+                  for (final standing in Standing.values)
+                    if (own[standing] case final pages?) ...[
+                      ListSection(
+                        standing.label,
+                        pages.length,
+                        key: ValueKey(standing),
+                      ),
+                      ...rowsOf(pages, look, width),
+                    ],
+                  if (others.isNotEmpty)
+                    GroupRow(
+                      key: const ValueKey('others'),
+                      label: project == null
+                          ? 'Other pages'
+                          : "$project's other pages",
+                      info: '${others.length}',
+                      open: othersOpen.value,
+                      onTap: () => othersOpen.value = !othersOpen.value,
+                    ),
+                  if (othersOpen.value)
+                    ...rowsOf(others, look, width, others: true),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
     return ColoredBox(
       color: palette.page,
       child: ScrollConfiguration(
         behavior: calm,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-          child: GlideColumn(
-            children: [
-              if (open.isNotEmpty) ...[
-                ListSection('Open', open.length, key: const ValueKey('open')),
-                for (final page in open)
-                  LivePageRow(
-                    key: ValueKey(('live', page.id)),
-                    page: page,
-                    onTap: () {
-                      live.show(page.id);
-                      panel.openWeb(page.url, from: chat);
-                    },
-                  ),
-              ],
-              for (final standing in Standing.values)
-                if (own[standing] case final pages?) ...[
-                  ListSection(
-                    standing.label,
-                    pages.length,
-                    key: ValueKey(standing),
-                  ),
-                  for (final listed in pages)
-                    _PageRow(
-                      key: ValueKey(listed.page.id),
-                      listed: listed,
-                      now: now,
-                      onTap: () => panel.pickPage(listed.page.id),
-                    ),
-                ],
-              if (others.isNotEmpty)
-                GroupRow(
-                  key: const ValueKey('others'),
-                  label: project == null
-                      ? 'Other pages'
-                      : "$project's other pages",
-                  info: '${others.length}',
-                  open: othersOpen.value,
-                  onTap: () => othersOpen.value = !othersOpen.value,
-                ),
-              if (othersOpen.value)
-                for (final listed in others)
-                  _PageRow(
-                    key: ValueKey(listed.page.id),
-                    listed: listed,
-                    now: now,
-                    chat: chatOf(listed.page),
-                    onTap: () => panel.pickPage(listed.page.id),
-                  ),
-            ],
+        // A change of style cross-fades the list in place (pages.md,
+        // *Motion*); nothing shows until the server says which.
+        child: AnimatedSwitcher(
+          duration: motion.medium,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: style == null
+              ? const SizedBox.expand(key: ValueKey('none'))
+              : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A page's row's ground (design page 14's `.pl-r`, page 15's `.pr`): none
+/// until the pointer rests on it, then the hover's, as a small change of
+/// state, telling [onHover] as the pointer comes and goes; a click on it
+/// opens its page.
+class _RowGround extends HookWidget {
+  const _RowGround({
+    required this.padding,
+    required this.onTap,
+    this.onHover,
+    required this.child,
+  });
+
+  final EdgeInsets padding;
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHover;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          hovered.value = true;
+          onHover?.call(true);
+        },
+        onExit: (_) {
+          hovered.value = false;
+          onHover?.call(false);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, row) => Container(
+              padding: padding,
+              decoration: BoxDecoration(
+                color: palette.hover.withValues(alpha: palette.hover.a * t),
+                borderRadius: BorderRadius.circular(Radii.control),
+              ),
+              child: row,
+            ),
+            child: child,
           ),
         ),
       ),
@@ -289,21 +702,80 @@ class ChatPagesList extends HookConsumerWidget {
   }
 }
 
-/// A page's row in the list (design page 14's `.pl-r`): its icon, its
-/// title, version and what stands it where it is ([standsLabel]), muted,
-/// and, for another chat's, that chat; when its latest version came; and
-/// its file under them.
+/// What a page's row says after its title (design page 14's `.pl-r .w
+/// span`): its version, what stands it where it is ([standsLabel]), and,
+/// for another chat's, that chat.
+List<String> _metaOf(ListedPage listed, String? chat) => [
+  'v${listed.page.latestVersion}',
+  ...standsLabel(listed),
+  ?chat,
+];
+
+/// A row's [title], then [meta], muted, on one line cut short, [size]
+/// large, in [color] or the first ink.
+Widget _titleLine(
+  BuildContext context,
+  String title,
+  String? meta, {
+  double size = FontSizes.s,
+  Color? color,
+}) {
+  final palette = Palette.of(context);
+  return Text.rich(
+    TextSpan(
+      text: title,
+      children: [
+        if (meta != null)
+          TextSpan(
+            text: ' · $meta',
+            style: TextStyle(fontWeight: FontWeight.w400, color: palette.ink3),
+          ),
+      ],
+    ),
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: size,
+      height: 18 / FontSizes.s,
+      fontWeight: FontWeight.w500,
+      color: color ?? palette.ink,
+    ),
+  );
+}
+
+/// A row's [file] under its title, in the mono type, cut short.
+Widget _fileLine(BuildContext context, String file) => Text(
+  file,
+  maxLines: 1,
+  softWrap: false,
+  overflow: TextOverflow.ellipsis,
+  style: TextStyle(
+    fontFamily: Fonts.mono,
+    fontSize: 11.5,
+    color: Palette.of(context).ink3,
+  ),
+);
+
+/// A page's row in a list (design page 14's `.pl-r`): its icon, its title,
+/// version and what stands it where it is, muted, and, for another chat's,
+/// that chat; when its latest version came; and its file under them.
 class _PageRow extends StatelessWidget {
   const _PageRow({
     super.key,
     required this.listed,
     required this.now,
+    required this.padding,
     required this.onTap,
     this.chat,
   });
 
   final ListedPage listed;
   final DateTime now;
+
+  /// The room inside it, more given the window.
+  final EdgeInsets padding;
+
   final VoidCallback onTap;
 
   /// The chat that holds it, for one of the project's other pages.
@@ -313,11 +785,10 @@ class _PageRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final ListedPage(:page, :at) = listed;
-    final meta = ['v${page.latestVersion}', ...standsLabel(listed), ?chat];
     return ListedRow(
       leading: Glyph(Glyphs.web, size: 14, color: palette.ink3),
       title: page.titleLabel,
-      meta: meta.join(' · '),
+      meta: _metaOf(listed, chat).join(' · '),
       end: at == null
           ? null
           : Text(
@@ -325,6 +796,7 @@ class _PageRow extends StatelessWidget {
               style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
             ),
       under: page.file,
+      padding: padding,
       onTap: onTap,
     );
   }
@@ -333,8 +805,9 @@ class _PageRow extends StatelessWidget {
 /// A row of a list of pages (design page 14's `.pl-r`; design page 19's
 /// `.op`): [leading], 16 px, its [title], [meta] muted after it, and [end]
 /// at its end, or [onHover] in its place while the pointer rests on the
-/// row, as a live page's ✕; then [under] in the mono type. A click goes to
-/// it, through [onTap]; it is grounded while the pointer rests on it.
+/// row, as a live page's ✕; then [under] in the mono type; [padding]
+/// inside it. A click goes to it, through [onTap]; it is grounded while the
+/// pointer rests on it, as every page's row is ([_RowGround]).
 class ListedRow extends HookWidget {
   const ListedRow({
     super.key,
@@ -345,8 +818,12 @@ class ListedRow extends HookWidget {
     this.onHover,
     this.titleColor,
     required this.under,
+    this.padding = room,
     required this.onTap,
   });
+
+  /// The room inside a row docked, as design page 14 draws it.
+  static const room = EdgeInsets.all(8);
 
   final Widget leading;
   final String title;
@@ -358,89 +835,191 @@ class ListedRow extends HookWidget {
   final Color? titleColor;
 
   final String under;
+  final EdgeInsets padding;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
     final hovered = useState(false);
     final end = hovered.value ? onHover ?? this.end : this.end;
-    return TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: palette.hover.withValues(alpha: palette.hover.a * t),
-                borderRadius: BorderRadius.circular(Radii.control),
-              ),
-              child: row,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 10,
+    return _RowGround(
+      padding: padding,
+      onTap: onTap,
+      onHover: (on) => hovered.value = on,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          SizedBox(width: 16, height: 18, child: Center(child: leading)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 1,
               children: [
-                SizedBox(width: 16, height: 18, child: Center(child: leading)),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 1,
-                    children: [
-                      Row(
-                        spacing: 10,
-                        children: [
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                text: title,
-                                children: [
-                                  if (meta case final meta?)
-                                    TextSpan(
-                                      text: ' · $meta',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: palette.ink3,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: FontSizes.s,
-                                height: 18 / FontSizes.s,
-                                fontWeight: FontWeight.w500,
-                                color: titleColor ?? palette.ink,
-                              ),
-                            ),
-                          ),
-                          ?end,
-                        ],
+                Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: _titleLine(
+                        context,
+                        title,
+                        meta,
+                        color: titleColor,
                       ),
+                    ),
+                    ?end,
+                  ],
+                ),
+                _fileLine(context, under),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A page's row led by its picture (design page 15's `.pr`): the picture,
+/// then its title, version and what stands it where it is, its time, and
+/// its file under them, but on the phone, where the row is its line alone
+/// (`.phone .pr.ph`); the picture larger given the window.
+class _PictureRow extends StatelessWidget {
+  const _PictureRow({
+    super.key,
+    required this.listed,
+    required this.now,
+    required this.look,
+    required this.onTap,
+    this.chat,
+  });
+
+  final ListedPage listed;
+  final DateTime now;
+  final _Look look;
+  final VoidCallback onTap;
+
+  /// The chat that holds it, for one of the project's other pages.
+  final String? chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ListedPage(:page, :at) = listed;
+    return _RowGround(
+      padding: look.pictureRow,
+      onTap: onTap,
+      child: Row(
+        spacing: look.pictureGap,
+        children: [
+          PagePicture(page: page, width: look.picture),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 3,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: _titleLine(
+                        context,
+                        page.titleLabel,
+                        _metaOf(listed, chat).join(' · '),
+                        size: look.phone ? 14 : FontSizes.s,
+                      ),
+                    ),
+                    if (at != null)
                       Text(
-                        under,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
+                        stampLabel(at, now),
                         style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 11.5,
+                          fontSize: FontSizes.xs,
                           color: palette.ink3,
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
+                if (!look.phone) _fileLine(context, page.file),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A page in the gallery (design page 15's `.gt`): its picture, [width]
+/// wide, then its title and its time, and under them its version, what
+/// stands it where it is and, for another chat's, that chat.
+class _PageTile extends StatelessWidget {
+  const _PageTile({
+    required this.listed,
+    required this.now,
+    required this.width,
+    required this.phone,
+    required this.onTap,
+    this.chat,
+  });
+
+  final ListedPage listed;
+  final DateTime now;
+  final double width;
+  final bool phone;
+  final VoidCallback onTap;
+
+  /// The chat that holds it, for one of the project's other pages.
+  final String? chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ListedPage(:page, :at) = listed;
+    final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 7,
+            children: [
+              PagePicture(page: page, width: width),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 1,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          page.titleLabel,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: phone ? 13.5 : FontSizes.s,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      if (at != null) Text(stampLabel(at, now), style: muted),
+                    ],
+                  ),
+                  Text(
+                    _metaOf(listed, chat).join(' · '),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

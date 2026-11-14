@@ -35,8 +35,9 @@ ChatId? pagesListedOn(SidePanel panel) =>
 ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
 
 /// A chat's pages on the phone, over its chat ([ListScreen]): the desktop's
-/// list, the chat's own and then its project's others; a pick opens the
-/// page full screen over it, which ← brings back here.
+/// list, the chat's own and then its project's others, in the phone's own
+/// style, which the style button in its bar turns (design page 15); a pick
+/// opens the page full screen over it, which ← brings back here.
 class PagesScreen extends ConsumerWidget {
   const PagesScreen({super.key, required this.chat});
 
@@ -46,6 +47,7 @@ class PagesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ListScreen(
     title: PanelKind.pages.label,
     detail: _nameOf(ref, chat),
+    actions: const [PagesStyleButton()],
     child: ChatPagesList(chat: chat),
   );
 }

@@ -18,6 +18,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
@@ -1522,6 +1523,7 @@ class _PagesShows extends ConsumerWidget {
         (null, final chat?) => ChatPagesList(
           key: ValueKey((ChatPagesList, chat)),
           chat: chat,
+          wide: shown.expanded,
         ),
         (null, null) => const SizedBox.shrink(),
       },
@@ -1736,7 +1738,40 @@ class _PanelHead extends ConsumerWidget {
                           style: TextStyle(fontSize: 12, color: palette.ink3),
                         ),
                       ),
-                      ...ends,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // The style button, while the chat's pages show
+                          // (design page 15), coming and going with them,
+                          // its room opening and closing as it does.
+                          GlideSize(
+                            alignment: Alignment.centerRight,
+                            child: AnimatedSwitcher(
+                              duration: motion.medium,
+                              switchInCurve: Motion.curve,
+                              switchOutCurve: Motion.reverseCurve,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.centerRight,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  for (final leaving in previous)
+                                    Positioned(right: 0, child: leaving),
+                                  ?current,
+                                ],
+                              ),
+                              child: shown.pagesShown == null
+                                  ? const SizedBox.shrink(key: ValueKey(false))
+                                  : const Padding(
+                                      key: ValueKey(true),
+                                      padding: EdgeInsets.only(right: 8),
+                                      child: PagesStyleButton(),
+                                    ),
+                            ),
+                          ),
+                          ends.first,
+                        ],
+                      ),
+                      ends.last,
                     ],
                   ),
           ),

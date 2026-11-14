@@ -22,6 +22,29 @@ enum PageNotes {
   atOnce,
 }
 
+/// The style a list of pages takes (pages.md, *Three styles, one button*),
+/// which the server keeps as yours, one for the desktop and one for the
+/// phone (S93).
+enum PagesStyle {
+  /// A row a page, with no picture, as every door's list is.
+  list('List'),
+
+  /// Each row led by its page's picture.
+  pictures('Pictures'),
+
+  /// The pages' pictures, two a row docked.
+  gallery('Gallery');
+
+  const PagesStyle(this.label);
+
+  /// What the style button's tip calls it.
+  final String label;
+
+  /// The one the style button turns to from it: list, pictures, gallery,
+  /// and back to the list.
+  PagesStyle get next => values[(index + 1) % values.length];
+}
+
 /// A page its agent draws (decisions.md, *The agent's pages live in the
 /// repo*): a file in its project's repository that `ruddr page open` put on
 /// its chat, with its versions and notes in the server's data directory

@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +53,7 @@ Future<void> pumpFrame(
         backendProvider.overrideWithValue(backend ?? FakeBackend()),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
+        onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

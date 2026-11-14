@@ -1,4 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Whether the app runs on the phone, Android, rather than on the desktop,
+/// whatever width its window has: what the phone keeps apart from the
+/// desktop, as its style of the lists of pages (pages.md, *One style
+/// everywhere*), stays the phone's when it turns sideways and takes the
+/// desktop's frame, and the desktop's when its window narrows to the
+/// phone's ([FormFactor]).
+final onPhoneProvider = Provider<bool>(
+  (ref) => defaultTargetPlatform == TargetPlatform.android,
+);
 
 /// Which frame the app draws its shared widgets in: the phone's, or the
 /// desktop's. The app's root decides it from the window's width, so a narrow

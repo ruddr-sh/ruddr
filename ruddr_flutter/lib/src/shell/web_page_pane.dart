@@ -1033,11 +1033,15 @@ class LivePageRow extends StatelessWidget {
     required this.page,
     required this.onTap,
     this.onClose,
+    this.padding = ListedRow.room,
   });
 
   final LivePage page;
   final VoidCallback onTap;
   final VoidCallback? onClose;
+
+  /// The room inside it, as the page rows' beside it.
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -1074,6 +1078,7 @@ class LivePageRow extends StatelessWidget {
         null => null,
       },
       under: addressShownOf(page.url),
+      padding: padding,
       onTap: onTap,
     );
   }

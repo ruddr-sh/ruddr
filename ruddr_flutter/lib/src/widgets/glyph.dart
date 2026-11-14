@@ -419,6 +419,21 @@ abstract final class Glyphs {
     RectMark(9.1, 9.1, 4.4, 4.4, radius: 1.2, stroke: 1.35),
   ]);
 
+  /// `#i-list` (design page 15's): three lines, a list of pages as a list,
+  /// the style button's icon (pages.md, *Three styles, one button*); the
+  /// gallery's is [grid].
+  static const list = GlyphData([
+    PathMark('M3 4.2h10M3 8h10M3 11.8h10', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-rows` (design page 15's): two pictures, each before its line, a
+  /// list of pages with pictures on its rows.
+  static const rows = GlyphData([
+    RectMark(2, 2.8, 4.6, 4, radius: 1, stroke: 1.25),
+    RectMark(2, 9.2, 4.6, 4, radius: 1, stroke: 1.25),
+    PathMark('M9 4.8h5M9 11.2h5', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
   /// `#i-decide`: a project's Decisions.
   static const decide = GlyphData([
     PathMark(

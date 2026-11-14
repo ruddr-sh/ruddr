@@ -39,6 +39,44 @@ class GlideColumn extends StatefulWidget {
   State<GlideColumn> createState() => _GlideColumnState();
 }
 
+/// A child of a [GlideColumn] that stands in a line beside the tiles before
+/// it, as a gallery's pictures do (pages.md; motion.md, *Lists*): [columns]
+/// a line, [across] apart, a line as tall as its tallest and lines [down]
+/// apart, [inset] in from the column's sides, the first line its top under
+/// what's above and the last its bottom over what's below. Tiles one after
+/// another fill a line, then the next; any other child ends their lines.
+/// One that changes place glides there along its line and down the
+/// column, as a row does; one that leaves gives its place up at once and
+/// folds away where it stood, the tiles after it gliding up.
+class GlideTile extends StatelessWidget {
+  const GlideTile({
+    required super.key,
+    required this.columns,
+    this.across = 0,
+    this.down = 0,
+    this.inset = EdgeInsets.zero,
+    required this.child,
+  });
+
+  final int columns;
+  final double across;
+  final double down;
+  final EdgeInsets inset;
+  final Widget child;
+
+  /// The lines it stands in, as its column lays them out.
+  _Line get _line =>
+      (columns: columns, across: across, down: down, inset: inset);
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// How lines of [GlideTile]s stand: how many a line holds, how far apart
+/// side by side and line from line, and how far in from the column's
+/// sides, top and foot.
+typedef _Line = ({int columns, double across, double down, EdgeInsets inset});
+
 /// A child of the column, kept while it folds away.
 class _Item {
   _Item(this.child, this.fold) : size = Motion.curved(fold);
@@ -135,6 +173,9 @@ class _GlideColumnState extends State<GlideColumn>
     final old = _items;
     final byKey = {for (final item in old) item.key: item};
     final next = <_Item>[];
+    // Whether one that folded away comes back, which moves tiles in their
+    // lines as much as a change of order does.
+    var back = false;
     for (final child in widget.children) {
       switch (byKey[child.key]) {
         case final item?:
@@ -142,6 +183,7 @@ class _GlideColumnState extends State<GlideColumn>
           if (item.leaving) {
             item.leaving = false;
             item.fold.forward();
+            back = true;
           }
           next.add(item);
         case null:
@@ -156,7 +198,9 @@ class _GlideColumnState extends State<GlideColumn>
       next.insert(before == null ? 0 : next.indexOf(before) + 1, item);
       if (!item.leaving) leaving.add(item);
     }
-    if (!listEquals(old, next)) _changes++;
+    // One that starts folding away stands under the line it was in, which
+    // takes the tiles it came between together ([_RenderGlideColumn._place]).
+    if (!listEquals(old, next) || leaving.isNotEmpty || back) _changes++;
     _items = next;
     for (final item in leaving) {
       item.leaving = true;
@@ -222,6 +266,12 @@ class _GlideColumnState extends State<GlideColumn>
           _Slot(
             key: item.key,
             id: item.key,
+            line: switch (item.child) {
+              final GlideTile tile => tile._line,
+              _ => null,
+            },
+            leaving: item.leaving,
+            fold: item.size,
             // Open, its child may draw past it, as a line's ground does.
             child: FoldTransition(
               sizeFactor: item.size,
@@ -246,11 +296,25 @@ class _GlideParentData extends ContainerBoxParentData<RenderBox> {
   /// Whether this is the selection, drawn under the selected child.
   bool selection = false;
 
+  /// The line it stands in, for a [GlideTile]; null for a child as wide as
+  /// the column.
+  _Line? line;
+
+  /// Whether it folds away, having left the column.
+  bool leaving = false;
+
+  /// How open it stands, folding away as it leaves.
+  Animation<double>? fold;
+
   /// Where layout last put it.
-  double? laidOutAt;
+  Offset? laidOutAt;
+
+  /// Where layout last put it from the top of its lines, for a
+  /// [GlideTile]: where it folds away once it leaves.
+  Offset? inLines;
 
   /// How far from [laidOutAt] its glide starts.
-  double from = 0;
+  Offset from = Offset.zero;
 }
 
 class _Slot extends ParentDataWidget<_GlideParentData> {
@@ -258,19 +322,32 @@ class _Slot extends ParentDataWidget<_GlideParentData> {
     super.key,
     this.id,
     this.selection = false,
+    this.line,
+    this.leaving = false,
+    this.fold,
     required super.child,
   });
 
   final Key? id;
   final bool selection;
+  final _Line? line;
+  final bool leaving;
+  final Animation<double>? fold;
 
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as _GlideParentData;
-    if (data.id != id || data.selection != selection) {
+    if (data.id != id ||
+        data.selection != selection ||
+        data.line != line ||
+        data.leaving != leaving ||
+        data.fold != fold) {
       data
         ..id = id
-        ..selection = selection;
+        ..selection = selection
+        ..line = line
+        ..leaving = leaving
+        ..fold = fold;
       renderObject.parent?.markNeedsLayout();
     }
   }
@@ -420,7 +497,7 @@ class _RenderGlideColumn extends RenderBox
   /// Where [row] is drawn now, partway through its glide.
   Offset _drawnAt(RenderBox row) {
     final data = _dataOf(row);
-    return Offset(0, data.laidOutAt! + data.from * (1 - _glide.value));
+    return data.laidOutAt! + data.from * (1 - _glide.value);
   }
 
   /// Where the selection is drawn now: on its way from where it was to the
@@ -446,21 +523,28 @@ class _RenderGlideColumn extends RenderBox
     final measure = _measured != _changes;
     final progress = _glide.value;
     var moved = false;
-    var y = -_gap;
-    for (final row in _rows) {
-      row.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
-      final data = _dataOf(row);
-      if (measure) {
-        final was = data.laidOutAt;
-        data.from = was == null ? 0 : was + data.from * (1 - progress) - y;
-        moved = moved || data.from != 0;
-      }
-      data
-        ..laidOutAt = y
-        ..offset = Offset(0, y);
-      y += row.size.height;
-    }
-    size = constraints.constrain(Size(width, math.max(0, y)));
+    final height = _place(
+      width,
+      (row, constraints) {
+        row.layout(constraints, parentUsesSize: true);
+        return row.size;
+      },
+      (row, at, {inLines}) {
+        final data = _dataOf(row);
+        if (inLines != null) data.inLines = inLines;
+        if (measure) {
+          final was = data.laidOutAt;
+          data.from = was == null
+              ? Offset.zero
+              : was + data.from * (1 - progress) - at;
+          moved = moved || data.from != Offset.zero;
+        }
+        data
+          ..laidOutAt = at
+          ..offset = at;
+      },
+    );
+    size = constraints.constrain(Size(width, math.max(0, height)));
     if (measure) {
       _measured = _changes;
       if (moved) onMoved();
@@ -471,13 +555,121 @@ class _RenderGlideColumn extends RenderBox
     );
   }
 
+  /// Places the children down a column [width] wide, as [measure] sizes
+  /// each in the room it gets, telling [put] where each goes, when given,
+  /// and where a [GlideTile] goes from the top of its lines: each as wide
+  /// as the column under the one before, and [GlideTile]s in lines, each
+  /// line as tall as its tallest. One as wide as the column that folds away
+  /// within a line stands under that line, so that the tiles it came
+  /// between share theirs as they glide. A tile folding away takes no place
+  /// in its line and stands where it stood in its lines, which reach down
+  /// as far as it did, less as it folds. Returns how tall they stand.
+  double _place(
+    double width,
+    Size Function(RenderBox row, BoxConstraints constraints) measure, [
+    void Function(RenderBox row, Offset at, {Offset? inLines})? put,
+  ]) {
+    var y = -_gap;
+    void across(RenderBox row) {
+      final size = measure(row, BoxConstraints.tightFor(width: width));
+      put?.call(row, Offset(0, y));
+      y += size.height;
+    }
+
+    // The tiles' lines being filled: how they stand, where they start, and
+    // how many there are; the line being filled, its top, how many it
+    // holds and how tall it is so far; those as wide as the column folding
+    // away within it; and the tiles folding away among them.
+    _Line? lines;
+    var start = 0.0;
+    var count = 0;
+    var top = 0.0;
+    var held = 0;
+    var tallest = 0.0;
+    final under = <RenderBox>[];
+    final folding = <({double top, double height, double open})>[];
+    void endLine() {
+      if (held == 0) return;
+      y = top + tallest;
+      held = 0;
+      tallest = 0;
+      under
+        ..forEach(across)
+        ..clear();
+    }
+
+    void endLines() {
+      final line = lines;
+      if (line == null) return;
+      endLine();
+      // Their foot, under the last, or where they start with none; each
+      // tile folding away reaches from it to as far as it did, the less as
+      // it folds, so that what's below rises with it and stays as it goes.
+      final foot = count > 0 ? y + line.inset.bottom : start;
+      y = foot;
+      for (final tile in folding) {
+        final reached = tile.top + line.inset.bottom - foot;
+        y = math.max(y, foot + reached * tile.open + tile.height);
+      }
+      lines = null;
+      folding.clear();
+    }
+
+    for (final row in _rows) {
+      final data = _dataOf(row);
+      final line = data.line;
+      if (line == null) {
+        if (held > 0 && data.leaving) {
+          under.add(row);
+        } else {
+          endLines();
+          across(row);
+        }
+        continue;
+      }
+      if (line != lines) {
+        endLines();
+        lines = line;
+        start = y;
+        count = 0;
+      }
+      final cell = math.max(
+        0.0,
+        (width - line.inset.horizontal - line.across * (line.columns - 1)) /
+            line.columns,
+      );
+      final size = measure(row, BoxConstraints.tightFor(width: cell));
+      if (data.leaving) {
+        final at = data.inLines ?? Offset(line.inset.left, line.inset.top);
+        put?.call(row, at.translate(0, start));
+        folding.add((
+          top: start + at.dy,
+          height: size.height,
+          open: data.fold?.value ?? 0,
+        ));
+        continue;
+      }
+      if (held == line.columns) endLine();
+      if (held == 0) {
+        top = count == 0 ? start + line.inset.top : y + line.down;
+        count++;
+      }
+      final at = Offset(line.inset.left + held * (cell + line.across), top);
+      put?.call(row, at, inLines: at.translate(0, -start));
+      tallest = math.max(tallest, size.height);
+      held++;
+    }
+    endLines();
+    return y;
+  }
+
   @override
   Size computeDryLayout(BoxConstraints constraints) {
     final width = constraints.maxWidth;
-    var height = -_gap;
-    for (final row in _rows) {
-      height += row.getDryLayout(BoxConstraints.tightFor(width: width)).height;
-    }
+    final height = _place(
+      width,
+      (row, constraints) => row.getDryLayout(constraints),
+    );
     return constraints.constrain(Size(width, math.max(0, height)));
   }
 

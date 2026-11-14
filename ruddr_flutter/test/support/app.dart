@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -51,6 +52,7 @@ Future<void> pumpApp(
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
+        onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
         ...overrides,
       ],
       child: const RuddrApp(),
@@ -59,6 +61,15 @@ Future<void> pumpApp(
   // The backend's first list arrives after the first frame.
   await tester.pump();
 }
+
+/// Whether the app a test starts stands for the phone: one whose window
+/// starts at a phone's width, as the phone's screen does, else the
+/// desktop. Every test runs on Android's platform, whichever it stands for.
+bool startsOnPhone(WidgetTester tester) =>
+    FormFactor.ofWidth(
+      tester.view.physicalSize.width / tester.view.devicePixelRatio,
+    ) ==
+    FormFactor.phone;
 
 /// A clock that reads the time the page's rows were drawn at when the test
 /// starts, or [at] when given, and moves on with the test's own time.

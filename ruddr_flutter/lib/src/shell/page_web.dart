@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/content_types.dart';
 
 import '../backend/backend.dart';
 import '../model/page.dart';
@@ -593,30 +594,6 @@ Map<String, JavaScriptHandlerCallback> renderHandlers(void Function() ready) =>
         return null;
       },
     };
-
-/// The content type of a page's file at [path], by its extension.
-ContentType contentTypeOf(String path) {
-  final dot = path.lastIndexOf('.');
-  final extension = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-  return switch (extension) {
-    'html' || 'htm' => ContentType.html,
-    'css' => ContentType('text', 'css', charset: 'utf-8'),
-    'js' || 'mjs' => ContentType('text', 'javascript', charset: 'utf-8'),
-    'json' => ContentType.json,
-    'svg' => ContentType('image', 'svg+xml'),
-    'png' => ContentType('image', 'png'),
-    'jpg' || 'jpeg' => ContentType('image', 'jpeg'),
-    'gif' => ContentType('image', 'gif'),
-    'webp' => ContentType('image', 'webp'),
-    'ico' => ContentType('image', 'x-icon'),
-    'woff' => ContentType('font', 'woff'),
-    'woff2' => ContentType('font', 'woff2'),
-    'ttf' => ContentType('font', 'ttf'),
-    'otf' => ContentType('font', 'otf'),
-    'txt' || 'md' => ContentType.text,
-    _ => ContentType.binary,
-  };
-}
 
 /// A page on WebView2, its script in the page's world.
 class _WebSurface implements PageSurface {
