@@ -34,7 +34,6 @@ import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
 import 'side_panel.dart';
-import 'team.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 
@@ -249,8 +248,17 @@ class DecisionPane extends HookConsumerWidget {
             DecisionHeader(
               decision: decision,
               expanded: expanded,
-              // On its page, the margin's head goes back (A78).
-              back: null,
+              // It goes back to its chat's decisions, however it opened
+              // (navigation.md, *‹ goes up one level*; A79); on its page,
+              // the margin's head goes back (A78).
+              back: onPage || ref.watch(decisionsBackProvider) == null
+                  ? null
+                  : BackButtonGhost(
+                      label: 'Back to Decisions',
+                      onPressed: ref
+                          .read(sidePanelProvider.notifier)
+                          .backToDecisions,
+                    ),
               // Its head's links (navigation.md, *A thing's head carries
               // its links*): its code and topic go back to where it was
               // asked, its card in the chat, or its page for a page's
@@ -1091,8 +1099,8 @@ class CopyIdButton extends StatelessWidget {
 }
 
 /// Back, before a header's code: to the decision from its history, to the
-/// history from one of its versions, and to a page's questions and notes
-/// from one of its questions.
+/// history from one of its versions, and to its chat's decisions from the
+/// decision (A79), its tip saying where.
 class BackButtonGhost extends ConsumerWidget {
   const BackButtonGhost({super.key, required this.label, this.onPressed});
 

@@ -718,6 +718,14 @@ class Member {
   String toString() => 'Member(${chat.value}, $name)';
 }
 
+/// The chat [chat] is listed by: its coordinator's, when [chats] have it,
+/// else its own.
+Chat listedChatOf(Chat chat, List<Chat> chats) => switch (chat.coordinator) {
+  final coordinator? =>
+    chats.where((each) => each.id == coordinator).firstOrNull ?? chat,
+  null => chat,
+};
+
 /// [chats] by when their teams last had something for you, the latest first
 /// (shell.md, *One list by activity*; the owner, 2026-11-12: "Chats should
 /// only reorder when they have an update for me"): the latest [Chat.newsAt]

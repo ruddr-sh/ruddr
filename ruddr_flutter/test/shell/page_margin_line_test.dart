@@ -203,9 +203,7 @@ void main() {
           await show(tester);
           final rest = tester.getTopLeft(theMargin).dx;
 
-          await tester.tap(
-            inPage(find.bySemanticsLabel('Put the threads away')),
-          );
+          await tester.tap(inMargin(find.bySemanticsLabel('Back to the page')));
           await tester.pump();
           await tester.pump(midMotion);
 

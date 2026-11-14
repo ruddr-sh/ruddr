@@ -1,7 +1,12 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -12,6 +17,7 @@ import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_pane_test.dart' show pageWords, sendNote, threadOn;
 import '../support/app.dart';
 import '../support/calls.dart';
+import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -60,6 +66,12 @@ Finder get n1Thread => threadOn(PagesPage.ruleText);
 
 /// The page's ←, in its app bar.
 Finder get pageBack => inPage(find.bySemanticsLabel('Back'));
+
+/// The ← of the chat's pages, in their app bar.
+Finder get listBack => find.descendant(
+  of: find.byType(PagesScreen),
+  matching: find.bySemanticsLabel('Back'),
+);
 
 /// The decisions page's row in the chat's pages.
 Finder get decisionsPageRow => find.descendant(
@@ -213,7 +225,7 @@ void main() {
 
     testWidgets(
       "when its card's Open page is tapped and ← three times, "
-      "then ← takes P9 back to the sheet's threads, the threads back to the page and the page off, the chat showing again with no page over it.",
+      "then ← takes P9 back to the sheet's threads, the threads back to the page and the page up to the chat's pages, with no page over them.",
       (tester) async {
         await show(tester);
         await tester.tap(find.text('Open page'));
@@ -224,6 +236,24 @@ void main() {
         await goBack(tester, pageBack);
 
         expect(find.byType(PagePane), findsNothing);
+        expect(pagesList, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when its card's Open page is tapped, ← three times and then the chat's pages' ←, "
+      'then the chat shows again, with no page or list over it.',
+      (tester) async {
+        await show(tester);
+        await tester.tap(find.text('Open page'));
+        await letPageSettle(tester);
+        await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
+
+        await goBack(tester, listBack);
+
+        expect(pagesList, findsNothing);
         expect(find.text('Open page'), findsOneWidget);
       },
     );
@@ -372,7 +402,7 @@ void main() {
 
     testWidgets(
       'when its row is tapped and ← three times, '
-      "then ← takes P9 back to the sheet's threads, the threads back to the page and the page off, Design pages showing under it, the page having stood over it in its own panel, as on the desktop.",
+      "then ← takes P9 back to the sheet's threads, the threads back to the page and the page up to Design pages' pages, the page having stood over them in its chat's own panel, as on the desktop.",
       (tester) async {
         await tapP9sRow(tester);
 
@@ -381,6 +411,25 @@ void main() {
         await goBack(tester, pageBack);
 
         expect(find.byType(PagePane), findsNothing);
+        expect(
+          tester.widget<PagesScreen>(find.byType(PagesScreen)).chat,
+          PagesPage.chat.id,
+        );
+      },
+    );
+
+    testWidgets(
+      "when its row is tapped, ← three times and then the chat's pages' ←, "
+      'then Design pages shows, under where its pages stood.',
+      (tester) async {
+        await tapP9sRow(tester);
+        await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
+
+        await goBack(tester, listBack);
+
+        expect(pagesList, findsNothing);
         expect(find.text('Open page'), findsOneWidget);
       },
     );
@@ -439,6 +488,41 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page full screen over Design pages on the phone, and P8's call in a notification, "
+    "when the notification is tapped and then Android's Back, "
+    "then Design pages' decisions show in P8's place, with no page over them.",
+    (tester) async {
+      final push = FakePush(first: 'fcm-1');
+      await startPhoneWithPage(
+        tester,
+        twoNotesBackend(),
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+        overrides: [pushProvider.overrideWithValue(push)],
+      );
+      await showChat(tester, PagesPage.chat.id);
+      await tester.tap(find.text('Open page'));
+      await letPageSettle(tester);
+      push.tap(
+        CallItem(
+          CallType.decision,
+          PagesPage.chat.id,
+          decision: DecisionsPage.p8.id,
+        ),
+      );
+      await letPageSettle(tester);
+
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+
+      expect(
+        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        PagesPage.chat.id,
+      );
+      expect(find.byType(PagePane), findsNothing);
     },
   );
 
@@ -563,6 +647,23 @@ void main() {
         expect(theSheet, findsNothing);
         expect(find.byType(PagePane), findsOneWidget);
       });
+
+      testWidgets("when n4's row is picked and then Back, "
+          'then the sheet shows the list again, as ‹ Threads does.', (
+        tester,
+      ) async {
+        await openFromCard(tester, web);
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+
+        await goBack(tester, pageBack);
+
+        expect(n4Thread, findsNothing);
+        expect(
+          find.descendant(of: theSheet, matching: find.text('THREADS')),
+          findsOneWidget,
+        );
+      });
     },
   );
 
@@ -681,6 +782,31 @@ void main() {
           expect(find.byType(PagePane), findsOneWidget);
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page full screen on the phone, its sheet down, and a new note on its first rule being written, Make the label clearer, '
+    "when the page bar's version line is clicked, out of the note's box, and Escape is pressed, "
+    'then the new note goes, up a level to the page, which stays.',
+    (tester) async {
+      final web = FakePageWeb();
+      await startPhoneWithPage(tester, PagesPage.backend(), web);
+      await openPageIn(tester, id: PagesPage.id);
+      web.shown.tell(firstRulePressed(web.shown.sizes.last));
+      await letPageSettle(tester);
+      await tester.enterText(pageWords, 'Make the label clearer');
+      await tester.tap(
+        inPage(find.textContaining('v1 ·')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await letPageSettle(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await letPageSettle(tester);
+
+      expect(pageWords, findsNothing);
+      expect(find.byType(PagePane), findsOneWidget);
     },
   );
 }

@@ -191,7 +191,7 @@ void main() {
 
           final head = tester
               .getBottomLeft(
-                inPage(find.bySemanticsLabel('Put the threads away')),
+                inMargin(find.bySemanticsLabel('Back to the page')),
               )
               .dy;
           final tops = [
@@ -416,7 +416,7 @@ void main() {
         final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
         expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
         expect(
-          inPage(find.bySemanticsLabel('Back to the threads')),
+          inMargin(find.bySemanticsLabel('Back to the threads')),
           findsOneWidget,
         );
       });

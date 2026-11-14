@@ -36,14 +36,6 @@ List<Chat> listedChats(List<Chat> chats) {
   ];
 }
 
-/// The chat [chat] is listed by: its coordinator's, when [chats] have it,
-/// else its own.
-Chat listedChatOf(Chat chat, List<Chat> chats) => switch (chat.coordinator) {
-  final coordinator? =>
-    chats.where((each) => each.id == coordinator).firstOrNull ?? chat,
-  null => chat,
-};
-
 /// [coordinator]'s members as [chats] have them, the oldest first, ended ones
 /// too.
 List<Chat> membersOf(Chat coordinator, List<Chat> chats) {

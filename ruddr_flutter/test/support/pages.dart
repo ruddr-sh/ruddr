@@ -12,6 +12,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart'
+    show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -419,19 +421,20 @@ Future<void> startWithPage(
 }
 
 /// Starts the app on the phone, at its drawing's size, on [backend], its
-/// pages on [web], telling the time by the decisions page's, and lets Home
-/// read the decisions (L56).
+/// pages on [web], telling the time by the decisions page's, with
+/// [overrides], and lets Home read the decisions (L56).
 Future<void> startPhoneWithPage(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web,
-) async {
+  FakePageWeb web, {
+  List<Override> overrides = const [],
+}) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(_pagesTime),
-    overrides: [pageWebProvider.overrideWithValue(web)],
+    overrides: [pageWebProvider.overrideWithValue(web), ...overrides],
   );
   await readDecisions(tester);
 }
@@ -534,6 +537,27 @@ Future<void> backToTheList(WidgetTester tester) async {
 /// threads.
 Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
 
+/// What [finder] finds in the page's margin, as its ‹ Threads and its ×, the
+/// page bar's ‹ saying where it goes as they do (A79).
+Finder inMargin(Finder finder) =>
+    find.descendant(of: theMargin, matching: finder);
+
+/// The page bar's ‹, which goes up one level as Escape does, its tip saying
+/// where (A79).
+Finder get pageBarBack => inPage(find.byType(BackButtonGhost));
+
+/// Clicks the page bar's ‹ up from a question in the margin to the chat's
+/// pages (A79): to the margin's cards, to the page, and then, by its tip,
+/// Back to Pages, waiting out what each moves.
+Future<void> backFromQuestionToPages(WidgetTester tester) async {
+  await tester.tap(pageBarBack);
+  await letPageSettle(tester);
+  await tester.tap(pageBarBack);
+  await letPageSettle(tester);
+  await tester.tap(backToPages);
+  await letPageSettle(tester);
+}
+
 /// A list in the page's pane, as the list of its questions and threads
 /// once lay over the page beside the margin: none does since A78.
 Finder get listOverPage => inPage(find.byType(ListView));
@@ -586,8 +610,8 @@ List<String> pagesListed(WidgetTester tester) => [
     text.data ?? text.textSpan!.toPlainText(),
 ];
 
-/// The page's bar's back arrow, to the chat's pages.
-Finder get backToPages => inPage(find.byTooltip("The chat's pages"));
+/// The page's bar's back arrow, to the chat's pages, its tip saying so.
+Finder get backToPages => inPage(find.byTooltip('Back to Pages'));
 
 /// What [finder] finds in the page's pane.
 Finder inPage(Finder finder) =>

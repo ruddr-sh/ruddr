@@ -112,10 +112,10 @@ void main() {
       (tester) async {
         await clickLine(tester);
 
-        expect(inWebPage(find.byTooltip("The chat's pages")), findsOneWidget);
+        expect(inWebPage(find.byTooltip('Back to Pages')), findsOneWidget);
         expect(
           [
-            barButton(tester, "The chat's pages").onPressed,
+            barButton(tester, 'Back to Pages').onPressed,
             barButton(tester, 'Forward').onPressed,
           ],
           [isNotNull, isNull],
@@ -127,7 +127,20 @@ void main() {
         "then Design pages' list takes the web page's place.", (tester) async {
       await clickLine(tester);
 
-      await clickBar(tester, "The chat's pages");
+      await clickBar(tester, 'Back to Pages');
+
+      expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
+      expect(find.byType(WebPagePane), findsNothing);
+    });
+
+    testWidgets('when its line is clicked and Escape is pressed, '
+        "then Design pages' list takes the web page's place, as Back's does.", (
+      tester,
+    ) async {
+      await clickLine(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await letPageSettle(tester);
 
       expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
       expect(find.byType(WebPagePane), findsNothing);
@@ -137,7 +150,7 @@ void main() {
         'then the list fades in within the motion limit.', (tester) async {
       await clickLine(tester);
 
-      await tester.tap(inWebPage(find.bySemanticsLabel("The chat's pages")));
+      await tester.tap(inWebPage(find.bySemanticsLabel('Back to Pages')));
       await tester.pump();
       await tester.pump(midMotion);
       final fading = opacityOf(tester, pagesList);
@@ -157,7 +170,7 @@ void main() {
 
         await clickBar(tester, 'Back');
         // Back on the artifact, the site can't go back, and Back says so.
-        await clickBar(tester, "The chat's pages");
+        await clickBar(tester, 'Back to Pages');
 
         expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
         expect(find.byType(WebPagePane), findsNothing);

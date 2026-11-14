@@ -29,7 +29,6 @@ import 'message_text.dart';
 import 'news.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
-import 'team.dart';
 import 'time.dart';
 
 /// What waits on you: an agent's stop, one of its Allow?s, or a chat's

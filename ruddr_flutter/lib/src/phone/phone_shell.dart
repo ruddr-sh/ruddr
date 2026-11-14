@@ -14,6 +14,7 @@ import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
+import '../shell/pages_state.dart';
 import '../shell/pause.dart';
 import '../shell/phone_decision.dart';
 import '../shell/rail_state.dart';
@@ -122,9 +123,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final decision = ref.watch(phoneDecisionProvider);
     final view = ref.watch(openPageProvider);
     final panel = ref.watch(sidePanelProvider);
-    final pages = pagesListedOn(panel);
-    final listed = decisionsListedOn(panel);
     final page = panel.pageShown;
+    // A page stands over its chat's pages, which Back goes up to however
+    // it opened (navigation.md, *‹ goes up one level*; A79): the list it
+    // was picked from, or else the chat's ([pagesBackOf]).
+    final pages = page == null
+        ? pagesListedOn(panel)
+        : pagesBackOf(
+            panel,
+            ref.watch(panelOwnerProvider),
+            pageChat: ref.watch(agentPageProvider(page))?.chat,
+          );
+    final listed = decisionsListedOn(panel);
     final palette = Palette.of(context);
     // What's under a decision takes nothing while it shows, nor what's
     // under a page or a chat's lists.
@@ -372,11 +382,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
   }
 
-  /// Back took [page] off: what it showed closes, the agent's screen back to
-  /// its chat, a member's chat back to its coordinator's under it, a page
-  /// back to the chat's pages it was picked from, or else to what opened
-  /// it, as the chat's pages and its decisions go back to their chat, and a
-  /// chat so that Home holds none open.
+  /// Back took [page] off, up one level (navigation.md, *‹ goes up one
+  /// level*; A79): what it showed closes, the agent's screen back to its
+  /// chat, a member's chat back to its coordinator's under it, a decision
+  /// back to the chat's decisions under it, a page back to the chat's pages
+  /// ([pagesBackOf]), or else to what opened it, as the chat's pages and its
+  /// decisions go back to their chat, and a chat so that Home holds none
+  /// open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
     if (page.key is _DecisionKey) {
@@ -393,11 +405,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
     if (page.key == _page || page.key == _pages) {
       final panel = ref.read(sidePanelProvider.notifier);
-      if (page.key == _page && ref.read(sidePanelProvider).pagesOf != null) {
-        panel.backToPages();
-      } else {
-        panel.close();
-      }
+      if (page.key != _page || !panel.backToPages()) panel.close();
       return;
     }
     final chat = ref.read(openChatProvider);

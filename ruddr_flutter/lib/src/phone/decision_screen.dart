@@ -20,7 +20,6 @@ import '../shell/message_text.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/phone_decision.dart';
-import '../shell/team.dart';
 import '../shell/thread_landing.dart';
 import '../shell/time.dart';
 import '../theme/motion.dart';

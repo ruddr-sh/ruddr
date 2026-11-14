@@ -151,7 +151,7 @@ void main() {
 
       expect(tester.widget<PagePane>(find.byType(PagePane)).expanded, isTrue);
       expect(
-        inPage(find.bySemanticsLabel('Put the threads away')),
+        inMargin(find.bySemanticsLabel('Back to the page')),
         findsOneWidget,
       );
     },
@@ -191,7 +191,7 @@ void main() {
         moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
       );
       expect(
-        inPage(find.bySemanticsLabel('Put the threads away')),
+        inMargin(find.bySemanticsLabel('Back to the page')),
         findsOneWidget,
       );
     },

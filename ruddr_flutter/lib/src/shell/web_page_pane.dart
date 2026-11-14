@@ -164,9 +164,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
           _BrowserBar(
             address: _address,
             typing: _typing,
-            back: _canBack || widget.onPages == null
-                ? 'Back'
-                : "The chat's pages",
+            // Saying where it goes (navigation.md, *‹ goes up one level*;
+            // A79).
+            back: _canBack || widget.onPages == null ? 'Back' : 'Back to Pages',
             onBack: _canBack
                 ? () => _quietly(_surface.back(), 'while going back')
                 : widget.onPages,

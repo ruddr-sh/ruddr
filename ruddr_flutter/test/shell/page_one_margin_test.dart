@@ -63,11 +63,12 @@ FakePageWeb marginWeb() => FakePageWeb()
 /// P10's card in the page's margin.
 Finder get p10Card => inPage(find.bySemanticsLabel(RegExp(r'^P10\b')));
 
-/// The margin's ×, which puts it away.
-Finder get marginClose => inPage(find.bySemanticsLabel('Put the threads away'));
+/// The margin's ×, which puts it away, back to the page.
+Finder get marginClose => inMargin(find.bySemanticsLabel('Back to the page'));
 
 /// The margin's ‹ Threads, over a question.
-Finder get backToCards => inPage(find.bySemanticsLabel('Back to the threads'));
+Finder get backToCards =>
+    inMargin(find.bySemanticsLabel('Back to the threads'));
 
 /// The margin's ‹ and › over a question.
 Finder get questionBefore => inPage(find.byTooltip('The question before'));

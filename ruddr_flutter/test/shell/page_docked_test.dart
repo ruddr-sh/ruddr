@@ -216,6 +216,23 @@ void main() {
       expect(theMargin, findsOneWidget);
       expect(widthsOf(tester), before);
     });
+
+    testWidgets(
+      "when Threads is clicked, n4's card is clicked and Escape is pressed, "
+      "then the margin stays beside the page, n4's card let go, with no line to its element.",
+      (tester) async {
+        await show(tester);
+        await openThreads(tester);
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(theMargin, findsOneWidget);
+        expect(lineOf(tester), isNull);
+      },
+    );
   });
 
   group('Given v1 docked beside the chat in a full-HD window, with no note '

@@ -401,10 +401,49 @@ class SidePanel {
 /// it was picked from, or else, in a chat's panel, that chat's, however it
 /// opened, from its line or card in the chat, from Needs you or by Reopen;
 /// in another's, as a project view's, [pageChat]'s, the chat its page
-/// belongs to. Null for a web page there. The phone's back goes where it
-/// went before: to the list a page was picked from, or else to the chat.
+/// belongs to. Null for a web page there. The phone's Back goes there too,
+/// a page standing over that list (A79).
 ChatId? pagesBackOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
     panel.pagesOf ?? (owner is ChatId ? owner : pageChat);
+
+/// The chat whose decisions a decision in [panel], [owner]'s, goes back to,
+/// by its ‹ or Escape (navigation.md, *‹ goes up one level*; A79), as a
+/// page goes back to the chat's pages ([pagesBackOf]): the list it was
+/// picked from, or else, in a chat's panel, that chat's, however it opened,
+/// from its card, from Needs you or as the panel passed on to it; in
+/// another's, as a project view's, [decisionChat]'s, the chat that lists
+/// it.
+ChatId? decisionsBackOf(
+  SidePanel panel,
+  Object? owner, {
+  ChatId? decisionChat,
+}) => panel.decisionsOf ?? (owner is ChatId ? owner : decisionChat);
+
+/// Where a page's ‹ and Escape go up to (navigation.md, *‹ goes up one
+/// level*; A79), as the bar's ‹ says it ([tip]).
+enum PageUp {
+  /// From a question or a focused thread in the margin, to its cards.
+  toThreads('Back to the threads'),
+
+  /// From the cards in the margin, to the page alone.
+  toPage('Back to the page'),
+
+  /// From the page, to the chat's pages.
+  toPages('Back to Pages');
+
+  const PageUp(this.tip);
+
+  /// What the page bar's ‹ says.
+  final String tip;
+}
+
+/// Where a page showing [shows] beside it, its threads in the margin while
+/// [threads], goes up to ([PageUp]).
+PageUp pageUpOf(PageShows shows, {required bool threads}) => switch (shows) {
+  PageList() when threads => PageUp.toPage,
+  PageList() => PageUp.toPages,
+  _ => PageUp.toThreads,
+};
 
 /// What a side panel belongs to (shell.md, *One side panel*; A60): what the
 /// chat area shows, each with a panel of its own. A chat, by its id; a new
@@ -520,6 +559,44 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 /// opens in it opens in that one's.
 final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
   SidePanelNotifier.new,
+);
+
+/// The chat whose decisions [panel]'s decision, [owner]'s, goes back to
+/// ([decisionsBackOf]), the chat that lists it found as [chats] have the
+/// one [chatOf] it asks in: null while it holds none, or has none to go
+/// back to, as a project view's panel before the window read the
+/// decision's chat.
+ChatId? decisionsBackIn(
+  SidePanel panel,
+  Object? owner, {
+  required ChatId? Function(DecisionId decision) chatOf,
+  required List<Chat> chats,
+}) {
+  final id = panel.decision;
+  if (id == null) return null;
+  final of = chatOf(id);
+  final chat = chats.where((each) => each.id == of).firstOrNull;
+  return decisionsBackOf(
+    panel,
+    owner,
+    decisionChat: chat == null ? null : listedChatOf(chat, chats).id,
+  );
+}
+
+/// The chat whose decisions the panel's decision goes back to, by its ‹
+/// and Escape ([decisionsBackIn]).
+final decisionsBackProvider = Provider<ChatId?>(
+  (ref) => decisionsBackIn(
+    ref.watch(sidePanelProvider),
+    ref.watch(panelOwnerProvider),
+    chatOf: (id) => ref.watch(
+      decisionsProvider.select(
+        (decisions) =>
+            decisions.value?.where((each) => each.id == id).firstOrNull?.chat,
+      ),
+    ),
+    chats: ref.watch(chatsProvider).value ?? const <Chat>[],
+  ),
 );
 
 class SidePanelNotifier extends Notifier<SidePanel> {
@@ -763,7 +840,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// ([pagesBackOf]): the list it was picked from, the list of the chat
   /// whose panel it is in, or, in a project view's, the list of the chat
   /// its page belongs to, docked or with the window as the panel is.
-  void backToPages() {
+  /// Whether it had one to go back to.
+  bool backToPages() {
     final page = state.agentPage;
     final chat = pagesBackOf(
       state,
@@ -775,8 +853,63 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           .firstOrNull
           ?.chat,
     );
-    if (chat == null) return;
+    if (chat == null) return false;
     _panel = state._listing(chat, expanded: state.expanded);
+    return true;
+  }
+
+  /// Goes back from the decision to its chat's decisions
+  /// ([decisionsBackOf]; navigation.md, *‹ goes up one level*; A79): the
+  /// list it was picked from, the list of the chat whose panel it is in,
+  /// however it opened, or, in a project view's, the list of the chat that
+  /// lists it, docked or with the window as the panel is. Whether it had
+  /// one to go back to.
+  bool backToDecisions() {
+    final chat = decisionsBackIn(
+      state,
+      ref.read(panelOwnerProvider),
+      chatOf: (id) => ref
+          .read(decisionsProvider)
+          .value
+          ?.where((each) => each.id == id)
+          .firstOrNull
+          ?.chat,
+      chats: ref.read(chatsProvider).value ?? const <Chat>[],
+    );
+    if (chat == null) return false;
+    _panel = state._listingDecisions(chat);
+    return true;
+  }
+
+  /// Goes up one level from what the panel shows, as its ‹ and Escape do
+  /// (navigation.md, *‹ goes up one level*; A79): a version to its history,
+  /// the history to its decision, the decision to its chat's decisions, the
+  /// expanded one's thread column no level of its own; on a page, a
+  /// question or a focused thread in the margin to its cards, the cards to
+  /// the page, and the page, as a web page, to its chat's pages; and a
+  /// list, or what has none to go back to, to the chat, the panel closing
+  /// as ✕ closes it.
+  void up() {
+    final shown = state;
+    if (!shown.open) return;
+    switch (shown.shows) {
+      case PanelKind.decisions when shown.decision != null:
+        if (shown.page != PanelPage.decision) return back();
+        if (!backToDecisions()) close();
+      case PanelKind.pages when shown.agentPage != null:
+        switch (pageUpOf(shown.pageShows, threads: shown.pageThreads)) {
+          case PageUp.toThreads:
+            focusOnPage(const PageList());
+          case PageUp.toPage:
+            closePageThreads();
+          case PageUp.toPages:
+            if (!backToPages()) close();
+        }
+      case PanelKind.pages when shown.webPage != null:
+        if (!backToPages()) close();
+      case _:
+        close();
+    }
   }
 
   /// Shows what [shows] names beside the page: the page's list, or a note

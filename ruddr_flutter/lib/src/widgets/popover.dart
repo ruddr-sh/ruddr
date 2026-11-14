@@ -5,12 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'escape_order.dart';
 import 'floating.dart';
 import 'glyph.dart';
 import 'pointer_gate.dart';
@@ -165,6 +165,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// took it, as a field in it does.
   FocusNode? _returnTo;
 
+  /// Leaves [EscapeOrder], which it joins while it is open; null while it
+  /// isn't in it.
+  VoidCallback? _leaveEscapes;
+
   /// Whether it shows as the phone's sheet.
   var _asSheet = false;
 
@@ -211,7 +215,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         _returnTo = FocusManager.instance.primaryFocus;
         _growth.value = 1;
         _float();
-        HardwareKeyboard.instance.addHandler(_escape);
+        _joinEscapes();
         _tell(true);
       }
     }
@@ -348,7 +352,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_escape);
+    _leaveEscapeOrder();
     _leaving?.cancel();
     _sheet?.leave();
     _sink();
@@ -375,7 +379,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       setState(_float);
       _growth.forward();
     }
-    HardwareKeyboard.instance.addHandler(_escape);
+    _joinEscapes();
     _tell(true);
   }
 
@@ -383,7 +387,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     if (!_open) return;
     _leaving?.cancel();
     _tell(false);
-    HardwareKeyboard.instance.removeHandler(_escape);
+    _leaveEscapeOrder();
     final back = _returnTo;
     _returnTo = null;
     if (back != null &&
@@ -405,7 +409,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   void _sheetGone(_SheetRoute sheet) {
     if (!identical(_sheet, sheet)) return;
     _sheet = null;
-    HardwareKeyboard.instance.removeHandler(_escape);
+    _leaveEscapeOrder();
     if (mounted) _tell(false);
   }
 
@@ -437,14 +441,20 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     setState(_sink);
   }
 
-  /// Closes it on Escape, wherever the focus is.
-  bool _escape(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
-      return false;
-    }
-    _close();
-    return true;
+  /// Joins [EscapeOrder] as it opens, as the last to: Escape closes it
+  /// first, wherever the focus is.
+  void _joinEscapes() {
+    _leaveEscapeOrder();
+    _leaveEscapes = EscapeOrder.join(() {
+      if (!_open) return false;
+      _close();
+      return true;
+    });
+  }
+
+  void _leaveEscapeOrder() {
+    _leaveEscapes?.call();
+    _leaveEscapes = null;
   }
 
   @override

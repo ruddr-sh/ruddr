@@ -22,7 +22,9 @@ import 'app_bar.dart';
 
 /// The chat whose pages the phone lists, from its app bar's Pages, or lists
 /// under the page picked from them, as [panel] holds them: none for a web
-/// page by its address, which the phone opens in a Chrome tab instead.
+/// page by its address, which the phone opens in a Chrome tab instead. A
+/// page opened anywhere else stands over its chat's all the same
+/// ([pagesBackOf]; A79).
 ChatId? pagesListedOn(SidePanel panel) =>
     panel.shows == PanelKind.pages && panel.webPage == null
     ? panel.pagesOf

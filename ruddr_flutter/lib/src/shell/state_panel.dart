@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -13,6 +12,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/shown_fade.dart';
@@ -22,6 +22,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'message_text.dart';
+import 'news.dart' show ThreadCover;
 import 'open_chat.dart';
 import 'queue_link.dart';
 import 'state_strip.dart';
@@ -78,20 +79,21 @@ class StateOverThread extends HookConsumerWidget {
     final last = useRef<StateView?>(null);
     if (shows) last.value = state;
     final shown = !shows && status.value.isDismissed ? null : last.value;
+    // Escape closes it as the last opened of what takes Escape (A79), while
+    // nothing covers the window, nor its thread: a panel given the window,
+    // or docked in the chat's place, takes the press though the state was
+    // opened after it, and the state keeps its place in the order for when
+    // the panel goes back beside the chat.
+    final route = ModalRoute.of(context);
+    final covered = useRef(false)..value = ThreadCover.of(context);
     useEffect(() {
       if (!under) return null;
-      bool escape(KeyEvent event) {
-        if (event is! KeyDownEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape) {
-          return false;
-        }
+      return EscapeOrder.join(() {
+        if (covered.value || !(route?.isCurrent ?? true)) return false;
         close();
         return true;
-      }
-
-      HardwareKeyboard.instance.addHandler(escape);
-      return () => HardwareKeyboard.instance.removeHandler(escape);
-    }, [under]);
+      });
+    }, [under, route]);
     return Stack(
       children: [
         Positioned.fill(

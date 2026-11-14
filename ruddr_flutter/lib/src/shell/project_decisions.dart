@@ -24,7 +24,6 @@ import 'list_groups.dart';
 import 'message_text.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
-import 'team.dart';
 import 'time.dart';
 
 // A project's Decisions view (the decisions page's view, find and built

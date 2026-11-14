@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, listEquals, mapEquals, setEquals;
 import 'package:flutter/gestures.dart'
@@ -18,7 +17,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -31,6 +29,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
@@ -126,6 +125,7 @@ class PagePane extends ConsumerStatefulWidget {
     required this.shows,
     required this.goes,
     this.active = true,
+    this.up = PageUp.toPages,
     this.onBack,
     this.spot,
   });
@@ -150,7 +150,12 @@ class PagePane extends ConsumerStatefulWidget {
   /// then is what it shows seen, and Ctrl heard.
   final bool active;
 
-  /// Back to the chat's pages, in its bar's first place: the list it was
+  /// Where its bar's ‹ goes up to, as its tip says it (A79).
+  final PageUp up;
+
+  /// Up one level, as Escape goes, in its bar's first place ([up]): from a
+  /// question or a focused thread to the margin's cards, from the cards to
+  /// the page, and from the page back to the chat's pages, the list it was
   /// picked from, or, in a chat's panel, that chat's, however it opened
   /// (L60), or, in a project view's, the list of the chat it belongs to
   /// (L62); null for none, its bar having the page's icon there.
@@ -212,6 +217,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// window, and whether it is being written.
   PageNoteClick? _note;
   bool _composing = false;
+
+  /// Leaves [EscapeOrder], which it joins while the phone's sheet is up
+  /// ([_orderEscape]); null while it isn't in it.
+  VoidCallback? _leaveEscapes;
 
   /// Where the clicked element is now, in the page's window, which is
   /// [_viewport] big.
@@ -365,6 +374,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    _leaveEscapes?.call();
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     _surface.dispose();
@@ -584,24 +594,9 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Tells the page Ctrl is held alone, or not, while it shows: the page
   /// itself may not hear it, under the window's keys. Another key with it
-  /// makes it a shortcut's, which notes nothing. Escape puts the threads
-  /// away: docked, the margin, and on the phone the sheet; given the window,
-  /// it lets the focused card go first, then puts the margin away;
-  /// wherever the focus is, while no note is being written.
+  /// makes it a shortcut's, which notes nothing.
   bool _key(KeyEvent event) {
     if (!mounted) return false;
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      if (event is! KeyDownEvent || !widget.active || _composing) return false;
-      if (_sheeted) {
-        if (!_listOpen) return false;
-        _putListAway();
-        return true;
-      }
-      if (widget.expanded && _unfocus()) return true;
-      if (!_margin) return false;
-      _putThreadsAway();
-      return true;
-    }
     final ctrl =
         event.logicalKey == LogicalKeyboardKey.controlLeft ||
         event.logicalKey == LogicalKeyboardKey.controlRight ||
@@ -621,6 +616,47 @@ class _PagePaneState extends ConsumerState<PagePane>
       unawaited(_quietly(_surface.ctrl(held), 'while telling the page Ctrl'));
     }
     return false;
+  }
+
+  /// Whether the phone's sheet is up: on a note being written, which it
+  /// holds whenever one is, or on its list, a thread or a question.
+  bool get _sheetUp => _sheeted && (_composing || _listOpen);
+
+  /// Joins [EscapeOrder], as the last to, while the phone's sheet is up,
+  /// and leaves it as the sheet goes: the page's other levels, the
+  /// margin's, are the side panel's ([SidePanelNotifier.up]). A note being
+  /// written beside the page takes Escape in its own box alone, while you
+  /// write in it (navigation/p7, A): once you click away, or something
+  /// covers it, Escape goes up a level, and the note keeps its words.
+  void _orderEscape() {
+    final takes = _sheetUp;
+    if (takes == (_leaveEscapes != null)) return;
+    if (takes) {
+      _leaveEscapes = EscapeOrder.join(_escape);
+    } else {
+      _leaveEscapes!();
+      _leaveEscapes = null;
+    }
+  }
+
+  /// Escape, while the phone's sheet is up (navigation.md, *‹ goes up one
+  /// level*; A79): the sheet goes back a level as Back does, a note being
+  /// written in it the first of them, wherever the focus is.
+  bool _escape() {
+    if (!mounted || !widget.active || !_sheetUp) return false;
+    _sheetBack();
+    return true;
+  }
+
+  /// Back on the phone, and Escape (A78, A79): the note being written
+  /// closes; a thread or a question in the sheet goes back to the sheet's
+  /// list, and the list puts the sheet away, as a level of its own each.
+  void _sheetBack() {
+    if (_composing) return _closeComposer();
+    if (widget.shows is! PageList) {
+      return ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+    _putListAway();
   }
 
   /// Lets the focused card go, in the margin: none is focused, and the
@@ -976,6 +1012,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     final expanded = widget.expanded;
     final margin = _margin;
     final click = _note;
+    // Escape's place, as the phone's sheet comes up or goes (A79): what it
+    // takes is as it builds.
+    _orderEscape();
     _wanted = PageLayer(
       notes: [
         for (final note in notes)
@@ -1062,6 +1101,7 @@ class _PagePaneState extends ConsumerState<PagePane>
               onNoting: _toggleNoting,
               onList: _toggleList,
               onBack: widget.onBack,
+              backTip: widget.up.tip,
               onTitle: toItsCard,
               toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
@@ -1336,20 +1376,12 @@ class _PagePaneState extends ConsumerState<PagePane>
       ),
     );
     if (!phone) return pane;
-    // On the phone, Back puts the sheet away first, a note's with it, as it
-    // closes what's over a screen, and the next Back leaves the page; a
-    // question in it goes back to the sheet's list first (A78).
+    // On the phone, Back goes up the sheet's levels first ([_sheetBack]),
+    // as it closes what's over a screen, and the next Back leaves the page.
     return PopScope(
       canPop: !_listOpen && !_composing,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_composing) {
-          _closeComposer();
-        } else if (widget.shows is PageQuestionShows) {
-          ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
-        } else {
-          _putListAway();
-        }
+        if (!didPop) _sheetBack();
       },
       child: pane,
     );
@@ -1409,6 +1441,7 @@ class _PageBar extends StatelessWidget {
     required this.onNoting,
     required this.onList,
     required this.onBack,
+    required this.backTip,
     required this.onTitle,
     required this.toSend,
   });
@@ -1439,8 +1472,11 @@ class _PageBar extends StatelessWidget {
   final VoidCallback onNoting;
   final VoidCallback onList;
 
-  /// Back to the chat's pages; null for none.
+  /// Up one level, as Escape goes; null for none.
   final VoidCallback? onBack;
+
+  /// Where [onBack] goes, as its tip says it.
+  final String backTip;
 
   @override
   Widget build(BuildContext context) {
@@ -1484,11 +1520,10 @@ class _PageBar extends StatelessWidget {
                 child: CutRow(
                   spacing: expanded ? 10 : 8,
                   children: [
+                    // Its tip says where it goes (navigation.md, *‹ goes up
+                    // one level*; A79).
                     if (onBack != null)
-                      BackButtonGhost(
-                        label: "The chat's pages",
-                        onPressed: onBack,
-                      )
+                      BackButtonGhost(label: backTip, onPressed: onBack)
                     else
                       Glyph(Glyphs.web, size: 14, color: palette.ink3),
                     if (page != null) ...[
@@ -3604,7 +3639,8 @@ class _Margin extends StatelessWidget {
 
 /// The margin's head (design page 14's `.mh`), on the surface with its line
 /// under it: over the cards, Threads and how many questions and threads
-/// they are, and ×, which puts the margin away; over a question, ‹
+/// they are, and ×, which puts the margin away, back to the page; over a
+/// question, ‹
 /// Threads, back to the cards, which it is of the page's open questions in
 /// page order, as `1 of 2`, ‹ and › to the one before and the one after,
 /// round from the last to the first, and ×. The one cross-fades into the
@@ -3630,7 +3666,9 @@ class _MarginHead extends ConsumerWidget {
       ref.watch(pageReadingProvider(page)),
     );
     final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    const closing = 'Put the threads away';
+    // It says where it goes, up to the page (navigation.md, *‹ goes up one
+    // level*; A79).
+    const closing = 'Back to the page';
     final close = Tooltip(
       message: closing,
       child: IconButtonGhost(

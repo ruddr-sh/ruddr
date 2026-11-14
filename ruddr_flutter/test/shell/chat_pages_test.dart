@@ -272,15 +272,14 @@ void main() {
       );
 
       testWidgets(
-        'when the decisions page opens from its card and its back arrow is clicked, '
+        'when the decisions page opens from its card, at P9, and its back arrow goes up past the margin, '
         "then Design pages' list takes the page's place (L60).",
         (tester) async {
           await startWithPage(tester, backend, web);
           await tester.tap(find.widgetWithText(Button, 'Open page'));
           await letPageSettle(tester);
 
-          await tester.tap(backToPages);
-          await letPageSettle(tester);
+          await backFromQuestionToPages(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',
@@ -293,7 +292,7 @@ void main() {
       );
 
       testWidgets(
-        "when Triage shows, Design pages' row in Needs you is clicked, which opens the decisions page, and then its back arrow, "
+        "when Triage shows, Design pages' row in Needs you is clicked, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
         "then Design pages' list takes the page's place.",
         (tester) async {
           await startWithPage(tester, backend, web);
@@ -301,8 +300,7 @@ void main() {
           await tester.tap(needOf('Design pages · herdr'));
           await letPageSettle(tester);
 
-          await tester.tap(backToPages);
-          await letPageSettle(tester);
+          await backFromQuestionToPages(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',
@@ -395,7 +393,7 @@ void main() {
         });
 
         testWidgets(
-          "when the decisions page opens from its card, Reopen is clicked, the app it starts comes up and the page's back arrow is clicked, "
+          "when the decisions page opens from its card, at P9, Reopen is clicked, the app it starts comes up and the page's back arrow goes up past the margin, "
           "then Design pages' list takes the page's place.",
           (tester) async {
             await startWithPage(
@@ -416,8 +414,7 @@ void main() {
               web: FakePageWeb(),
             );
 
-            await tester.tap(backToPages);
-            await letPageSettle(tester);
+            await backFromQuestionToPages(tester);
 
             expect(headingsAndRows(tester).take(4), [
               'WAITING ON YOU',
@@ -431,7 +428,7 @@ void main() {
       });
 
       testWidgets(
-        "when herdr's Decisions view shows, P9's row is clicked and then the decisions page's back arrow, "
+        "when herdr's Decisions view shows, P9's row is clicked and then the decisions page's back arrow goes up past the margin, "
         "then Design pages' list takes the page's place, the panel's head naming herdr · Design pages (L62).",
         (tester) async {
           await startWithPage(tester, backend, web);
@@ -443,8 +440,7 @@ void main() {
           await tester.tap(inView(find.text('Decisions page P9')));
           await letPageSettle(tester);
 
-          await tester.tap(backToPages);
-          await letPageSettle(tester);
+          await backFromQuestionToPages(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',

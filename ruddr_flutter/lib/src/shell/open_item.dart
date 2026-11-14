@@ -107,13 +107,15 @@ void openItem(
   }
 }
 
-/// Opens decision [id] on the phone, on its own screen (A39's answers); a
+/// Opens decision [id] on the phone, on its own screen (A39's answers), over
+/// the open chat's decisions and the chat, which Back goes up to (A79), a
+/// page it opened over going under Pages; a
 /// page's question opens its page full screen instead, at the question's
 /// element, ringed, with its threads up in the sheet (L56), whose row
 /// opens the question on its own screen. The page is the side panel's of
 /// the chat it shows over: [chat], opened under it, as a Needs you row or
 /// a call names it, as the desktop opens it in [chat]'s panel (A60), or
-/// else the chat open.
+/// else the chat open; so is the list under a decision.
 void openOnPhone(WidgetRef ref, DecisionId id, {ChatId? chat}) =>
     openOnPhoneWith(ref.read, id, chat: chat);
 
@@ -138,6 +140,21 @@ void openOnPhoneWith(
     }
     read(sidePanelProvider.notifier).open(id);
     return;
+  }
+  // Back goes up to the chat's decisions and then to the chat, however it
+  // opened (navigation.md, *‹ goes up one level*; A79): the chat a Needs
+  // you row or a call names opens under it, and the list of the chat open
+  // under the decision, unless the list it was picked from is there; over
+  // a page, in the page's place, which Pages keeps.
+  if (chat != null) {
+    read(openChatIdProvider.notifier).open(chat, fromRail: true);
+  }
+  final panel = read(sidePanelProvider);
+  if (read(panelOwnerProvider) case final ChatId open
+      when panel.decisionsShown == null) {
+    if (decisionsBackOf(panel, open) case final list?) {
+      read(sidePanelProvider.notifier).listDecisions(list);
+    }
   }
   screen.open(id);
 }

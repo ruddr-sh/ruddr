@@ -10,6 +10,7 @@ import 'theme/form_factor.dart';
 import 'theme/motion.dart';
 import 'theme/sizes.dart';
 import 'theme/theme.dart';
+import 'widgets/escape_order.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
 import 'widgets/window_focus.dart';
@@ -62,7 +63,8 @@ class _Frame extends StatelessWidget {
 /// the phone's controls take; the theme, which cross-fades as the system's
 /// turns, and whose type is a little larger on the phone; and the desktop
 /// window's zoom, [Shell.zoom], over everything it draws, its menus and tips
-/// included. A phone turned sideways, which has the desktop's frame but no
+/// included, and Escape's order under it ([EscapeKeys]). A phone turned
+/// sideways, which has the desktop's frame but no
 /// window of a desktop's, keeps its sizes. It tells whether the window has
 /// the focus, which a working avatar moves only with: the desktop window's
 /// own, and on the phone, which has none, while the app is in front.
@@ -110,7 +112,8 @@ class AppRoot extends HookConsumerWidget {
               factor: formFactor == FormFactor.desktop && window
                   ? Shell.zoom
                   : 1,
-              child: child,
+              // Escape, one step at a time, over every screen (A79).
+              child: EscapeKeys(child: child),
             ),
           ),
         ),

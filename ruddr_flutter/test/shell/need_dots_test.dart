@@ -263,7 +263,13 @@ void main() {
           DecisionsPage.p10,
         ]);
         await tapAndSettle(tester, needOf(designPagesRow));
+        // Back goes up the levels Needs you leaves under the decision: its
+        // chat's decisions, its chat, and then Home (A79).
         await tapAndSettle(tester, onDecision(find.bySemanticsLabel('Back')));
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        await tester.binding.handlePopRoute();
+        await settle(tester);
 
         expect(rowMarkOf(tester, designPagesRow), isNull);
       },

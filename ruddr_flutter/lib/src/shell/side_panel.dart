@@ -16,6 +16,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
@@ -34,7 +35,6 @@ import 'rail.dart';
 import 'reopen.dart';
 import 'side_widths.dart';
 import 'state_strip.dart';
-import 'team.dart';
 import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -193,6 +193,19 @@ class WindowBody extends HookConsumerWidget {
       showing ? opening.forward() : opening.reverse();
       return null;
     }, [showing]);
+    // Escape goes up one level from what it shows, as its ‹ does, and at a
+    // list closes it, as ✕ does (navigation.md, *‹ goes up one level*;
+    // A79): the last of what takes Escape, once open, while nothing covers
+    // the window.
+    final route = ModalRoute.of(context);
+    useEffect(() {
+      if (!showing) return null;
+      return EscapeOrder.join(() {
+        if (!(route?.isCurrent ?? true)) return false;
+        ref.read(sidePanelProvider.notifier).up();
+        return true;
+      });
+    }, [showing, route]);
     // Closed, it keeps its layout as it slides out.
     useEffect(() {
       if (!showing) return null;
@@ -1050,7 +1063,11 @@ class _PagesShows extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
-    final back = ref.read(sidePanelProvider.notifier).backToPages;
+    final panel = ref.read(sidePanelProvider.notifier);
+    final back = panel.backToPages;
+    // A page's ‹ takes Escape's one step, from a question or the margin's
+    // cards too (A79).
+    final pageUp = pageUpOf(shown.pageShows, threads: shown.pageThreads);
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1077,7 +1094,8 @@ class _PagesShows extends ConsumerWidget {
             shows: shown.pageShows,
             goes: shown.pageGoes,
             active: active,
-            onBack: pagesBack ? back : null,
+            up: pageUp,
+            onBack: pagesBack || pageUp != PageUp.toPages ? panel.up : null,
             spot: shown.spot,
           ),
         ),

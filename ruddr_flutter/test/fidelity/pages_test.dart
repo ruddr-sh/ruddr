@@ -520,8 +520,9 @@ Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
 
 /// The decisions page opened from P9's row in herdr's Decisions view
 /// (L62): docked beside the view, P9's card in its margin, its bar's back
-/// arrow to Design pages' list; or, once [back] is clicked, that list in
-/// its place, the panel's head naming Design pages.
+/// arrow up to the margin's cards; or, once [back] has gone up past the
+/// margin and the page (A79), Design pages' list in its place, the panel's
+/// head naming Design pages.
 Future<void> drawProjectPage(
   WidgetTester tester,
   Brightness brightness, {
@@ -541,10 +542,7 @@ Future<void> drawProjectPage(
   await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
   await tester.tap(inView(find.text('Decisions page P9')));
   await letPageSettle(tester);
-  if (back) {
-    await tester.tap(backToPages);
-    await letPageSettle(tester);
-  }
+  if (back) await backFromQuestionToPages(tester);
   await decodeStill(tester);
 }
 
