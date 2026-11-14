@@ -1151,6 +1151,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // The page keeps the width it gave the margin until the
                   // margin is out.
                   final besideMargin = !_sheeted && (margin || grown > 0);
+                  final questionWhole = widget.shows is PageQuestionShows;
                   final pageWidth = besideMargin ? held - marginAtRest : rest;
                   final marginLeft = room.maxWidth - marginWidth * grown;
                   // The line between them, once the margin stands whole, on
@@ -1276,13 +1277,21 @@ class _PagePaneState extends ConsumerState<PagePane>
                       ),
                       if (besideMargin)
                         Positioned(
-                          left: marginLeft,
+                          // With a question whole, its own scrollbar at the
+                          // margin's end, the page's stands at the page's
+                          // edge, by the line between them (L109).
+                          left:
+                              marginLeft -
+                              _PageScroll.besidePage(questionWhole),
                           top: 0,
                           bottom: 0,
-                          width: marginWidth,
+                          width:
+                              marginWidth +
+                              _PageScroll.besidePage(questionWhole),
                           child: _PageScroll(
                             scroll: _scroll,
                             pageWidth: pageWidth,
+                            atPage: questionWhole,
                             onScrollTo: (y) => unawaited(
                               _quietly(
                                 _surface.scrollTo(y),
@@ -3780,17 +3789,30 @@ class PageScroll {
 /// touchpad, over the margin scrolls the page itself ([onScrollDown]) once
 /// what is under the pointer can't scroll that way, as a card's thread or
 /// a question's.
+///
+/// With [atPage], as a question whole in the margin has its own scrollbar
+/// at the margin's end, the page's stands at the page's own edge instead,
+/// by the line between them and clear of the line's reach, so that each
+/// stands beside what it scrolls (L109): laid out [besidePage] wider, to
+/// the margin's left.
 class _PageScroll extends StatefulWidget {
   const _PageScroll({
     required this.scroll,
     required this.pageWidth,
+    required this.atPage,
     required this.onScrollTo,
     required this.onScrollDown,
     required this.child,
   });
 
+  /// How much wider than the margin it is laid out, to its left, to stand
+  /// the page's scrollbar at the page's edge.
+  static double besidePage(bool atPage) =>
+      atPage ? SideLine.reach + _PageScrollState._reach : 0;
+
   final ValueListenable<PageScroll> scroll;
   final double pageWidth;
+  final bool atPage;
   final ValueChanged<double> onScrollTo;
   final void Function(double by, {required bool glides}) onScrollDown;
   final Widget child;
@@ -3897,16 +3919,24 @@ class _PageScrollState extends State<_PageScroll> {
   @override
   Widget build(BuildContext context) {
     final scroll = widget.scroll.value;
+    final atPage = widget.atPage;
     return Listener(
       onPointerSignal: _signal,
       onPointerPanZoomUpdate: _pan,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          widget.child,
           Positioned(
+            left: _PageScroll.besidePage(atPage),
             top: 0,
             right: 0,
+            bottom: 0,
+            child: widget.child,
+          ),
+          Positioned(
+            left: atPage ? 0 : null,
+            top: 0,
+            right: atPage ? null : 0,
             bottom: 0,
             width: _reach,
             child: ScrollConfiguration(
@@ -5677,7 +5707,13 @@ class _LinePainter extends CustomPainter {
     final opacity = shown.value;
     final line = ends();
     if (opacity <= 0 || line == null) return;
-    final (:from, :to, :rising) = line;
+    final (:from, to: end, :rising) = line;
+    // From the margin, it stays inside the page's view, under the panel's
+    // bars: an element scrolled past the view's top or foot is met at that
+    // edge (L109).
+    final to = rising
+        ? end
+        : Offset(end.dx, clampDouble(end.dy, 0, size.height));
     final path = Path()..moveTo(from.dx, from.dy);
     if (rising) {
       // Up from the sheet, then level into the ring beside it, as page 9's
