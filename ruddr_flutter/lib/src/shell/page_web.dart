@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
+    show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
@@ -267,6 +269,11 @@ abstract class PageSurface {
   /// What the page tells, as it comes.
   Stream<PageEvent> get events;
 
+  /// Tells once its view's renderer went, as Android ends it under memory
+  /// pressure (A93): the view shows nothing more, and the page opens again
+  /// from the server's copy in another surface.
+  Stream<void> get gone;
+
   /// Loads [url], and completes once the page's script is ready.
   Future<void> load(Uri url);
 
@@ -382,6 +389,11 @@ abstract class SiteSurface {
   /// The head's keys, as they are pressed in the page.
   Stream<SiteKey> get keys;
 
+  /// Tells once its view's renderer went, as Android ends it under memory
+  /// pressure (A93): the view shows nothing more, and the page falls asleep
+  /// in its place.
+  Stream<void> get gone;
+
   /// Suspends the page while it is hidden: it runs nothing, and gives back
   /// what memory it can (WebView2's TrySuspend).
   void pause();
@@ -421,6 +433,12 @@ abstract class PageWeb {
 
   /// The page at [url] as rendered, its own script run, off the window.
   Future<List<RenderedElement>> render(Uri url);
+
+  /// Stops the timers of every web page the app holds, as while it is in
+  /// the background, or, [running], lets them run again (A93): on Android,
+  /// where a hidden page's script runs on, and its timers stop only as one
+  /// with every other view's. WebView2 suspends each hidden page whole.
+  void timers({required bool running});
 
   void dispose();
 }
@@ -537,6 +555,9 @@ class WebPageWeb implements PageWeb {
 
   Future<List<RenderedElement>> _render(Uri url) async {
     final ready = Completer<void>();
+    // Its renderer gone, as Android ends it, the render fails, and the app
+    // runs on (A93).
+    final gone = Completer<void>();
     final headless = PlatformHeadlessInAppWebView(
       PlatformHeadlessInAppWebViewCreationParams(
         webViewEnvironment: await environment(),
@@ -559,11 +580,18 @@ class WebPageWeb implements PageWeb {
             );
           }
         },
+        onRenderProcessGone: (_, _) {
+          if (!gone.isCompleted) gone.complete();
+        },
       ),
     );
     try {
       await headless.run();
-      await ready.future.timeout(const Duration(seconds: 30));
+      await Future.any([
+        ready.future,
+        gone.future,
+      ]).timeout(const Duration(seconds: 30));
+      if (gone.isCompleted) throw StateError('its renderer went');
       final json = await headless.webViewController!.evaluateJavascript(
         source: 'JSON.stringify(__ruddr.rendered())',
       );
@@ -574,6 +602,19 @@ class WebPageWeb implements PageWeb {
     } finally {
       await headless.dispose();
     }
+  }
+
+  /// Through the plugin on Android, as the app forks it; nothing
+  /// elsewhere.
+  @override
+  void timers({required bool running}) {
+    if (InAppWebViewPlatform.instance is! AndroidInAppWebViewPlatform) return;
+    final web = AndroidInAppWebViewController.static();
+    unawaited(
+      (running ? web.resumeAllTimers() : web.pauseAllTimers()).catchError(
+        (Object _) {},
+      ),
+    );
   }
 
   @override
@@ -602,11 +643,15 @@ class _WebSurface implements PageSurface {
 
   final Future<PlatformWebViewEnvironment?> _environment;
   final _events = StreamController<PageEvent>.broadcast();
+  final _gone = StreamController<void>.broadcast();
   final _controller = Completer<PlatformInAppWebViewController>();
   Completer<void>? _ready;
 
   @override
   Stream<PageEvent> get events => _events.stream;
+
+  @override
+  Stream<void> get gone => _gone.stream;
 
   @override
   Widget build(BuildContext context) =>
@@ -623,9 +668,22 @@ class _WebSurface implements PageSurface {
               if (!_controller.isCompleted) _controller.complete(controller);
             },
             onPan: _pans.add,
+            onGone: _lost,
           );
         },
       );
+
+  /// Its renderer went: a page loading waits no more, and it tells.
+  void _lost() {
+    final ready = _ready;
+    if (ready != null && !ready.isCompleted) {
+      // Its load may not wait on it yet.
+      ready
+        ..future.ignore()
+        ..completeError(StateError('its renderer went'));
+    }
+    if (!_gone.isClosed) _gone.add(null);
+  }
 
   /// Scrolls the page as a touchpad's fingers move, by its script.
   late final _pans = _Pans(
@@ -811,7 +869,10 @@ class _WebSurface implements PageSurface {
   Future<void> ownBar(bool shows) => _call('bar(shows)', {'shows': shows});
 
   @override
-  void dispose() => unawaited(_events.close());
+  void dispose() {
+    unawaited(_events.close());
+    unawaited(_gone.close());
+  }
 }
 
 /// A web page by its address on WebView2, with no script of the app's in
@@ -826,6 +887,7 @@ class _WebSite implements SiteSurface {
   final Future<PlatformWebViewEnvironment?> _environment;
   final _events = StreamController<SiteAt>.broadcast();
   final _keys = StreamController<SiteKey>.broadcast();
+  final _gone = StreamController<void>.broadcast();
   final _keepAlive = InAppWebViewKeepAlive();
 
   /// The view's controller as it was last built, and once it first was.
@@ -853,6 +915,9 @@ class _WebSite implements SiteSurface {
   Stream<SiteKey> get keys => _keys.stream;
 
   @override
+  Stream<void> get gone => _gone.stream;
+
+  @override
   Widget build(BuildContext context) =>
       FutureBuilder<PlatformWebViewEnvironment?>(
         future: _environment,
@@ -871,6 +936,9 @@ class _WebSite implements SiteSurface {
             onAddress: (url) => unawaited(_went(url)),
             onTitle: (title) => _tell(title: title),
             onLoaded: () => unawaited(_findIcon()),
+            onGone: () {
+              if (!_gone.isClosed) _gone.add(null);
+            },
           );
         },
       );
@@ -1042,6 +1110,7 @@ class _WebSite implements SiteSurface {
     _disposed = true;
     unawaited(_events.close());
     unawaited(_keys.close());
+    unawaited(_gone.close());
     if (_built == 0) _letGo();
   }
 
@@ -1195,12 +1264,15 @@ return told;
 /// each page it loads to [onLoaded]. One [keepAlive] keeps its view from
 /// one build to the next, a site's with the head's keys in it
 /// ([siteKeys]); [onBuilt] tells as each build comes into the window and
-/// goes.
+/// goes. Its renderer going, as Android ends it under memory pressure, goes
+/// to [onGone], which every view of the app hears: one that didn't would
+/// take the app down with it (A93).
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
     required this.onCreated,
     required this.onPan,
+    required this.onGone,
     this.onPanStart,
     this.script = true,
     this.keepAlive,
@@ -1213,6 +1285,7 @@ class _WebView extends StatefulWidget {
   final PlatformWebViewEnvironment? environment;
   final void Function(PlatformInAppWebViewController controller) onCreated;
   final void Function(Offset at, Offset by) onPan;
+  final void Function() onGone;
   final void Function()? onPanStart;
   final bool script;
   final InAppWebViewKeepAlive? keepAlive;
@@ -1261,6 +1334,7 @@ class _WebViewState extends State<_WebView> {
           ? null
           : (_, title) => widget.onTitle!(title ?? ''),
       onLoadStop: widget.onLoaded == null ? null : (_, _) => widget.onLoaded!(),
+      onRenderProcessGone: (_, _) => widget.onGone(),
     ),
   );
 

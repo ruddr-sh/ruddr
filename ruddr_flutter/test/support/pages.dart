@@ -85,6 +85,16 @@ class FakePageSurface implements PageSurface {
     if (!_events.isClosed) _events.add(event);
   }
 
+  final _gone = StreamController<void>.broadcast();
+
+  /// Has its view's renderer go, as Android ends it (A93).
+  void rendererGoes() {
+    if (!_gone.isClosed) _gone.add(null);
+  }
+
+  @override
+  Stream<void> get gone => _gone.stream;
+
   /// Each size the page was laid out at, in turn.
   final sizes = <Size>[];
 
@@ -222,6 +232,7 @@ class FakePageSurface implements PageSurface {
   void dispose() {
     disposed = true;
     unawaited(_events.close());
+    unawaited(_gone.close());
   }
 }
 
@@ -259,6 +270,16 @@ class FakeSiteSurface implements SiteSurface {
 
   /// Presses [key] in the page's own view.
   void press(SiteKey key) => _keys.add(key);
+
+  final _gone = StreamController<void>.broadcast();
+
+  /// Has its view's renderer go, as Android ends it (A93).
+  void rendererGoes() {
+    if (!_gone.isClosed) _gone.add(null);
+  }
+
+  @override
+  Stream<void> get gone => _gone.stream;
 
   void _tell() {
     if (_events.isClosed || _at < 0) return;
@@ -335,6 +356,7 @@ class FakeSiteSurface implements SiteSurface {
     disposed = true;
     unawaited(_events.close());
     unawaited(_keys.close());
+    unawaited(_gone.close());
   }
 }
 
@@ -420,6 +442,13 @@ class FakePageWeb implements PageWeb {
     return rendered[key] ?? (throw StateError('no render of $url'));
   }
 
+  /// Whether the web pages' timers were let run, each time the window
+  /// stopped or started them, in turn.
+  final timersRunning = <bool>[];
+
+  @override
+  void timers({required bool running}) => timersRunning.add(running);
+
   @override
   void dispose() {}
 }
@@ -460,7 +489,7 @@ Future<void> startWithPage(
 Future<void> startPhoneWithPage(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web, {
+  PageWeb web, {
   List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);

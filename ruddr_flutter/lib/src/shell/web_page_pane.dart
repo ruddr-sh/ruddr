@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../model/chat.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -122,9 +123,10 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                           child: Semantics(
                             container: true,
                             label: 'The web page',
-                            // Each page's own view, as it was left.
+                            // Each page's own view, as it was left; a new
+                            // one once its renderer went (A93).
                             child: KeyedSubtree(
-                              key: ValueKey(page?.id),
+                              key: ObjectKey(surface),
                               child:
                                   surface?.build(context) ??
                                   const SizedBox.expand(),
@@ -419,7 +421,7 @@ class LiveHead extends ConsumerWidget {
             child: asked != null && asked.chat == chat
                 ? _NewPageField(key: ValueKey(('new', chat)), chat: chat)
                 : page != null && editing == page.id
-                ? _AddressField(key: ValueKey(page.id), page: page)
+                ? LiveAddressField(key: ValueKey(page.id), page: page)
                 : _Tabs(pages: pages.of(chat), current: page?.id, chat: chat),
           ),
           _HeadButton(
@@ -441,7 +443,7 @@ class LiveHead extends ConsumerWidget {
                   ),
             small: true,
           ),
-          if (page != null) _More(page: page),
+          if (page != null) LiveMore(page: page),
           ...trailing,
         ],
       ),
@@ -478,25 +480,39 @@ class _HeadButton extends StatelessWidget {
 /// ⋯ in a live page's head and what it holds (design page 19's `.wm`):
 /// Forward, the address, copying it, opening it in your browser, pinning
 /// it or letting it sleep, and closing it, each with its key where it has
-/// one.
-class _More extends ConsumerWidget {
-  const _More({required this.page});
+/// one. In the phone's app bar ([appBar]), which has no room for them, the
+/// site's Back and Reload stand at its top (A93).
+class LiveMore extends ConsumerWidget {
+  const LiveMore({super.key, required this.page, this.appBar = false});
 
   final LivePage page;
+
+  /// Whether it is in the phone's app bar, at the bar's buttons' size.
+  final bool appBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Popover(
     toEnd: true,
     anchor: (context, toggle) =>
-        _HeadButton(Glyphs.more, 'More', toggle, small: true),
-    panel: (context, close) => _MoreMenu(id: page.id, close: close),
+        _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
+    panel: (context, close) =>
+        _MoreMenu(id: page.id, siteButtons: appBar, close: close),
   );
 }
 
+/// What ⋯ holds, the site's Back and Reload first when [siteButtons]. On
+/// the phone, with no keys to name, it names none, and the page opens in
+/// Chrome's tab, which has your sign-ins, where the desktop's opens in
+/// your browser (live/p4 B).
 class _MoreMenu extends ConsumerWidget {
-  const _MoreMenu({required this.id, required this.close});
+  const _MoreMenu({
+    required this.id,
+    required this.siteButtons,
+    required this.close,
+  });
 
   final int id;
+  final bool siteButtons;
   final VoidCallback close;
 
   @override
@@ -506,18 +522,47 @@ class _MoreMenu extends ConsumerWidget {
     final page = pages.byId(id);
     if (page == null) return const MenuPanel(children: []);
     final live = ref.read(livePagesProvider.notifier);
+    final phone = ref.watch(onPhoneProvider);
     VoidCallback then(void Function() does) => () {
       close();
       does();
     };
-    Widget key(String keys) => Padding(
-      padding: const EdgeInsets.only(left: 12),
-      child: Text(keys, style: TextStyle(fontSize: 11.5, color: palette.ink3)),
-    );
-    final canPin = page.pinned || pages.pinned < LiveLimits.pinned;
+    Widget? key(String keys) => phone
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Text(
+              keys,
+              style: TextStyle(fontSize: 11.5, color: palette.ink3),
+            ),
+          );
+    final canPin =
+        page.pinned || pages.pinned < ref.watch(liveLimitsProvider).pinned;
     return MenuPanel(
       width: 250,
       children: [
+        if (siteButtons) ...[
+          MenuItem(
+            glyph: Glyphs.left,
+            label: 'Back',
+            onTap: page.canBack
+                ? then(
+                    () =>
+                        quietly(live.surfaceOf(id)?.back(), 'while going back'),
+                  )
+                : null,
+          ),
+          MenuItem(
+            glyph: Glyphs.reload,
+            label: 'Reload',
+            onTap: then(
+              () => quietly(
+                live.surfaceOf(id)?.reload(),
+                'while loading a web page again',
+              ),
+            ),
+          ),
+        ],
         MenuItem(
           glyph: Glyphs.right,
           label: 'Forward',
@@ -550,12 +595,14 @@ class _MoreMenu extends ConsumerWidget {
         ),
         MenuItem(
           glyph: Glyphs.pop,
-          label: 'Open in your browser',
+          label: phone ? 'Open in Chrome' : 'Open in your browser',
           onTap: then(
             () => quietly(
               ref.read(launchLinkProvider)(
                 page.url,
-                mode: LaunchMode.externalApplication,
+                mode: phone
+                    ? LaunchMode.inAppBrowserView
+                    : LaunchMode.externalApplication,
               ),
               'while opening a web page in the browser',
             ),
@@ -580,20 +627,26 @@ class _MoreMenu extends ConsumerWidget {
   }
 }
 
-/// The site's icon (design page 19's `.fav`), 16 px, or the web's glyph
-/// while the page named none, or it can't be had; dimmed and grey while the
-/// page is [asleep].
+/// The site's icon (design page 19's `.fav`), [size] px, 16 unless given,
+/// or the web's glyph while the page named none, or it can't be had;
+/// dimmed and grey while the page is [asleep].
 class SiteIcon extends StatelessWidget {
-  const SiteIcon({super.key, required this.icon, this.asleep = false});
+  const SiteIcon({
+    super.key,
+    required this.icon,
+    this.asleep = false,
+    this.size = 16,
+  });
 
   final Uri? icon;
   final bool asleep;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final glyph = Center(
-      child: Glyph(Glyphs.web, size: 14, color: palette.ink3),
+      child: Glyph(Glyphs.web, size: size - 2, color: palette.ink3),
     );
     Widget shown = switch (icon) {
       final icon? when icon.isScheme('http') || icon.isScheme('https') =>
@@ -601,8 +654,8 @@ class SiteIcon extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           child: Image.network(
             '$icon',
-            width: 16,
-            height: 16,
+            width: size,
+            height: size,
             fit: BoxFit.contain,
             errorBuilder: (context, error, stack) => glyph,
           ),
@@ -623,7 +676,7 @@ class SiteIcon extends StatelessWidget {
         ),
       );
     }
-    return SizedBox.square(dimension: 16, child: shown);
+    return SizedBox.square(dimension: size, child: shown);
   }
 }
 
@@ -1165,7 +1218,8 @@ class _OpenPagesList extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
           child: Text(
-            'Awake across your chats: ${pages.awake} of ${LiveLimits.awake}'
+            'Awake across your chats: ${pages.awake} of '
+            '${ref.watch(liveLimitsProvider).awake}'
             '${pinned == 0 ? '' : ', $pinned of them pinned'}',
             style: TextStyle(fontSize: 11.5, color: palette.ink3),
           ),
@@ -1178,7 +1232,10 @@ class _OpenPagesList extends ConsumerWidget {
 /// A live page's row, in "N more" and in the chat's Pages (design page
 /// 19's `.op` and `.pl-r`): the site's icon, its title, pinned, awake or
 /// asleep, and its address under them; ✕ while the pointer rests on it,
-/// when it can be closed there.
+/// when it can be closed there. In the phone's sheet of the chat's open
+/// pages ([sheet]; its `.psheet .op`), it is larger, its pin at its end in
+/// its place of awake, an asleep one's title not bold, and the one on
+/// screen ([current]) on the page's ground (A93).
 class LivePageRow extends StatelessWidget {
   const LivePageRow({
     super.key,
@@ -1186,6 +1243,8 @@ class LivePageRow extends StatelessWidget {
     required this.onTap,
     this.onClose,
     this.padding = ListedRow.room,
+    this.sheet = false,
+    this.current = false,
   });
 
   final LivePage page;
@@ -1195,6 +1254,9 @@ class LivePageRow extends StatelessWidget {
   /// The room inside it, as the page rows' beside it.
   final EdgeInsets padding;
 
+  final bool sheet;
+  final bool current;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -1203,16 +1265,26 @@ class LivePageRow extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: palette.ink3,
     );
+    final pinnedAtEnd = sheet && page.pinned;
     return ListedRow(
-      leading: SiteIcon(icon: page.icon, asleep: page.asleep),
+      leading: SiteIcon(
+        icon: page.icon,
+        asleep: page.asleep,
+        size: sheet ? ListedRow.largeLeading : 16,
+      ),
       title: page.label,
-      meta: page.pinned ? 'pinned' : null,
+      meta: page.pinned && !pinnedAtEnd ? 'pinned' : null,
       titleColor: page.asleep ? palette.ink2 : null,
+      titleWeight: sheet && page.asleep ? FontWeight.w400 : null,
+      large: sheet,
+      ground: sheet && current ? palette.page : null,
       end: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          if (page.asleep)
+          if (pinnedAtEnd)
+            Glyph(Glyphs.pinned, size: 12, color: palette.ink3)
+          else if (page.asleep)
             Glyph(Glyphs.moon, size: 12, color: palette.ink3)
           else
             DecoratedBox(
@@ -1222,7 +1294,14 @@ class LivePageRow extends StatelessWidget {
               ),
               child: const SizedBox.square(dimension: 6),
             ),
-          Text(page.asleep ? 'asleep' : 'awake', style: mark),
+          Text(
+            pinnedAtEnd
+                ? 'pinned'
+                : page.asleep
+                ? 'asleep'
+                : 'awake',
+            style: mark,
+          ),
         ],
       ),
       onHover: switch (onClose) {
@@ -1254,9 +1333,10 @@ Uri? typedAddressOf(String typed) {
 /// .addr`), as Ctrl+L or Address… asks: selected, on the page's ground in
 /// the accent's ring, in the mono type. Enter goes to what you typed there,
 /// or to an address that names no page, nowhere; Escape, or leaving it,
-/// gives the title back.
-class _AddressField extends HookConsumerWidget {
-  const _AddressField({super.key, required this.page});
+/// gives the title back. In the panel's head, and in the phone's app bar
+/// (A93).
+class LiveAddressField extends HookConsumerWidget {
+  const LiveAddressField({super.key, required this.page});
 
   final LivePage page;
 

@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../model/chat.dart';
+import '../theme/form_factor.dart';
 import 'decisions_state.dart';
 import 'page_web.dart';
 import 'time.dart';
@@ -200,11 +202,28 @@ class LivePages {
 /// The limits live pages are held to (live.md, *Awake within limits*;
 /// pages/p3 A): how many stay awake across the chats, how many of them
 /// you can pin, and how long one out of sight stays awake.
-abstract final class LiveLimits {
-  static const awake = 6;
-  static const pinned = 4;
+@immutable
+final class LiveLimits {
+  const LiveLimits._({required this.awake, required this.pinned});
+
+  /// The desktop's: 6 awake, 4 of them pinned.
+  static const desktop = LiveLimits._(awake: 6, pinned: 4);
+
+  /// The phone's: 2 awake, 1 of them pinned, so that a page opened beside
+  /// a pinned one stays awake as you look at another (live.md; A93).
+  static const phone = LiveLimits._(awake: 2, pinned: 1);
+
+  /// How long one out of sight stays awake, on either.
   static const away = Duration(minutes: 30);
+
+  final int awake;
+  final int pinned;
 }
+
+/// The limits on this device: the phone's on Android, else the desktop's.
+final liveLimitsProvider = Provider<LiveLimits>(
+  (ref) => ref.watch(onPhoneProvider) ? LiveLimits.phone : LiveLimits.desktop,
+);
 
 /// The file the window keeps each chat's live pages in on this machine,
 /// beside its other settings ([keptFileHere]): each page's chat, address,
@@ -304,11 +323,11 @@ final livePagesAtStartProvider = Provider<LivePages>(
   (ref) => const LivePages(),
 );
 
-/// Every chat's live pages ([LivePages]), and each awake one's surface.
 /// Opens [url] among [from]'s live pages, as the one it has at that address
 /// or a new one after them (live.md, *Tabs*), in the side panel under
 /// Pages ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or
-/// an artifact's line opens it on the desktop.
+/// an artifact's line opens it, on the desktop and on the phone, where it
+/// has its own screen (A93).
 void openLivePage(
   T Function<T>(ProviderListenable<T> provider) read,
   Uri url, {
@@ -318,21 +337,25 @@ void openLivePage(
   read(sidePanelProvider.notifier).openWeb(url, from: from);
 }
 
+/// Every chat's live pages ([LivePages]), and each awake one's surface.
 final livePagesProvider = NotifierProvider<LivePagesNotifier, LivePages>(
   LivePagesNotifier.new,
 );
 
-/// Keeps the live pages within limits (live.md, *Awake within limits*):
-/// up to [LiveLimits.awake] stay awake across the chats, each suspended
-/// while hidden; past that, the one seen longest ago falls asleep, and so
-/// does one out of sight for [LiveLimits.away]; a pinned one stays awake,
-/// and so does the one on screen. Asleep, a page holds no surface; shown,
-/// it wakes from its address, saying so once. The page on screen is the
-/// one the panel that shows holds, as its chat's; each change is kept in
-/// the file, for the next window.
+/// Keeps the live pages within the device's limits ([liveLimitsProvider];
+/// live.md, *Awake within limits*): up to its [LiveLimits.awake] stay
+/// awake across the chats, each suspended while hidden; past that, the one
+/// seen longest ago falls asleep, and so does one out of sight for
+/// [LiveLimits.away]; a pinned one stays awake, and so does the one on
+/// screen. Asleep, a page holds no surface; shown, it wakes from its
+/// address, saying so once. One whose view's renderer went, as Android
+/// ends it, falls asleep in its place too (A93). The page on screen is the one the panel that
+/// shows holds, as its chat's; each change is kept in the file, for the
+/// next window. While the app is in the background, the web's timers stop
+/// ([PageWeb.timers]), and run again as it comes back (A93).
 class LivePagesNotifier extends Notifier<LivePages> {
   final _surfaces = <int, SiteSurface>{};
-  final _heard = <int, List<StreamSubscription<Object>>>{};
+  final _heard = <int, List<StreamSubscription<Object?>>>{};
   final _away = <int, Timer>{};
 
   /// When each was last on screen, in the order the window saw them.
@@ -352,7 +375,12 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   @override
   LivePages build() {
+    final background = AppLifecycleListener(
+      onHide: () => ref.read(pageWebProvider).timers(running: false),
+      onShow: () => ref.read(pageWebProvider).timers(running: true),
+    );
     ref.onDispose(() {
+      background.dispose();
       for (final id in [..._surfaces.keys]) {
         _letGo(id);
       }
@@ -386,6 +414,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     _heard[id] = [
       surface.events.listen((at) => _went(id, at)),
       surface.keys.listen((key) => _keys.add((id, key))),
+      surface.gone.listen((_) => _lost(id)),
     ];
     if (state.onScreen != id) surface.pause();
     unawaited(surface.load(page.url).catchError((Object _) {}));
@@ -457,11 +486,11 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// Pins page [id], to stay awake while you're away, or lets it sleep
-  /// again; no more than [LiveLimits.pinned] are pinned.
+  /// again; no more than the device's [LiveLimits.pinned] are pinned.
   void pin(int id, {required bool pinned}) {
     final page = state.byId(id);
     if (page == null || page.pinned == pinned) return;
-    if (pinned && state.pinned >= LiveLimits.pinned) return;
+    if (pinned && state.pinned >= ref.read(liveLimitsProvider).pinned) return;
     _put(_with(id, (page) => page.copyWith(pinned: pinned)));
     if (pinned) {
       _away.remove(id)?.cancel();
@@ -561,11 +590,13 @@ class LivePagesNotifier extends Notifier<LivePages> {
     return _limited(next);
   }
 
-  /// [pages] with no more than [LiveLimits.awake] awake: past that, the
-  /// one seen longest ago that isn't pinned or on screen falls asleep.
+  /// [pages] with no more than the device's [LiveLimits.awake] awake: past
+  /// that, the one seen longest ago that isn't pinned or on screen falls
+  /// asleep.
   LivePages _limited(LivePages pages) {
+    final awake = ref.read(liveLimitsProvider).awake;
     var next = pages;
-    while (next.awake > LiveLimits.awake) {
+    while (next.awake > awake) {
       final sleepers = [
         for (final page in next.pages)
           if (!page.asleep && !page.pinned && page.id != next.onScreen) page,
@@ -601,6 +632,15 @@ class LivePagesNotifier extends Notifier<LivePages> {
       (page) =>
           page.copyWith(asleep: true, sleptAt: () => now, woke: () => null),
     );
+  }
+
+  /// Page [id]'s view went with its renderer, as Android ends it under
+  /// memory pressure (A93): the page falls asleep in its place, and opens
+  /// again from its address as it shows, at once for the one on screen.
+  void _lost(int id) {
+    if (state.byId(id) case final page? when !page.asleep) {
+      _put(_asleepIn(state, id));
+    }
   }
 
   void _letGo(int id) {

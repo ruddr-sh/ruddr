@@ -653,18 +653,28 @@ class ChatPagesList extends HookConsumerWidget {
 /// A page's row's ground (design page 14's `.pl-r`, page 15's `.pr`): none
 /// until the pointer rests on it, then the hover's, as a small change of
 /// state, telling [onHover] as the pointer comes and goes; a click on it
-/// opens its page.
+/// opens its page. One given its [ground] keeps it at rest, as the page on
+/// screen in the phone's sheet, in corners [radius] round.
 class _RowGround extends HookWidget {
   const _RowGround({
     required this.padding,
     required this.onTap,
     this.onHover,
+    this.ground,
+    this.radius = Radii.control,
+    this.minHeight = 0,
     required this.child,
   });
 
   final EdgeInsets padding;
   final VoidCallback onTap;
   final ValueChanged<bool>? onHover;
+  final Color? ground;
+  final double radius;
+
+  /// How tall it is at the least.
+  final double minHeight;
+
   final Widget child;
 
   @override
@@ -688,10 +698,14 @@ class _RowGround extends HookWidget {
           child: StateFade(
             on: hovered.value,
             builder: (context, t, row) => Container(
+              constraints: BoxConstraints(minHeight: minHeight),
+              alignment: minHeight > 0 ? Alignment.centerLeft : null,
               padding: padding,
               decoration: BoxDecoration(
-                color: palette.hover.withValues(alpha: palette.hover.a * t),
-                borderRadius: BorderRadius.circular(Radii.control),
+                color:
+                    ground ??
+                    palette.hover.withValues(alpha: palette.hover.a * t),
+                borderRadius: BorderRadius.circular(radius),
               ),
               child: row,
             ),
@@ -713,13 +727,14 @@ List<String> _metaOf(ListedPage listed, String? chat) => [
 ];
 
 /// A row's [title], then [meta], muted, on one line cut short, [size]
-/// large, in [color] or the first ink.
+/// large, in [color] or the first ink, at [weight] or 500.
 Widget _titleLine(
   BuildContext context,
   String title,
   String? meta, {
   double size = FontSizes.s,
   Color? color,
+  FontWeight? weight,
 }) {
   final palette = Palette.of(context);
   return Text.rich(
@@ -739,24 +754,26 @@ Widget _titleLine(
     style: TextStyle(
       fontSize: size,
       height: 18 / FontSizes.s,
-      fontWeight: FontWeight.w500,
+      fontWeight: weight ?? FontWeight.w500,
       color: color ?? palette.ink,
     ),
   );
 }
 
-/// A row's [file] under its title, in the mono type, cut short.
-Widget _fileLine(BuildContext context, String file) => Text(
-  file,
-  maxLines: 1,
-  softWrap: false,
-  overflow: TextOverflow.ellipsis,
-  style: TextStyle(
-    fontFamily: Fonts.mono,
-    fontSize: 11.5,
-    color: Palette.of(context).ink3,
-  ),
-);
+/// A row's [file] under its title, in the mono type, cut short, [size]
+/// large.
+Widget _fileLine(BuildContext context, String file, {double size = 11.5}) =>
+    Text(
+      file,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: size,
+        color: Palette.of(context).ink3,
+      ),
+    );
 
 /// A page's row in a list (design page 14's `.pl-r`): its icon, its title,
 /// version and what stands it where it is, muted, and, for another chat's,
@@ -805,10 +822,13 @@ class _PageRow extends StatelessWidget {
 
 /// A row of a list of pages (design page 14's `.pl-r`; design page 19's
 /// `.op`): [leading], 16 px, its [title], [meta] muted after it, and [end]
-/// at its end, or [onHover] in its place while the pointer rests on the
-/// row, as a live page's ✕; then [under] in the mono type; [padding]
-/// inside it. A click goes to it, through [onTap]; it is grounded while the
-/// pointer rests on it, as every page's row is ([_RowGround]).
+/// at its end, or [onHover] in its place while the pointer rests on it, as
+/// a live page's ✕; then [under] in the mono type; [padding] inside it. A
+/// click goes to it, through [onTap]; it is grounded while the pointer
+/// rests on it, as every page's row is ([_RowGround]), or on its [ground]
+/// at rest. A [large] one is the phone's sheet's (design page 19's
+/// `.psheet .op`; A93): [leading] 18 px, its words larger, at least 56 px
+/// tall, in rounder corners.
 class ListedRow extends HookWidget {
   const ListedRow({
     super.key,
@@ -818,13 +838,19 @@ class ListedRow extends HookWidget {
     this.end,
     this.onHover,
     this.titleColor,
+    this.titleWeight,
     required this.under,
     this.padding = room,
+    this.large = false,
+    this.ground,
     required this.onTap,
   });
 
   /// The room inside a row docked, as design page 14 draws it.
   static const room = EdgeInsets.all(8);
+
+  /// How big a large row's [leading] is.
+  static const largeLeading = 18.0;
 
   final Widget leading;
   final String title;
@@ -835,27 +861,40 @@ class ListedRow extends HookWidget {
   /// Its title's ink: the first, unless given.
   final Color? titleColor;
 
+  /// Its title's weight: 500, unless given.
+  final FontWeight? titleWeight;
+
   final String under;
   final EdgeInsets padding;
+  final bool large;
+  final Color? ground;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final hovered = useState(false);
     final end = hovered.value ? onHover ?? this.end : this.end;
+    final leadingSize = large ? largeLeading : 16.0;
     return _RowGround(
       padding: padding,
       onTap: onTap,
       onHover: (on) => hovered.value = on,
+      ground: ground,
+      radius: large ? Radii.card : Radii.control,
+      minHeight: large ? 56 : 0,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
+        spacing: large ? 12 : 10,
         children: [
-          SizedBox(width: 16, height: 18, child: Center(child: leading)),
+          SizedBox(
+            width: leadingSize,
+            height: large ? 20 : 18,
+            child: Center(child: leading),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 1,
+              spacing: large ? 2 : 1,
               children: [
                 Row(
                   spacing: 10,
@@ -865,13 +904,15 @@ class ListedRow extends HookWidget {
                         context,
                         title,
                         meta,
+                        size: large ? FontSizes.l : FontSizes.s,
                         color: titleColor,
+                        weight: titleWeight,
                       ),
                     ),
                     ?end,
                   ],
                 ),
-                _fileLine(context, under),
+                _fileLine(context, under, size: large ? 12.5 : 11.5),
               ],
             ),
           ),

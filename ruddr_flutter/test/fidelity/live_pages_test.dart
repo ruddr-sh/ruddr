@@ -3,17 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
+import 'package:ruddr_flutter/src/phone/live_page_screen.dart';
+
 import '../shell/live_pages_test.dart' show fromMore, leaveAndComeBack;
 import 'pages_test.dart' show decodeStill;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
 
 // Live pages as design page 19 draws them (L105): the head at rest and its
 // ⋯, its address, the tabs, many of them, the line after a sleep, and the
-// chat's Pages with its open pages. Made-up sites, each a still.
+// chat's Pages with its open pages; on the phone (A93), a live page's
+// screen, its open pages' sheet and its ⋯. Made-up sites, each a still.
 
 /// A page Design pages kept open, asleep, from the window before: its
 /// address and title, pinned when [pinned].
@@ -59,6 +63,36 @@ Future<FakePageWeb> drawLive(
     overrides: [pageWebProvider.overrideWithValue(web), ...keeps.startsWith],
   );
   await readDecisions(tester);
+  await showChat(tester, PagesPage.chat.id);
+  await tester.tap(artifactLine);
+  await letPageSettle(tester);
+  await decodeStill(tester);
+  return web;
+}
+
+/// Draws Design pages on the phone in [brightness], the pages in [pages]
+/// kept from the window before, then the artifact opened from its line on
+/// its own screen, titled Search flow map (A93).
+Future<FakePageWeb> drawLivePhone(
+  WidgetTester tester,
+  Brightness brightness, {
+  List<LivePage> pages = const [],
+}) async {
+  final web = FakePageWeb()
+    ..siteStill = siteStill(
+      width: phoneDrawing.width.round(),
+      height: phoneDrawing.height.round(),
+    )
+    ..siteTitles[ClaudeArtifact.url] = 'Search flow map';
+  final keeps = KeptLivePages()
+    ..kept = LivePagesFile.encode(LivePages(pages: pages));
+  setSystemBrightness(tester, brightness);
+  await startPhoneWithPage(
+    tester,
+    artifactBackend(),
+    web,
+    overrides: keeps.startsWith,
+  );
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(artifactLine);
   await letPageSettle(tester);
@@ -219,5 +253,95 @@ void main() {
     final size = await captureWindow(tester, 'plive-open.dark');
 
     expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    'Given a live page on its own screen on the phone, two more open in its chat, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawLivePhone(tester, Brightness.light, pages: twoKept);
+
+      final size = await captureWindow(tester, 'plive-phone.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a live page on its own screen on the phone, two more open in its chat, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawLivePhone(tester, Brightness.dark, pages: twoKept);
+
+      final size = await captureWindow(tester, 'plive-phone.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given a live page's open pages in their sheet on the phone, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawLivePhone(tester, Brightness.light, pages: twoKept);
+      await tester.tap(find.byType(LiveOpenPages));
+      await letPageSettle(tester);
+
+      final size = await captureWindow(tester, 'plive-phone-open.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given a live page's open pages in their sheet on the phone, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawLivePhone(tester, Brightness.dark, pages: twoKept);
+      await tester.tap(find.byType(LiveOpenPages));
+      await letPageSettle(tester);
+
+      final size = await captureWindow(tester, 'plive-phone-open.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets("Given a live page's ⋯ open on the phone, in the light theme, "
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawLivePhone(tester, Brightness.light, pages: twoKept);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LivePageScreen),
+        matching: find.bySemanticsLabel('More'),
+      ),
+    );
+    await letPageSettle(tester);
+
+    final size = await captureWindow(tester, 'plive-phone-menu.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given a live page's ⋯ open on the phone, in the dark theme, "
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    await drawLivePhone(tester, Brightness.dark, pages: twoKept);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LivePageScreen),
+        matching: find.bySemanticsLabel('More'),
+      ),
+    );
+    await letPageSettle(tester);
+
+    final size = await captureWindow(tester, 'plive-phone-menu.dark');
+
+    expect(size, phoneDrawing);
   });
 }

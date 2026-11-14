@@ -114,7 +114,9 @@ import 'window_frame.dart';
 /// as docked, which the keyboard pushes up. A question picked there opens
 /// on its own screen, and one the page opens for takes the page to its
 /// element, ringed, with the sheet up on the list. A long press notes, and
-/// Back puts the sheet away first. Nothing outlines what changed.
+/// Back puts the sheet away first. Nothing outlines what changed. Should
+/// Android end its view's renderer, it opens again from the server's copy
+/// where it stood (A93).
 class PagePane extends ConsumerStatefulWidget {
   const PagePane({
     super.key,
@@ -167,8 +169,11 @@ class PagePane extends ConsumerStatefulWidget {
 
 class _PagePaneState extends ConsumerState<PagePane>
     with TickerProviderStateMixin {
-  late final PageSurface _surface;
-  late final StreamSubscription<PageEvent> _heard;
+  /// The page's surface, and what the pane hears of it: another once its
+  /// view's renderer went, as Android ends it (A93).
+  late PageSurface _surface;
+  late StreamSubscription<PageEvent> _heard;
+  late StreamSubscription<void> _goneHeard;
   late final PageSpots _spots;
 
   /// Whether it tells [_spots] where the page stands: once it shows, not
@@ -287,8 +292,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // Handed over where it stood, it opens there, not at what it shows.
     _handed = widget.spot;
     if (_handed != null) _wentFor = widget.goes;
-    _surface = ref.read(pageWebProvider).surface();
-    _heard = _surface.events.listen(_hear);
+    _makeSurface();
     // It tells where the page stands once it shows, not while it warms
     // out of sight (A65), below.
     _spots = ref.read(pageSpotsProvider);
@@ -377,12 +381,42 @@ class _PagePaneState extends ConsumerState<PagePane>
     _moveMargin();
   }
 
+  /// Makes the page's surface, and hears it.
+  void _makeSurface() {
+    _surface = ref.read(pageWebProvider).surface();
+    _heard = _surface.events.listen(_hear);
+    _goneHeard = _surface.gone.listen((_) => _reopen());
+  }
+
+  /// The view's renderer went, as Android ends it under memory pressure
+  /// (A93): the page opens again from the server's copy in a new view,
+  /// where it stood, at its state and as far down as it last told.
+  void _reopen() {
+    if (!mounted) return;
+    final gone = _surface;
+    unawaited(_heard.cancel());
+    unawaited(_goneHeard.cancel());
+    _handed = _spotHere();
+    _makeSurface();
+    gone.dispose();
+    setState(() {
+      _shown = null;
+      _loading = null;
+      _put = null;
+      _ctrl = false;
+    });
+    if (ref.read(pageViewProvider(widget.page)).value case final view?) {
+      unawaited(_load(view));
+    }
+  }
+
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     _leaveEscapes?.call();
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
+    unawaited(_goneHeard.cancel());
     _surface.dispose();
     _focus.dispose();
     _places.dispose();
@@ -415,6 +449,10 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   Future<void> _load(AgentPageView view) async {
     final first = _shown == null;
+    // A surface whose renderer went meanwhile loads nothing more, and tells
+    // nothing of it ([_reopen]).
+    final surface = _surface;
+    bool stale() => !mounted || surface != _surface;
     _loading = view.version;
     try {
       final web = ref.read(pageWebProvider);
@@ -423,15 +461,16 @@ class _PagePaneState extends ConsumerState<PagePane>
       final address = first
           ? _handed?.address ?? _addressFor(widget.shows, view)
           : _address;
-      final y = first ? _handed?.y : await _surface.scrollY();
+      final y = first ? _handed?.y : await surface.scrollY();
       final url = await web.urlOf(
         widget.page,
         view.version,
         view.file,
         address: address,
       );
-      await _surface.load(url);
-      if (!mounted) return;
+      if (stale()) return;
+      await surface.load(url);
+      if (stale()) return;
       _address = address;
       // A page loaded anew shows its own scrollbar, until the margin's
       // hides it again.
@@ -439,13 +478,13 @@ class _PagePaneState extends ConsumerState<PagePane>
       // A page loaded anew takes the app's colours as they are now.
       _themed = null;
       await _theme();
-      if (!mounted) return;
-      await _surface.noting(_noting);
+      if (stale()) return;
+      await surface.noting(_noting);
       if (y != null) {
-        await _surface.scrollTo(y);
+        await surface.scrollTo(y);
         _y = y;
       }
-      if (!mounted) return;
+      if (!mounted || stale()) return;
       setState(() {
         _shown = view.version;
         _put = null;
@@ -455,12 +494,12 @@ class _PagePaneState extends ConsumerState<PagePane>
         ref.read(warmChatProvider.notifier).pageShows(warm);
       }
     } catch (error, stack) {
-      _report(error, stack, 'while loading a page');
+      if (!stale()) _report(error, stack, 'while loading a page');
     } finally {
-      if (_loading == view.version) _loading = null;
+      if (_loading == view.version && !stale()) _loading = null;
     }
     // One that came meanwhile loads next.
-    if (!mounted) return;
+    if (stale()) return;
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
       _loadIfNew(latest);
     }
@@ -1204,7 +1243,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                           at.width * scale,
                           at.height * scale,
                         );
-                  final surface = _surface.build(context);
+                  // A new view once its renderer went ([_reopen]).
+                  final surface = KeyedSubtree(
+                    key: ObjectKey(_surface),
+                    child: _surface.build(context),
+                  );
                   final pageView = ColoredBox(
                     color: palette.well,
                     child: Listener(

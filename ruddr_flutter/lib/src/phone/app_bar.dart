@@ -1,7 +1,76 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+
+/// The title of the phone's app bar over a list or a page (app.css's
+/// `.ab-t`): [title], and under it [detail], what it is of, muted, each on
+/// one line cut short; [leading] before both, as a live page's site icon.
+class PhoneBarTitle extends StatelessWidget {
+  const PhoneBarTitle({
+    super.key,
+    required this.title,
+    this.detail,
+    this.leading,
+  });
+
+  final String title;
+
+  /// What it is of, such as the chat's name; none while it isn't known.
+  final String? detail;
+
+  final Widget? leading;
+
+  /// The type size of its first line (`.ab-t b`).
+  static const _titleSize = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final detail = this.detail;
+    final words = DefaultTextStyle.merge(
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: _titleSize,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+              color: palette.ink,
+            ),
+          ),
+          if (detail != null)
+            Text(
+              detail,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.25,
+                color: palette.ink3,
+              ),
+            ),
+        ],
+      ),
+    );
+    return switch (leading) {
+      final leading? => Row(
+        spacing: 8,
+        children: [
+          leading,
+          Expanded(child: words),
+        ],
+      ),
+      null => words,
+    };
+  }
+}
 
 /// The phone's app bar (app.css's `.appbar`): ← when it goes back, its title,
 /// then its actions at its end, 8 px apart, in a bar 56 px tall with 16 px

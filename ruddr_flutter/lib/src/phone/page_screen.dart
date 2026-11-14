@@ -10,7 +10,6 @@ import '../shell/page_pane.dart';
 import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
 import '../theme/palette.dart';
-import '../theme/tokens.dart';
 import 'app_bar.dart';
 
 // A page on the phone (design page 9 v3, *Phone*; L56): the chat's pages,
@@ -21,10 +20,9 @@ import 'app_bar.dart';
 // shows the page it held, and widening it docks it again.
 
 /// The chat whose pages the phone lists, from its app bar's Pages, or lists
-/// under the page picked from them, as [panel] holds them: none for a web
-/// page by its address, which the phone opens in a Chrome tab instead. A
-/// page opened anywhere else stands over its chat's all the same
-/// ([pagesBackOf]; A79).
+/// under the page picked from them, as [panel] holds them: none while it
+/// holds a web page by its address. A page or a live page opened anywhere
+/// else stands over its chat's all the same ([pagesBackOf]; A79, A93).
 ChatId? pagesListedOn(SidePanel panel) =>
     panel.shows == PanelKind.pages && panel.webPage == null
     ? panel.pagesOf
@@ -98,13 +96,9 @@ class ListScreen extends StatelessWidget {
   final List<Widget> actions;
   final Widget child;
 
-  /// The type size of the app bar's first line (`.ab-t b`).
-  static const _titleSize = 16.0;
-
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final detail = this.detail;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -112,35 +106,7 @@ class ListScreen extends StatelessWidget {
         children: [
           PhoneAppBar(
             onBack: () => Navigator.of(context).maybePop(),
-            title: DefaultTextStyle.merge(
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: _titleSize,
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
-                      color: palette.ink,
-                    ),
-                  ),
-                  if (detail != null)
-                    Text(
-                      detail,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        height: 1.25,
-                        color: palette.ink3,
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            title: PhoneBarTitle(title: title, detail: detail),
             actions: actions,
           ),
           Container(height: 1, color: palette.line),

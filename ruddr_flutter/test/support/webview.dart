@@ -120,6 +120,13 @@ class AndroidWebViewCreation {
   /// sends them to Android.
   final settings = <String, Object?>{};
 
+  /// How many views were made.
+  var made = 0;
+
+  /// The channels the plugin tells the views' events on, each named for its
+  /// view's keeping when it's kept alive, else for the view.
+  final _channels = <String>{};
+
   /// Answers the platform views' channel, still as the view goes, after the
   /// test.
   void answer(WidgetTester tester) {
@@ -140,8 +147,118 @@ class AndroidWebViewCreation {
               in (params['initialSettings'] as Map).entries)
             '$key': value,
         });
+        _channels.add(
+          viewChannelOf(
+            params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
+          ),
+        );
+        made++;
         return null;
       },
+    );
+  }
+
+  /// Has the renderer go, as Android ends it under memory pressure: Android
+  /// tells every view made so far, shown or kept out of the window, and the
+  /// plugin tells the app (A93).
+  Future<void> rendererGoes(WidgetTester tester) async {
+    for (final channel in [..._channels]) {
+      await rendererGoesOn(tester, channel);
+    }
+  }
+}
+
+/// The channel the plugin tells an Android web view's events on, named for
+/// [view]: its keeping's id when it's kept alive, else the view's.
+String viewChannelOf(Object view) =>
+    'com.pichillilorenzo/flutter_inappwebview_$view';
+
+/// Has the renderer of the Android web view that speaks on [channel] go, as
+/// Android ends it under memory pressure and tells the plugin (A93).
+Future<void> rendererGoesOn(WidgetTester tester, String channel) =>
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      channel,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onRenderProcessGone', {
+          'didCrash': false,
+          'rendererPriorityAtExit': 0,
+        }),
+      ),
+      (_) {},
+    );
+
+/// The plugin's manager on Android, which takes what is asked of every
+/// view.
+const _androidManager = MethodChannel(
+  'com.pichillilorenzo/flutter_inappwebview_manager',
+);
+
+/// Answers the plugin's manager on Android, keeping each call's name, in
+/// turn, until the test ends.
+List<String> answerManager(WidgetTester tester) {
+  final calls = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_androidManager, (call) async {
+    calls.add(call.method);
+    return true;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(_androidManager, null));
+  return calls;
+}
+
+/// A page rendered off the window on Android's web view, as the app renders
+/// one (pages.md, *K4's results*): the plugin, as the app forks it, runs a
+/// view with no window over its channels, whose `run` the test answers and
+/// keeps, and whose `dispose` it takes.
+class AndroidHeadlessRun {
+  /// The settings the view was run with, by their names, as the plugin
+  /// sends them to Android.
+  final settings = <String, Object?>{};
+
+  /// The view's id, as the plugin names its channels.
+  String? _id;
+
+  static const _headless = MethodChannel(
+    'com.pichillilorenzo/flutter_headless_inappwebview',
+  );
+
+  /// Answers the plugin's channels for the view, still as it goes, after
+  /// the test.
+  void answer(WidgetTester tester) {
+    AndroidInAppWebViewPlatform.registerWith();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_headless, (call) async {
+      if (call.method != 'run') return null;
+      final run = call.arguments as Map;
+      final id = _id = run['id'] as String;
+      final params = run['params'] as Map;
+      settings.addAll({
+        for (final MapEntry(:key, :value)
+            in (params['initialSettings'] as Map).entries)
+          '$key': value,
+      });
+      final view = MethodChannel(
+        'com.pichillilorenzo/flutter_headless_inappwebview_$id',
+      );
+      messenger.setMockMethodCallHandler(view, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(view, null));
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_headless, null));
+  }
+
+  /// Has the view's renderer go, as Android ends it, the plugin telling the
+  /// app as Android tells it (A93).
+  Future<void> rendererGoes(WidgetTester tester) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'com.pichillilorenzo/flutter_inappwebview_${_id!}',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onRenderProcessGone', {
+          'didCrash': false,
+          'rendererPriorityAtExit': 0,
+        }),
+      ),
+      (_) {},
     );
   }
 }
@@ -151,29 +268,36 @@ class AndroidWebViewCreation {
 /// does, a page of the app's or, with [site], a site's by its address,
 /// [size] big in the app's points, at the window's top left or [at] from it
 /// in the app's points as that changes, under the app's zoom of [zoom], on
-/// a screen of a pixel a point, and lets the view take its size. Returns
-/// the view's middle, in the window's points.
+/// a screen of a pixel a point, and lets the view take its size; each time
+/// its surface tells its renderer went goes to [onGone]. Returns the view's
+/// middle, in the window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
   required double zoom,
   ValueListenable<Offset>? at,
   bool site = false,
+  void Function()? onGone,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
   final web = WebPageWeb(FakeBackend());
   addTearDown(web.dispose);
   final Widget Function(BuildContext) build;
+  final Stream<void> gone;
   if (site) {
     final surface = web.site();
     addTearDown(surface.dispose);
     build = surface.build;
+    gone = surface.gone;
   } else {
     final surface = web.surface();
     addTearDown(surface.dispose);
     build = surface.build;
+    gone = surface.gone;
   }
+  final heard = gone.listen((_) => onGone?.call());
+  addTearDown(heard.cancel);
   final view = SizedBox.fromSize(
     size: size,
     child: Builder(builder: build),

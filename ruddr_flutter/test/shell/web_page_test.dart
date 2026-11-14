@@ -2,7 +2,8 @@ import 'package:flutter/material.dart' show EditableText, Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show SiteKey;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show SiteKey, pageWebProvider;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -26,8 +27,8 @@ import 'chat_pages_test.dart' show headingsAndRows;
 // dimmed with nowhere to go, Reload, and ⋯ for Forward, its address,
 // copying it and Open in your browser; Ctrl+L turns the title into its
 // address, which takes what you type. None of a page's controls. Escape
-// and Pages go to the chat's pages (L62). The phone opens it in a Chrome
-// tab inside the app.
+// and Pages go to the chat's pages (L62). The phone opens it as a live
+// page too, on a screen of its own (A93).
 
 /// How wide the window is.
 double windowWidth(WidgetTester tester) =>
@@ -333,23 +334,26 @@ void main() {
     });
   });
 
-  testWidgets("Given Design pages with the artifact's line, on the phone, "
-      'when its line is tapped, '
-      'then the artifact opens in a Chrome tab inside the app.', (
-    tester,
-  ) async {
-    final links = OpenedLinks();
-    setWindowSize(tester, phoneScreen);
-    await pumpApp(
-      tester,
-      backend: artifactBackend(),
-      overrides: [links.override],
-    );
-    await showChat(tester, PagesPage.chat.id);
+  testWidgets(
+    "Given Design pages with the artifact's line, on the phone, "
+    'when its line is tapped, '
+    "then the artifact loads in the app, as a live page, not in Chrome's tab.",
+    (tester) async {
+      final links = OpenedLinks();
+      final web = siteWeb();
+      setWindowSize(tester, phoneScreen);
+      await pumpApp(
+        tester,
+        backend: artifactBackend(),
+        overrides: [links.override, pageWebProvider.overrideWithValue(web)],
+      );
+      await showChat(tester, PagesPage.chat.id);
 
-    await tester.tap(artifactLine);
-    await tester.pump();
+      await tester.tap(artifactLine);
+      await letPageSettle(tester);
 
-    expect(links.opened, [(ClaudeArtifact.url, LaunchMode.inAppBrowserView)]);
-  });
+      expect(web.shownSite.loads, [ClaudeArtifact.url]);
+      expect(links.opened, isEmpty);
+    },
+  );
 }

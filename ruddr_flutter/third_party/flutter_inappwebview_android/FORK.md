@@ -2,7 +2,7 @@
 
 The Android part of flutter_inappwebview 1.1.3, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L56)` where it is. The example, the Dart tests, the
+change is marked `Ruddr (L56)` or `Ruddr (A93)` where it is. The example, the Dart tests, the
 README, the changelog and the build and analysis options are left out, and
 line endings are LF. Everything else is 1.1.3's.
 
@@ -16,6 +16,23 @@ pub.dev has it, 1.1.3 doesn't build on the app's AGP 9:
    R8's optimizing off ("`getDefaultProguardFile('proguard-android.txt')` is
    no longer supported since it includes `-dontoptimize`"). Both build types
    take `proguard-android-optimize.txt` in its place.
+
+And a live page lasts on the phone while it's hidden, kept alive (A93), where
+Android's `onPause` stops its animations but not its script, whose timers stop
+only as one with every other web view's, through any of them:
+
+2. **Timers in the background.** The manager takes `pauseTimers` and
+   `resumeTimers`, through a web view it keeps alive, or one made for the
+   resume while none is, and the Dart controller's `pauseAllTimers` and
+   `resumeAllTimers` send them; the app sends them as it goes to the
+   background and comes back.
+3. **A renderer gone out of the window.** Android tells every web view whose
+   renderer it ended, a kept-alive one out of the window too, and the app
+   must let each go, or the next use of it fails. 1.1.3's Dart controller
+   stops hearing a kept-alive view once its build goes, so its
+   `onRenderProcessGone` went unheard; the controller's `dispose` now keeps
+   hearing that one call on the view's channel, until its next build hears
+   them all again, or `disposeKeepAlive` lets the view go and stops it.
 
 What else comes with it: its manifest adds the plugin's in-app browser and
 Chrome Custom Tabs activities and their receiver, none of them exported. The

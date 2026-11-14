@@ -65,8 +65,8 @@ Future<void> main(List<String> args) async {
   // The view the window Reopen replaced handed over, when it did.
   final start = startViewOf(args);
   // Each chat's live pages as the window before left them, asleep in their
-  // places (live.md; L105).
-  final livePages = desktop ? LivePagesFile.here() : null;
+  // places, on the desktop and on the phone (live.md; L105, A93).
+  final livePages = LivePagesFile.here();
   final pagesAtStart = await livePages?.read() ?? const LivePages();
   // Your search engine as this device keeps it, the phone its own (L119).
   final searchEngine = SearchEngineFile.here();

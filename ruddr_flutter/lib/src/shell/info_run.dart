@@ -443,7 +443,6 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         () => ref.read(openChatIdProvider.notifier).open(toChat),
       Artifact(:final url?) => () => openWebPage(
         ref,
-        context,
         url,
         from: widget.chat.id,
       ),

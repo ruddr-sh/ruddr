@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
@@ -11,8 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
-import '../support/links.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show FakePageWeb;
 import '../support/phone.dart';
 import '../support/system.dart';
 import 'formatted_bubble_test.dart' show rangeOf;
@@ -556,7 +557,7 @@ void main() {
     'Given Search open on the phone, the agent\'s message with a link,',
     () {
       late FakeBackend backend;
-      late OpenedLinks links;
+      late FakePageWeb web;
 
       setUp(() {
         backend = FakeBackend(
@@ -572,16 +573,27 @@ void main() {
             ],
           },
         );
-        links = OpenedLinks();
+        web = FakePageWeb();
       });
 
-      testWidgets('when you tap the link, '
+      testWidgets('when you tap the link and come back to the chat with Back, '
           'then the message shows no Copy.', (tester) async {
         setPhoneDrawingSize(tester);
-        await pumpApp(tester, backend: backend, overrides: [links.override]);
+        await pumpApp(
+          tester,
+          backend: backend,
+          overrides: [pageWebProvider.overrideWithValue(web)],
+        );
         await showChat(tester, ChatState.search.id);
 
+        // The link opens its live page over the chat's pages (A93), and
+        // Back goes up to them, then to the chat, with no tap to take a
+        // mark away.
         await tester.tapOnText(rangeOf('its page'));
+        await settle(tester);
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        await tester.binding.handlePopRoute();
         await settle(tester);
 
         expect(copyShown(tester, copyOf('The run is on')), 0);

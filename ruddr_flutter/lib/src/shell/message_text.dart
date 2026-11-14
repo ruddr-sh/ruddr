@@ -12,7 +12,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../model/chat.dart';
 import '../model/thread.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/selection_lines.dart';
@@ -423,37 +422,14 @@ final launchLinkProvider =
     );
 
 /// Opens the page at [url], a link's or an artifact's (decisions.md, *Any
-/// page by its address*): in a Chrome tab inside the app on the phone
-/// (SPEC D9), and on the desktop under the side panel's Pages, docked
-/// beside the chat unless the panel has the window, its head naming [from],
-/// the chat it came from, else the chat open. A launch that fails is
-/// reported.
-void openWebPage(WidgetRef ref, BuildContext context, Uri url, {ChatId? from}) {
-  if (FormFactor.of(context) != FormFactor.phone) {
-    return openLivePage(
-      ref.read,
-      url,
-      from: from ?? ref.read(openChatIdProvider),
-    );
-  }
-  unawaited(() async {
-    try {
-      await ref.read(launchLinkProvider)(
-        url,
-        mode: LaunchMode.inAppBrowserView,
-      );
-    } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while opening a link'),
-        ),
-      );
-    }
-  }());
-}
+/// page by its address*), as a live page among the chat's ([openLivePage];
+/// live.md): on the desktop under the side panel's Pages, docked beside the
+/// chat unless the panel has the window, and on the phone on its own
+/// screen, claude.ai's too, Chrome's tab a choice in its ⋯ (live/p4 B;
+/// A93); its head naming [from], the chat it came from, else the chat
+/// open.
+void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
+    openLivePage(ref.read, url, from: from ?? ref.read(openChatIdProvider));
 
 /// A message's words as its bubble draws them (shell.md, *Formatted
 /// messages*): its Markdown, in the bubble's own type, which
@@ -825,7 +801,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   md.Element _copy(md.Element element, List<md.Node> children) =>
       md.Element(element.tag, children)..attributes.addAll(element.attributes);
 
-  void _open(Uri link) => openWebPage(ref, context, link);
+  void _open(Uri link) => openWebPage(ref, link);
 
   void _forgetLinks() {
     for (final link in _links) {

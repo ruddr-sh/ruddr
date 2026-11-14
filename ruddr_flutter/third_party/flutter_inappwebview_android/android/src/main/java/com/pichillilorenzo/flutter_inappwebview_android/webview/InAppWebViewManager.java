@@ -41,6 +41,9 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
   public final Map<Integer, Message> windowWebViewMessages = new HashMap<>();
   public int windowAutoincrementId = 0;
 
+  // Ruddr (A93): whether the app paused every web view's timers.
+  private boolean timersPaused = false;
+
   public InAppWebViewManager(final InAppWebViewFlutterPlugin plugin) {
     super(new MethodChannel(plugin.messenger, METHOD_CHANNEL_NAME));
     this.plugin = plugin;
@@ -146,6 +149,16 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
         }
         result.success(true);
         break;
+      // Ruddr (A93): the JavaScript timers of every web view of the app,
+      // paused while the app is in the background.
+      case "pauseTimers":
+        setTimers(false);
+        result.success(true);
+        break;
+      case "resumeTimers":
+        setTimers(true);
+        result.success(true);
+        break;
       case "clearAllCache":
         {
           Context context = null;
@@ -194,6 +207,43 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
     if (keepAliveWebViews.containsKey(keepAliveId)) {
       keepAliveWebViews.put(keepAliveId, null);
     }
+  }
+
+  /**
+   * Ruddr (A93): pauses or resumes the JavaScript timers of every web view of
+   * the app, which Android does as one through any of them: through one the
+   * plugin keeps alive. With none, nothing pauses, as no page is kept; a
+   * resume goes through a web view made for it, as the timers stay paused
+   * until resumed, the next web view made included.
+   */
+  public void setTimers(boolean running) {
+    WebView kept = null;
+    for (FlutterWebView each : keepAliveWebViews.values()) {
+      if (each != null && each.webView != null) {
+        kept = each.webView;
+        break;
+      }
+    }
+    if (!running) {
+      if (kept == null) return;
+      kept.pauseTimers();
+      timersPaused = true;
+      return;
+    }
+    if (!timersPaused) return;
+    timersPaused = false;
+    if (kept != null) {
+      kept.resumeTimers();
+      return;
+    }
+    Context context = null;
+    if (plugin != null) {
+      context = plugin.activity != null ? plugin.activity : plugin.applicationContext;
+    }
+    if (context == null) return;
+    WebView made = new WebView(context);
+    made.resumeTimers();
+    made.destroy();
   }
 
   public void clearAllCache(@NonNull Context context, boolean includeDiskFiles) {

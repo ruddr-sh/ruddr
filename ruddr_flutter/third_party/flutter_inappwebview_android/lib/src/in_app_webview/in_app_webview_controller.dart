@@ -2725,6 +2725,11 @@ class AndroidInAppWebViewController extends PlatformInAppWebViewController
 
   @override
   Future<void> disposeKeepAlive(InAppWebViewKeepAlive keepAlive) async {
+    // Ruddr (A93): the renderer of a view kept alive out of the window,
+    // which its dispose kept hearing, is heard no more once the view goes,
+    // so that nothing keeps the gone controller.
+    MethodChannel('com.pichillilorenzo/flutter_inappwebview_${keepAlive.id}')
+        .setMethodCallHandler(null);
     Map<String, dynamic> args = <String, dynamic>{};
     args.putIfAbsent('keepAliveId', () => keepAlive.id);
     await _staticChannel.invokeMethod('disposeKeepAlive', args);
@@ -2736,6 +2741,22 @@ class AndroidInAppWebViewController extends PlatformInAppWebViewController
     Map<String, dynamic> args = <String, dynamic>{};
     args.putIfAbsent('includeDiskFiles', () => includeDiskFiles);
     await _staticChannel.invokeMethod('clearAllCache', args);
+  }
+
+  /// Ruddr (A93): pauses the JavaScript timers of every web view of the
+  /// app, which Android pauses as one, through any the plugin keeps alive,
+  /// as while the app is in the background.
+  Future<void> pauseAllTimers() async {
+    Map<String, dynamic> args = <String, dynamic>{};
+    await _staticChannel.invokeMethod('pauseTimers', args);
+  }
+
+  /// Ruddr (A93): resumes what [pauseAllTimers] paused, through any web
+  /// view the plugin keeps alive, or one made for it while none is, so
+  /// that the next one made doesn't start paused.
+  Future<void> resumeAllTimers() async {
+    Map<String, dynamic> args = <String, dynamic>{};
+    await _staticChannel.invokeMethod('resumeTimers', args);
   }
 
   @override
@@ -2753,7 +2774,23 @@ class AndroidInAppWebViewController extends PlatformInAppWebViewController
 
   @override
   void dispose({bool isKeepAlive = false}) {
+    // Ruddr (A93): a view kept alive out of the window still hears its
+    // renderer go, as Android tells every view whose renderer it ended, so
+    // that the app lets it go as it does a shown one; its next build hears
+    // the rest again, on the same channel.
+    final channel = disposed ? null : this.channel;
+    final heard = webviewParams?.onRenderProcessGone;
     disposeChannel(removeMethodCallHandler: !isKeepAlive);
+    if (isKeepAlive && channel != null && heard != null) {
+      final controller = _controllerFromPlatform;
+      channel.setMethodCallHandler((call) async {
+        if (call.method != 'onRenderProcessGone') return null;
+        final detail = RenderProcessGoneDetail.fromMap(
+            call.arguments.cast<String, dynamic>());
+        if (detail != null) heard(controller, detail);
+        return null;
+      });
+    }
     _inAppBrowser = null;
     webStorage.dispose();
     if (!isKeepAlive) {

@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -405,9 +404,10 @@ void main() {
   testWidgets(
     'Given an answer linking the review page, open in Search\'s chat on the phone, '
     'when you tap the link, '
-    'then the review page opens in a Custom Tab.',
+    'then the review page loads in the app, as a live page, not in a Custom Tab.',
     (tester) async {
       final links = OpenedLinks();
+      final web = FakePageWeb();
       setWindowSize(tester, phoneScreen);
       await pumpApp(
         tester,
@@ -416,15 +416,15 @@ void main() {
             'The captures are on [the review page](https://example.com/review).',
           ),
         ]),
-        overrides: [links.override],
+        overrides: [links.override, pageWebProvider.overrideWithValue(web)],
       );
       await showChat(tester, ChatState.search.id);
 
       await tester.tapOnText(rangeOf('the review page'));
+      await tester.pump();
 
-      expect(links.opened, [
-        (Uri.parse('https://example.com/review'), LaunchMode.inAppBrowserView),
-      ]);
+      expect(web.shownSite.loads, [Uri.parse('https://example.com/review')]);
+      expect(links.opened, isEmpty);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
