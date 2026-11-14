@@ -64,6 +64,8 @@ The owner answers in Ruddr, in Needs you and Not blocking, not in your chat.
   without the answer: it waits in Needs you. Otherwise open it with `--goes-on-with <option>`,
   usually the one you recommend, and go on with that option meanwhile: it waits under Not
   blocking.
+- When your answer ends in a choice, the decision is the answer: its context holds the why, the
+  numbers and the options. End your turn with `·` alone, its code unsaid.
 - Something for them to do or look at, with nothing to choose, is a **check**, whose one answer is
   Done. It waits under Not blocking, or in Needs you with `--waits`.
 - A check that asks leave to act, such as a merge or a push, takes `--answer Approve`: its one
