@@ -213,11 +213,25 @@ class ThreadNotifier extends Notifier<Thread> {
   /// for its message, by id.
   final _waits = <String, Timer>{};
 
-  /// Each message the agent took from your queue, by id, with the queued one
-  /// whose place it took. A message takes a queued one's place once: seen
-  /// again, from the page, a replayed change or twice in one, it takes
-  /// nothing more, and its queued one, brought again, doesn't come back.
-  final _paired = <String, String>{};
+  /// The copies of messages of yours that went in, by id: each one a later
+  /// copy took, and each above one taken that none took ([_pair]). None
+  /// waits again, though the server lists it again, as it lists one it
+  /// kept until it reads its line (SPEC §21); one that none took stays,
+  /// shown as sent.
+  final _gone = <String>{};
+
+  /// How far each copy of a message of yours took its message, by id: the
+  /// stage of the copy it took ([_stageOf]). A copy takes its message once,
+  /// and later only a copy of it from a stage it went past, which came
+  /// after it ([_pair]).
+  final _tookTo = <String, int>{};
+
+  /// The copies of yours shown as sent, which went in with no copy of them
+  /// to take their places ([_wentIn]), by id, until their own lines come:
+  /// a line that took no other copy takes one such that was sent no later
+  /// than it, as a page can bring a line after the stream brought a later
+  /// one ([_pair]).
+  final _sentAlone = <String>{};
 
   /// What results answered their calls with, by the call's id, from the
   /// pages the thread took and from what the stream brought: a call's result
@@ -243,7 +257,9 @@ class ThreadNotifier extends Notifier<Thread> {
   Thread build() {
     _before = null;
     _older = null;
-    _paired.clear();
+    _gone.clear();
+    _tookTo.clear();
+    _sentAlone.clear();
     _answers.clear();
     _lines.clear();
     final backend = ref.watch(backendProvider);
@@ -495,64 +511,207 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Takes [queued], every message queued now, in place of those the thread
-  /// had queued: one that isn't among them went while the window couldn't
-  /// hear, and its message, if the agent took it, comes with the newest page.
-  /// One new to the thread takes the place of the first of yours on its way
-  /// with its words.
+  /// had queued. One of yours that isn't among them went while the window
+  /// couldn't hear: it waits for its line, which comes with the newest page
+  /// if the agent took it, until that page is in. One that went in doesn't
+  /// come back ([_gone]), and what is new pairs by order ([_pair]).
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
     final now = {for (final item in queued) item.id: item};
     final known = {for (final item in state.items) item.id};
+    final left = <String, String>{
+      for (final item in state.items)
+        if (item case YourMessage(
+          queued: true,
+          :final id,
+          :final text,
+        ) when !now.containsKey(id) && !_gone.contains(id))
+          id: text,
+    };
     final items = [
       for (final item in state.items)
-        if (item is! YourMessage || !item.queued)
+        if (item is! YourMessage || !item.queued || left.containsKey(item.id))
           item
         else
           ?now.remove(item.id),
     ];
+    final came = [
+      for (final item in now.values)
+        if (!_gone.contains(item.id)) item,
+    ];
+    final arrived = {
+      ...state.arrived,
+      if (state.loaded)
+        for (final item in came)
+          if (!known.contains(item.id)) item.id,
+    };
     final fromQueue = {...state.fromQueue};
-    final came = <ThreadItem>[];
-    for (final item in now.values) {
-      final sent = known.contains(item.id) ? null : _sentAs(items, item);
-      if (sent == null) {
-        came.add(item);
-      } else {
-        _land(items, item, sent, fromQueue);
-      }
-    }
+    final taken = {...left};
     state = state.copyWith(
-      items: [...items, ...came],
-      arrived: {
-        ...state.arrived,
-        if (state.loaded)
+      items: _pair(
+        [...items, ...came],
+        fresh: {
           for (final item in came)
             if (!known.contains(item.id)) item.id,
-      },
+        },
+        inPlace: true,
+        drawn: known,
+        fromQueue: fromQueue,
+        arrived: arrived,
+        taken: taken,
+      ),
+      arrived: arrived,
       fromQueue: fromQueue,
-      taken: const {},
+      taken: taken,
     );
   }
 
-  /// The message of yours on its way among [items] that [item] is, when it
-  /// is a message of yours that came after it (chat.md, *Your message shows
-  /// as you send it*), of those [among] when given, as [_matchOf] finds it.
-  /// A message takes one's place once.
-  String? _sentAs(
-    List<ThreadItem> items,
-    ThreadItem item, {
-    Set<String>? among,
-  }) => switch (item) {
-    YourMessage(sending: null, :final id, :final text)
-        when !_paired.containsKey(id) =>
-      _matchOf(text, [
-        for (final each in items)
-          if (each case YourMessage(
-            :final sending?,
-          ) when among?.contains(each.id) ?? true)
-            (id: each.id, text: each.text, notSent: sending.notSent),
-      ]),
+  /// Where [item] is on its way in, when it is a copy of a message of yours
+  /// (A73): 0 on its way from this window, 1 kept by the server for its
+  /// agent (SPEC §21), 2 in Claude's queue, 3 its line, which waits for
+  /// nothing; null for any other item.
+  static int? _stageOf(ThreadItem item) => switch (item) {
+    YourMessage(sending: _?) => 0,
+    YourMessage(held: true) => 1,
+    YourMessage(queued: true) => 2,
+    YourMessage() => 3,
     _ => null,
   };
+
+  /// Pairs the copies of your messages among [items] by order (A73; the
+  /// owner's answer to chat/p5, C): your messages go in in the order you
+  /// sent them, so each copy from a later stage ([_stageOf]), in the order
+  /// they came, takes the oldest waiting copy with its words, the first
+  /// from the top as [_matchOf] finds it, that was sent no later than it,
+  /// each taken once; and a message taken means every one waiting above it
+  /// went in too, matched or not, which then shows as sent. A copy takes
+  /// its message once, and later only a copy of it from a stage it went
+  /// past, which came after it ([_tookTo]); one on its way from this window
+  /// only a copy new to the thread, of [sendable] when given, takes, since
+  /// its time is the window's own. Neither one that went in nor one shown
+  /// as sent waits again ([_gone]), though one shown as sent is still its
+  /// own line's to take when that line comes later ([_sentAlone]).
+  ///
+  /// A new copy of the [fresh] ones goes where the one it took was, [inPlace],
+  /// when that one was on its way from this window or it is Claude's queued
+  /// one, so that the waiting stay in the order they were sent; else it
+  /// stays where it came. One that takes one [drawn] before is drawn as that
+  /// one was ([fromQueue]) and doesn't open in ([arrived]); one taken no
+  /// longer waits for its line ([taken]), nor for its send's answer.
+  List<ThreadItem> _pair(
+    List<ThreadItem> items, {
+    required Set<String> fresh,
+    required bool inPlace,
+    required Set<String> drawn,
+    required Map<String, String> fromQueue,
+    required Set<String> arrived,
+    required Map<String, String> taken,
+    Set<String>? sendable,
+  }) {
+    final list = [...items];
+    bool waits(ThreadItem item) =>
+        (_stageOf(item) ?? 3) < 3 && !_gone.contains(item.id);
+    if (!list.any((item) => waits(item) || _sentAlone.contains(item.id))) {
+      return list;
+    }
+    final takers =
+        [
+          for (final (index, item) in list.indexed)
+            if (item is YourMessage &&
+                (_stageOf(item) ?? 0) > 0 &&
+                !_gone.contains(item.id))
+              (index: index, item: item),
+        ]..sort((a, b) {
+          final byTime = a.item.at.compareTo(b.item.at);
+          return byTime != 0 ? byTime : a.index.compareTo(b.index);
+        });
+    for (final (index: _, :item) in takers) {
+      if (_gone.contains(item.id)) continue;
+      final stage = _stageOf(item)!;
+      final took = _tookTo[item.id] ?? -1;
+      if (took >= stage - 1) continue;
+      final isNew = fresh.contains(item.id);
+      // What it may take: a waiting copy from a stage before its own and
+      // past the one it took, sent no later than it; one on its way from
+      // this window, which only a new copy takes; and one that went in
+      // unmatched, whose own line, which took no other, still takes it.
+      bool mayTake(YourMessage other) {
+        if (other.id == item.id) return false;
+        if (_sentAlone.contains(other.id)) {
+          return stage == 3 && took < 0 && !other.at.isAfter(item.at);
+        }
+        final at = _stageOf(other)!;
+        if (!waits(other)) return false;
+        if (at >= stage || at <= took) return false;
+        return at == 0
+            ? isNew && (sendable?.contains(other.id) ?? true)
+            : !other.at.isAfter(item.at);
+      }
+
+      final waiting = [
+        for (final other in list.whereType<YourMessage>())
+          if (mayTake(other)) other,
+      ];
+      final pick = _matchOf(item.text, [
+        for (final each in waiting)
+          (
+            id: each.id,
+            text: each.text,
+            notSent: each.sending?.notSent ?? false,
+          ),
+      ]);
+      if (pick == null) continue;
+      final at = list.indexWhere((each) => each.id == pick);
+      final picked = list[at] as YourMessage;
+      // Every one waiting above it that it could take went in too; one
+      // already Not sent stopped waiting, and stays so, to send again.
+      for (var above = 0; above < at; above++) {
+        if (list[above] case final YourMessage other
+            when mayTake(other) &&
+                !_sentAlone.contains(other.id) &&
+                !(other.sending?.notSent ?? false)) {
+          list[above] = _wentIn(other, taken);
+        }
+      }
+      // A line that takes one shown as sent took its message whole.
+      _tookTo[item.id] = _sentAlone.remove(pick) ? 2 : _stageOf(picked)!;
+      _gone.add(pick);
+      _landings.remove(pick)?.cancel();
+      _waits.remove(pick)?.cancel();
+      taken.remove(pick);
+      // It arrived when the one it took did ([Thread.fromQueue]).
+      if (isNew &&
+          !fromQueue.containsKey(item.id) &&
+          (drawn.contains(pick) || fromQueue.containsKey(pick))) {
+        fromQueue[item.id] = fromQueue[pick] ?? pick;
+        arrived.remove(item.id);
+      }
+      if (isNew && inPlace && (picked.sending != null || stage == 2)) {
+        list.removeWhere((each) => each.id == item.id);
+        list[list.indexWhere((each) => each.id == pick)] = item;
+      } else {
+        list.removeWhere((each) => each.id == pick);
+      }
+    }
+    return list;
+  }
+
+  /// [message], a copy of yours that went in with no copy of it to take its
+  /// place, as sent: its send answered, and waiting no more ([taken]), but
+  /// for its own line, should that come later ([_sentAlone]).
+  YourMessage _wentIn(YourMessage message, Map<String, String> taken) {
+    _gone.add(message.id);
+    _sentAlone.add(message.id);
+    _landings.remove(message.id)?.cancel();
+    _waits.remove(message.id)?.cancel();
+    taken.remove(message.id);
+    return YourMessage(
+      id: message.id,
+      at: message.at,
+      text: message.text,
+      images: message.images,
+    );
+  }
 
   /// Which of [sent], your messages in the order you sent them, a message
   /// of [text] the transcript brings is (A66's review): the first with its
@@ -607,21 +766,6 @@ class ThreadNotifier extends Notifier<Thread> {
   /// A run of spaces or tabs.
   static final _spaces = RegExp(r'[ \t]+');
 
-  /// Puts [item] in [sent]'s place among [items], the message of yours on
-  /// its way it is: it is drawn as that one was, and arrived when that one
-  /// did, so that it opens in only if no frame drew that one.
-  void _land(
-    List<ThreadItem> items,
-    ThreadItem item,
-    String sent,
-    Map<String, String> fromQueue,
-  ) {
-    items[items.indexWhere((each) => each.id == sent)] = item;
-    _paired[item.id] = sent;
-    fromQueue[item.id] = sent;
-    _landings.remove(sent)?.cancel();
-  }
-
   /// Drops the older page on its way, if one is: its answer, and the cursor
   /// it brings, may not fit the thread the newest page leaves. One that
   /// failed waits no more: the view asks for it again while it stands at
@@ -647,11 +791,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// stream brought meanwhile. Each call, the page's and the thread's, takes
   /// what its result answered it, as the page's results or those the
   /// thread took before say it, but a take the stream brought meanwhile.
-  /// Each message of yours new to the thread takes the place of the first
-  /// of yours on its way with its words, of those [sent] before the page was
-  /// asked for, which it can hold. One that fails is asked for again while
-  /// the thread is held ([_Again]), and at once when the stream reconnects
-  /// or brings anything, until one comes: the first of a run is reported.
+  /// Your messages pair by order ([_pair]): a line new to the thread takes
+  /// one on its way from this window only of those [sent] before the page
+  /// was asked for, and one that left a queue unheard goes unless its line
+  /// is on the page. One that fails is asked for again while the thread is
+  /// held ([_Again]), and at once when the stream reconnects or brings
+  /// anything, until one comes: the first of a run is reported.
   Future<void> _readNewest(
     Backend backend, {
     required List<String> known,
@@ -694,22 +839,6 @@ class ThreadNotifier extends Notifier<Thread> {
         else
           ?had[item.id],
     ];
-    // The messages of yours on their way that the page's take their places,
-    // by the id of the page's.
-    final onItsWay = [
-      for (final item in state.items)
-        if (_onItsWay(item)) item,
-    ];
-    final landed = <String, String>{};
-    for (final item in fresh) {
-      if (had.containsKey(item.id)) continue;
-      final took = _sentAs(onItsWay, item, among: sent);
-      if (took == null) continue;
-      onItsWay.removeWhere((each) => each.id == took);
-      landed[item.id] = took;
-      _paired[item.id] = took;
-      _landings.remove(took)?.cancel();
-    }
     final loaded = state.loaded;
     final reaches = page.before == null || held.any(known.contains);
     final restarts = loaded && !reaches;
@@ -720,7 +849,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
     for (final item in state.items) {
-      if (held.contains(item.id) || landed.containsValue(item.id)) continue;
+      if (held.contains(item.id)) continue;
       if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
       (before.contains(item.id) ? older : rest).add(
         heard.contains(item.id) ? item : answeredBy(item, _answers),
@@ -730,10 +859,43 @@ class ThreadNotifier extends Notifier<Thread> {
     final atStart = loaded && reaches
         ? state.atStart || page.before == null
         : page.before == null;
-    final items = _place(
-      _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
-      ref.read(attentionsProvider)[chat] ?? const [],
+    final arrived = {
+      ...state.arrived,
+      if (loaded)
+        for (final item in fresh)
+          if (!had.containsKey(item.id)) item.id,
+    };
+    final fromQueue = {...state.fromQueue};
+    final taken = {...state.taken};
+    // Your messages pair by order, a page's line taking only what was on
+    // its way from this window before the page was asked for.
+    final paired = _pair(
+      _place(
+        _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
+        ref.read(attentionsProvider)[chat] ?? const [],
+      ),
+      fresh: {
+        for (final item in fresh)
+          if (!had.containsKey(item.id)) item.id,
+      },
+      sendable: sent,
+      inPlace: false,
+      drawn: had.keys.toSet(),
+      fromQueue: fromQueue,
+      arrived: arrived,
+      taken: taken,
     );
+    // One that left a queue while the window couldn't hear, whose line this
+    // page doesn't bring, didn't go in: it goes ([_requeue]).
+    final unheard = {
+      for (final id in taken.keys)
+        if (!_waits.containsKey(id)) id,
+    };
+    taken.removeWhere((id, _) => unheard.contains(id));
+    final items = [
+      for (final item in paired)
+        if (!unheard.contains(item.id)) item,
+    ];
     // Read again after a drop where no page the thread read says where its
     // turns stand, one that says leads from its first item, and what the
     // thread read before it is read as K2 reads (A64).
@@ -756,14 +918,9 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(
       items: items,
       pagesWithoutStart: pagesWithoutStart,
-      arrived: {
-        ...state.arrived,
-        if (loaded)
-          for (final item in fresh)
-            if (!had.containsKey(item.id) && !landed.containsKey(item.id))
-              item.id,
-      },
-      fromQueue: {...state.fromQueue, ...landed},
+      arrived: arrived,
+      fromQueue: fromQueue,
+      taken: taken,
       loaded: true,
       atStart: atStart,
       loadingOlder: false,
@@ -790,8 +947,6 @@ class ThreadNotifier extends Notifier<Thread> {
     // Those of them pulled back into the agent's input, which no message of
     // theirs comes to take the places of: they leave at once.
     final pulled = change.pulled.toSet();
-    // The queued messages whose messages took their places.
-    final went = {..._paired.values};
     // The queued messages that went, but not pulled back, which come again
     // where the agent took them, in this change or a later one: those the
     // thread had, and those this change brings and takes at once, as Claude
@@ -804,98 +959,58 @@ class ThreadNotifier extends Notifier<Thread> {
           queued: true,
           :final id,
           :final text,
-        ) when gone.contains(id) && !went.contains(id) && !pulled.contains(id))
+        ) when gone.contains(id) && !_gone.contains(id) && !pulled.contains(id))
           id: text,
     };
     // A queued message the agent took stays queued until its message comes,
-    // which then takes its place.
+    // which then takes its place; one that went in shown as sent stays.
     final next = [
       for (final item in state.items)
-        if (!gone.contains(item.id) || taken.containsKey(item.id)) item,
+        if (!gone.contains(item.id) ||
+            taken.containsKey(item.id) ||
+            _gone.contains(item.id))
+          item,
     ];
     final held = {for (final item in state.items) item.id};
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
+    final fresh = <String>{};
     // The lines of Allow?s that went, new to the thread, which take their
     // places by their time, where their cards were (SPEC §10).
     final lines = <ThreadItem>[];
     for (final brought in change.items) {
       // A take of a call answered before reads as answered.
       final item = answeredBy(brought, _answers);
-      if (went.contains(item.id)) continue;
+      // A copy of yours that went in doesn't come back (SPEC §21).
+      if (_gone.contains(item.id)) continue;
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
         next[at] = item;
+        continue;
       } else if (item is ApprovalLine) {
         lines.add(item);
       } else {
         next.add(item);
       }
-      // A message shows once, by its id, whichever of the page and the stream
-      // brings it first, and its queued one goes as it is taken. It takes one
-      // once: seen again, it takes nothing more, so that two identical
-      // messages stay two (SPEC §9.4).
-      final took = switch (item) {
-        YourMessage(queued: false, :final id, :final text)
-            when !_paired.containsKey(id) =>
-          _matchOf(text, [
-            for (final MapEntry(key: id, value: text) in taken.entries)
-              (id: id, text: text, notSent: false),
-          ]),
-        // Claude's own queue takes one the server kept, as hc typed it
-        // mid-turn, whether or not the server said yet that it went (SPEC
-        // §21), and the server's saying so later takes nothing more. It
-        // takes one kept before it was queued: a later one with its words
-        // is another message, so that two stay two.
-        YourMessage(
-          queued: true,
-          held: false,
-          :final id,
-          :final text,
-          at: final queuedAt,
-        )
-            when !_paired.containsKey(id) =>
-          _matchOf(text, [
-            for (final kept in next.whereType<YourMessage>())
-              if (kept.held &&
-                  !kept.at.isAfter(queuedAt) &&
-                  !went.contains(kept.id))
-                (id: kept.id, text: kept.text, notSent: false),
-          ]),
-        _ => null,
-      };
-      // Else one new to the thread is the first of yours on its way from
-      // this window with its words, and takes its place.
-      final sent = took == null && at < 0 ? _sentAs(next, item) : null;
-      if (sent != null) {
-        next.removeLast();
-        _land(next, item, sent, fromQueue);
-        continue;
-      }
-      if (took != null) {
-        _paired[item.id] = took;
-        taken.remove(took);
-        _waits.remove(took)?.cancel();
-        next.removeWhere((old) => old.id == took);
-        went.add(took);
-      }
-      if (at >= 0) continue;
-      // A new one is drawn where its queued one was, if the thread held that
-      // one, or the one it took the place of, as Claude's queue takes one the
-      // server kept, whether it came in this change or an earlier one: it
-      // takes the first one's place, so that the window finds it in one step.
-      // One taken from a queued one this change brought for nothing the
-      // thread held opens in as any new one does.
-      if (took != null &&
-          (held.contains(took) || fromQueue.containsKey(took))) {
-        fromQueue[item.id] = fromQueue[took] ?? took;
-      } else if (state.loaded && news) {
-        arrived.add(item.id);
-      }
+      // A message shows once, by its id, whichever of the page and the
+      // stream brings it first; a new one opens in, unless it takes the
+      // place of a copy of its message the window drew ([_pair]).
+      fresh.add(item.id);
+      if (state.loaded && news) arrived.add(item.id);
     }
     // What was pulled back leaves, whether the thread held it or this change
     // brought it.
     next.removeWhere((item) => pulled.contains(item.id));
+    // Your messages pair by order, either copy come first.
+    final shown = _pair(
+      next,
+      fresh: fresh,
+      inPlace: true,
+      drawn: held,
+      fromQueue: fromQueue,
+      arrived: arrived,
+      taken: taken,
+    );
     // Each the agent took now waits for its message, which a later change
     // can bring.
     for (final id in taken.keys) {
@@ -907,8 +1022,8 @@ class ThreadNotifier extends Notifier<Thread> {
       // that waits stays under it.
       items: _place(
         lines.isEmpty
-            ? next
-            : _merge(next, lines..sort((a, b) => a.at.compareTo(b.at))),
+            ? shown
+            : _merge(shown, lines..sort((a, b) => a.at.compareTo(b.at))),
         ref.read(attentionsProvider)[chat] ?? const [],
       ),
       arrived: arrived,
