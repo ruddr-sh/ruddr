@@ -785,6 +785,100 @@ void main() {
     });
   });
 
+  testWidgets('Given Retry fix at work, its news at 14:00, '
+      'Search idle, its news at 14:29, '
+      'and Observações paused, its news at 14:31, the latest, '
+      'when the list shows, '
+      'then the one at work comes first, then the idle one, then the paused '
+      'one.', (tester) async {
+    final backend = FakeBackend(
+      chats: [
+        ChatState.retryFix.copyWith(
+          state: AgentState.working,
+          newsAt: at(14, 0),
+        ),
+        ChatState.search.copyWith(newsAt: at(14, 29)),
+        ChatState.observacoes.copyWith(newsAt: at(14, 31), pausedAt: at(14, 31)),
+      ],
+    );
+
+    await pumpApp(tester, backend: backend);
+
+    expect(listedOrder(tester), [
+      'Retry fix · pebble_sync',
+      'Search · Larch',
+      'Observações · field_notebook',
+    ]);
+  });
+
+  group('Given Observações, its news at 14:31, the latest, '
+      'Retry fix, its news at 14:30, '
+      'and Search, its news at 14:29, none of them at work,', () {
+    final observacoes = ChatState.observacoes.copyWith(newsAt: at(14, 31));
+    final retryFix = ChatState.retryFix.copyWith(newsAt: at(14, 30));
+    final search = ChatState.search.copyWith(newsAt: at(14, 29));
+
+    testWidgets('when its agent starts pausing, '
+        "then Observações's row goes below Search's.", (tester) async {
+      final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+      await pumpApp(tester, backend: backend);
+
+      backend.chats = [retryFix, search, observacoes.copyWith(pausing: true)];
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(listedOrder(tester), [
+        'Retry fix · pebble_sync',
+        'Search · Larch',
+        'Observações · field_notebook',
+      ]);
+    });
+
+    testWidgets("when its agent starts pausing, "
+        "then Observações's row starts gliding down.", (tester) async {
+      final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+      await pumpApp(tester, backend: backend);
+      final from = topOf(tester, 'Observações · field_notebook');
+      final to = topOf(tester, 'Search · Larch');
+
+      backend.chats = [retryFix, search, observacoes.copyWith(pausing: true)];
+      await deliver(tester);
+      await tester.pump(midMotion);
+
+      expect(
+        topOf(tester, 'Observações · field_notebook'),
+        inExclusiveRange(from, to),
+      );
+    });
+  });
+
+  testWidgets('Given Observações paused, its news at 14:31, the latest, '
+      'Retry fix, its news at 14:30, '
+      'and Search, its news at 14:29, none of them at work, '
+      'when Observações resumes, '
+      'then its row comes back to the top, by its news.', (tester) async {
+    final observacoes = ChatState.observacoes.copyWith(
+      newsAt: at(14, 31),
+      pausedAt: at(14, 31),
+    );
+    final retryFix = ChatState.retryFix.copyWith(newsAt: at(14, 30));
+    final search = ChatState.search.copyWith(newsAt: at(14, 29));
+    final backend = FakeBackend(chats: [retryFix, search, observacoes]);
+    await pumpApp(tester, backend: backend);
+
+    backend.chats = [retryFix, search, observacoes.copyWith(pausedAt: null)];
+    await deliver(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    expect(listedOrder(tester), [
+      'Observações · field_notebook',
+      'Retry fix · pebble_sync',
+      'Search · Larch',
+    ]);
+  });
+
   testWidgets('Given Search at work, its news at 14:00, '
       'with its implementer at work, its news at 14:31, '
       'and Retry fix at work, its news at 14:30, '

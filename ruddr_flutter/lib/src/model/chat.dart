@@ -765,13 +765,18 @@ List<Chat> byActivity(List<Chat> chats) {
 /// must be the ones working, and then sort again only on those rules we
 /// defined earlier"): those whose own agent is at work first, then the
 /// others, each part [byActivity]. A team's row works while its own agent
-/// does, whatever its members do (shell/p1).
+/// does, whatever its members do (shell/p1). Paused ones, and one pausing,
+/// come last, below the idle (L112; the owner, 2026-11-14: "on pause, move
+/// them below"), and go back among the others as they resume.
 List<Chat> workingFirst(List<Chat> chats) {
   final ordered = byActivity(chats);
+  bool held(Chat chat) => chat.paused || chat.pausing;
   return [
     for (final chat in ordered)
-      if (chat.atWork) chat,
+      if (!held(chat) && chat.atWork) chat,
     for (final chat in ordered)
-      if (!chat.atWork) chat,
+      if (!held(chat) && !chat.atWork) chat,
+    for (final chat in ordered)
+      if (held(chat)) chat,
   ];
 }
