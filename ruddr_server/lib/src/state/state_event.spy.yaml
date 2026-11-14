@@ -13,3 +13,9 @@ fields:
   ### (state.seen), in UTC; null for none, when every block counts as
   ### changed.
   seenAt: DateTime?
+  ### snapshot: the units of the chat's team, a coordinator's (S102): those
+  ### open, and those landed or dropped in the last 7 days; none for a
+  ### chat with no team.
+  units: List<StateUnit>?
+  ### unit: one of them as it is now, after a step or a move.
+  unit: StateUnit?

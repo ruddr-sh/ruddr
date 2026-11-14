@@ -557,6 +557,19 @@ void main() {
                 (1, '0.9.1 on pub.dev'),
               ]);
             });
+
+            test(
+              'then each value keeps when it was set, as the team\'s day marks each release (S102).',
+              () {
+                expect(
+                  [for (final line in view.lines) (line.version, line.at)],
+                  [
+                    (2, DateTime(2026, 11, 11, 10, 5).toUtc()),
+                    (1, DateTime(2026, 11, 10, 10, 5).toUtc()),
+                  ],
+                );
+              },
+            );
           });
         },
       );

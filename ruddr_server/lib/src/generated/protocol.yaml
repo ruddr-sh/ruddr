@@ -107,6 +107,7 @@ state:
   - ask:
   - watch:
   - seen:
+  - opened:
   - savings:
   - read:
   - clearDone:

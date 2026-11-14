@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:serverpod/serverpod.dart' show Session, Transaction;
+import 'package:serverpod/serverpod.dart'
+    show ColumnOrderingOperations, Session, Transaction;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/decision_service.dart';
@@ -391,12 +392,24 @@ final class StateService {
     });
   }
 
-  /// Whether chat [chatId]'s state has the feature or fix [block], in
-  /// progress, up next or done: what a unit's `--item` names (S79).
-  Future<bool> hasItem(int chatId, String block) async {
+  /// Checks that [block] of chat [chatId]'s state can show units, as a
+  /// unit's `--item` names it (S79): a feature or fix, in progress, up
+  /// next or done, or none yet, which its first unit makes (S102).
+  ///
+  /// Throws [AgentException] `invalid` for an id that isn't lowercase
+  /// letters, digits and `-`, the headline, a fact or a flag.
+  Future<void> takesUnits(int chatId, String block) async {
+    _checkId(block);
+    if (block == headline) {
+      throw _invalid('now is the headline: a unit shows under an item');
+    }
     await _read.future;
     final row = _rowOf(chatId, block);
-    return row != null && _isWork(row.kind);
+    if (row != null && !_isWork(row.kind)) {
+      throw _invalid(
+        '$block is a ${row.kind.name}: a unit shows under an item',
+      );
+    }
   }
 
   /// Runs [write], a unit's write, with the next version of chat
@@ -466,7 +479,9 @@ final class StateService {
     Transaction transaction,
   ) async {
     final row = _rowOf(caller.chat.id!, item.block);
-    if (row == null || !_isWork(row.kind)) {
+    // An item its first unit makes (S102), never one done and cleared.
+    final made = row == null && !item.done ? item.makes : null;
+    if (row == null ? made == null : !_isWork(row.kind)) {
       if (!item.done) {
         _log(
           'chat ${caller.chat.id} has no item ${item.block} for its unit\'s '
@@ -476,12 +491,13 @@ final class StateService {
       return null;
     }
     final members = item.who == null
-        ? row.members
+        ? row?.members ?? const <StateMember>[]
         : [
             for (final name in {...?item.who})
               ?_memberOrNull(caller.chat, name),
           ];
-    if (!row.upNext &&
+    if (row != null &&
+        row.upNext == item.upNext &&
         (row.droppedAt != null) == item.done &&
         _sameMembers(row.members, members) &&
         await _latestIs(row, item.line)) {
@@ -491,21 +507,27 @@ final class StateService {
       caller,
       row,
       item.block,
-      title: row.title,
+      title: row?.title ?? made!.title,
       members: members,
       dropped: item.done,
       item: (
-        kind: row.kind,
-        upNext: false,
-        waits: item.done ? null : row.waits,
+        kind: row?.kind ?? made!.kind,
+        upNext: item.upNext,
+        waits: item.done ? null : row?.waits,
       ),
     );
     await _writeWhole('${next.markdown}$_aside', item.line);
-    final saved = await StateBlock.db.updateRow(
-      session,
-      next.row,
-      transaction: transaction,
-    );
+    final saved = row == null
+        ? await StateBlock.db.insertRow(
+            session,
+            next.row,
+            transaction: transaction,
+          )
+        : await StateBlock.db.updateRow(
+            session,
+            next.row,
+            transaction: transaction,
+          );
     return (
       row: row,
       saved: saved,
@@ -948,6 +970,7 @@ final class StateService {
                 for (final row in _rowsOf(chatId)) await _viewOf(row),
               ],
               seenAt: _seen[chatId]?.seenAt,
+              units: await _unitsOf(chatId),
             );
             if (cancelled) return;
             controller.add(snapshot);
@@ -969,21 +992,130 @@ final class StateService {
     return controller.stream;
   }
 
+  /// How long a landed or dropped unit stays on its coordinator's Today and
+  /// Next (S102): a week, for the wheel to scroll back through.
+  static const _unitsKept = Duration(days: 7);
+
+  /// Tells the watchers of [unit]'s coordinator's state of it as it is
+  /// now (S102; state.md, Today and Next): after each of its steps and
+  /// each move, as its row is written. In turn with the state's writes, so
+  /// a snapshot taken before it misses nothing.
+  Future<void> unitChanged(TeamUnit unit) => _write(() async {
+    if (!_changes.hasListener) return;
+    final steps = await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) => t.unitId.equals(unit.id!),
+        orderBy: (t) => t.id,
+      ),
+    );
+    _tell(
+      unit.coordinatorChatId,
+      StateEvent(kind: StateEventKind.unit, unit: _unitViewOf(unit, steps)),
+    );
+  });
+
+  /// The units of chat [chatId]'s team, as its coordinator's state draws
+  /// them (S102): those open, and those landed or dropped in the last
+  /// [_unitsKept], each with its steps, in the order they were added; none
+  /// for a chat with no team.
+  Future<List<StateUnit>> _unitsOf(int chatId) async {
+    final since = _now().toUtc().subtract(_unitsKept);
+    return withSession((session) async {
+      final units = await TeamUnit.db.find(
+        session,
+        where: (t) =>
+            t.coordinatorChatId.equals(chatId) &
+            (t.status.notInSet({UnitStatus.landed, UnitStatus.dropped}) |
+                (t.steppedAt > since)),
+        orderBy: (t) => t.id,
+      );
+      if (units.isEmpty) return const <StateUnit>[];
+      final steps = await UnitStep.db.find(
+        session,
+        where: (t) => t.unitId.inSet({for (final unit in units) unit.id!}),
+        orderBy: (t) => t.id,
+      );
+      return [
+        for (final unit in units)
+          _unitViewOf(unit, [
+            for (final step in steps)
+              if (step.unitId == unit.id) step,
+          ]),
+      ];
+    });
+  }
+
+  /// [unit] as its coordinator's state draws it, with its [steps], the
+  /// oldest first, without the text or the patch any of them keeps.
+  static StateUnit _unitViewOf(TeamUnit unit, List<UnitStep> steps) =>
+      StateUnit(
+        name: unit.name,
+        title: unit.title,
+        kind: unit.kind,
+        member: unit.member,
+        reviewer: unit.reviewer,
+        status: unit.status,
+        place: unit.place,
+        item: unit.item,
+        steps: [
+          for (final step in steps) step.copyWith(text: null, patchSha: null),
+        ],
+      );
+
   /// Marks chat [chatId]'s state read up to [at], as Mark all read does:
   /// the time of the newest version the app showed you, as [watch] gave
   /// it; every item's versions up to it count as read. The mark keeps the
   /// latest it's given, for every device, never moving back, so a call that
   /// comes late marks only what was shown; [watch] tells each move, then
-  /// each item it read. A call [opened], as the app says when the state
-  /// opens or the chat's first shows in it, is a time you opened it,
-  /// logged with the items it read (S87); one for a newer version while it
-  /// stays open logs none.
+  /// each item it read. A call [opened], as an app from before S102 says
+  /// when the state opens or the chat's first shows in it, is a time you
+  /// opened it, logged with the items it read (S87); any other counts the
+  /// items it read in the chat's latest open ([opened]).
   Future<void> seen(int chatId, DateTime at, {bool opened = false}) =>
       _write(() async {
         await _read.future;
         final read = await _markSeen(chatId, _toMillisecond(at));
-        if (opened) await _logOpen(chatId, read);
+        if (opened) {
+          await _logOpen(chatId, read);
+        } else {
+          await _countRead(chatId, read);
+        }
       });
+
+  /// Logs that you opened chat [chatId]'s state (S87; `ruddr savings`), as
+  /// the app says when its panel opens: opening reads nothing (S102;
+  /// state.md, Reading what's new), so the items you read after it, by ✓,
+  /// a rest, a click or Mark all read, count as read in it, until the
+  /// next open.
+  Future<void> opened(int chatId) => _write(() async {
+    await _read.future;
+    await _logOpen(chatId, 0);
+  });
+
+  /// Counts [items] read in chat [chatId]'s latest open (S102), as
+  /// [opened] says; nothing for none, or a chat never opened. A write that
+  /// fails is logged.
+  Future<void> _countRead(int chatId, int items) async {
+    if (items == 0) return;
+    try {
+      await withSession((session) async {
+        final last = await StateOpen.db.findFirstRow(
+          session,
+          where: (t) => t.chatId.equals(chatId),
+          orderBy: (t) => t.at.desc(),
+        );
+        if (last == null) return;
+        await StateOpen.db.updateRow(
+          session,
+          last.copyWith(items: last.items + items),
+          columns: (t) => [t.items],
+        );
+      });
+    } on Object catch (error) {
+      _log('could not count chat $chatId\'s items read: $error');
+    }
+  }
 
   /// Moves chat [chatId]'s mark to [mark] if it's later, and tells it, as
   /// [seen] does; returns how many of its items it read, those whose read
@@ -1221,6 +1353,7 @@ final class StateService {
         chatId,
         StateEvent(kind: StateEventKind.changed, block: await _viewOf(saved)),
       );
+      await _countRead(chatId, 1);
     }
   });
 
@@ -2050,14 +2183,24 @@ typedef _Version = ({
 typedef _Item = ({StateItemKind kind, bool upNext, String? waits});
 
 /// The item a unit shows, as its unit writes it (S79): its [block], its
-/// new [line], its members [who] when given, and whether it's [done].
-typedef UnitItem = ({String block, String line, List<String>? who, bool done});
+/// new [line], its members [who] when given, and where it stands from its
+/// units (S102): [done] once each is landed or dropped, [upNext] while
+/// each waits to start, else under way. A new item is [makes]: the title
+/// and kind of the first unit added under it.
+typedef UnitItem = ({
+  String block,
+  String line,
+  List<String>? who,
+  bool done,
+  bool upNext,
+  ({String title, StateItemKind kind})? makes,
+});
 
 /// A unit's version of its item, written in the unit's transaction: [row]
-/// as it was, [saved] as its transaction writes it, and the version's
-/// number, time and Markdown's path.
+/// as it was, none for an item it makes, [saved] as its transaction writes
+/// it, and the version's number, time and Markdown's path.
 typedef _UnitVersion = ({
-  StateBlock row,
+  StateBlock? row,
   StateBlock saved,
   int version,
   DateTime at,

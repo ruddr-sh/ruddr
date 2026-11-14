@@ -12,8 +12,9 @@ import 'support/state_world.dart';
 /// opens (`state.seen`, `opened`), and each such call logs an open: its
 /// chat, when, the items it read, and the chat's context then, which a
 /// question to its agent would have had it read again; a newer version
-/// shown while it stays open is seen, not opened. A second open within a
-/// minute counts once; the log keeps a year. `ruddr savings` reads it back.
+/// shown while it stays open is seen, not opened, and what it reads counts
+/// in that open (S102). A second open within a minute counts once; the log
+/// keeps a year. `ruddr savings` reads it back.
 void main() {
   withServerpod(
     'The state\'s opens',
@@ -249,11 +250,14 @@ void main() {
                 mark = (await world.state.watch(sync.chatId).first).seenAt;
               });
 
-              test('then the log keeps the one open, at 15:00.', () {
-                expect(counted(opens), [
-                  (sync.chatId, DateTime(2026, 11, 12, 15).toUtc(), 1),
-                ]);
-              });
+              test(
+                'then the log keeps the one open, at 15:00, with 2 items read, conflict as it opened and again as it moved on.',
+                () {
+                  expect(counted(opens), [
+                    (sync.chatId, DateTime(2026, 11, 12, 15).toUtc(), 2),
+                  ]);
+                },
+              );
 
               test('then the state is marked seen up to 15:02.', () {
                 expect(mark, DateTime(2026, 11, 12, 15, 2).toUtc());

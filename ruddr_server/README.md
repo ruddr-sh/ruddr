@@ -347,7 +347,7 @@ team through Ruddr), through the `units` endpoint:
 
 ```sh
 ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] \
-  [--after-land <unit>] [--hold] [--item <item>] <<'MD'
+  [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
 - **S79. Its title**
 The brief.
 MD
@@ -374,7 +374,16 @@ lists it after the unit in hand, and `ruddr unit show`. The coordinator's
 item a unit names (`--item`) gets its line in the same transaction as the
 unit's row, its Markdown set aside until it commits and kept by the next
 start if a stop came between, so a restart finds the item saying what the
-rows say, and a member's line goes only once its item says it. A Codex
+rows say, and a member's line goes only once its item says it. The first
+unit under an item makes it, titled by its brief, a fix with `--fix` and a
+feature without, as the unit's `kind` is, and the item stands where its
+units stand: up next while each waits to start, done once each has landed
+or gone, else under way (S102). The coordinator's state stream
+(`state.watch`) carries its units, those open and those landed or dropped
+in the last week, each with its steps, their times and who took them but
+not their text or patch, and tells each again as it's written (a `unit`
+event): what the app draws its Today and Next from, with no call of its
+own. A Codex
 member runs `ruddr unit next` and `show` by one sandbox rule,
 `$CODEX_HOME/rules/ruddr.rules`, which `bin/install_codex_hooks.dart`
 writes beside the owner's rules. A member is handed its next unit once it rests with

@@ -70,12 +70,15 @@ your notes do, a line of a `<ruddr-watch>` message, as
 The coordinator's:
 
 - `ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>]
-  [--after-land <unit>] [--hold] [--item <item>] <<'MD'` adds a unit for the member from the
-  brief you pipe in, whose first line names it, as `- **S79. Its title**`. Its lane and reviewer
-  are the team's settings', else `--review`. It's queued after the member's last, or the unit
-  `--after` names, and starts when the one before it ends; `--after-land` starts it once that unit
-  lands. `--over` builds it over a unit not landed yet, whose patch its review applies first;
-  `--hold` holds it until released; `--item` is your state's item that shows it. Its brief is a
+  [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'` adds a unit for the member from
+  the brief you pipe in, whose first line names it, as `- **S79. Its title**`. Its lane and
+  reviewer are the team's settings', else `--review`. It's queued after the member's last, or the
+  unit `--after` names, and starts when the one before it ends; `--after-land` starts it once that
+  unit lands. `--over` builds it over a unit not landed yet, whose patch its review applies first;
+  `--hold` holds it until released. `--fix` makes it a fix, a feature without it. `--item` puts
+  it under your state's item: the first unit under one makes it, titled by its brief, and the item
+  stands where its units stand, up next while they all wait, done once each has landed or gone.
+  The units write your state's items, so you write no `ruddr state` call for them. Its brief is a
   file in Ruddr's folder, `units/<chat>/<unit>.md`, yours to edit. It prints
   `S79 · queued for <member> · 2nd`.
 - `ruddr unit move <unit> --after <unit> | --first | --to <member>` moves a unit not started yet
@@ -260,8 +263,30 @@ headline and a few blocks, each a title over a timeline of lines. Keep it as you
   `--title` renames it. `--who` names the members on it, replacing those before; with no names
   it clears them. Prints `s24 · v5`.
 - `ruddr state drop <id> '<last line>'` drops a block with its last line: it shows under Done
-  today, and goes the next morning. Prints `s24 · dropped`.
+  until the owner clears it. Prints `s24 · dropped`.
 - `ruddr state show` prints your state back, each block with its latest line and its detail.
+
+The owner reads your work as features and fixes, each in progress, up next or done. A team's
+units make them (`ruddr unit add --item`); working alone, with no units, keep them yourself:
+
+- `ruddr state item <id> --feature '<title>' <<'MD'`, or `--fix '<title>'`, adds a line to item
+  `<id>`, in progress: the first line you pipe in, the rest its detail. Its first write names its
+  kind and title; a later one leaves them out. `--who <name>…` names the members on it, and
+  `--waits <decision>` the decision it waits on, as `sync/p3`. Prints `pool · v2`.
+- `ruddr state next <id> --feature '<title>' '<line>'`, or `--fix`, puts an item up next, not
+  started yet; `ruddr state item` starts it. Prints `pool · next`.
+- `ruddr state done <id> '<last line>'` moves an item to done with its last line, under Done until
+  the owner clears it. Prints `pool · done`.
+
+What no item knows:
+
+- `ruddr state fact <id> '<label>' '<value>'` keeps a fact of your routine current, as
+  `ruddr state fact release 'Released' '0.9.2 on pub.dev'`: the owner sees it at the foot of your
+  state, and a fact `release` marks each release in your team's day. Prints `release · v3`.
+- `ruddr state flag <id> '<title>' '<line>'` flags a case the owner would rarely meet, left as it
+  is. Prints `ci · flag`.
+
+`ruddr state set` still works, its blocks shown as fixes; use `item`, `next` and `done` instead.
 
 The owner can ask about a block. Each question comes to you once, as a line of a `<ruddr-watch>`
 message: `s24 question q1 · “…”`. Answer it under its block, never in your chat:

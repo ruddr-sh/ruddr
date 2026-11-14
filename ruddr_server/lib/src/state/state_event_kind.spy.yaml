@@ -7,4 +7,6 @@ values:
   - changed
   - gone
   - seen
+  ### A unit of the chat's team stepped or moved (S102).
+  - unit
   - unknown

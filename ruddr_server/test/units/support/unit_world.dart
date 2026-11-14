@@ -161,6 +161,7 @@ final class UnitWorld {
       team: chats.team,
       agents: chats.agents,
       rowOf: chats.list.rowOf,
+      now: _now,
     );
     await state.start();
     addTearDown(state.close);
@@ -486,6 +487,24 @@ final class UnitWorld {
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     if (versions.isEmpty) return null;
     return File(versions.last.$2).readAsLinesSync().first.trim();
+  }
+
+  /// What the app gets of [coordinator]'s state item [block] now, as its
+  /// stream's snapshot has it.
+  Future<StateBlockView> viewOf(Teammate coordinator, String block) async {
+    final snapshot = await state.watch(coordinator.chatId).first;
+    return snapshot.blocks!.singleWhere((view) => view.block == block);
+  }
+
+  /// What the app gets of [coordinator]'s state, as it comes: the stream's
+  /// snapshot first, waited for, then each change. Followed until the test
+  /// ends.
+  Future<List<StateEvent>> watching(Teammate coordinator) async {
+    final events = <StateEvent>[];
+    final subscription = state.watch(coordinator.chatId).listen(events.add);
+    addTearDown(subscription.cancel);
+    await until(() => events.isNotEmpty);
+    return events;
   }
 
   /// The names of what [coordinator]'s units' folder holds now, files and

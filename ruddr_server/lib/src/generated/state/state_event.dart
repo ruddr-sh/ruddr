@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../state/state_block_view.dart' as _ikbrvii4;
 import '../state/state_event_kind.dart' as _ib5jjhai;
+import '../state/state_unit.dart' as _iva2v3qy;
 
 /// A chat's state's stream's one envelope (SPEC §12.1; state.watch): a
 /// snapshot of its blocks and of when you last looked, then each change.
@@ -25,6 +26,8 @@ abstract class StateEvent
     this.block,
     this.gone,
     this.seenAt,
+    this.units,
+    this.unit,
   });
 
   factory StateEvent({
@@ -33,6 +36,8 @@ abstract class StateEvent
     _ikbrvii4.StateBlockView? block,
     String? gone,
     DateTime? seenAt,
+    List<_iva2v3qy.StateUnit>? units,
+    _iva2v3qy.StateUnit? unit,
   }) = _StateEventImpl;
 
   factory StateEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +59,16 @@ abstract class StateEvent
       seenAt: jsonSerialization['seenAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      units: jsonSerialization['units'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iva2v3qy.StateUnit>>(
+              jsonSerialization['units'],
+            ),
+      unit: jsonSerialization['unit'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iva2v3qy.StateUnit>(
+              jsonSerialization['unit'],
+            ),
     );
   }
 
@@ -73,6 +88,14 @@ abstract class StateEvent
   /// changed.
   DateTime? seenAt;
 
+  /// snapshot: the units of the chat's team, a coordinator's (S102): those
+  /// open, and those landed or dropped in the last 7 days; none for a
+  /// chat with no team.
+  List<_iva2v3qy.StateUnit>? units;
+
+  /// unit: one of them as it is now, after a step or a move.
+  _iva2v3qy.StateUnit? unit;
+
   /// Returns a shallow copy of this [StateEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -83,6 +106,9 @@ abstract class StateEvent
     _ikbrvii4.StateBlockView? block = const _UndefinedStateEvent$block(),
     String? gone,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_iva2v3qy.StateUnit>? units =
+        const _is.$UndefinedList<_iva2v3qy.StateUnit>(),
+    _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -94,6 +120,8 @@ abstract class StateEvent
       if (block != null) 'block': block?.toJson(),
       if (gone != null) 'gone': gone,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
+      if (unit != null) 'unit': unit?.toJson(),
     };
   }
 
@@ -107,6 +135,9 @@ abstract class StateEvent
       if (block != null) 'block': block?.toJsonForProtocol(),
       if (gone != null) 'gone': gone,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (units != null)
+        'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (unit != null) 'unit': unit?.toJsonForProtocol(),
     };
   }
 
@@ -123,6 +154,11 @@ class _UndefinedStateEvent$block extends _is.UndefinedSentinel
   const _UndefinedStateEvent$block();
 }
 
+class _UndefinedStateEvent$unit extends _is.UndefinedSentinel
+    implements _iva2v3qy.StateUnit {
+  const _UndefinedStateEvent$unit();
+}
+
 class _StateEventImpl extends StateEvent {
   _StateEventImpl({
     required _ib5jjhai.StateEventKind kind,
@@ -130,12 +166,16 @@ class _StateEventImpl extends StateEvent {
     _ikbrvii4.StateBlockView? block,
     String? gone,
     DateTime? seenAt,
+    List<_iva2v3qy.StateUnit>? units,
+    _iva2v3qy.StateUnit? unit,
   }) : super._(
          kind: kind,
          blocks: blocks,
          block: block,
          gone: gone,
          seenAt: seenAt,
+         units: units,
+         unit: unit,
        );
 
   /// Returns a shallow copy of this [StateEvent]
@@ -149,6 +189,9 @@ class _StateEventImpl extends StateEvent {
     _ikbrvii4.StateBlockView? block = const _UndefinedStateEvent$block(),
     Object? gone = _Undefined,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_iva2v3qy.StateUnit>? units =
+        const _is.$UndefinedList<_iva2v3qy.StateUnit>(),
+    _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
   }) {
     return StateEvent(
       kind: kind ?? this.kind,
@@ -158,6 +201,10 @@ class _StateEventImpl extends StateEvent {
       block: block is _is.UndefinedSentinel ? this.block?.copyWith() : block,
       gone: gone is String? ? gone : this.gone,
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      units: units is _is.UndefinedSentinel
+          ? this.units?.map((e0) => e0.copyWith()).toList()
+          : units,
+      unit: unit is _is.UndefinedSentinel ? this.unit?.copyWith() : unit,
     );
   }
 }

@@ -40,6 +40,8 @@ void main() {
                 line: 'S79 · server-implementer works on it',
                 who: null,
                 done: false,
+                upNext: false,
+                makes: null,
               ),
               (writeItem) {
                 final session = sessionBuilder.build();
@@ -110,6 +112,8 @@ void main() {
                 line: 'S79 · server-implementer works on it',
                 who: null,
                 done: false,
+                upNext: false,
+                makes: null,
               ),
               (writeItem) async {
                 final session = sessionBuilder.build();

@@ -40,6 +40,7 @@ void main() {
           "--hold",
           "--item",
           "s79",
+          "--fix",
         ],
         replies: ["S79 · held for server-implementer · 2nd"],
         input: "- **S79. A unit**\nIts brief.\n",
@@ -62,6 +63,41 @@ void main() {
               "hold": true,
               "item": "s79",
               "brief": "- **S79. A unit**\nIts brief.",
+              "fix": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a brief piped in, when unit add names its member alone, then its request adds a feature, not a fix.",
+    () async {
+      final result = await cli.run(
+        ["unit", "add", "server-implementer"],
+        replies: ["S79 · queued for server-implementer · 1st"],
+        input: "- **S79. A unit**\nIts brief.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · queued for server-implementer · 1st\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/add",
+            "body": {
+              "token": "test-token",
+              "member": "server-implementer",
+              "review": null,
+              "after": null,
+              "over": null,
+              "afterLand": null,
+              "hold": false,
+              "item": null,
+              "brief": "- **S79. A unit**\nIts brief.",
+              "fix": false,
             },
           },
         ],

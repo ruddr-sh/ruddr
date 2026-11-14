@@ -18,6 +18,7 @@ final class UnitCommand extends RuddrFamily {
           'after-land': CliOption.value,
           'hold': CliOption.flag,
           'item': CliOption.value,
+          'fix': CliOption.flag,
         },
       ),
       (client, token, args) async => client.units.add(
@@ -30,6 +31,7 @@ final class UnitCommand extends RuddrFamily {
         args.flag('hold'),
         args.value('item'),
         await context.piped(),
+        fix: args.flag('fix'),
       ),
     );
     action(

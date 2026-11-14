@@ -3818,6 +3818,37 @@ class _StateEndpoint {
     });
   }
 
+  _ida.Future<void> opened(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'state',
+            method: 'opened',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'state',
+          methodName: 'opened',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> savings(
     _ist.TestSessionBuilder sessionBuilder,
     int days,
@@ -4612,8 +4643,9 @@ class _UnitsEndpoint {
     String? afterLand,
     bool hold,
     String? item,
-    String brief,
-  ) async {
+    String brief, {
+    bool? fix,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -4635,6 +4667,7 @@ class _UnitsEndpoint {
             'hold': hold,
             'item': item,
             'brief': brief,
+            'fix': fix,
           }),
           serializationManager: _serializationManager,
         );

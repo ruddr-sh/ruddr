@@ -18,6 +18,9 @@ enum StateEventKind implements _is.SerializableModel {
   changed,
   gone,
   seen,
+
+  /// A unit of the chat's team stepped or moved (S102).
+  unit,
   unknown;
 
   static StateEventKind fromJson(String name) {
@@ -30,6 +33,8 @@ enum StateEventKind implements _is.SerializableModel {
         return StateEventKind.gone;
       case 'seen':
         return StateEventKind.seen;
+      case 'unit':
+        return StateEventKind.unit;
       case 'unknown':
         return StateEventKind.unknown;
       default:

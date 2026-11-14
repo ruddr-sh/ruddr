@@ -1683,11 +1683,11 @@ class EndpointState extends _isc.EndpointRef {
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
-  /// device; never moved back. With [opened], the app's call as the state
-  /// opens or the chat's first shows in it, it's also a time you opened it
-  /// (S87; `ruddr savings`); a newer version shown while it stays open
-  /// comes without. An app built before [opened] calls without it, and
-  /// logs no open.
+  /// device; never moved back. With [opened], an app's call from before
+  /// S102 as the state opens or the chat's first shows in it, it's also a
+  /// time you opened it (S87; `ruddr savings`); an app built before
+  /// [opened] calls without it, and logs no open. Without it, the items
+  /// it reads count in the chat's latest open ([StateEndpoint.opened]).
   _ida.Future<void> seen(
     int chatId,
     DateTime at, {
@@ -1700,6 +1700,16 @@ class EndpointState extends _isc.EndpointRef {
       'at': at,
       'opened': opened,
     },
+  );
+
+  /// Chat [chatId]'s state opened, as its panel opens (S102; state.md,
+  /// Reading what's new): a time you opened it (S87; `ruddr savings`),
+  /// which reads nothing; the items you read after it, by ✓, a rest, a
+  /// click or Mark all read, count as read in it until the next.
+  _ida.Future<void> opened(int chatId) => caller.callServerEndpoint<void>(
+    'state',
+    'opened',
+    {'chatId': chatId},
   );
 
   /// `ruddr savings`: how often you opened where things stand over the
@@ -2066,7 +2076,9 @@ class EndpointUnits extends _isc.EndpointRef {
   @override
   String get name => 'units';
 
-  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]).
+  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]);
+  /// with [fix], `--fix`, a fix, else a feature (S102). A CLI from before
+  /// it adds a feature.
   _ida.Future<String> add(
     String token,
     String member,
@@ -2076,8 +2088,9 @@ class EndpointUnits extends _isc.EndpointRef {
     String? afterLand,
     bool hold,
     String? item,
-    String brief,
-  ) => caller.callServerEndpoint<String>(
+    String brief, {
+    bool? fix,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'add',
     {
@@ -2090,6 +2103,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'hold': hold,
       'item': item,
       'brief': brief,
+      'fix': fix,
     },
   );
 

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../state/state_item_kind.dart' as _id0ql02t;
 import '../units/unit_status.dart' as _ix36hgqv;
 
 /// A unit of a coordinator's team (S79; design page 10, The team through
@@ -29,6 +30,7 @@ abstract class TeamUnit
     required this.member,
     this.reviewer,
     required this.lane,
+    _id0ql02t.StateItemKind? kind,
     required this.status,
     this.heldFrom,
     required this.place,
@@ -45,7 +47,7 @@ abstract class TeamUnit
     this.handedAt,
     required this.steppedAt,
     this.stalledAt,
-  });
+  }) : kind = kind ?? _id0ql02t.StateItemKind.feature;
 
   factory TeamUnit({
     int? id,
@@ -55,6 +57,7 @@ abstract class TeamUnit
     required String member,
     String? reviewer,
     required String lane,
+    _id0ql02t.StateItemKind? kind,
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
     required int place,
@@ -82,6 +85,11 @@ abstract class TeamUnit
       member: jsonSerialization['member'] as String,
       reviewer: jsonSerialization['reviewer'] as String?,
       lane: jsonSerialization['lane'] as String,
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _id0ql02t.StateItemKind.fromJson(
+              (jsonSerialization['kind'] as String),
+            ),
       status: _ix36hgqv.UnitStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
@@ -147,6 +155,10 @@ abstract class TeamUnit
   /// Its lane in the team's settings: light, standard or shared.
   String lane;
 
+  /// What it is (S102; state.md, Markers): a fix, added with `--fix`, or a
+  /// feature without it, its marker's circle or diamond.
+  _id0ql02t.StateItemKind kind;
+
   _ix36hgqv.UnitStatus status;
 
   /// What it was before it was held, which its release brings back.
@@ -206,6 +218,7 @@ abstract class TeamUnit
     String? member,
     String? reviewer,
     String? lane,
+    _id0ql02t.StateItemKind? kind,
     _ix36hgqv.UnitStatus? status,
     _ix36hgqv.UnitStatus? heldFrom,
     int? place,
@@ -234,6 +247,7 @@ abstract class TeamUnit
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'lane': lane,
+      'kind': kind.toJson(),
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
       'place': place,
@@ -264,6 +278,7 @@ abstract class TeamUnit
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'lane': lane,
+      'kind': kind.toJson(),
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
       'place': place,
@@ -322,6 +337,7 @@ class _TeamUnitImpl extends TeamUnit {
     required String member,
     String? reviewer,
     required String lane,
+    _id0ql02t.StateItemKind? kind,
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
     required int place,
@@ -346,6 +362,7 @@ class _TeamUnitImpl extends TeamUnit {
          member: member,
          reviewer: reviewer,
          lane: lane,
+         kind: kind,
          status: status,
          heldFrom: heldFrom,
          place: place,
@@ -376,6 +393,7 @@ class _TeamUnitImpl extends TeamUnit {
     String? member,
     Object? reviewer = _Undefined,
     String? lane,
+    _id0ql02t.StateItemKind? kind,
     _ix36hgqv.UnitStatus? status,
     Object? heldFrom = _Undefined,
     int? place,
@@ -401,6 +419,7 @@ class _TeamUnitImpl extends TeamUnit {
       member: member ?? this.member,
       reviewer: reviewer is String? ? reviewer : this.reviewer,
       lane: lane ?? this.lane,
+      kind: kind ?? this.kind,
       status: status ?? this.status,
       heldFrom: heldFrom is _ix36hgqv.UnitStatus? ? heldFrom : this.heldFrom,
       place: place ?? this.place,
@@ -455,6 +474,13 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
 
   _is.ColumnValue<String, String> lane(String value) => _is.ColumnValue(
     table.lane,
+    value,
+  );
+
+  _is.ColumnValue<_id0ql02t.StateItemKind, _id0ql02t.StateItemKind> kind(
+    _id0ql02t.StateItemKind value,
+  ) => _is.ColumnValue(
+    table.kind,
     value,
   );
 
@@ -578,6 +604,12 @@ class TeamUnitTable extends _is.Table<int?> {
       'lane',
       this,
     );
+    kind = _is.ColumnEnum(
+      'kind',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
     status = _is.ColumnEnum(
       'status',
       this,
@@ -667,6 +699,10 @@ class TeamUnitTable extends _is.Table<int?> {
   /// Its lane in the team's settings: light, standard or shared.
   late final _is.ColumnString lane;
 
+  /// What it is (S102; state.md, Markers): a fix, added with `--fix`, or a
+  /// feature without it, its marker's circle or diamond.
+  late final _is.ColumnEnum<_id0ql02t.StateItemKind> kind;
+
   late final _is.ColumnEnum<_ix36hgqv.UnitStatus> status;
 
   /// What it was before it was held, which its release brings back.
@@ -721,6 +757,7 @@ class TeamUnitTable extends _is.Table<int?> {
     member,
     reviewer,
     lane,
+    kind,
     status,
     heldFrom,
     place,

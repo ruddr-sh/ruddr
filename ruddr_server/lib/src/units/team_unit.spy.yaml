@@ -19,6 +19,9 @@ fields:
   reviewer: String?
   ### Its lane in the team's settings: light, standard or shared.
   lane: String
+  ### What it is (S102; state.md, Markers): a fix, added with `--fix`, or a
+  ### feature without it, its marker's circle or diamond.
+  kind: StateItemKind, default=feature
   status: UnitStatus
   ### What it was before it was held, which its release brings back.
   heldFrom: UnitStatus?

@@ -279,15 +279,16 @@ final class Units implements OwedLines {
   /// lane there; queued after [after], a unit of the member's, else after
   /// its last; built over [over], a unit not landed yet; started once
   /// [afterLand] lands; held until released with [hold]; shown by the
-  /// caller's state's item [item]. Returns the CLI's line, as
-  /// `S79 · queued for server-implementer · 2nd`.
+  /// caller's state's item [item], which the first unit under it makes,
+  /// titled by its brief (S102); a fix with [fix], else a feature. Returns
+  /// the CLI's line, as `S79 · queued for server-implementer · 2nd`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, a brief whose first line names
   /// no unit, a name taken, a lane the settings don't have, no reviewer for
-  /// a reviewed lane or one for the coordinator's, or an item the caller's
-  /// state hasn't; `notFound` for a member, a reviewer or a unit named that
-  /// the team hasn't.
+  /// a reviewed lane or one for the coordinator's, or an [item] that can't
+  /// show units ([StateService.takesUnits]); `notFound` for a member, a
+  /// reviewer or a unit named that the team hasn't.
   Future<String> add(
     String token, {
     required String member,
@@ -298,6 +299,7 @@ final class Units implements OwedLines {
     String? afterLand,
     bool hold = false,
     String? item,
+    bool fix = false,
   }) async {
     final caller = await _coordinator(token);
     final teamId = caller.id!;
@@ -316,9 +318,7 @@ final class Units implements OwedLines {
     team.chatNamed(caller, member);
     final (:lane, :reviewer) = _laneFor(member, review);
     if (reviewer != null) team.chatNamed(caller, reviewer);
-    if (item != null && !(await state?.hasItem(teamId, item) ?? false)) {
-      throw _invalid('no item $item in your chat\'s state');
-    }
+    if (item != null) await state?.takesUnits(teamId, item);
     return _locked(() async {
       if (_named(teamId, name) case final taken?) {
         throw _invalid('$name is added already: ${_statusOf(taken)}');
@@ -349,6 +349,7 @@ final class Units implements OwedLines {
           member: member,
           reviewer: reviewer,
           lane: lane,
+          kind: fix ? StateItemKind.fix : StateItemKind.feature,
           status: hold ? UnitStatus.held : UnitStatus.queued,
           heldFrom: hold ? UnitStatus.queued : null,
           place: place,
@@ -1832,6 +1833,8 @@ final class Units implements OwedLines {
       (session) => TeamUnit.db.updateRow(session, unit),
     );
     _units[saved.id!] = saved;
+    // Its coordinator's Today and Next (S102).
+    await state?.unitChanged(saved);
     return saved;
   }
 
@@ -1839,8 +1842,9 @@ final class Units implements OwedLines {
   /// [lines] they owe, and its item's line for where it stands now
   /// ([_itemOf]; [StateService.unitItem]), in one transaction, so a restart
   /// finds all of them or none: no file copies them (team/p7 C). Then keeps
-  /// them, and sends or gathers the lines, each after the item says it. A
-  /// step but the stall's own clears its stall.
+  /// them, tells its coordinator's state of the unit (S102), and sends or
+  /// gathers the lines, each after the item says it. A step but the
+  /// stall's own clears its stall.
   Future<TeamUnit> _write(
     TeamUnit unit, {
     List<_Step> steps = const [],
@@ -1903,6 +1907,8 @@ final class Units implements OwedLines {
         ? await written((_, _) async {})
         : await state.unitItem(row.coordinatorChatId, _itemOf(row), written);
     _units[saved.id!] = saved;
+    // Its coordinator's Today and Next, its steps' bars (S102).
+    await state?.unitChanged(saved);
     for (final step in steps) {
       switch (step.kind) {
         case UnitStepKind.asked || UnitStepKind.blocked:
@@ -1950,14 +1956,24 @@ final class Units implements OwedLines {
   // written with its rows.
 
   /// The line [unit]'s item takes for where it stands, which its write
-  /// writes with its rows ([_write]); null for a unit with no item, or one
-  /// queued, which says nothing new.
+  /// writes with its rows ([_write]), and where the item stands from all
+  /// its units, [unit] as it is now among them ([_standingOf]); null for a
+  /// unit with no item. A new item is the unit's: its title, a feature or
+  /// a fix as it is (S102).
   UnitItem? _itemOf(TeamUnit unit) {
     final block = unit.item;
     if (block == null) return null;
-    UnitItem item(String line, {List<String>? who, bool done = false}) =>
-        (block: block, line: line, who: who, done: done);
+    final (:upNext, :done) = _standingOf(unit);
+    UnitItem item(String line, {List<String>? who}) => (
+      block: block,
+      line: line,
+      who: who,
+      done: done,
+      upNext: upNext,
+      makes: (title: unit.title, kind: unit.kind),
+    );
     return switch (unit.status) {
+      UnitStatus.queued => item('${unit.name} · queued for ${unit.member}'),
       UnitStatus.working => item(
         '${unit.name} · ${unit.member} works on it',
         who: [unit.member],
@@ -1984,16 +2000,41 @@ final class Units implements OwedLines {
         'decision',
       ),
       UnitStatus.held => item('${unit.name} · held'),
-      UnitStatus.dropped => item('${unit.name} · dropped', done: true),
+      UnitStatus.dropped => item('${unit.name} · dropped'),
       UnitStatus.landed => item(
         '${unit.name} · landed${switch (_landedAs[unit.id]) {
           final commit? => ' as $commit',
           null => '',
         }}',
-        done: true,
       ),
-      _ => null,
     };
+  }
+
+  /// Where [unit]'s item stands from its units (S102; state.md, Today and
+  /// Next), [unit] as it is now among them: done once each is landed or
+  /// dropped; under way while one of them is started and neither landed
+  /// nor dropped; else up next, one waiting to start, those landed beside
+  /// it, as when a unit joins one done.
+  ({bool upNext, bool done}) _standingOf(TeamUnit unit) {
+    final under = [
+      for (final other in _units.values)
+        if (other.id != unit.id &&
+            other.coordinatorChatId == unit.coordinatorChatId &&
+            other.item == unit.item)
+          other,
+      unit,
+    ];
+    final open = [
+      for (final each in under)
+        if (each.status != UnitStatus.dropped) each,
+    ];
+    if (open.every((each) => each.status == UnitStatus.landed)) {
+      return (upNext: false, done: true);
+    }
+    final underWay = open.any(
+      (each) => each.status != UnitStatus.landed && !_waitsToStart(each),
+    );
+    return (upNext: !underWay, done: false);
   }
 
   // Who and which.

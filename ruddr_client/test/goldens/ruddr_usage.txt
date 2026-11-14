@@ -40,14 +40,16 @@ Usage:
       launch is a chat's own; a stopped one resumes as one.
   ruddr worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.
-  ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] <<'MD'
+  ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
       Adds a unit for your member from the brief you pipe in, whose first
       line names it, as `- **S79. Its title**`: in the member's lane, with
       its reviewer, as the team's settings give them, else --review; queued
       after its last, or the unit --after names; built over a unit not
       landed yet with --over, whose patch its review applies first; started
       once another lands with --after-land; held until released with
-      --hold; shown by your state's item --item. Its brief is a file in
+      --hold; under your state's item --item, which the first unit under
+      it makes, titled by its brief, and which stands where its units
+      stand; a fix with --fix, else a feature. Its brief is a file in
       Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints
       `S79 · queued for <member> · 2nd`.
   ruddr unit move <unit> --after <unit> | --first | --to <member>
@@ -213,6 +215,23 @@ Usage:
   ruddr state drop <id> '<last line>'
       Drops the block with its last line, under Done until the owner clears
       it. Prints `<id> · dropped`.
+  ruddr state item <id> [--feature '<title>' | --fix '<title>'] [--who <name>…] [--waits <decision>] <<'MD'
+      For an agent working alone, with no units: adds a line to your item
+      <id>, in progress, the first line you pipe in, the rest its detail. A
+      new item names its kind and title; --who names the members on it,
+      and --waits the decision it waits on, as sync/p3. Prints
+      `<id> · v<n>`.
+  ruddr state next <id> --feature|--fix '<title>' '<line>'
+      Puts item <id> up next, not started yet. Prints `<id> · next`.
+  ruddr state done <id> '<last line>'
+      Moves your item <id> to done with its last line, under Done until the
+      owner clears it. Prints `<id> · done`.
+  ruddr state fact <id> '<label>' '<value>'
+      Sets a fact of your routine, as `Released` · `0.9.2 on pub.dev`,
+      shown at the foot of your state. Prints `<id> · v<n>`.
+  ruddr state flag <id> '<title>' '<line>'
+      Flags a case the owner would rarely meet, left as it is. Prints
+      `<id> · flag`.
   ruddr state show
       Prints your chat's state back, each block's latest line with its
       detail.

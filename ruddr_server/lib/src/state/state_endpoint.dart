@@ -150,17 +150,24 @@ class StateEndpoint extends Endpoint {
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
-  /// device; never moved back. With [opened], the app's call as the state
-  /// opens or the chat's first shows in it, it's also a time you opened it
-  /// (S87; `ruddr savings`); a newer version shown while it stays open
-  /// comes without. An app built before [opened] calls without it, and
-  /// logs no open.
+  /// device; never moved back. With [opened], an app's call from before
+  /// S102 as the state opens or the chat's first shows in it, it's also a
+  /// time you opened it (S87; `ruddr savings`); an app built before
+  /// [opened] calls without it, and logs no open. Without it, the items
+  /// it reads count in the chat's latest open ([StateEndpoint.opened]).
   Future<void> seen(
     Session session,
     int chatId,
     DateTime at, {
     bool? opened,
   }) => RuddrServices.state.seen(chatId, at, opened: opened ?? false);
+
+  /// Chat [chatId]'s state opened, as its panel opens (S102; state.md,
+  /// Reading what's new): a time you opened it (S87; `ruddr savings`),
+  /// which reads nothing; the items you read after it, by ✓, a rest, a
+  /// click or Mark all read, count as read in it until the next.
+  Future<void> opened(Session session, int chatId) =>
+      RuddrServices.state.opened(chatId);
 
   /// `ruddr savings`: how often you opened where things stand over the
   /// last [days] days, today's included, per day and per chat, the items

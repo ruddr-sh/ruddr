@@ -1,0 +1,201 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../state/state_item_kind.dart' as _id0ql02t;
+import '../units/unit_status.dart' as _ix36hgqv;
+import '../units/unit_step.dart' as _ij6871gh;
+
+/// A unit of the team as its coordinator's state draws it (S102;
+/// state.md, Today and Next): a bar on the lane of whoever took each of its
+/// steps, from one step to the next, and a block in its member's Next while
+/// it waits there; a rest on either shows its title and kind, where it
+/// stands and its place in the order.
+abstract class StateUnit
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  StateUnit._({
+    required this.name,
+    required this.title,
+    required this.kind,
+    required this.member,
+    this.reviewer,
+    required this.status,
+    required this.place,
+    this.item,
+    required this.steps,
+  });
+
+  factory StateUnit({
+    required String name,
+    required String title,
+    required _id0ql02t.StateItemKind kind,
+    required String member,
+    String? reviewer,
+    required _ix36hgqv.UnitStatus status,
+    required int place,
+    String? item,
+    required List<_ij6871gh.UnitStep> steps,
+  }) = _StateUnitImpl;
+
+  factory StateUnit.fromJson(Map<String, dynamic> jsonSerialization) {
+    return StateUnit(
+      name: jsonSerialization['name'] as String,
+      title: jsonSerialization['title'] as String,
+      kind: _id0ql02t.StateItemKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      member: jsonSerialization['member'] as String,
+      reviewer: jsonSerialization['reviewer'] as String?,
+      status: _ix36hgqv.UnitStatus.fromJson(
+        (jsonSerialization['status'] as String),
+      ),
+      place: jsonSerialization['place'] as int,
+      item: jsonSerialization['item'] as String?,
+      steps: _iiuo4gst.Protocol().deserialize<List<_ij6871gh.UnitStep>>(
+        jsonSerialization['steps'],
+      ),
+    );
+  }
+
+  /// Its name, as `S79`.
+  String name;
+
+  String title;
+
+  /// A feature or a fix.
+  _id0ql02t.StateItemKind kind;
+
+  /// The member who builds it, by its name in the team.
+  String member;
+
+  /// The member who reviews it; null for a light unit, which the
+  /// coordinator's gate takes.
+  String? reviewer;
+
+  _ix36hgqv.UnitStatus status;
+
+  /// Its place in its member's order: the lower first.
+  int place;
+
+  /// The coordinator's state item it's under; null for none.
+  String? item;
+
+  /// Its steps, the oldest first, each with its time and who took it,
+  /// without the text a question, an answer, a done or findings keep.
+  List<_ij6871gh.UnitStep> steps;
+
+  /// Returns a shallow copy of this [StateUnit]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  StateUnit copyWith({
+    String? name,
+    String? title,
+    _id0ql02t.StateItemKind? kind,
+    String? member,
+    String? reviewer,
+    _ix36hgqv.UnitStatus? status,
+    int? place,
+    String? item,
+    List<_ij6871gh.UnitStep>? steps,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'StateUnit',
+      'name': name,
+      'title': title,
+      'kind': kind.toJson(),
+      'member': member,
+      if (reviewer != null) 'reviewer': reviewer,
+      'status': status.toJson(),
+      'place': place,
+      if (item != null) 'item': item,
+      'steps': steps.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'StateUnit',
+      'name': name,
+      'title': title,
+      'kind': kind.toJson(),
+      'member': member,
+      if (reviewer != null) 'reviewer': reviewer,
+      'status': status.toJson(),
+      'place': place,
+      if (item != null) 'item': item,
+      'steps': steps.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _StateUnitImpl extends StateUnit {
+  _StateUnitImpl({
+    required String name,
+    required String title,
+    required _id0ql02t.StateItemKind kind,
+    required String member,
+    String? reviewer,
+    required _ix36hgqv.UnitStatus status,
+    required int place,
+    String? item,
+    required List<_ij6871gh.UnitStep> steps,
+  }) : super._(
+         name: name,
+         title: title,
+         kind: kind,
+         member: member,
+         reviewer: reviewer,
+         status: status,
+         place: place,
+         item: item,
+         steps: steps,
+       );
+
+  /// Returns a shallow copy of this [StateUnit]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  StateUnit copyWith({
+    String? name,
+    String? title,
+    _id0ql02t.StateItemKind? kind,
+    String? member,
+    Object? reviewer = _Undefined,
+    _ix36hgqv.UnitStatus? status,
+    int? place,
+    Object? item = _Undefined,
+    List<_ij6871gh.UnitStep>? steps,
+  }) {
+    return StateUnit(
+      name: name ?? this.name,
+      title: title ?? this.title,
+      kind: kind ?? this.kind,
+      member: member ?? this.member,
+      reviewer: reviewer is String? ? reviewer : this.reviewer,
+      status: status ?? this.status,
+      place: place ?? this.place,
+      item: item is String? ? item : this.item,
+      steps: steps ?? this.steps.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

@@ -8,7 +8,9 @@ import 'units.dart';
 /// agent's token, from its RUDDR_TOKEN, and acts in that chat's team, and
 /// returns the CLI's line. Errors are [AgentException]s, as [Units] says.
 class UnitsEndpoint extends Endpoint {
-  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]).
+  /// `ruddr unit add <member>`, the brief [brief] piped in ([Units.add]);
+  /// with [fix], `--fix`, a fix, else a feature (S102). A CLI from before
+  /// it adds a feature.
   Future<String> add(
     Session session,
     String token,
@@ -19,8 +21,9 @@ class UnitsEndpoint extends Endpoint {
     String? afterLand,
     bool hold,
     String? item,
-    String brief,
-  ) => RuddrServices.units.add(
+    String brief, {
+    bool? fix,
+  }) => RuddrServices.units.add(
     token,
     member: member,
     brief: brief,
@@ -30,6 +33,7 @@ class UnitsEndpoint extends Endpoint {
     afterLand: afterLand,
     hold: hold,
     item: item,
+    fix: fix ?? false,
   );
 
   /// `ruddr unit move <unit>` ([Units.move]).

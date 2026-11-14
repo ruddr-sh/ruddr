@@ -1,0 +1,25 @@
+### A unit of the team as its coordinator's state draws it (S102;
+### state.md, Today and Next): a bar on the lane of whoever took each of its
+### steps, from one step to the next, and a block in its member's Next while
+### it waits there; a rest on either shows its title and kind, where it
+### stands and its place in the order.
+class: StateUnit
+fields:
+  ### Its name, as `S79`.
+  name: String
+  title: String
+  ### A feature or a fix.
+  kind: StateItemKind
+  ### The member who builds it, by its name in the team.
+  member: String
+  ### The member who reviews it; null for a light unit, which the
+  ### coordinator's gate takes.
+  reviewer: String?
+  status: UnitStatus
+  ### Its place in its member's order: the lower first.
+  place: int
+  ### The coordinator's state item it's under; null for none.
+  item: String?
+  ### Its steps, the oldest first, each with its time and who took it,
+  ### without the text a question, an answer, a done or findings keep.
+  steps: List<UnitStep>

@@ -46,14 +46,12 @@ final class StateCommand extends RuddrFamily {
         args.value('waits'),
         await context.piped(),
       ),
-      hidden: true,
     );
     action(
       'done',
       const ArgumentShape(positional: ['block'], rest: 'line', minimumRest: 1),
       (client, token, args) =>
           client.state.done(token, args[0], args.tail(1).join(' ')),
-      hidden: true,
     );
     action(
       'next',
@@ -71,7 +69,6 @@ final class StateCommand extends RuddrFamily {
         args[2],
         args.tail(3).join(' '),
       ),
-      hidden: true,
     );
     action(
       'fact',
@@ -82,7 +79,6 @@ final class StateCommand extends RuddrFamily {
       ),
       (client, token, args) =>
           client.state.fact(token, args[0], args[1], args.tail(2).join(' ')),
-      hidden: true,
     );
     action(
       'flag',
@@ -93,7 +89,6 @@ final class StateCommand extends RuddrFamily {
       ),
       (client, token, args) =>
           client.state.flag(token, args[0], args[1], args.tail(2).join(' ')),
-      hidden: true,
     );
     action(
       'drop',
