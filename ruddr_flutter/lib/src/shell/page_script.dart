@@ -495,6 +495,11 @@ const _script = r'''
   // What a touchpad's pan left of a pixel, by what it scrolled.
   const panRests = new WeakMap();
 
+  // Where the wheel's notches over the app's margin take the page, while it
+  // still glides there; none once it stands (L113).
+  let wheelTo = null;
+  addEventListener('scrollend', () => { wheelTo = null; }, { passive: true });
+
   window.__ruddr = {
     // Note mode, which the bar's toggle sets.
     noting(on) {
@@ -583,9 +588,20 @@ const _script = r'''
     scrollTo(y) { scrollTo(0, y); return scrollY; },
     // Scrolls the page itself [by] down, whatever is under the pointer: a
     // wheel's turn over the app's margin, eased in as Edge eases a notch
-    // when it [glides], else a touchpad's move there, at once (L95).
+    // when it [glides], else a touchpad's move there, at once (L95). A
+    // notch that comes while the last still glides goes on from where that
+    // one takes the page, as Edge's do, not from where the page stands on
+    // its way (L113).
     scrollDown(by, glides) {
-      scrollBy({ top: by, behavior: glides ? 'smooth' : 'instant' });
+      const root = document.scrollingElement;
+      if (!glides) {
+        wheelTo = null;
+        scrollBy({ top: by, behavior: 'instant' });
+        return true;
+      }
+      const most = Math.max(0, root.scrollHeight - root.clientHeight);
+      wheelTo = Math.min(most, Math.max(0, (wheelTo ?? root.scrollTop) + by));
+      root.scrollTo({ top: wheelTo, behavior: 'smooth' });
       return true;
     },
     // The page's own scrollbar, which hides while the app draws one beside

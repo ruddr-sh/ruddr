@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -337,17 +335,20 @@ void main() {
       });
 
       testWidgets("when the pointer rests on P9's card, "
-          "then it reaches over n1's card, which stays where it stood.", (
-        tester,
-      ) async {
+          "then n1's card glides down below it as it unfolds.", (tester) async {
         await show(tester);
         final n1Top = tester.getTopLeft(n1Card).dy;
 
         await restOn(tester, p9Card);
         await settle(tester);
 
-        expect(tester.getTopLeft(n1Card).dy, n1Top);
-        expect(tester.getBottomLeft(p9Card).dy, greaterThan(n1Top));
+        expect(
+          tester.getTopLeft(n1Card).dy,
+          allOf(
+            greaterThan(n1Top),
+            greaterThan(tester.getBottomLeft(p9Card).dy),
+          ),
+        );
       });
 
       testWidgets("when the pointer rests on P9's card, "
@@ -714,148 +715,124 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then the cards at the top take half the margin's height at the most.",
+        "then the pile at the top shows whole cards only, from Note 14's, the nearest, in a third of the margin's height at the most.",
         (tester) async {
           await show(tester);
 
-          final top = tester.getTopLeft(noteNumbered(1)).dy;
-          final bottom = [
-            for (var at = 1; at <= 14; at++) uncutOf(tester, noteNumbered(at)),
-          ].where((uncut) => uncut.height > 0).map((uncut) => uncut.bottom);
+          final shown = [
+            for (var at = 1; at <= 14; at++)
+              if (uncutOf(
+                    tester,
+                    cardNumbered(at),
+                  ).intersect(tester.getRect(cardNumbered(at)))
+                  case final uncut when uncut.height > 0)
+                (at, uncut, tester.getRect(cardNumbered(at))),
+          ];
           expect(
-            bottom.reduce(math.max) - top,
-            lessThanOrEqualTo(tester.getSize(thePage).height / 2),
+            (
+              whole: shown.every((card) => card.$2 == card.$3),
+              nearest: shown.last.$1,
+              tall:
+                  shown.last.$3.bottom - shown.first.$3.top <=
+                  tester.getSize(theMargin).height / 3,
+            ),
+            (whole: true, nearest: 14, tall: true),
           );
         },
       );
 
-      testWidgets('when the wheel turns 600 points down over them, '
-          "then Note 14's card can be clicked.", (tester) async {
+      testWidgets(
+        'when the wheel turns a notch up over them, '
+        "then they glide down a card, Note 13's to where Note 14's stood, on their way midway and there by motion.md's limit.",
+        (tester) async {
+          await show(tester);
+          final from = tester.getRect(cardNumbered(13)).bottom;
+          final to = tester.getRect(cardNumbered(14)).bottom;
+
+          await turnWheelOver(tester, cardNumbered(14), -40);
+          await tester.pump(midMotion);
+          final midway = tester.getRect(cardNumbered(13)).bottom;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getRect(cardNumbered(13)).bottom;
+
+          expect(midway, inExclusiveRange(from, to));
+          expect(atLimit, to);
+        },
+      );
+
+      testWidgets('when the wheel turns up over them thirteen notches, '
+          "then Note 1's card can be clicked.", (tester) async {
         await show(tester);
+        // At the pile's top, where a card stands at every step.
+        final at = tester.getRect(theMargin).topCenter + const Offset(0, 60);
 
-        await turnWheelOver(tester, noteNumbered(1), 600);
-        await letPageSettle(tester);
+        for (var notch = 0; notch < 13; notch++) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(position: at, scrollDelta: const Offset(0, -40)),
+          );
+          await letPageSettle(tester);
+        }
 
-        expect(noteNumbered(14).hitTestable(), findsOneWidget);
+        expect(noteNumbered(1).hitTestable(), findsOneWidget);
       });
 
-      testWidgets(
-        'when the wheel turns a notch down over them, '
-        "then they glide up, on their way midway and there by motion.md's limit.",
-        (tester) async {
-          await show(tester);
-          final before = tester.getTopLeft(noteNumbered(1)).dy;
+      testWidgets("when Note 14's card is clicked, "
+          'then it shows whole, its field in reach.', (tester) async {
+        await show(tester);
 
-          await turnWheelOver(tester, noteNumbered(1), 40);
-          await tester.pump(midMotion);
-          final midway = tester.getTopLeft(noteNumbered(1)).dy;
-          await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(noteNumbered(1)).dy;
+        await tester.tap(noteNumbered(14));
+        await letPageSettle(tester);
 
-          expect(midway, inExclusiveRange(before - 40, before));
-          expect(atLimit, before - 40);
-        },
-      );
+        expect(inPage(find.byType(EditableText)).hitTestable(), findsOneWidget);
+      });
 
-      testWidgets(
-        "when the wheel turns 600 points down over them and Note 14's card is clicked, "
-        'then it shows whole, its field in reach.',
-        (tester) async {
-          await show(tester);
-
-          await turnWheelOver(tester, noteNumbered(1), 600);
-          await letPageSettle(tester);
-          await tester.tap(noteNumbered(14));
-          await letPageSettle(tester);
-
-          expect(
-            inPage(find.byType(EditableText)).hitTestable(),
-            findsOneWidget,
-          );
-        },
-      );
-
-      testWidgets('when the wheel turns up over them at their top, '
+      testWidgets('when the wheel turns down over them at their nearest, '
           'then they stay where they are.', (tester) async {
         await show(tester);
-        final before = tester.getTopLeft(noteNumbered(1)).dy;
+        final before = tester.getTopLeft(cardNumbered(14)).dy;
 
-        await turnWheelOver(tester, noteNumbered(1), -40);
+        await turnWheelOver(tester, cardNumbered(14), 40);
         await letPageSettle(tester);
 
-        expect(tester.getTopLeft(noteNumbered(1)).dy, before);
+        expect(tester.getTopLeft(cardNumbered(14)).dy, before);
       });
 
-      testWidgets(
-        'when the wheel turns 600 points down over them and the pointer rests on Note 14, '
-        'then its reply unfolds below their room, over the margin there.',
-        (tester) async {
-          await show(tester);
+      testWidgets('when the pointer rests on Note 14, '
+          'then its reply unfolds whole in the pile.', (tester) async {
+        await show(tester);
 
-          await turnWheelOver(tester, noteNumbered(1), 600);
-          await letPageSettle(tester);
-          await restOn(tester, noteNumbered(14));
-          await settle(tester);
+        await restOn(tester, noteNumbered(14));
+        await settle(tester);
 
-          final reply = inPage(find.text('Reply 14', findRichText: true));
-          final at = tester.getRect(reply);
-          expect(uncutOf(tester, reply).intersect(at), at);
-        },
-      );
-
-      testWidgets(
-        'when the wheel turns 600 points down over them, the pointer rests on Note 14 and leaves it for the margin\'s gutter, and the wheel turns 100 points up there, '
-        "then Note 14's folded card is cut away below their room.",
-        (tester) async {
-          await show(tester);
-
-          await turnWheelOver(tester, noteNumbered(1), 600);
-          await letPageSettle(tester);
-          final mouse = await restOn(tester, noteNumbered(14));
-          await settle(tester);
-          final gutter = Offset(
-            tester.getRect(theMargin).left + 8,
-            tester.getCenter(noteNumbered(13)).dy,
-          );
-          await mouse.moveTo(gutter);
-          await settle(tester);
-          await tester.sendEventToBinding(
-            PointerScrollEvent(
-              position: gutter,
-              scrollDelta: const Offset(0, -100),
-            ),
-          );
-          await letPageSettle(tester);
-
-          final at = tester.getRect(noteNumbered(14));
-          expect(at.top, greaterThan(uncutOf(tester, noteNumbered(13)).bottom));
-          expect(
-            uncutOf(tester, noteNumbered(14)).intersect(at).isEmpty,
-            isTrue,
-          );
-        },
-      );
+        final reply = inPage(find.text('Reply 14', findRichText: true));
+        final at = tester.getRect(reply);
+        expect(uncutOf(tester, reply).intersect(at), at);
+      });
     },
   );
 
   testWidgets(
     'Given reduced motion and v1 given the window, its threads beside it, and fourteen open notes of yours on its Try it state, which the page doesn\'t show, '
-    'when the wheel turns a notch down over them, '
-    'then one frame takes them there.',
+    'when the wheel turns a notch up over them, '
+    "then one frame takes Note 13's card to where Note 14's stood.",
     (tester) async {
       setReducedMotion(tester);
       await startWithPage(tester, fourteenBackend(), FakePageWeb());
       await openPageExpanded(tester);
       await openThreads(tester);
-      final before = tester.getTopLeft(noteNumbered(1)).dy;
+      final to = tester.getRect(cardNumbered(14)).bottom;
 
-      await turnWheelOver(tester, noteNumbered(1), 40);
+      await turnWheelOver(tester, cardNumbered(14), -40);
       await tester.pump();
 
-      expect(tester.getTopLeft(noteNumbered(1)).dy, before - 40);
+      expect(tester.getRect(cardNumbered(13)).bottom, to);
     },
   );
 }
+
+/// The card of [fourteenBackend]'s note [at] in the margin.
+Finder cardNumbered(int at) =>
+    inPage(find.bySemanticsLabel(RegExp('^Your note on Target $at(?!\\d)')));
 
 /// v1 seen, and fourteen open notes of yours, Note 1 to Note 14, on rules
 /// of its Try it state, Note 14 with its agent's reply, Reply 14.

@@ -1,0 +1,454 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'page_margin_test.dart' show newNoteCard;
+import 'page_one_margin_test.dart' show restOn, turnWheelOver;
+
+// A page's margin with many threads (the owner, 2026-11-14 00:35, with three
+// captures of page 17's margin, 16 threads; L113): every card whole, never
+// thinner than folded; a pile at each end, of the cards whose elements went
+// past the view that way, the cards on other states in the top's; the card
+// you write in always in sight; the lowest card readable whole; a card
+// rested on moving the others aside.
+
+/// The fixture's notes: twelve on the page's rules at the card's state, one
+/// every 100 of the page's pixels from 40 down, and ten on the Try it
+/// state, which the page doesn't show.
+const ruleCount = 12;
+const elsewhereCount = 10;
+
+/// Rule [index]'s element, at the page's top, in its pixels.
+Rect ruleAt(int index) => Rect.fromLTWH(98, 40.0 + 100 * index, 592, 22);
+
+/// Your note on rule [index].
+PageEntry noteOn(int index) => PageEntry(
+  kind: PageEntryKind.note,
+  at: DateTime(2026, 11, 6, 13, index),
+  id: 'r$index',
+  note: 'r$index',
+  words: 'About rule $index.',
+  version: 1,
+  path: '#rules > li:nth-child(${index + 1})',
+  text: 'Rule $index of the page',
+  address: '#d-card',
+);
+
+/// Your note on the Try it state's step [index].
+PageEntry noteElsewhere(int index) => PageEntry(
+  kind: PageEntryKind.note,
+  at: DateTime(2026, 11, 6, 12, index),
+  id: 't$index',
+  note: 't$index',
+  words: 'About step $index.',
+  version: 1,
+  path: '#steps > li:nth-child(${index + 1})',
+  text: 'Step $index of Try it',
+  address: '#d-tryit',
+);
+
+/// v1 seen, with the fixture's twenty-two notes, all open.
+FakeBackend manyNotesBackend() => PagesPage.backend(
+  row: PagesPage.page.copyWith(seenVersion: 1),
+  view: AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: PagesPage.file,
+    thread: [
+      for (var i = 0; i < elsewhereCount; i++) noteElsewhere(i),
+      for (var i = 0; i < ruleCount; i++) noteOn(i),
+    ],
+  ),
+);
+
+/// A page web whose page shows the twelve rules' elements, at the card's
+/// state, 1,300 of its pixels tall.
+FakePageWeb manyNotesWeb() => FakePageWeb()
+  ..notePlaces.addAll({for (var i = 0; i < ruleCount; i++) 'r$i': ruleAt(i)})
+  ..stateNames.addAll({'#d-card': 'From the card', '#d-tryit': 'Try it'});
+
+/// Shows v1 given the full-HD window, its threads beside it, the page 1,300
+/// of its pixels tall.
+Future<FakePageWeb> showManyNotes(WidgetTester tester) async {
+  final web = manyNotesWeb();
+  await startWithPage(tester, manyNotesBackend(), web);
+  await openPageExpanded(tester);
+  web.shown
+    ..height = 1300
+    ..tellPlaces();
+  await openThreads(tester);
+  await letPageSettle(tester);
+  return web;
+}
+
+/// Scrolls the page [dy] of its pixels down, as it tells the app.
+Future<void> scrollPage(WidgetTester tester, FakePageWeb web, double dy) async {
+  web.shown.scrollBy(dy);
+  await letPageSettle(tester);
+}
+
+/// Your note's card on rule [index].
+Finder ruleCard(int index) => inPage(
+  find.bySemanticsLabel(RegExp('^Your note on Rule $index of the page')),
+);
+
+/// Your note's card on the Try it state's step [index].
+Finder elsewhereCard(int index) => inPage(
+  find.bySemanticsLabel(RegExp('^Your note on Step $index of Try it')),
+);
+
+/// Every card the margin holds.
+List<Finder> get allCards => [
+  for (var i = 0; i < elsewhereCount; i++) elsewhereCard(i),
+  for (var i = 0; i < ruleCount; i++) ruleCard(i),
+];
+
+/// Whether a pointer at [at] reaches what [card] finds, past every clip and
+/// over every card drawn over it.
+bool reaches(WidgetTester tester, Finder card, Offset at) {
+  final target = tester.renderObject(card);
+  return tester
+      .hitTestOnBinding(at)
+      .path
+      .any((entry) => entry.target == target);
+}
+
+/// How each card shows, by its finder's description: the rows a pointer
+/// reaches it at, of its top, its middle and its foot, across its middle.
+/// A card that shows whole is reached at all three; one out of sight, at
+/// none.
+Map<String, List<bool>> rowsShown(WidgetTester tester) => {
+  for (final card in allCards)
+    if (card.evaluate().isNotEmpty)
+      card.describeMatch(Plurality.one): [
+        for (final y in [
+          tester.getRect(card).top + 1,
+          tester.getRect(card).center.dy,
+          tester.getRect(card).bottom - 1,
+        ])
+          reaches(tester, card, Offset(tester.getRect(card).center.dx, y)),
+      ],
+};
+
+/// The cards that show cut: reached at some of their rows and not others.
+List<String> cutCards(WidgetTester tester) => [
+  for (final MapEntry(:key, :value) in rowsShown(tester).entries)
+    if (value.contains(true) && value.contains(false)) key,
+];
+
+/// Whether [card] shows whole, reached at its top, middle and foot.
+bool showsWhole(WidgetTester tester, Finder card) {
+  final rect = tester.getRect(card);
+  return [
+    rect.top + 1,
+    rect.center.dy,
+    rect.bottom - 1,
+  ].every((y) => reaches(tester, card, Offset(rect.center.dx, y)));
+}
+
+/// The cards out of sight past a pile's far edge: above the highest card that
+/// shows whole, for the top's pile, or below the lowest, for the foot's.
+int outOfSight(WidgetTester tester, {required bool above}) {
+  final shown = [
+    for (final card in allCards)
+      if (showsWhole(tester, card)) tester.getRect(card),
+  ];
+  final edge = above
+      ? shown.map((rect) => rect.top).reduce(math.min)
+      : shown.map((rect) => rect.bottom).reduce(math.max);
+  return allCards.where((card) {
+    final rect = tester.getRect(card);
+    final unseen = ![
+      rect.top + 1,
+      rect.center.dy,
+      rect.bottom - 1,
+    ].any((y) => reaches(tester, card, Offset(rect.center.dx, y)));
+    return unseen && (above ? rect.bottom <= edge : rect.top >= edge);
+  }).length;
+}
+
+/// The pile rows' words, as many cards more as each says.
+Finder get pileRows => inMargin(find.textContaining(RegExp(r'^\d+ more$')));
+
+/// What the row of the top's pile says, or the foot's, while it shows and a
+/// pointer reaches it; null while none does.
+String? rowSays(WidgetTester tester, {required bool top}) {
+  final middle = tester.getRect(theMargin).center.dy;
+  for (var i = 0; i < pileRows.evaluate().length; i++) {
+    final row = pileRows.at(i);
+    final at = tester.getCenter(row);
+    if ((at.dy < middle) == top && reaches(tester, row, at)) {
+      return tester.widget<Text>(row).data;
+    }
+  }
+  return null;
+}
+
+/// The row of the top's pile, the one over the margin's middle.
+Finder topRow(WidgetTester tester) => pileRows.at(
+  tester.getCenter(pileRows.first).dy < tester.getRect(theMargin).center.dy
+      ? 0
+      : 1,
+);
+
+void main() {
+  group(
+    'Given v1 given the full-HD window, its threads beside it, twenty-two notes '
+    'on it: twelve on its rules, one every 100 pixels down a page 1,300 '
+    'pixels tall, and ten on the Try it state,',
+    () {
+      testWidgets('when it shows, '
+          'then no card shows cut.', (tester) async {
+        await showManyNotes(tester);
+
+        expect(cutCards(tester), isEmpty);
+      });
+
+      testWidgets('when the page scrolls 300 pixels down, '
+          'then no card shows cut.', (tester) async {
+        final web = await showManyNotes(tester);
+
+        await scrollPage(tester, web, 300);
+
+        expect(cutCards(tester), isEmpty);
+      });
+
+      testWidgets('when the page scrolls 300 pixels down and 150 back up, '
+          'then no card shows cut.', (tester) async {
+        final web = await showManyNotes(tester);
+
+        await scrollPage(tester, web, 300);
+        await scrollPage(tester, web, -150);
+
+        expect(cutCards(tester), isEmpty);
+      });
+
+      testWidgets('when it shows, '
+          'then a card whose element is below the view stands whole at the '
+          "margin's foot.", (tester) async {
+        await showManyNotes(tester);
+
+        final view = tester.getRect(thePage);
+        final below = [
+          for (var i = 0; i < ruleCount; i++)
+            if (view.top + ruleAt(i).top > view.bottom) i,
+        ];
+        expect([
+          for (final i in below)
+            if (showsWhole(tester, ruleCard(i)) &&
+                tester.getRect(ruleCard(i)).bottom <=
+                    tester.getRect(theMargin).bottom)
+              i,
+        ], isNotEmpty);
+      });
+
+      testWidgets('when it shows, '
+          "then the row over the top's pile counts the cards out of sight "
+          'above it.', (tester) async {
+        await showManyNotes(tester);
+
+        expect(
+          rowSays(tester, top: true),
+          '${outOfSight(tester, above: true)} more',
+        );
+      });
+
+      testWidgets('when it shows, '
+          "then the row under the foot's pile counts the cards out of sight "
+          'below it.', (tester) async {
+        await showManyNotes(tester);
+
+        expect(
+          rowSays(tester, top: false),
+          '${outOfSight(tester, above: false)} more',
+        );
+      });
+
+      testWidgets('when a notch turns up over the top\'s pile, '
+          'then its row counts the cards out of sight above it.', (
+        tester,
+      ) async {
+        await showManyNotes(tester);
+
+        await turnWheelOver(tester, elsewhereCard(9), -100);
+        await letPageSettle(tester);
+
+        expect(
+          rowSays(tester, top: true),
+          '${outOfSight(tester, above: true)} more',
+        );
+      });
+
+      testWidgets("when the top's pile's row is clicked, "
+          'then the pile steps a card, the row counting one fewer.', (
+        tester,
+      ) async {
+        await showManyNotes(tester);
+        final before = outOfSight(tester, above: true);
+
+        await tester.tap(topRow(tester));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            out: outOfSight(tester, above: true),
+            says: rowSays(tester, top: true),
+          ),
+          (out: before - 1, says: '${before - 1} more'),
+        );
+      });
+
+      testWidgets('when the page scrolls 300 pixels down, '
+          "rule 11's card alone in the foot's pile, "
+          "then no row shows under the foot's pile.", (tester) async {
+        final web = await showManyNotes(tester);
+
+        await scrollPage(tester, web, 300);
+
+        expect(
+          (
+            whole: showsWhole(tester, ruleCard(11)),
+            row: rowSays(tester, top: false),
+          ),
+          (whole: true, row: null),
+        );
+      });
+
+      testWidgets('when the page scrolls 500 pixels down, '
+          "then rule 3's card, its element above the view, stands whole at "
+          "the margin's top, under the Try it state's cards.", (tester) async {
+        final web = await showManyNotes(tester);
+
+        await scrollPage(tester, web, 500);
+
+        expect(
+          (
+            whole: showsWhole(tester, ruleCard(3)),
+            under: [
+              for (var i = 0; i < elsewhereCount; i++)
+                if (showsWhole(tester, elsewhereCard(i)))
+                  tester.getRect(elsewhereCard(i)).bottom,
+            ].every((bottom) => tester.getRect(ruleCard(3)).top >= bottom),
+          ),
+          (whole: true, under: true),
+        );
+      });
+
+      testWidgets('when the page scrolls to its end, '
+          "then rule 11's card, the lowest, shows whole.", (tester) async {
+        final web = await showManyNotes(tester);
+
+        await scrollPage(
+          tester,
+          web,
+          web.shown.height - web.shown.sizes.last.height,
+        );
+
+        expect(showsWhole(tester, ruleCard(11)), isTrue);
+      });
+
+      testWidgets('when the pointer rests on rule 2\'s card, '
+          "then rule 3's card stands below it as it unfolds, not under it.", (
+        tester,
+      ) async {
+        await showManyNotes(tester);
+
+        await restOn(tester, ruleCard(2));
+        await letPageSettle(tester);
+
+        expect(
+          tester.getRect(ruleCard(3)).top,
+          greaterThanOrEqualTo(tester.getRect(ruleCard(2)).bottom),
+        );
+      });
+
+      testWidgets(
+        'when the pointer rests on the lowest card level with its element, '
+        "the foot's pile right under it, "
+        'then the card above it glides up as it unfolds.',
+        (tester) async {
+          await showManyNotes(tester);
+          final view = tester.getRect(thePage);
+          final lowest = [
+            for (var i = 1; i < ruleCount; i++)
+              if (view.top + ruleAt(i).top < view.bottom &&
+                  showsWhole(tester, ruleCard(i)) &&
+                  showsWhole(tester, ruleCard(i - 1)))
+                i,
+          ].last;
+          final above = tester.getTopLeft(ruleCard(lowest - 1)).dy;
+
+          await restOn(tester, ruleCard(lowest));
+          await letPageSettle(tester);
+
+          expect(tester.getTopLeft(ruleCard(lowest - 1)).dy, lessThan(above));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given v1 given the full-HD window, its threads beside it, the twenty-two '
+    "notes on it, and your new note's card open on rule 5,",
+    () {
+      Future<FakePageWeb> showWriting(WidgetTester tester) async {
+        final web = await showManyNotes(tester);
+        web.shown.tell(
+          PageNoteClick(
+            path: '#rules > li:nth-child(6)',
+            tag: 'li',
+            text: 'Rule 5 of the page',
+            rect: ruleAt(5),
+            viewport: web.shown.sizes.last,
+            address: '#d-card',
+            name: 'From the card',
+          ),
+        );
+        await letPageSettle(tester);
+        return web;
+      }
+
+      /// Moves rule 5 [dy] of the page's pixels up as the page scrolls,
+      /// telling where its element is now.
+      Future<void> scrollWriting(
+        WidgetTester tester,
+        FakePageWeb web,
+        double dy,
+      ) async {
+        web.shown.tell(
+          PageRect(
+            rect: ruleAt(5).translate(0, -dy),
+            viewport: web.shown.sizes.last,
+          ),
+        );
+        await scrollPage(tester, web, dy);
+      }
+
+      testWidgets('when the page scrolls 900 pixels down, '
+          'its rule above the view, '
+          "then the new note's card shows whole.", (tester) async {
+        final web = await showWriting(tester);
+
+        await scrollWriting(tester, web, 900);
+
+        expect(showsWhole(tester, newNoteCard), isTrue);
+      });
+
+      testWidgets('when the page scrolls 900 pixels up, '
+          'its rule below the view, '
+          "then the new note's card shows whole.", (tester) async {
+        final web = await showWriting(tester);
+
+        await scrollWriting(tester, web, -900);
+
+        expect(showsWhole(tester, newNoteCard), isTrue);
+      });
+    },
+  );
+}

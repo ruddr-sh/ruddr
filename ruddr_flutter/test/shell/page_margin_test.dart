@@ -154,7 +154,7 @@ void main() {
 
       testWidgets(
         'when the page scrolls 120 points down, '
-        "then P9's and n1's cards move up with their elements, level with them, and n4's goes up under the margin's head with its element's foot.",
+        "then P9's and n1's cards move up with their elements, level with them, and n4's, its element above the view, stands whole in the pile at the margin's top, above P9's.",
         (tester) async {
           await show(tester);
 
@@ -163,16 +163,19 @@ void main() {
           await tester.pump();
 
           expect(
+            [tester.getTopLeft(p9Card).dy, tester.getTopLeft(n1Card).dy],
             [
-              tester.getTopLeft(n4Card).dy,
-              tester.getTopLeft(p9Card).dy,
-              tester.getTopLeft(n1Card).dy,
-            ],
-            [
-              onScreen(tester, n4Rule).bottom - 120,
               onScreen(tester, p9Rule).top - 120,
               onScreen(tester, n1Rule).top - 120,
             ],
+          );
+          final n4 = tester.getRect(n4Card);
+          expect(
+            (
+              whole: uncutOf(tester, n4Card).intersect(n4) == n4,
+              above: n4.bottom < tester.getTopLeft(p9Card).dy,
+            ),
+            (whole: true, above: true),
           );
         },
       );
