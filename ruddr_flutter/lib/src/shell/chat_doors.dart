@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
+import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
@@ -41,20 +42,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
     final (chat, kind) = of;
     switch (kind) {
       case PanelKind.pages:
-        final pages =
-            ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
-        var any = false;
-        var waiting = 0;
-        for (final page in pages) {
-          // One its agent dropped left its chat's pages (S83).
-          if (page.chat != chat || page.dropped) continue;
-          any = true;
-          if (ref.watch(pageStandingProvider(page.id)).standing ==
-              Standing.waiting) {
-            waiting++;
-          }
-        }
-        return any ? waiting : null;
+        return _pagesWaiting(ref, (page) => page.chat == chat);
       case PanelKind.decisions:
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;
@@ -69,6 +57,29 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
     }
   },
 );
+
+/// How many of project [ProjectId]'s pages wait on you, as its Pages view's
+/// row counts them, as a chat's door counts its own (L121).
+final projectPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
+  (ref, project) => _pagesWaiting(ref, (page) => page.project == project) ?? 0,
+);
+
+/// How many of the pages [holds] takes wait on you, under Waiting on you
+/// in their list ([PageStanding]); null while it takes none. One its agent
+/// dropped left its list (S83).
+int? _pagesWaiting(Ref ref, bool Function(AgentPage page) holds) {
+  final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+  var any = false;
+  var waiting = 0;
+  for (final page in pages) {
+    if (!holds(page) || page.dropped) continue;
+    any = true;
+    if (ref.watch(pageStandingProvider(page.id)).standing == Standing.waiting) {
+      waiting++;
+    }
+  }
+  return any ? waiting : null;
+}
 
 /// Chat [chat]'s doors, as its header and the phone's app bar end in them:
 /// one for each kind the chat has, in the drawing's order.

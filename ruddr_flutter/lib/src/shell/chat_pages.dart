@@ -69,7 +69,9 @@ class ListedPage {
 }
 
 /// A chat's list of pages (How it behaves 2; design page 14): its own, by
-/// where each stands, and its project's others; each the latest first.
+/// where each stands, and its project's others; each the latest first. A
+/// project's holds every page of its chats as its own, and no others
+/// (L121).
 @immutable
 class ChatPages {
   const ChatPages({required this.own, required this.others});
@@ -141,12 +143,36 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
       if (page.chat != id && page.project == project && !page.dropped)
         ?ref.watch(_listedPageProvider(page.id)),
   ];
+  return ChatPages(own: _byStanding(own), others: _latestFirst(others));
+});
+
+/// Project [id]'s list of pages (L121; shell.md, *A Projects view*): every
+/// page of its chats, by where each stands, each the latest first; none an
+/// agent dropped (S83).
+final projectPagesProvider = Provider.autoDispose.family<ChatPages, ProjectId>((
+  ref,
+  id,
+) {
+  final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+  return ChatPages(
+    own: _byStanding([
+      for (final page in pages)
+        if (page.project == id && !page.dropped)
+          ?ref.watch(_listedPageProvider(page.id)),
+    ]),
+    others: const [],
+  );
+});
+
+/// [pages] by where each stands, a group for each that holds any, each the
+/// latest first.
+Map<Standing, List<ListedPage>> _byStanding(List<ListedPage> pages) {
   final byStanding = <Standing, List<ListedPage>>{};
-  for (final listed in _latestFirst(own)) {
+  for (final listed in _latestFirst(pages)) {
     (byStanding[listed.standing.standing] ??= []).add(listed);
   }
-  return ChatPages(own: byStanding, others: _latestFirst(others));
-});
+  return byStanding;
+}
 
 /// [pages], the latest first; of those as late, the one opened last first.
 List<ListedPage> _latestFirst(List<ListedPage> pages) {
@@ -461,11 +487,25 @@ class _Look {
 /// the list in place. A pick opens the page as the panel is, its bar going
 /// back here. Over them, the chat's open live pages, each awake or asleep
 /// (live.md, *The chat's Pages*; L105), which a click shows again: rows in
-/// every style, as a live page has no picture.
+/// every style, as a live page has no picture. A project's, from its Pages
+/// view ([ChatPagesList.ofProject]; L121), is the same list with the
+/// project as its scope: every page of its chats in the three groups, each
+/// naming its chat, and none open or folded after them.
 class ChatPagesList extends HookConsumerWidget {
-  const ChatPagesList({super.key, required this.chat, this.wide = false});
+  const ChatPagesList({super.key, required ChatId this.chat, this.wide = false})
+    : project = null;
 
-  final ChatId chat;
+  const ChatPagesList.ofProject({
+    super.key,
+    required ProjectId this.project,
+    this.wide = false,
+  }) : chat = null;
+
+  /// The chat whose pages it lists; null for a project's.
+  final ChatId? chat;
+
+  /// The project whose pages it lists; null for a chat's.
+  final ProjectId? project;
 
   /// Whether it has the window.
   final bool wide;
@@ -478,7 +518,11 @@ class ChatPagesList extends HookConsumerWidget {
     // The device's style, whatever frame its window takes; the look the
     // frame's.
     final style = ref.watch(pagesStyleProvider(ref.watch(onPhoneProvider)));
-    final ChatPages(:own, :others) = ref.watch(chatPagesProvider(chat));
+    final chat = this.chat;
+    final ChatPages(:own, :others) = ref.watch(switch (this.project) {
+      final project? => projectPagesProvider(project),
+      null => chatPagesProvider(chat!),
+    });
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final project = chats.where((each) => each.id == chat).firstOrNull?.project;
@@ -497,7 +541,9 @@ class ChatPagesList extends HookConsumerWidget {
     String? chatOf(AgentPage page) =>
         chats.where((each) => each.id == page.chat).firstOrNull?.name;
     final panel = ref.read(sidePanelProvider.notifier);
-    final open = ref.watch(livePagesProvider.select((live) => live.of(chat)));
+    final open = chat == null
+        ? const <LivePage>[]
+        : ref.watch(livePagesProvider.select((live) => live.of(chat)));
     final live = ref.read(livePagesProvider.notifier);
     // The panel draws no scrollbar, for calm, as the decisions' list does.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
@@ -511,7 +557,8 @@ class ChatPagesList extends HookConsumerWidget {
       double width, {
       bool others = false,
     }) {
-      String? chatFor(ListedPage listed) => others ? chatOf(listed.page) : null;
+      String? chatFor(ListedPage listed) =>
+          others || chat == null ? chatOf(listed.page) : null;
       void open(ListedPage listed) => panel.pickPage(listed.page.id);
       switch (look.style) {
         case PagesStyle.list:
@@ -796,7 +843,8 @@ class _PageRow extends StatelessWidget {
 
   final VoidCallback onTap;
 
-  /// The chat that holds it, for one of the project's other pages.
+  /// The chat that holds it, for one of the project's other pages, or in
+  /// the project's list.
   final String? chat;
 
   @override
@@ -941,7 +989,8 @@ class _PictureRow extends StatelessWidget {
   final _Look look;
   final VoidCallback onTap;
 
-  /// The chat that holds it, for one of the project's other pages.
+  /// The chat that holds it, for one of the project's other pages, or in
+  /// the project's list.
   final String? chat;
 
   @override
@@ -1010,7 +1059,8 @@ class _PageTile extends StatelessWidget {
   final bool phone;
   final VoidCallback onTap;
 
-  /// The chat that holds it, for one of the project's other pages.
+  /// The chat that holds it, for one of the project's other pages, or in
+  /// the project's list.
   final String? chat;
 
   @override

@@ -19,6 +19,9 @@ enum RailView { chats, projects }
 enum ProjectPage {
   overview('Overview'),
   decisions('Decisions'),
+
+  /// Every page of its chats (L121).
+  pages('Pages'),
   notes('Notes');
 
   const ProjectPage(this.label);

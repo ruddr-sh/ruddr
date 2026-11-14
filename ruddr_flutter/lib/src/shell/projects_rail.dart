@@ -15,6 +15,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
 import 'rail_state.dart';
@@ -41,7 +42,8 @@ bool needsYouIn(
 
 /// The open project's views (app.css's `.pmenu`): Overview, Decisions with
 /// how many of them wait on you (the decisions page's view state, How it
-/// behaves 1), then Notes with how many it has, each with its icon. The one
+/// behaves 1), Pages with how many of its pages wait on you (L121), then
+/// Notes with how many it has, each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
 /// open. On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
@@ -88,6 +90,14 @@ class ProjectViews extends ConsumerWidget {
             count: waiting,
             selected: page == ProjectPage.decisions,
             onTap: () => views.openPage(ProjectPage.decisions),
+          ),
+          ProjectViewRow(
+            key: const ValueKey(ProjectPage.pages),
+            glyph: Glyphs.pages,
+            label: ProjectPage.pages.label,
+            count: ref.watch(projectPagesWaitingProvider(project.id)),
+            selected: page == ProjectPage.pages,
+            onTap: () => views.openPage(ProjectPage.pages),
           ),
           ProjectViewRow(
             key: const ValueKey(ProjectPage.notes),

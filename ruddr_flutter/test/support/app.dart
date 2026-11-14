@@ -148,17 +148,18 @@ Finder inChatArea(String text) =>
     find.descendant(of: find.byType(ChatArea), matching: find.text(text));
 
 /// Opens [project] in the rail's Projects, on [page], its Overview unless
-/// given, as its name in a chat's header and its views do, and lets the
+/// given, as its name in a chat's header and its views do, or on none, its
+/// views and chats alone, as the phone's Projects opens; and lets the
 /// opening end.
 Future<void> showProject(
   WidgetTester tester,
   ProjectId project, {
-  ProjectPage page = ProjectPage.overview,
+  ProjectPage? page = ProjectPage.overview,
 }) async {
   final rail = ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
-  ).read(railProvider.notifier)..openProject(project);
-  if (page != ProjectPage.overview) rail.openPage(page);
+  ).read(railProvider.notifier)..openProject(project, overview: page != null);
+  if (page != null && page != ProjectPage.overview) rail.openPage(page);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

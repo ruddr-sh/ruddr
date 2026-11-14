@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../model/project.dart';
+import '../shell/chat_pages.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_view.dart';
 import '../shell/rail_state.dart';
@@ -10,7 +11,8 @@ import 'page_screen.dart';
 /// from its row in Projects (the shell page's phone, note 2): a list's
 /// screen ([ListScreen]), with ← and the view's name over the project's,
 /// and the desktop header's action in its app bar, the Overview's New chat
-/// or Decisions' Find; then the desktop's view. ← brings Projects back.
+/// Decisions' Find or Pages' style button; then the desktop's view. ←
+/// brings Projects back.
 class ProjectScreen extends StatelessWidget {
   const ProjectScreen({super.key, required this.project, required this.page});
 
@@ -27,11 +29,13 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => [
         Flexible(child: DecisionsFind(project: project)),
       ],
+      ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => const [],
     },
     child: switch (page) {
       ProjectPage.overview => ProjectOverview(project: project),
       ProjectPage.decisions => ProjectDecisions(project: project),
+      ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
     },
   );

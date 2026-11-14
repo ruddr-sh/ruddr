@@ -74,14 +74,19 @@ void main() {
 
       testWidgets(
         'when you tap Projects in the app bar, '
-        "then Larch's views stand over its chats: Overview, Decisions and Notes.",
+        "then Larch's views stand over its chats: Overview, Decisions, Pages and Notes.",
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
           await tapAndSettle(tester, viewLink('Projects'));
 
-          expect(viewNames(tester), ['Overview', 'Decisions', 'Notes']);
+          expect(viewNames(tester), [
+            'Overview',
+            'Decisions',
+            'Pages',
+            'Notes',
+          ]);
           expect(
             tester.getRect(projectView('Notes')).bottom,
             lessThan(tester.getRect(find.byType(ChatRow).first).top),

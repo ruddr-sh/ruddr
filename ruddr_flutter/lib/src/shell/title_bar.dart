@@ -95,6 +95,7 @@ class TitleBar extends ConsumerWidget {
                                 ProjectPage.overview => project.name,
                                 ProjectPage.decisions =>
                                   '${project.name} · Decisions',
+                                ProjectPage.pages => '${project.name} · Pages',
                                 ProjectPage.notes => '${project.name} · Notes',
                               },
                             ),

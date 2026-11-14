@@ -24,6 +24,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'chat_pages.dart';
 import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
@@ -60,7 +61,7 @@ String overviewSummary({
 ].join(' · ');
 
 /// One of [project]'s views, [page], with its header: its Overview, its
-/// Decisions or its Notes. It takes the keyboard, clicks and taps only while
+/// Decisions, its Pages, with the style button, or its Notes. It takes the keyboard, clicks and taps only while
 /// the chat area shows it.
 class ProjectPageView extends ConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
@@ -105,6 +106,18 @@ class ProjectPageView extends ConsumerWidget {
                         ProjectPage.decisions => _DecisionsHeader(
                           project: project,
                         ),
+                        ProjectPage.pages => Row(
+                          children: [
+                            Expanded(
+                              child: _Heading(
+                                title: 'Pages',
+                                detail: project.name,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const PagesStyleButton(),
+                          ],
+                        ),
                         ProjectPage.notes => _Heading(
                           title: 'Notes',
                           detail: project.name,
@@ -119,6 +132,10 @@ class ProjectPageView extends ConsumerWidget {
               child: switch (page) {
                 ProjectPage.overview => ProjectOverview(project: project),
                 ProjectPage.decisions => ProjectDecisions(project: project),
+                ProjectPage.pages => ChatPagesList.ofProject(
+                  project: project.id,
+                  wide: true,
+                ),
                 ProjectPage.notes => ProjectNotes(project: project),
               },
             ),
