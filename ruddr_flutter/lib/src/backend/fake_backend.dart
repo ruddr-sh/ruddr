@@ -1222,6 +1222,10 @@ class FakeBackend implements Backend {
   @override
   Future<void> resume(ChatId chat) async {
     resumes.add(chat);
+    _resume(chat);
+  }
+
+  void _resume(ChatId chat) {
     final paused = _chats.where((each) => each.id == chat).firstOrNull;
     if (paused == null || !paused.paused) return;
     final now = _clock.now();
@@ -1233,12 +1237,124 @@ class FakeBackend implements Backend {
                 agentId: 'resumed:${chat.value}',
                 pausedAt: null,
                 resuming: false,
+                inPauseAll: false,
               )
             : each,
     ];
     _lines(paused, at: now, resumed: true);
     _drain(at: now);
     _giveOwed(chat);
+  }
+
+  /// Each Pause all asked, by whether it was Pause now, in order.
+  final pauseAlls = <bool>[];
+
+  /// How many times Resume all, or Pause all's Cancel, was asked.
+  var resumeAlls = 0;
+
+  /// Pause all as the server does it (S95): refused, its words naming each,
+  /// while a live agent is blocked, on an Allow? or its own dialog; else
+  /// every live agent's row is held by it, an agent at rest paused at once
+  /// and one at work or compacting once its turn or compaction ends
+  /// ([turnsEnd]), or at once [now], as its interrupted turn ends, a Pause
+  /// all that waits joining in.
+  @override
+  Future<void> pauseAll({bool now = false}) async {
+    pauseAlls.add(now);
+    bool live(Chat chat) => chat.agentId != null && !chat.paused;
+    final blocks = [
+      for (final chat in _chats)
+        if (live(chat) &&
+            (chat.approvals.isNotEmpty || chat.stop == AgentStop.ownDialog))
+          'chat ${chat.id.value} is blocked',
+    ];
+    if (blocks.isNotEmpty) {
+      throw Refused(
+        'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
+        'first · ${blocks.join(' · ')}',
+      );
+    }
+    final at = _clock.now();
+    final stopping = [
+      for (final chat in _chats)
+        if (live(chat) &&
+            (now ||
+                (chat.state != AgentState.working &&
+                    chat.compactingSince == null)))
+          chat,
+    ];
+    chats = [
+      for (final each in _chats)
+        if (stopping.any((chat) => chat.id == each.id))
+          each.copyWith(
+            state: AgentState.idle,
+            agentId: null,
+            pausedAt: at,
+            pausing: false,
+            inPauseAll: true,
+          )
+        else if (live(each))
+          each.copyWith(pausing: true, inPauseAll: true)
+        else
+          each,
+    ];
+    for (final chat in stopping) {
+      _lines(chat, at: at, resumed: false);
+    }
+  }
+
+  /// Ends the turns and compactions Pause all waits for: each agent it
+  /// holds that is still pausing pauses, as the server's does once its turn
+  /// or compaction has ended.
+  void turnsEnd() {
+    final at = _clock.now();
+    final ending = [
+      for (final chat in _chats)
+        if (chat.inPauseAll && chat.pausing) chat,
+    ];
+    chats = [
+      for (final each in _chats)
+        if (ending.any((chat) => chat.id == each.id))
+          each.copyWith(
+            state: AgentState.idle,
+            agentId: null,
+            pausedAt: at,
+            pausing: false,
+            compactingSince: null,
+          )
+        else
+          each,
+    ];
+    for (final chat in ending) {
+      _lines(chat, at: at, resumed: false);
+    }
+  }
+
+  /// Resume all, and Pause all's Cancel, as the server does it once each
+  /// agent is up (S95): each pause Pause all holds short of its end called
+  /// off, its agent running on, and each agent it paused resumed, its
+  /// coordinator first; answered with those chats.
+  @override
+  Future<List<ChatId>> resumeAll() async {
+    resumeAlls++;
+    final held = [
+      for (final chat in _chats)
+        if (chat.inPauseAll) chat,
+    ];
+    chats = [
+      for (final each in _chats)
+        if (each.inPauseAll && !each.paused)
+          each.copyWith(pausing: false, inPauseAll: false)
+        else
+          each,
+    ];
+    for (final chat in [
+      ...held.where((chat) => chat.paused && chat.coordinator == null),
+      ...held.where((chat) => chat.paused && chat.coordinator != null),
+    ]) {
+      _resume(chat.id);
+    }
+    return [for (final chat in held) chat.id];
   }
 
   /// Takes [message] back from [chat]'s thread, as the server deletes it.

@@ -1338,6 +1338,56 @@ class PopPanel extends StatelessWidget {
   }
 }
 
+/// A popover's sheet's panel ([Popover.sheetWidth]; app.css's `.sheet`):
+/// on the desktop the surface, [width] wide with its line inside it,
+/// rounded and floating, [padding] around what it holds; in the phone's
+/// sheet as wide as the screen, its top corners rounded, [phonePadding]
+/// around what it holds and its ground under the system's bar at the
+/// screen's foot. What's new is one, and so is Pause all's.
+class SheetPanel extends StatelessWidget {
+  const SheetPanel({
+    super.key,
+    required this.width,
+    required this.padding,
+    required this.phonePadding,
+    required this.child,
+  });
+
+  final double width;
+  final EdgeInsets padding;
+  final EdgeInsets phonePadding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = _Sheet.of(context) != null;
+    return Semantics(
+      container: true,
+      child: Container(
+        width: phone ? null : width,
+        padding: phone
+            ? phonePadding.copyWith(
+                bottom:
+                    phonePadding.bottom + MediaQuery.paddingOf(context).bottom,
+              )
+            : padding,
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: phone
+              ? const BorderRadius.vertical(top: Radius.circular(16))
+              : BorderRadius.circular(Radii.float),
+          border: phone
+              ? null
+              : PixelBorder.allOf(context, color: palette.line, width: 1),
+          boxShadow: palette.shadow2,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// A menu's item (app.css's `.menu-i`): a check when it is the choice made,
 /// or its [glyph], its words, and what else it holds at its end. Words
 /// longer than the menu holds end in …. One with a glyph and nothing to do

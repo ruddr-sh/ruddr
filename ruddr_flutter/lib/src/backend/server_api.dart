@@ -34,6 +34,12 @@ abstract interface class ServerApi {
   /// `agents.resume(chatId)`.
   Future<wire.AgentView> resume(int chatId);
 
+  /// `agents.pauseAll(now)`.
+  Future<void> pauseAll({required bool now});
+
+  /// `agents.resumeAll()`.
+  Future<List<int>> resumeAll();
+
   /// `agents.interrupt(agentId)`.
   Future<void> interrupt(String agentId);
 
@@ -305,6 +311,13 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.AgentView> resume(int chatId) => client.agents.resume(chatId);
+
+  @override
+  Future<void> pauseAll({required bool now}) =>
+      client.agents.pauseAll(now: now);
+
+  @override
+  Future<List<int>> resumeAll() => client.agents.resumeAll();
 
   @override
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);

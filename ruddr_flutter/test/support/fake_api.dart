@@ -124,6 +124,30 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Why Pause all is refused, as the server words it while an agent is
+  /// blocked; null while it pauses.
+  String? pauseAllBlocked;
+
+  /// The chats Resume all brings back.
+  var resumedAll = <int>[];
+
+  @override
+  Future<void> pauseAll({required bool now}) async {
+    calls.add(['pauseAll', now]);
+    if (pauseAllBlocked case final words?) {
+      throw wire.AgentException(
+        kind: wire.AgentErrorKind.blocked,
+        message: words,
+      );
+    }
+  }
+
+  @override
+  Future<List<int>> resumeAll() async {
+    calls.add(['resumeAll']);
+    return resumedAll;
+  }
+
   @override
   Future<void> interrupt(String agentId) async =>
       calls.add(['interrupt', agentId]);

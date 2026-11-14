@@ -397,9 +397,13 @@ class NeedsYou extends StatelessWidget {
 /// ([openItem]). On the desktop, resting on a row of Needs you's shows what
 /// waits there in a card beside it ([NeedCard]).
 class NeedRow extends HookConsumerWidget {
-  const NeedRow({super.key, required this.need});
+  const NeedRow({super.key, required this.need, this.onOpen});
 
   final Need need;
+
+  /// Tells that it opened its item, as for what it is in to close, as
+  /// Pause all's list of what blocks it does (the shell page, pausewait).
+  final VoidCallback? onOpen;
 
   /// From the row's right edge to its card: the rail's room beside its
   /// rows, its line and the gap past it (round2.html's `.hq`).
@@ -546,6 +550,7 @@ class NeedRow extends HookConsumerWidget {
         case null:
           openItem(ref, chat.id, shows: shows);
       }
+      onOpen?.call();
     }
 
     final project = decides && chat.project.isNotEmpty;

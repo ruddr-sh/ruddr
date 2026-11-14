@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
+import 'time.dart';
 
 /// The machine as the server read it last (SPEC §23), the last reading
 /// standing while its stream opens again after a drop. Until the first
@@ -215,9 +216,7 @@ String? wslDiskDetail(Machine machine) =>
 String? resetLabel(DateTime? resetsAt, DateTime now) {
   final minutes = _minutesTo(resetsAt, now);
   if (minutes == null) return null;
-  if (minutes >= _day) return '${minutes ~/ _day}d ${minutes % _day ~/ 60}h';
-  if (minutes >= 60) return '${minutes ~/ 60}h ${minutes % 60}m';
-  return '${minutes}m';
+  return shortSpanLabel(minutes);
 }
 
 /// [resetLabel] in words, as a tip says it: 2 days 18 hours, 2 hours 10

@@ -404,7 +404,6 @@ class TreeRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
     final coordinator = this.coordinator;
     final member = coordinator != null;
     final ended = hasEnded(chat);
@@ -433,160 +432,202 @@ class TreeRow extends HookConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = TreeColumns.at(constraints.maxWidth);
-        return TouchTarget(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
-            onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, row) => Container(
-                  height: member ? 26 : 30,
-                  padding: EdgeInsets.only(left: member ? 40 : 6, right: 8),
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                    borderRadius: BorderRadius.circular(Radii.control),
-                  ),
-                  child: row,
+        return TreeRowFrame(
+          chat: chat,
+          member: member,
+          height: member ? 26 : 30,
+          hangFrom: 8,
+          ring: palette.page,
+          dim: ended,
+          onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+          children: [
+            SizedBox(
+              width: math.max(0, (member ? 164 : 190) - columns.narrower),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (coordinator != null)
+                      TextSpan(text: teamNameOf(chat, coordinator))
+                    else
+                      TextSpan(
+                        text: chat.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          // Muted until its agent titles it.
+                          color: chat.titled ? palette.ink : palette.ink3,
+                        ),
+                      ),
+                    TextSpan(text: ' · ${chat.kind.label}', style: muted),
+                  ],
                 ),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  child: Stack(
-                    clipBehavior: Clip.none,
+              ),
+            ),
+            if (columns.word) ...[
+              const SizedBox(width: 10),
+              SizedBox(width: 56, child: Text(word)),
+            ],
+            const SizedBox(width: 10),
+            Expanded(child: step),
+            if (columns.context) ...[
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  switch (chat.context) {
+                    final held? => tokensLabel(held.tokens),
+                    null => '',
+                  },
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+            if (columns.cache) ...[
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 176,
+                child: Text.rich(
+                  TextSpan(
+                    style: muted,
                     children: [
-                      if (member)
-                        // The line from its chat's avatar down to it (app.css's
-                        // `.pt-r.m::before`).
-                        Positioned(
-                          left: -23,
-                          top: -8,
-                          width: 12,
-                          bottom: 13,
-                          child: CustomPaint(
-                            painter: _Hang(
-                              color: palette.line2,
-                              ratio: lineRatioOf(context),
-                            ),
+                      TextSpan(text: cache.cache),
+                      if (cache.compacts case final compacts?) ...[
+                        const TextSpan(text: ', '),
+                        TextSpan(
+                          text: compacts,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink2,
                           ),
                         ),
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: member ? 16 : 24,
-                            child: Center(
-                              child: member
-                                  ? MemberAvatar(
-                                      member: chat,
-                                      ring: palette.page,
-                                      dim: ended,
-                                    )
-                                  : ChatAvatar(
-                                      chat: chat,
-                                      size: 24,
-                                      ring: palette.page,
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          SizedBox(
-                            width: math.max(
-                              0,
-                              (member ? 164 : 190) - columns.narrower,
-                            ),
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  if (coordinator != null)
-                                    TextSpan(
-                                      text: teamNameOf(chat, coordinator),
-                                    )
-                                  else
-                                    TextSpan(
-                                      text: chat.name,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w500,
-                                        // Muted until its agent titles it.
-                                        color: chat.titled
-                                            ? palette.ink
-                                            : palette.ink3,
-                                      ),
-                                    ),
-                                  TextSpan(
-                                    text: ' · ${chat.kind.label}',
-                                    style: muted,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (columns.word) ...[
-                            const SizedBox(width: 10),
-                            SizedBox(width: 56, child: Text(word)),
-                          ],
-                          const SizedBox(width: 10),
-                          Expanded(child: step),
-                          if (columns.context) ...[
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                switch (chat.context) {
-                                  final held? => tokensLabel(held.tokens),
-                                  null => '',
-                                },
-                                textAlign: TextAlign.right,
-                                style: const TextStyle(
-                                  fontFamily: Fonts.mono,
-                                  fontSize: 11.5,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (columns.cache) ...[
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              width: 176,
-                              child: Text.rich(
-                                TextSpan(
-                                  style: muted,
-                                  children: [
-                                    TextSpan(text: cache.cache),
-                                    if (cache.compacts
-                                        case final compacts?) ...[
-                                      const TextSpan(text: ', '),
-                                      TextSpan(
-                                        text: compacts,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w500,
-                                          color: palette.ink2,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                      ],
                     ],
                   ),
                 ),
               ),
-            ),
-          ),
+            ],
+          ],
         );
       },
     );
+  }
+}
+
+/// An agent's row in a tree of chats with their members under them (app.css's
+/// `.pt-r`), the Overview's ([TreeRow]) and Pause all's sheet's: on the
+/// hover's ground while the pointer rests on it, its avatar, a chat's, or
+/// for a [member] its team's, hanging from its chat's by a line that starts
+/// [hangFrom] above it, then [children] in the row's type. With [onTap] a
+/// tap does that.
+class TreeRowFrame extends HookWidget {
+  const TreeRowFrame({
+    super.key,
+    required this.chat,
+    required this.member,
+    required this.height,
+    required this.hangFrom,
+    required this.ring,
+    required this.children,
+    this.dim = false,
+    this.onTap,
+  });
+
+  final Chat chat;
+
+  /// Whether it is a member's row, under its chat's.
+  final bool member;
+
+  final double height;
+
+  /// How far above it the line it hangs from starts: as far as the room
+  /// between it and the row over it.
+  final double hangFrom;
+
+  /// The ground around its avatar (app.css's `--ring`).
+  final Color ring;
+
+  /// Whether a member's avatar is drawn faded, as an ended one's.
+  final bool dim;
+
+  final VoidCallback? onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final tap = onTap;
+    Widget row = StateFade(
+      on: hovered.value,
+      builder: (context, t, row) => Container(
+        height: height,
+        padding: EdgeInsets.only(left: member ? 40 : 6, right: 8),
+        decoration: BoxDecoration(
+          color: palette.hoverRaised.withValues(
+            alpha: palette.hoverRaised.a * t,
+          ),
+          borderRadius: BorderRadius.circular(Radii.control),
+        ),
+        child: row,
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (member)
+              // The line from its chat's avatar down to it (app.css's
+              // `.pt-r.m::before`), to its middle.
+              Positioned(
+                left: -23,
+                top: -hangFrom,
+                width: 12,
+                bottom: height / 2,
+                child: CustomPaint(
+                  painter: _Hang(
+                    color: palette.line2,
+                    ratio: lineRatioOf(context),
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                SizedBox(
+                  width: member ? 16 : 24,
+                  child: Center(
+                    child: member
+                        ? MemberAvatar(member: chat, ring: ring, dim: dim)
+                        : ChatAvatar(chat: chat, size: 24, ring: ring),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ...children,
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    row = MouseRegion(
+      cursor: tap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: tap == null
+          ? row
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: tap,
+              child: row,
+            ),
+    );
+    return tap == null ? row : TouchTarget(child: row);
   }
 }
 

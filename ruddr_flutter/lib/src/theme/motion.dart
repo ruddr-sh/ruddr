@@ -66,6 +66,20 @@ class Motion {
   /// again (avatars.md, *Light on the GPU*).
   static const loopStep = Duration(milliseconds: 50);
 
+  /// How long Pause all and Resume all are held before they pull (shell.md,
+  /// *A handbrake, not a button*): a second, under reduced motion too, as
+  /// the hold is no motion but what makes them hard to pull by accident.
+  static const holdFor = Duration(seconds: 1);
+
+  /// How long the hold's fill takes as it measures [holdFor]: all of it, or
+  /// none under reduced motion, which fills it at once.
+  Duration get hold => _instant ? Duration.zero : holdFor;
+
+  /// The hold's fill's curve, the one place the curve gives way (motion.md,
+  /// *Pause all and Resume all*): linear, because the fill measures the
+  /// hold.
+  static const Curve holdCurve = Curves.linear;
+
   Duration _of(int milliseconds) {
     return _instant ? Duration.zero : Duration(milliseconds: milliseconds);
   }

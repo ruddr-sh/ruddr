@@ -1,0 +1,698 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/project.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/whole_pixels.dart';
+import 'live_line.dart';
+import 'needs_you.dart';
+import 'pause.dart';
+import 'project_view.dart';
+import 'team.dart';
+import 'time.dart';
+
+// Pause all and Resume all (S95; shell.md, *A handbrake, not a button*;
+// the shell page's pausewait, pausing and paused states): what the chats'
+// rows say of it, the words the status bar and the phone's foot say it in,
+// the sheet of its steps, what blocks it, and the line a chat it holds
+// shows over its composer.
+
+/// Where Pause all stands, as the chats' rows say it and your Resume all
+/// on this device does.
+enum PauseAllStep {
+  /// It holds no chat: Pause all can be pulled.
+  none,
+
+  /// An agent it holds hasn't paused yet.
+  pausing,
+
+  /// Every agent it holds has paused: Resume all can be pulled.
+  paused,
+
+  /// You pulled Resume all, or its Cancel, here, and an agent it held isn't
+  /// back yet.
+  resuming,
+}
+
+/// Pause all as it stands: its [step] and the chats it [held], as their
+/// rows hold it ([Chat.inPauseAll]).
+@immutable
+class PauseAll {
+  const PauseAll({required this.step, required this.held, required this.of});
+
+  final PauseAllStep step;
+  final List<Chat> held;
+
+  /// How many agents it held as Resume all was pulled, which it counts
+  /// back to; as many as it holds otherwise.
+  final int of;
+
+  /// How many chats hold its agents: those it holds, less the members
+  /// whose coordinators it holds.
+  int get chats => listedChats(held).length;
+
+  /// How many of its agents have paused.
+  int get stopped => held.where((chat) => chat.paused).length;
+
+  /// How many of its agents' turns still run, which it waits for.
+  int get turns =>
+      held.where((chat) => chat.underway == Underway.turnEnding).length;
+
+  /// How many of the agents Resume all brings back are back.
+  int get back => math.max(0, of - held.length);
+
+  /// When the last of its agents to pause paused; null before one did.
+  DateTime? get pausedAt => held
+      .map((chat) => chat.pausedAt)
+      .nonNulls
+      .fold(
+        null,
+        (DateTime? last, at) => last == null || at.isAfter(last) ? at : last,
+      );
+}
+
+/// Whether [chat]'s agent is one Pause all pauses: live, and not paused.
+bool pausable(Chat chat) => chat.agentId != null && !chat.paused;
+
+/// The live agents of [chats] that keep Pause all from starting, as the
+/// server tells them (S95): one with an Allow?, whoever it goes to, or
+/// stopped at its own dialog.
+List<Chat> pauseBlockers(List<Chat> chats) => [
+  for (final chat in chats)
+    if (pausable(chat) &&
+        (chat.approvals.isNotEmpty || chat.stop == AgentStop.ownDialog))
+      chat,
+];
+
+/// What blocks Pause all as Needs you lists it (the shell page, pausewait,
+/// note 2): each live agent's Allow? and stop at its own dialog that reach
+/// you, in Needs you's order.
+List<Need> pauseBlockingNeeds(List<Chat> chats) => [
+  for (final need in needsOf(chats))
+    if (need.entries.isEmpty &&
+        pausable(need.chat) &&
+        (need.approval != null || need.chat.stop == AgentStop.ownDialog))
+      need,
+];
+
+/// Whether Pause all waits for [chat]'s agent, its turn or its compaction
+/// still running, so that its sheet shows what it waits for.
+bool waitsOnTurn(Chat chat) =>
+    chat.state == AgentState.working || chat.compactingSince != null;
+
+/// What became of a pull of Pause all ([PauseAllAsks.pull]).
+enum PauseAllPulled {
+  /// The server took it: its pauses are under way.
+  taken,
+
+  /// The server refused it, as an agent is blocked on you: nothing paused.
+  refused,
+
+  /// It failed on its way, or its answer was lost: reported, the rows then
+  /// saying what the server did.
+  lost,
+}
+
+/// What you asked of Pause all on this device, until its chats say the
+/// rest: Pause now, and the agents it held as you pulled Resume all.
+typedef PauseAllAsked = ({bool hurried, int? resuming});
+
+final pauseAllAsksProvider = NotifierProvider<PauseAllAsks, PauseAllAsked>(
+  PauseAllAsks.new,
+);
+
+class PauseAllAsks extends Notifier<PauseAllAsked> {
+  @override
+  PauseAllAsked build() {
+    // Once it holds no chat, what you asked of it is done.
+    ref.listen(chatsProvider, (_, chats) {
+      final holds = (chats.value ?? const <Chat>[]).any(
+        (chat) => chat.inPauseAll,
+      );
+      if (!holds && (state.hurried || state.resuming != null)) {
+        state = (hurried: false, resuming: null);
+      }
+    });
+    return (hurried: false, resuming: null);
+  }
+
+  /// Pulls Pause all, and answers what became of it: taken, its pauses
+  /// under way; refused, as an agent is blocked; or lost on its way, which
+  /// is reported, the rows then saying what the server did.
+  Future<PauseAllPulled> pull() async {
+    try {
+      await ref.read(backendProvider).pauseAll();
+      return PauseAllPulled.taken;
+    } on Refused {
+      return PauseAllPulled.refused;
+    } catch (error, stack) {
+      _report(error, stack, 'while pulling Pause all');
+      return PauseAllPulled.lost;
+    }
+  }
+
+  /// Pause now: each turn Pause all waits for is interrupted (the shell
+  /// page, pausing, note 2). Refused, as an agent asks for you meanwhile,
+  /// or failed, it's reported, and Pause now can be pressed again.
+  void now() {
+    state = (hurried: true, resuming: state.resuming);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .pauseAll(now: true)
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              if (ref.mounted) {
+                state = (hurried: false, resuming: state.resuming);
+              }
+              _report(error, stack, 'while pausing all now');
+            },
+          ),
+    );
+  }
+
+  /// Resume all, or Pause all's Cancel: every agent it stopped comes back,
+  /// and what didn't stop yet runs on; [held] counts those it holds now,
+  /// back to which the bar counts.
+  void resumeAll(int held) {
+    state = (hurried: false, resuming: held);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .resumeAll()
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              if (ref.mounted) {
+                state = (hurried: state.hurried, resuming: null);
+              }
+              _report(error, stack, 'while resuming all');
+            },
+          ),
+    );
+  }
+}
+
+void _report(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+
+/// Pause all as it stands now ([PauseAll]).
+final pauseAllProvider = Provider<PauseAll>((ref) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final asked = ref.watch(pauseAllAsksProvider);
+  final held = [
+    for (final chat in chats)
+      if (chat.inPauseAll) chat,
+  ];
+  final step = switch (asked.resuming) {
+    _ when held.isEmpty => PauseAllStep.none,
+    _? => PauseAllStep.resuming,
+    null when held.any((chat) => !chat.paused) => PauseAllStep.pausing,
+    null => PauseAllStep.paused,
+  };
+  return PauseAll(step: step, held: held, of: asked.resuming ?? held.length);
+});
+
+/// [count] agents in [chats] chats, each in the singular for one.
+String agentsInChats(int count, int chats) =>
+    '$count ${count == 1 ? 'agent' : 'agents'} in '
+    '$chats ${chats == 1 ? 'chat' : 'chats'}';
+
+/// What the status bar and the phone's foot say of [all] at [now] (the
+/// shell page, pausing and paused): how many have stopped while it pauses;
+/// when, and what, it paused; how many are back as it resumes; nothing
+/// while it holds no chat.
+String? pauseAllWords(PauseAll all, DateTime now) => switch (all.step) {
+  PauseAllStep.none => null,
+  PauseAllStep.pausing =>
+    'Pausing · ${all.stopped} of ${all.held.length} stopped',
+  PauseAllStep.paused => [
+    whenLabelOf('Paused', all.pausedAt ?? now, now),
+    agentsInChats(all.held.length, all.chats),
+  ].join(' · '),
+  PauseAllStep.resuming => 'Resuming · ${all.back} of ${all.of} back',
+};
+
+/// What opens Pause all's sheets, for the control [PauseAllPopovers]
+/// builds: [pause], once its hold pulls Pause all; [resume], once Resume
+/// all's does; and [sheet], which shows its steps again.
+typedef PauseAllPulls = ({
+  VoidCallback pause,
+  VoidCallback resume,
+  VoidCallback sheet,
+});
+
+/// Where Pause all and Resume all are pulled, the status bar's end or the
+/// phone's foot, as [builder] builds it with what pulls them, and what
+/// they open over it, growing from it (motion.md, *Sheets, menus and
+/// popovers*): while any agent is blocked, what blocks it ([PauseWaits]),
+/// over its end, as it does too once the server refuses it so; otherwise,
+/// once the server takes it, while any agent's turn runs, Pause all's sheet
+/// of its steps ([PausingSheet]), over the window. With every agent at
+/// rest, each pauses at once, and the bar says so with no sheet; with
+/// nothing running, Pause all has nothing to pause, and nothing opens.
+class PauseAllPopovers extends HookConsumerWidget {
+  const PauseAllPopovers({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, PauseAllPulls pulls) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sheetOpens = useState(0);
+    final waitOpens = useState(0);
+    void pause() {
+      final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+      if (pauseBlockers(chats).isNotEmpty) {
+        waitOpens.value++;
+        return;
+      }
+      final takes = chats.where(pausable);
+      if (takes.isEmpty) return;
+      final waits = takes.any(waitsOnTurn);
+      unawaited(
+        ref.read(pauseAllAsksProvider.notifier).pull().then((pulled) {
+          if (!context.mounted) return;
+          switch (pulled) {
+            case PauseAllPulled.refused:
+              waitOpens.value++;
+            case PauseAllPulled.taken when waits:
+              sheetOpens.value++;
+            case PauseAllPulled.taken || PauseAllPulled.lost:
+              break;
+          }
+        }),
+      );
+    }
+
+    void resume() => ref
+        .read(pauseAllAsksProvider.notifier)
+        .resumeAll(ref.read(pauseAllProvider).held.length);
+    void sheet() => sheetOpens.value++;
+    return Popover(
+      sheetWidth: PausingSheet.width,
+      openOn: sheetOpens.value,
+      anchor: (context, _) => Popover(
+        over: true,
+        gap: 8,
+        openOn: waitOpens.value,
+        anchor: (context, _) =>
+            builder(context, (pause: pause, resume: resume, sheet: sheet)),
+        panel: (context, close) => PauseWaits(onClose: close),
+      ),
+      panel: (context, close) => PausingSheet(onClose: close),
+    );
+  }
+}
+
+/// Runs [change] once the frame is built, while [context] is: what floats
+/// takes no change while the tree builds.
+void _afterFrame(BuildContext context, VoidCallback change) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) change();
+    });
+
+/// What a held Pause all opens while an agent is blocked (the shell page,
+/// pausewait): nothing has paused, and what blocks it, as Needs you lists
+/// it, each row opening its item as it does there and folding this away.
+/// Once nothing blocks, it folds away, and Pause all can be pulled again.
+class PauseWaits extends HookConsumerWidget {
+  const PauseWaits({super.key, required this.onClose});
+
+  final VoidCallback onClose;
+
+  /// Its width, as the page draws it.
+  static const width = 340.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final needs = pauseBlockingNeeds(chats);
+    final blocked = math.max(1, pauseBlockers(chats).length);
+    final listed = useRef(false);
+    if (needs.isNotEmpty) listed.value = true;
+    final cleared = listed.value && needs.isEmpty;
+    useEffect(() {
+      if (cleared) _afterFrame(context, onClose);
+      return null;
+    }, [cleared]);
+    return PopPanel(
+      width: width,
+      children: [
+        const Text(
+          'Pause all waits for you',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          blocked == 1
+              ? 'An agent is blocked on you. Answer it first; nothing has '
+                    'paused.'
+              : '$blocked agents are blocked on you. Answer them first; '
+                    'nothing has paused.',
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            height: 1.45,
+            color: palette.ink3,
+          ),
+        ),
+        for (final need in needs)
+          // Out past the panel's room by the row's own, as the page's
+          // `.lrow` stands, so that its words line up with those above.
+          LayoutBuilder(
+            key: ValueKey(need.id),
+            builder: (context, constraints) => OverflowBox(
+              fit: OverflowBoxFit.deferToChild,
+              minWidth: constraints.maxWidth + 16,
+              maxWidth: constraints.maxWidth + 16,
+              child: NeedRow(need: need, onOpen: onClose),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Pause all's sheet (the shell page, pausing): over the window, what it
+/// pauses, and how many turns it waits for; then each chat as its
+/// coordinator's row, with its members under it, a line between projects,
+/// each row with its step, in the live line's words ([underwayLabel]), or
+/// Stopped once paused, and how long its session has run; then Cancel,
+/// which resumes what already stopped, and Pause now, which interrupts the
+/// turns it waits for and then is spent. It folds back into its control
+/// once every agent has stopped, as the bar says Paused; Escape, or a click
+/// beside it, puts it away while the pause goes on, and the bar's Pausing
+/// brings it back.
+class PausingSheet extends HookConsumerWidget {
+  const PausingSheet({super.key, required this.onClose});
+
+  final VoidCallback onClose;
+
+  /// Its width on the desktop, its line around it.
+  static const width = 600.0 + 2;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
+    final all = ref.watch(pauseAllProvider);
+    final asked = ref.watch(pauseAllAsksProvider);
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+    // What it pauses: what it holds, or until the rows say so, what it
+    // takes, the live agents.
+    final rows = all.held.isNotEmpty
+        ? all.held
+        : [
+            for (final chat in chats)
+              if (pausable(chat)) chat,
+          ];
+    final seen = useRef(false);
+    if (all.held.isNotEmpty) seen.value = true;
+    final done = seen.value && all.step != PauseAllStep.pausing;
+    useEffect(() {
+      if (done) _afterFrame(context, onClose);
+      return null;
+    }, [done]);
+    final turns = rows
+        .where((chat) => chat.underway == Underway.turnEnding)
+        .length;
+    final intro = [
+      '${agentsInChats(rows.length, listedChats(rows).length)}.',
+      if (turns == 1)
+        '1 turn is still running, and its agent stops once it ends.'
+      else if (turns > 1)
+        '$turns turns are still running, and each agent stops once its '
+            'turn ends.',
+    ].join(' ');
+    final tree = [
+      for (final (index, (_, chats)) in _byProject(rows, projects).indexed) ...[
+        if (index > 0)
+          PixelLine(
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            color: palette.line,
+          ),
+        for (final (at, chat) in chats.indexed) ...[
+          Padding(
+            padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
+            child: PausingRow(chat: chat),
+          ),
+          for (final member in membersOf(chat, rows))
+            PausingRow(chat: member, coordinator: chat),
+        ],
+      ],
+    ];
+    final cancel = Button(
+      label: 'Cancel',
+      tall: phone,
+      small: false,
+      onPressed: () {
+        ref
+            .read(pauseAllAsksProvider.notifier)
+            .resumeAll(ref.read(pauseAllProvider).held.length);
+        onClose();
+      },
+    );
+    final now = Button(
+      label: 'Pause now',
+      glyph: Glyphs.pause,
+      look: ButtonLook.danger,
+      tall: phone,
+      onPressed: asked.hurried
+          ? null
+          : () => ref.read(pauseAllAsksProvider.notifier).now(),
+    );
+    return SheetPanel(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      phonePadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (phone)
+            const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 10)),
+          Text(
+            'Pausing all',
+            style: TextStyle(
+              fontSize: FontSizes.l,
+              fontWeight: FontWeight.w600,
+              height: Fonts.height,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            intro,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+          const SizedBox(height: 10),
+          Flexible(
+            child: SingleChildScrollView(
+              controller: Popover.scrollOf(context),
+              primary: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: tree,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(children: [cancel, const Spacer(), now]),
+        ],
+      ),
+    );
+  }
+}
+
+/// [chats]' chats, those its coordinator's team doesn't hold, by project:
+/// the projects in their own order, then any the app doesn't list, and in
+/// each the oldest chat first (the owner's answer on A86, 7).
+List<(String, List<Chat>)> _byProject(
+  List<Chat> chats,
+  List<Project> projects,
+) {
+  final order = {
+    for (final (index, project) in projects.indexed) project.id: index,
+  };
+  final groups = <String, List<Chat>>{};
+  for (final chat in listedChats(chats)) {
+    (groups[chat.project] ??= []).add(chat);
+  }
+  int rank(List<Chat> group) => order[group.first.projectId] ?? projects.length;
+  final ordered = groups.entries.toList()
+    ..sort((a, b) {
+      final ranked = rank(a.value).compareTo(rank(b.value));
+      return ranked != 0 ? ranked : a.key.compareTo(b.key);
+    });
+  return [
+    for (final MapEntry(:key, :value) in ordered)
+      (key, value..sort((a, b) => a.id.value.compareTo(b.id.value))),
+  ];
+}
+
+/// An agent's row on Pause all's sheet (app.css's `.ptree .pt-r`): its
+/// avatar and its name, a chat's in bold with its project, or a member's
+/// in its team; the step its pause is at; and how long its session has run.
+class PausingRow extends HookConsumerWidget {
+  const PausingRow({super.key, required this.chat, this.coordinator});
+
+  final Chat chat;
+
+  /// Its chat's coordinator, when it is a member.
+  final Chat? coordinator;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final coordinator = this.coordinator;
+    final since = chat.sessionSince;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => since == null ? null : ranLabelChanges(since, now),
+    );
+    final muted = TextStyle(color: palette.ink3);
+    final Widget step = switch (chat) {
+      Chat(paused: true) => Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '✓',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: palette.positive,
+              ),
+            ),
+            const WidgetSpan(child: SizedBox(width: 6)),
+            const TextSpan(text: 'Stopped'),
+          ],
+        ),
+      ),
+      Chat(:final underway?) => Text(
+        underwayLabel(underway, chat.context),
+        style: muted,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+    final name = Text.rich(
+      coordinator != null
+          ? TextSpan(text: teamNameOf(chat, coordinator))
+          : TextSpan(
+              children: [
+                TextSpan(
+                  text: chat.name,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: palette.ink,
+                  ),
+                ),
+                if (chat.project.isNotEmpty)
+                  TextSpan(text: ' · ${chat.project}', style: muted),
+              ],
+            ),
+    );
+    return TreeRowFrame(
+      chat: chat,
+      member: coordinator != null,
+      height: coordinator != null ? 22 : 26,
+      hangFrom: 6,
+      ring: palette.surface,
+      children: [
+        // The step takes at most three fifths of the room it shares with
+        // the name, so that a member's name stays whole beside a long
+        // step on the phone, the step's words ending short first.
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, room) => Row(
+              children: [
+                Expanded(child: name),
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: room.maxWidth * 3 / 5),
+                  child: step,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 56,
+          child: Text(
+            since == null ? '' : ranLabel(since, now),
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontFamily: Fonts.mono,
+              fontSize: 11.5,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: palette.ink3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The line over the composer of a chat Pause all holds, once its agent
+/// paused (the shell page, paused, its pin 3): it paused with everything
+/// else, and Resume this chat brings it back alone, as its header's Resume
+/// does, off while it resumes.
+class PausedWithAll extends ConsumerWidget {
+  const PausedWithAll({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final asked = ref.watch(keptPausesProvider.select((kept) => kept[chat.id]));
+    final resuming = asked == false || chat.resuming;
+    return Row(
+      spacing: 8,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.ink4,
+            shape: BoxShape.circle,
+          ),
+          child: const SizedBox.square(dimension: 6),
+        ),
+        Flexible(
+          child: Text(
+            'Paused with everything else.',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        ),
+        Button(
+          label: 'Resume this chat',
+          small: true,
+          onPressed: resuming
+              ? null
+              : () => ref.read(keptPausesProvider.notifier).resume(chat.id),
+        ),
+      ],
+    );
+  }
+}

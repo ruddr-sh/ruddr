@@ -1,0 +1,98 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+
+import '../support/fake_api.dart';
+import '../support/wire_fixtures.dart';
+import 'server_backend_test.dart'
+    show backendOver, heard, searchRow, snapshotOf;
+
+// Pause all and Resume all over the server's calls (S95; A86): the row's
+// hold and its session's start, and the calls, a refusal included.
+
+void main() {
+  test("Given Retry fix's row held by Pause all, its session begun at 12:10, "
+      'when the app maps it, '
+      'then the chat is held by Pause all, its session since 12:10.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        inPauseAll: true,
+        sessionSince: DateTime.utc(2026, 11, 6, 12, 10),
+      ),
+    );
+
+    expect(
+      (chat.inPauseAll, chat.sessionSince),
+      (true, DateTime.utc(2026, 11, 6, 12, 10)),
+    );
+  });
+
+  test("Given Retry fix's row from a server that says nothing of Pause all, "
+      'when the app maps it, '
+      'then the chat is held by no Pause all, its session unread.', () {
+    final chat = chatOf(retryFixRow());
+
+    expect((chat.inPauseAll, chat.sessionSince), (false, null));
+  });
+
+  group('Given Search listed, its agent in t8,', () {
+    late FakeApi api;
+    late ServerBackend backend;
+
+    setUp(() async {
+      api = FakeApi();
+      backend = backendOver(api);
+      heard(backend.watchChats());
+      await pumpEventQueue();
+      await api.list(snapshotOf([searchRow()]));
+    });
+
+    test('when you pull Pause all, '
+        'then the server is asked to pause all at each turn\'s end.', () async {
+      await backend.pauseAll();
+
+      expect(api.calls, [
+        ['pauseAll', false],
+      ]);
+    });
+
+    test('when you press Pause now, '
+        'then the server is asked to pause all now.', () async {
+      await backend.pauseAll(now: true);
+
+      expect(api.calls, [
+        ['pauseAll', true],
+      ]);
+    });
+
+    test('when you pull Pause all while the server says an agent is blocked, '
+        "then it is refused in the server's words.", () async {
+      api.pauseAllBlocked =
+          "nothing paused: answer it first · chat 1's Allow?, Bash: git push";
+
+      final refused = backend.pauseAll();
+
+      await expectLater(
+        refused,
+        throwsA(
+          isA<Refused>().having(
+            (refused) => refused.reason,
+            'reason',
+            "nothing paused: answer it first · chat 1's Allow?, Bash: git push",
+          ),
+        ),
+      );
+    });
+
+    test('when you pull Resume all and the server brings back chats 2 and 21, '
+        'then it answers with those chats.', () async {
+      api.resumedAll = [2, 21];
+
+      final back = await backend.resumeAll();
+
+      expect(back, const [ChatId(2), ChatId(21)]);
+    });
+  });
+}

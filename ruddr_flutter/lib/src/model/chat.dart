@@ -306,6 +306,8 @@ class Chat {
     this.pausing = false,
     this.compactingSince,
     this.resuming = false,
+    this.inPauseAll = false,
+    this.sessionSince,
     this.createdAt,
     this.seenAt,
     this.answeredAt,
@@ -468,6 +470,16 @@ class Chat {
   /// terminal joins its chat, when it is paused no more.
   final bool resuming;
 
+  /// Whether Pause all holds it (S95; shell.md, *A handbrake, not a
+  /// button*): pausing with everything else, or paused so, until its agent
+  /// is back, any resume ending it.
+  final bool inPauseAll;
+
+  /// When its agent's session began, as its newest transcript first tells
+  /// it (S95): how long it has run, on Pause all's sheet; null while
+  /// unread.
+  final DateTime? sessionSince;
+
   /// When the chat was made, as its row says: for a session brought in, when
   /// it came in, its history from before then read as yours (quiet.md, *Only
   /// your words and the agent's replies to them are bubbles*). A chat the
@@ -608,6 +620,8 @@ class Chat {
     bool? pausing,
     Object? compactingSince = _same,
     bool? resuming,
+    bool? inPauseAll,
+    DateTime? sessionSince,
     Object? stopForward = _same,
     DateTime? seenAt,
     DateTime? answeredAt,
@@ -660,6 +674,8 @@ class Chat {
         ? this.compactingSince
         : compactingSince as DateTime?,
     resuming: resuming ?? this.resuming,
+    inPauseAll: inPauseAll ?? this.inPauseAll,
+    sessionSince: sessionSince ?? this.sessionSince,
     createdAt: createdAt,
     seenAt: seenAt ?? this.seenAt,
     answeredAt: answeredAt ?? this.answeredAt,
@@ -701,6 +717,8 @@ class Chat {
     turnEndedAt: turnEndedAt,
     cacheWarmUntil: cacheWarmUntil,
     autoCompact: autoCompact,
+    inPauseAll: inPauseAll,
+    sessionSince: sessionSince,
     createdAt: createdAt,
     seenAt: seenAt,
     answeredAt: answeredAt,

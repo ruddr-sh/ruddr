@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import 'buttons.dart';
+import 'glyph.dart';
+
+/// A handbrake, not a button (shell.md; the shell page's `.btn.hold`): a
+/// [Button] that does what it does only once held for [Motion.holdFor], by
+/// the pointer or a touch, filling under its words as it is held, linearly
+/// (motion.md, *Pause all and Resume all*), and at once under reduced
+/// motion. Let go early, it does nothing, its fill goes, and its words say
+/// [hint] for [hintFor]; a plain click says it too. On the desktop its tip
+/// says [tip].
+class HoldButton extends HookWidget {
+  const HoldButton({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.tip,
+    required this.onHeld,
+    this.glyph,
+    this.look = ButtonLook.plain,
+    this.small = false,
+    this.tall = false,
+  });
+
+  final String label;
+
+  /// What its words say once let go early, as `Hold to pause`.
+  final String hint;
+
+  /// What its tip says it does, as `Hold for a second to pause every agent`.
+  final String tip;
+
+  /// What it does once held long enough.
+  final VoidCallback onHeld;
+
+  final GlyphData? glyph;
+  final ButtonLook look;
+  final bool small;
+  final bool tall;
+
+  /// How long its words say [hint] once let go early.
+  static const hintFor = Duration(milliseconds: 1600);
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    final filling = useAnimationController(duration: motion.hold);
+    filling.duration = motion.hold;
+    final fill = Motion.holdCurve.transform(useAnimation(filling));
+    final holding = useState(false);
+    final hinting = useState(false);
+    final pull = useRef<Timer?>(null);
+    final hinted = useRef<Timer?>(null);
+    useEffect(
+      () => () {
+        pull.value?.cancel();
+        hinted.value?.cancel();
+      },
+      const [],
+    );
+
+    void start() {
+      if (holding.value) return;
+      hinted.value?.cancel();
+      hinting.value = false;
+      holding.value = true;
+      unawaited(filling.forward(from: 0));
+      pull.value = Timer(Motion.holdFor, () {
+        if (!context.mounted) return;
+        holding.value = false;
+        filling.value = 0;
+        onHeld();
+      });
+    }
+
+    void letGo() {
+      if (!holding.value) return;
+      pull.value?.cancel();
+      holding.value = false;
+      filling.value = 0;
+      hinting.value = true;
+      hinted.value?.cancel();
+      hinted.value = Timer(hintFor, () {
+        if (context.mounted) hinting.value = false;
+      });
+    }
+
+    final button = Button(
+      label: hinting.value ? hint : label,
+      glyph: glyph,
+      look: look,
+      small: small,
+      tall: tall,
+      fill: holding.value ? fill : 0,
+      // Held anywhere it takes a touch, its touch room on the phone too.
+      onPress: (down) => down ? start() : letGo(),
+      // A click alone does nothing but say how: the hold does it.
+      onPressed: () {},
+    );
+    return FormFactor.of(context) == FormFactor.phone
+        ? button
+        : Tooltip(message: tip, child: button);
+  }
+}

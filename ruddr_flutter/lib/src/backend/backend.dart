@@ -132,6 +132,21 @@ abstract interface class Backend {
   /// writes to it.
   Future<void> resume(ChatId chat);
 
+  /// Pause all, the handbrake (S95; shell.md, *A handbrake, not a button*):
+  /// every running agent pauses at once, each as [pause] pauses one, its
+  /// chat's row held by it ([Chat.inPauseAll]) and saying its steps; with
+  /// [now], each running turn is interrupted, and a Pause all that waits
+  /// joins in. Answered once the pauses are under way. While any agent is
+  /// blocked, on an Allow? or its own dialog, nothing pauses, and it is
+  /// [Refused] with the server's words naming each.
+  Future<void> pauseAll({bool now = false});
+
+  /// Resume all, and Pause all's Cancel (S95): ends the Pause all, calling
+  /// off each pause short of its mark, and resumes every agent it stopped,
+  /// coordinators before their members; answers those chats as their
+  /// resumes go on.
+  Future<List<ChatId>> resumeAll();
+
   /// Takes back [message], a message of [chat]'s the server keeps until an
   /// agent is up (SPEC §21), before it goes in.
   Future<void> cancel(ChatId chat, String message);

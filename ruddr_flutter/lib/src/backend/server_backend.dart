@@ -513,6 +513,18 @@ final class ServerBackend implements Backend {
     await _api.resume(chat.value);
   }
 
+  /// Answered once the pauses are under way: the rows say the rest, each
+  /// held by it (S95); the server's refusal while an agent is blocked, as
+  /// [Refused], in its words.
+  @override
+  Future<void> pauseAll({bool now = false}) =>
+      _refusedIn(() => _api.pauseAll(now: now));
+
+  @override
+  Future<List<ChatId>> resumeAll() async => [
+    for (final chat in await _api.resumeAll()) ChatId(chat),
+  ];
+
   @override
   Future<void> cancel(ChatId chat, String message) =>
       _api.cancel(chat.value, message);

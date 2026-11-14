@@ -121,6 +121,10 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     // which with pausing tells a pause's steps apart (S50).
     compactingSince: row.compactingSince,
     resuming: row.resuming ?? false,
+    // Pause all's hold, and when the session began, for its bar and its
+    // sheet (S95).
+    inPauseAll: row.inPauseAll ?? false,
+    sessionSince: row.sessionSince,
     // A session brought in reads as yours up to when it came in (quiet.md).
     createdAt: row.createdAt,
     // When you last saw it on any device, and when its agent last answered

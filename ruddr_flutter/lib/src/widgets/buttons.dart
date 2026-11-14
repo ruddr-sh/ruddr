@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 
 import '../theme/palette.dart';
@@ -116,12 +117,24 @@ class Button extends StatefulWidget {
     this.wide = false,
     this.tall = false,
     this.keys,
+    this.fill = 0,
+    this.onPress,
     this.onPressed,
   });
 
   final String label;
   final GlyphData? glyph;
   final ButtonLook look;
+
+  /// What a press does as it lands, with true, and as it lifts or is
+  /// called off, with false, as a hold counts it: anywhere the button takes
+  /// a touch, its touch room on the phone included.
+  final ValueChanged<bool>? onPress;
+
+  /// How much of it a hold has filled, from its start, under its words
+  /// (app.css's `.btn.hold::before`): a primary one in its words' ink at
+  /// 22%, any other in the negative's at 30%.
+  final double fill;
 
   /// The keys that press it, named after its words in their ink, fainter,
   /// as the note dialog's Keep names Ctrl+Enter (design page 20's `.keep`).
@@ -211,82 +224,110 @@ class _ButtonState extends State<Button> {
         palette.negative,
       ),
     };
+    final fill = widget.fill.clamp(0.0, 1.0);
+    // Its ground, [t] of the way to its hover's, with the hold's fill over
+    // its first [fill] of it.
+    LinearGradient filled(double t) {
+      final base = Color.lerp(ground, hover, t)!;
+      final over = Color.alphaBlend(
+        widget.look == ButtonLook.primary
+            ? palette.onAccent.withValues(alpha: .22)
+            : palette.negative.withValues(alpha: .30),
+        base,
+      );
+      return LinearGradient(
+        colors: [over, over, base, base],
+        stops: [0, fill, fill, 1],
+      );
+    }
+
     final wide = widget.wide;
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onPressed,
-            child: Opacity(
-              opacity: enabled ? 1 : .45,
-              child: StateFade(
-                on: _hovered && enabled,
-                builder: (context, t, row) => Container(
-                  width: wide ? double.infinity : null,
-                  height: wide
-                      ? 42
-                      : widget.tall
-                      ? 40
-                      : widget.small
-                      ? 24
-                      : 28,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.tall
-                        ? 18
-                        : Button._padding(widget.small),
-                  ),
-                  alignment: wide ? Alignment.center : null,
-                  decoration: BoxDecoration(
-                    color: Color.lerp(ground, hover, t),
-                    borderRadius: BorderRadius.circular(
-                      wide ? Radii.card : Radii.control,
-                    ),
-                  ),
-                  child: row,
+    final onPress = widget.onPress;
+    final face = Semantics(
+      button: true,
+      enabled: enabled,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: Opacity(
+            opacity: enabled ? 1 : .45,
+            child: StateFade(
+              on: _hovered && enabled,
+              builder: (context, t, row) => Container(
+                width: wide ? double.infinity : null,
+                height: wide
+                    ? 42
+                    : widget.tall
+                    ? 40
+                    : widget.small
+                    ? 24
+                    : 28,
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.tall ? 18 : Button._padding(widget.small),
                 ),
-                // Its words are no part of a selection around it, such as
-                // the thread's.
-                child: SelectionContainer.disabled(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.glyph case final glyph?) ...[
-                        Glyph(glyph, size: 14, color: ink),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        widget.label,
-                        style: Button._labelStyle(widget.small).copyWith(
-                          color: ink,
-                          fontSize: wide
-                              ? FontSizes.l
-                              : widget.tall
-                              ? 14
-                              : null,
-                        ),
-                      ),
-                      if (widget.keys case final keys?) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          keys,
-                          style: Button._labelStyle(
-                            widget.small,
-                          ).copyWith(color: ink.withValues(alpha: ink.a * .62)),
-                        ),
-                      ],
-                    ],
+                alignment: wide ? Alignment.center : null,
+                decoration: BoxDecoration(
+                  color: fill > 0 ? null : Color.lerp(ground, hover, t),
+                  gradient: fill > 0 ? filled(t) : null,
+                  borderRadius: BorderRadius.circular(
+                    wide ? Radii.card : Radii.control,
                   ),
+                ),
+                child: row,
+              ),
+              // Its words are no part of a selection around it, such as
+              // the thread's.
+              child: SelectionContainer.disabled(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.glyph case final glyph?) ...[
+                      Glyph(glyph, size: 14, color: ink),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      widget.label,
+                      style: Button._labelStyle(widget.small).copyWith(
+                        color: ink,
+                        fontSize: wide
+                            ? FontSizes.l
+                            : widget.tall
+                            ? 14
+                            : null,
+                      ),
+                    ),
+                    if (widget.keys case final keys?) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        keys,
+                        style: Button._labelStyle(
+                          widget.small,
+                        ).copyWith(color: ink.withValues(alpha: ink.a * .62)),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+    return TouchTarget(
+      // Inside its touch room, which a touch near it reaches on the phone.
+      child: onPress == null
+          ? face
+          : Listener(
+              onPointerDown: (event) {
+                if (event.buttons == kPrimaryButton) onPress(true);
+              },
+              onPointerUp: (_) => onPress(false),
+              onPointerCancel: (_) => onPress(false),
+              child: face,
+            ),
     );
   }
 }

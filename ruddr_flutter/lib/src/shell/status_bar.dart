@@ -6,13 +6,16 @@ import '../model/chat.dart';
 import '../model/machine.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_panel.dart';
 import 'machine_state.dart';
+import 'pause_all.dart';
 import 'quick_note.dart';
 import 'time.dart';
 import 'window_frame.dart';
@@ -23,8 +26,9 @@ import 'window_frame.dart';
 /// Split: on its left, each vendor as Orca shows it, behind its own mark,
 /// its week left and the time to its reset, then each model's own window
 /// after a dot; at its right end CPU, RAM and Disk as icons with how much
-/// of each is in use, before Pause all, once that comes, and on the desktop
-/// the note button before them, past a line ([QuickNoteCorner]). A figure the
+/// of each is in use, then past a line Pause all ([_PauseAllEnd]), and on
+/// the desktop the note button before them, past a line ([QuickNoteCorner]).
+/// A figure the
 /// server doesn't have reads –. A new reading changes the figures where
 /// they are, with no motion (motion.md, *Nothing else moves*), and a figure
 /// opens the Machine panel over its own end of the bar, above it.
@@ -68,34 +72,56 @@ class StatusBar extends HookConsumerWidget {
       ),
       panel: (context, close) => MachinePanel(onClose: close, left: true),
     );
+    // app.css's `.sb-sep`.
+    final line = Center(
+      child: SizedBox(
+        width: 1,
+        height: 14,
+        child: ColoredBox(color: palette.line2),
+      ),
+    );
+    // The machine's figures, then past a line Pause all, which ends the
+    // bar (shell.md, *The status bar*), the bar's room after it; the
+    // Machine panel stands over the whole end.
     final machineEnd = Popover(
       over: true,
-      anchor: (context, toggle) => Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            _MachineItem(
-              glyph: Glyphs.cpu,
-              figure: cpuOf(machine),
-              tip: cpuTip(machine),
-              onTap: toggle,
+      anchor: (context, toggle) => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              _MachineItem(
+                glyph: Glyphs.cpu,
+                figure: cpuOf(machine),
+                tip: cpuTip(machine),
+                onTap: toggle,
+              ),
+              _MachineItem(
+                glyph: Glyphs.ram,
+                figure: ramOf(machine),
+                tip: ramTip(machine),
+                onTap: toggle,
+              ),
+              _MachineItem(
+                glyph: Glyphs.disk,
+                figure: diskOf(machine),
+                tip: diskTip(machine),
+                onTap: toggle,
+              ),
+            ],
+          ),
+          line,
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: PauseAllPopovers(
+              builder: (context, pulls) => _PauseAllEnd(pulls: pulls),
             ),
-            _MachineItem(
-              glyph: Glyphs.ram,
-              figure: ramOf(machine),
-              tip: ramTip(machine),
-              onTap: toggle,
-            ),
-            _MachineItem(
-              glyph: Glyphs.disk,
-              figure: diskOf(machine),
-              tip: diskTip(machine),
-              onTap: toggle,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       panel: (context, close) => MachinePanel(onClose: close),
     );
@@ -122,18 +148,7 @@ class StatusBar extends HookConsumerWidget {
             // that what it opens stands where the page draws it.
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
-            children: [
-              noteButton,
-              // app.css's `.sb-sep`.
-              Center(
-                child: SizedBox(
-                  width: 1,
-                  height: 14,
-                  child: ColoredBox(color: palette.line2),
-                ),
-              ),
-              machineEnd,
-            ],
+            children: [noteButton, line, machineEnd],
           );
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
@@ -349,6 +364,80 @@ class _Item extends HookWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pause all at the bar's end (the shell page's `.btn.hold`, and its
+/// pausing and paused states' `.sb-it`): Pause all, held for a second to
+/// pull it; while it pauses, how many have stopped, a click on which shows
+/// its sheet again; once paused, when and what it paused, and Resume all,
+/// held as long; while it resumes, how many are back ([pauseAllWords]).
+class _PauseAllEnd extends HookConsumerWidget {
+  const _PauseAllEnd({required this.pulls});
+
+  final PauseAllPulls pulls;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final all = ref.watch(pauseAllProvider);
+    final pausedAt = all.pausedAt;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => all.step == PauseAllStep.paused && pausedAt != null
+          ? stampLabelChanges(pausedAt, now)
+          : null,
+    );
+    final words = pauseAllWords(all, now);
+    final style = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1,
+      color: palette.ink2,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        if (words != null)
+          switch (all.step) {
+            PauseAllStep.pausing => _Item(
+              tip: 'Show what Pause all waits for',
+              onTap: pulls.sheet,
+              children: [Text(words, style: style)],
+            ),
+            _ => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  if (all.step == PauseAllStep.paused)
+                    Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),
+                  Text(words, style: style),
+                ],
+              ),
+            ),
+          },
+        if (all.step == PauseAllStep.none)
+          HoldButton(
+            label: 'Pause all',
+            hint: 'Hold to pause',
+            tip: 'Hold for a second to pause every agent',
+            glyph: Glyphs.pause,
+            small: true,
+            onHeld: pulls.pause,
+          ),
+        if (all.step == PauseAllStep.paused)
+          HoldButton(
+            label: 'Resume all',
+            hint: 'Hold to resume',
+            tip: 'Hold for a second to resume every agent',
+            look: ButtonLook.primary,
+            small: true,
+            onHeld: pulls.resume,
+          ),
+      ],
     );
   }
 }

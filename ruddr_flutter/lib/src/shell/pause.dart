@@ -38,8 +38,15 @@ bool _sameDay(DateTime at, DateTime now) {
 String pauseLabel(Pause pause, DateTime now) {
   final what = pause.resumed ? 'Resumed' : 'Paused';
   if (pause.member case final member?) return '$what $member';
-  final when = stampLabel(pause.at, now);
-  if (_sameDay(pause.at, now)) return '$what at $when';
+  return whenLabelOf(what, pause.at, now);
+}
+
+/// [what] and when it was, at [at], as a pause's line says it: at its time
+/// today, then yesterday, then on its date, as `Paused at 18:42`; Pause
+/// all's bar says when it paused so too.
+String whenLabelOf(String what, DateTime at, DateTime now) {
+  final when = stampLabel(at, now);
+  if (_sameDay(at, now)) return '$what at $when';
   return '$what ${when == 'Yesterday' ? 'yesterday' : 'on $when'}';
 }
 
@@ -99,8 +106,9 @@ class KeptPauses extends KeptAsks<bool> {
 /// answers, and then while its row says pausing, from any device's asking;
 /// and Resume shows off alike, while its row says resuming. Every live
 /// agent has it, one at its own dialog too, whose turn the pause waits out;
-/// a chat with no live agent to pause has none. On the desktop its tip says
-/// what it does; the change cross-fades in place.
+/// a chat with no live agent to pause has none, nor one Pause all holds,
+/// whose composer's line resumes it ([PausedWithAll]). On the desktop its
+/// tip says what it does; the change cross-fades in place.
 class PauseButton extends ConsumerWidget {
   const PauseButton({
     super.key,
@@ -130,6 +138,9 @@ class PauseButton extends ConsumerWidget {
     );
     final resuming = (Glyphs.resume, 'Resuming $name', 'Resuming $name', null);
     final (glyph, label, tip, onPressed) = switch (chat) {
+      // While Pause all holds it, the composer's line brings it back alone
+      // (the shell page, paused, note 3), and the header has no Pause.
+      Chat(inPauseAll: true) => (null, '', '', null),
       // What you asked shows until the server took it and the row says so;
       // then the row says what goes on, as another device's asking does.
       _ when asked == false => resuming,

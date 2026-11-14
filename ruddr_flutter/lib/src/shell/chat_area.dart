@@ -38,6 +38,7 @@ import 'new_chat.dart';
 import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
+import 'pause_all.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
 import 'screen_view.dart';
@@ -552,6 +553,11 @@ class ChatBody extends ConsumerWidget {
         ),
         _ => null,
       },
+      // Paused by Pause all, it says so, and brings this chat back alone
+      // (the shell page, paused).
+      over: draft == null && chat.inPauseAll && chat.paused
+          ? PausedWithAll(chat: chat)
+          : null,
     );
     // The composer grows only into the room the thread can give it, and
     // then what you write scrolls inside it. Given less than its least, as

@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/machine.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
+import '../shell/pause_all.dart';
 import '../shell/status_bar.dart';
+import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
@@ -17,7 +23,10 @@ import '../widgets/whole_pixels.dart';
 /// Disk as icons with how much is in use, plain, and – for a figure the
 /// server doesn't have.
 /// A tap opens the Machine panel as a sheet, where the resets and the
-/// models' own windows are.
+/// models' own windows are. Pause all ends it as it ends the status bar, at
+/// touch size, the machine's line narrowing for it; and while Pause all
+/// pauses, holds or resumes, what the bar says of it takes a line of its
+/// own over them, opening and folding there (the owner's answer on A86, 1).
 class MachineFoot extends ConsumerWidget {
   const MachineFoot({super.key});
 
@@ -33,7 +42,7 @@ class MachineFoot extends ConsumerWidget {
       (Glyphs.ram, 'RAM', ramOf(machine)),
       (Glyphs.disk, 'Disk', diskOf(machine)),
     ];
-    return Popover(
+    final figuresBox = Popover(
       anchor: (context, toggle) => Semantics(
         button: true,
         label: 'Machine',
@@ -48,58 +57,161 @@ class MachineFoot extends ConsumerWidget {
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              border: PixelBorder.of(
-                context,
-                top: BorderSide(color: palette.line),
-              ),
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(Radii.card),
             ),
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(Radii.card),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final figure in figures)
-                    switch (figure) {
-                      (final glyph, _, final figure) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 5,
-                        children: [
-                          Glyph(glyph, size: 14, color: palette.ink3),
-                          Text(
-                            figure.label,
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              height: 1,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: palette.ink2,
-                            ),
+            // Spread over the box, or on a phone too narrow for them beside
+            // Pause all, as small as they must be to stay whole.
+            child: LayoutBuilder(
+              builder: (context, room) => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: room.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final figure in figures)
+                        switch (figure) {
+                          (final glyph, _, final figure) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 5,
+                            children: [
+                              Glyph(glyph, size: 14, color: palette.ink3),
+                              Text(
+                                figure.label,
+                                style: TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: palette.ink2,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      null => SizedBox(
-                        width: 1,
-                        height: 14,
-                        child: ColoredBox(color: palette.line2),
-                      ),
-                    },
-                ],
+                          null => SizedBox(
+                            width: 1,
+                            height: 14,
+                            child: ColoredBox(color: palette.line2),
+                          ),
+                        },
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
       panel: (context, close) => MachinePanel(onClose: close),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      ),
+      child: PauseAllPopovers(
+        builder: (context, pulls) =>
+            _PauseAllFoot(pulls: pulls, figures: figuresBox),
+      ),
+    );
+  }
+}
+
+/// The foot's line of the machine and Pause all, under what the bar says of
+/// Pause all while it has anything to say ([pauseAllWords]): Pause all,
+/// and once paused Resume all, each held for a second, at touch size, at
+/// the end of [figures]; while it pauses, a tap on its words shows its
+/// sheet again.
+class _PauseAllFoot extends HookConsumerWidget {
+  const _PauseAllFoot({required this.pulls, required this.figures});
+
+  final PauseAllPulls pulls;
+  final Widget figures;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final all = ref.watch(pauseAllProvider);
+    final pausedAt = all.pausedAt;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => all.step == PauseAllStep.paused && pausedAt != null
+          ? stampLabelChanges(pausedAt, now)
+          : null,
+    );
+    final words = pauseAllWords(all, now);
+    final Widget? line = switch (words) {
+      final words? => Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 8),
+        child: Row(
+          spacing: 6,
+          children: [
+            if (all.step == PauseAllStep.paused)
+              Glyph(Glyphs.pause, size: 14, color: palette.ink3),
+            Flexible(
+              child: Text(
+                words,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+              ),
+            ),
+          ],
+        ),
+      ),
+      null => null,
+    };
+    final Widget? button = switch (all.step) {
+      PauseAllStep.none => HoldButton(
+        label: 'Pause all',
+        hint: 'Hold to pause',
+        tip: 'Hold for a second to pause every agent',
+        glyph: Glyphs.pause,
+        tall: true,
+        onHeld: pulls.pause,
+      ),
+      PauseAllStep.paused => HoldButton(
+        label: 'Resume all',
+        hint: 'Hold to resume',
+        tip: 'Hold for a second to resume every agent',
+        look: ButtonLook.primary,
+        tall: true,
+        onHeld: pulls.resume,
+      ),
+      _ => null,
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Fold(
+          fades: true,
+          child: switch (line) {
+            final line? when all.step == PauseAllStep.pausing => TouchTarget(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: pulls.sheet,
+                child: line,
+              ),
+            ),
+            _ => line,
+          },
+        ),
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(child: figures),
+            ?button,
+          ],
+        ),
+      ],
     );
   }
 }

@@ -177,6 +177,27 @@ DateTime elapsedLabelChanges(DateTime since, DateTime now) => since.add(
   Duration(seconds: math.max(0, now.difference(since).inSeconds) + 1),
 );
 
+/// [minutes] as Orca shows a span, as the status bar does a reset's: 2d
+/// 18h, then 2h 10m, then 45m.
+String shortSpanLabel(int minutes) {
+  const day = 24 * 60;
+  if (minutes >= day) return '${minutes ~/ day}d ${minutes % day ~/ 60}h';
+  if (minutes >= 60) return '${minutes ~/ 60}h ${minutes % 60}m';
+  return '${minutes}m';
+}
+
+/// How long a session that began at [since] has run at [now], as Pause
+/// all's sheet ends each row (the shell page, pausing, note 4): its whole
+/// minutes as [shortSpanLabel] gives them, at least one.
+String ranLabel(DateTime since, DateTime now) =>
+    shortSpanLabel(math.max(1, now.difference(since).inMinutes));
+
+/// When [ranLabel] of [since] next changes after [now]: at its next whole
+/// minute past the first.
+DateTime ranLabelChanges(DateTime since, DateTime now) => since.add(
+  Duration(minutes: math.max(2, now.difference(since).inMinutes + 1)),
+);
+
 /// How long what came at [at] has waited, as Needs you says it: now within
 /// the minute, then as [spanLabel] says it.
 String waitLabel(DateTime at, DateTime now) {

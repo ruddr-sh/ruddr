@@ -655,30 +655,11 @@ class WhatsNewSheet extends HookConsumerWidget {
         ),
       ],
     );
-    return Semantics(
-      container: true,
-      child: Container(
-        width: phone ? null : width,
-        padding: phone
-            ? EdgeInsets.fromLTRB(
-                6,
-                6,
-                6,
-                14 + MediaQuery.paddingOf(context).bottom,
-              )
-            : const EdgeInsets.fromLTRB(6, 16, 6, 12),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: phone
-              ? const BorderRadius.vertical(top: Radius.circular(16))
-              : BorderRadius.circular(Radii.float),
-          border: phone
-              ? null
-              : PixelBorder.allOf(context, color: palette.line, width: 1),
-          boxShadow: palette.shadow2,
-        ),
-        child: body,
-      ),
+    return SheetPanel(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(6, 16, 6, 12),
+      phonePadding: const EdgeInsets.fromLTRB(6, 6, 6, 14),
+      child: body,
     );
   }
 

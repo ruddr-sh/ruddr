@@ -1,9 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -73,16 +75,31 @@ final machineFoot = find.byType(MachineFoot);
 Finder onFoot(Finder finder) =>
     find.descendant(of: machineFoot, matching: finder);
 
-/// The words the status bar reads, in order from its left end, while the
-/// Machine panel is closed.
-List<String> barWords(WidgetTester tester) => wordsIn(tester, statusBar);
+/// The words the status bar reads of the machine, in order from its left
+/// end, while the Machine panel is closed: Pause all's, at its end, left
+/// out.
+List<String> barWords(WidgetTester tester) => _machineWords(tester, statusBar);
 
 /// The words the Machine panel reads, in reading order, from its head.
 List<String> panelWords(WidgetTester tester) => wordsIn(tester, machinePanel);
 
-/// The words Home's foot reads, in order from its left end, while the
-/// Machine panel is closed.
-List<String> footWords(WidgetTester tester) => wordsIn(tester, machineFoot);
+/// The words Home's foot reads of the machine, in order from its left end,
+/// while the Machine panel is closed: Pause all's, at its end, left out.
+List<String> footWords(WidgetTester tester) =>
+    _machineWords(tester, machineFoot);
+
+/// The words drawn in what [finder] finds, as [wordsIn] reads them, but for
+/// those of Pause all's or Resume all's hold.
+List<String> _machineWords(WidgetTester tester, Finder finder) => [
+  for (final element
+      in find
+          .descendant(of: finder, matching: find.byType(RichText))
+          .evaluate())
+    if (element.findAncestorWidgetOfExactType<HoldButton>() == null)
+      if ((element.widget as RichText).text.toPlainText() case final words
+          when words.isNotEmpty)
+        words,
+];
 
 /// Clicks [finder] in the status bar, and lets the Machine panel it opens
 /// grow to its end.

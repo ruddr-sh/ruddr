@@ -103,6 +103,7 @@ class Composer extends StatelessWidget {
     this.queued,
     this.pull,
     this.beside,
+    this.over,
     this.autofocus = false,
     this.typeIn,
   });
@@ -142,6 +143,10 @@ class Composer extends StatelessWidget {
   /// compaction state).
   final Widget? beside;
 
+  /// What stands over the words, as Pause all's line does while it holds
+  /// the chat (the shell page's `.cmp-status`).
+  final Widget? over;
+
   final bool autofocus;
 
   /// An ask to put you in the field, as opening its chat from the rail on
@@ -174,6 +179,7 @@ class Composer extends StatelessWidget {
           queued: queued,
           pull: pull,
           beside: beside,
+          over: over,
           autofocus: autofocus,
           typeIn: typeIn,
         ),
@@ -471,6 +477,7 @@ class MessageBox extends HookConsumerWidget {
     this.queued,
     this.pull,
     this.beside,
+    this.over,
     this.autofocus = false,
     this.typeIn,
     this.enterSends = true,
@@ -560,6 +567,10 @@ class MessageBox extends HookConsumerWidget {
 
   /// What sits before Send in the chat's row.
   final Widget? beside;
+
+  /// What stands over the chat's words, under the box's edge, opening in
+  /// and folding away there (motion.md), as Pause all's line does.
+  final Widget? over;
 
   final bool autofocus;
 
@@ -1110,6 +1121,16 @@ class MessageBox extends HookConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Fold(
+            fades: true,
+            child: switch (over) {
+              final over? => Padding(
+                padding: EdgeInsets.only(bottom: look.gap),
+                child: over,
+              ),
+              null => null,
+            },
+          ),
           if (chips != null) ...[chips, SizedBox(height: look.gap)],
           Flexible(child: grownWith()),
           SizedBox(height: look.gap),
