@@ -7,12 +7,14 @@ import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'copy_test.dart' show aMouse, click;
+import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 import 'team_lines_test.dart' show clipboardOf;
 
 /// A backend with every chat at rest and herdr's three notes.
@@ -170,6 +172,32 @@ void main() {
   });
 
   group("Given herdr's three notes, open on its Notes,", () {
+    testWidgets(
+      "when Where the reviews page goes's text is written with a word between **, "
+      'then its text draws the word bold, as every message box does.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final card = noteCard('Where the reviews page goes');
+
+        await tester.tap(textField(card));
+        await settle(tester);
+        await tester.enterText(textField(card), 'Ship **B** first');
+        await tester.pump();
+
+        final field = textField(card);
+        final drawn = tester.state<EditableTextState>(field).renderEditable;
+        expect(
+          looksOf(
+            charsOfSpan(drawn.text!),
+            muted: Palette.of(tester.element(field)).ink4,
+          )[Look.bold],
+          [(7, 'B')],
+        );
+      },
+    );
+
     testWidgets('when you click + Note, '
         'then an empty note opens at the top, its title taking the focus.', (
       tester,

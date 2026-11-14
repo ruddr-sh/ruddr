@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -12,9 +9,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
-import '../theme/tokens.dart';
-import '../widgets/buttons.dart';
-import '../widgets/whole_pixels.dart';
+import '../widgets/toast.dart';
 import '../widgets/zoom.dart';
 import 'calls.dart';
 import 'chat_avatar.dart';
@@ -30,14 +25,14 @@ import 'window_frame.dart';
 /// It rises in at its place and fades out after its [stays], which run
 /// while it isn't hovered, starting again as the pointer leaves it
 /// (motion.md, *Toast*); a newer call takes its place.
-class CallToastLayer extends HookConsumerWidget {
+class CallToastLayer extends ConsumerWidget {
   const CallToastLayer({super.key});
 
-  /// How long it shows (calls.md, *A42's answers*).
-  static const stays = Duration(seconds: 6);
+  /// How long it shows (calls.md, *A42's answers*), as every notification.
+  static const stays = toastStays;
 
   /// How wide it is on the desktop, as drawn, inside its line.
-  static const width = 344.0;
+  static const width = ToastFrame.width;
 
   /// How far it rises as it comes in.
   static const rise = 8.0;
@@ -54,19 +49,6 @@ class CallToastLayer extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final call = ref.watch(callToastProvider);
     final motion = Motion.of(context);
-    final hovered = useState(false);
-    useEffect(() {
-      hovered.value = false;
-      return null;
-    }, [call?.id]);
-    useEffect(() {
-      if (call == null || hovered.value) return null;
-      final timer = Timer(
-        stays,
-        () => ref.read(callToastProvider.notifier).hide(call),
-      );
-      return timer.cancel;
-    }, [call?.id, hovered.value]);
     // The toast that shows now rises as it comes in; the one it replaces, or
     // whose time is up, fades out where it stands.
     final showing = switch (call) {
@@ -99,10 +81,10 @@ class CallToastLayer extends HookConsumerWidget {
         );
       },
       child: switch (call) {
-        final call? => MouseRegion(
+        final call? => ToastStay(
           key: showing,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
+          shown: call.id,
+          onGone: () => ref.read(callToastProvider.notifier).hide(call),
           child: _Toast(call: call),
         ),
         null => const SizedBox.shrink(),
@@ -128,7 +110,7 @@ class CallToastLayer extends HookConsumerWidget {
     return Positioned(
       top: top,
       right: right,
-      width: width + 2 * _Toast.line,
+      width: width + 2 * ToastFrame.line,
       child: toast,
     );
   }
@@ -142,9 +124,6 @@ class _Toast extends ConsumerWidget {
 
   final Call call;
 
-  /// How thick its line is.
-  static const line = 1.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -157,98 +136,63 @@ class _Toast extends ConsumerWidget {
         .firstOrNull;
     final title = call.title;
     final shows = DecisionShows.of(context, ref);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(Radii.float),
-        border: PixelBorder.allOf(context, color: palette.line, width: line),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
-      ),
-      child: Row(
-        spacing: 12,
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Row(
-                  spacing: 8,
+    return ToastFrame(
+      child: ToastBody(
+        head: Row(
+          spacing: 8,
+          children: [
+            if (chat != null)
+              ChatAvatar(
+                chat: chat,
+                size: 16,
+                dot: false,
+                ring: palette.surface,
+              ),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  text: call.chatName ?? '',
                   children: [
-                    if (chat != null)
-                      ChatAvatar(
-                        chat: chat,
-                        size: 16,
-                        dot: false,
-                        ring: palette.surface,
-                      ),
-                    Flexible(
-                      child: Text.rich(
-                        TextSpan(
-                          text: call.chatName ?? '',
-                          children: [
-                            if (call.project case final project?)
-                              TextSpan(
-                                text: ' · $project',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w400,
-                                  color: palette.ink3,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    if (call.project case final project?)
+                      TextSpan(
+                        text: ' · $project',
                         style: TextStyle(
-                          fontSize: sizes.rowName,
-                          fontWeight: FontWeight.w600,
-                          color: palette.ink,
+                          fontWeight: FontWeight.w400,
+                          color: palette.ink3,
                         ),
                       ),
-                    ),
                   ],
                 ),
-                // Words its agent wrote as their bubble reads them (A69).
-                if (title != null && call.titleWritten)
-                  MessageLine(
-                    title,
-                    lead: '${call.kind} · ',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: sizes.rowText,
-                      color: palette.ink3,
-                    ),
-                  )
-                else
-                  Text(
-                    title == null ? call.kind : '${call.kind} · $title',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: sizes.rowText,
-                      color: palette.ink3,
-                    ),
-                  ),
-              ],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: sizes.rowName,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
             ),
-          ),
-          Button(
-            label: 'Open',
-            small: true,
-            onPressed: () {
-              ref.read(callToastProvider.notifier).hide(call);
-              openItem(
-                ref,
-                call.chat,
-                decision: call.item.decision,
-                shows: shows,
-              );
-            },
-          ),
-        ],
+          ],
+        ),
+        // Words its agent wrote as their bubble reads them (A69).
+        line: title != null && call.titleWritten
+            ? MessageLine(
+                title,
+                lead: '${call.kind} · ',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
+              )
+            : Text(
+                title == null ? call.kind : '${call.kind} · $title',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
+              ),
+        onOpen: () {
+          ref.read(callToastProvider.notifier).hide(call);
+          openItem(ref, call.chat, decision: call.item.decision, shows: shows);
+        },
       ),
     );
   }

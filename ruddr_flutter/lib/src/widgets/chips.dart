@@ -11,12 +11,22 @@ import 'touch_target.dart';
 /// A chip in a chat's header that opens a menu (app.css's `.pchip`): its
 /// choice and a chevron, on a pill. Given less room than its choice needs,
 /// the choice ends in … and the chevron stays. Another choice's width glides
-/// from the last one's (motion.md).
+/// from the last one's (motion.md). On a ground of its own, it stands out
+/// where it is, as the note dialog's project does (design page 20's
+/// `.chip`).
 class HeaderChip extends StatefulWidget {
-  const HeaderChip({super.key, required this.label, required this.onTap});
+  const HeaderChip({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.ground,
+  });
 
   final String label;
   final VoidCallback onTap;
+
+  /// Its ground until hovered: the surface's, as the header's, when null.
+  final Color? ground;
 
   @override
   State<HeaderChip> createState() => _HeaderChipState();
@@ -43,7 +53,11 @@ class _HeaderChipState extends State<HeaderChip> {
                 height: 24,
                 padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
                 decoration: BoxDecoration(
-                  color: Color.lerp(palette.surface, palette.hoverRaised, t),
+                  color: Color.lerp(
+                    widget.ground ?? palette.surface,
+                    palette.hoverRaised,
+                    t,
+                  ),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: row,

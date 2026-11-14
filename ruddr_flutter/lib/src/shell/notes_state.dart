@@ -128,6 +128,18 @@ class NotesNotifier extends Notifier<Notes> {
     return note.id;
   }
 
+  /// Keeps a note of [title] and [text], written elsewhere, as the note
+  /// dialog keeps one (design page 20, v2): saved at once, at the top until
+  /// the server dates it, and opened nothing. Returns its id.
+  String keep({required String title, required String text}) {
+    final note = Note.newOn(project).copyWith(title: title, text: text);
+    _notes = [note, ..._notes];
+    _unsaved.add(note.id);
+    _save(note.id);
+    _show(_notes);
+    return note.id;
+  }
+
   /// Opens the note [id], leaving the one open.
   void open(String id) {
     if (_open == id) return;

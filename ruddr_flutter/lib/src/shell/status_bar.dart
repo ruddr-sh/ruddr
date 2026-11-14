@@ -13,7 +13,9 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_panel.dart';
 import 'machine_state.dart';
+import 'quick_note.dart';
 import 'time.dart';
+import 'window_frame.dart';
 
 /// The status bar (shell.md, *The status bar*; the shell page's
 /// `.statusbar`): the window's last row, under the rail, the chat and the
@@ -21,7 +23,8 @@ import 'time.dart';
 /// Split: on its left, each vendor as Orca shows it, behind its own mark,
 /// its week left and the time to its reset, then each model's own window
 /// after a dot; at its right end CPU, RAM and Disk as icons with how much
-/// of each is in use, before Pause all, once that comes. A figure the
+/// of each is in use, before Pause all, once that comes, and on the desktop
+/// the note button before them, past a line ([QuickNoteCorner]). A figure the
 /// server doesn't have reads –. A new reading changes the figures where
 /// they are, with no motion (motion.md, *Nothing else moves*), and a figure
 /// opens the Machine panel over its own end of the bar, above it.
@@ -96,6 +99,42 @@ class StatusBar extends HookConsumerWidget {
       ),
       panel: (context, close) => MachinePanel(onClose: close),
     );
+    // The note button, beside the machine's figures, past a line, on the
+    // desktop alone (design page 20, v2): its dialog stands over the bar's
+    // end.
+    final noteButton = QuickNoteCorner(
+      anchor: (context, open, toggle) => Center(
+        child: _Item(
+          tip: 'New note',
+          keys: 'Ctrl+Shift+N',
+          on: open,
+          padding: 5,
+          onTap: toggle,
+          children: [Glyph(Glyphs.note, size: 14, color: palette.ink2)],
+        ),
+      ),
+    );
+    final machineEnds = ref.watch(windowFrameProvider) == null
+        ? machineEnd
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            // Each control spans the bar's height, as the end's does, so
+            // that what it opens stands where the page draws it.
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              noteButton,
+              // app.css's `.sb-sep`.
+              Center(
+                child: SizedBox(
+                  width: 1,
+                  height: 14,
+                  child: ColoredBox(color: palette.line2),
+                ),
+              ),
+              machineEnd,
+            ],
+          );
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
     return Container(
@@ -115,7 +154,7 @@ class StatusBar extends HookConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
-              children: [vendorsEnd, machineEnd],
+              children: [vendorsEnd, machineEnds],
             ),
           ),
         ),
@@ -202,13 +241,31 @@ class _VendorItem extends StatelessWidget {
 
 /// What a figure of the bar is drawn on (app.css's `.sb-it`): on no ground
 /// until hovered, its tip saying what it reads, and a click on it opening
-/// the Machine panel.
+/// the Machine panel; or the note button (design page 20's `.sb-it.nb`), on
+/// its ground while its dialog is open ([on]), its tip naming its [keys].
 class _Item extends HookWidget {
-  const _Item({required this.tip, required this.onTap, required this.children});
+  const _Item({
+    required this.tip,
+    required this.onTap,
+    required this.children,
+    this.keys,
+    this.on = false,
+    this.padding = 4,
+  });
 
   final String tip;
   final VoidCallback onTap;
   final List<Widget> children;
+
+  /// The keys that do what it does, which its tip names after [tip], as the
+  /// page draws the note button's (`.qtip`).
+  final String? keys;
+
+  /// Whether it shows its ground as when hovered, as what it opened stands.
+  final bool on;
+
+  /// The room on each side of what it holds.
+  final double padding;
 
   /// How large its icon or mark is.
   static const glyph = 13.0;
@@ -217,6 +274,7 @@ class _Item extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final keys = this.keys;
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -224,7 +282,42 @@ class _Item extends HookWidget {
         onTap: onTap,
         excludeSemantics: true,
         child: Tooltip(
-          message: tip,
+          message: keys == null ? tip : null,
+          richMessage: keys == null
+              ? null
+              : TextSpan(
+                  children: [
+                    TextSpan(text: tip),
+                    const WidgetSpan(child: SizedBox(width: 8)),
+                    TextSpan(
+                      text: keys,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: palette.page.withValues(alpha: .66),
+                      ),
+                    ),
+                  ],
+                ),
+          textStyle: keys == null
+              ? null
+              : TextStyle(
+                  fontFamily: Fonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                  color: palette.page,
+                ),
+          padding: keys == null
+              ? null
+              : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: keys == null
+              ? null
+              : BoxDecoration(
+                  color: palette.ink,
+                  borderRadius: BorderRadius.circular(Radii.control),
+                  boxShadow: palette.shadow2,
+                ),
           excludeFromSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -234,10 +327,10 @@ class _Item extends HookWidget {
               behavior: HitTestBehavior.opaque,
               onTap: onTap,
               child: StateFade(
-                on: hovered.value,
+                on: hovered.value || on,
                 builder: (context, t, content) => Container(
                   height: 22,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: EdgeInsets.symmetric(horizontal: padding),
                   decoration: BoxDecoration(
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,

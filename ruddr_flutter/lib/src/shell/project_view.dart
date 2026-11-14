@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -21,6 +22,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
@@ -765,13 +767,12 @@ class NoteCard extends HookConsumerWidget {
     final notifier = ref.read(notesProvider(note.project).notifier);
     final hovered = useState(false);
     final title = useTextEditingController(text: note.title);
-    final text = useTextEditingController(text: note.text);
     final titleFocus = useFocusNode(debugLabel: 'Note title');
     final textFocus = useFocusNode(debugLabel: 'Note text');
-    // What the server says of a note you aren't writing in shows.
+    // What the server says of a note you aren't writing in shows; its text
+    // comes into its box as it changes ([_NoteText]).
     if (!open) {
       if (title.text != note.title) title.text = note.title;
-      if (text.text != note.text) text.text = note.text;
     }
     useEffect(() {
       if (focused) {
@@ -835,14 +836,6 @@ class NoteCard extends HookConsumerWidget {
       height: Fonts.height,
       leadingDistribution: TextLeadingDistribution.even,
       color: palette.ink,
-    );
-    final textStyle = TextStyle(
-      fontSize: FontSizes.s,
-      fontWeight: FontWeight.w400,
-      letterSpacing: 0,
-      height: 1.5,
-      leadingDistribution: TextLeadingDistribution.even,
-      color: palette.ink3,
     );
     // Copy and Delete, in the day's place: they float there, centred on the
     // title's first line, so that nothing moves as they come.
@@ -976,13 +969,25 @@ class NoteCard extends HookConsumerWidget {
                             ],
                           ),
                           const SizedBox(height: 3),
-                          field(
-                            controller: text,
-                            focusNode: textFocus,
-                            style: textStyle,
-                            hint: 'Note',
-                            onChanged: (value) =>
-                                notifier.write(note.id, text: value),
+                          // Its text is written in the one message box
+                          // (A70), in a note's look: Markdown styled as you
+                          // type, and Enter starting a new line.
+                          MessageBox(
+                            draft: ('note', note.id),
+                            words: _NoteText(note.project, note.id),
+                            // Its hint shows while it is open and empty, as
+                            // a new note's does.
+                            hint: open ? 'Note' : '',
+                            look: BoxLook.note,
+                            takesImages: false,
+                            send: BoxSend.none,
+                            enterSends: false,
+                            ground: palette.page.withValues(alpha: 0),
+                            growsUp: false,
+                            focus: textFocus,
+                            cursor: open
+                                ? SystemMouseCursors.text
+                                : SystemMouseCursors.click,
                           ),
                         ],
                       ),
@@ -1008,4 +1013,30 @@ class NoteCard extends HookConsumerWidget {
   /// between them (`.rail-h`'s).
   static const _action = 24.0;
   static const _actionsGap = 2.0;
+}
+
+/// Where a note's text keeps as you write it in its box: in its project's
+/// notes, which save it a moment after you stop ([NotesNotifier.write]).
+/// What the box holds already, as its caret moves, isn't written again.
+class _NoteText implements BoxWords {
+  const _NoteText(this.project, this.id);
+
+  final ProjectId project;
+  final String id;
+
+  String? _of(Notes notes) =>
+      notes.notes.where((note) => note.id == id).firstOrNull?.text;
+
+  @override
+  String read(WidgetRef ref) => _of(ref.read(notesProvider(project))) ?? '';
+
+  @override
+  void write(WidgetRef ref, String text) {
+    if (read(ref) == text) return;
+    ref.read(notesProvider(project).notifier).write(id, text: text);
+  }
+
+  @override
+  ProviderListenable<String> get kept =>
+      notesProvider(project).select((notes) => _of(notes) ?? '');
 }

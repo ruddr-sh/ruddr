@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -198,6 +199,9 @@ class BoxLook {
     this.wordsFoot = 0,
     this.sendFoot = 0,
     this.cursorHeight,
+    this.lineHeight,
+    this.muted = false,
+    this.wordsAtTop = false,
   });
 
   /// The chat's (app.css's `.composer`): its words over its row, its edge
@@ -249,6 +253,35 @@ class BoxLook {
     sendFoot: 4,
   );
 
+  /// A note's text in Notes (app.css's `.note`), under its title: its words
+  /// on the note's own ground, muted, with no edge of their own, growing as
+  /// long as you write.
+  static const note = BoxLook(
+    padding: EdgeInsets.zero,
+    radius: 0,
+    fontSize: FontSizes.s,
+    lines: null,
+    words: EdgeInsets.zero,
+    lineHeight: 1.5,
+    muted: true,
+  );
+
+  /// The note dialog's (design page 20's `.qbox`): on the page's ground,
+  /// its edge always drawn, room for three lines at the least, its words at
+  /// its top until they fill it; past that it grows up, as at a chat's foot,
+  /// to the chat's most lines.
+  static const quickNote = BoxLook(
+    padding: EdgeInsets.fromLTRB(11, 9, 11, 9),
+    radius: Radii.control,
+    least: 76,
+    fontSize: 14,
+    lines: 10,
+    line: BoxLine.always,
+    words: EdgeInsets.zero,
+    lineHeight: 1.5,
+    wordsAtTop: true,
+  );
+
   /// The room inside its edge.
   final EdgeInsets padding;
 
@@ -262,8 +295,9 @@ class BoxLook {
   final double fontSize;
 
   /// How many lines it grows to as you write, past which what you write
-  /// scrolls inside it.
-  final int lines;
+  /// scrolls inside it; none where it grows as long as you write, as a
+  /// note's text in Notes.
+  final int? lines;
 
   /// Whether its words stand over a row of their own, the chat's, rather
   /// than in one row with Send.
@@ -286,15 +320,45 @@ class BoxLook {
   /// How tall the caret is; the type's own when null.
   final double? cursorHeight;
 
+  /// How tall its lines are, of its words' size; the window's when null.
+  final double? lineHeight;
+
+  /// Whether its words are muted, and its hint more so, as a note's text
+  /// under its title.
+  final bool muted;
+
+  /// Whether its words stand at its top while they leave room in its least
+  /// height, whichever way it grows past it, as the note dialog's do.
+  final bool wordsAtTop;
+
   /// The room between the words and the row under them, in the chat's.
   double get gap => 6;
 
   /// This look with its words at [fontSize], as a place's type asks.
-  BoxLook at(double fontSize) => BoxLook(
+  BoxLook at(double fontSize) => _with(fontSize: fontSize);
+
+  /// This look growing to [lines] at the most, as a place with room for
+  /// fewer than its own asks.
+  BoxLook upTo(int lines) => _with(lines: lines);
+
+  /// How many lines it grows to in [height] of room, its edge's included,
+  /// its words scaled by [scaler] as its field scales them, the system's
+  /// text size: its own most while they fit, else as many as do, one at
+  /// the least.
+  int linesIn(double height, TextScaler scaler) {
+    final most = lines;
+    final line = scaler.scale(fontSize) * (lineHeight ?? Fonts.height);
+    final room = height - padding.vertical - words.vertical;
+    // A hair over, so that lines that fit exactly aren't lost to rounding.
+    final fit = ((room + .01) / line).floor();
+    return math.max(1, most == null ? fit : math.min(most, fit));
+  }
+
+  BoxLook _with({double? fontSize, int? lines}) => BoxLook(
     padding: padding,
     radius: radius,
-    fontSize: fontSize,
-    lines: lines,
+    fontSize: fontSize ?? this.fontSize,
+    lines: lines ?? this.lines,
     least: least,
     rows: rows,
     line: line,
@@ -303,12 +367,16 @@ class BoxLook {
     wordsFoot: wordsFoot,
     sendFoot: sendFoot,
     cursorHeight: cursorHeight,
+    lineHeight: lineHeight,
+    muted: muted,
+    wordsAtTop: wordsAtTop,
   );
 }
 
-/// When a box's edge is drawn: never, while you're in it, as the chat's, or
-/// while it holds words, as a card's.
-enum BoxLine { none, focused, written }
+/// When a box's edge is drawn: never, while you're in it, as the chat's,
+/// while it holds words, as a card's, or always, in the line's own ink, as
+/// the note dialog's.
+enum BoxLine { none, focused, written, always }
 
 /// When a box shows Send: always, while it holds words, or never, where
 /// its place's own buttons give what it holds, as a decision's do.
@@ -397,6 +465,8 @@ class MessageBox extends HookConsumerWidget {
     this.beside,
     this.autofocus = false,
     this.typeIn,
+    this.enterSends = true,
+    this.cursor,
   });
 
   /// What its place is known by, which keeps its images, and its words
@@ -473,6 +543,14 @@ class MessageBox extends HookConsumerWidget {
 
   /// An ask to put you in the field ([Composer.typeIn]).
   final Object? typeIn;
+
+  /// Whether Enter alone gives what it holds, on the desktop. Where it
+  /// doesn't, as in a note, Enter starts a new line there too, and Ctrl+Enter
+  /// alone gives it.
+  final bool enterSends;
+
+  /// The pointer's look over its words; the text's when null.
+  final MouseCursor? cursor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -794,11 +872,12 @@ class MessageBox extends HookConsumerWidget {
             event.logicalKey == LogicalKeyboardKey.numpadEnter;
         final keys = HardwareKeyboard.instance;
         // Shift+Enter goes on to the field, which starts a new line with
-        // it, and so does Enter alone on the phone.
+        // it, and so does Enter alone on the phone, and where Enter doesn't
+        // send.
         if (event is KeyUpEvent ||
             !enter ||
             keys.isShiftPressed ||
-            (!desktop && !keys.isControlPressed) ||
+            ((!desktop || !enterSends) && !keys.isControlPressed) ||
             // Enter that ends a word an input method is composing isn't a
             // send.
             controller.value.composing.isValid) {
@@ -871,15 +950,16 @@ class MessageBox extends HookConsumerWidget {
               cursorColor: palette.ink,
               cursorWidth: 1.5,
               cursorHeight: look.cursorHeight,
+              mouseCursor: cursor,
               // Material's field starts from its own type, so the window's
               // is set again in full.
               style: TextStyle(
                 fontSize: look.fontSize,
                 fontWeight: FontWeight.w400,
                 letterSpacing: 0,
-                height: Fonts.height,
+                height: look.lineHeight ?? Fonts.height,
                 leadingDistribution: TextLeadingDistribution.even,
-                color: palette.ink,
+                color: look.muted ? palette.ink3 : palette.ink,
               ),
               // No label, so nothing floats as it takes the focus, and the
               // hint goes as a page's placeholder does, at the first key.
@@ -892,7 +972,9 @@ class MessageBox extends HookConsumerWidget {
                 // A hint longer than a thread's field is cut short on one
                 // line.
                 hintMaxLines: look.rows ? null : 1,
-                hintStyle: TextStyle(color: palette.ink3),
+                hintStyle: TextStyle(
+                  color: look.muted ? palette.ink4 : palette.ink3,
+                ),
                 hintFadeDuration: Duration.zero,
               ),
             ),
@@ -1043,6 +1125,7 @@ class MessageBox extends HookConsumerWidget {
           BoxLine.none => false,
           BoxLine.focused => focused,
           BoxLine.written => typing,
+          BoxLine.always => true,
         },
         builder: (context, t, inside) => Container(
           constraints: BoxConstraints(minHeight: look.least),
@@ -1051,7 +1134,7 @@ class MessageBox extends HookConsumerWidget {
           // the box grows past its least height (motion.md).
           alignment: look.rows
               ? null
-              : growsUp
+              : growsUp && !look.wordsAtTop
               ? Alignment.bottomLeft
               : Alignment.topLeft,
           decoration: BoxDecoration(
@@ -1066,7 +1149,10 @@ class MessageBox extends HookConsumerWidget {
                   borderRadius: BorderRadius.circular(look.radius),
                   border: PixelBorder.allOf(
                     context,
-                    color: palette.line2.withValues(alpha: palette.line2.a * t),
+                    color: switch (look.line) {
+                      BoxLine.always => palette.line,
+                      _ => palette.line2.withValues(alpha: palette.line2.a * t),
+                    },
                   ),
                 ),
           child: inside,

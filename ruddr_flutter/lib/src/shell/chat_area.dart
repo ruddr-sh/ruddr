@@ -1037,11 +1037,9 @@ class _RenderChips extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// The project chip's menu: every project, in the order of the list at the
-/// rail's foot, the chosen one checked, then Another folder…, a path you
-/// type, `~` for your home, for a folder no project holds yet, which the
-/// server makes one of. With no project known it is the path at once. It
-/// reads the projects and the one chosen itself.
+/// The new chat's project chip's menu ([ProjectMenu]), with Another folder…:
+/// it reads the project chosen itself, which stays while the menu goes with
+/// a chat that started.
 class _ProjectMenu extends ConsumerStatefulWidget {
   const _ProjectMenu({required this.onChosen, required this.onTyped});
 
@@ -1056,11 +1054,51 @@ class _ProjectMenu extends ConsumerStatefulWidget {
 }
 
 class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
-  late var _typing = _projects(ref.read(projectsProvider)).isEmpty;
-
-  /// The project chosen, which stays while the menu goes with a chat that
-  /// started.
   ProjectId? _chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(newChatProvider) case final draft?) {
+      _chosen = draft.project?.id;
+    }
+    return ProjectMenu(
+      chosen: _chosen,
+      onChosen: widget.onChosen,
+      onTyped: widget.onTyped,
+    );
+  }
+}
+
+/// A project chip's menu: every project, in the order of the list at the
+/// rail's foot, the [chosen] one checked; then, where a folder can make one
+/// ([onTyped]), as a new chat's can, Another folder…, a path you type, `~`
+/// for your home, for a folder no project holds yet, which the server makes
+/// one of, and with no project known the path at once. It reads the
+/// projects itself.
+class ProjectMenu extends ConsumerStatefulWidget {
+  const ProjectMenu({
+    super.key,
+    required this.chosen,
+    required this.onChosen,
+    this.onTyped,
+  });
+
+  final ProjectId? chosen;
+
+  /// Takes the project chosen.
+  final ValueChanged<Project> onChosen;
+
+  /// Takes the folder whose path you typed; null where only a project the
+  /// server has can be chosen, as a note's.
+  final ValueChanged<String>? onTyped;
+
+  @override
+  ConsumerState<ProjectMenu> createState() => _ProjectMenuListState();
+}
+
+class _ProjectMenuListState extends ConsumerState<ProjectMenu> {
+  late var _typing =
+      widget.onTyped != null && _projects(ref.read(projectsProvider)).isEmpty;
 
   static List<Project> _projects(AsyncValue<List<Project>> projects) =>
       projects.value ?? const <Project>[];
@@ -1068,30 +1106,30 @@ class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
   @override
   Widget build(BuildContext context) {
     final projects = _projects(ref.watch(projectsProvider));
-    if (ref.watch(newChatProvider) case final draft?) {
-      _chosen = draft.project?.id;
-    }
+    final onTyped = widget.onTyped;
     return MenuPanel(
       // As wide as a path needs, so that Another folder… gives way to its
       // field in place.
-      width: 300,
+      width: onTyped == null ? null : 300,
       children: [
         for (final project in projects)
           MenuItem(
             label: project.name,
-            chosen: project.id == _chosen,
+            chosen: project.id == widget.chosen,
             onTap: () => widget.onChosen(project),
           ),
-        if (projects.isNotEmpty) const MenuDivider(),
-        Fold(
-          child: _typing
-              ? null
-              : MenuItem(
-                  label: 'Another folder…',
-                  onTap: () => setState(() => _typing = true),
-                ),
-        ),
-        Fold(child: _typing ? _PathField(onChosen: widget.onTyped) : null),
+        if (onTyped != null) ...[
+          if (projects.isNotEmpty) const MenuDivider(),
+          Fold(
+            child: _typing
+                ? null
+                : MenuItem(
+                    label: 'Another folder…',
+                    onTap: () => setState(() => _typing = true),
+                  ),
+          ),
+          Fold(child: _typing ? _PathField(onChosen: onTyped) : null),
+        ],
       ],
     );
   }

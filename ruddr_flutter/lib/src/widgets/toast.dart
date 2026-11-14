@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import 'buttons.dart';
+import 'whole_pixels.dart';
+
+// A notification in the window (app.css's `.toast`), the quiet toast of a
+// call (shell.md, *A quiet toast*) and a kept note's (design page 20, v2).
+
+/// How long a notification shows, its time running while it isn't hovered
+/// (calls.md, *A42's answers*; motion.md, *Toast*).
+const toastStays = Duration(seconds: 6);
+
+/// What a notification stands on (app.css's `.toast`): the surface, outlined
+/// and floating, its corners rounded as what floats is. Its line goes around
+/// it, as the page's outline does.
+class ToastFrame extends StatelessWidget {
+  const ToastFrame({super.key, required this.child});
+
+  final Widget child;
+
+  /// How thick its line is.
+  static const line = 1.0;
+
+  /// How wide a notification is on the desktop, as drawn, inside its line.
+  static const width = 344.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(Radii.float),
+        border: PixelBorder.allOf(context, color: palette.line, width: line),
+        boxShadow: Shadows.float(Theme.of(context).brightness),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// What a notification says (app.css's `.toast .tt`, `.ts` and `.btn`): its
+/// [head], the [line] under it, and Open at its end, over both.
+class ToastBody extends StatelessWidget {
+  const ToastBody({
+    super.key,
+    required this.head,
+    required this.line,
+    required this.onOpen,
+  });
+
+  final Widget head;
+  final Widget line;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+    child: Row(
+      spacing: 12,
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [head, line],
+          ),
+        ),
+        Button(label: 'Open', small: true, onPressed: onOpen),
+      ],
+    ),
+  );
+}
+
+/// [child], a notification, which goes once it has shown [toastStays]: its
+/// time runs while the pointer isn't on it, and starts again as the pointer
+/// leaves it (motion.md, *Toast*). Another [shown] starts it again.
+class ToastStay extends HookWidget {
+  const ToastStay({
+    super.key,
+    required this.shown,
+    required this.onGone,
+    required this.child,
+  });
+
+  /// What it shows, whose time it runs.
+  final Object? shown;
+
+  /// Takes it down, once its time is up.
+  final VoidCallback onGone;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final gone = useRef(onGone)..value = onGone;
+    useEffect(() {
+      hovered.value = false;
+      return null;
+    }, [shown]);
+    useEffect(() {
+      if (hovered.value) return null;
+      return Timer(toastStays, () => gone.value()).cancel;
+    }, [shown, hovered.value]);
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: child,
+    );
+  }
+}

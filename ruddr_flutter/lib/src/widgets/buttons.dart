@@ -115,12 +115,17 @@ class Button extends StatefulWidget {
     this.small = false,
     this.wide = false,
     this.tall = false,
+    this.keys,
     this.onPressed,
   });
 
   final String label;
   final GlyphData? glyph;
   final ButtonLook look;
+
+  /// The keys that press it, named after its words in their ink, fainter,
+  /// as the note dialog's Keep names Ctrl+Enter (design page 20's `.keep`).
+  final String? keys;
 
   /// Whether it is `.btn.sm`: 24 px tall instead of 28.
   final bool small;
@@ -265,6 +270,15 @@ class _ButtonState extends State<Button> {
                               : null,
                         ),
                       ),
+                      if (widget.keys case final keys?) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          keys,
+                          style: Button._labelStyle(
+                            widget.small,
+                          ).copyWith(color: ink.withValues(alpha: ink.a * .62)),
+                        ),
+                      ],
                     ],
                   ),
                 ),

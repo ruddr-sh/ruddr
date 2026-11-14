@@ -8,6 +8,7 @@ import 'shell/chat_name.dart';
 import 'shell/context_donut.dart';
 import 'shell/news.dart';
 import 'shell/pause.dart';
+import 'shell/quick_note.dart';
 import 'shell/side_panel.dart';
 import 'shell/status_bar.dart';
 import 'shell/thread_state.dart';
@@ -50,6 +51,9 @@ class Shell extends ConsumerWidget {
     // the start (round 2 of design page 2).
     ref.listen(chatSeenProvider, (_, _) {});
     ref.listen(needDotsProvider, (_, _) {});
+    // The note dialog knows the project you were in last from the start,
+    // which it files into where none is in view (design page 20, v2).
+    ref.listen(quickNoteProvider, (_, _) {});
     // Android counts the gesture bar the keyboard covers out of the bars'
     // room, so the two never add up: the room the keyboard took of it is
     // what it has risen into so far.

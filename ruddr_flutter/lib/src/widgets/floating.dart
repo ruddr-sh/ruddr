@@ -13,8 +13,9 @@ import 'package:flutter/widgets.dart';
 /// corner it stands at, and folds it back there, as it fades (motion.md,
 /// sheets, menus and popovers).
 ///
-/// Popover's menus under their controls stand on it ([FloatBelow]); those
-/// over their controls are to move to it too, with a [FloatPlace] of theirs.
+/// Popover's menus under their controls stand on it ([FloatBelow]), and so
+/// does the note dialog ([FloatOverEnd]); the menus over their controls are
+/// to move to it too, with a [FloatPlace] of theirs.
 class Floating extends StatelessWidget {
   const Floating({
     super.key,
@@ -65,8 +66,9 @@ abstract class FloatPlace {
   /// that large, [margin] kept to its edges.
   Size room(Rect anchor, Size window, double margin);
 
-  /// Where what floats, [size] large, stands at its anchor at [anchor].
-  Offset at(Rect anchor, Size size);
+  /// Where what floats, [size] large, stands at its anchor at [anchor], in a
+  /// [window] that large.
+  Offset at(Rect anchor, Size size, Size window);
 
   /// The anchor's corner what floats stands at, which it grows from.
   Offset home(Rect anchor);
@@ -86,7 +88,8 @@ class FloatBeside extends FloatPlace {
   );
 
   @override
-  Offset at(Rect anchor, Size size) => Offset(anchor.right + gap, anchor.top);
+  Offset at(Rect anchor, Size size, Size window) =>
+      Offset(anchor.right + gap, anchor.top);
 
   @override
   Offset home(Rect anchor) => anchor.topRight;
@@ -130,7 +133,7 @@ class FloatBelow extends FloatPlace {
   );
 
   @override
-  Offset at(Rect anchor, Size size) => Offset(
+  Offset at(Rect anchor, Size size, Size window) => Offset(
     toEnd ? anchor.right + outdent - size.width : anchor.left - outdent,
     anchor.bottom + gap,
   );
@@ -148,6 +151,34 @@ class FloatBelow extends FloatPlace {
 
   @override
   int get hashCode => Object.hash(gap, outdent, foot, toEnd);
+}
+
+/// Stands what floats [gap] over its anchor, against the window's end, which
+/// leaves it its margin, no taller than the room up to the window's margin,
+/// as the note dialog stands over the status bar's end from the note button
+/// (design page 20, v2): it grows from the anchor's top middle, where that
+/// is under it, and folds back there.
+class FloatOverEnd extends FloatPlace {
+  const FloatOverEnd({required this.gap});
+
+  final double gap;
+
+  @override
+  Size room(Rect anchor, Size window, double margin) =>
+      Size(double.infinity, math.max(0, anchor.top - gap - margin));
+
+  @override
+  Offset at(Rect anchor, Size size, Size window) =>
+      Offset(window.width - size.width, anchor.top - gap - size.height);
+
+  @override
+  Offset home(Rect anchor) => anchor.topCenter;
+
+  @override
+  bool operator ==(Object other) => other is FloatOverEnd && other.gap == gap;
+
+  @override
+  int get hashCode => gap.hashCode;
 }
 
 class _Float extends SingleChildRenderObjectWidget {
@@ -261,7 +292,7 @@ class _RenderFloat extends RenderShiftedBox {
       parentUsesSize: true,
     );
     final grown = child.size;
-    final at = _place.at(_anchor, grown);
+    final at = _place.at(_anchor, grown, size);
     final stands = Offset(
       _inside(at.dx, grown.width, size.width),
       _inside(at.dy, grown.height, size.height),
