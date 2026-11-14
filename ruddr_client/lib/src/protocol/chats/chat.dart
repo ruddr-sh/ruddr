@@ -48,13 +48,15 @@ abstract class Chat
     this.seenAt,
     this.pickModel,
     this.pickEffort,
+    bool? inPauseAll,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
        resuming = resuming ?? false,
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false,
-       relaunching = relaunching ?? false;
+       relaunching = relaunching ?? false,
+       inPauseAll = inPauseAll ?? false;
 
   factory Chat({
     int? id,
@@ -87,6 +89,7 @@ abstract class Chat
     DateTime? seenAt,
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -147,6 +150,9 @@ abstract class Chat
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
       pickModel: jsonSerialization['pickModel'] as String?,
       pickEffort: jsonSerialization['pickEffort'] as String?,
+      inPauseAll: jsonSerialization['inPauseAll'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
     );
   }
 
@@ -290,6 +296,15 @@ abstract class Chat
 
   String? pickEffort;
 
+  /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
+  /// Pause all starts, for each chat whose agent runs then, and kept while
+  /// it pauses and once it's paused; cleared once its agent is back,
+  /// however it resumes (Resume all, Cancel, its own Resume, your message),
+  /// and when Cancel calls its pause off before its mark. A restart pauses
+  /// each live agent whose chat it holds. Another agent's message to it
+  /// waits and wakes nobody.
+  bool inPauseAll;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -324,6 +339,7 @@ abstract class Chat
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -359,6 +375,7 @@ abstract class Chat
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
+      'inPauseAll': inPauseAll,
     };
   }
 
@@ -396,6 +413,7 @@ abstract class Chat
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
+      'inPauseAll': inPauseAll,
     };
   }
 
@@ -439,6 +457,7 @@ class _ChatImpl extends Chat {
     DateTime? seenAt,
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -470,6 +489,7 @@ class _ChatImpl extends Chat {
          seenAt: seenAt,
          pickModel: pickModel,
          pickEffort: pickEffort,
+         inPauseAll: inPauseAll,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -507,6 +527,7 @@ class _ChatImpl extends Chat {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     Object? pickModel = _Undefined,
     Object? pickEffort = _Undefined,
+    bool? inPauseAll,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -543,6 +564,7 @@ class _ChatImpl extends Chat {
       seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
       pickModel: pickModel is String? ? pickModel : this.pickModel,
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
+      inPauseAll: inPauseAll ?? this.inPauseAll,
     );
   }
 }

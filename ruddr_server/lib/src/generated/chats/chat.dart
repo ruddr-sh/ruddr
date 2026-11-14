@@ -58,13 +58,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.newsAt,
     this.pickModel,
     this.pickEffort,
+    bool? inPauseAll,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
        resuming = resuming ?? false,
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false,
-       relaunching = relaunching ?? false;
+       relaunching = relaunching ?? false,
+       inPauseAll = inPauseAll ?? false;
 
   factory Chat({
     int? id,
@@ -105,6 +107,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? newsAt,
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -185,6 +188,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
       pickModel: jsonSerialization['pickModel'] as String?,
       pickEffort: jsonSerialization['pickEffort'] as String?,
+      inPauseAll: jsonSerialization['inPauseAll'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
     );
   }
 
@@ -370,6 +376,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String? pickEffort;
 
+  /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
+  /// Pause all starts, for each chat whose agent runs then, and kept while
+  /// it pauses and once it's paused; cleared once its agent is back,
+  /// however it resumes (Resume all, Cancel, its own Resume, your message),
+  /// and when Cancel calls its pause off before its mark. A restart pauses
+  /// each live agent whose chat it holds. Another agent's message to it
+  /// waits and wakes nobody.
+  bool inPauseAll;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -416,6 +431,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? newsAt = const _is.$UndefinedDateTime(),
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -460,6 +476,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
+      'inPauseAll': inPauseAll,
     };
   }
 
@@ -497,6 +514,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (pickModel != null) 'pickModel': pickModel,
       if (pickEffort != null) 'pickEffort': pickEffort,
+      'inPauseAll': inPauseAll,
     };
   }
 
@@ -570,6 +588,7 @@ class _ChatImpl extends Chat {
     DateTime? newsAt,
     String? pickModel,
     String? pickEffort,
+    bool? inPauseAll,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -609,6 +628,7 @@ class _ChatImpl extends Chat {
          newsAt: newsAt,
          pickModel: pickModel,
          pickEffort: pickEffort,
+         inPauseAll: inPauseAll,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -655,6 +675,7 @@ class _ChatImpl extends Chat {
     DateTime? newsAt = const _is.$UndefinedDateTime(),
     Object? pickModel = _Undefined,
     Object? pickEffort = _Undefined,
+    bool? inPauseAll,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -705,6 +726,7 @@ class _ChatImpl extends Chat {
       newsAt: newsAt is _is.UndefinedSentinel ? this.newsAt : newsAt,
       pickModel: pickModel is String? ? pickModel : this.pickModel,
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
+      inPauseAll: inPauseAll ?? this.inPauseAll,
     );
   }
 }
@@ -908,6 +930,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.pickEffort,
     value,
   );
+
+  _is.ColumnValue<bool, bool> inPauseAll(bool value) => _is.ColumnValue(
+    table.inPauseAll,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1068,6 +1095,11 @@ class ChatTable extends _is.Table<int?> {
     pickEffort = _is.ColumnString(
       'pickEffort',
       this,
+    );
+    inPauseAll = _is.ColumnBool(
+      'inPauseAll',
+      this,
+      hasDefault: true,
     );
   }
 
@@ -1248,6 +1280,15 @@ class ChatTable extends _is.Table<int?> {
 
   late final _is.ColumnString pickEffort;
 
+  /// Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
+  /// Pause all starts, for each chat whose agent runs then, and kept while
+  /// it pauses and once it's paused; cleared once its agent is back,
+  /// however it resumes (Resume all, Cancel, its own Resume, your message),
+  /// and when Cancel calls its pause off before its mark. A restart pauses
+  /// each live agent whose chat it holds. Another agent's message to it
+  /// waits and wakes nobody.
+  late final _is.ColumnBool inPauseAll;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1288,6 +1329,7 @@ class ChatTable extends _is.Table<int?> {
     newsAt,
     pickModel,
     pickEffort,
+    inPauseAll,
   ];
 }
 

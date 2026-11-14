@@ -1,0 +1,449 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../agents/support/held_messages.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart' show teamRoles;
+import '../transcripts/support/fixtures.dart';
+import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
+import 'support/pause_chats.dart';
+import 'support/pause_world.dart';
+
+/// Pause all (S95; SPEC §21; shell.md, A handbrake, not a button): refused
+/// while an agent is blocked, naming what blocks it; else every running
+/// agent pauses at once, each as a chat's pause does, at its turn's end or
+/// now, a coordinator beside its members, each chat held by it. Another
+/// agent's message to one it holds waits and wakes nobody, and a restart
+/// finishes it.
+void main() {
+  withServerpod(
+    'Pause all',
+    (builder, _) {
+      Future<Object?> outcomeOf(Future<Object?> future) =>
+          future.then<Object?>((_) => null, onError: (Object error) => error);
+
+      /// The terminals hc was asked to end in [world], in order.
+      List<String> killsIn(PauseWorld world) => [
+        for (final (method, params) in world.core.calls)
+          if (method == 'terminal.kill') params['terminal']! as String,
+      ];
+
+      group(
+        'Given three idle Claude chats with their sessions, the second\'s agent asking Allow? for Bash: git push origin fix, and the third\'s blocked on a question,',
+        () {
+          late PauseWorld world;
+          late AgentView first;
+          late AgentView second;
+          late AgentView third;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (first, _) = await idleChat(world, 'pa-free');
+            (second, _) = await idleChat(world, 'pa-asks');
+            (third, _) = await idleChat(world, 'pa-question');
+            world.terminals.label(second.id, {
+              'ruddr.ask.a${DateTime.now().microsecondsSinceEpoch}000':
+                  jsonEncode({'tool': 'Bash', 'what': 'git push origin fix'}),
+            });
+            world.terminals.status(third.id, 'blocked', kind: 'question');
+            await until(
+              () =>
+                  (world.agents.agents[second.id]?.pendingApprovals.length ??
+                          0) ==
+                      1 &&
+                  world.agents.agents[third.id]?.status?.state ==
+                      AgentState.blocked,
+            );
+          });
+
+          group('when you pull Pause all,', () {
+            late Object? failure;
+            late List<String> kills;
+            late List<bool> held;
+
+            setUpAll(() async {
+              failure = await outcomeOf(world.pauses.pauseAll());
+              await world.agents.gateway.get(first.id);
+              kills = killsIn(world);
+              held = [
+                for (final agent in [first, second, third])
+                  world.chatOf(agent.chatId).inPauseAll,
+              ];
+            });
+
+            test('then it is refused, naming what blocks it.', () {
+              expect(
+                failure,
+                isA<AgentException>()
+                    .having((e) => e.kind, 'kind', AgentErrorKind.blocked)
+                    .having(
+                      (e) => e.message,
+                      'message',
+                      'nothing paused: answer them first · chat '
+                          '${second.chatId}\'s Allow?, Bash: git push origin '
+                          'fix · chat ${third.chatId} is blocked on its own '
+                          'dialog (question)',
+                    ),
+              );
+            });
+
+            test('then nothing is stopped, and no chat is held.', () {
+              expect(kills, isEmpty);
+              expect(held, [false, false, false]);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator, idle with its session, its member "implementer" in a turn, and another idle Claude chat with its session,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+          late AgentView other;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder, roles: await teamRoles());
+            (coordinator, member) = await teamOf(world, 'pa-team');
+            await world.status(member.id, 'working');
+            (other, _) = await idleChat(world, 'pa-other');
+          });
+
+          group('when you pull Pause all,', () {
+            late List<String> kills;
+            late Chat storedCoordinator;
+            late Chat storedOther;
+            late ChatListRow memberRow;
+
+            setUpAll(() async {
+              await world.pauses.pauseAll();
+              await until(
+                () =>
+                    world.chatOf(coordinator.chatId).pausedAt != null &&
+                    world.chatOf(other.chatId).pausedAt != null,
+              );
+              kills = killsIn(world);
+              storedCoordinator = (await Chat.db.findById(
+                builder.build(),
+                coordinator.chatId,
+              ))!;
+              storedOther = (await Chat.db.findById(
+                builder.build(),
+                other.chatId,
+              ))!;
+              memberRow = world.list.rowOf(member.chatId)!;
+            });
+
+            test(
+              'then the coordinator and the other chat end while the member\'s turn still runs.',
+              () {
+                expect(kills, unorderedEquals([coordinator.id, other.id]));
+              },
+            );
+
+            test(
+              'then both are paused on disk with their sessions, held by Pause all.',
+              () {
+                expect(
+                  (
+                    storedCoordinator.pausedAt != null,
+                    storedCoordinator.sessionId,
+                    storedCoordinator.inPauseAll,
+                    storedOther.pausedAt != null,
+                    storedOther.sessionId,
+                    storedOther.inPauseAll,
+                  ),
+                  (true, 'pa-team-c', true, true, 'pa-other', true),
+                );
+              },
+            );
+
+            test(
+              'then the member\'s row says it pauses, held by Pause all.',
+              () {
+                expect(
+                  (memberRow.pausing, memberRow.inPauseAll),
+                  (true, true),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat reporting session "pa-busy", in the turn of "Go on", which the server typed,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await idleChat(world, 'pa-busy');
+            await world.agents.send(agent.id, 'Go on');
+            await world.status(agent.id, 'working');
+          });
+
+          group('when you pull Pause all,', () {
+            late List<String> calls;
+            late Chat chat;
+
+            setUpAll(() async {
+              await world.pauses.pauseAll();
+              await pumpEventQueue();
+              await world.agents.gateway.get(agent.id);
+              calls = world.callsTo(agent.id);
+              chat = world.chatOf(agent.chatId);
+            });
+
+            test(
+              'then nothing is interrupted, stopped or marked while its turn runs.',
+              () {
+                expect(
+                  calls,
+                  isNot(
+                    anyOf(
+                      contains('terminal.interrupt'),
+                      contains('terminal.kill'),
+                    ),
+                  ),
+                );
+                expect(chat.pausing, isFalse);
+              },
+            );
+
+            test('then its chat is held by Pause all.', () {
+              expect(chat.inPauseAll, isTrue);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat reporting session "pa-ends", in the turn of "Go on", which the server typed, and Pause all pulled,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, path) = await idleChat(world, 'pa-ends');
+            await world.agents.send(agent.id, 'Go on');
+            await world.status(agent.id, 'working');
+            await world.pauses.pauseAll();
+          });
+
+          group('when its turn ends,', () {
+            late Chat stored;
+
+            setUpAll(() async {
+              final at = DateTime.now().toUtc();
+              await appendLines(path, [
+                claudeReply('going-on', 'Going on.', at, tokens: 41000),
+                claudeTurnEnd('going-on-end', at),
+              ]);
+              // Its pause may end the terminal at once.
+              world.terminals.status(agent.id, 'idle');
+              await until(() => world.chatOf(agent.chatId).pausedAt != null);
+              stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
+            });
+
+            test('then its chat is paused on disk with its session.', () {
+              expect(
+                (stored.pausedAt != null, stored.sessionId, stored.inPauseAll),
+                (true, 'pa-ends', true),
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat reporting session "pa-now", in a turn, which stops at the key,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await idleChat(world, 'pa-now');
+            await world.agents.send(agent.id, 'Go on');
+            await world.status(agent.id, 'working');
+            world.terminals.onInterrupt = (address) =>
+                world.terminals.status(address, 'idle');
+          });
+
+          group('when you pull Pause all now,', () {
+            late List<String> calls;
+            late Chat stored;
+
+            setUpAll(() async {
+              await world.pauses.pauseAll(now: true);
+              await until(() => world.chatOf(agent.chatId).pausedAt != null);
+              calls = world.callsTo(agent.id);
+              stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
+            });
+
+            test('then its turn is interrupted before its terminal ends.', () {
+              expect(
+                [
+                  for (final method in calls)
+                    if (method == 'terminal.interrupt' ||
+                        method == 'terminal.kill')
+                      method,
+                ],
+                ['terminal.interrupt', 'terminal.kill'],
+              );
+            });
+
+            test('then its chat is paused on disk with its session.', () {
+              expect(
+                (stored.pausedAt != null, stored.sessionId),
+                (true, 'pa-now'),
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat reporting session "pa-join", in a turn, which stops at the key, and Pause all waiting for its turn\'s end,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await idleChat(world, 'pa-join');
+            await world.agents.send(agent.id, 'Go on');
+            await world.status(agent.id, 'working');
+            world.terminals.onInterrupt = (address) =>
+                world.terminals.status(address, 'idle');
+            await world.pauses.pauseAll();
+            await until(
+              () => world.list.rowOf(agent.chatId)?.pausing ?? false,
+            );
+          });
+
+          group('when you pull Pause now,', () {
+            late List<String> calls;
+
+            setUpAll(() async {
+              await world.pauses.pauseAll(now: true);
+              await until(() => world.chatOf(agent.chatId).pausedAt != null);
+              calls = world.callsTo(agent.id);
+            });
+
+            test(
+              'then the waiting pause interrupts its turn, then ends its terminal.',
+              () {
+                expect(
+                  [
+                    for (final method in calls)
+                      if (method == 'terminal.interrupt' ||
+                          method == 'terminal.kill')
+                        method,
+                  ],
+                  ['terminal.interrupt', 'terminal.kill'],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given an idle Claude chat reporting session "pa-asleep", paused by Pause all, and another idle Claude chat started after it,',
+        () {
+          late PauseWorld world;
+          late AgentView asleep;
+          late AgentView awake;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (asleep, _) = await idleChat(world, 'pa-asleep');
+            await world.pauses.pauseAll();
+            await until(() => world.chatOf(asleep.chatId).pausedAt != null);
+            (awake, _) = await idleChat(world, 'pa-awake');
+          });
+
+          group('when the other chat\'s agent sends it "Wake up",', () {
+            late List<(String, HeldState)> held;
+            late int runs;
+
+            setUpAll(() async {
+              await world.agents.sendToChat(
+                asleep.chatId,
+                'Wake up',
+                caller: awake.id,
+              );
+              await world.agents.gateway.get(awake.id);
+              held = await heldOnDisk(builder, asleep.chatId);
+              runs = world.runsOf(asleep.chatId).length;
+            });
+
+            test('then it waits on disk for its resume.', () {
+              expect(held, [('Wake up', HeldState.waiting)]);
+            });
+
+            test('then it resumes nobody.', () {
+              expect(runs, 1);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat reporting session "pa-restart", in the turn of "Go on", held by Pause all as the server stopped,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            (agent, path) = await idleChat(before, 'pa-restart');
+            await before.agents.send(agent.id, 'Go on');
+            await before.status(agent.id, 'working');
+            await before.pauses.pauseAll();
+            await before.close();
+          });
+
+          group('when the server starts again, and its turn then ends,', () {
+            late Chat stored;
+
+            setUpAll(() async {
+              final after = await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+              );
+              final at = DateTime.now().toUtc();
+              await appendLines(path, [
+                claudeReply('going-on', 'Going on.', at, tokens: 41000),
+                claudeTurnEnd('going-on-end', at),
+              ]);
+              before.terminals.status(agent.id, 'idle');
+              await until(() => after.chatOf(agent.chatId).pausedAt != null);
+              stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
+            });
+
+            test('then it pauses with its session, still held.', () {
+              expect(
+                (stored.pausedAt != null, stored.sessionId, stored.inPauseAll),
+                (true, 'pa-restart', true),
+              );
+            });
+          });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

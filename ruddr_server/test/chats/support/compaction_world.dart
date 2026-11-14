@@ -405,6 +405,14 @@ String claudeTaskNotice(String id, String summary, DateTime at) => jsonEncode({
   'turnOrigin': 'task_notification',
 });
 
+/// The first line of Codex's session [id], as it began at [at]: its
+/// metadata, which shows nothing in the chat.
+String codexSessionMeta(String id, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'session_meta',
+  'payload': {'id': id},
+});
+
 /// A message that went into Codex, [text], as Codex records it: yours, or
 /// another agent's in hc's wrapper.
 String codexPrompt(String id, String text, DateTime at) => jsonEncode({

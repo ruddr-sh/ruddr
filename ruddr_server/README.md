@@ -752,6 +752,24 @@ back, replays it as a bring-in does: the terminal hc reports for the chat or
 its session joins it, or the launch runs again. Resuming a coordinator
 brings back only itself.
 
+`agents.pauseAll(now)`, the handbrake (S95; shell.md), is refused while any
+running agent is blocked, on an Allow? (a member's with its coordinator
+too) or on its own dialog, its message naming each. Otherwise it marks each
+running chat `inPauseAll`, which its row shows, and pauses every agent at
+once, each as above, a coordinator beside its members rather than after
+them, then answers. Its rows tell the steps: `pausing`, `compactingSince`
+and `pausedAt`, and `sessionSince`, the first time its newest transcript
+tells, for how long it ran. With `now`, each turn is interrupted, and a Pause all that waits
+joins in. Another agent's message to a chat it holds waits and wakes
+nobody, a relaunch (§8.6) leaves such a chat to its resume, and a restart
+pauses each running agent whose chat it still holds. `agents.resumeAll()`,
+which is also Pause all's Cancel, calls off each pause short of its mark,
+whose agent runs on, no longer held, and resumes every agent it stopped, a
+coordinator before its members, each once its pause has ended, a restart's
+end of one marked before it included. It answers those chats at once, for
+the app to reopen their panels. The mark goes once an agent is back, however
+it resumes.
+
 What comes for an agent that isn't ready waits in the `held_message` table:
 a new chat's first message, or one hc refuses as still starting, which
 takes its place as it is sent to an agent that never reported, so what comes

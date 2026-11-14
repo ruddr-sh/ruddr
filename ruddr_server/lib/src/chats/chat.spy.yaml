@@ -141,3 +141,11 @@ fields:
   ### session runs. Null for none.
   pickModel: String?
   pickEffort: String?
+  ### Whether Pause all holds it (SPEC §21; shell.md, A handbrake): set as
+  ### Pause all starts, for each chat whose agent runs then, and kept while
+  ### it pauses and once it's paused; cleared once its agent is back,
+  ### however it resumes (Resume all, Cancel, its own Resume, your message),
+  ### and when Cancel calls its pause off before its mark. A restart pauses
+  ### each live agent whose chat it holds. Another agent's message to it
+  ### waits and wakes nobody.
+  inPauseAll: bool, default=false

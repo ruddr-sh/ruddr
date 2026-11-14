@@ -27,6 +27,10 @@ import 'compactions.dart';
 /// Before the agent reports a session, the pause waits for one until
 /// [sessionWithin] after its terminal started; an agent with none by then
 /// stops as Stop does.
+///
+/// Pause all (S95; shell.md, A handbrake, not a button) pauses every
+/// running agent so, all at once, and Resume all, or its Cancel, brings
+/// back what it stopped.
 final class Pauses {
   Pauses({
     required this.agents,
@@ -75,9 +79,16 @@ final class Pauses {
   final _compacting = <int>{};
   Timer? _auto;
 
-  /// Finishes each pause a restart cut short, resumes each paused chat that
-  /// holds a message that wakes it, and looks for agents to pause on their
-  /// own now and every [autoEvery].
+  /// The Pause all that holds the agents now, until Resume all or Cancel
+  /// ends it (S95).
+  _PauseAll? _all;
+
+  /// Tells the waits of the pauses that a call-off ended.
+  final _calledOff = StreamController<void>.broadcast(sync: true);
+
+  /// Finishes each pause a restart cut short, Pause all's included,
+  /// resumes each paused chat that holds a message that wakes it, and
+  /// looks for agents to pause on their own now and every [autoEvery].
   Future<void> start() async {
     _auto = Timer.periodic(autoEvery, (_) => _autoPause());
     try {
@@ -92,12 +103,21 @@ final class Pauses {
       if (chat.pausing &&
           !chat.relaunching &&
           (agents.agentOf(chatId)?.live ?? false)) {
-        // Marked before the restart: nothing more is typed, it ends.
-        unawaited(_logged(chatId, agents.endForPause(chatId)));
+        // Marked before the restart: nothing more is typed, it ends, a
+        // pause under way, which Resume all lets end before it looks.
+        unawaited(
+          _logged(chatId, _once(chatId, () => agents.endForPause(chatId))),
+        );
       } else if (chat.pausedAt != null &&
           agents.wakingHeld(chatId) &&
           !chat.resuming) {
         unawaited(_logged(chatId, agents.resume(chatId)));
+      }
+    }
+    // A Pause all it cut short goes on: each running agent it holds pauses.
+    for (final chat in agents.chats.values.toList()) {
+      if (chat.inPauseAll && !chat.pausing && _isLive(chat.id!)) {
+        _takeForAll(_all ??= _PauseAll(this), chat.id!, now: false);
       }
     }
     _autoPause();
@@ -106,6 +126,163 @@ final class Pauses {
   Future<void> close() async {
     _auto?.cancel();
     await _hurry.close();
+    await _calledOff.close();
+  }
+
+  /// Pause all (S95; §21; shell.md, A handbrake, not a button), as [begin]
+  /// does for one chat: completes once every running agent's pause is
+  /// under way, each as [pause] pauses one, all at once, a coordinator
+  /// beside its members rather than after them. With [now], each
+  /// interrupts its turn, and a Pause all that waits joins in. Each chat it
+  /// takes is marked held by it (Chat.inPauseAll), for its row and for a
+  /// restart, which pauses those still running.
+  ///
+  /// Throws [AgentException] `blocked` while any running agent is blocked,
+  /// on an Allow?, a member's with its coordinator too, or on its own
+  /// dialog, naming each: nothing pauses.
+  Future<void> pauseAll({bool now = false}) async {
+    await agents.untilRead();
+    final running = [
+      for (final chat in agents.chats.values)
+        if (_isLive(chat.id!)) chat.id!,
+    ];
+    final blocks = [for (final chatId in running) ?_blockOf(chatId)];
+    if (blocks.isNotEmpty) {
+      throw AgentException(
+        kind: AgentErrorKind.blocked,
+        message:
+            'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
+            'first · ${blocks.join(' · ')}',
+      );
+    }
+    final all = _all ??= _PauseAll(this);
+    await agents.holdInPauseAll(running, on: true);
+    for (final chatId in running) {
+      _takeForAll(all, chatId, now: now);
+    }
+  }
+
+  /// What blocks [chatId]'s agent from pausing, as Pause all names it, or
+  /// null: an Allow?, whoever has it, or hc's word that it's blocked, on
+  /// its own dialog. Either holds its turn, and refuses its keys.
+  String? _blockOf(int chatId) {
+    final agent = agents.agentOf(chatId);
+    if (agent == null) return null;
+    if (agent.pendingApprovals.firstOrNull case final ask?) {
+      return 'chat $chatId\'s Allow?, ${ask.tool}: ${ask.summary}';
+    }
+    final status = agent.status;
+    if (status?.state == AgentState.blocked) {
+      final kind = status?.blockKind;
+      return 'chat $chatId is blocked on its own dialog'
+          '${kind == null ? '' : ' ($kind)'}';
+    }
+    return null;
+  }
+
+  /// Pauses [chatId]'s agent for [all], once while it pauses for it.
+  /// Pause now joins its pause that waits: it interrupts the turn.
+  void _takeForAll(_PauseAll all, int chatId, {required bool now}) {
+    if (now && _going.containsKey(chatId) && _hurried.add(chatId)) {
+      _hurry.add(chatId);
+    }
+    if (!all.taking.add(chatId)) return;
+    unawaited(
+      _pauseForAll(
+        all,
+        chatId,
+        now: now,
+      ).whenComplete(() => all.taking.remove(chatId)),
+    );
+  }
+
+  /// [chatId]'s pause for [all]: its own, which only Cancel calls off; or
+  /// the one under way, as an auto-pause's, which a turn may end first, its
+  /// own following while Pause all still holds it.
+  Future<void> _pauseForAll(
+    _PauseAll all,
+    int chatId, {
+    required bool now,
+  }) async {
+    while (!all.ended &&
+        _isLive(chatId) &&
+        (agents.chat(chatId)?.inPauseAll ?? false)) {
+      final going = _going[chatId];
+      if (going == null) {
+        try {
+          await _once(
+            chatId,
+            () => _pause(chatId, now: now, callOff: all),
+          );
+        } on Object catch (error) {
+          if (!all.ended) {
+            _logLine('chat $chatId\'s pause for Pause all didn\'t end: $error');
+          }
+        }
+        return;
+      }
+      await going.then<void>((_) {}, onError: (Object _) {});
+      // Once that pause has left [_going], which its end does after this.
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  /// Resume all, and Pause all's Cancel (S95; §21): ends the Pause all,
+  /// calling off each of its pauses short of its mark, which leaves its
+  /// agent running, and resumes each agent it holds that stopped, or stops
+  /// at its mark, as [AgentService.resume] does, with its session in its
+  /// folder, a coordinator before its members. Returns those chats, as
+  /// they stood, at once, for the app to reopen their panels; the resumes
+  /// go on, each failure logged.
+  Future<List<int>> resumeAll() async {
+    await agents.untilRead();
+    _all?.end();
+    _all = null;
+    final held = [
+      for (final chat in agents.chats.values)
+        if (chat.inPauseAll) chat,
+    ];
+    unawaited(_resumeHeld([for (final chat in held) chat.id!]));
+    return [
+      for (final chat in held)
+        if (chat.pausedAt != null || chat.pausing) chat.id!,
+    ];
+  }
+
+  /// Brings back the chats [held] that Pause all stopped, once each one's
+  /// pause has ended: a coordinator, then its members. One whose pause was
+  /// called off runs on, no longer held.
+  Future<void> _resumeHeld(List<int> held) async {
+    Future<void> back(int chatId) async {
+      if (_going[chatId] case final going?) {
+        await going.then<void>((_) {}, onError: (Object _) {});
+      }
+      final chat = agents.chat(chatId);
+      if (chat == null || !chat.inPauseAll) return;
+      try {
+        if (chat.pausedAt == null) {
+          await agents.holdInPauseAll([chatId], on: false);
+        } else {
+          await agents.resume(chatId);
+        }
+      } on Object catch (error) {
+        _logLine('could not bring chat $chatId back from Pause all: $error');
+      }
+    }
+
+    final leads = [
+      for (final chatId in held)
+        if (!held.contains(agents.chat(chatId)?.coordinatorChatId)) chatId,
+    ];
+    await Future.wait([
+      for (final lead in leads)
+        back(lead).then(
+          (_) => Future.wait([
+            for (final chatId in held)
+              if (agents.chat(chatId)?.coordinatorChatId == lead) back(chatId),
+          ]),
+        ),
+    ]);
   }
 
   /// Starts pausing chat [chatId]'s agent (§21, The calls answer at once),
@@ -151,7 +328,7 @@ final class Pauses {
     if (now && _going.containsKey(chatId) && _hurried.add(chatId)) {
       _hurry.add(chatId);
     }
-    return _once(chatId, () => _pause(chatId, now: now, auto: null));
+    return _once(chatId, () => _pause(chatId, now: now, callOff: null));
   }
 
   Future<void> _once(int chatId, Future<void> Function() pause) {
@@ -177,10 +354,12 @@ final class Pauses {
     return coordinator != null && _hurried.contains(coordinator);
   }
 
+  /// A pause that [callOff] may call off before its mark: an auto-pause's
+  /// or Pause all's. Pause all's pauses a coordinator beside its members.
   Future<void> _pause(
     int chatId, {
     required bool now,
-    required _AutoPause? auto,
+    required _CallOff? callOff,
   }) async {
     await agents.untilRead();
     final chat = agents.chat(chatId);
@@ -193,6 +372,7 @@ final class Pauses {
     if (chat.pausedAt != null) return;
     _live(chatId);
     final coordinator = chat.coordinatorChatId == null;
+    final together = callOff is _PauseAll;
     if (coordinator) agents.teamPausing(chatId, on: true);
     // Its row says pausing from here until its agent is paused (§21).
     list.pauseUnderWay(chatId, on: true);
@@ -206,17 +386,31 @@ final class Pauses {
                 (agents.agentOf(member.id!)?.live ?? false))
               member.id!,
         ];
-        await Future.wait([
+        // One it started as Pause all began is Pause all's too.
+        if (together) await agents.holdInPauseAll(members, on: true);
+        final paused = Future.wait([
           for (final member in members)
             _once(
               member,
-              () => _pause(member, now: now, auto: auto),
+              () => _pause(member, now: now, callOff: callOff),
             ).catchError((Object error) {
-              _logLine('could not pause chat $member: $error');
+              if (!(callOff?.ended ?? false)) {
+                _logLine('could not pause chat $member: $error');
+              }
             }),
         ]);
+        if (together) {
+          await Future.wait([
+            paused,
+            _pauseOne(chatId, now: now, callOff: callOff),
+          ]);
+        } else {
+          await paused;
+          await _pauseOne(chatId, now: now, callOff: callOff);
+        }
+      } else {
+        await _pauseOne(chatId, now: now, callOff: callOff);
       }
-      await _pauseOne(chatId, now: now, auto: auto);
     } finally {
       list.pauseUnderWay(chatId, on: false);
       if (coordinator) {
@@ -226,18 +420,21 @@ final class Pauses {
     }
   }
 
-  /// Steps 1 to 4 for [chatId]'s agent.
+  /// Steps 1 to 4 for [chatId]'s agent; [callOff], once ended, stops them
+  /// before its mark.
   Future<void> _pauseOne(
     int chatId, {
     required bool now,
-    required _AutoPause? auto,
+    required _CallOff? callOff,
   }) async {
+    bool calledOff() => callOff?.ended ?? false;
     while (true) {
       // 1. Its turn's end, or a pause now's interruption; Pause now
       // joining while it waits interrupts the turn it waits for.
       var hurried = _isNow(chatId, now);
       var interrupted = false;
       while (true) {
+        callOff?.check();
         if (hurried &&
             !interrupted &&
             !compactor.settled(chatId, byTurn: false)) {
@@ -249,9 +446,11 @@ final class Pauses {
           chatId,
           () =>
               compactor.settled(chatId, byTurn: !waited) ||
-              (!waited && _isNow(chatId, now)),
+              (!waited && _isNow(chatId, now)) ||
+              calledOff(),
         );
         _live(chatId);
+        callOff?.check();
         if (!ready) {
           // Its session's time ran out while it waited (§21).
           _logLine('chat $chatId reported no session to resume: stopping it');
@@ -261,7 +460,7 @@ final class Pauses {
         hurried = _isNow(chatId, now);
         if (waited || !hurried || compactor.settled(chatId)) break;
       }
-      auto?.check();
+      callOff?.check();
       // 2. Its compaction, when its context is over the threshold.
       if ((list.rowOf(chatId)?.contextTokens ?? 0) > compactor.threshold) {
         _compacting.add(chatId);
@@ -277,7 +476,8 @@ final class Pauses {
                   ((list.rowOf(chatId)?.contextTokens ?? 0) <=
                           compactor.threshold &&
                       compactor.settled(chatId, byTurn: false)) ||
-                  !_isLive(chatId),
+                  !_isLive(chatId) ||
+                  calledOff(),
               timeout: compactWait,
             );
             if (!compacted) {
@@ -288,7 +488,7 @@ final class Pauses {
           }
         } finally {
           _compacting.remove(chatId);
-          auto?.rebase(chatId);
+          callOff?.rebase(chatId);
         }
         _live(chatId);
       }
@@ -299,17 +499,16 @@ final class Pauses {
         await agents.stop(_live(chatId).id);
         return;
       }
-      auto?.check();
+      callOff?.check();
       final marked = await agents.markPausing(
         chatId,
         session,
         ready: () =>
-            compactor.settled(chatId, byTurn: !hurried) &&
-            !(auto?.ended ?? false),
+            compactor.settled(chatId, byTurn: !hurried) && !calledOff(),
       );
       if (marked) break;
       // A message went in before the mark: its turn first.
-      auto?.check();
+      callOff?.check();
     }
     // 4. Its terminal's end.
     await agents.endForPause(chatId);
@@ -385,6 +584,7 @@ final class Pauses {
       agents.chatChanges.listen(check),
       agents.heldGone.listen(check),
       _hurry.stream.listen(check),
+      _calledOff.stream.listen(check),
     ];
     final timer = timeout == null
         ? null
@@ -434,7 +634,7 @@ final class Pauses {
       _logLine('chat $chatId had no turn for $autoAfter: pausing it');
       final auto = _AutoPause(this, team)..watch();
       unawaited(
-        _once(chatId, () => _pause(chatId, now: false, auto: auto))
+        _once(chatId, () => _pause(chatId, now: false, callOff: auto))
             .then<void>(
               (_) {},
               onError: (Object error) {
@@ -467,15 +667,59 @@ final class Pauses {
   );
 }
 
+/// What calls pauses off before their agents' marks (§21): a turn, for an
+/// auto-pause; Cancel, for Pause all.
+sealed class _CallOff {
+  /// Whether it called them off.
+  bool get ended;
+
+  /// Throws once it called them off.
+  void check();
+
+  /// [chatId]'s turn as it is after its pause's own `/compact`.
+  void rebase(int chatId) {}
+}
+
+/// One pull of Pause all (S95): every running agent's pause, which Resume
+/// all, as its Cancel, calls off before its mark.
+final class _PauseAll extends _CallOff {
+  _PauseAll(this.pauses);
+
+  final Pauses pauses;
+
+  /// The chats it pauses now, each once.
+  final taking = <int>{};
+
+  @override
+  bool ended = false;
+
+  /// Calls its pauses off, and tells those that wait.
+  void end() {
+    ended = true;
+    if (!pauses._calledOff.isClosed) pauses._calledOff.add(null);
+  }
+
+  @override
+  void check() {
+    if (ended) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: 'Resume all called Pause all off',
+      );
+    }
+  }
+}
+
 /// One auto-pause of a chat's [team] (§21), which a turn in any of them
 /// ends, but the pause's own `/compact`.
-final class _AutoPause {
+final class _AutoPause extends _CallOff {
   _AutoPause(this.pauses, this.team);
 
   final Pauses pauses;
   final List<int> team;
 
   /// Whether a turn ended it.
+  @override
   bool ended = false;
 
   final _turns = <int, DateTime?>{};
@@ -506,10 +750,12 @@ final class _AutoPause {
   }
 
   /// [chatId]'s turn as it is after its pause's own `/compact`.
+  @override
   void rebase(int chatId) =>
       _turns[chatId] = pauses.list.rowOf(chatId)?.lastTurnEndedAt;
 
   /// Throws once a turn ended it, before an agent's mark.
+  @override
   void check() {
     _look();
     if (ended) {

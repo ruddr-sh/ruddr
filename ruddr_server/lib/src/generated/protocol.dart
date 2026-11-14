@@ -575,6 +575,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i57mmuz2.ChatThread>>,
           _is.getType<List<_i57mmuz2.ChatThread>?>,
           _is.getType<List<_ik125d1d.AgentSession>>,
+          _is.getType<List<int>>,
           _is.getType<List<_ic7lec9i.AgentModels>>,
           _is.getType<List<_iq5rt0mt.ChatImage>>,
           _is.getType<List<_iq5rt0mt.ChatImage>?>,
@@ -1159,6 +1160,13 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'inPauseAll',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
         ),
       ],
       foreignKeys: [
@@ -4168,6 +4176,9 @@ class Protocol extends _is.DatabaseSerializationManager
               .map((e) => deserialize<_ik125d1d.AgentSession>(e))
               .toList()
           as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
     if (t == List<_ic7lec9i.AgentModels>) {
       return (data as List)

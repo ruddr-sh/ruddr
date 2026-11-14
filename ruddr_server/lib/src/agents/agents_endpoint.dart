@@ -100,6 +100,24 @@ class AgentsEndpoint extends Endpoint {
   Future<AgentView> resume(Session session, int chatId) =>
       RuddrServices.agents.resume(chatId);
 
+  /// Pause all, the handbrake (§21; shell.md, A handbrake, not a button):
+  /// refused while any agent is blocked, on an Allow? or its own dialog,
+  /// naming each; else every running agent pauses at once, each as [pause]
+  /// pauses one, a coordinator beside its members, its chat's row holding
+  /// `inPauseAll` and telling its steps. With [now], each turn is
+  /// interrupted, and a Pause all that waits joins in. Answers once the
+  /// pauses are under way.
+  Future<void> pauseAll(Session session, {bool? now}) =>
+      RuddrServices.pauses.pauseAll(now: now ?? false);
+
+  /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling
+  /// off each pause short of its mark, and resumes every agent it stopped,
+  /// or stops at its mark, each with its session in its folder, on its
+  /// model and effort, coordinators before their members. Answers those
+  /// chats, for the app to reopen their panels, as their resumes go on.
+  Future<List<int>> resumeAll(Session session) =>
+      RuddrServices.pauses.resumeAll();
+
   /// Each agent's models and efforts, for a chat's card (S85; picker.md,
   /// The lists): the server's settings' (config/models.yaml), each model
   /// by its name, then any model a role's file names that none of them is;

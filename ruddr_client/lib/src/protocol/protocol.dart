@@ -556,6 +556,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i57mmuz2.ChatThread>>,
           _isc.getType<List<_i57mmuz2.ChatThread>?>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
+          _isc.getType<List<int>>,
           _isc.getType<List<_idc6wgbi.AgentModels>>,
           _isc.getType<List<_invvmr0o.ChatImage>>,
           _isc.getType<List<_invvmr0o.ChatImage>?>,
@@ -1741,6 +1742,9 @@ class Protocol extends _isc.SerializationManager
               .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
               .toList()
           as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
     if (t == List<_idc6wgbi.AgentModels>) {
       return (data as List)

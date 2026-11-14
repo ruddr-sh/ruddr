@@ -2727,12 +2727,18 @@ final class AgentService {
               pausedAt: resumed ? null : chat.pausedAt,
               resuming: resumed ? false : chat.resuming,
               relaunching: resumed ? false : chat.relaunching,
+              inPauseAll: resumed ? false : chat.inPauseAll,
             ),
             columns: (t) => [
               t.hcAddress,
               t.launchUnanswered,
               if (revived) t.endedAt,
-              if (resumed) ...[t.pausedAt, t.resuming, t.relaunching],
+              if (resumed) ...[
+                t.pausedAt,
+                t.resuming,
+                t.relaunching,
+                t.inPauseAll,
+              ],
             ],
           ),
         );
@@ -2750,6 +2756,7 @@ final class AgentService {
         pausedAt: resumed ? null : current.pausedAt,
         resuming: resumed ? false : current.resuming,
         relaunching: resumed ? false : current.relaunching,
+        inPauseAll: resumed ? false : current.inPauseAll,
       );
       _announce(_chats[chatId]!);
       if (resumed) await _resumedNow(chatId);
@@ -3936,9 +3943,10 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
-        // Back: a relaunch's mark goes with the resume's (§8.6); on your
-        // pick, which is what it runs on from here, kept as its launch's,
-        // the pick waiting gone, unless you made another meanwhile (S85).
+        // Back: a relaunch's mark goes with the resume's (§8.6), and Pause
+        // all's (S95); on your pick, which is what it runs on from here,
+        // kept as its launch's, the pick waiting gone, unless you made
+        // another meanwhile (S85).
         revived: (chat, address) {
           final taken = pick != null && _waitingOf(chat) == pick;
           return chat.copyWith(
@@ -3946,6 +3954,7 @@ final class AgentService {
             pausedAt: null,
             resuming: false,
             relaunching: false,
+            inPauseAll: false,
             model: pick?.model ?? chat.model,
             effort: pick?.effort ?? chat.effort,
             launchKept: pick != null || chat.launchKept,
@@ -3958,6 +3967,7 @@ final class AgentService {
           t.pausedAt,
           t.resuming,
           t.relaunching,
+          t.inPauseAll,
           t.model,
           t.effort,
           t.launchKept,
@@ -4043,8 +4053,9 @@ final class AgentService {
   /// kept on disk until its agent takes it, after what waits already, and
   /// a paused agent, or one marked pausing once paused, resumes for it.
   /// [caller] is the terminal it comes from, another agent's (§20): sent to
-  /// one of a pausing coordinator's team marked pausing or paused, it waits
-  /// for that one's next resume, and resumes nobody. Yours naming a paused
+  /// one of a pausing coordinator's team marked pausing or paused, or to
+  /// one Pause all holds (S95), it waits for that one's next resume, and
+  /// resumes nobody. Yours naming a paused
   /// member of the chat's team with an @ resumes that one, and waits until
   /// it is ready (§21). Returns whether it waits. Yours, once taken, typed
   /// or kept, clears the chat's draft (§6), unless it [keepsDraft], as
@@ -4103,7 +4114,10 @@ final class AgentService {
         chatId,
         message,
         caller: caller,
-        wakes: caller == null || !_teamsPausing.contains(team),
+        // Another agent's wakes none that Pause all holds (S95).
+        wakes:
+            caller == null ||
+            !(_teamsPausing.contains(team) || chat.inPauseAll),
       );
     } on Object catch (error) {
       // Refused, it never went in: nothing it saved stays. A lost answer
@@ -4339,6 +4353,31 @@ final class AgentService {
       _teamsPausing.add(coordinatorChatId);
     } else {
       _teamsPausing.remove(coordinatorChatId);
+    }
+  }
+
+  /// Marks the chats [chatIds] held by Pause all, or with [on] false no
+  /// longer (S95; Chat.inPauseAll): each row written, then told.
+  Future<void> holdInPauseAll(
+    Iterable<int> chatIds, {
+    required bool on,
+  }) async {
+    await _readBoth();
+    for (final chatId in chatIds) {
+      final chat = _chats[chatId];
+      if (chat == null || chat.inPauseAll == on) continue;
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          chat.copyWith(inPauseAll: on),
+          columns: (t) => [t.inPauseAll],
+        ),
+      );
+      // Only the mark: any other write may have changed the row meanwhile.
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(inPauseAll: on);
+        _announce(_chats[chatId]!);
+      }
     }
   }
 

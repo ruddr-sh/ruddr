@@ -56,6 +56,8 @@ abstract class ChatListRow
     this.pausing,
     this.compactingSince,
     this.resuming,
+    this.inPauseAll,
+    this.sessionSince,
     this.headline,
     this.headlineAt,
     this.seenAt,
@@ -99,6 +101,8 @@ abstract class ChatListRow
     bool? pausing,
     DateTime? compactingSince,
     bool? resuming,
+    bool? inPauseAll,
+    DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
     DateTime? seenAt,
@@ -200,6 +204,14 @@ abstract class ChatListRow
       resuming: jsonSerialization['resuming'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['resuming']),
+      inPauseAll: jsonSerialization['inPauseAll'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
+      sessionSince: jsonSerialization['sessionSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['sessionSince'],
+            ),
       headline: jsonSerialization['headline'] as String?,
       headlineAt: jsonSerialization['headlineAt'] == null
           ? null
@@ -342,6 +354,16 @@ abstract class ChatListRow
   /// a terminal joins the chat.
   bool? resuming;
 
+  /// Whether Pause all holds it (S95; Chat.inPauseAll): pausing with
+  /// everything else, or paused so, until its agent is back. Pause all's
+  /// bar counts these rows, and its sheet shows their steps.
+  bool? inPauseAll;
+
+  /// When its agent's session began, the first time its newest transcript
+  /// tells (S95): how long it has run, on Pause all's sheet; null while
+  /// unread.
+  DateTime? sessionSince;
+
   /// Its headline (quiet.md, The row shows the headline): the latest line
   /// of its state's `now` block, and when that was written, in UTC; null
   /// for none. The app shows it whenever it's newer than latestMessageAt;
@@ -433,6 +455,8 @@ abstract class ChatListRow
     bool? pausing,
     DateTime? compactingSince = const _isc.$UndefinedDateTime(),
     bool? resuming,
+    bool? inPauseAll,
+    DateTime? sessionSince = const _isc.$UndefinedDateTime(),
     String? headline,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
@@ -481,6 +505,8 @@ abstract class ChatListRow
       if (pausing != null) 'pausing': pausing,
       if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
+      if (inPauseAll != null) 'inPauseAll': inPauseAll,
+      if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
@@ -531,6 +557,8 @@ abstract class ChatListRow
       if (pausing != null) 'pausing': pausing,
       if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
+      if (inPauseAll != null) 'inPauseAll': inPauseAll,
+      if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
@@ -599,6 +627,8 @@ class _ChatListRowImpl extends ChatListRow {
     bool? pausing,
     DateTime? compactingSince,
     bool? resuming,
+    bool? inPauseAll,
+    DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
     DateTime? seenAt,
@@ -640,6 +670,8 @@ class _ChatListRowImpl extends ChatListRow {
          pausing: pausing,
          compactingSince: compactingSince,
          resuming: resuming,
+         inPauseAll: inPauseAll,
+         sessionSince: sessionSince,
          headline: headline,
          headlineAt: headlineAt,
          seenAt: seenAt,
@@ -688,6 +720,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? pausing = _Undefined,
     DateTime? compactingSince = const _isc.$UndefinedDateTime(),
     Object? resuming = _Undefined,
+    Object? inPauseAll = _Undefined,
+    DateTime? sessionSince = const _isc.$UndefinedDateTime(),
     Object? headline = _Undefined,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
@@ -756,6 +790,10 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.compactingSince
           : compactingSince,
       resuming: resuming is bool? ? resuming : this.resuming,
+      inPauseAll: inPauseAll is bool? ? inPauseAll : this.inPauseAll,
+      sessionSince: sessionSince is _isc.UndefinedSentinel
+          ? this.sessionSince
+          : sessionSince,
       headline: headline is String? ? headline : this.headline,
       headlineAt: headlineAt is _isc.UndefinedSentinel
           ? this.headlineAt

@@ -158,3 +158,33 @@ Future<TranscriptSummary> summarize(
   }
   return read();
 }
+
+/// When the session of [files], newest last, began (S95): the first time
+/// the newest tells, the `timestamp` Claude's and Codex's lines both carry,
+/// a line the chat doesn't show included, as Codex's session metadata;
+/// read from its start, no more than [maxScan] bytes; null for none.
+Future<DateTime?> sessionStart(
+  List<TranscriptFile> files, {
+  int maxScan = 256 * 1024,
+}) async {
+  if (files.isEmpty) return null;
+  final source = File(files.last.path);
+  if (!await source.exists()) return null;
+  final raf = await source.open();
+  try {
+    await for (final line in linesFrom(
+      raf,
+      0,
+      budget: ReadBudget(maxScan),
+    )) {
+      final text = line.text;
+      if (text == null) continue;
+      if (jsonObject(text)?['timestamp'] case final String timestamp) {
+        if (DateTime.tryParse(timestamp) case final at?) return at.toUtc();
+      }
+    }
+  } finally {
+    await raf.close();
+  }
+  return null;
+}

@@ -96,6 +96,9 @@ final class ChatList {
   /// row's compactingSince, since it went in (S50).
   final _compactWorked = <int>{};
 
+  /// The chats whose session's start is being read now (S95).
+  final _sessionReads = <int>{};
+
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
@@ -289,6 +292,7 @@ final class ChatList {
         pausedAt: chat.pausedAt,
         pausing: _pausing(chat),
         resuming: chat.resuming,
+        inPauseAll: chat.inPauseAll,
         projectId: chat.projectId,
         coordinatorChatId: chat.coordinatorChatId,
         memberName: chat.memberName,
@@ -586,6 +590,11 @@ final class ChatList {
         removedIds.forEach(running.remove);
         _update(chatId, next);
         _setRunning(chatId);
+        // A session whose start was unread, as a new one before its first
+        // entry (S95).
+        if (next.sessionSince == null && items.isNotEmpty) {
+          unawaited(_readSessionSince(chatId));
+        }
       case TailTurnFinished(:final at, :final answered):
         running.clear();
         (_context[chatId] ??= _Context()).ended(at);
@@ -608,6 +617,8 @@ final class ChatList {
         _background.remove(chatId);
         _setRunning(chatId);
         _readBackground(chatId);
+        // Another session: its own start (S95).
+        unawaited(_readSessionSince(chatId));
       case TailContext(:final reading):
         (_context[chatId] ??= _Context()).take(
           tokens: reading.tokens,
@@ -794,8 +805,35 @@ final class ChatList {
         (_running[chat.id!] ??= {})[call.toolCallId ?? call.id] = call;
         _setRunning(chat.id!);
       }
+      await _readSessionSince(chat.id!, files);
     } on Object catch (error) {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
+    }
+  }
+
+  /// Puts on [chatId]'s row when its agent's session began (S95), the
+  /// first time its newest transcript tells, read from [files] or its
+  /// transcripts as they are now: one read at a time.
+  Future<void> _readSessionSince(
+    int chatId, [
+    List<TranscriptFile>? files,
+  ]) async {
+    if (agents.chat(chatId) == null || !_sessionReads.add(chatId)) return;
+    try {
+      final read =
+          files ??
+          transcripts.chatFiles(
+            chatId,
+            await transcripts.transcriptsOf(chatId),
+          );
+      final since = await sessionStart(read);
+      final row = _rows[chatId];
+      if (row == null || _closed) return;
+      _update(chatId, row.copyWith(sessionSince: since));
+    } on Object catch (error) {
+      _log('could not read when chat $chatId\'s session began: $error');
+    } finally {
+      _sessionReads.remove(chatId);
     }
   }
 
@@ -951,6 +989,7 @@ final class ChatList {
     pausedAt: chat.pausedAt,
     pausing: _pausing(chat),
     resuming: chat.resuming,
+    inPauseAll: chat.inPauseAll,
     projectId: chat.projectId,
     headline: state?.headlineOf(chat.id!)?.text,
     headlineAt: state?.headlineOf(chat.id!)?.at,

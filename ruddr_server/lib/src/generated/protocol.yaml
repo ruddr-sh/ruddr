@@ -11,6 +11,8 @@ agents:
   - stop:
   - pause:
   - resume:
+  - pauseAll:
+  - resumeAll:
   - models:
   - pick:
   - sendToChat:

@@ -98,8 +98,10 @@ final class Relaunches {
   }
 
   /// Relaunches chat [chatId]'s agent if it is behind and at its idle
-  /// moment, its members behind gone first.
+  /// moment, its members behind gone first; never one Pause all holds,
+  /// whose resume takes the launch then (S95).
   Future<void> _consider(int chatId) async {
+    if (agents.chat(chatId)?.inPauseAll ?? false) return;
     if (!agents.behind(chatId) || !_looking.add(chatId)) return;
     try {
       if (!_ready(chatId)) {

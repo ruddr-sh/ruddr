@@ -77,6 +77,14 @@ fields:
   ### Whether its agent is resuming now (SPEC §21): from Resume's mark until
   ### a terminal joins the chat.
   resuming: bool?
+  ### Whether Pause all holds it (S95; Chat.inPauseAll): pausing with
+  ### everything else, or paused so, until its agent is back. Pause all's
+  ### bar counts these rows, and its sheet shows their steps.
+  inPauseAll: bool?
+  ### When its agent's session began, the first time its newest transcript
+  ### tells (S95): how long it has run, on Pause all's sheet; null while
+  ### unread.
+  sessionSince: DateTime?
   ### Its headline (quiet.md, The row shows the headline): the latest line
   ### of its state's `now` block, and when that was written, in UTC; null
   ### for none. The app shows it whenever it's newer than latestMessageAt;
