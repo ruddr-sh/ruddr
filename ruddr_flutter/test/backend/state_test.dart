@@ -3,6 +3,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
@@ -226,6 +227,86 @@ void main() {
       );
     });
 
+    test(
+      'when S25 comes after its snapshot, up next, waiting on decision 7, at version 2, new to you since version 1, '
+      'then S25 carries where it stands, its wait, its version and its news.',
+      () async {
+        api.states[80]!.last.add(snapshot());
+        await states.next;
+        api.states[80]!.last.add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.changed,
+            block: wire.StateBlockView(
+              block: 's25',
+              title: 'S25 · Projects and notes',
+              members: [],
+              lines: [
+                wire.StateLine(
+                  version: 2,
+                  text: 'Waits on your answer',
+                  at: DateTime.utc(2026, 11, 6, 20, 10),
+                ),
+                wire.StateLine(
+                  version: 1,
+                  text: 'Through the gate, in review',
+                  at: DateTime.utc(2026, 11, 6, 19, 40),
+                ),
+              ],
+              changedAt: DateTime.utc(2026, 11, 6, 20, 10),
+              thread: [],
+              kind: wire.StateItemKind.feature,
+              upNext: true,
+              waits: wire.StateWait(
+                decision: 'p1',
+                decisionId: 7,
+                question: 'Which first?',
+              ),
+              version: 2,
+              news: wire.StateNews(
+                readVersion: 1,
+                finished: false,
+                lines: [
+                  wire.StateLine(
+                    version: 2,
+                    text: 'Waits on your answer',
+                    at: DateTime.utc(2026, 11, 6, 20, 10),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final state = await states.next;
+
+        final block = state.blockOf('s25')!;
+        expect(
+          (
+            stand: block.stand,
+            waits: block.waits,
+            version: block.version,
+            news: block.news,
+          ),
+          (
+            stand: Stand.next,
+            waits: const StateWait(
+              decision: DecisionId(7),
+              question: 'Which first?',
+            ),
+            version: 2,
+            news: StateNews(
+              lines: [
+                StateLine(
+                  version: 2,
+                  text: 'Waits on your answer',
+                  at: DateTime.utc(2026, 11, 6, 20, 10),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
     test('when a new block comes after its snapshot, '
         'then it comes last.', () async {
       api.states[80]!.last.add(snapshot());
@@ -408,6 +489,26 @@ void main() {
       DateTime.utc(2026, 11, 6, 20, 10),
       false,
     ]);
+  });
+
+  test("Given Round 2's state, "
+      'when its panel opens, '
+      'then the server is told Round 2 opened, which reads nothing.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).openState(const ChatId(80));
+
+    expect(api.calls.single, ['openedState', 80]);
+  });
+
+  test("Given Round 2's S24 at version 2, "
+      'when you read it, '
+      'then the server is told S24 read up to version 2.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).readState(const ChatId(80), 's24', 2);
+
+    expect(api.calls.single, ['readState', 80, 's24', 2]);
   });
 
   test("Given Round 2's state, "

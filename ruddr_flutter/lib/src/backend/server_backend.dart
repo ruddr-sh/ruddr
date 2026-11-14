@@ -953,6 +953,13 @@ final class ServerBackend implements Backend {
       _api.seenState(chat.value, at, opened: opened);
 
   @override
+  Future<void> openState(ChatId chat) => _api.openedState(chat.value);
+
+  @override
+  Future<void> readState(ChatId chat, String block, int version) =>
+      _api.readState(chat.value, block, version);
+
+  @override
   Future<void> clearDone(ChatId chat) => _api.clearDone(chat.value);
 
   /// The server's refusal comes as [Refused], in its words.

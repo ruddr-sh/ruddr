@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -15,12 +14,15 @@ import '../theme/tokens.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
+import 'decision_card.dart' show openDecisionFromChat;
+import 'list_groups.dart' show ListSection;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
 import 'open_chat.dart';
@@ -132,64 +134,16 @@ class StateOverThread extends HookConsumerWidget {
   }
 }
 
-/// Marks chat [chat]'s state seen up to [newest], the time of the newest
-/// version it shows, while it is [showing] it, and again as a newer one
-/// shows: nothing is seen on its way out (state.md's answer 6). The first
-/// as it shows, the state opening or the chat's first showing in it, says
-/// it opened, which the server counts as a time you opened it (S87); a
-/// newer one while it stays open doesn't.
-void useStateSeen(
-  WidgetRef ref,
-  ChatId chat, {
-  required DateTime? newest,
-  required bool showing,
-}) {
-  final sent = useRef<DateTime?>(null);
-  // The chat whose state this showing told the server it opened.
-  final opened = useRef<ChatId?>(null);
-  useEffect(() {
-    if (!showing) {
-      opened.value = null;
-      return null;
-    }
-    if (newest == null) return null;
-    final opens = opened.value != chat;
-    if (!opens) {
-      if (sent.value case final last? when !newest.isAfter(last)) return null;
-    }
-    opened.value = chat;
-    sent.value = newest;
-    unawaited(_see(ref, chat, newest, opened: opens));
-    return null;
-  }, [showing, newest, chat]);
-}
-
-/// Tells the server you saw chat [chat]'s state up to [at], as it
-/// [opened] or not: a call it doesn't take leaves the mark, and is
-/// reported.
-Future<void> _see(
-  WidgetRef ref,
-  ChatId chat,
-  DateTime at, {
-  required bool opened,
-}) async {
-  try {
-    await ref.read(backendProvider).seeState(chat, at, opened: opened);
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while marking a chat's state seen"),
-      ),
-    );
-  }
-}
-
-/// The state open: Where things stand and when it was last updated, then
-/// each open block, then Done. A dot marks a block changed since you
-/// last looked as it opened, until it closes.
+/// The state open (design page 8, A; state.md): how many items are new
+/// since you read it, with Mark all read; then the work as one list, with
+/// no headings but Done's and Flags' folds, each row's marker saying what
+/// it is and where it stands: the features under way over two lines, the
+/// fixes under way on one each, then what's up next; Done folded to its
+/// count, what finished since you read it showing under the fold until you
+/// read it; Flags folded below it the same way; and the routine as pills at
+/// its foot. A click on an item opens its history in place, one at a time,
+/// and reads it; opening the panel reads nothing, and tells the server it
+/// opened.
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
     super.key,
@@ -204,26 +158,54 @@ class StatePanel extends HookConsumerWidget {
   /// Whether it shows open, rather than on its way out.
   final bool open;
 
+  /// How long a pointer rests on a row before it reads it.
+  static const restFor = Duration(seconds: 1);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    // When you last looked as it opened, which its dots keep to.
-    final mark = useMemoized(() => state.seenAt);
+    final reads = ref.watch(stateReadsProvider(chat.id));
+    final reader = ref.read(stateReadsProvider(chat.id).notifier);
+    useEffect(() {
+      if (open) {
+        unawaited(
+          toldOfState(
+            ref.read(backendProvider).openState(chat.id),
+            "while opening a chat's state",
+          ),
+        );
+      }
+      return null;
+    }, [open]);
     final updated = state.updatedAt;
-    useStateSeen(ref, chat.id, newest: updated, showing: open);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => lineTimeLabelChanges(updated ?? now, now),
     );
+    // The item whose history shows, one at a time.
+    final opened = useState<String?>(null);
+    final doneOpen = useState(false);
+    final flagsOpen = useState(false);
+    final unread = unreadOf(state, reads);
     final done = state.done;
-    // The members' avatars take one place down the panel, as wide as the
-    // block with the most of them needs.
-    final most = state.blocks.fold(
-      1,
-      (most, block) => math.max(most, block.members.length),
+    final flags = state.flags;
+    final facts = state.facts;
+    // A finished item is another row under Done than the one it was, so
+    // that it folds away in place and opens in there.
+    Widget item(StateBlock block) => _Item(
+      key: ValueKey((block.id, block.stand == Stand.done)),
+      chat: chat,
+      block: block,
+      unread: isUnread(block, reads),
+      historyOpen: opened.value == block.id,
+      now: now,
+      onTap: () {
+        opened.value = opened.value == block.id ? null : block.id;
+        reader.read(block);
+      },
+      onRead: () => reader.read(block),
     );
-    final avatars = _Members.widthOf(most);
     return Container(
       decoration: BoxDecoration(
         color: palette.page,
@@ -236,36 +218,64 @@ class StatePanel extends HookConsumerWidget {
       child: SingleChildScrollView(
         primary: false,
         padding: phone
-            ? const EdgeInsets.fromLTRB(4, 2, 4, 10)
-            : const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 1,
+            ? const EdgeInsets.fromLTRB(4, 2, 4, 8)
+            : const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: GlideColumn(
           children: [
-            _Head(updated: updated, now: now),
-            GlideColumn(
-              gap: 1,
-              children: [
-                for (final block in state.open)
-                  _Block(
-                    key: ValueKey(block.id),
-                    chat: chat,
-                    block: block,
-                    changed: block.changedSince(mark),
-                    now: now,
-                    avatars: avatars,
+            if (unread.isNotEmpty)
+              _NewSince(
+                key: const ValueKey(_NewSince),
+                count: unread.length,
+                since: state.seenAt,
+                now: now,
+                onReadAll: () => reader.readAll(state),
+              ),
+            for (final block in state.underWay) item(block),
+            for (final block in state.upNext) item(block),
+            if (done.isNotEmpty)
+              _FoldHead(
+                key: const ValueKey('Done'),
+                title: 'Done',
+                count: done.length,
+                open: doneOpen.value,
+                onTap: () => doneOpen.value = !doneOpen.value,
+                // The page's `.lk`.
+                action: QueueLink(
+                  label: 'Clear all',
+                  style: const TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w500,
                   ),
-                if (done.isNotEmpty)
-                  _Done(
-                    key: const ValueKey(_Done),
-                    chat: chat,
-                    done: done,
-                    mark: mark,
-                    now: now,
-                    avatars: avatars,
+                  onTap: () => unawaited(
+                    toldOfState(
+                      ref.read(backendProvider).clearDone(chat.id),
+                      "while clearing a chat's Done",
+                    ),
                   ),
-              ],
-            ),
+                ),
+              ),
+            // Folded, what's new to you shows under it until you read it,
+            // and while its history shows.
+            for (final block in done)
+              if (doneOpen.value ||
+                  isUnread(block, reads) ||
+                  opened.value == block.id)
+                item(block),
+            if (flags.isNotEmpty)
+              _FoldHead(
+                key: const ValueKey('Flags'),
+                title: 'Flags',
+                count: flags.length,
+                open: flagsOpen.value,
+                onTap: () => flagsOpen.value = !flagsOpen.value,
+              ),
+            for (final block in flags)
+              if (flagsOpen.value ||
+                  isUnread(block, reads) ||
+                  opened.value == block.id)
+                item(block),
+            if (facts.isNotEmpty)
+              _Pills(key: const ValueKey(_Pills), facts: facts),
           ],
         ),
       ),
@@ -273,335 +283,133 @@ class StatePanel extends HookConsumerWidget {
   }
 }
 
-/// Asks the server to clear chat [chat]'s Done, which its watch then tells
-/// gone: a call it doesn't take leaves Done as it was, and is reported.
-Future<void> _clearDone(WidgetRef ref, ChatId chat) async {
-  try {
-    await ref.read(backendProvider).clearDone(chat);
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while clearing a chat's Done"),
-      ),
-    );
-  }
-}
+/// How many items are new to you since you last read it all, and Mark all
+/// read (the page's `.ws-top`): the accent's dot, `4 new since you read it
+/// at 16:30`, as `4 new since 16:30` on the phone.
+class _NewSince extends StatelessWidget {
+  const _NewSince({
+    super.key,
+    required this.count,
+    required this.since,
+    required this.now,
+    required this.onReadAll,
+  });
 
-/// The panel's head (the page's `.st-ph`): Where things stand, and when it
-/// was last updated.
-class _Head extends StatelessWidget {
-  const _Head({required this.updated, required this.now});
+  final int count;
 
-  final DateTime? updated;
+  /// When you last read it all; null for never.
+  final DateTime? since;
   final DateTime now;
+  final VoidCallback onReadAll;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final updated = this.updated;
-    final style = TextStyle(
-      fontSize: FontSizes.xs,
-      height: 1.3,
-      color: palette.ink3,
-    );
-    return Padding(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(12, 8, 12, 4)
-          : const EdgeInsets.fromLTRB(10, 8, 10, 6),
+    final since = this.since;
+    final words = switch (since) {
+      null => '$count new',
+      _ when phone => '$count new since ${lineTimeLabel(since, now)}',
+      _
+          when lineTimeLabelChanges(since, now) != null &&
+              lineTimeLabel(since, now).contains(':') =>
+        '$count new since you read it at ${lineTimeLabel(since, now)}',
+      _ => '$count new since you read it on ${lineTimeLabel(since, now)}',
+    };
+    return Container(
+      height: 34,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 10),
       child: Row(
         children: [
-          Text(
-            'WHERE THINGS STAND',
-            style: style.copyWith(
-              fontWeight: FontWeight.w600,
-              letterSpacing: .08 * FontSizes.xs,
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: palette.accent,
+              shape: BoxShape.circle,
             ),
           ),
-          const Spacer(),
-          if (updated != null)
-            Text('updated ${lineTimeLabel(updated, now)}', style: style),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              words,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: phone ? 13.5 : FontSizes.s,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          QueueLink(
+            label: 'Mark all read',
+            style: TextStyle(
+              fontSize: phone ? 13.5 : FontSizes.s,
+              fontWeight: FontWeight.w500,
+            ),
+            onTap: onReadAll,
+          ),
         ],
       ),
     );
   }
 }
 
-/// A block (quiet.md, *A block is its title over a timeline*; the page's
-/// `.blk`): a dot while it [changed] since you last looked, its title, how
-/// many lines came before the latest, and its members' avatars, each
-/// opening that member's chat, the counts and avatars in fixed places down
-/// the panel; under it its timeline, folded to its latest line until a tap
-/// unfolds it all. Its thread of questions sits under its lines, folded or
-/// not, and on the phone only unfolded, where the count names it while
-/// folded. Unfolded, an open block ends with the field to ask about it.
-class _Block extends HookConsumerWidget {
-  const _Block({
+/// A fold's head (the page's `.ws-h.fold`), Done's or Flags': its chevron,
+/// turned as it unfolds, then its title and its count as a list's part
+/// heads them ([ListSection]), and what stands at its right, as Done's
+/// Clear all. A click folds or unfolds what's under it.
+class _FoldHead extends StatelessWidget {
+  const _FoldHead({
     super.key,
-    required this.chat,
-    required this.block,
-    required this.changed,
-    required this.now,
-    required this.avatars,
-    this.done = false,
-  });
-
-  final Chat chat;
-  final StateBlock block;
-  final bool changed;
-  final DateTime now;
-
-  /// How wide its avatars' place is.
-  final double avatars;
-
-  /// Whether it was dropped, under Done: muted, and with no field.
-  final bool done;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final unfolded = useState(false);
-    final earlier = block.lines.length - 1;
-    final questions = block.questions;
-    final count = unfolded.value
-        ? ''
-        : [
-            if (earlier > 0) '$earlier earlier',
-            if (phone && questions > 0)
-              '$questions question${questions == 1 ? '' : 's'}',
-          ].join(' · ');
-    final thread = block.thread.isNotEmpty && (!phone || unfolded.value);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Row(
-          title: block.title ?? block.name,
-          changed: changed,
-          count: count,
-          muted: done,
-          members: block.members,
-          avatars: avatars,
-          onTap: () => unfolded.value = !unfolded.value,
-        ),
-        GlideColumn(
-          children: [
-            _Timeline(
-              key: const ValueKey(_Timeline),
-              lines: unfolded.value ? block.lines : [?block.latest],
-              now: now,
-              muted: done,
-            ),
-            if (thread)
-              _Thread(
-                key: const ValueKey(_Thread),
-                chat: chat,
-                thread: block.thread,
-              ),
-            if (unfolded.value && !done)
-              _Ask(key: const ValueKey(_Ask), chat: chat.id, block: block),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Done (page 8's P3, settled as B): the work dropped, each whole, however
-/// long ago, until Clear all at its right takes it out; a fact or a flag
-/// dropped shows nowhere. Folded, it shows
-/// the last line of the latest drop, and how many came before; unfolded,
-/// each dropped block as a block, the latest drop first, folded to its last
-/// line.
-class _Done extends HookConsumerWidget {
-  const _Done({
-    super.key,
-    required this.chat,
-    required this.done,
-    required this.mark,
-    required this.now,
-    required this.avatars,
-  });
-
-  final Chat chat;
-
-  /// The dropped blocks, the latest drop first.
-  final List<StateBlock> done;
-
-  /// When you last looked as the panel opened.
-  final DateTime? mark;
-  final DateTime now;
-  final double avatars;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unfolded = useState(false);
-    final earlier = done.length - 1;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Row(
-          title: 'Done',
-          changed: done.any((block) => block.changedSince(mark)),
-          count: !unfolded.value && earlier > 0 ? '$earlier earlier' : '',
-          muted: true,
-          // The page's `.lk`.
-          action: QueueLink(
-            label: 'Clear all',
-            style: const TextStyle(
-              fontSize: FontSizes.s,
-              fontWeight: FontWeight.w500,
-            ),
-            onTap: () => unawaited(_clearDone(ref, chat.id)),
-          ),
-          members: const [],
-          avatars: avatars,
-          onTap: () => unfolded.value = !unfolded.value,
-        ),
-        GlideColumn(
-          gap: 1,
-          children: [
-            if (!unfolded.value)
-              // The latest drop's line, which folds away as a newer drop's
-              // opens in: two blocks' lines can share a version.
-              _Timeline(
-                key: ValueKey((_Timeline, done.first.id)),
-                lines: [?done.first.latest],
-                now: now,
-                muted: true,
-              )
-            else
-              for (final block in done)
-                _Block(
-                  key: ValueKey(block.id),
-                  chat: chat,
-                  block: block,
-                  changed: block.changedSince(mark),
-                  now: now,
-                  avatars: avatars,
-                  done: true,
-                ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// A block's row (the page's `.blk`): its dot, its title, its count and its
-/// members' avatars, on the ground of the pointer over it, and a tap folds
-/// or unfolds what's under it.
-class _Row extends HookWidget {
-  const _Row({
     required this.title,
-    required this.changed,
     required this.count,
-    required this.muted,
-    this.action,
-    required this.members,
-    required this.avatars,
+    required this.open,
     required this.onTap,
+    this.action,
   });
 
   final String title;
-
-  /// Whether its dot shows.
-  final bool changed;
-
-  /// How many lines came before the latest, and questions on the phone; none
-  /// unfolded.
-  final String count;
-
-  /// Whether it is muted, as under Done.
-  final bool muted;
-
-  /// What stands in its members' place, as Done's Clear all; their avatars
-  /// without it.
-  final Widget? action;
-
-  final List<Member> members;
-  final double avatars;
+  final int count;
+  final bool open;
   final VoidCallback onTap;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final hovered = useState(false);
     return Semantics(
       button: true,
+      expanded: open,
       child: TouchTarget(
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: StateFade(
-              on: hovered.value && !phone,
-              builder: (context, t, child) => Container(
-                constraints: BoxConstraints(minHeight: phone ? 0 : 28),
-                padding: phone
-                    ? const EdgeInsets.fromLTRB(12, 7, 12, 3)
-                    : const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: palette.hover.withValues(alpha: palette.hover.a * t),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                child: child,
-              ),
+            child: Padding(
+              padding: phone
+                  ? const EdgeInsets.fromLTRB(4, 12, 8, 2)
+                  : const EdgeInsets.fromLTRB(4, 12, 10, 4),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 8,
-                    child: ShownFade(
-                      shown: changed,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: MessageLine(
-                      title,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: phone ? 14 : FontSizes.s,
-                        fontWeight: muted ? FontWeight.w400 : FontWeight.w500,
-                        color: muted ? palette.ink3 : palette.ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  AnimatedSwitcher(
+                  AnimatedRotation(
+                    turns: open ? .25 : 0,
                     duration: motion.short,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    child: Text(
-                      count,
-                      key: ValueKey(count),
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
-                      ),
+                    curve: Motion.curve,
+                    child: Glyph(
+                      Glyphs.chevronRight,
+                      size: 14,
+                      color: palette.ink4,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  action ?? _Members(members: members, width: avatars),
+                  const SizedBox(width: 8),
+                  ListSection(title, count, padding: EdgeInsets.zero),
+                  const Spacer(),
+                  ?action,
                 ],
               ),
             ),
@@ -612,165 +420,755 @@ class _Row extends HookWidget {
   }
 }
 
-/// The members on a block (the page's `.bm`): each one's avatar, moving
-/// while it works, which opens its chat, overlapping as the team's do, and
-/// opening in or folding away as the block's members change; one whose chat
-/// the window doesn't have shows none.
-class _Members extends ConsumerWidget {
-  const _Members({required this.members, required this.width});
+/// The routine as pills at the panel's foot, under Flags (state/p5 A; the
+/// page's `.rpill`): each fact an icon, its label and its value as a bubble
+/// reads them, looking like status rather than work.
+class _Pills extends StatelessWidget {
+  const _Pills({super.key, required this.facts});
 
-  final List<Member> members;
+  final List<StateBlock> facts;
 
-  /// How wide its place is down the panel.
-  final double width;
+  /// The icon a fact labelled [label] takes: a tag for a release, a check
+  /// in a ring for CI, a device for what's installed where, and the state's
+  /// own for any other.
+  static GlyphData iconOf(String label) {
+    final words = label.toLowerCase();
+    if (words.contains('releas')) return Glyphs.tag;
+    if (RegExp(r'\bci\b').hasMatch(words)) return Glyphs.ci;
+    if (RegExp(r'install|app\b|phone|windows|device').hasMatch(words)) {
+      return Glyphs.device;
+    }
+    return Glyphs.state;
+  }
 
-  /// The avatars' size.
-  static const _size = 16.0;
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Padding(
+      padding: phone
+          ? const EdgeInsets.fromLTRB(8, 14, 8, 4)
+          : const EdgeInsets.fromLTRB(10, 14, 10, 4),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final fact in facts)
+            Container(
+              key: ValueKey(fact.id),
+              height: 24,
+              padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.line2),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Glyph(
+                    iconOf(fact.title ?? fact.name),
+                    size: 13,
+                    color: palette.ink3,
+                  ),
+                  Flexible(
+                    // Its label and its value as a bubble reads them (A69),
+                    // as MessageLine draws them.
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink2,
+                            ),
+                            children: messageLineSpans(
+                              fact.title ?? fact.name,
+                              palette: palette,
+                              fontSize: FontSizes.xs,
+                            ),
+                          ),
+                          if (fact.latest case final line?) ...[
+                            const TextSpan(text: ' '),
+                            ...messageLineSpans(
+                              line.text,
+                              palette: palette,
+                              fontSize: FontSizes.xs,
+                            ),
+                          ],
+                        ],
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
-  /// How far each one overlaps the one before (app.css's `.minis`).
-  static const _overlap = 4.0;
+/// An item of the list: its row, and under it, while it's open, its
+/// history, its thread of questions and, while it's open work, the field
+/// to ask about it, opening and folding in place.
+class _Item extends StatelessWidget {
+  const _Item({
+    super.key,
+    required this.chat,
+    required this.block,
+    required this.unread,
+    required this.historyOpen,
+    required this.now,
+    required this.onTap,
+    required this.onRead,
+  });
 
-  /// How wide [count] avatars are, one at least.
-  static double widthOf(int count) =>
-      _size + (math.max(count, 1) - 1) * (_size - _overlap);
+  final Chat chat;
+  final StateBlock block;
+  final bool unread;
+  final bool historyOpen;
+  final DateTime now;
+  final VoidCallback onTap;
+  final VoidCallback onRead;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      StateRow(
+        chat: chat,
+        block: block,
+        unread: unread,
+        open: historyOpen,
+        now: now,
+        onTap: onTap,
+        onRead: onRead,
+      ),
+      Fold(
+        child: historyOpen
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  StateHistory(lines: block.lines, now: now),
+                  if (block.thread.isNotEmpty)
+                    _Thread(chat: chat, thread: block.thread),
+                  if (block.droppedAt == null && block.kind.isWork)
+                    _Ask(chat: chat.id, block: block),
+                ],
+              )
+            : null,
+      ),
+    ],
+  );
+}
+
+/// An item's row (the page's `.r`): its marker, its title and its line, a
+/// feature under way over two lines, the members on it, moving while they
+/// work, its time, and while it's new to you the accent's dot at its left
+/// and ✓ at its right, which reads it. A rest of [StatePanel.restFor] on it
+/// reads it too, and a click opens its history; a pointer passing over
+/// reads nothing. On the phone each row takes two lines: its marker, title,
+/// time and ✓, then its line, with no avatars.
+class StateRow extends HookConsumerWidget {
+  const StateRow({
+    super.key,
+    required this.chat,
+    required this.block,
+    required this.unread,
+    required this.open,
+    required this.now,
+    required this.onTap,
+    required this.onRead,
+  });
+
+  final Chat chat;
+  final StateBlock block;
+  final bool unread;
+
+  /// Whether its history shows under it.
+  final bool open;
+  final DateTime now;
+  final VoidCallback onTap;
+  final VoidCallback onRead;
+
+  /// The room between its columns.
+  static const _gap = SizedBox(width: 10);
+
+  /// What a one-line row takes beside its title and its line: its marker,
+  /// and the page's `.st`, `.who`, `.tm` and `.ack` columns, the room
+  /// between each.
+  static const _fixedWidth = StateMarker.size + 104 + 40 + 40 + 22 + 6 * 10;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    return SizedBox(
-      width: width,
-      height: _size,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: TeamAvatars(
-          members: [
-            for (final member in members)
-              ?chats.where((chat) => chat.id == member.chat).firstOrNull,
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final hovered = useState(false);
+    final rest = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => rest.value?.cancel(),
+      const [],
+    );
+    useEffect(() {
+      if (!unread) rest.value?.cancel();
+      return null;
+    }, [unread]);
+    void enter() {
+      hovered.value = true;
+      rest.value?.cancel();
+      if (unread) rest.value = Timer(StatePanel.restFor, onRead);
+    }
+
+    void exit() {
+      hovered.value = false;
+      rest.value?.cancel();
+    }
+
+    final stand = block.stand;
+    final feature = block.kind == StateKind.feature;
+    final twoLines = feature && stand == Stand.on;
+    final title = MessageLine(
+      block.title ?? block.name,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: phone
+            ? (twoLines ? 14 : 13.5)
+            : (twoLines ? FontSizes.m : FontSizes.s),
+        fontWeight: feature && stand != Stand.done
+            ? FontWeight.w600
+            : FontWeight.w400,
+        color: stand == Stand.done ? palette.ink2 : palette.ink,
+      ),
+    );
+    final line = _Said(
+      // Its latest line, which says what changed while it's new to you.
+      text: block.latest?.text ?? '',
+      waits: block.waits,
+      style: TextStyle(
+        fontSize: phone ? 13 : FontSizes.s,
+        color: unread ? palette.ink2 : palette.ink3,
+      ),
+      onRead: onRead,
+    );
+    final time = Text(
+      stand == Stand.next ? '' : lineTimeLabel(block.changedAt, now),
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        color: palette.ink3,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final ack = SizedBox.square(
+      dimension: 22,
+      child: ShownFade(
+        shown: unread,
+        child: _Ack(onTap: onRead),
+      ),
+    );
+    final marker = StateMarker(kind: block.kind, stand: stand);
+    final Widget content;
+    if (phone) {
+      content = Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      marker,
+                      _gap,
+                      Expanded(child: title),
+                      _gap,
+                      time,
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 26),
+                    child: line,
+                  ),
+                ],
+              ),
+            ),
+            _gap,
+            ack,
           ],
-          ring: Palette.of(context).page,
-          dimRest: false,
-          onTap: (member) =>
-              ref.read(openChatIdProvider.notifier).open(member.id),
+        ),
+      );
+    } else {
+      final tail = [
+        _gap,
+        const SizedBox(width: 104),
+        _gap,
+        SizedBox(width: 40, child: _Members(members: block.members)),
+        _gap,
+        SizedBox(
+          width: 40,
+          child: Align(alignment: Alignment.centerRight, child: time),
+        ),
+        _gap,
+        ack,
+      ];
+      // One frame for both layouts, its marker first in its first line, so
+      // that the marker stays itself, filling, as its item starts and takes
+      // two lines.
+      content = Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: twoLines ? 7 : 0,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: twoLines ? 0 : 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 1,
+            children: [
+              LayoutBuilder(
+                builder: (context, room) => Row(
+                  children: [
+                    marker,
+                    _gap,
+                    if (twoLines)
+                      Expanded(child: title)
+                    else ...[
+                      // Its title as wide as its words, up to the page's
+                      // 300, and narrower where the row is, as beside a
+                      // docked panel: its line takes the rest.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (room.maxWidth - _fixedWidth).clamp(0, 300),
+                        ),
+                        child: title,
+                      ),
+                      _gap,
+                      Expanded(child: line),
+                    ],
+                    ...tail,
+                  ],
+                ),
+              ),
+              if (twoLines)
+                Padding(
+                  padding: const EdgeInsets.only(left: 26, right: 132),
+                  child: line,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: phone ? null : (_) => enter(),
+          onExit: phone ? null : (_) => exit(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: (hovered.value && !phone) || open,
+              builder: (context, t, child) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.hover.withValues(alpha: palette.hover.a * t),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: child,
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  content,
+                  // The page's `.r.nw::before`.
+                  Positioned(
+                    left: -1,
+                    top: phone
+                        ? 16
+                        : twoLines
+                        ? 15
+                        : 12,
+                    child: ShownFade(shown: unread, child: const NewDot()),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// A block's timeline (the page's `.hist`): each line, the newest first,
-/// with its time on its left and a small dot on the line, the newest's
-/// darker. A line that comes opens in at its place, and one that goes folds
-/// away.
-class _Timeline extends StatelessWidget {
-  const _Timeline({
-    super.key,
-    required this.lines,
-    required this.now,
-    required this.muted,
-  });
-
-  /// The lines it shows, the newest first.
-  final List<StateLine> lines;
-  final DateTime now;
-
-  /// Whether it is muted, as under Done.
-  final bool muted;
+/// The accent's dot at a row's left while it's new to you (the page's
+/// `.r.nw::before`).
+class NewDot extends StatelessWidget {
+  const NewDot({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    return Padding(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(30, 0, 12, 4)
-          : const EdgeInsets.fromLTRB(28, 0, 10, 2),
-      child: GlideColumn(
-        children: [
-          for (final (index, line) in lines.indexed)
-            _Line(
-              key: ValueKey(line.version),
-              line: line,
-              now: now,
-              newest: index == 0,
-              last: index == lines.length - 1,
-              muted: muted,
-            ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: 6,
+    height: 6,
+    decoration: BoxDecoration(
+      color: Palette.of(context).accent,
+      shape: BoxShape.circle,
+    ),
+  );
 }
 
-/// One line of a timeline: its time, its dot on the line, and its words.
-class _Line extends StatelessWidget {
-  const _Line({
-    super.key,
-    required this.line,
-    required this.now,
-    required this.newest,
-    required this.last,
-    required this.muted,
-  });
+/// ✓ on a row new to you (the page's `.ack`), which reads it.
+class _Ack extends HookWidget {
+  const _Ack({required this.onTap});
 
-  final StateLine line;
-  final DateTime now;
-
-  /// Whether it is the newest, whose dot is darker.
-  final bool newest;
-
-  /// Whether it is the last shown, where the line ends at its dot.
-  final bool last;
-
-  final bool muted;
-
-  /// The room between the time, the line's place and the words.
-  static const _gap = 10.0;
-
-  /// How wide the line's place is.
-  static const _rail = 12.0;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final time = phone ? 40.0 : 44.0;
-    return CustomPaint(
-      painter: _Rail(
-        at: time + _gap,
-        last: last,
-        line: palette.line2,
-        dot: newest ? palette.ink2 : palette.ink4,
-        ground: palette.page,
+    final hovered = useState(false);
+    return Semantics(
+      button: true,
+      label: 'Read',
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, child) => DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Center(
+                  child: Glyph(
+                    Glyphs.check,
+                    size: 13,
+                    color: Color.lerp(palette.ink3, palette.ink, t),
+                  ),
+                ),
+              ),
+              child: const SizedBox.shrink(),
+            ),
+          ),
+        ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: time,
-            child: Text(
-              lineTimeLabel(line.at, now),
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: FontSizes.xs,
-                height: 1.6,
-                color: palette.ink3,
-                fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+}
+
+/// An item's line, as its bubble reads it (A69): what changed, or its
+/// latest line, and while it waits on you, so (the page's `.wt`): the
+/// decision's glyph in the accent, `Waits on you:` and its question, which
+/// a click opens as a decision card does, reading its item as a click on
+/// its row does ([onRead]), the state never asking for you itself.
+class _Said extends ConsumerWidget {
+  const _Said({
+    required this.text,
+    required this.waits,
+    required this.style,
+    required this.onRead,
+  });
+
+  final String text;
+  final StateWait? waits;
+  final TextStyle style;
+  final VoidCallback onRead;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final words = MessageLine(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final waits = this.waits;
+    if (waits == null) return words;
+    return Row(
+      children: [
+        if (text.isNotEmpty) ...[
+          Flexible(child: words),
+          const SizedBox(width: 6),
+        ],
+        Flexible(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                onRead();
+                openDecisionFromChat(context, ref, waits.decision);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Glyph(Glyphs.decide, size: 13, color: palette.accent),
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: switch (waits.question) {
+                              final question? => 'Waits on you: $question',
+                              null => 'Waits on you',
+                            },
+                            style: TextStyle(color: palette.ink2),
+                          ),
+                          TextSpan(
+                            text: ' ›',
+                            style: TextStyle(color: palette.ink3),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: _gap + _rail + _gap),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 7),
-              // As its bubble reads it (A69).
-              child: DefaultTextStyle.merge(
-                style: TextStyle(
-                  fontSize: phone ? 13 : FontSizes.s,
-                  height: 1.4,
-                  color: muted ? palette.ink3 : palette.ink2,
+        ),
+      ],
+    );
+  }
+}
+
+/// An item's marker (design page 8, *Markers*): a circle for a feature and
+/// a diamond for a fix, dotted while under way, empty up next, checked in
+/// the positive's colour once done; a flag or a fact has none. As its item
+/// starts, its dot fills the ring in the time a small change takes.
+class StateMarker extends StatelessWidget {
+  const StateMarker({super.key, required this.kind, required this.stand});
+
+  final StateKind kind;
+  final Stand stand;
+
+  /// Its size, on its row.
+  static const size = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final (ring, core, done) = switch (kind) {
+      StateKind.feature => (
+        Glyphs.feature,
+        Glyphs.featureCore,
+        Glyphs.featureDone,
+      ),
+      StateKind.fix => (Glyphs.fix, Glyphs.fixCore, Glyphs.fixDone),
+      _ => (null, null, null),
+    };
+    if (ring == null || core == null || done == null) {
+      return const SizedBox.square(dimension: size);
+    }
+    if (stand == Stand.done) {
+      return Center(
+        widthFactor: 1,
+        child: SizedBox.square(
+          dimension: size,
+          child: Center(child: Glyph(done, size: 14, color: palette.positive)),
+        ),
+      );
+    }
+    return SizedBox.square(
+      dimension: size,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 14,
+          child: Stack(
+            children: [
+              Glyph(ring, size: 14, color: palette.ink3),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: stand == Stand.on ? 1 : 0),
+                duration: Motion.of(context).short,
+                curve: Motion.curve,
+                builder: (context, filled, core) =>
+                    Transform.scale(scale: filled, child: core),
+                child: Glyph(core, size: 14, color: palette.ink4),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The members on an item (the page's `.who`): each one's avatar, moving
+/// while it works, which opens its chat, overlapping as the team's do, at
+/// the right of their place; one whose chat the window doesn't have shows
+/// none.
+class _Members extends ConsumerWidget {
+  const _Members({required this.members});
+
+  final List<Member> members;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TeamAvatars(
+        members: [
+          for (final member in members)
+            ?chats.where((chat) => chat.id == member.chat).firstOrNull,
+        ],
+        ring: Palette.of(context).page,
+        dimRest: false,
+        onTap: (member) =>
+            ref.read(openChatIdProvider.notifier).open(member.id),
+      ),
+    );
+  }
+}
+
+/// An item's history (state.md, *An item's history*; design page 8's
+/// `.hist2`): a thin timeline in place, the latest first, a hairline down
+/// its left with a dot a step, then each step's time and its words, small,
+/// with room between them, the latest in ink. A step that comes opens in at
+/// its place, and one that goes folds away.
+class StateHistory extends StatelessWidget {
+  const StateHistory({super.key, required this.lines, required this.now});
+
+  /// The steps it shows, the latest first.
+  final List<StateLine> lines;
+  final DateTime now;
+
+  /// Where its words start, from the list's left: the thread and the field
+  /// under it start there too.
+  static const wordsAt = _left + _Step.time + _Step.gap;
+
+  /// Where its steps start, from the list's left.
+  static const _left = 42.0;
+
+  /// Where its hairline stands, from the list's left.
+  static const _rail = 31.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Stack(
+      children: [
+        // From its first dot to its last, as the page's `.hist2::before`.
+        Positioned(
+          left: _rail,
+          top: 8,
+          bottom: 15,
+          width: 1,
+          child: ColoredBox(color: palette.line2),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(_left, 2, 10, 10),
+          child: GlideColumn(
+            gap: 6,
+            children: [
+              for (final (index, line) in lines.indexed)
+                _Step(
+                  key: ValueKey(line.version),
+                  line: line,
+                  now: now,
+                  latest: index == 0,
                 ),
-                child: MessageText(line.text, onPage: true),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One step of an item's history: its dot on the hairline, its time and
+/// its words, as its bubble reads them (A69), in ink while it's the latest.
+class _Step extends StatelessWidget {
+  const _Step({
+    super.key,
+    required this.line,
+    required this.now,
+    required this.latest,
+  });
+
+  final StateLine line;
+  final DateTime now;
+  final bool latest;
+
+  /// How wide its time is.
+  static const time = 34.0;
+
+  /// The room between its time and its words.
+  static const gap = 10.0;
+
+  /// Its dot's size.
+  static const _dot = 5.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ink = latest ? palette.ink2 : palette.ink3;
+    return DefaultTextStyle.merge(
+      style: TextStyle(fontSize: FontSizes.xs, height: 1.6, color: ink),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: time,
+                child: Text(
+                  lineTimeLabel(line.at, now),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: gap),
+              Expanded(child: MessageText(line.text, onPage: true)),
+            ],
+          ),
+          // The page's `.hist2 > div::before`, on the hairline.
+          Positioned(
+            left: StateHistory._rail - StateHistory._left - 2,
+            top: 7,
+            child: Container(
+              width: _dot,
+              height: _dot,
+              decoration: BoxDecoration(
+                color: latest ? palette.ink2 : palette.ink4,
+                shape: BoxShape.circle,
               ),
             ),
           ),
@@ -778,55 +1176,13 @@ class _Line extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A timeline's line down a line's place [at] from its left, to its foot or,
-/// on the [last] line, to its dot, and the dot, ringed by the [ground]
-/// (the page's `.hist i`).
-class _Rail extends CustomPainter {
-  const _Rail({
-    required this.at,
-    required this.last,
-    required this.line,
-    required this.dot,
-    required this.ground,
-  });
-
-  final double at;
-  final bool last;
-  final Color line;
-  final Color dot;
-  final Color ground;
-
-  /// Where the dot's middle is, down from the line's top.
-  static const _dotAt = 9.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Rect.fromLTWH(at + 5, 0, 1.5, last ? _dotAt : size.height),
-      Paint()..color = line,
-    );
-    final middle = Offset(at + 5.75, _dotAt);
-    canvas
-      ..drawCircle(middle, 4.5, Paint()..color = ground)
-      ..drawCircle(middle, 2.5, Paint()..color = dot);
-  }
-
-  @override
-  bool shouldRepaint(_Rail old) =>
-      old.at != at ||
-      old.last != last ||
-      old.line != line ||
-      old.dot != dot ||
-      old.ground != ground;
 }
 
 /// A block's thread (quiet.md, *Questions on a block*; the page's `.bnote`):
 /// your questions on your own ground, and its agent's answers led by its
 /// avatar, under the block's lines, each opening in as it comes.
 class _Thread extends StatelessWidget {
-  const _Thread({super.key, required this.chat, required this.thread});
+  const _Thread({required this.chat, required this.thread});
 
   final Chat chat;
   final List<StateEntry> thread;
@@ -835,9 +1191,8 @@ class _Thread extends StatelessWidget {
   Widget build(BuildContext context) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Padding(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(102, 0, 12, 8)
-          : const EdgeInsets.fromLTRB(104, 0, 10, 8),
+      // At the history's words, which it follows.
+      padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
       child: GlideColumn(
         gap: 6,
         children: [
@@ -903,13 +1258,14 @@ class _Entry extends StatelessWidget {
 
 /// The field to ask about an open block (quiet.md, *Questions on a block*):
 /// the one message box (A70), in a thread's look, as the block holds its
-/// thread. Enter sends your question on the desktop, and Send's arrow
+/// thread, naming the block by its title, as its row does. Enter sends your
+/// question on the desktop, and Send's arrow
 /// anywhere: it leaves the box at once, and the block's thread gains it as
 /// the server takes it; one the server refuses, or that doesn't reach it,
 /// comes back to the box, with why under it. What you write keeps for the
 /// block while the app runs.
 class _Ask extends HookConsumerWidget {
-  const _Ask({super.key, required this.chat, required this.block});
+  const _Ask({required this.chat, required this.block});
 
   final ChatId chat;
   final StateBlock block;
@@ -921,9 +1277,8 @@ class _Ask extends HookConsumerWidget {
     final refusal = useState<String?>(null);
     final refused = refusal.value;
     return Padding(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(102, 0, 12, 8)
-          : const EdgeInsets.fromLTRB(104, 0, 10, 8),
+      // At the history's words, which it follows.
+      padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -933,7 +1288,7 @@ class _Ask extends HookConsumerWidget {
             takesImages: false,
             send: BoxSend.whileWritten,
             growsUp: false,
-            hint: 'Ask about ${block.name}…',
+            hint: 'Ask about ${block.title ?? block.name}…',
             onSend: (words, _) async {
               refusal.value = null;
               await ref

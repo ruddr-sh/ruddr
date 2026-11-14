@@ -2567,7 +2567,7 @@ class FakeBackend implements Backend {
   final statesSeen = <(ChatId, DateTime, {bool opened})>[];
 
   /// Keeps the latest mark it's given, never moved back, and tells it, as
-  /// the server does.
+  /// the server does: each item written by then is read, with nothing new.
   @override
   Future<void> seeState(
     ChatId chat,
@@ -2577,7 +2577,45 @@ class FakeBackend implements Backend {
     statesSeen.add((chat, at, opened: opened));
     final state = stateOf(chat);
     if (state.seenAt case final mark? when !at.isAfter(mark)) return;
-    tellState(chat, StateView(blocks: state.blocks, seenAt: at));
+    tellState(
+      chat,
+      StateView(
+        blocks: [
+          for (final block in state.blocks)
+            block.changedAt.isAfter(at) ? block : block.copyWith(news: null),
+        ],
+        seenAt: at,
+      ),
+    );
+  }
+
+  /// Each chat whose state the window opened, in order.
+  final statesOpened = <ChatId>[];
+
+  @override
+  Future<void> openState(ChatId chat) async => statesOpened.add(chat);
+
+  /// Each item the window read, in order: its chat, its id and the version
+  /// it read up to.
+  final statesRead = <(ChatId, String, int)>[];
+
+  /// Reads [chat]'s item [block] up to [version] as the server does, and
+  /// tells it with nothing new once that is its latest.
+  @override
+  Future<void> readState(ChatId chat, String block, int version) async {
+    statesRead.add((chat, block, version));
+    final state = stateOf(chat);
+    tellState(
+      chat,
+      state.copyWith(
+        blocks: [
+          for (final each in state.blocks)
+            each.id == block && version >= each.version
+                ? each.copyWith(news: null)
+                : each,
+        ],
+      ),
+    );
   }
 
   /// Each chat whose Done the window cleared, in order.

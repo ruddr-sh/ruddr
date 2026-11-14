@@ -542,6 +542,25 @@ StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
     wire.StateItemKind.flag => StateKind.flag,
     _ => StateKind.other,
   },
+  upNext: block.upNext,
+  waits: switch (block.waits) {
+    final waits? => StateWait(
+      decision: DecisionId(waits.decisionId),
+      question: waits.question,
+    ),
+    null => null,
+  },
+  version: block.version,
+  news: switch (block.news) {
+    final news? => StateNews(
+      finished: news.finished,
+      lines: List.unmodifiable([
+        for (final line in news.lines)
+          StateLine(version: line.version, text: line.text, at: line.at),
+      ]),
+    ),
+    null => null,
+  },
 );
 
 /// [entry] of a block's thread; null for a kind the app doesn't know yet.

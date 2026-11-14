@@ -115,7 +115,7 @@ void main() {
 
     testWidgets(
       'when you click its strip, '
-      'then its blocks show in the order each was first written, Done last.',
+      "then its items show in the order each was first written, Done's fold last.",
       (tester) async {
         await showRound2(tester, backend);
         await tellRound2(tester, backend, QuietPage.atRest);
@@ -128,26 +128,30 @@ void main() {
           'S25 · Projects and notes',
           'A25 · Projects view',
           'Installed',
-          'Done',
+          'DONE',
         ]);
         expect(tops, [...tops]..sort());
       },
     );
 
-    testWidgets(
-      'when you click its strip, '
-      'then the server is told you opened its state, seen up to 17:02, its newest version.',
-      (tester) async {
-        await showRound2(tester, backend);
-        await tellRound2(tester, backend, QuietPage.atRest);
+    testWidgets('when you click its strip, '
+        'then the server is told you opened its state, and nothing is read.', (
+      tester,
+    ) async {
+      await showRound2(tester, backend);
+      await tellRound2(tester, backend, QuietPage.atRest);
 
-        await openState(tester);
+      await openState(tester);
 
-        expect(backend.statesSeen, [
-          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-        ]);
-      },
-    );
+      expect(
+        (
+          opened: backend.statesOpened.singleOrNull,
+          seen: backend.statesSeen.length,
+          read: backend.statesRead.length,
+        ),
+        (opened: QuietPage.round2.id, seen: 0, read: 0),
+      );
+    });
 
     testWidgets('when you click its strip, '
         "then S24's and A24's dots show, and S25's doesn't.", (tester) async {
@@ -167,36 +171,40 @@ void main() {
     });
 
     testWidgets('when you click its strip, '
-        'then its strip counts nothing new.', (tester) async {
+        'then its strip still counts 2 new, as opening reads nothing.', (
+      tester,
+    ) async {
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
 
       await openState(tester);
 
-      expect(onStrip(find.text('2 new')), findsNothing);
+      expect(onStrip(find.text('2 new')), findsOneWidget);
     });
 
     testWidgets('when you click its strip, '
-        'then S24 shows its latest line alone, and 4 earlier.', (tester) async {
+        "then S24's row reads its latest line alone, its history folded.", (
+      tester,
+    ) async {
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
 
       await openState(tester);
 
       expect(
-        inState(find.text('Review round 3 · server-reviewer')),
-        findsOneWidget,
-      );
-      expect(
-        inState(find.text('Fixed for round 3, through the gate')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: blockRow('S24 · Pause one agent'),
-          matching: find.text('4 earlier'),
+        (
+          latest: find
+              .descendant(
+                of: blockRow('S24 · Pause one agent'),
+                matching: find.text('Review round 3 · server-reviewer'),
+              )
+              .evaluate()
+              .length,
+          earlier: inState(
+            find.text('Fixed for round 3, through the gate'),
+          ).evaluate().length,
         ),
-        findsOneWidget,
+        (latest: 1, earlier: 0),
       );
     });
 
@@ -241,19 +249,39 @@ void main() {
       expect(open, moreOrLessEquals(tester.getRect(stateStrip).bottom));
     });
 
-    testWidgets('when you click its strip, '
-        'then midway its count is folding away.', (tester) async {
+    testWidgets(
+      "when you open its state and click S24's ✓ and A24's, and half a short motion passes, "
+      'then its count is folding away, neither whole nor gone.',
+      (tester) async {
+        await showRound2(tester, backend);
+        await tellRound2(tester, backend, QuietPage.atRest);
+        await openState(tester);
+
+        await tapAndLetEnd(tester, ackOf('S24 · Pause one agent'));
+        await tester.tap(ackOf('A24 · Pause, in the app'));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          openedOf(tester, onStrip(find.text('1 new'))),
+          inExclusiveRange(0, 1),
+        );
+      },
+    );
+
+    testWidgets("when you open its state and click S24's ✓ and A24's, "
+        "then its count is gone within motion.md's limit.", (tester) async {
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
+      await openState(tester);
 
-      await tester.tap(stateStrip);
+      await tapAndLetEnd(tester, ackOf('S24 · Pause one agent'));
+      await tester.tap(ackOf('A24 · Pause, in the app'));
       await tester.pump();
-      await tester.pump(midMotion);
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-      expect(
-        openedOf(tester, onStrip(find.text('2 new'))),
-        inExclusiveRange(0, 1),
-      );
+      expect(onStrip(find.textContaining(' new')), findsNothing);
     });
 
     testWidgets(
@@ -411,24 +439,19 @@ void main() {
     });
 
     testWidgets('when you close it and open it again, '
-        'then the server is told you opened it twice, each up to 17:02.', (
-      tester,
-    ) async {
+        'then the server is told you opened it twice.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
       await openState(tester);
       await openState(tester);
 
-      expect(backend.statesSeen, [
-        (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-        (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-      ]);
+      expect(backend.statesOpened.length, 2);
     });
 
     testWidgets(
       'when you click its strip again and again midway as it folds back, '
-      'then the server is told you opened it twice, each up to 17:02.',
+      'then the server is told you opened it twice.',
       (tester) async {
         await showRound2(tester, backend);
         await openState(tester);
@@ -438,15 +461,14 @@ void main() {
         await tester.pump(midMotion);
         await tapAndLetEnd(tester, stateStrip);
 
-        expect(backend.statesSeen, [
-          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-        ]);
+        expect(backend.statesOpened.length, 2);
       },
     );
 
     testWidgets('when you close it and open it again, '
-        'then no block shows a dot.', (tester) async {
+        "then S24's and A24's dots still show, as opening reads nothing.", (
+      tester,
+    ) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -458,51 +480,40 @@ void main() {
           opacityOf(tester, dotOf('S24 · Pause one agent')),
           opacityOf(tester, dotOf('A24 · Pause, in the app')),
         ],
-        [0, 0],
+        [1, 1],
       );
     });
 
-    testWidgets(
-      'when S25 gets a new line, '
-      "then S25's dot shows, and the server is told you saw it up to that line.",
-      (tester) async {
-        await showRound2(tester, backend);
-        await openState(tester);
+    testWidgets('when S25 gets a new line, '
+        "then S25's dot shows.", (tester) async {
+      await showRound2(tester, backend);
+      await openState(tester);
 
-        await tellRound2(
-          tester,
-          backend,
-          QuietPage.atRestWith(QuietPage.s25Moved),
-        );
+      await tellRound2(
+        tester,
+        backend,
+        QuietPage.atRestWith(QuietPage.s25Moved),
+      );
 
-        expect(opacityOf(tester, dotOf('S25 · Projects and notes')), 1);
-        expect(backend.statesSeen.last, (
-          QuietPage.round2.id,
-          QuietPage.at(17, 10),
-          opened: false,
-        ));
-      },
-    );
+      expect(opacityOf(tester, dotOf('S25 · Projects and notes')), 1);
+    });
 
-    testWidgets(
-      'when S25 gets a new line, '
-      'then the server is told you opened it once, up to 17:02, and saw that line after, not as an open.',
-      (tester) async {
-        await showRound2(tester, backend);
-        await openState(tester);
+    testWidgets('when S25 gets a new line, '
+        'then nothing is read, on the server either.', (tester) async {
+      await showRound2(tester, backend);
+      await openState(tester);
 
-        await tellRound2(
-          tester,
-          backend,
-          QuietPage.atRestWith(QuietPage.s25Moved),
-        );
+      await tellRound2(
+        tester,
+        backend,
+        QuietPage.atRestWith(QuietPage.s25Moved),
+      );
 
-        expect(backend.statesSeen, [
-          (QuietPage.round2.id, QuietPage.at(17, 2), opened: true),
-          (QuietPage.round2.id, QuietPage.at(17, 10), opened: false),
-        ]);
-      },
-    );
+      expect(
+        (seen: backend.statesSeen.length, read: backend.statesRead.length),
+        (seen: 0, read: 0),
+      );
+    });
 
     testWidgets('when S25 gets a new line, '
         "then midway S25's dot is fading in.", (tester) async {
@@ -522,33 +533,38 @@ void main() {
       );
     });
 
-    testWidgets('when S25 gets a new line, '
-        'then midway the new line is opening in at the top of its timeline.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
-      await openState(tester);
+    testWidgets(
+      "when you click S25 and it gets a new line while its history shows, "
+      'then midway the new step is opening in at the top of its history.',
+      (tester) async {
+        await showRound2(tester, backend);
+        await openState(tester);
+        await tapAndLetEnd(
+          tester,
+          inState(find.text('S25 · Projects and notes')),
+        );
 
-      backend.tellState(
-        QuietPage.round2.id,
-        QuietPage.atRestWith(QuietPage.s25Moved),
-      );
-      await deliver(tester);
-      await tester.pump(midMotion);
-      final line = find
-          .ancestor(
-            of: inState(find.text('Rebased on S24, through the gate')),
-            matching: find.byType(FoldTransition),
-          )
-          .first;
-      final midway = tester.getSize(line).height;
-      await letMotionEnd(tester);
+        backend.tellState(
+          QuietPage.round2.id,
+          QuietPage.atRestWith(QuietPage.s25Moved),
+        );
+        await deliver(tester);
+        await tester.pump(midMotion);
+        final step = find
+            .ancestor(
+              of: inStateHistory(find.text('Rebased on S24, through the gate')),
+              matching: find.byType(FoldTransition),
+            )
+            .first;
+        final midway = tester.getSize(step).height;
+        await letMotionEnd(tester);
 
-      expect(midway, inExclusiveRange(0, tester.getSize(line).height));
-    });
+        expect(midway, inExclusiveRange(0, tester.getSize(step).height));
+      },
+    );
 
     testWidgets('when you click S24, '
-        'then its five lines show, the newest first, with no count.', (
+        'then its history shows its five steps, the latest first.', (
       tester,
     ) async {
       await showRound2(tester, backend);
@@ -556,47 +572,36 @@ void main() {
 
       await tapAndLetEnd(tester, inState(find.text('S24 · Pause one agent')));
 
-      final tops = topsInState(tester, [
-        'Review round 3 · server-reviewer',
-        'Fixed for round 3, through the gate',
-        'Round 2: fix four, accept three in SPEC §21',
-        'Round 1: twelve changes asked',
-        'Through the gate, in review',
-      ]);
+      final tops = [
+        for (final step in [
+          'Review round 3 · server-reviewer',
+          'Fixed for round 3, through the gate',
+          'Round 2: fix four, accept three in SPEC §21',
+          'Round 1: twelve changes asked',
+          'Through the gate, in review',
+        ])
+          tester.getTopLeft(inStateHistory(find.text(step))).dy,
+      ];
       expect(tops, [...tops]..sort());
-      expect(
-        find.descendant(
-          of: blockRow('S24 · Pause one agent'),
-          matching: find.text('4 earlier'),
-        ),
-        findsNothing,
-      );
     });
 
     testWidgets('when you click S24, '
-        'then midway its earlier lines are opening under its latest.', (
-      tester,
-    ) async {
+        'then midway its history is opening under its row.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
       await tester.tap(inState(find.text('S24 · Pause one agent')));
       await tester.pump();
       await tester.pump(midMotion);
-      final earlier = find
-          .ancestor(
-            of: inState(find.text('Fixed for round 3, through the gate')),
-            matching: find.byType(FoldTransition),
-          )
-          .first;
-      final midway = tester.getSize(earlier).height;
-      await letMotionEnd(tester);
 
-      expect(midway, inExclusiveRange(0, tester.getSize(earlier).height));
+      expect(
+        openedOf(tester, find.byType(StateHistory)),
+        inExclusiveRange(0, 1),
+      );
     });
 
     testWidgets('when you click S24 twice, '
-        'then S24 shows its latest line alone again.', (tester) async {
+        'then its history folds away again.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -609,41 +614,44 @@ void main() {
       );
     });
 
-    testWidgets(
-      'when it shows, '
-      "then S25's question and its answer lie under its latest line, S25 folded.",
-      (tester) async {
-        await showRound2(tester, backend);
+    testWidgets('when you click S25, '
+        'then its question and its answer lie under its history.', (
+      tester,
+    ) async {
+      await showRound2(tester, backend);
+      await openState(tester);
 
-        await openState(tester);
+      await tapAndLetEnd(
+        tester,
+        inState(find.text('S25 · Projects and notes')),
+      );
 
-        final tops = [
-          tester
-              .getTopLeft(
-                inState(find.text('Approved · lands after S24, on its tree')),
-              )
-              .dy,
-          tester
-              .getTopLeft(
-                inState(
-                  find.text('Why does S25 wait for S24?', findRichText: true),
+      final tops = [
+        tester
+            .getTopLeft(
+              inStateHistory(find.text('Through the gate, in review')),
+            )
+            .dy,
+        tester
+            .getTopLeft(
+              inState(
+                find.text('Why does S25 wait for S24?', findRichText: true),
+              ),
+            )
+            .dy,
+        tester
+            .getTopLeft(
+              inState(
+                find.textContaining(
+                  "Its migration rebuilds chat with S24's new columns",
+                  findRichText: true,
                 ),
-              )
-              .dy,
-          tester
-              .getTopLeft(
-                inState(
-                  find.textContaining(
-                    "Its migration rebuilds chat with S24's new columns",
-                    findRichText: true,
-                  ),
-                ),
-              )
-              .dy,
-        ];
-        expect(tops, [...tops]..sort());
-      },
-    );
+              ),
+            )
+            .dy,
+      ];
+      expect(tops, [...tops]..sort());
+    });
 
     testWidgets("when you click the server-reviewer's avatar on S24, "
         "then the server-reviewer's chat opens.", (tester) async {
@@ -662,30 +670,29 @@ void main() {
     });
 
     testWidgets('when you click Done, '
-        'then S23 shows as a block, its title over its last line.', (
+        'then S23 shows as a row, its title beside its last line.', (
       tester,
     ) async {
       await showRound2(tester, backend);
       await openState(tester);
 
-      await tapAndLetEnd(tester, inState(find.text('Done')));
+      await tapAndLetEnd(tester, inState(find.text('DONE')));
 
       expect(
-        tester.getTopLeft(inState(find.text('S23 · Members strip'))).dy,
-        lessThan(
-          tester
-              .getTopLeft(inState(find.text('S23 and A23 · landed as a7e19eb')))
-              .dy,
+        find.descendant(
+          of: blockRow('S23 · Members strip'),
+          matching: find.text('S23 and A23 · landed as a7e19eb'),
         ),
+        findsOneWidget,
       );
     });
 
     testWidgets('when you click Done, '
-        'then midway S23 is opening in as a block.', (tester) async {
+        'then midway S23 is opening in as a row.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
-      await tester.tap(inState(find.text('Done')));
+      await tester.tap(inState(find.text('DONE')));
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -714,7 +721,7 @@ void main() {
 
       await tapAndLetEnd(tester, inState(find.text('Clear all')));
 
-      expect(inState(find.text('Done')), findsNothing);
+      expect(inState(find.text('DONE')), findsNothing);
       expect(
         inState(find.text('S23 and A23 · landed as a7e19eb')),
         findsNothing,
@@ -722,23 +729,34 @@ void main() {
     });
 
     testWidgets('when S25 is dropped, '
-        'then S25 moves under Done, its last line its drop.', (tester) async {
+        'then S25 moves under Done, folded, its line its drop, new to you.', (
+      tester,
+    ) async {
       await showRound2(tester, backend);
       await openState(tester);
 
       await tellRound2(tester, backend, QuietPage.atRestWith(s25Dropped));
 
-      expect(inState(find.text('S25 · Projects and notes')), findsNothing);
       expect(
-        tester.getTopLeft(inState(find.text('S25 landed'))).dy,
-        greaterThan(tester.getTopLeft(inState(find.text('Done'))).dy),
+        (
+          underDone:
+              tester.getTopLeft(blockRow('S25 · Projects and notes')).dy >
+              tester.getTopLeft(inState(find.text('DONE'))).dy,
+          line: find
+              .descendant(
+                of: blockRow('S25 · Projects and notes'),
+                matching: find.text('S25 landed'),
+              )
+              .evaluate()
+              .length,
+          dot: opacityOf(tester, dotOf('S25 · Projects and notes')),
+        ),
+        (underDone: true, line: 1, dot: 1.0),
       );
     });
 
     testWidgets('when S25 is dropped, '
-        'then midway S25 is folding away from the open blocks.', (
-      tester,
-    ) async {
+        'then midway S25 is folding away from the open items.', (tester) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -747,7 +765,13 @@ void main() {
       await tester.pump(midMotion);
 
       expect(
-        openedOf(tester, inState(find.text('S25 · Projects and notes'))),
+        openedOf(
+          tester,
+          find.descendant(
+            of: blockRow('S25 · Projects and notes').first,
+            matching: find.text('Approved · lands after S24, on its tree'),
+          ),
+        ),
         inExclusiveRange(0, 1),
       );
     });
@@ -789,7 +813,7 @@ void main() {
         await showRound2(tester, backend);
         await openState(tester);
 
-        await tapAndLetEnd(tester, inState(find.text('Done')));
+        await tapAndLetEnd(tester, inState(find.text('DONE')));
 
         expect(inState(find.text('S23 · Members strip')), findsOneWidget);
         expect(inState(find.text('Windows CI is twice as slow')), findsNothing);
@@ -808,7 +832,7 @@ void main() {
 
         await tapAndLetEnd(tester, inState(find.text('Clear all')));
 
-        expect(inState(find.text('Done')), findsNothing);
+        expect(inState(find.text('DONE')), findsNothing);
         expect(
           inState(find.text("Since Monday's runner image; nothing fails")),
           findsNothing,
@@ -862,22 +886,24 @@ void main() {
         await tellRound2(
           tester,
           backend,
-          QuietPage.since.copyWith(
-            blocks: [
-              for (final block in QuietPage.since.blocks)
-                block.id == QuietPage.a24.id
-                    ? StateBlock(
-                        id: block.id,
-                        title: block.title,
-                        members: block.members,
-                        lines: [
-                          QuietPage.line(5, 18, 52, 'Landed with S24'),
-                          ...block.lines,
-                        ],
-                        changedAt: QuietPage.at(18, 52),
-                      )
-                    : block,
-            ],
+          toldOf(
+            QuietPage.since.copyWith(
+              blocks: [
+                for (final block in QuietPage.since.blocks)
+                  block.id == QuietPage.a24.id
+                      ? StateBlock(
+                          id: block.id,
+                          title: block.title,
+                          members: block.members,
+                          lines: [
+                            QuietPage.line(5, 18, 52, 'Landed with S24'),
+                            ...block.lines,
+                          ],
+                          changedAt: QuietPage.at(18, 52),
+                        )
+                      : block,
+              ],
+            ),
           ),
         );
 
@@ -893,27 +919,29 @@ void main() {
         await tellRound2(
           tester,
           backend,
-          QuietPage.since.copyWith(
-            blocks: [
-              for (final block in QuietPage.since.blocks)
-                block.id == QuietPage.a25.id
-                    ? StateBlock(
-                        id: block.id,
-                        title: block.title,
-                        members: block.members,
-                        lines: [
-                          QuietPage.line(
-                            3,
-                            18,
-                            52,
-                            'A25 starts after the reset',
-                          ),
-                          ...block.lines,
-                        ],
-                        changedAt: QuietPage.at(18, 52),
-                      )
-                    : block,
-            ],
+          toldOf(
+            QuietPage.since.copyWith(
+              blocks: [
+                for (final block in QuietPage.since.blocks)
+                  block.id == QuietPage.a25.id
+                      ? StateBlock(
+                          id: block.id,
+                          title: block.title,
+                          members: block.members,
+                          lines: [
+                            QuietPage.line(
+                              3,
+                              18,
+                              52,
+                              'A25 starts after the reset',
+                            ),
+                            ...block.lines,
+                          ],
+                          changedAt: QuietPage.at(18, 52),
+                        )
+                      : block,
+              ],
+            ),
           ),
         );
 
@@ -1331,4 +1359,23 @@ void main() {
 
     expect(height, stateHeight(tester));
   });
+
+  testWidgets(
+    'Given reduced motion and Round 2 at rest, S24 and A24 new to you, its state open, '
+    "when you click S24's ✓ and A24's, and a frame passes, "
+    'then its count is gone at once.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = QuietPage.backend(chats: QuietPage.chatsAtRest);
+      await showRound2(tester, backend);
+      await openState(tester);
+
+      await tapAndLetEnd(tester, ackOf('S24 · Pause one agent'));
+      await tester.tap(ackOf('A24 · Pause, in the app'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(onStrip(find.textContaining(' new')), findsNothing);
+    },
+  );
 }

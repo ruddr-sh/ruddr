@@ -64,28 +64,18 @@ void main() {
       },
     );
 
-    testWidgets(
-      'when you tap its strip, '
-      'then S25 counts 2 earlier · 1 question, its thread folded with its lines.',
-      (tester) async {
-        await showRound2OnPhone(tester, backend);
-        await tellRound2(tester, backend, QuietPage.atRest);
+    testWidgets('when you tap its strip, '
+        "then S25's question is folded away with its history.", (tester) async {
+      await showRound2OnPhone(tester, backend);
+      await tellRound2(tester, backend, QuietPage.atRest);
 
-        await openState(tester);
+      await openState(tester);
 
-        expect(
-          find.descendant(
-            of: blockRow('S25 · Projects and notes'),
-            matching: find.text('2 earlier · 1 question'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          inState(find.text('Why does S25 wait for S24?', findRichText: true)),
-          findsNothing,
-        );
-      },
-    );
+      expect(
+        inState(find.text('Why does S25 wait for S24?', findRichText: true)),
+        findsNothing,
+      );
+    });
 
     testWidgets(
       'when you tap S25 in its state, '
@@ -121,7 +111,11 @@ void main() {
                 ),
               )
               .dy,
-          tester.getTopLeft(inState(find.text('Ask about S25…'))).dy,
+          tester
+              .getTopLeft(
+                inState(find.text('Ask about S25 · Projects and notes…')),
+              )
+              .dy,
         ];
         expect(tops, [...tops]..sort());
       },
@@ -171,26 +165,21 @@ void main() {
     });
 
     testWidgets(
-      "when you open the server-reviewer's chat from S24, S25 changes, and Back brings you back to Round 2, "
-      "then its strip reads Since you looked: and S25's new line.",
+      "when you open the server-reviewer's chat from its team, S25 changes, and Back brings you back to Round 2, "
+      "then its strip reads Since you looked: and the lines new to you, S25's new one last.",
       (tester) async {
         await showRound2OnPhone(tester, backend);
         await openState(tester);
 
+        await tapAndLetEnd(tester, find.byType(TeamButton));
         await tapAndLetEnd(
           tester,
-          find.descendant(
-            of: blockRow('S24 · Pause one agent'),
-            matching: find.byType(MemberAvatar),
-          ),
+          find.widgetWithText(StripRow, 'server-reviewer'),
         );
-        // Seen up to 17:02 as it opened, and S25 changed at 17:10 since.
         await tellRound2(
           tester,
           backend,
-          QuietPage.atRestWith(
-            QuietPage.s25Moved,
-          ).copyWith(seenAt: QuietPage.at(17, 2)),
+          QuietPage.atRestWith(QuietPage.s25Moved),
         );
         await tester.binding.handlePopRoute();
         await tester.pump(Duration.zero);
@@ -198,7 +187,8 @@ void main() {
 
         expect(
           stripWords(tester),
-          'Since you looked: Rebased on S24, through the gate',
+          'Since you looked: Approved · lands with S24 · '
+          'Review round 3 · server-reviewer · Rebased on S24, through the gate',
         );
       },
     );
@@ -224,7 +214,7 @@ void main() {
       await tester.ensureVisible(inState(find.text('Clear all')));
       await tapAndLetEnd(tester, inState(find.text('Clear all')));
 
-      expect(inState(find.text('Done')), findsNothing);
+      expect(inState(find.text('DONE')), findsNothing);
       expect(
         inState(find.text('S23 and A23 · landed as a7e19eb')),
         findsNothing,

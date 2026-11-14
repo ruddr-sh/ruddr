@@ -1,17 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 
 import 'app.dart';
 import 'captures.dart';
 import 'motion.dart';
 import 'phone.dart';
 import 'quiet_fixtures.dart';
+import 'state_page_fixtures.dart';
 
 /// Starts the app on [backend] in a desktop window the size of the quiet
 /// page's, or [window] when given, at one pixel a point, at [at], the time
@@ -34,6 +35,45 @@ Future<void> showRound2(
   await readDecisions(tester);
   await showChat(tester, QuietPage.round2.id);
   // Its state comes a frame after it, and its strip opens in.
+  await letMotionEnd(tester);
+}
+
+/// Starts the app on [backend] in a desktop window the size of a drawing,
+/// at one pixel a point, at the time design page 8 was drawn, and opens
+/// [chat], letting it come in with its state.
+Future<void> showStatePage(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatId chat,
+) async {
+  setDesktopDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(StatePage.drawnAt),
+  );
+  await readDecisions(tester);
+  await showChat(tester, chat);
+  await letMotionEnd(tester);
+}
+
+/// Starts the app on [backend] at the phone drawing's size, at the time
+/// design page 8 was drawn, and pushes [chat] over Home, letting it slide in
+/// with its state.
+Future<void> showStatePageOnPhone(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatId chat,
+) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(StatePage.drawnAt),
+  );
+  await readDecisions(tester);
+  await showChat(tester, chat);
   await letMotionEnd(tester);
 }
 
@@ -124,16 +164,27 @@ String stripBold(WidgetTester tester) {
   return bold.toString();
 }
 
-/// The row of the block titled [title] in the state.
-Finder blockRow(String title) => find
-    .ancestor(of: inState(find.text(title)), matching: find.byType(Row))
-    .first;
-
-/// The dot of the block titled [title], which marks it changed.
-Finder dotOf(String title) => find.descendant(
-  of: find.descendant(of: blockRow(title), matching: find.byType(ShownFade)),
-  matching: find.byType(Container),
+/// The row of the item titled [title] in the state.
+Finder blockRow(String title) => find.ancestor(
+  of: inState(find.text(title)),
+  matching: find.byType(StateRow),
 );
+
+/// The dot of the item titled [title], which marks it new to you.
+Finder dotOf(String title) =>
+    find.descendant(of: blockRow(title), matching: find.byType(NewDot));
+
+/// ✓ on the row of the item titled [title], which reads it.
+Finder ackOf(String title) => find.descendant(
+  of: blockRow(title),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.label == 'Read',
+  ),
+);
+
+/// Finds what [finder] finds in the history open in the state.
+Finder inStateHistory(Finder finder) =>
+    find.descendant(of: find.byType(StateHistory), matching: finder);
 
 /// The state's place over the thread, under the strip, as tall as it shows
 /// as it opens and closes.
@@ -148,15 +199,21 @@ Finder get statePlace => find
 double stateHeight(WidgetTester tester) => tester.getSize(statePlace).height;
 
 /// How far what [finder] finds has opened in, from nothing to whole: as far
-/// as each fold it sits in has.
-double openedOf(WidgetTester tester, Finder finder) => tester
-    .widgetList<SizeTransition>(
-      find.ancestor(
-        of: finder,
-        matching: find.byWidgetPredicate((widget) => widget is SizeTransition),
-      ),
-    )
-    .fold(1.0, (opened, fold) => opened * fold.sizeFactor.value);
+/// as each fold it sits in has. What it finds must be there, once: it
+/// throws on nothing found, which no fold measures as open.
+double openedOf(WidgetTester tester, Finder finder) {
+  tester.element(finder);
+  return tester
+      .widgetList<SizeTransition>(
+        find.ancestor(
+          of: finder,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SizeTransition,
+          ),
+        ),
+      )
+      .fold(1.0, (opened, fold) => opened * fold.sizeFactor.value);
+}
 
 /// The tops of [texts] in the state, in the order given.
 List<double> topsInState(WidgetTester tester, List<String> texts) => [

@@ -7,6 +7,44 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'decision_fixtures.dart';
 import 'fixtures.dart';
 
+/// [view] as the server tells it (S102): each block at its latest line's
+/// version, and new to you with its lines written after
+/// [StateView.seenAt], when you last read it all; with no mark, all of it.
+StateView toldOf(StateView view) {
+  final mark = view.seenAt;
+  return StateView(
+    seenAt: mark,
+    blocks: [
+      for (final block in view.blocks)
+        StateBlock(
+          id: block.id,
+          title: block.title,
+          members: block.members,
+          lines: block.lines,
+          changedAt: block.changedAt,
+          droppedAt: block.droppedAt,
+          thread: block.thread,
+          kind: block.kind,
+          upNext: block.upNext,
+          waits: block.waits,
+          version: block.lines.firstOrNull?.version ?? 0,
+          news: switch ([
+            for (final line in block.lines)
+              if (mark == null || line.at.isAfter(mark)) line,
+          ]) {
+            [] => null,
+            final lines => StateNews(
+              finished:
+                  block.droppedAt != null &&
+                  (mark == null || block.droppedAt!.isAfter(mark)),
+              lines: lines,
+            ),
+          },
+        ),
+    ],
+  );
+}
+
 /// The quiet page's states (`design/quiet/index.html`), in its own words, as
 /// far as A40 draws them: Round 2, herdr's coordinator, with its team, its
 /// thread and its state, at rest, open, since you looked and with its run
@@ -495,83 +533,89 @@ abstract final class QuietPage {
 
   /// Round 2's state at rest: S24 and A24 changed since you last looked,
   /// while the chat showed.
-  static final atRest = StateView(
-    blocks: [now, s24, a24, s25, a25, installed, s23],
-    seenAt: lookedAt,
+  static final atRest = toldOf(
+    StateView(
+      blocks: [now, s24, a24, s25, a25, installed, s23],
+      seenAt: lookedAt,
+    ),
   );
 
   /// Round 2's state as you came to it, before S24's third round and A24's
   /// approval: nothing changed since you last looked.
-  static final beforeRest = StateView(
-    blocks: [
-      now,
-      StateBlock(
-        id: s24.id,
-        title: s24.title,
-        members: s24.members,
-        lines: s24.lines.sublist(1),
-        changedAt: s24.lines[1].at,
-      ),
-      StateBlock(
-        id: a24.id,
-        title: a24.title,
-        members: a24.members,
-        lines: a24.lines.sublist(1),
-        changedAt: a24.lines[1].at,
-      ),
-      s25,
-      a25,
-      installed,
-      s23,
-    ],
-    seenAt: lookedAt,
+  static final beforeRest = toldOf(
+    StateView(
+      blocks: [
+        now,
+        StateBlock(
+          id: s24.id,
+          title: s24.title,
+          members: s24.members,
+          lines: s24.lines.sublist(1),
+          changedAt: s24.lines[1].at,
+        ),
+        StateBlock(
+          id: a24.id,
+          title: a24.title,
+          members: a24.members,
+          lines: a24.lines.sublist(1),
+          changedAt: a24.lines[1].at,
+        ),
+        s25,
+        a25,
+        installed,
+        s23,
+      ],
+      seenAt: lookedAt,
+    ),
   );
 
   /// Round 2's state since you looked at 17:02: S24 and S25 landed and
   /// dropped, a new install, and A25 waiting for the reset, in that order.
-  static final since = StateView(
-    blocks: [
-      StateBlock(
-        id: StateBlock.now,
-        lines: [line(15, 18, 51, laterHeadline), ...now.lines],
-        changedAt: at(18, 51),
-      ),
-      StateBlock(
-        id: s24.id,
-        title: s24.title,
-        members: s24.members,
-        lines: [line(7, 18, 10, 'S24 and A24 landed'), ...s24.lines],
-        changedAt: at(18, 10),
-        droppedAt: at(18, 10),
-      ),
-      a24,
-      StateBlock(
-        id: s25.id,
-        title: s25.title,
-        members: s25.members,
-        lines: [line(4, 18, 30, 'S25 landed'), ...s25.lines],
-        changedAt: at(18, 30),
-        droppedAt: at(18, 30),
-        thread: s25.thread,
-      ),
-      StateBlock(
-        id: a25.id,
-        title: a25.title,
-        lines: [line(2, 18, 50, 'A25 waits for the reset'), ...a25.lines],
-        changedAt: at(18, 50),
-      ),
-      StateBlock(
-        id: installed.id,
-        title: installed.title,
-        lines: [
-          line(7, 18, 45, 'Windows and phone at 5d2c0db · server at d982a2d'),
-          ...installed.lines,
-        ],
-        changedAt: at(18, 45),
-      ),
-      s23,
-    ],
-    seenAt: at(17, 2),
+  static final since = toldOf(
+    StateView(
+      blocks: [
+        StateBlock(
+          id: StateBlock.now,
+          lines: [line(15, 18, 51, laterHeadline), ...now.lines],
+          changedAt: at(18, 51),
+        ),
+        StateBlock(
+          id: s24.id,
+          title: s24.title,
+          members: s24.members,
+          lines: [line(7, 18, 10, 'S24 and A24 landed'), ...s24.lines],
+          changedAt: at(18, 10),
+          droppedAt: at(18, 10),
+        ),
+        a24,
+        StateBlock(
+          id: s25.id,
+          title: s25.title,
+          members: s25.members,
+          lines: [line(4, 18, 30, 'S25 landed'), ...s25.lines],
+          changedAt: at(18, 30),
+          droppedAt: at(18, 30),
+          thread: s25.thread,
+        ),
+        StateBlock(
+          id: a25.id,
+          title: a25.title,
+          lines: [line(2, 18, 50, 'A25 waits for the reset'), ...a25.lines],
+          changedAt: at(18, 50),
+        ),
+        StateBlock(
+          id: installed.id,
+          title: installed.title,
+          lines: [
+            line(7, 18, 45, 'Windows and phone at 5d2c0db · server at d982a2d'),
+            ...installed.lines,
+          ],
+          changedAt: at(18, 45),
+        ),
+        s23,
+      ],
+      seenAt: at(17, 2),
+    ),
   );
 
   /// S25 as [atRest] has it, with a new line at 17:10.
@@ -585,10 +629,12 @@ abstract final class QuietPage {
   );
 
   /// [atRest] with [block] in the place of the block it changes.
-  static StateView atRestWith(StateBlock block) => atRest.copyWith(
-    blocks: [
-      for (final each in atRest.blocks) each.id == block.id ? block : each,
-    ],
+  static StateView atRestWith(StateBlock block) => toldOf(
+    atRest.copyWith(
+      blocks: [
+        for (final each in atRest.blocks) each.id == block.id ? block : each,
+      ],
+    ),
   );
 
   /// The page's backend on the desktop, at rest unless given: the rail's

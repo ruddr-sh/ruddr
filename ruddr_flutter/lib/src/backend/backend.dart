@@ -369,6 +369,15 @@ abstract interface class Backend {
   /// (S87); not for a newer version shown while it stays open.
   Future<void> seeState(ChatId chat, DateTime at, {required bool opened});
 
+  /// Chat [chat]'s state opened, as its panel opens (S102; state.md,
+  /// *Reading what's new*): a time you opened it, which reads nothing.
+  Future<void> openState(ChatId chat);
+
+  /// Reads chat [chat]'s item [block] up to [version], the version the
+  /// window showed you, by ✓ on its row, a rest on it or a click on it, on
+  /// every device (S102); [watchState] then tells it with nothing new.
+  Future<void> readState(ChatId chat, String block, int version);
+
   /// Clears chat [chat]'s Done, as its Clear all does: each feature and fix
   /// done goes, however long ago it finished, and [watchState] tells each
   /// one gone.

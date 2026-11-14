@@ -444,6 +444,85 @@ abstract final class Glyphs {
     CircleMark(8, 8, 1.3),
   ]);
 
+  /// Design page 8's `#m-next`: a feature's marker, a ring, up next; with
+  /// [featureCore] inside, under way.
+  static const feature = GlyphData([CircleMark(8, 8, 6.25, stroke: 1.5)]);
+
+  /// Design page 8's `#m-on`'s dot, inside [feature]'s ring.
+  static const featureCore = GlyphData([CircleMark(8, 8, 3.75)]);
+
+  /// Design page 8's `#m-done`: a feature done, its ring checked.
+  static const featureDone = GlyphData([
+    CircleMark(8, 8, 6.25, stroke: 1.5),
+    PathMark(
+      'M5.2 8.3l1.9 1.9 3.7-4',
+      stroke: 1.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// Design page 8's `#m-xnext`: a fix's marker, a diamond, up next; with
+  /// [fixCore] inside, under way.
+  static const fix = GlyphData([
+    PathMark(
+      'M8 1.3L14.7 8L8 14.7L1.3 8Z',
+      stroke: 1.5,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// Design page 8's `#m-xon`'s dot, inside [fix]'s diamond.
+  static const fixCore = GlyphData([PathMark('M8 4.9L11.1 8L8 11.1L4.9 8Z')]);
+
+  /// Design page 8's `#m-xdone`: a fix done, its diamond checked.
+  static const fixDone = GlyphData([
+    PathMark(
+      'M8 1.3L14.7 8L8 14.7L1.3 8Z',
+      stroke: 1.5,
+      join: StrokeJoin.round,
+    ),
+    PathMark(
+      'M5.6 8.2l1.7 1.7 3.2-3.5',
+      stroke: 1.6,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// Design page 8's `#i-tag`: a release, in the routine's pills.
+  static const tag = GlyphData([
+    PathMark(
+      'M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+    CircleMark(5.4, 5.4, 1, stroke: 1.5),
+  ]);
+
+  /// Design page 8's `#i-dev`: what's installed where, in the routine's
+  /// pills.
+  static const device = GlyphData([
+    PathMark(
+      'M1.8 3.2h8.6v6.4H1.8zM4.4 12.6h3.4M6.1 9.6v3M11.6 5.6h2.8v7.6h-2.8z',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// Design page 8's `#i-ci`: how CI stands, in the routine's pills.
+  static const ci = GlyphData([
+    CircleMark(8, 8, 6, stroke: 1.5),
+    PathMark(
+      'M5.5 8.2l1.7 1.7 3.3-3.5',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-search`: Find.
   static const search = GlyphData([
     CircleMark(7, 7, 4.2, stroke: 1.5),

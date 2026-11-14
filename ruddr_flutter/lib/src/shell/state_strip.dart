@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -91,6 +93,115 @@ class OpenState extends Notifier<ChatId?> {
   void close() => state = null;
 }
 
+/// What you read of each chat's state on this device, ahead of the server's
+/// word ([StateBlock.news]): each item by its id, and the version of it you
+/// read here, by ✓ on its row, a rest of about a second on it, a click on
+/// it, or Mark all read (state.md, *Reading what's new*). The strip's count
+/// and the panel's dots drop at once, and the server's watch then says so
+/// on every device. A read the server doesn't take is reported and comes
+/// back unread, to read again; a mark goes once the server's word has it,
+/// or once its item goes, as Clear all takes it, so that an item that comes
+/// again under its id is new.
+final stateReadsProvider = NotifierProvider.autoDispose
+    .family<StateReads, Map<String, int>, ChatId>(StateReads.new);
+
+class StateReads extends Notifier<Map<String, int>> {
+  StateReads(this.chat);
+
+  final ChatId chat;
+
+  @override
+  Map<String, int> build() {
+    ref.listen(stateViewProvider(chat), (_, view) {
+      if (view == null || state.isEmpty) return;
+      final kept = {
+        for (final MapEntry(key: id, value: version) in state.entries)
+          if (view.blockOf(id) case final block?
+              when block.news != null && block.version >= version)
+            id: version,
+      };
+      if (kept.length != state.length) state = kept;
+    });
+    return const {};
+  }
+
+  /// Reads [block] up to its version, while it's new to you.
+  void read(StateBlock block) {
+    if (!isUnread(block, state)) return;
+    _mark(
+      {block.id: block.version},
+      ref.read(backendProvider).readState(chat, block.id, block.version),
+      "while reading an item of a chat's state",
+    );
+  }
+
+  /// Mark all read: each item of [view] read, up to the newest version it
+  /// shows.
+  void readAll(StateView view) {
+    final newest = view.updatedAt;
+    if (newest == null) return;
+    _mark(
+      {for (final block in view.unread) block.id: block.version},
+      ref.read(backendProvider).seeState(chat, newest, opened: false),
+      "while marking a chat's state read",
+    );
+  }
+
+  /// Marks [marks] read here at once, as [call] tells the server, and takes
+  /// back those still standing if it fails, which is reported, while
+  /// [doing].
+  void _mark(Map<String, int> marks, Future<void> call, String doing) {
+    state = {...state, ...marks};
+    unawaited(
+      call.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          if (ref.mounted) {
+            state = {
+              for (final MapEntry(key: id, value: version) in state.entries)
+                if (marks[id] != version) id: version,
+            };
+          }
+          _report(error, stack, doing);
+        },
+      ),
+    );
+  }
+}
+
+/// Whether [block] is new to you: something changed on it since you read
+/// it, and you haven't read its version here ([reads]).
+bool isUnread(StateBlock block, Map<String, int> reads) =>
+    block.news != null && (reads[block.id] ?? -1) < block.version;
+
+/// The items of [view] new to you, as [isUnread] says, the oldest change
+/// first.
+List<StateBlock> unreadOf(StateView view, Map<String, int> reads) => [
+  for (final block in view.unread)
+    if (isUnread(block, reads)) block,
+]..sort((a, b) => a.changedAt.compareTo(b.changedAt));
+
+/// Waits for [call], one to the server about a chat's state, and reports
+/// what fails it, while [doing].
+Future<void> toldOfState(Future<void> call, String doing) async {
+  try {
+    await call;
+  } catch (error, stack) {
+    _report(error, stack, doing);
+  }
+}
+
+/// Reports [error], a call about a chat's state failed while [doing].
+void _report(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+
 /// Whether a chat whose state is [state] shows it under its header, unless
 /// what opens there takes its place: a chat with no state shows none (quiet.md,
 /// *No state, no strip*).
@@ -116,16 +227,16 @@ List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
   return words;
 }
 
-/// Where things stand, under a chat's header (quiet.md, *The state under the
-/// header*; the quiet page's `.st-strip`): one line, the headline, its words
-/// up to a first colon in bold, then how many blocks changed since you last
-/// looked, and a chevron. Coming to the chat with blocks changed since then,
-/// the line lists their newest lines instead, in the order they changed,
-/// until you open the state (*Since you looked*). They stay as you came,
-/// words and order: what changes while the chat shows only adds to the
-/// count. Coming back to the chat, as from a member's chat over it on the
-/// phone, reads them afresh. A tap opens the state over the thread, and
-/// closes it again.
+/// Where things stand, under a chat's header (state.md, *The strip*; design
+/// page 8's `.st-strip`): one line, the headline, its words up to a first
+/// colon in bold, then how many items are new to you, open or not, which
+/// drops as you read each, and a chevron. Coming to the chat with items new
+/// to you, the line lists what changed on each instead, in the order they
+/// changed, until you open the state (quiet.md, *Since you looked*). They
+/// stay as you came, words and order: what changes while the chat shows
+/// only adds to the count. Coming back to the chat, as from a member's chat
+/// over it on the phone, reads them afresh. A tap opens the state over the
+/// thread, and closes it again.
 ///
 /// A chat with no state shows none (*No state, no strip*), and none shows
 /// while [folded], as while the team's strip takes its place. On the phone,
@@ -155,9 +266,12 @@ class StateStrip extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(stateViewProvider(chat));
     final open = ref.watch(openStateProvider) == chat;
-    // The newest lines of the blocks that had changed since you last looked
-    // as you came, in the order they changed, from the first state the chat
-    // showed, until you open it.
+    final reads = ref.watch(stateReadsProvider(chat));
+    final unread = state == null
+        ? const <StateBlock>[]
+        : unreadOf(state, reads);
+    // What changed on the items new to you as you came, in the order they
+    // changed, from the first state the chat showed, until you open it.
     final came = useRef<List<String>?>(null);
     final opened = useRef(false);
     // Coming into sight again, as back from a member's chat over it on the
@@ -170,10 +284,7 @@ class StateStrip extends HookConsumerWidget {
     }
     wasInSight.value = inSight;
     if (came.value == null && state != null) {
-      came.value = [
-        for (final block in state.changedSince(state.seenAt))
-          ?block.latest?.text,
-      ];
+      came.value = [for (final block in unread) ?block.latest?.text];
     }
     if (open) opened.value = true;
     final shows = state != null && stateShows(state) && !folded;
@@ -185,7 +296,7 @@ class StateStrip extends HookConsumerWidget {
       line = _Line(
         headline: state.headline ?? '',
         since: since,
-        count: state.changedSince(state.seenAt).length,
+        count: unread.length,
         open: open,
         onTap: () => ref.read(openStateProvider.notifier).toggle(chat),
       );
@@ -205,10 +316,10 @@ class StateStrip extends HookConsumerWidget {
   }
 }
 
-/// The strip's line: the state's glyph, its words, how many blocks changed
-/// since you last looked while the state is closed, and the chevron, which
-/// turns as it opens. Its words cross-fade as they change: the headline, or
-/// Since you looked and the lines listed, each as its bubble reads it (A69).
+/// The strip's line: the state's glyph, its words, how many items are new
+/// to you, and the chevron, which turns as it opens. Its words cross-fade
+/// as they change: the headline, or Since you looked and the lines listed,
+/// each as its bubble reads it (A69).
 class _Line extends HookWidget {
   const _Line({
     required this.headline,
@@ -220,11 +331,11 @@ class _Line extends HookWidget {
 
   final String headline;
 
-  /// The newest lines of the blocks changed since you last looked, which
-  /// the line lists in the headline's place.
+  /// What changed on the items new to you as you came, which the line
+  /// lists in the headline's place.
   final List<String> since;
 
-  /// How many blocks changed since you last looked.
+  /// How many items are new to you.
   final int count;
 
   /// Whether the state shows open under it.
@@ -305,7 +416,7 @@ class _Line extends HookWidget {
                   ),
                   Fold(
                     axis: Axis.horizontal,
-                    child: count > 0 && !open
+                    child: count > 0
                         ? Padding(
                             padding: const EdgeInsets.only(left: 10),
                             child: _Count(count),
@@ -333,8 +444,8 @@ class _Line extends HookWidget {
   }
 }
 
-/// How many blocks changed since you last looked (the page's `.st-n`): the
-/// accent's dot, then `2 new`.
+/// How many items are new to you (the page's `.st-n`): the accent's dot,
+/// then `2 new`, its figure changing in place as you read each.
 class _Count extends StatelessWidget {
   const _Count(this.count);
 

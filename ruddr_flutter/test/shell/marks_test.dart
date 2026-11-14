@@ -578,7 +578,7 @@ void main() {
 
   /// Round 2's state with [blocks], seen at 16:50.
   StateView stateWith(List<StateBlock> blocks) =>
-      StateView(blocks: blocks, seenAt: QuietPage.lookedAt);
+      toldOf(StateView(blocks: blocks, seenAt: QuietPage.lookedAt));
 
   /// Round 2's headline, written with a bold name and code before and
   /// after its colon, at 16:40.
@@ -662,8 +662,8 @@ void main() {
 
   testWidgets(
     "Given Round 2 with S24's line written with bold, code, a link, a list and a code block, "
-    'when its state opens, '
-    "then S24's timeline draws the line as its bubble does.",
+    'when its state opens and S24 is clicked, '
+    "then S24's history draws the line as its bubble does.",
     (tester) async {
       await showRound2(
         tester,
@@ -681,9 +681,10 @@ void main() {
       );
 
       await openState(tester);
+      await tapAndLetEnd(tester, inState(find.text('S24 · Chat columns')));
 
       expect(
-        drawnMarks(tester, find.byType(StatePanel)),
+        drawnMarks(tester, find.byType(StateHistory)),
         containsAllInOrder(markedBlocks),
       );
     },

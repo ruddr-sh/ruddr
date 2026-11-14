@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'decision.dart';
 
 /// A chat's state as the window shows it (quiet.md, *The state*): its
 /// blocks, in the order each was first written, `now`, the headline, among
@@ -33,19 +34,53 @@ class StateView {
       if (!block.isHeadline && block.droppedAt == null) block,
   ];
 
+  /// The work under way, in the order each was first written: the
+  /// features, then the fixes (design page 8, A: features first over two
+  /// lines, then fixes on one line each).
+  List<StateBlock> get underWay => [
+    for (final kind in const [StateKind.feature, StateKind.fix])
+      for (final block in open)
+        if (block.kind == kind && !block.upNext) block,
+  ];
+
+  /// The work up next, in the order each was first written, its features
+  /// first.
+  List<StateBlock> get upNext => [
+    for (final kind in const [StateKind.feature, StateKind.fix])
+      for (final block in open)
+        if (block.kind == kind && block.upNext) block,
+  ];
+
+  /// The flags open for you, in the order each was first written.
+  List<StateBlock> get flags => [
+    for (final block in open)
+      if (block.kind == StateKind.flag) block,
+  ];
+
+  /// The facts of the routine, in the order each was first written.
+  List<StateBlock> get facts => [
+    for (final block in open)
+      if (block.kind == StateKind.fact) block,
+  ];
+
+  /// The items with something new since you read them, on any device
+  /// ([StateBlock.news]), among the panel's rows: the work, done too, and
+  /// the open flags; neither the headline nor the routine's facts.
+  List<StateBlock> get unread => [
+    for (final block in blocks)
+      if (block.news != null &&
+          !block.isHeadline &&
+          (block.kind.isWork ||
+              (block.kind == StateKind.flag && block.droppedAt == null)))
+        block,
+  ];
+
   /// The work dropped, under Done until you clear it, the latest drop
   /// first: a fact or a flag dropped is out of the panel.
   List<StateBlock> get done => [
     for (final block in blocks)
       if (block.droppedAt != null && block.kind.isWork) block,
   ]..sort((a, b) => b.droppedAt!.compareTo(a.droppedAt!));
-
-  /// The blocks but the headline with a version after [mark], when you
-  /// last looked, the oldest change first; with no mark, all of them.
-  List<StateBlock> changedSince(DateTime? mark) => [
-    for (final block in blocks)
-      if (!block.isHeadline && block.changedSince(mark)) block,
-  ]..sort((a, b) => a.changedAt.compareTo(b.changedAt));
 
   /// When its newest version was written: when it was last updated.
   DateTime? get updatedAt {
@@ -86,6 +121,10 @@ class StateBlock {
     this.droppedAt,
     this.thread = const [],
     this.kind = StateKind.fix,
+    this.upNext = false,
+    this.waits,
+    this.version = 0,
+    this.news,
   });
 
   /// The headline's id.
@@ -117,8 +156,29 @@ class StateBlock {
   /// What it is: a block of `ruddr state set` is a fix.
   final StateKind kind;
 
+  /// Whether it's up next, not started yet.
+  final bool upNext;
+
+  /// The decision it waits on while that waits on you; null for none.
+  final StateWait? waits;
+
+  /// Its latest version's number, which reading it reads up to; 0 from a
+  /// server that didn't send it.
+  final int version;
+
+  /// What changed on it since you read it, on any device; null for
+  /// nothing.
+  final StateNews? news;
+
   /// Whether it is the headline.
   bool get isHeadline => id == now;
+
+  /// Where it stands: done once dropped, up next, else under way.
+  Stand get stand => droppedAt != null
+      ? Stand.done
+      : upNext
+      ? Stand.next
+      : Stand.on;
 
   /// Its latest line.
   StateLine? get latest => lines.firstOrNull;
@@ -136,20 +196,29 @@ class StateBlock {
   int get questions =>
       thread.where((entry) => entry.kind == StateEntryKind.question).length;
 
-  /// Whether it has a version after [mark], when you last looked: with no
-  /// mark, it has.
-  bool changedSince(DateTime? mark) => mark == null || changedAt.isAfter(mark);
-
-  StateBlock copyWith({List<StateEntry>? thread}) => StateBlock(
+  StateBlock copyWith({
+    List<StateEntry>? thread,
+    Object? news = _same,
+    Object? droppedAt = _same,
+    bool? upNext,
+  }) => StateBlock(
     id: id,
     title: title,
     members: members,
     lines: lines,
     changedAt: changedAt,
-    droppedAt: droppedAt,
+    droppedAt: identical(droppedAt, _same)
+        ? this.droppedAt
+        : droppedAt as DateTime?,
     thread: thread ?? this.thread,
     kind: kind,
+    upNext: upNext ?? this.upNext,
+    waits: waits,
+    version: version,
+    news: identical(news, _same) ? this.news : news as StateNews?,
   );
+
+  static const _same = Object();
 
   @override
   bool operator ==(Object other) =>
@@ -161,7 +230,11 @@ class StateBlock {
       other.changedAt == changedAt &&
       other.droppedAt == droppedAt &&
       listEquals(other.thread, thread) &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.upNext == upNext &&
+      other.waits == waits &&
+      other.version == version &&
+      other.news == news;
 
   @override
   int get hashCode => Object.hash(
@@ -173,7 +246,57 @@ class StateBlock {
     droppedAt,
     Object.hashAll(thread),
     kind,
+    upNext,
+    waits,
+    version,
+    news,
   );
+}
+
+/// Where an item of the state stands, which its marker says (design page
+/// 8, *Markers*): dotted under way, empty up next, checked done.
+enum Stand { on, next, done }
+
+/// The decision an item waits on, while it waits on you (design page 8, *An
+/// item that waits on you*): its row says so, and a click opens it.
+@immutable
+class StateWait {
+  const StateWait({required this.decision, this.question});
+
+  /// Its row, which opens it.
+  final DecisionId decision;
+
+  /// Its question; null from a server that didn't send it.
+  final String? question;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StateWait &&
+      other.decision == decision &&
+      other.question == question;
+
+  @override
+  int get hashCode => Object.hash(decision, question);
+}
+
+/// What changed on an item since you read it (design page 8, *What changed
+/// is marked where it stands*): whether it finished since, and its lines
+/// since, the newest first.
+@immutable
+class StateNews {
+  const StateNews({this.finished = false, this.lines = const []});
+
+  final bool finished;
+  final List<StateLine> lines;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StateNews &&
+      other.finished == finished &&
+      listEquals(other.lines, lines);
+
+  @override
+  int get hashCode => Object.hash(finished, Object.hashAll(lines));
 }
 
 /// What a block of a chat's state is (design page 8, *What the agent

@@ -693,6 +693,14 @@ class FakeApi implements ServerApi {
   }) async => calls.add(['seenState', chatId, at, opened]);
 
   @override
+  Future<void> openedState(int chatId) async =>
+      calls.add(['openedState', chatId]);
+
+  @override
+  Future<void> readState(int chatId, String block, int version) async =>
+      calls.add(['readState', chatId, block, version]);
+
+  @override
   Future<void> clearDone(int chatId) async => calls.add(['clearDone', chatId]);
 
   /// What [askState] answers when set, as the server refusing it; else the
