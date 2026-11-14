@@ -12,6 +12,7 @@ import 'src/backend/server_backend.dart';
 import 'src/phone/push.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
+import 'src/shell/live_pages.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/reopen.dart';
@@ -62,6 +63,10 @@ Future<void> main(List<String> args) async {
       : null;
   // The view the window Reopen replaced handed over, when it did.
   final start = startViewOf(args);
+  // Each chat's live pages as the window before left them, asleep in their
+  // places (live.md; L105).
+  final livePages = desktop ? LivePagesFile.here() : null;
+  final pagesAtStart = await livePages?.read() ?? const LivePages();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
@@ -91,6 +96,8 @@ Future<void> main(List<String> args) async {
         startPanelsProvider.overrideWithValue(start.panels),
         changesAtStartProvider.overrideWithValue(changes),
         buildsFileProvider.overrideWithValue(builds),
+        livePagesFileProvider.overrideWithValue(livePages),
+        livePagesAtStartProvider.overrideWithValue(pagesAtStart),
       ],
       child: const RuddrApp(),
     ),

@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
+import 'live_pages.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
 import 'whats_new.dart';
@@ -347,6 +348,9 @@ class Reopener extends Notifier<bool> {
           if (owner is ChatId && owner != chat) owner: await handed(owner),
       },
     );
+    // Each chat's live pages are in their file for the next window, as they
+    // stand (L105).
+    await ref.read(livePagesProvider.notifier).kept();
     try {
       await install.start(args);
     } catch (error, stack) {

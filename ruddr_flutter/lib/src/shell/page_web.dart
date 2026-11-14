@@ -323,41 +323,69 @@ abstract class PageSurface {
 }
 
 /// Where a web page by its address is, as its own links take it, and
-/// whether its view can go back and forward from there (L52).
+/// whether its view can go back and forward from there (L52); its title
+/// and the site's icon, once it tells them, for its head (L105).
 @immutable
 final class SiteAt {
   const SiteAt({
     required this.url,
     this.canBack = false,
     this.canForward = false,
+    this.title = '',
+    this.icon,
   });
 
   final Uri url;
   final bool canBack;
   final bool canForward;
 
+  /// The page's title, empty while it has told none.
+  final String title;
+
+  /// Where the site's icon is, null while the page hasn't said.
+  final Uri? icon;
+
   @override
   bool operator ==(Object other) =>
       other is SiteAt &&
       other.url == url &&
       other.canBack == canBack &&
-      other.canForward == canForward;
+      other.canForward == canForward &&
+      other.title == title &&
+      other.icon == icon;
 
   @override
-  int get hashCode => Object.hash(url, canBack, canForward);
+  int get hashCode => Object.hash(url, canBack, canForward, title, icon);
 }
+
+/// A key the page's head answers, pressed while the page has the focus
+/// (live.md, *Its head*): Ctrl+L for its address, Ctrl+W to close it. The
+/// site's own view takes Alt+←, Alt+→ and Ctrl+R itself.
+enum SiteKey { address, close }
 
 /// What shows a web page by its address in the panel (decisions.md, *Any
 /// page by its address*): the site's own page, its own ways working, its
 /// links going on in it, with none of the app's layer; a browser's back,
-/// forward and reload.
+/// forward and reload. It lasts while it is hidden, its view kept for the
+/// next time it shows, suspended (live.md, *Awake within limits*; L105).
 abstract class SiteSurface {
-  /// The surface itself.
+  /// The surface itself: the same view each time it is built again, as it
+  /// was left.
   Widget build(BuildContext context);
 
-  /// Where the page is, and whether it can go back and forward, each time
-  /// either changes.
+  /// Where the page is, whether it can go back and forward, and its title
+  /// and icon, each time any of them changes.
   Stream<SiteAt> get events;
+
+  /// The head's keys, as they are pressed in the page.
+  Stream<SiteKey> get keys;
+
+  /// Suspends the page while it is hidden: it runs nothing, and gives back
+  /// what memory it can (WebView2's TrySuspend).
+  void pause();
+
+  /// Wakes the page as it shows again, from where [pause] left it.
+  void resume();
 
   /// Loads [url].
   Future<void> load(Uri url);
@@ -385,8 +413,8 @@ abstract class PageWeb {
   /// A new surface, which the panel shows while it holds a page.
   PageSurface surface();
 
-  /// A new surface for a web page by its address, which the panel shows
-  /// while it holds one.
+  /// A new surface for a web page by its address, kept while the page is
+  /// awake, which the panel shows while it holds it (L105).
   SiteSurface site();
 
   /// The page at [url] as rendered, its own script run, off the window.
@@ -809,17 +837,42 @@ class _WebSurface implements PageSurface {
 }
 
 /// A web page by its address on WebView2, with no script of the app's in
-/// it: what it tells is its view's, its address and title as they change.
-/// A link that opens a window opens in it, as the plugin does by default.
+/// it but the head's keys ([siteKeys]): what it tells is its view's, its
+/// address, title and icon as they change. A link that opens a window opens
+/// in it, as the plugin does by default. Its view is kept alive between
+/// one build and the next, through the plugin's InAppWebViewKeepAlive, and
+/// goes as the surface does (L105).
 class _WebSite implements SiteSurface {
   _WebSite(this._environment);
 
   final Future<PlatformWebViewEnvironment?> _environment;
   final _events = StreamController<SiteAt>.broadcast();
-  final _controller = Completer<PlatformInAppWebViewController>();
+  final _keys = StreamController<SiteKey>.broadcast();
+  final _keepAlive = InAppWebViewKeepAlive();
+
+  /// The view's controller as it was last built, and once it first was.
+  PlatformInAppWebViewController? _view;
+  final _created = Completer<void>();
+
+  /// How many of its builds are in the window, which its view goes with
+  /// once it is disposed.
+  var _built = 0;
+  var _paused = false;
+  var _disposed = false;
+
+  /// What it told last.
+  SiteAt? _at;
+
+  Future<PlatformInAppWebViewController> get _controller async {
+    await _created.future;
+    return _view!;
+  }
 
   @override
   Stream<SiteAt> get events => _events.stream;
+
+  @override
+  Stream<SiteKey> get keys => _keys.stream;
 
   @override
   Widget build(BuildContext context) =>
@@ -832,15 +885,83 @@ class _WebSite implements SiteSurface {
           return _WebView(
             environment: environment.data,
             script: false,
-            onCreated: (controller) {
-              if (!_controller.isCompleted) _controller.complete(controller);
-            },
+            keepAlive: _keepAlive,
+            onCreated: _createdAgain,
+            onBuilt: _builtNow,
             onPanStart: _panStart,
             onPan: _pans.add,
             onAddress: (url) => unawaited(_went(url)),
+            onTitle: (title) => _tell(title: title),
+            onLoaded: () => unawaited(_findIcon()),
           );
         },
       );
+
+  void _createdAgain(PlatformInAppWebViewController controller) {
+    final again = _created.isCompleted;
+    _view = controller;
+    controller.addJavaScriptHandler(
+      handlerName: siteKeysHandler,
+      callback: (arguments) {
+        final key = switch (arguments.firstOrNull) {
+          'l' => SiteKey.address,
+          'w' => SiteKey.close,
+          _ => null,
+        };
+        if (key != null && !_keys.isClosed) _keys.add(key);
+        return null;
+      },
+    );
+    if (!again) {
+      _created.complete();
+    } else if (!_paused) {
+      // Shown again: it wakes from where it was left.
+      _quietly(() => controller.resume());
+    }
+  }
+
+  void _builtNow(bool built) {
+    _built += built ? 1 : -1;
+    if (_disposed && _built == 0) _letGo();
+  }
+
+  /// Tells what changed of where the page is, its title or its icon.
+  void _tell({
+    Uri? url,
+    bool? canBack,
+    bool? canForward,
+    String? title,
+    Uri? icon,
+  }) {
+    final last = _at;
+    final at = url ?? last?.url;
+    if (at == null || _events.isClosed) return;
+    final next = SiteAt(
+      url: at,
+      canBack: canBack ?? last?.canBack ?? false,
+      canForward: canForward ?? last?.canForward ?? false,
+      title: title ?? last?.title ?? '',
+      // Another site's icon is its own to find.
+      icon:
+          icon ??
+          (url == null || url.host == last?.url.host ? last?.icon : null),
+    );
+    if (next == last) return;
+    _at = next;
+    _events.add(next);
+  }
+
+  /// Finds the site's icon as the page names it, or the one sites keep at
+  /// their root.
+  Future<void> _findIcon() async {
+    try {
+      final controller = await _controller;
+      final found = await controller.evaluateJavascript(source: siteIcon);
+      if (found case final String icon) _tell(icon: Uri.tryParse(icon));
+    } catch (_) {
+      // A page that went has no icon to tell.
+    }
+  }
 
   /// Scrolls what is under the fingers as a touchpad's move.
   late final _pans = _Pans(_pan);
@@ -864,11 +985,10 @@ class _WebSite implements SiteSurface {
   /// it can go back and forward from there.
   Future<void> _went(Uri url) async {
     try {
-      final controller = await _controller.future;
+      final controller = await _controller;
       final canBack = await controller.canGoBack();
       final canForward = await controller.canGoForward();
-      if (_events.isClosed) return;
-      _events.add(SiteAt(url: url, canBack: canBack, canForward: canForward));
+      _tell(url: url, canBack: canBack, canForward: canForward);
     } catch (_) {
       // A view that went tells nothing more.
     }
@@ -881,7 +1001,7 @@ class _WebSite implements SiteSurface {
   Future<void> _pan(Offset at, Offset by) async {
     final gesture = _gesture;
     try {
-      final controller = await _controller.future;
+      final controller = await _controller;
       final told = await controller.callAsyncJavaScript(
         functionBody: sitePan,
         arguments: {
@@ -906,22 +1026,88 @@ class _WebSite implements SiteSurface {
 
   @override
   Future<void> load(Uri url) async {
-    final controller = await _controller.future;
+    final controller = await _controller;
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
   }
 
   @override
-  Future<void> back() async => (await _controller.future).goBack();
+  Future<void> back() async => (await _controller).goBack();
 
   @override
-  Future<void> forward() async => (await _controller.future).goForward();
+  Future<void> forward() async => (await _controller).goForward();
 
   @override
-  Future<void> reload() async => (await _controller.future).reload();
+  Future<void> reload() async => (await _controller).reload();
+
+  /// At once, while the view it hides is still built: once its build
+  /// goes, its controller speaks no more, and the next one's creation
+  /// resumes it ([_createdAgain]).
+  @override
+  void pause() {
+    if (_paused) return;
+    _paused = true;
+    if (_view case final view? when _built > 0) _quietly(view.pause);
+  }
 
   @override
-  void dispose() => unawaited(_events.close());
+  void resume() {
+    if (!_paused) return;
+    _paused = false;
+    if (_view case final view? when _built > 0) _quietly(view.resume);
+  }
+
+  /// Its view goes once no build of it is in the window.
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(_events.close());
+    unawaited(_keys.close());
+    if (_built == 0) _letGo();
+  }
+
+  void _letGo() {
+    if (_view case final view?) {
+      _quietly(() => view.disposeKeepAlive(_keepAlive));
+    }
+  }
+
+  /// Runs [call] on the view, which may have gone meanwhile.
+  static void _quietly(Future<void> Function() call) {
+    try {
+      unawaited(call().catchError((Object _) {}));
+    } catch (_) {
+      // A view whose build went speaks no more.
+    }
+  }
 }
+
+/// The handler the head's keys come to, from [siteKeys].
+const siteKeysHandler = 'ruddrKey';
+
+/// What a site's page runs for the head's keys (live.md, *Its head*):
+/// Ctrl+L and Ctrl+W, which WebView2 leaves to the page, go to the app
+/// instead, and nothing else of the page's changes.
+const siteKeys =
+    '''
+addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+  const key = e.key.toLowerCase();
+  if (key !== 'l' && key !== 'w') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  try { window.flutter_inappwebview.callHandler('$siteKeysHandler', key); } catch (_) {}
+}, true);
+''';
+
+/// Where the site's icon is: the one the page names, or the one sites keep
+/// at their root.
+const siteIcon = r'''
+(() => {
+  const named = document.querySelector('link[rel~="icon" i]');
+  return named ? named.href : new URL('/favicon.ico', location.href).href;
+})()
+''';
 
 /// A touchpad's pans for one view's page, [by] the fingers moved at [at] in
 /// the page's points, sent by [_send] one at a time as they come (L45):
@@ -1026,7 +1212,11 @@ return told;
 /// unstretched as it resizes, and a wheel's notch scrolls it as far as
 /// Edge's (the plugin as the app forks it, L45); a touchpad's gesture's
 /// start goes to [onPanStart] and its pans to [onPan], in the page's
-/// points, and where it goes to [onAddress].
+/// points, and where it goes to [onAddress], its title to [onTitle], and
+/// each page it loads to [onLoaded]. One [keepAlive] keeps its view from
+/// one build to the next, a site's with the head's keys in it
+/// ([siteKeys]); [onBuilt] tells as each build comes into the window and
+/// goes.
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
@@ -1034,7 +1224,11 @@ class _WebView extends StatefulWidget {
     required this.onPan,
     this.onPanStart,
     this.script = true,
+    this.keepAlive,
+    this.onBuilt,
     this.onAddress,
+    this.onTitle,
+    this.onLoaded,
   });
 
   final PlatformWebViewEnvironment? environment;
@@ -1042,7 +1236,11 @@ class _WebView extends StatefulWidget {
   final void Function(Offset at, Offset by) onPan;
   final void Function()? onPanStart;
   final bool script;
+  final InAppWebViewKeepAlive? keepAlive;
+  final void Function(bool built)? onBuilt;
   final void Function(Uri url)? onAddress;
+  final void Function(String title)? onTitle;
+  final void Function()? onLoaded;
 
   @override
   State<_WebView> createState() => _WebViewState();
@@ -1052,10 +1250,16 @@ class _WebViewState extends State<_WebView> {
   late final PlatformInAppWebViewWidget _view = PlatformInAppWebViewWidget(
     PlatformInAppWebViewWidgetCreationParams(
       webViewEnvironment: widget.environment,
+      keepAlive: widget.keepAlive,
       initialUserScripts: UnmodifiableListView([
         if (widget.script)
           UserScript(
             source: pageScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          )
+        else if (widget.keepAlive != null)
+          UserScript(
+            source: siteKeys,
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
       ]),
@@ -1074,8 +1278,18 @@ class _WebViewState extends State<_WebView> {
       onUpdateVisitedHistory: (_, url, _) {
         if (url != null) widget.onAddress?.call(url.uriValue);
       },
+      onTitleChanged: widget.onTitle == null
+          ? null
+          : (_, title) => widget.onTitle!(title ?? ''),
+      onLoadStop: widget.onLoaded == null ? null : (_, _) => widget.onLoaded!(),
     ),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onBuilt?.call(true);
+  }
 
   @override
   Widget build(BuildContext context) => Listener(
@@ -1088,6 +1302,7 @@ class _WebViewState extends State<_WebView> {
   @override
   void dispose() {
     _view.dispose();
+    widget.onBuilt?.call(false);
     super.dispose();
   }
 }

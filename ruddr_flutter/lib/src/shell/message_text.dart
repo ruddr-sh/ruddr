@@ -18,8 +18,8 @@ import '../theme/tokens.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
-import 'decisions_state.dart';
 import 'image_marks.dart';
+import 'live_pages.dart';
 import 'open_chat.dart';
 
 /// What a message's Markdown parses to, which a bubble draws (shell.md,
@@ -430,9 +430,11 @@ final launchLinkProvider =
 /// reported.
 void openWebPage(WidgetRef ref, BuildContext context, Uri url, {ChatId? from}) {
   if (FormFactor.of(context) != FormFactor.phone) {
-    return ref
-        .read(sidePanelProvider.notifier)
-        .openWeb(url, from: from ?? ref.read(openChatIdProvider));
+    return openLivePage(
+      ref.read,
+      url,
+      from: from ?? ref.read(openChatIdProvider),
+    );
   }
   unawaited(() async {
     try {

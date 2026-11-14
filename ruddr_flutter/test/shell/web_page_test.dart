@@ -2,12 +2,15 @@ import 'package:flutter/material.dart' show EditableText, Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart' show SiteKey;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../support/app.dart';
+import '../support/images.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -17,37 +20,48 @@ import '../support/phone_screen.dart';
 import 'chat_pages_test.dart' show headingsAndRows;
 
 // A web page by its address in the side panel (decisions.md, *Any page by
-// its address*; L52): a chat's artifact line opens it there, docked or
-// given the window, a browser on purpose, as the shell page's `d-artifacts`
-// draws it: back, forward and reload, the address in its field, which
-// takes what you type, and Open in your browser, over the site's own page,
-// with none of a page's controls; the panel's head names the chat it came
-// from. Back, once the site can't go back, and Pages go to the chat's
-// pages (L62). The phone opens it in a Chrome tab inside the app.
+// its address*; L52), a live page (live.md, *Its head*; L105): a chat's
+// artifact line opens it there, docked or given the window, its head the
+// panel's: ‹ to the chat's pages, the page's title and its site, Back,
+// dimmed with nowhere to go, Reload, and ⋯ for Forward, its address,
+// copying it and Open in your browser; Ctrl+L turns the title into its
+// address, which takes what you type. None of a page's controls. Escape
+// and Pages go to the chat's pages (L62). The phone opens it in a Chrome
+// tab inside the app.
 
 /// How wide the window is.
 double windowWidth(WidgetTester tester) =>
     tester.view.physicalSize.width / tester.view.devicePixelRatio;
 
-/// The web page's address field.
-Finder get addressField => inWebPage(find.byType(EditableText));
+/// The address the head takes typed.
+Finder get addressField => inLiveHead(find.byType(EditableText));
 
-/// The bar's button that says [label], with nothing to do while it is off.
-IconButtonGhost barButton(WidgetTester tester, String label) =>
+/// The head's button that says [label], with nothing to do while it is off.
+IconButtonGhost headButton(WidgetTester tester, String label) =>
     tester.widget<IconButtonGhost>(
-      inWebPage(
+      inLiveHead(
         find.byWidgetPredicate(
           (widget) => widget is IconButtonGhost && widget.label == label,
         ),
       ),
     );
 
-/// Clicks the bar's button that says [label], and lets the view tell where
-/// it went.
-Future<void> clickBar(WidgetTester tester, String label) async {
-  await tester.tap(inWebPage(find.bySemanticsLabel(label)));
+/// Clicks the head's button that says [label], and lets the view tell
+/// where it went.
+Future<void> clickHead(WidgetTester tester, String label) async {
+  await tester.tap(inLiveHead(find.bySemanticsLabel(label)));
   await letPageSettle(tester);
 }
+
+/// Opens the head's ⋯.
+Future<void> openMore(WidgetTester tester) => clickHead(tester, 'More');
+
+/// The item of the head's open ⋯ that says [label].
+MenuItem moreItem(WidgetTester tester, String label) => tester.widget<MenuItem>(
+  find.byWidgetPredicate(
+    (widget) => widget is MenuItem && widget.label == label,
+  ),
+);
 
 void main() {
   group("Given Design pages with the artifact's line, on the desktop,", () {
@@ -55,7 +69,7 @@ void main() {
     late OpenedLinks links;
 
     setUp(() {
-      web = siteWeb();
+      web = siteWeb()..siteTitles[ClaudeArtifact.url] = 'Flow map';
       links = OpenedLinks();
     });
 
@@ -91,50 +105,57 @@ void main() {
     });
 
     testWidgets('when its line is clicked, '
-        "then the field shows the artifact's address, but for https.", (
-      tester,
-    ) async {
+        "then the panel's head shows the page's title and its site, "
+        'claude.ai.', (tester) async {
       await clickLine(tester);
 
       expect(
-        inWebPage(
-          find.text(
-            'claude.ai/code/artifact/8d0c4f1e-2b7a-4c55-9e1d-3f6a0b2c7d90',
-          ),
-        ),
-        findsOneWidget,
+        [
+          inLiveHead(find.text('Flow map')),
+          inLiveHead(find.text('claude.ai')),
+        ].map((text) => text.evaluate().length),
+        [1, 1],
       );
     });
 
     testWidgets(
       'when its line is clicked, '
-      "then, with nowhere on the site to go yet, Back goes to the chat's pages, its tip saying so, and Forward is off (L62).",
+      "then, with nowhere on the site to go yet, Back is off, and ‹ goes to the chat's pages, its tip saying so (L62; live/p2 A).",
       (tester) async {
         await clickLine(tester);
 
-        expect(inWebPage(find.byTooltip('Back to Pages')), findsOneWidget);
+        expect(inLiveHead(find.byTooltip('Back to Pages')), findsOneWidget);
         expect(
           [
-            barButton(tester, 'Back to Pages').onPressed,
-            barButton(tester, 'Forward').onPressed,
+            headButton(tester, 'Back to Pages').onPressed,
+            headButton(tester, 'Back').onPressed,
           ],
           [isNotNull, isNull],
         );
       },
     );
 
-    testWidgets('when its line is clicked and then Back, '
+    testWidgets('when its line is clicked and its ⋯ opened, '
+        'then Forward is off, with nowhere to go.', (tester) async {
+      await clickLine(tester);
+
+      await openMore(tester);
+
+      expect(moreItem(tester, 'Forward').onTap, isNull);
+    });
+
+    testWidgets('when its line is clicked and then ‹, '
         "then Design pages' list takes the web page's place.", (tester) async {
       await clickLine(tester);
 
-      await clickBar(tester, 'Back to Pages');
+      await clickHead(tester, 'Back to Pages');
 
       expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
       expect(find.byType(WebPagePane), findsNothing);
     });
 
     testWidgets('when its line is clicked and Escape is pressed, '
-        "then Design pages' list takes the web page's place, as Back's does.", (
+        "then Design pages' list takes the web page's place, as ‹ does.", (
       tester,
     ) async {
       await clickLine(tester);
@@ -146,11 +167,11 @@ void main() {
       expect(find.byType(WebPagePane), findsNothing);
     });
 
-    testWidgets('when its line is clicked and then Back, '
+    testWidgets('when its line is clicked and then ‹, '
         'then the list fades in within the motion limit.', (tester) async {
       await clickLine(tester);
 
-      await tester.tap(inWebPage(find.bySemanticsLabel('Back to Pages')));
+      await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
       await tester.pump();
       await tester.pump(midMotion);
       final fading = opacityOf(tester, pagesList);
@@ -161,19 +182,18 @@ void main() {
     });
 
     testWidgets(
-      'when its line is clicked, its own link takes it to its share page, and Back is clicked twice, '
-      "then Design pages' list takes the web page's place.",
+      'when its line is clicked, its own link takes it to its share page, and Back is clicked, '
+      'then the view goes back to the artifact, and Forward is on in its ⋯.',
       (tester) async {
         await clickLine(tester);
         web.shownSite.go(ClaudeArtifact.shared);
         await letPageSettle(tester);
 
-        await clickBar(tester, 'Back');
-        // Back on the artifact, the site can't go back, and Back says so.
-        await clickBar(tester, 'Back to Pages');
+        await clickHead(tester, 'Back');
 
-        expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
-        expect(find.byType(WebPagePane), findsNothing);
+        expect(web.shownSite.loads, [ClaudeArtifact.url]);
+        await openMore(tester);
+        expect(moreItem(tester, 'Forward').onTap, isNotNull);
       },
     );
 
@@ -186,27 +206,6 @@ void main() {
 
       expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
       expect(find.byType(WebPagePane), findsNothing);
-    });
-
-    testWidgets('when its line is clicked, '
-        "then the panel's head names Pages, where it opened.", (tester) async {
-      await clickLine(tester);
-
-      expect(panelNamed('Pages'), findsOneWidget);
-    });
-
-    testWidgets('when its line is clicked, '
-        "then the panel's head names the chat it came from, as "
-        'herdr · Design pages.', (tester) async {
-      await clickLine(tester);
-
-      expect(
-        find.descendant(
-          of: find.byType(SidePanelView),
-          matching: find.text('herdr · Design pages'),
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('when its line is clicked, '
@@ -228,11 +227,14 @@ void main() {
       );
     });
 
-    testWidgets('when its line is clicked and then Open in your browser, '
+    testWidgets('when its line is clicked and Open in your browser is '
+        'clicked in its ⋯, '
         'then the artifact opens in your browser.', (tester) async {
       await clickLine(tester);
+      await openMore(tester);
 
-      await clickBar(tester, 'Open in your browser');
+      await tester.tap(find.text('Open in your browser'));
+      await letPageSettle(tester);
 
       expect(links.opened, [
         (ClaudeArtifact.url, LaunchMode.externalApplication),
@@ -240,37 +242,20 @@ void main() {
     });
 
     testWidgets(
-      'when its line is clicked and its own link takes it to its share page, '
-      "then the field shows the share page's address, in the same view.",
+      'when its line is clicked, its own link takes it to its share page, and Copy the address is clicked in its ⋯, '
+      "then the share page's address is copied, from the same view.",
       (tester) async {
+        final clipboard = fakeClipboard(tester);
         await clickLine(tester);
-
         web.shownSite.go(ClaudeArtifact.shared);
         await letPageSettle(tester);
+        await openMore(tester);
 
-        expect(
-          inWebPage(find.text('${ClaudeArtifact.shared}'.substring(8))),
-          findsOneWidget,
-        );
+        await tester.tap(find.text('Copy the address'));
+        await letPageSettle(tester);
+
+        expect(clipboard.text, '${ClaudeArtifact.shared}');
         expect(web.sites, hasLength(1));
-      },
-    );
-
-    testWidgets(
-      'when its line is clicked, its own link takes it to its share page, and Back is clicked, '
-      "then the field shows the artifact's address again, and Forward is on.",
-      (tester) async {
-        await clickLine(tester);
-        web.shownSite.go(ClaudeArtifact.shared);
-        await letPageSettle(tester);
-
-        await clickBar(tester, 'Back');
-
-        expect(
-          inWebPage(find.text('${ClaudeArtifact.url}'.substring(8))),
-          findsOneWidget,
-        );
-        expect(barButton(tester, 'Forward').onPressed, isNotNull);
       },
     );
 
@@ -278,16 +263,34 @@ void main() {
         'then the view loads the artifact again.', (tester) async {
       await clickLine(tester);
 
-      await clickBar(tester, 'Reload');
+      await clickHead(tester, 'Reload');
 
       expect(web.shownSite.reloads, 1);
     });
 
+    testWidgets('when its line is clicked and Address… is clicked in its ⋯, '
+        "then the head takes an address in place of its title, the artifact's, "
+        'but for https.', (tester) async {
+      await clickLine(tester);
+      await openMore(tester);
+
+      await tester.tap(find.text('Address…'));
+      await letPageSettle(tester);
+
+      expect(
+        tester.widget<EditableText>(addressField).controller.text,
+        'claude.ai/code/artifact/8d0c4f1e-2b7a-4c55-9e1d-3f6a0b2c7d90',
+      );
+      expect(inLiveHead(find.text('Flow map')), findsNothing);
+    });
+
     testWidgets(
-      'when its line is clicked, an address is typed into its field, and Enter is pressed, '
-      'then the view loads that address, over https.',
+      'when its line is clicked, Ctrl+L pressed in its page, an address typed, and Enter pressed, '
+      'then the view loads that address, over https, the title back in the head.',
       (tester) async {
         await clickLine(tester);
+        web.shownSite.press(SiteKey.address);
+        await letPageSettle(tester);
         await tester.enterText(addressField, 'example.com/review');
 
         await tester.testTextInput.receiveAction(TextInputAction.go);
@@ -297,23 +300,24 @@ void main() {
           web.shownSite.loads.last,
           Uri.parse('https://example.com/review'),
         );
+        expect(addressField, findsNothing);
       },
     );
 
     testWidgets(
-      'when its line is clicked, an address is typed into its field, and Escape is pressed, '
-      "then the field shows the artifact's address again, and the view stays.",
+      'when its line is clicked, Address… clicked in its ⋯, an address typed, and Escape pressed, '
+      'then the title is back in the head, and the view stays.',
       (tester) async {
         await clickLine(tester);
+        await openMore(tester);
+        await tester.tap(find.text('Address…'));
+        await letPageSettle(tester);
         await tester.enterText(addressField, 'example.com/review');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await letPageSettle(tester);
 
-        expect(
-          inWebPage(find.text('${ClaudeArtifact.url}'.substring(8))),
-          findsOneWidget,
-        );
+        expect(inLiveHead(find.text('Flow map')), findsOneWidget);
         expect(web.shownSite.loads, [ClaudeArtifact.url]);
       },
     );

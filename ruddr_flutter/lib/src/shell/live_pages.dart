@@ -1,0 +1,654 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+
+import '../model/chat.dart';
+import 'decisions_state.dart';
+import 'page_web.dart';
+import 'time.dart';
+import 'window_place.dart';
+
+// Live pages (live.md; design page 19; L105): each chat's web pages by
+// their address stay as you left them while you're away, within limits,
+// and come back across a Reopen and a restart, asleep in their places.
+
+/// A chat's web page by its address (live.md): where it is, its title and
+/// the site's icon as it told them, whether it can go back and forward,
+/// whether you pinned it, and whether it's asleep.
+@immutable
+class LivePage {
+  const LivePage({
+    required this.id,
+    required this.chat,
+    required this.url,
+    this.title = '',
+    this.icon,
+    this.canBack = false,
+    this.canForward = false,
+    this.pinned = false,
+    this.asleep = false,
+    this.sleptAt,
+    this.woke,
+  });
+
+  /// Which it is, in this window.
+  final int id;
+
+  /// The chat it was opened from; null for none, as from a project's view.
+  final ChatId? chat;
+
+  final Uri url;
+
+  /// Its title, empty while it told none.
+  final String title;
+
+  final Uri? icon;
+  final bool canBack;
+  final bool canForward;
+
+  /// Whether it stays awake while you're away, past the limits.
+  final bool pinned;
+
+  /// Whether it holds no memory, only its place, title and address, and
+  /// opens again from its address as it shows.
+  final bool asleep;
+
+  /// When it fell asleep, as this window put it to sleep; null for one
+  /// that came asleep from the window before, or awake.
+  final DateTime? sleptAt;
+
+  /// When it had fallen asleep, as it woke from that: the line saying so
+  /// shows over it until you close it, or the page goes (live.md).
+  final DateTime? woke;
+
+  /// What its tab and its row say: its title, or its site's.
+  String get label => title.isNotEmpty ? title : siteOf(url);
+
+  LivePage copyWith({
+    Uri? url,
+    String? title,
+    Uri? icon,
+    bool? canBack,
+    bool? canForward,
+    bool? pinned,
+    bool? asleep,
+    DateTime? Function()? sleptAt,
+    DateTime? Function()? woke,
+  }) => LivePage(
+    id: id,
+    chat: chat,
+    url: url ?? this.url,
+    title: title ?? this.title,
+    icon: icon ?? this.icon,
+    canBack: canBack ?? this.canBack,
+    canForward: canForward ?? this.canForward,
+    pinned: pinned ?? this.pinned,
+    asleep: asleep ?? this.asleep,
+    sleptAt: sleptAt == null ? this.sleptAt : sleptAt(),
+    woke: woke == null ? this.woke : woke(),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LivePage &&
+      other.id == id &&
+      other.chat == chat &&
+      other.url == url &&
+      other.title == title &&
+      other.icon == icon &&
+      other.canBack == canBack &&
+      other.canForward == canForward &&
+      other.pinned == pinned &&
+      other.asleep == asleep &&
+      other.sleptAt == sleptAt &&
+      other.woke == woke;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    chat,
+    url,
+    title,
+    icon,
+    canBack,
+    canForward,
+    pinned,
+    asleep,
+    sleptAt,
+    woke,
+  );
+
+  @override
+  String toString() =>
+      'LivePage($id, $url${pinned ? ', pinned' : ''}'
+      '${asleep ? ', asleep' : ''})';
+}
+
+/// The site [url] is on, as a page's head says it: its host, and its port
+/// when it names one, as `localhost:5173`.
+String siteOf(Uri url) =>
+    url.hasPort && url.host.isNotEmpty ? '${url.host}:${url.port}' : url.host;
+
+/// Every chat's live pages, in the order they were opened; each chat's on
+/// screen in its panel; and the one on screen, if one is.
+@immutable
+class LivePages {
+  const LivePages({
+    this.pages = const [],
+    this.current = const {},
+    this.onScreen,
+  });
+
+  final List<LivePage> pages;
+
+  /// The page each chat's panel shows, by the chat.
+  final Map<ChatId?, int> current;
+
+  /// The page the window shows now.
+  final int? onScreen;
+
+  /// Chat [chat]'s pages, as its tabs stand: pinned ones first, then the
+  /// rest, each as they were opened.
+  List<LivePage> of(ChatId? chat) => [
+    for (final page in pages)
+      if (page.chat == chat && page.pinned) page,
+    for (final page in pages)
+      if (page.chat == chat && !page.pinned) page,
+  ];
+
+  /// Page [id], or null once it closed.
+  LivePage? byId(int? id) => pages.where((each) => each.id == id).firstOrNull;
+
+  /// The page chat [chat]'s panel shows.
+  LivePage? currentOf(ChatId? chat) => byId(current[chat]);
+
+  /// How many are awake, across the chats.
+  int get awake => pages.where((each) => !each.asleep).length;
+
+  /// How many are pinned, across the chats.
+  int get pinned => pages.where((each) => each.pinned).length;
+
+  LivePages copyWith({
+    List<LivePage>? pages,
+    Map<ChatId?, int>? current,
+    int? Function()? onScreen,
+  }) => LivePages(
+    pages: pages ?? this.pages,
+    current: current ?? this.current,
+    onScreen: onScreen == null ? this.onScreen : onScreen(),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LivePages &&
+      listEquals(other.pages, pages) &&
+      mapEquals(other.current, current) &&
+      other.onScreen == onScreen;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(pages),
+    Object.hashAll(current.entries.map((e) => (e.key, e.value))),
+    onScreen,
+  );
+}
+
+/// The limits live pages are held to (live.md, *Awake within limits*;
+/// pages/p3 A): how many stay awake across the chats, how many of them
+/// you can pin, and how long one out of sight stays awake.
+abstract final class LiveLimits {
+  static const awake = 6;
+  static const pinned = 4;
+  static const away = Duration(minutes: 30);
+}
+
+/// The file the window keeps each chat's live pages in on this machine,
+/// beside its other settings ([keptFileHere]): each page's chat, address,
+/// title, icon and pin, in its order, and which its chat's panel shows.
+class LivePagesFile {
+  LivePagesFile(this.file);
+
+  final File file;
+
+  /// `live_pages.json` where the app keeps its files on this device. None
+  /// without a folder for it.
+  static LivePagesFile? here() => switch (keptFileHere('live_pages.json')) {
+    final file? => LivePagesFile(file),
+    null => null,
+  };
+
+  /// What's kept, every page asleep in its place; none while nothing is,
+  /// or what's kept can't be read as pages.
+  Future<LivePages> read() async {
+    try {
+      return decode(await file.readAsString());
+    } on FileSystemException {
+      // None kept yet.
+      return const LivePages();
+    }
+  }
+
+  /// Keeps [pages], whole or not at all ([writeWhole]).
+  Future<void> write(LivePages pages) => writeWhole(file, encode(pages));
+
+  /// [kept] as pages, every one asleep in its place; none when it can't be
+  /// read as pages.
+  static LivePages decode(String kept) {
+    try {
+      if (jsonDecode(kept) case {'pages': final List<Object?> listed}) {
+        final pages = <LivePage>[];
+        final current = <ChatId?, int>{};
+        for (final each in listed) {
+          if (each case {'url': final String address} && final Map map) {
+            final url = Uri.tryParse(address);
+            if (url == null) continue;
+            final chat = switch (map['chat']) {
+              final int chat => ChatId(chat),
+              _ => null,
+            };
+            final page = LivePage(
+              id: pages.length + 1,
+              chat: chat,
+              url: url,
+              title: switch (map['title']) {
+                final String title => title,
+                _ => '',
+              },
+              icon: switch (map['icon']) {
+                final String icon => Uri.tryParse(icon),
+                _ => null,
+              },
+              pinned: map['pinned'] == true,
+              asleep: true,
+            );
+            pages.add(page);
+            if (map['current'] == true) current[chat] = page.id;
+          }
+        }
+        return LivePages(pages: pages, current: current);
+      }
+    } on FormatException {
+      // Not pages.
+    }
+    return const LivePages();
+  }
+
+  /// [pages] as they're kept: each page's chat, address, title, icon and
+  /// pin, in its order, and which its chat's panel shows.
+  static String encode(LivePages pages) => jsonEncode({
+    'pages': [
+      for (final page in pages.pages)
+        {
+          if (page.chat case final chat?) 'chat': chat.value,
+          'url': '${page.url}',
+          if (page.title.isNotEmpty) 'title': page.title,
+          if (page.icon case final icon?) 'icon': '$icon',
+          if (page.pinned) 'pinned': true,
+          if (pages.current[page.chat] == page.id) 'current': true,
+        },
+    ],
+  });
+}
+
+/// Where the window keeps its live pages, which `main` sets on a desktop;
+/// none in tests, unless one gives it.
+final livePagesFileProvider = Provider<LivePagesFile?>((ref) => null);
+
+/// The live pages the window starts with, as the window before kept them
+/// ([LivePagesFile]), which `main` sets: each asleep in its place.
+final livePagesAtStartProvider = Provider<LivePages>(
+  (ref) => const LivePages(),
+);
+
+/// Every chat's live pages ([LivePages]), and each awake one's surface.
+/// Opens [url] among [from]'s live pages, as the one it has at that address
+/// or a new one after them (live.md, *Tabs*), in the side panel under
+/// Pages ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or
+/// an artifact's line opens it on the desktop.
+void openLivePage(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Uri url, {
+  ChatId? from,
+}) {
+  read(livePagesProvider.notifier).open(url, chat: from);
+  read(sidePanelProvider.notifier).openWeb(url, from: from);
+}
+
+final livePagesProvider = NotifierProvider<LivePagesNotifier, LivePages>(
+  LivePagesNotifier.new,
+);
+
+/// Keeps the live pages within limits (live.md, *Awake within limits*):
+/// up to [LiveLimits.awake] stay awake across the chats, each suspended
+/// while hidden; past that, the one seen longest ago falls asleep, and so
+/// does one out of sight for [LiveLimits.away]; a pinned one stays awake,
+/// and so does the one on screen. Asleep, a page holds no surface; shown,
+/// it wakes from its address, saying so once. The page on screen is the
+/// one the panel that shows holds, as its chat's; each change is kept in
+/// the file, for the next window.
+class LivePagesNotifier extends Notifier<LivePages> {
+  final _surfaces = <int, SiteSurface>{};
+  final _heard = <int, List<StreamSubscription<Object>>>{};
+  final _away = <int, Timer>{};
+
+  /// When each was last on screen, in the order the window saw them.
+  final _seen = <int, int>{};
+  var _seenCount = 0;
+
+  var _next = 1;
+
+  /// The panel that shows, as the window heard it last.
+  SidePanel _panel = const SidePanel();
+
+  /// The keeping of each change so far, in turn.
+  Future<void> _kept = Future.value();
+
+  /// What the head's keys ask of each page, as they come from it.
+  final _keys = StreamController<(int, SiteKey)>.broadcast();
+
+  @override
+  LivePages build() {
+    ref.onDispose(() {
+      for (final id in [..._surfaces.keys]) {
+        _letGo(id);
+      }
+      for (final timer in _away.values) {
+        timer.cancel();
+      }
+      unawaited(_keys.close());
+    });
+    final start = ref.read(livePagesAtStartProvider);
+    _next = [for (final page in start.pages) page.id].fold(0, _max) + 1;
+    ref.listen(sidePanelProvider, (_, panel) => _follow(panel));
+    _panel = ref.read(sidePanelProvider);
+    final held = _held(start, _panel);
+    return _shown(held, _onScreenOf(held, _panel));
+  }
+
+  static int _max(int a, int b) => a > b ? a : b;
+
+  /// The head's keys each page's view hears, by the page.
+  Stream<(int, SiteKey)> get keys => _keys.stream;
+
+  /// Page [id]'s surface, made as it is first shown awake, loading its
+  /// address; null for one asleep or closed.
+  SiteSurface? surfaceOf(int id) {
+    final page = state.byId(id);
+    if (page == null || page.asleep) return null;
+    final made = _surfaces[id];
+    if (made != null) return made;
+    final surface = ref.read(pageWebProvider).site();
+    _surfaces[id] = surface;
+    _heard[id] = [
+      surface.events.listen((at) => _went(id, at)),
+      surface.keys.listen((key) => _keys.add((id, key))),
+    ];
+    if (state.onScreen != id) surface.pause();
+    unawaited(surface.load(page.url).catchError((Object _) {}));
+    return surface;
+  }
+
+  /// Opens [url] in [chat]'s panel: the page it has at that address, or a
+  /// new one after its others (live.md, *Tabs*).
+  void open(Uri url, {ChatId? chat}) {
+    final shown = state.currentOf(chat);
+    final there = shown?.url == url
+        ? shown
+        : state.of(chat).where((page) => page.url == url).firstOrNull;
+    if (there != null) {
+      return _put(state.copyWith(current: {...state.current, chat: there.id}));
+    }
+    final added = _added(state, chat, url);
+    _put(
+      added.copyWith(current: {...added.current, chat: added.pages.last.id}),
+    );
+  }
+
+  /// Shows page [id] in its chat's panel, waking it if it slept.
+  void show(int id) {
+    final page = state.byId(id);
+    if (page == null) return;
+    _put(state.copyWith(current: {...state.current, page.chat: id}));
+    if (state.onScreen == id) {
+      ref.read(sidePanelProvider.notifier).webAt(page.url);
+    }
+  }
+
+  /// Closes page [id]: its chat's panel shows the next one, or the one
+  /// before at the end; with none left, the chat's pages, as Back does.
+  void close(int id) {
+    final page = state.byId(id);
+    if (page == null) return;
+    final pages = state.of(page.chat);
+    final at = pages.indexOf(page);
+    final next = at + 1 < pages.length
+        ? pages[at + 1]
+        : at > 0
+        ? pages[at - 1]
+        : null;
+    _letGo(id);
+    _away.remove(id)?.cancel();
+    final current = {...state.current};
+    if (current[page.chat] == id) {
+      if (next == null) {
+        current.remove(page.chat);
+      } else {
+        current[page.chat] = next.id;
+      }
+    }
+    final onScreen = state.onScreen == id;
+    final panel = ref.read(sidePanelProvider.notifier);
+    if (onScreen && next == null) {
+      // Its panel goes back first, so that nothing shows it meanwhile.
+      panel.leave();
+      _panel = ref.read(sidePanelProvider);
+    }
+    _put(
+      state.copyWith(
+        pages: [...state.pages.where((each) => each.id != id)],
+        current: current,
+      ),
+    );
+    if (onScreen && next != null) panel.webAt(next.url);
+  }
+
+  /// Pins page [id], to stay awake while you're away, or lets it sleep
+  /// again; no more than [LiveLimits.pinned] are pinned.
+  void pin(int id, {required bool pinned}) {
+    final page = state.byId(id);
+    if (page == null || page.pinned == pinned) return;
+    if (pinned && state.pinned >= LiveLimits.pinned) return;
+    _put(_with(id, (page) => page.copyWith(pinned: pinned)));
+    if (pinned) {
+      _away.remove(id)?.cancel();
+    } else if (state.onScreen != id) {
+      _goneAway(id);
+    }
+  }
+
+  /// Closes the line over page [id] that says it slept.
+  void putLineAway(int id) =>
+      _put(_with(id, (page) => page.copyWith(woke: () => null)));
+
+  /// Waits for what's changed to be kept, as Reopen does before it starts
+  /// the next window.
+  Future<void> kept() => _kept;
+
+  /// [pages] with a new page at [url] after [chat]'s others.
+  LivePages _added(LivePages pages, ChatId? chat, Uri url) {
+    final id = _next++;
+    _seen[id] = ++_seenCount;
+    return pages.copyWith(
+      pages: [
+        ...pages.pages,
+        LivePage(id: id, chat: chat, url: url),
+      ],
+    );
+  }
+
+  /// Follows the panel that shows: a web page it holds that its chat
+  /// hasn't, as one Reopen handed over without its pages, opens.
+  void _follow(SidePanel panel) {
+    _panel = panel;
+    _put(_held(state, panel));
+  }
+
+  /// [pages] with the web page [panel] holds among its chat's, as their
+  /// current one.
+  LivePages _held(LivePages pages, SidePanel panel) {
+    final url = panel.webShown;
+    if (url == null || pages.current[panel.webFrom] != null) return pages;
+    final there = pages
+        .of(panel.webFrom)
+        .where((page) => page.url == url)
+        .firstOrNull;
+    final next = there == null ? _added(pages, panel.webFrom, url) : pages;
+    return next.copyWith(
+      current: {
+        ...next.current,
+        panel.webFrom: there?.id ?? next.pages.last.id,
+      },
+    );
+  }
+
+  /// [pages] with the page the panel shows on screen, and the limits kept.
+  void _put(LivePages pages) {
+    final next = _shown(pages, _onScreenOf(pages, _panel));
+    if (next != state) {
+      state = next;
+      _keep();
+    }
+  }
+
+  /// The page on screen: the one the panel that shows holds, as its
+  /// chat's current one.
+  static int? _onScreenOf(LivePages pages, SidePanel panel) =>
+      panel.webShown == null ? null : pages.current[panel.webFrom];
+
+  /// [pages] with page [id] on screen, woken if it slept, the one it
+  /// replaces suspended and seen, and the limits kept.
+  LivePages _shown(LivePages pages, int? id) {
+    var next = pages;
+    final was = pages.onScreen;
+    if (was != id) {
+      if (was != null && next.byId(was) != null) {
+        _seen[was] = ++_seenCount;
+        _surfaces[was]?.pause();
+        if (!(next.byId(was)?.pinned ?? true)) _goneAway(was);
+      }
+      if (id != null) {
+        _seen[id] = ++_seenCount;
+        _away.remove(id)?.cancel();
+        _surfaces[id]?.resume();
+      }
+      next = next.copyWith(onScreen: () => id);
+    }
+    if (next.byId(id) case final page? when page.asleep) {
+      next = _withIn(
+        next,
+        page.id,
+        (page) => page.copyWith(
+          asleep: false,
+          sleptAt: () => null,
+          woke: () => page.sleptAt,
+        ),
+      );
+    }
+    return _limited(next);
+  }
+
+  /// [pages] with no more than [LiveLimits.awake] awake: past that, the
+  /// one seen longest ago that isn't pinned or on screen falls asleep.
+  LivePages _limited(LivePages pages) {
+    var next = pages;
+    while (next.awake > LiveLimits.awake) {
+      final sleepers = [
+        for (final page in next.pages)
+          if (!page.asleep && !page.pinned && page.id != next.onScreen) page,
+      ];
+      if (sleepers.isEmpty) break;
+      sleepers.sort((a, b) => (_seen[a.id] ?? 0).compareTo(_seen[b.id] ?? 0));
+      next = _asleepIn(next, sleepers.first.id);
+    }
+    return next;
+  }
+
+  /// Page [id] out of sight: it falls asleep once it stays away for
+  /// [LiveLimits.away], unless it's pinned or shows again first.
+  void _goneAway(int id) {
+    _away.remove(id)?.cancel();
+    _away[id] = Timer(LiveLimits.away, () {
+      _away.remove(id);
+      final page = state.byId(id);
+      if (page == null || page.asleep || page.pinned) return;
+      if (state.onScreen == id) return;
+      state = _asleepIn(state, id);
+      _keep();
+    });
+  }
+
+  LivePages _asleepIn(LivePages pages, int id) {
+    _letGo(id);
+    _away.remove(id)?.cancel();
+    final now = ref.read(clockProvider).now();
+    return _withIn(
+      pages,
+      id,
+      (page) =>
+          page.copyWith(asleep: true, sleptAt: () => now, woke: () => null),
+    );
+  }
+
+  void _letGo(int id) {
+    for (final heard in _heard.remove(id) ?? const []) {
+      unawaited(heard.cancel());
+    }
+    _surfaces.remove(id)?.dispose();
+  }
+
+  void _went(int id, SiteAt at) {
+    final page = state.byId(id);
+    if (page == null) return;
+    _put(
+      _with(
+        id,
+        (page) => page.copyWith(
+          url: at.url,
+          title: at.title,
+          icon: at.icon,
+          canBack: at.canBack,
+          canForward: at.canForward,
+        ),
+      ),
+    );
+    if (state.onScreen == id) {
+      ref.read(sidePanelProvider.notifier).webAt(at.url);
+    }
+  }
+
+  LivePages _with(int id, LivePage Function(LivePage page) change) =>
+      _withIn(state, id, change);
+
+  static LivePages _withIn(
+    LivePages pages,
+    int id,
+    LivePage Function(LivePage page) change,
+  ) => pages.copyWith(
+    pages: [
+      for (final page in pages.pages) page.id == id ? change(page) : page,
+    ],
+  );
+
+  /// Keeps the pages as they are now in the file, after what was kept
+  /// before.
+  void _keep() {
+    final file = ref.read(livePagesFileProvider);
+    if (file == null) return;
+    final pages = state;
+    _kept = _kept.then((_) => file.write(pages)).catchError((Object _) {});
+  }
+}

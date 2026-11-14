@@ -726,7 +726,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// list it held (decisions.md, *Any page by its address*; navigation.md,
   /// *One door per kind*), docked beside the chat unless the panel has the
   /// window already; [from], the chat it was opened from, names where it
-  /// comes from.
+  /// comes from. It shows [from]'s current live page ([openLivePage]),
+  /// the one at [url] once none is (L105).
   void openWeb(Uri url, {ChatId? from}) => _panel = SidePanel(
     decision: state.decision,
     expanded: state.expanded,

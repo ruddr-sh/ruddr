@@ -334,7 +334,7 @@ void main() {
   testWidgets(
     "Given the artifact docked beside Design pages, its own link gone on to its share page, in a desktop window with another build installed, "
     'when Reopen is clicked and the app it starts comes up, '
-    'then its panel loads the share page, docked, its head naming Design pages.',
+    "then its panel loads the share page, docked, as Design pages' page.",
     (tester) async {
       final backend = artifactBackend();
       final install = FakeInstall(build: 'b2');
@@ -362,17 +362,8 @@ void main() {
       );
 
       expect(reopened.shownSite.loads, [ClaudeArtifact.shared]);
-      expect(
-        tester.widget<WebPagePane>(find.byType(WebPagePane)).expanded,
-        isFalse,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(SidePanelView),
-          matching: find.text('herdr · Design pages'),
-        ),
-        findsOneWidget,
-      );
+      final pane = tester.widget<WebPagePane>(find.byType(WebPagePane));
+      expect((pane.expanded, pane.chat), (false, PagesPage.chat.id));
     },
   );
 

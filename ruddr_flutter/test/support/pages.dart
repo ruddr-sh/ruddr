@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show Tooltip;
@@ -15,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
@@ -224,39 +226,62 @@ class FakePageSurface implements PageSurface {
 /// What stands for a web page's WebView in the window's tests (L52): it
 /// draws [still] where the page goes, keeps a history as a browser does,
 /// what it loads and where its own links take it ([go]), and tells where
-/// it is and whether it can go back and forward; it keeps what the window
-/// loaded, how often it reloaded, and each size it laid the page out at.
+/// it is, whether it can go back and forward, and its title; it keeps what
+/// the window loaded, how often it reloaded, each size it laid the page
+/// out at, whether it is suspended, and each time it woke ([resumes]); and
+/// it hands the app the head's keys pressed in it ([press]).
 class FakeSiteSurface implements SiteSurface {
   FakeSiteSurface({this.still});
 
   final Uint8List? still;
 
   final _events = StreamController<SiteAt>.broadcast();
-  final _history = <Uri>[];
+  final _keys = StreamController<SiteKey>.broadcast();
+  final _history = <(Uri, String)>[];
   var _at = -1;
   final loads = <Uri>[];
   final sizes = <Size>[];
   var reloads = 0;
   var disposed = false;
+  var paused = false;
+  var resumes = 0;
 
-  /// Has the page go to [url], as its own links take it.
-  void go(Uri url) {
+  /// Has the page go to [url], titled [title], as its own links take it.
+  void go(Uri url, {String title = ''}) {
     _history
       ..removeRange(_at + 1, _history.length)
-      ..add(url);
+      ..add((url, title));
     _at = _history.length - 1;
     _tell();
   }
 
+  /// Presses [key] in the page's own view.
+  void press(SiteKey key) => _keys.add(key);
+
   void _tell() {
     if (_events.isClosed || _at < 0) return;
+    final (url, title) = _history[_at];
     _events.add(
       SiteAt(
-        url: _history[_at],
+        url: url,
         canBack: _at > 0,
         canForward: _at < _history.length - 1,
+        title: title,
       ),
     );
+  }
+
+  @override
+  Stream<SiteKey> get keys => _keys.stream;
+
+  @override
+  void pause() => paused = true;
+
+  @override
+  void resume() {
+    if (!paused) return;
+    paused = false;
+    resumes++;
   }
 
   @override
@@ -280,8 +305,11 @@ class FakeSiteSurface implements SiteSurface {
   @override
   Future<void> load(Uri url) async {
     loads.add(url);
-    scheduleMicrotask(() => go(url));
+    scheduleMicrotask(() => go(url, title: titles[url] ?? ''));
   }
+
+  /// The title each address it loads tells.
+  final titles = <Uri, String>{};
 
   @override
   Future<void> back() async {
@@ -304,6 +332,7 @@ class FakeSiteSurface implements SiteSurface {
   void dispose() {
     disposed = true;
     unawaited(_events.close());
+    unawaited(_keys.close());
   }
 }
 
@@ -371,9 +400,12 @@ class FakePageWeb implements PageWeb {
     return surface;
   }
 
+  /// The title each address a new web page's surface loads tells.
+  final siteTitles = <Uri, String>{};
+
   @override
   SiteSurface site() {
-    final site = FakeSiteSurface(still: siteStill);
+    final site = FakeSiteSurface(still: siteStill)..titles.addAll(siteTitles);
     sites.add(site);
     return site;
   }
@@ -449,6 +481,7 @@ Future<void> startReopened(
   required FakeBackend backend,
   required WindowFrame frame,
   required FakePageWeb web,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(const SizedBox());
   await pumpApp(
@@ -456,7 +489,11 @@ Future<void> startReopened(
     backend: backend,
     frame: frame,
     clock: drawingClock(_pagesTime),
-    overrides: [pageWebProvider.overrideWithValue(web), ...startedWith(args)],
+    overrides: [
+      pageWebProvider.overrideWithValue(web),
+      ...startedWith(args),
+      ...overrides,
+    ],
   );
   await readDecisions(tester);
   await letPageSettle(tester);
@@ -626,3 +663,46 @@ Finder get artifactLine => find.text(ClaudeArtifact.title);
 /// What [finder] finds in the web page's pane (L52).
 Finder inWebPage(Finder finder) =>
     find.descendant(of: find.byType(WebPagePane), matching: finder);
+
+/// What [finder] finds in a live page's head, the panel's (L105).
+Finder inLiveHead(Finder finder) =>
+    find.descendant(of: find.byType(LiveHead), matching: finder);
+
+/// Opens [url] from Design pages, as a click on a link in its chat does on
+/// the desktop ([openWebPage]), and waits out what that moves.
+Future<void> openLink(WidgetTester tester, Uri url) async {
+  openLivePage(
+    ProviderScope.containerOf(tester.element(find.byType(RuddrApp))).read,
+    url,
+    from: PagesPage.chat.id,
+  );
+  await letPageSettle(tester);
+}
+
+/// Where the window keeps its live pages in the window's tests: in memory,
+/// as the file holds them, for the next window to start with ([startsWith]).
+class KeptLivePages extends LivePagesFile {
+  KeptLivePages() : super(File('live_pages.json'));
+
+  /// What it holds, as the file would.
+  String? kept;
+
+  @override
+  Future<LivePages> read() async =>
+      kept == null ? const LivePages() : LivePagesFile.decode(kept!);
+
+  @override
+  Future<void> write(LivePages pages) async =>
+      kept = LivePagesFile.encode(pages);
+
+  /// The window's overrides for it to keep its live pages here.
+  List<Override> get keeps => [livePagesFileProvider.overrideWithValue(this)];
+
+  /// The next window's overrides, to start with what it holds.
+  List<Override> get startsWith => [
+    livePagesFileProvider.overrideWithValue(this),
+    livePagesAtStartProvider.overrideWithValue(
+      kept == null ? const LivePages() : LivePagesFile.decode(kept!),
+    ),
+  ];
+}

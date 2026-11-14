@@ -1339,13 +1339,16 @@ class PopPanel extends StatelessWidget {
 }
 
 /// A menu's item (app.css's `.menu-i`): a check when it is the choice made,
-/// its words, and what else it holds at its end. Words longer than the menu
-/// holds end in ….
+/// or its [glyph], its words, and what else it holds at its end. Words
+/// longer than the menu holds end in …. One with a glyph and nothing to do
+/// is drawn off, dimmed, as a live page's Forward with nowhere to go
+/// (design page 19's `.mi.off`).
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
     required this.label,
     this.chosen = false,
+    this.glyph,
     this.onTap,
     this.trailing,
   });
@@ -1355,6 +1358,9 @@ class MenuItem extends StatefulWidget {
   /// Whether it is the choice made: checked, on the accent's tint, and
   /// selected for a screen reader.
   final bool chosen;
+
+  /// What it does, drawn where a check goes, in the third ink.
+  final GlyphData? glyph;
 
   final VoidCallback? onTap;
 
@@ -1371,6 +1377,7 @@ class _MenuItemState extends State<MenuItem> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final tappable = widget.onTap != null;
+    final off = !tappable && widget.glyph != null;
     return TouchTarget(
       active: tappable,
       child: MouseRegion(
@@ -1399,9 +1406,19 @@ class _MenuItemState extends State<MenuItem> {
               children: [
                 SizedBox.square(
                   dimension: 14,
-                  child: widget.chosen
-                      ? Glyph(Glyphs.check, size: 14, color: palette.ink)
-                      : null,
+                  child: switch ((widget.chosen, widget.glyph)) {
+                    (true, _) => Glyph(
+                      Glyphs.check,
+                      size: 14,
+                      color: palette.ink,
+                    ),
+                    (false, final glyph?) => Glyph(
+                      glyph,
+                      size: 14,
+                      color: off ? palette.ink4 : palette.ink3,
+                    ),
+                    _ => null,
+                  },
                 ),
                 const SizedBox(width: 8),
                 // The check, for a screen reader: the item reads as selected,
@@ -1416,6 +1433,7 @@ class _MenuItemState extends State<MenuItem> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: widget.chosen ? FontWeight.w500 : null,
+                        color: off ? palette.ink4 : null,
                       ),
                     ),
                   ),

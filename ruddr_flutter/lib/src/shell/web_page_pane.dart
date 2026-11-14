@@ -1,136 +1,163 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart'
     show InputDecoration, Material, MaterialType, TextField, Tooltip;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../model/chat.dart';
 import '../model/thread.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'decisions_state.dart';
+import 'chat_pages.dart' show ListedRow;
+import 'live_pages.dart';
 import 'message_text.dart';
 import 'page_web.dart';
 import 'side_panel.dart';
+import 'time.dart';
 
-/// A web page by its address under the side panel's Pages (decisions.md,
-/// *Any page by its address*; L52), as a chat's artifact line or a link
-/// opens it: a browser on purpose (the shell page's `d-artifacts`), its bar
-/// back, forward and reload, each off while it can't, the address in its
-/// field, and Open in your browser; under it, the site's own page, its
-/// title in it, laid out at the width the panel rests at, docked or given
-/// the window, as a page is (L45, L46). None of a page's own: no notes,
-/// Threads, versions or Seen, and no layer of the app's in it. Its links go
-/// on in it, and where they take it is kept, for Reopen to hand over. Once
-/// the site can't go back, its Back goes to the chat's pages (L62).
+/// A chat's live page under the side panel's Pages (decisions.md, *Any page
+/// by its address*; live.md; L52, L105), as a chat's artifact line or a
+/// link opens it: the line saying it slept, once it woke from its address,
+/// over the site's own page, laid out at the width the panel rests at,
+/// docked or given the window, as a page is (L45, L46). Its head is the
+/// panel's ([LiveHead]). None of a page's own: no notes, Threads, versions
+/// or Seen, and no layer of the app's in it. Its links go on in it, and
+/// where they take it is kept, for Reopen to hand over. It lasts as you
+/// leave its chat, within limits ([LivePagesNotifier]), the same view
+/// showing again as you come back.
 class WebPagePane extends ConsumerStatefulWidget {
-  const WebPagePane({
-    super.key,
-    required this.url,
-    required this.expanded,
-    this.kept = true,
-    this.onPages,
-  });
+  const WebPagePane({super.key, required this.chat, required this.expanded});
 
-  /// Where it goes: where it opens, then where its links take it.
-  final Uri url;
+  /// The chat whose live page it shows, its current one.
+  final ChatId? chat;
 
   /// Whether it has the whole window.
   final bool expanded;
-
-  /// Whether where its links take it is kept as the panel's: not as it
-  /// leaves, closed or fading out with the panel of a view the chat area
-  /// left (A60), when the panel that shows is another's.
-  final bool kept;
-
-  /// Back to the chat's pages, which its bar's Back goes to once the site
-  /// can't go back, its tip saying so; null for none, its Back off then.
-  final VoidCallback? onPages;
 
   @override
   ConsumerState<WebPagePane> createState() => _WebPagePaneState();
 }
 
 class _WebPagePaneState extends ConsumerState<WebPagePane> {
-  late final SiteSurface _surface;
-  late final StreamSubscription<SiteAt> _heard;
-  final _address = TextEditingController();
-  final _typing = FocusNode(debugLabel: 'The web page address');
-
-  /// Where it is, as it last told or as it was last sent, and whether it
-  /// can go back and forward from there.
-  late Uri _at;
-  var _canBack = false;
-  var _canForward = false;
+  late final StreamSubscription<(int, SiteKey)> _keys;
 
   @override
   void initState() {
     super.initState();
-    _surface = ref.read(pageWebProvider).site();
-    _heard = _surface.events.listen(_went);
-    // Left without Enter, the field shows where the page is again.
-    _typing.addListener(() {
-      if (!_typing.hasFocus) _address.text = addressShownOf(_at);
+    // The head's keys, pressed in the page's own view.
+    _keys = ref.read(livePagesProvider.notifier).keys.listen((pressed) {
+      final (id, key) = pressed;
+      final page = ref.read(livePagesProvider).currentOf(widget.chat);
+      if (mounted && page?.id == id) liveKey(ref, page!, key);
     });
-    _load(widget.url);
   }
 
   @override
-  void didUpdateWidget(WebPagePane oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Opened again elsewhere, it goes there; where its own links took it
-    // stays.
-    if (widget.url != _at) _load(widget.url);
+  void dispose() {
+    unawaited(_keys.cancel());
+    super.dispose();
   }
 
-  void _load(Uri url) {
-    _at = url;
-    if (!_typing.hasFocus) _address.text = addressShownOf(url);
-    _quietly(_surface.load(url), 'while loading a web page');
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final expanded = widget.expanded;
+    final page = ref.watch(
+      livePagesProvider.select((pages) => pages.currentOf(widget.chat)),
+    );
+    final surface = page == null
+        ? null
+        : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+    return LiveShortcuts(
+      page: page,
+      child: ColoredBox(
+        color: palette.page,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // It opens in at the top (design page 19, motion).
+            Fold(
+              child: switch (page) {
+                LivePage(:final woke?) => _SleptLine(page: page, since: woke),
+                _ => null,
+              },
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, room) {
+                  // Laid out at the width the panel rests at, docked or
+                  // given the window, from the start of its motion, which
+                  // uncovers it (L45, L46).
+                  final widths = PanelWidths.of(context);
+                  final width = expanded
+                      ? widths?.whole ?? room.maxWidth
+                      : widths?.docked ?? room.maxWidth;
+                  return ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topLeft,
+                      minWidth: width,
+                      maxWidth: width,
+                      child: Semantics(
+                        container: true,
+                        label: 'The web page',
+                        // Each page's own view, as it was left.
+                        child: KeyedSubtree(
+                          key: ValueKey(page?.id),
+                          child:
+                              surface?.build(context) ??
+                              const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+}
 
-  void _went(SiteAt at) {
-    if (!mounted) return;
-    setState(() {
-      _at = at.url;
-      _canBack = at.canBack;
-      _canForward = at.canForward;
-    });
-    if (!_typing.hasFocus) _address.text = addressShownOf(at.url);
-    if (widget.kept) ref.read(sidePanelProvider.notifier).webAt(at.url);
-  }
+/// Which live page's head takes an address typed in place of its title, as
+/// Ctrl+L and Address… ask (live.md, *Its head*); null for none.
+final liveAddressProvider = NotifierProvider<LiveAddress, int?>(
+  LiveAddress.new,
+);
 
-  /// Goes to the address typed in the field, on Enter; one that names no
-  /// page on the web puts the shown one back.
-  void _goTyped() {
-    final typed = typedAddressOf(_address.text);
-    _typing.unfocus();
-    if (typed == null) {
-      _address.text = addressShownOf(_at);
-    } else if (typed == _at) {
-      _quietly(_surface.reload(), 'while loading a web page again');
-    } else {
-      _load(typed);
-    }
-  }
+class LiveAddress extends Notifier<int?> {
+  @override
+  int? build() => null;
 
-  /// Puts the shown address back in the field, on Escape.
-  void _putBack() {
-    _address.text = addressShownOf(_at);
-    _typing.unfocus();
-  }
+  /// Turns page [id]'s title into its address, or, null, gives the title
+  /// back.
+  void edit(int? id) => state = id;
+}
 
-  void _openOutside() => _quietly(
-    ref.read(launchLinkProvider)(_at, mode: LaunchMode.externalApplication),
-    'while opening a web page in the browser',
-  );
+/// Does what the head's [key] asks of [page].
+void liveKey(WidgetRef ref, LivePage page, SiteKey key) => switch (key) {
+  SiteKey.address => ref.read(liveAddressProvider.notifier).edit(page.id),
+  SiteKey.close => ref.read(livePagesProvider.notifier).close(page.id),
+};
 
-  static void _quietly(Future<void> done, String doing) => unawaited(
+/// Runs [doing] on the view, reporting what fails.
+void quietly(Future<void>? done, String doing) {
+  if (done == null) return;
+  unawaited(
     done.catchError(
       (Object error, StackTrace stack) => FlutterError.reportError(
         FlutterErrorDetails(
@@ -142,66 +169,102 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
       ),
     ),
   );
+}
+
+/// The head's keys while the app has the focus by [page] (live.md, *Its
+/// head*): Alt+← and Alt+→, Ctrl+R, Ctrl+L and Ctrl+W. In the page's own
+/// view, WebView2 takes the first three, and the page hands the app the
+/// others ([siteKeys]).
+class LiveShortcuts extends ConsumerWidget {
+  const LiveShortcuts({super.key, required this.page, required this.child});
+
+  final LivePage? page;
+  final Widget child;
 
   @override
-  void dispose() {
-    unawaited(_heard.cancel());
-    _surface.dispose();
-    _address.dispose();
-    _typing.dispose();
-    super.dispose();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = this.page;
+    if (page == null) return child;
+    SiteSurface? surface() =>
+        ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () =>
+            quietly(surface()?.back(), 'while going back'),
+        const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () =>
+            quietly(surface()?.forward(), 'while going forward'),
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
+            quietly(surface()?.reload(), 'while loading a web page again'),
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
+            liveKey(ref, page, SiteKey.address),
+        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
+            liveKey(ref, page, SiteKey.close),
+      },
+      child: child,
+    );
   }
+}
+
+/// The line over a page that woke from its address (design page 19's
+/// `.wl`): its moon, when it fell asleep, a way to pin it, and ✕, which
+/// puts the line away.
+class _SleptLine extends ConsumerWidget {
+  const _SleptLine({required this.page, required this.since});
+
+  final LivePage page;
+  final DateTime since;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final expanded = widget.expanded;
-    return ColoredBox(
-      color: palette.page,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final live = ref.read(livePagesProvider.notifier);
+    final now = ref.watch(clockProvider).now();
+    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: palette.page,
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: Row(
+        spacing: 8,
         children: [
-          _BrowserBar(
-            address: _address,
-            typing: _typing,
-            // Saying where it goes (navigation.md, *‹ goes up one level*;
-            // A79).
-            back: _canBack || widget.onPages == null ? 'Back' : 'Back to Pages',
-            onBack: _canBack
-                ? () => _quietly(_surface.back(), 'while going back')
-                : widget.onPages,
-            onForward: _canForward
-                ? () => _quietly(_surface.forward(), 'while going forward')
-                : null,
-            onReload: () =>
-                _quietly(_surface.reload(), 'while loading a web page again'),
-            onGo: _goTyped,
-            onPutBack: _putBack,
-            onOutside: _openOutside,
-          ),
+          Glyph(Glyphs.moon, size: 14, color: palette.ink4),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, room) {
-                // Laid out at the width the panel rests at, docked or given
-                // the window, from the start of its motion, which uncovers
-                // it (L45, L46).
-                final widths = PanelWidths.of(context);
-                final width = expanded
-                    ? widths?.whole ?? room.maxWidth
-                    : widths?.docked ?? room.maxWidth;
-                return ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.topLeft,
-                    minWidth: width,
-                    maxWidth: width,
-                    child: Semantics(
-                      container: true,
-                      label: 'The web page',
-                      child: _surface.build(context),
+            child: Text.rich(
+              TextSpan(
+                text:
+                    'Asleep since ${stampLabel(since, now)}, so it opened '
+                    'again from its address. ',
+                children: [
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: _LineLink(
+                      label: 'Pin it',
+                      style: style,
+                      onTap: () {
+                        live.pin(page.id, pinned: true);
+                        live.putLineAway(page.id);
+                      },
                     ),
                   ),
-                );
-              },
+                  const TextSpan(text: ' to keep it awake.'),
+                ],
+              ),
+              style: style,
+            ),
+          ),
+          Tooltip(
+            message: 'Close the line',
+            child: IconButtonGhost(
+              glyph: Glyphs.x,
+              label: 'Close the line',
+              color: palette.ink4,
+              onPressed: () => live.putLineAway(page.id),
             ),
           ),
         ],
@@ -210,7 +273,813 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
   }
 }
 
-/// [url] as the address field shows it: whole, but for `https://`.
+/// A link in a line's words (design page 19's `.wl a`): in ink, underlined
+/// in the accent.
+class _LineLink extends StatelessWidget {
+  const _LineLink({
+    required this.label,
+    required this.style,
+    required this.onTap,
+  });
+
+  final String label;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      link: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Text(
+            label,
+            style: style.copyWith(
+              color: palette.ink,
+              decoration: TextDecoration.underline,
+              decorationColor: palette.accent,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A live page's head, the panel's (live.md, *Its head*; design page 19's
+/// `.wh`): ‹ to the chat's pages when it has them to go back to; the page's
+/// title, the site's icon and the site, or, with more pages open in the
+/// chat, its tabs; its address in their place while you type one; then
+/// Back, dimmed with nowhere to go, Reload and ⋯ for the rest, and what
+/// [trailing] holds, as the panel's Expand and ✕.
+class LiveHead extends ConsumerWidget {
+  const LiveHead({
+    super.key,
+    required this.chat,
+    required this.onPages,
+    required this.trailing,
+  });
+
+  final ChatId? chat;
+
+  /// Back to the chat's pages; null for none.
+  final VoidCallback? onPages;
+
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pages = ref.watch(livePagesProvider);
+    final page = pages.currentOf(chat);
+    final editing = ref.watch(liveAddressProvider);
+    SiteSurface? surface() => page == null
+        ? null
+        : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+    return LiveShortcuts(
+      page: page,
+      child: Row(
+        spacing: 4,
+        children: [
+          if (onPages case final onPages?)
+            _HeadButton(Glyphs.back, 'Back to Pages', onPages),
+          Expanded(
+            child: page != null && editing == page.id
+                ? _AddressField(key: ValueKey(page.id), page: page)
+                : _Tabs(pages: pages.of(chat), current: page?.id),
+          ),
+          _HeadButton(
+            Glyphs.left,
+            'Back',
+            page?.canBack ?? false
+                ? () => quietly(surface()?.back(), 'while going back')
+                : null,
+            small: true,
+          ),
+          _HeadButton(
+            Glyphs.reload,
+            'Reload',
+            page == null
+                ? null
+                : () => quietly(
+                    surface()?.reload(),
+                    'while loading a web page again',
+                  ),
+            small: true,
+          ),
+          if (page != null) _More(page: page),
+          ...trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// An icon button of the head, with its tip.
+class _HeadButton extends StatelessWidget {
+  const _HeadButton(
+    this.glyph,
+    this.label,
+    this.onPressed, {
+    this.small = false,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: IconButtonGhost(
+      glyph: glyph,
+      label: label,
+      small: small,
+      onPressed: onPressed,
+    ),
+  );
+}
+
+/// ⋯ in a live page's head and what it holds (design page 19's `.wm`):
+/// Forward, the address, copying it, opening it in your browser, pinning
+/// it or letting it sleep, and closing it, each with its key where it has
+/// one.
+class _More extends ConsumerWidget {
+  const _More({required this.page});
+
+  final LivePage page;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Popover(
+    toEnd: true,
+    anchor: (context, toggle) =>
+        _HeadButton(Glyphs.more, 'More', toggle, small: true),
+    panel: (context, close) => _MoreMenu(id: page.id, close: close),
+  );
+}
+
+class _MoreMenu extends ConsumerWidget {
+  const _MoreMenu({required this.id, required this.close});
+
+  final int id;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final pages = ref.watch(livePagesProvider);
+    final page = pages.byId(id);
+    if (page == null) return const MenuPanel(children: []);
+    final live = ref.read(livePagesProvider.notifier);
+    VoidCallback then(void Function() does) => () {
+      close();
+      does();
+    };
+    Widget key(String keys) => Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: Text(keys, style: TextStyle(fontSize: 11.5, color: palette.ink3)),
+    );
+    final canPin = page.pinned || pages.pinned < LiveLimits.pinned;
+    return MenuPanel(
+      width: 250,
+      children: [
+        MenuItem(
+          glyph: Glyphs.right,
+          label: 'Forward',
+          trailing: key('Alt+→'),
+          onTap: page.canForward
+              ? then(
+                  () => quietly(
+                    live.surfaceOf(id)?.forward(),
+                    'while going forward',
+                  ),
+                )
+              : null,
+        ),
+        const MenuDivider(),
+        MenuItem(
+          glyph: Glyphs.address,
+          label: 'Address…',
+          trailing: key('Ctrl+L'),
+          onTap: then(() => ref.read(liveAddressProvider.notifier).edit(id)),
+        ),
+        MenuItem(
+          glyph: Glyphs.copy,
+          label: 'Copy the address',
+          onTap: then(
+            () => quietly(
+              Clipboard.setData(ClipboardData(text: '${page.url}')),
+              'while copying the address',
+            ),
+          ),
+        ),
+        MenuItem(
+          glyph: Glyphs.pop,
+          label: 'Open in your browser',
+          onTap: then(
+            () => quietly(
+              ref.read(launchLinkProvider)(
+                page.url,
+                mode: LaunchMode.externalApplication,
+              ),
+              'while opening a web page in the browser',
+            ),
+          ),
+        ),
+        const MenuDivider(),
+        MenuItem(
+          glyph: page.pinned ? Glyphs.pinned : Glyphs.pin,
+          label: page.pinned
+              ? 'Unpin: let it sleep when away'
+              : 'Pin: keep it awake when away',
+          onTap: canPin ? then(() => live.pin(id, pinned: !page.pinned)) : null,
+        ),
+        MenuItem(
+          glyph: Glyphs.x,
+          label: 'Close the page',
+          trailing: key('Ctrl+W'),
+          onTap: then(() => live.close(id)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The site's icon (design page 19's `.fav`), 16 px, or the web's glyph
+/// while the page named none, or it can't be had; dimmed and grey while the
+/// page is [asleep].
+class SiteIcon extends StatelessWidget {
+  const SiteIcon({super.key, required this.icon, this.asleep = false});
+
+  final Uri? icon;
+  final bool asleep;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final glyph = Center(
+      child: Glyph(Glyphs.web, size: 14, color: palette.ink3),
+    );
+    Widget shown = switch (icon) {
+      final icon? when icon.isScheme('http') || icon.isScheme('https') =>
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: Image.network(
+            '$icon',
+            width: 16,
+            height: 16,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stack) => glyph,
+          ),
+        ),
+      _ => glyph,
+    };
+    if (asleep) {
+      shown = Opacity(
+        opacity: .4,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            .2126, .7152, .0722, 0, 0, //
+            .2126, .7152, .0722, 0, 0, //
+            .2126, .7152, .0722, 0, 0, //
+            0, 0, 0, 1, 0,
+          ]),
+          child: shown,
+        ),
+      );
+    }
+    return SizedBox.square(dimension: 16, child: shown);
+  }
+}
+
+/// A chat's live pages in the head (live.md, *Tabs*; live/p1 A): with one,
+/// its title, the site's icon and the site; with more, each a tab where the
+/// title was, the one on screen on a soft ground, pinned ones first, each
+/// with its pin, an asleep one dimmed with its moon. A tab's ✕ shows while
+/// the pointer rests on it. Many narrow, the rest folding under "N more".
+/// The one title turns into the first tab where it stands, its ground
+/// fading in at Motion.short, as the new tab opens in at Motion.medium;
+/// one that closes folds away.
+class _Tabs extends StatefulWidget {
+  const _Tabs({required this.pages, required this.current});
+
+  final List<LivePage> pages;
+  final int? current;
+
+  /// How narrow a tab gets before the rest fold under "N more": to the
+  /// site's icon and a few letters, as page 19's docked tabs do (its
+  /// `Ret…`), so that a panel docked as wide as it opens, its head beside
+  /// the window's buttons, shows three.
+  static const narrowest = 52.0;
+
+  /// How wide a tab is at least for its ✕ to keep its room while the
+  /// pointer is away; narrower, it shows over the end of the title.
+  static const roomForClose = 110.0;
+
+  /// How wide a tab is at most, and the one on screen.
+  static const widest = 150.0;
+  static const widestCurrent = 170.0;
+
+  /// The room "N more" takes.
+  static const moreWidth = 72.0;
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> {
+  /// The tabs on show: the pages', and those folding away.
+  late var _shown = [...widget.pages];
+  final _leaving = <int>{};
+  late final _first = {for (final page in widget.pages) page.id};
+
+  @override
+  void didUpdateWidget(_Tabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final ids = {for (final page in widget.pages) page.id};
+    final kept = [
+      for (final page in _shown)
+        if (!ids.contains(page.id)) page,
+    ];
+    _leaving
+      ..retainWhere((id) => kept.any((page) => page.id == id))
+      ..addAll(kept.map((page) => page.id));
+    // The leaving stay where they stood, as they fold away.
+    final next = [...widget.pages];
+    for (final page in kept) {
+      final at = _shown.indexOf(page).clamp(0, next.length);
+      next.insert(at, page);
+    }
+    _shown = next;
+  }
+
+  void _gone(int id) {
+    if (!mounted) return;
+    setState(() {
+      _leaving.remove(id);
+      _shown = [..._shown.where((page) => page.id != id)];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final pages = widget.pages;
+      final alone = pages.length <= 1;
+      final fits = alone || pages.length * _Tabs.narrowest <= room.maxWidth;
+      // Those that fit, the one on screen among them, and the rest under
+      // "N more".
+      var shown = _shown;
+      var rest = const <LivePage>[];
+      if (!fits) {
+        final space = room.maxWidth - _Tabs.moreWidth;
+        final count = (space / _Tabs.narrowest).floor().clamp(1, pages.length);
+        final kept = pages.take(count).toList();
+        if (!kept.any((page) => page.id == widget.current)) {
+          final current = pages.where((page) => page.id == widget.current);
+          if (current.isNotEmpty) kept[count - 1] = current.first;
+        }
+        shown = kept;
+        rest = [...pages.where((page) => !kept.contains(page))];
+      }
+      // Each takes its share of the room, no wider than a tab is.
+      return Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                for (final page in shown)
+                  Flexible(
+                    key: ValueKey(page.id),
+                    child: _TabSlot(
+                      opens: !_first.contains(page.id),
+                      leaving: _leaving.contains(page.id),
+                      onGone: () => _gone(page.id),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: alone
+                              ? double.infinity
+                              : page.id == widget.current
+                              ? _Tabs.widestCurrent
+                              : _Tabs.widest,
+                        ),
+                        child: _Tab(
+                          page: page,
+                          alone: alone,
+                          current: page.id == widget.current,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (rest.isNotEmpty) _MoreTabs(pages: rest),
+        ],
+      );
+    },
+  );
+}
+
+/// A tab's place in the strip, which opens in as its page comes, unless it
+/// was there as the strip came, and folds away as it [leaving] goes,
+/// telling [onGone] once it has.
+class _TabSlot extends StatefulWidget {
+  const _TabSlot({
+    required this.opens,
+    required this.leaving,
+    required this.onGone,
+    required this.child,
+  });
+
+  final bool opens;
+  final bool leaving;
+  final VoidCallback onGone;
+  final Widget child;
+
+  @override
+  State<_TabSlot> createState() => _TabSlotState();
+}
+
+class _TabSlotState extends State<_TabSlot>
+    with SingleTickerProviderStateMixin {
+  late final _size = AnimationController(
+    vsync: this,
+    value: widget.opens ? 0 : 1,
+  );
+  late final _curve = Motion.curved(_size);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _size.duration = Motion.of(context).medium;
+    if (widget.opens && _size.isDismissed && !widget.leaving) {
+      unawaited(_size.forward());
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TabSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving && !oldWidget.leaving) {
+      unawaited(_size.reverse().then((_) => widget.onGone()));
+    } else if (!widget.leaving && oldWidget.leaving) {
+      unawaited(_size.forward());
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _size.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: widget.leaving,
+    child: SizeTransition(
+      sizeFactor: _curve,
+      axis: Axis.horizontal,
+      alignment: AlignmentDirectional.centerStart,
+      child: FadeTransition(
+        opacity: _curve,
+        // Given less room than a tab's least, as the head comes in, it is
+        // cut rather than squeezed.
+        child: ClipRect(
+          child: LayoutBuilder(
+            builder: (context, room) => OverflowBox(
+              fit: OverflowBoxFit.deferToChild,
+              alignment: AlignmentDirectional.centerStart,
+              minWidth: 0,
+              maxWidth: math.max(room.maxWidth, _Tabs.narrowest),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A live page's tab (design page 19's `.wh .wt .tab`): the site's icon,
+/// its title, its pin or its moon, and ✕ while the pointer rests on it; the
+/// one on screen on the soft ground. [alone], it is the head's title
+/// instead, with the site after it, on no ground.
+class _Tab extends HookConsumerWidget {
+  const _Tab({required this.page, required this.alone, required this.current});
+
+  final LivePage page;
+  final bool alone;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final hovered = useState(false);
+    final live = ref.read(livePagesProvider.notifier);
+    final ground = current && !alone;
+    final title = Text(
+      page.label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: alone
+          ? TextStyle(
+              fontSize: FontSizes.m,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            )
+          : TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: current ? FontWeight.w500 : null,
+              color: page.asleep
+                  ? palette.ink3
+                  : current
+                  ? palette.ink
+                  : palette.ink2,
+            ),
+    );
+    return Semantics(
+      button: !alone,
+      selected: current && !alone,
+      label: alone ? null : page.label,
+      excludeSemantics: !alone,
+      child: MouseRegion(
+        cursor: alone ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: alone || current ? null : () => live.show(page.id),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: ground ? 1 : 0),
+            duration: motion.short,
+            curve: Motion.curve,
+            builder: (context, t, row) => Container(
+              height: 28,
+              padding: EdgeInsets.fromLTRB(8, 0, alone ? 8 : 6, 0),
+              decoration: BoxDecoration(
+                color: palette.hover.withValues(alpha: palette.hover.a * t),
+                borderRadius: BorderRadius.circular(Radii.control),
+              ),
+              child: row,
+            ),
+            child: LayoutBuilder(
+              builder: (context, room) => _row(
+                palette,
+                title: title,
+                hovered: hovered.value,
+                roomy: room.maxWidth >= _Tabs.roomForClose,
+                onClose: () => live.close(page.id),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What the tab holds: narrowed past [roomy], its icon and the start of
+  /// its title, its ✕ over the title's end while the pointer rests on it,
+  /// with no pin or moon.
+  Widget _row(
+    Palette palette, {
+    required Widget title,
+    required bool hovered,
+    required bool roomy,
+    required VoidCallback onClose,
+  }) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: alone
+        ? 8
+        : roomy
+        ? 7
+        : 5,
+    children: [
+      SiteIcon(icon: page.icon, asleep: page.asleep),
+      if (alone) ...[
+        Flexible(flex: 2, child: title),
+        // Its site, which its title, while it has none, says.
+        if (page.title.isNotEmpty)
+          Flexible(
+            child: Text(
+              siteOf(page.url),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            ),
+          ),
+      ] else ...[
+        Flexible(child: title),
+        if (roomy && page.pinned)
+          Glyph(Glyphs.pinned, size: 12, color: palette.ink3)
+        else if (roomy && page.asleep)
+          Glyph(Glyphs.moon, size: 12, color: palette.ink4),
+        // Its ✕ while the pointer rests on it (live/p1 A).
+        if (roomy)
+          Visibility.maintain(
+            visible: hovered,
+            child: _TabClose(onTap: onClose),
+          )
+        else if (hovered)
+          _TabClose(onTap: onClose),
+      ],
+    ],
+  );
+}
+
+/// A tab's ✕ (design page 19's `.tab .x`), which closes its page.
+class _TabClose extends StatelessWidget {
+  const _TabClose({required this.onTap});
+
+  final VoidCallback onTap;
+
+  static const label = 'Close the page';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: TouchTarget(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: SizedBox.square(
+                dimension: 16,
+                child: Center(
+                  child: Glyph(Glyphs.x, size: 10, color: palette.ink4),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "N more" at the strip's end (design page 19's `.wt .more`): the chat's
+/// pages that don't fit, listed under it as its open pages are (the
+/// drawing's `sw`), each with its pin or whether it's awake or asleep, and
+/// its address, ✕ on a row closing it; at the foot, how many are awake
+/// across your chats.
+class _MoreTabs extends ConsumerWidget {
+  const _MoreTabs({required this.pages});
+
+  final List<LivePage> pages;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    return Popover(
+      toEnd: true,
+      anchor: (context, toggle) => Semantics(
+        button: true,
+        child: TouchTarget(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: toggle,
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      '${pages.length} more',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
+                      ),
+                    ),
+                    Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      panel: (context, close) => _OpenPagesList(
+        ids: [for (final page in pages) page.id],
+        close: close,
+      ),
+    );
+  }
+}
+
+class _OpenPagesList extends ConsumerWidget {
+  const _OpenPagesList({required this.ids, required this.close});
+
+  final List<int> ids;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final pages = ref.watch(livePagesProvider);
+    final live = ref.read(livePagesProvider.notifier);
+    final listed = [...ids.map(pages.byId).nonNulls];
+    final pinned = pages.pinned;
+    return MenuPanel(
+      width: 330,
+      children: [
+        for (final page in listed)
+          LivePageRow(
+            key: ValueKey(page.id),
+            page: page,
+            onTap: () {
+              close();
+              live.show(page.id);
+            },
+            onClose: () => live.close(page.id),
+          ),
+        const MenuDivider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Text(
+            'Awake across your chats: ${pages.awake} of ${LiveLimits.awake}'
+            '${pinned == 0 ? '' : ', $pinned of them pinned'}',
+            style: TextStyle(fontSize: 11.5, color: palette.ink3),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A live page's row, in "N more" and in the chat's Pages (design page
+/// 19's `.op` and `.pl-r`): the site's icon, its title, pinned, awake or
+/// asleep, and its address under them; ✕ while the pointer rests on it,
+/// when it can be closed there.
+class LivePageRow extends StatelessWidget {
+  const LivePageRow({
+    super.key,
+    required this.page,
+    required this.onTap,
+    this.onClose,
+  });
+
+  final LivePage page;
+  final VoidCallback onTap;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final mark = TextStyle(
+      fontSize: FontSizes.xs,
+      fontWeight: FontWeight.w500,
+      color: palette.ink3,
+    );
+    return ListedRow(
+      leading: SiteIcon(icon: page.icon, asleep: page.asleep),
+      title: page.label,
+      meta: page.pinned ? 'pinned' : null,
+      titleColor: page.asleep ? palette.ink2 : null,
+      end: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          if (page.asleep)
+            Glyph(Glyphs.moon, size: 12, color: palette.ink3)
+          else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.positive,
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox.square(dimension: 6),
+            ),
+          Text(page.asleep ? 'asleep' : 'awake', style: mark),
+        ],
+      ),
+      onHover: switch (onClose) {
+        final onClose? => _TabClose(onTap: onClose),
+        null => null,
+      },
+      under: addressShownOf(page.url),
+      onTap: onTap,
+    );
+  }
+}
+
+/// [url] as a live page's address says it: whole, but for `https://`.
 String addressShownOf(Uri url) {
   final whole = '$url';
   return whole.startsWith('https://') ? whole.substring(8) : whole;
@@ -224,142 +1093,105 @@ Uri? typedAddressOf(String typed) {
   return webAddressOf(address.contains('://') ? address : 'https://$address');
 }
 
-/// The web page's bar (the shell page's `.browserbar`): Back, Forward and
-/// Reload, each an icon button with its tip, off while it can't, Back
-/// saying where it goes; the address in its field (`.addr`), which goes to
-/// an address typed into it on Enter, as Escape puts the shown one back;
-/// then Open in your browser (`#i-pop`).
-class _BrowserBar extends StatelessWidget {
-  const _BrowserBar({
-    required this.address,
-    required this.typing,
-    required this.back,
-    required this.onBack,
-    required this.onForward,
-    required this.onReload,
-    required this.onGo,
-    required this.onPutBack,
-    required this.onOutside,
-  });
+/// A live page's address in place of its title (design page 19's `.wh
+/// .addr`), as Ctrl+L or Address… asks: selected, on the page's ground in
+/// the accent's ring, in the mono type. Enter goes to what you typed there,
+/// or to an address that names no page, nowhere; Escape, or leaving it,
+/// gives the title back.
+class _AddressField extends HookConsumerWidget {
+  const _AddressField({super.key, required this.page});
 
-  final TextEditingController address;
-  final FocusNode typing;
-
-  /// Where Back goes, for its tip and screen readers: back on the site, or
-  /// to the chat's pages.
-  final String back;
-
-  final VoidCallback? onBack;
-  final VoidCallback? onForward;
-  final VoidCallback onReload;
-  final VoidCallback onGo;
-  final VoidCallback onPutBack;
-  final VoidCallback onOutside;
-
-  static const outside = 'Open in your browser';
+  final LivePage page;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    Widget button(GlyphData glyph, String label, VoidCallback? onPressed) =>
-        Tooltip(
-          message: label,
-          child: IconButtonGhost(
-            glyph: glyph,
-            label: label,
-            onPressed: onPressed,
+    final address = useTextEditingController(text: addressShownOf(page.url));
+    final typing = useFocusNode(debugLabel: 'The web page address');
+    final editing = ref.read(liveAddressProvider.notifier);
+    useEffect(() {
+      address.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: address.text.length,
+      );
+      typing.requestFocus();
+      void left() {
+        if (!typing.hasFocus) editing.edit(null);
+      }
+
+      typing.addListener(left);
+      return () => typing.removeListener(left);
+    }, const []);
+    void go() {
+      final typed = typedAddressOf(address.text);
+      editing.edit(null);
+      if (typed == null) return;
+      final surface = ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+      if (typed == page.url) {
+        quietly(surface?.reload(), 'while loading a web page again');
+      } else {
+        quietly(surface?.load(typed), 'while loading a web page');
+      }
+    }
+
+    final ring = BorderRadius.circular(Radii.control);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final roomy = room.maxWidth >= 320;
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                editing.edit(null),
+          },
+          child: Container(
+            height: 30,
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: palette.page, borderRadius: ring),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: ring,
+              border: Border.all(color: palette.accent, width: 1.5),
+            ),
+            child: Row(
+              spacing: 8,
+              children: [
+                SiteIcon(icon: page.icon),
+                Expanded(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      controller: address,
+                      focusNode: typing,
+                      maxLines: 1,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.go,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onSubmitted: (_) => go(),
+                      cursorColor: palette.ink2,
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: 12.5,
+                        height: 1.2,
+                        color: palette.ink,
+                      ),
+                      decoration: const InputDecoration.collapsed(
+                        hintText: null,
+                      ).copyWith(isDense: true),
+                    ),
+                  ),
+                ),
+                // Where the head has room for it beside the address.
+                if (roomy)
+                  Text(
+                    'Enter to go · Esc',
+                    style: TextStyle(fontSize: 11, color: palette.ink3),
+                  ),
+              ],
+            ),
           ),
         );
-    return PanelBar(
-      height: 40,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          border: PixelBorder.of(
-            context,
-            bottom: BorderSide(color: palette.line),
-          ),
-        ),
-        child: Row(
-          spacing: 2,
-          children: [
-            button(Glyphs.back, back, onBack),
-            button(Glyphs.forward, 'Forward', onForward),
-            button(Glyphs.reload, 'Reload', onReload),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: _AddressField(
-                  address: address,
-                  typing: typing,
-                  onGo: onGo,
-                  onPutBack: onPutBack,
-                ),
-              ),
-            ),
-            button(Glyphs.pop, outside, onOutside),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The address in its field (the shell page's `.addr`): a pill on the
-/// page's ground, set in the mono type, which takes what you type.
-class _AddressField extends StatelessWidget {
-  const _AddressField({
-    required this.address,
-    required this.typing,
-    required this.onGo,
-    required this.onPutBack,
-  });
-
-  final TextEditingController address;
-  final FocusNode typing;
-  final VoidCallback onGo;
-  final VoidCallback onPutBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final pill = BorderRadius.circular(999);
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onPutBack},
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(color: palette.page, borderRadius: pill),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: pill,
-          border: PixelBorder.allOf(context, color: palette.line),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: TextField(
-            controller: address,
-            focusNode: typing,
-            maxLines: 1,
-            keyboardType: TextInputType.url,
-            textInputAction: TextInputAction.go,
-            autocorrect: false,
-            enableSuggestions: false,
-            onSubmitted: (_) => onGo(),
-            cursorColor: palette.ink2,
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: FontSizes.s,
-              height: 1.2,
-              color: palette.ink2,
-            ),
-            decoration: const InputDecoration.collapsed(
-              hintText: null,
-            ).copyWith(isDense: true),
-          ),
-        ),
-      ),
+      },
     );
   }
 }

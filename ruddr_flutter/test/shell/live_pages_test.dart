@@ -1,0 +1,467 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/shell/live_pages.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
+
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'reopen_view_test.dart' show clickReopen;
+
+// Live pages (live.md; design page 19; L105): a chat's web page lasts as
+// you leave the chat and come back, suspended while hidden; up to six stay
+// awake across the chats, the one seen longest ago falling asleep past
+// them, as one out of sight for 30 minutes does, saying so as it opens
+// again from its address; a pinned one stays awake; and each chat's open
+// pages come back across a Reopen and a restart, asleep in their places.
+
+/// Leaves Design pages for Brief, and comes back after [away].
+Future<void> leaveAndComeBack(
+  WidgetTester tester, {
+  Duration away = Duration.zero,
+}) async {
+  await showChat(tester, DecisionsPage.brief.id);
+  await tester.pump(away);
+  await showChat(tester, PagesPage.chat.id);
+  await letPageSettle(tester);
+}
+
+/// Opens each of [addresses] from Design pages, one after the other.
+Future<void> openEach(WidgetTester tester, List<String> addresses) async {
+  for (final address in addresses) {
+    await openLink(tester, Uri.parse(address));
+  }
+}
+
+/// Opens the head's ⋯ and clicks [item] in it.
+Future<void> fromMore(WidgetTester tester, String item) async {
+  await tester.tap(inLiveHead(find.bySemanticsLabel('More')));
+  await letPageSettle(tester);
+  await tester.tap(find.text(item));
+  await letPageSettle(tester);
+}
+
+/// The time on the window's clock now, as a line says it.
+String timeNow(WidgetTester tester) {
+  final now = ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  ).read(clockProvider).now();
+  return stampLabel(now, now);
+}
+
+void main() {
+  group("Given the artifact opened from Design pages' line, "
+      'its own link gone on to its share page, on the desktop,', () {
+    late FakePageWeb web;
+
+    setUp(() => web = siteWeb());
+
+    Future<void> openArtifact(WidgetTester tester) async {
+      await startWithPage(tester, artifactBackend(), web);
+      await tester.tap(artifactLine);
+      await letPageSettle(tester);
+      web.shownSite.go(ClaudeArtifact.shared);
+      await letPageSettle(tester);
+    }
+
+    testWidgets('when you leave for Brief and come back, '
+        'then the panel shows the same view at the share page, '
+        'never loading it again.', (tester) async {
+      await openArtifact(tester);
+
+      await leaveAndComeBack(tester);
+
+      expect(web.sites, hasLength(1));
+      expect(web.shownSite.disposed, isFalse);
+      expect(web.shownSite.loads, [ClaudeArtifact.url]);
+      expect(
+        inLiveHead(find.text('claude.ai')),
+        findsOneWidget,
+        reason: 'the head shows the page it holds',
+      );
+    });
+
+    testWidgets('when you leave for Brief, '
+        'then its view is suspended.', (tester) async {
+      await openArtifact(tester);
+
+      await showChat(tester, DecisionsPage.brief.id);
+
+      expect(web.shownSite.paused, isTrue);
+    });
+
+    testWidgets('when you leave for Brief and come back, '
+        'then its view wakes, once.', (tester) async {
+      await openArtifact(tester);
+
+      await leaveAndComeBack(tester);
+
+      expect([web.shownSite.paused, web.shownSite.resumes], [false, 1]);
+    });
+
+    testWidgets('when you leave for Brief for 30 minutes and come back, '
+        'then the page opens again from the share page, '
+        'its line saying it fell asleep as the 30 minutes ended.', (
+      tester,
+    ) async {
+      await openArtifact(tester);
+      await showChat(tester, DecisionsPage.brief.id);
+      await tester.pump(LiveLimits.away);
+      final asleep = timeNow(tester);
+
+      await showChat(tester, PagesPage.chat.id);
+      await letPageSettle(tester);
+
+      expect(web.sites, hasLength(2));
+      expect(web.sites.first.disposed, isTrue);
+      expect(web.shownSite.loads, [ClaudeArtifact.shared]);
+      expect(
+        find.textContaining(
+          'Asleep since $asleep, so it opened again from its address.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when you leave for Brief for 29 minutes and come back, '
+        'then the same view shows, with no line.', (tester) async {
+      await openArtifact(tester);
+
+      await leaveAndComeBack(tester, away: const Duration(minutes: 29));
+
+      expect(web.sites, hasLength(1));
+      expect(find.textContaining('Asleep since'), findsNothing);
+    });
+
+    testWidgets(
+      'when it is pinned from its ⋯, and you leave for Brief for 30 minutes and come back, '
+      'then the same view shows, awake all along.',
+      (tester) async {
+        await openArtifact(tester);
+        await fromMore(tester, 'Pin: keep it awake when away');
+
+        await leaveAndComeBack(tester, away: LiveLimits.away);
+
+        expect(web.sites, hasLength(1));
+        expect(web.shownSite.disposed, isFalse);
+      },
+    );
+
+    testWidgets(
+      'when it slept 30 minutes away, and Pin it is clicked in its line as you come back, '
+      'then the line goes, and its ⋯ offers to unpin it.',
+      (tester) async {
+        await openArtifact(tester);
+        await leaveAndComeBack(tester, away: LiveLimits.away);
+
+        await tester.tap(find.text('Pin it'));
+        await letPageSettle(tester);
+
+        expect(find.textContaining('Asleep since'), findsNothing);
+        await tester.tap(inLiveHead(find.bySemanticsLabel('More')));
+        await letPageSettle(tester);
+        expect(find.text('Unpin: let it sleep when away'), findsOneWidget);
+      },
+    );
+
+    testWidgets('when Ctrl+W is pressed in its page, '
+        "then it closes, and Design pages' pages list in its place.", (
+      tester,
+    ) async {
+      await openArtifact(tester);
+
+      web.shownSite.press(SiteKey.close);
+      await letPageSettle(tester);
+
+      expect(web.shownSite.disposed, isTrue);
+      expect(find.byType(WebPagePane), findsNothing);
+      expect(pagesList, findsOneWidget);
+    });
+
+    testWidgets(
+      'when Ctrl+L is pressed in its page, '
+      "then its head takes an address in place of its title, the share page's.",
+      (tester) async {
+        await openArtifact(tester);
+
+        web.shownSite.press(SiteKey.address);
+        await letPageSettle(tester);
+
+        expect(
+          inLiveHead(find.text('${ClaudeArtifact.shared}'.substring(8))),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'when another address opens from the chat, and the first tab is clicked, '
+      'then the first view shows again as it was, the other suspended.',
+      (tester) async {
+        await openArtifact(tester);
+        await openLink(tester, Uri.parse('https://example.com/review'));
+
+        await tester.tap(inLiveHead(find.bySemanticsLabel('claude.ai')));
+        await letPageSettle(tester);
+
+        expect(web.sites, hasLength(2));
+        expect([web.sites.first.paused, web.sites.last.paused], [false, true]);
+        expect(web.sites.first.loads, [ClaudeArtifact.url]);
+      },
+    );
+  });
+
+  group('Given Design pages on the desktop, six pages opened from it,', () {
+    late FakePageWeb web;
+
+    setUp(() => web = siteWeb());
+
+    const six = [
+      'https://example.com/1',
+      'https://example.com/2',
+      'https://example.com/3',
+      'https://example.com/4',
+      'https://example.com/5',
+      'https://example.com/6',
+    ];
+
+    testWidgets('when a seventh opens, '
+        'then the first, seen longest ago, falls asleep, '
+        'and the other six stay awake.', (tester) async {
+      await startWithPage(tester, PagesPage.backend(), web);
+      await openEach(tester, six);
+
+      await openLink(tester, Uri.parse('https://example.com/7'));
+
+      expect(
+        [for (final site in web.sites) site.disposed],
+        [true, false, false, false, false, false, false],
+      );
+    });
+
+    testWidgets('when the first is pinned and a seventh opens, '
+        'then the second falls asleep instead.', (tester) async {
+      await startWithPage(tester, PagesPage.backend(), web);
+      await openEach(tester, six.take(1).toList());
+      await fromMore(tester, 'Pin: keep it awake when away');
+      await openEach(tester, six.skip(1).toList());
+
+      await openLink(tester, Uri.parse('https://example.com/7'));
+
+      expect(
+        [for (final site in web.sites) site.disposed],
+        [false, true, false, false, false, false, false],
+      );
+    });
+
+    testWidgets('when a seventh opens and the chat\'s Pages shows, '
+        'then it lists the seven open, the first asleep.', (tester) async {
+      await startWithPage(tester, PagesPage.backend(), web);
+      await openEach(tester, six);
+      await openLink(tester, Uri.parse('https://example.com/7'));
+
+      await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+      await letPageSettle(tester);
+
+      expect(
+        [
+          for (final row in tester.widgetList<LivePageRow>(
+            find.byType(LivePageRow),
+          ))
+            (row.page.url.path, row.page.asleep),
+        ],
+        [
+          ('/1', true),
+          ('/2', false),
+          ('/3', false),
+          ('/4', false),
+          ('/5', false),
+          ('/6', false),
+          ('/7', false),
+        ],
+      );
+    });
+  });
+
+  testWidgets(
+    'Given Design pages in a desktop window, its panel docked as wide as it opens, '
+    'when three pages open from it, '
+    'then its head shows a tab for each, narrowed, none folded under N more.',
+    (tester) async {
+      final web = siteWeb()
+        ..siteTitles.addAll({
+          Uri.parse('https://example.com/1'): 'Sync demo',
+          Uri.parse('https://example.com/2'): 'DevTools',
+          Uri.parse('https://example.com/3'):
+              'Retry the chip on the last error',
+        });
+      await startWithPage(tester, PagesPage.backend(), web, frame: FakeFrame());
+
+      await openEach(tester, [
+        'https://example.com/1',
+        'https://example.com/2',
+        'https://example.com/3',
+      ]);
+
+      expect(
+        [
+          for (final title in [
+            'Sync demo',
+            'DevTools',
+            'Retry the chip on the last error',
+          ])
+            inLiveHead(find.text(title)).evaluate().length,
+        ],
+        [1, 1, 1],
+      );
+      expect(inLiveHead(find.textContaining(' more')), findsNothing);
+    },
+  );
+
+  group('Given two pages opened beside Design pages, the first pinned, '
+      'in a desktop window with another build installed,', () {
+    late KeptLivePages kept;
+    late FakeInstall install;
+
+    setUp(() {
+      kept = KeptLivePages();
+      install = FakeInstall(build: 'b2');
+    });
+
+    /// Opens the two, pins the first, and clicks Reopen; the window it
+    /// starts comes up on [web].
+    Future<void> reopenOn(WidgetTester tester, FakePageWeb web) async {
+      final backend = PagesPage.backend();
+      await startWithPage(
+        tester,
+        backend,
+        siteWeb(),
+        frame: FakeFrame(),
+        overrides: [
+          ...runningBuild('b1', install: install),
+          ...kept.keeps,
+        ],
+      );
+      await openLink(tester, Uri.parse('https://example.com/pinned'));
+      await fromMore(tester, 'Pin: keep it awake when away');
+      await openLink(tester, Uri.parse('https://example.com/shown'));
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: web,
+        overrides: kept.startsWith,
+      );
+    }
+
+    testWidgets('when Reopen is clicked and the app it starts comes up, '
+        'then its panel shows the second, from its address.', (tester) async {
+      final web = siteWeb();
+
+      await reopenOn(tester, web);
+
+      expect(web.sites, hasLength(1));
+      expect(web.shownSite.loads, [Uri.parse('https://example.com/shown')]);
+    });
+
+    testWidgets(
+      'when Reopen is clicked, the app it starts comes up, and its Pages shows, '
+      'then it lists both open, the pinned one first and asleep.',
+      (tester) async {
+        await reopenOn(tester, siteWeb());
+
+        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await letPageSettle(tester);
+
+        expect(
+          [
+            for (final row in tester.widgetList<LivePageRow>(
+              find.byType(LivePageRow),
+            ))
+              (row.page.url.path, row.page.pinned, row.page.asleep),
+          ],
+          [('/pinned', true, true), ('/shown', false, false)],
+        );
+      },
+    );
+  });
+
+  group('Given two pages kept beside Design pages by the window before, '
+      'the second shown,', () {
+    late KeptLivePages kept;
+
+    setUp(() {
+      kept = KeptLivePages()
+        ..kept = LivePagesFile.encode(
+          LivePages(
+            pages: [
+              LivePage(
+                id: 1,
+                chat: PagesPage.chat.id,
+                url: Uri.parse('https://example.com/first'),
+                title: 'First',
+              ),
+              LivePage(
+                id: 2,
+                chat: PagesPage.chat.id,
+                url: Uri.parse('https://example.com/second'),
+                title: 'Second',
+              ),
+            ],
+            current: {PagesPage.chat.id: 2},
+          ),
+        );
+    });
+
+    testWidgets("when the app starts and Design pages' Pages opens, "
+        'then it lists both open, asleep, loading neither.', (tester) async {
+      final web = siteWeb();
+      await startWithPage(
+        tester,
+        PagesPage.backend(),
+        web,
+        overrides: kept.startsWith,
+      );
+
+      await openPages(tester);
+
+      expect(
+        [
+          for (final row in tester.widgetList<LivePageRow>(
+            find.byType(LivePageRow),
+          ))
+            (row.page.label, row.page.asleep),
+        ],
+        [('First', true), ('Second', true)],
+      );
+      expect(web.sites, isEmpty);
+    });
+
+    testWidgets(
+      "when the app starts, Design pages' Pages opens, and the first is clicked, "
+      'then it opens from its address, with no line.',
+      (tester) async {
+        final web = siteWeb();
+        await startWithPage(
+          tester,
+          PagesPage.backend(),
+          web,
+          overrides: kept.startsWith,
+        );
+        await openPages(tester);
+
+        await tester.tap(find.text('First'));
+        await letPageSettle(tester);
+
+        expect(web.shownSite.loads, [Uri.parse('https://example.com/first')]);
+        expect(find.textContaining('Asleep since'), findsNothing);
+      },
+    );
+  });
+}

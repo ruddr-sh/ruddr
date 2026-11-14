@@ -52,9 +52,24 @@ class WebViewChannels {
   void answer(WidgetTester tester) {
     WindowsInAppWebViewPlatform.registerWith();
     final messenger = tester.binding.defaultBinaryMessenger;
+    Future<String?> inPage(MethodCall call) async {
+      scripts.add(call);
+      return page?.call(call);
+    }
+
     messenger.setMockMethodCallHandler(_manager, (call) async {
       if (call.method != 'createInAppWebView') return null;
-      made.add(call.arguments as Map<Object?, Object?>);
+      final made = call.arguments as Map<Object?, Object?>;
+      this.made.add(made);
+      // A view kept alive between its builds speaks on a channel named for
+      // its keeping, as the plugin names it (L105).
+      if (made['keepAliveId'] case final String kept) {
+        final channel = MethodChannel(
+          'com.pichillilorenzo/flutter_inappwebview_$kept',
+        );
+        messenger.setMockMethodCallHandler(channel, inPage);
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      }
       return id;
     });
     messenger.setMockMethodCallHandler(_view, (call) async {
@@ -65,10 +80,7 @@ class WebViewChannels {
       _events,
       MockStreamHandler.inline(onListen: (_, _) {}),
     );
-    messenger.setMockMethodCallHandler(_page, (call) async {
-      scripts.add(call);
-      return page?.call(call);
-    });
+    messenger.setMockMethodCallHandler(_page, inPage);
   }
 
   /// The arguments of each function with the body [body] the view ran in

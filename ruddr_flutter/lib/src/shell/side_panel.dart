@@ -1369,7 +1369,7 @@ class SidePanelView extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PanelHead(shown: shown),
+            _PanelHead(shown: shown, pagesBack: pagesBack),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -1383,7 +1383,6 @@ class SidePanelView extends HookConsumerWidget {
                       child: _PagesShows(
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
-                        leaving: leaving,
                         pagesBack: pagesBack,
                       ),
                     ),
@@ -1471,12 +1470,12 @@ class _KindShowsState extends State<_KindShows>
 /// list of pages it was picked from or holds in its place, each
 /// cross-fading in as the other goes (motion.md, *Side panel*). Another
 /// page opened over a page takes its place at once, as it did before the
-/// list, and another web page goes to its address in the same view.
+/// list, and a web page shows its chat's live page on screen, its tabs in
+/// the panel's head going from one to another (L105).
 class _PagesShows extends ConsumerWidget {
   const _PagesShows({
     required this.shown,
     required this.active,
-    required this.leaving,
     required this.pagesBack,
   });
 
@@ -1485,12 +1484,7 @@ class _PagesShows extends ConsumerWidget {
   /// Whether it shows, in a panel that isn't on its way out.
   final bool active;
 
-  /// Whether its panel is on its way out: closed, or left by the chat area
-  /// for another's.
-  final bool leaving;
-
-  /// Whether its page's or web page's bar goes back to the chat's pages
-  /// ([pagesBackOf]).
+  /// Whether its page's bar goes back to the chat's pages ([pagesBackOf]).
   final bool pagesBack;
 
   @override
@@ -1498,7 +1492,6 @@ class _PagesShows extends ConsumerWidget {
     final motion = Motion.of(context);
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
     final panel = ref.read(sidePanelProvider.notifier);
-    final back = panel.backToPages;
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1508,12 +1501,7 @@ class _PagesShows extends ConsumerWidget {
       child: switch ((agentPage, pagesOf)) {
         _ when webPage != null => KeyedSubtree(
           key: const ValueKey(WebPagePane),
-          child: WebPagePane(
-            url: webPage,
-            expanded: shown.expanded,
-            kept: !leaving,
-            onPages: pagesBack ? back : null,
-          ),
+          child: WebPagePane(chat: shown.webFrom, expanded: shown.expanded),
         ),
         (final page?, _) => KeyedSubtree(
           key: const ValueKey(PagePane),
@@ -1651,11 +1639,13 @@ class _DecisionShows extends HookConsumerWidget {
 /// that comes (navigation.md, *One door per kind*); then where it comes
 /// from, its project and chat, Expand or Collapse, and ✕, which closes it,
 /// then the window's buttons on a desktop's window, whose bar it is then a
-/// row of.
+/// row of. A live page's is its own ([LiveHead]; live.md, *Its head*), its
+/// ‹ back to the chat's pages when [pagesBack], before Expand and ✕.
 class _PanelHead extends ConsumerWidget {
-  const _PanelHead({required this.shown});
+  const _PanelHead({required this.shown, required this.pagesBack});
 
   final SidePanel shown;
+  final bool pagesBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1673,12 +1663,28 @@ class _PanelHead extends ConsumerWidget {
       (_, final chat?, _, _) => ref.watch(_chatFromProvider(chat)),
       (_, _, final decision?, _) => ref.watch(_fromProvider(decision)),
       (_, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
-      // A web page, by the chat it was opened from (L52).
-      _ => switch ((shown.webShown, shown.webFrom)) {
-        (_?, final chat?) => ref.watch(_chatFromProvider(chat)),
-        _ => '',
-      },
+      _ => '',
     };
+    final ends = [
+      if (shown.expanded)
+        IconButtonGhost(
+          glyph: Glyphs.collapse,
+          label: 'Collapse',
+          onPressed: panel.collapse,
+        )
+      else
+        IconButtonGhost(
+          glyph: Glyphs.expand,
+          label: 'Expand',
+          onPressed: panel.expand,
+        ),
+      IconButtonGhost(
+        glyph: Glyphs.x,
+        label: 'Close the panel',
+        onPressed: panel.close,
+      ),
+    ];
+    final live = shown.webShown != null;
     return WindowDrag(
       child: Container(
         height: WindowBody.panelHead,
@@ -1691,58 +1697,48 @@ class _PanelHead extends ConsumerWidget {
         ),
         child: PanelRowEnd(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-            child: CutRow(
-              spacing: 8,
-              children: [
-                AnimatedSwitcher(
-                  duration: motion.medium,
-                  switchInCurve: Motion.curve,
-                  switchOutCurve: Motion.reverseCurve,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: AlignmentDirectional.centerStart,
-                    children: [...previous, ?current],
-                  ),
-                  child: Text(
-                    kind.label,
-                    key: ValueKey(kind),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: FontSizes.m,
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    from,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(fontSize: 12, color: palette.ink3),
-                  ),
-                ),
-                if (shown.expanded)
-                  IconButtonGhost(
-                    glyph: Glyphs.collapse,
-                    label: 'Collapse',
-                    onPressed: panel.collapse,
+            padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
+            child: live
+                ? LiveHead(
+                    chat: shown.webFrom,
+                    onPages: pagesBack ? panel.leave : null,
+                    trailing: ends,
                   )
-                else
-                  IconButtonGhost(
-                    glyph: Glyphs.expand,
-                    label: 'Expand',
-                    onPressed: panel.expand,
+                : CutRow(
+                    spacing: 8,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: motion.medium,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: AlignmentDirectional.centerStart,
+                          children: [...previous, ?current],
+                        ),
+                        child: Text(
+                          kind.label,
+                          key: ValueKey(kind),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: FontSizes.m,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          from,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 12, color: palette.ink3),
+                        ),
+                      ),
+                      ...ends,
+                    ],
                   ),
-                IconButtonGhost(
-                  glyph: Glyphs.x,
-                  label: 'Close the panel',
-                  onPressed: panel.close,
-                ),
-              ],
-            ),
           ),
         ),
       ),

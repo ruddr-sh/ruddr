@@ -15,8 +15,10 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
+import 'live_pages.dart';
 import 'pages_state.dart';
 import 'time.dart';
+import 'web_page_pane.dart' show LivePageRow;
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
 // navigation.md, *One door per kind* and *Every list in three groups*):
@@ -191,7 +193,9 @@ List<String> standsLabel(ListedPage listed) {
 /// each row with its title, version, what stands it where it is, its time
 /// and its file, and the others' with their chat. A page that comes to
 /// stand elsewhere glides there (motion.md). A pick opens the page as the
-/// panel is, its bar going back here.
+/// panel is, its bar going back here. Over them, the chat's open live
+/// pages, each awake or asleep (live.md, *The chat's Pages*; L105), which a
+/// click shows again.
 class ChatPagesList extends HookConsumerWidget {
   const ChatPagesList({super.key, required this.chat});
 
@@ -219,6 +223,8 @@ class ChatPagesList extends HookConsumerWidget {
     String? chatOf(AgentPage page) =>
         chats.where((each) => each.id == page.chat).firstOrNull?.name;
     final panel = ref.read(sidePanelProvider.notifier);
+    final open = ref.watch(livePagesProvider.select((live) => live.of(chat)));
+    final live = ref.read(livePagesProvider.notifier);
     // The panel draws no scrollbar, for calm, as the decisions' list does.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return ColoredBox(
@@ -229,6 +235,18 @@ class ChatPagesList extends HookConsumerWidget {
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           child: GlideColumn(
             children: [
+              if (open.isNotEmpty) ...[
+                ListSection('Open', open.length, key: const ValueKey('open')),
+                for (final page in open)
+                  LivePageRow(
+                    key: ValueKey(('live', page.id)),
+                    page: page,
+                    onTap: () {
+                      live.show(page.id);
+                      panel.openWeb(page.url, from: chat);
+                    },
+                  ),
+              ],
               for (final standing in Standing.values)
                 if (own[standing] case final pages?) ...[
                   ListSection(
@@ -275,7 +293,7 @@ class ChatPagesList extends HookConsumerWidget {
 /// title, version and what stands it where it is ([standsLabel]), muted,
 /// and, for another chat's, that chat; when its latest version came; and
 /// its file under them.
-class _PageRow extends HookWidget {
+class _PageRow extends StatelessWidget {
   const _PageRow({
     super.key,
     required this.listed,
@@ -294,10 +312,59 @@ class _PageRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
     final ListedPage(:page, :at) = listed;
     final meta = ['v${page.latestVersion}', ...standsLabel(listed), ?chat];
-    final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return ListedRow(
+      leading: Glyph(Glyphs.web, size: 14, color: palette.ink3),
+      title: page.titleLabel,
+      meta: meta.join(' · '),
+      end: at == null
+          ? null
+          : Text(
+              stampLabel(at, now),
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+      under: page.file,
+      onTap: onTap,
+    );
+  }
+}
+
+/// A row of a list of pages (design page 14's `.pl-r`; design page 19's
+/// `.op`): [leading], 16 px, its [title], [meta] muted after it, and [end]
+/// at its end, or [onHover] in its place while the pointer rests on the
+/// row, as a live page's ✕; then [under] in the mono type. A click goes to
+/// it, through [onTap]; it is grounded while the pointer rests on it.
+class ListedRow extends HookWidget {
+  const ListedRow({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.meta,
+    this.end,
+    this.onHover,
+    this.titleColor,
+    required this.under,
+    required this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+  final String? meta;
+  final Widget? end;
+  final Widget? onHover;
+
+  /// Its title's ink: the first, unless given.
+  final Color? titleColor;
+
+  final String under;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final end = hovered.value ? onHover ?? this.end : this.end;
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -320,13 +387,7 @@ class _PageRow extends HookWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 10,
               children: [
-                SizedBox(
-                  width: 16,
-                  height: 18,
-                  child: Center(
-                    child: Glyph(Glyphs.web, size: 14, color: palette.ink3),
-                  ),
-                ),
+                SizedBox(width: 16, height: 18, child: Center(child: leading)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,15 +399,16 @@ class _PageRow extends HookWidget {
                           Expanded(
                             child: Text.rich(
                               TextSpan(
-                                text: page.titleLabel,
+                                text: title,
                                 children: [
-                                  TextSpan(
-                                    text: ' · ${meta.join(' · ')}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                      color: palette.ink3,
+                                  if (meta case final meta?)
+                                    TextSpan(
+                                      text: ' · $meta',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: palette.ink3,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                               maxLines: 1,
@@ -356,16 +418,15 @@ class _PageRow extends HookWidget {
                                 fontSize: FontSizes.s,
                                 height: 18 / FontSizes.s,
                                 fontWeight: FontWeight.w500,
-                                color: palette.ink,
+                                color: titleColor ?? palette.ink,
                               ),
                             ),
                           ),
-                          if (at != null)
-                            Text(stampLabel(at, now), style: muted),
+                          ?end,
                         ],
                       ),
                       Text(
-                        page.file,
+                        under,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,

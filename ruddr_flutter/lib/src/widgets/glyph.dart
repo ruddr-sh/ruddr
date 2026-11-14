@@ -307,6 +307,47 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-left`: back on a live page's site (design page 19).
+  static const left = GlyphData([
+    PathMark(
+      'M12.5 8h-9M7 4.5L3.5 8 7 11.5',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-right`: forward on a live page's site (design page 19).
+  static const right = GlyphData([
+    PathMark(
+      'M3.5 8h9M9 4.5L12.5 8 9 11.5',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-pinf`: a live page you pinned, to stay awake (design page 19).
+  static const pinned = GlyphData([
+    PathMark('M6 2.5h4l-.6 4 2.1 2.2H4.5L6.6 6.5z'),
+    PathMark(
+      'M6 2.5h4l-.6 4 2.1 2.2H4.5L6.6 6.5z',
+      stroke: 1.2,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M8 8.7V13.5', stroke: 1.3, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-addr`: a live page's address (design page 19).
+  static const address = GlyphData([
+    PathMark(
+      'M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.9.9M9.2 6.8a2.8 '
+      '2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.9-.9',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-reload`: loads a page again.
   static const reload = GlyphData([
     PathMark(
