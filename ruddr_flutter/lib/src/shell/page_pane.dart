@@ -125,7 +125,6 @@ class PagePane extends ConsumerStatefulWidget {
     required this.shows,
     required this.goes,
     this.active = true,
-    this.up = PageUp.toPages,
     this.onBack,
     this.spot,
   });
@@ -150,15 +149,12 @@ class PagePane extends ConsumerStatefulWidget {
   /// then is what it shows seen, and Ctrl heard.
   final bool active;
 
-  /// Where its bar's ‹ goes up to, as its tip says it (A79).
-  final PageUp up;
-
-  /// Up one level, as Escape goes, in its bar's first place ([up]): from a
-  /// question or a focused thread to the margin's cards, from the cards to
-  /// the page, and from the page back to the chat's pages, the list it was
-  /// picked from, or, in a chat's panel, that chat's, however it opened
-  /// (L60), or, in a project view's, the list of the chat it belongs to
-  /// (L62); null for none, its bar having the page's icon there.
+  /// Back to Pages, in its bar's first place, from any depth (L115): the
+  /// page goes, its margin and what it holds with it, for the chat's pages,
+  /// the list it was picked from, or, in a chat's panel, that chat's,
+  /// however it opened (L60), or, in a project view's, the list of the chat
+  /// it belongs to (L62); null for none, its bar having the page's icon
+  /// there. Escape goes up one level at a time instead (A79).
   final VoidCallback? onBack;
 
   /// Where it opens, as the window Reopen replaced left it (A54): at its
@@ -1101,7 +1097,6 @@ class _PagePaneState extends ConsumerState<PagePane>
               onNoting: _toggleNoting,
               onList: _toggleList,
               onBack: widget.onBack,
-              backTip: widget.up.tip,
               onTitle: toItsCard,
               toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
@@ -1450,7 +1445,6 @@ class _PageBar extends StatelessWidget {
     required this.onNoting,
     required this.onList,
     required this.onBack,
-    required this.backTip,
     required this.onTitle,
     required this.toSend,
   });
@@ -1481,11 +1475,8 @@ class _PageBar extends StatelessWidget {
   final VoidCallback onNoting;
   final VoidCallback onList;
 
-  /// Up one level, as Escape goes; null for none.
+  /// Back to Pages, leaving the page from any depth (L115); null for none.
   final VoidCallback? onBack;
-
-  /// Where [onBack] goes, as its tip says it.
-  final String backTip;
 
   @override
   Widget build(BuildContext context) {
@@ -1530,9 +1521,9 @@ class _PageBar extends StatelessWidget {
                   spacing: expanded ? 10 : 8,
                   children: [
                     // Its tip says where it goes (navigation.md, *‹ goes up
-                    // one level*; A79).
+                    // one level*; A79, L115).
                     if (onBack != null)
-                      BackButtonGhost(label: backTip, onPressed: onBack)
+                      BackButtonGhost(label: 'Back to Pages', onPressed: onBack)
                     else
                       Glyph(Glyphs.web, size: 14, color: palette.ink3),
                     if (page != null) ...[
@@ -1702,7 +1693,9 @@ class _PhoneBar extends ConsumerWidget {
           );
     final under = [if (shown != null) 'v$shown', ?chatName].join(' · ');
     return PhoneAppBar(
-      onBack: () => Navigator.of(context).maybePop(),
+      // ← leaves the page from any depth, where the system's Back goes up
+      // the sheet's levels first, as Escape does (L115).
+      onBack: () => Navigator.of(context).pop(),
       title: DefaultTextStyle.merge(
         maxLines: 1,
         softWrap: false,

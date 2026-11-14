@@ -19,7 +19,7 @@ import 'time.dart';
 
 /// A decision's history, in the side panel in its place (the decisions
 /// page's history state, How it behaves 1 to 3; decisions-app.md, A38's
-/// answers 1 to 3): its header, with Back to the decision, its code,
+/// answers 1 to 3): its header, with Back to Decisions (L115), its code,
 /// History, its version and where it stands; its question; then, newest
 /// first, each version its agent's patches made, with what each changed and
 /// after what, when, the blocks it left, and the changed block's old words
@@ -151,7 +151,7 @@ class DecisionHistory extends HookConsumerWidget {
           DecisionHeader(
             decision: decision,
             expanded: expanded,
-            back: BackButtonGhost(label: 'Back to ${decision.codeLabel}'),
+            back: decisionBackOf(ref, step: 'Back to ${decision.codeLabel}'),
             title: 'History',
           ),
           Expanded(

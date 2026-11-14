@@ -38,15 +38,17 @@ import 'page_margin_test.dart' show p9Card;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'screen_keys_test.dart' show clickIntoScreen, showScreen;
 
-// ‹ and Escape go up one level and say where (navigation.md, *‹ goes up one
-// level*; design page 14, v9's steps 3 and 5; A79): a decision to its chat's
-// decisions, however it opened, its history to it, the expanded one's
-// thread column no level of its own; on a page, a question in the margin to
-// its cards, the cards to the page, the page to the chat's pages, by the
-// page bar's ‹ as by Escape, its tip saying where; at a list, Escape closes
-// the panel, as ✕ does. One press goes one step, the last opened first, of
-// what the window shows: the state under a panel given the window takes
-// none.
+// Escape goes up one level (navigation.md, *‹ goes up one level*; design
+// page 14, v9's steps 3 and 5; A79): a decision to its chat's decisions,
+// however it opened, its history to it, the expanded one's thread column no
+// level of its own; on a page, a question in the margin to its cards, the
+// cards to the page, the page to the chat's pages; at a list, it closes the
+// panel, as ✕ does. One press goes one step, the last opened first, of what
+// the window shows: the state under a panel given the window takes none. A
+// bar's ‹ leaves what it shows from any depth, its tip saying where (L115):
+// a decision, its history open or not, for its chat's decisions, and a
+// page, its margin, a thread or a note being written in it, for the chat's
+// pages, a note's words kept.
 
 /// Clicks Open decision on P8's card in the chat, and waits out what it
 /// moves.
@@ -75,6 +77,12 @@ Future<void> pressEscape(WidgetTester tester) async {
 
 /// The back arrow in the head of the panel's decision.
 Finder get decisionBack => inPanel(find.byType(BackButtonGhost));
+
+/// The back arrow in the head of the panel's decision's history.
+Finder get historyBack => find.descendant(
+  of: find.byType(DecisionHistory),
+  matching: find.byType(BackButtonGhost),
+);
 
 /// The chat's decisions, listed in the side panel.
 Finder get decisionsList => find.byType(ChatDecisions);
@@ -223,8 +231,40 @@ void main() {
       });
 
       testWidgets(
+        "when P8's Open decision is clicked, its history opens and then its back arrow, "
+        "then the panel lists Design pages' decisions in the history's place.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openP8FromItsCard(tester);
+          await clickHistory(tester);
+
+          await tester.tap(historyBack);
+          await letPageSettle(tester);
+
+          expect(decisionsList, findsOneWidget);
+          expect(find.byType(DecisionHistory), findsNothing);
+          expect(find.byType(DecisionPane), findsNothing);
+        },
+      );
+
+      testWidgets("when P8's Open decision is clicked and its history opens, "
+          "then the history's back arrow says Back to Decisions.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openP8FromItsCard(tester);
+
+        await clickHistory(tester);
+
+        expect(
+          tester.widget<BackButtonGhost>(historyBack).label,
+          'Back to Decisions',
+        );
+      });
+
+      testWidgets(
         "when the decisions page's Open page is clicked, landing at P9 in the margin, "
-        "then the page bar's back arrow says Back to the threads.",
+        "then the page bar's back arrow says Back to Pages.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -232,8 +272,42 @@ void main() {
 
           expect(
             tester.widget<BackButtonGhost>(pageBarBack).label,
-            'Back to the threads',
+            'Back to Pages',
           );
+        },
+      );
+
+      testWidgets(
+        "when the decisions page's Open page is clicked, landing at P9 in the margin, and then the page bar's back arrow, "
+        "then the panel lists Design pages' pages in the page's place.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openThePageFromItsCard(tester);
+
+          await tester.tap(pageBarBack);
+          await letPageSettle(tester);
+
+          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
+        },
+      );
+
+      testWidgets(
+        "when Where things stand opens at your note n1's thread in the margin, and then the page bar's back arrow, "
+        "then the panel lists Design pages' pages in the page's place.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openPageIn(
+            tester,
+            id: HerdrPages.state.id,
+            shows: const PageNoteShows('n1'),
+          );
+
+          await tester.tap(pageBarBack);
+          await letPageSettle(tester);
+
+          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
         },
       );
 
@@ -251,7 +325,7 @@ void main() {
 
       testWidgets(
         'when the decisions page opens with its threads away and Threads is clicked, '
-        "then the page bar's back arrow says Back to the page.",
+        "then the page bar's back arrow says Back to Pages.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openPageIn(tester, id: PagesPage.id);
@@ -261,14 +335,14 @@ void main() {
 
           expect(
             tester.widget<BackButtonGhost>(pageBarBack).label,
-            'Back to the page',
+            'Back to Pages',
           );
         },
       );
 
       testWidgets(
         "when the decisions page opens with its threads away, Threads is clicked and then the page bar's back arrow, "
-        'then the margin closes, the page staying.',
+        "then the panel lists Design pages' pages in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openPageIn(tester, id: PagesPage.id);
@@ -278,14 +352,14 @@ void main() {
           await tester.tap(pageBarBack);
           await letPageSettle(tester);
 
-          expect(theMargin, findsNothing);
-          expect(find.byType(PagePane), findsOneWidget);
+          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
         },
       );
 
       testWidgets(
         "when P9 opens in the margin beside its page given the window, as wide as a full-HD screen's, and the page bar's back arrow is clicked, "
-        "then the margin shows the page's cards in P9's place, the page staying.",
+        "then the panel lists Design pages' pages in the page's place, still given the window.",
         (tester) async {
           await startWithPage(
             tester,
@@ -305,12 +379,15 @@ void main() {
           await tester.tap(pageBarBack);
           await letPageSettle(tester);
 
+          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
           expect(
-            inPage(find.bySemanticsLabel('Back to the threads')),
-            findsNothing,
+            find.descendant(
+              of: sidePanel,
+              matching: find.bySemanticsLabel('Collapse'),
+            ),
+            findsOneWidget,
           );
-          expect(inPage(find.bySemanticsLabel(RegExp(r'^P9\b'))), findsOne);
-          expect(theMargin, findsOneWidget);
         },
       );
 
@@ -388,30 +465,29 @@ void main() {
         await letPageSettle(tester);
       }
 
-      testWidgets(
-        "when the page bar's back arrow puts the margin away and Escape is pressed, "
-        "then the panel lists Design pages' pages in the page's place, as the bar's back arrow said.",
-        (tester) async {
-          await writeTheNote(tester);
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
+      testWidgets("when the page bar's back arrow is clicked, "
+          "then the panel lists Design pages' pages in the page's place.", (
+        tester,
+      ) async {
+        await writeTheNote(tester);
 
-          await pressEscape(tester);
+        await tester.tap(pageBarBack);
+        await letPageSettle(tester);
 
-          expect(find.byType(ChatPagesList), findsOneWidget);
-          expect(find.byType(PagePane), findsNothing);
-        },
-      );
+        expect(find.byType(ChatPagesList), findsOneWidget);
+        expect(find.byType(PagePane), findsNothing);
+      });
 
       testWidgets(
-        "when the page bar's back arrow puts the margin away and Threads brings it back, "
+        "when the page bar's back arrow is clicked, the page opens again and its rule is clicked, "
         'then the new note still holds Make the label clearer.',
         (tester) async {
           await writeTheNote(tester);
           await tester.tap(pageBarBack);
           await letPageSettle(tester);
 
-          await tester.tap(threadsButton);
+          await openPageIn(tester, id: PagesPage.id);
+          web.shown.tell(ruleClicked());
           await letPageSettle(tester);
 
           expect(

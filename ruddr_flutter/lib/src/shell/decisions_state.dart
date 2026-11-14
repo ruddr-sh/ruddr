@@ -419,22 +419,18 @@ ChatId? decisionsBackOf(
   ChatId? decisionChat,
 }) => panel.decisionsOf ?? (owner is ChatId ? owner : decisionChat);
 
-/// Where a page's ‹ and Escape go up to (navigation.md, *‹ goes up one
-/// level*; A79), as the bar's ‹ says it ([tip]).
+/// Where Escape goes up to from a page, one level at a time (navigation.md,
+/// *‹ goes up one level*; A79); the page bar's ‹ leaves the page from any
+/// of them (L115).
 enum PageUp {
   /// From a question or a focused thread in the margin, to its cards.
-  toThreads('Back to the threads'),
+  toThreads,
 
   /// From the cards in the margin, to the page alone.
-  toPage('Back to the page'),
+  toPage,
 
   /// From the page, to the chat's pages.
-  toPages('Back to Pages');
-
-  const PageUp(this.tip);
-
-  /// What the page bar's ‹ says.
-  final String tip;
+  toPages,
 }
 
 /// Where a page showing [shows] beside it, its threads in the margin while
@@ -881,7 +877,29 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// Goes up one level from what the panel shows, as its ‹ and Escape do
+  /// Leaves what the panel shows for where it came from, as its bar's ‹
+  /// does from any depth (L115; the owner, 2026-11-14: "back and Esc are
+  /// different"): a decision, its history or a version of it open or not,
+  /// for its chat's decisions ([backToDecisions]); a page, its margin, a
+  /// thread, a question or a note being written in it open or not, for its
+  /// chat's pages ([backToPages]), the margin and what it holds going with
+  /// it, a note's words kept by its box; and, with nowhere to go back to,
+  /// the panel closing as ✕ closes it.
+  void leave() {
+    final shown = state;
+    if (!shown.open) return;
+    switch (shown.shows) {
+      case PanelKind.decisions when shown.decision != null:
+        if (!backToDecisions()) close();
+      case PanelKind.pages
+          when shown.agentPage != null || shown.webPage != null:
+        if (!backToPages()) close();
+      case _:
+        close();
+    }
+  }
+
+  /// Goes up one level from what the panel shows, as Escape does
   /// (navigation.md, *‹ goes up one level*; A79): a version to its history,
   /// the history to its decision, the decision to its chat's decisions, the
   /// expanded one's thread column no level of its own; on a page, a

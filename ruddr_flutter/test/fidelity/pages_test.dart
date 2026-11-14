@@ -635,12 +635,12 @@ Future<FakePageWeb> drawPhonePage(
 Rect phoneRule(int index) => Rect.fromLTWH(24, 86.0 + 26 * index, 326, 16);
 
 /// Puts away the sheet Open page brought up at P9, the question waiting
-/// on you (A67c), as ← does twice, the question going back to the sheet's
-/// list first (A78), and waits out what that moves: the page bare, as v3
-/// draws it.
+/// on you (A67c), as Android's Back does twice, the question going back to
+/// the sheet's list first (A78; ← leaves the page since L115), and waits
+/// out what that moves: the page bare, as v3 draws it.
 Future<void> putThreadsAway(WidgetTester tester) async {
   for (var back = 0; back < 2; back++) {
-    await tester.tap(inPage(find.bySemanticsLabel('Back')));
+    await tester.binding.handlePopRoute();
     await letPageSettle(tester);
   }
 }

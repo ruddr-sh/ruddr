@@ -1065,9 +1065,6 @@ class _PagesShows extends ConsumerWidget {
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
     final panel = ref.read(sidePanelProvider.notifier);
     final back = panel.backToPages;
-    // A page's ‹ takes Escape's one step, from a question or the margin's
-    // cards too (A79).
-    final pageUp = pageUpOf(shown.pageShows, threads: shown.pageThreads);
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1094,8 +1091,9 @@ class _PagesShows extends ConsumerWidget {
             shows: shown.pageShows,
             goes: shown.pageGoes,
             active: active,
-            up: pageUp,
-            onBack: pagesBack || pageUp != PageUp.toPages ? panel.up : null,
+            // A page's ‹ leaves it from any depth, where Escape steps
+            // (L115).
+            onBack: pagesBack ? panel.leave : null,
             spot: shown.spot,
           ),
         ),

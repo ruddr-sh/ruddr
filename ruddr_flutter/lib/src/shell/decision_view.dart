@@ -50,9 +50,9 @@ import 'time.dart';
 /// Its header's History shows its history in its place, and Copy copies its
 /// id. With a [version], it is that older version, which Show opens from the
 /// history, read-only (the history state, How it behaves 3): its words as
-/// they were, nothing to pick, no captures, thread or field, and Back to the
-/// history in its header. [onPage], it is a page's question in the column
-/// beside the drawing, with Back to the page's list. The panel gives it what
+/// they were, nothing to pick, no captures, thread or field, and Back to
+/// Decisions in its header ([decisionBackOf]). [onPage], it is a page's
+/// question in the column beside the drawing, with Back to the page's list. The panel gives it what
 /// it shows of the decision whole, so that it stays as it was as the panel
 /// slides out.
 class DecisionPane extends HookConsumerWidget {
@@ -240,7 +240,7 @@ class DecisionPane extends HookConsumerWidget {
             DecisionHeader(
               decision: decision,
               expanded: expanded,
-              back: const BackButtonGhost(label: 'Back to the history'),
+              back: decisionBackOf(ref, step: 'Back to the history'),
               version: version,
               stands: false,
             )
@@ -251,14 +251,7 @@ class DecisionPane extends HookConsumerWidget {
               // It goes back to its chat's decisions, however it opened
               // (navigation.md, *‹ goes up one level*; A79); on its page,
               // the margin's head goes back (A78).
-              back: onPage || ref.watch(decisionsBackProvider) == null
-                  ? null
-                  : BackButtonGhost(
-                      label: 'Back to Decisions',
-                      onPressed: ref
-                          .read(sidePanelProvider.notifier)
-                          .backToDecisions,
-                    ),
+              back: onPage ? null : decisionBackOf(ref),
               // Its head's links (navigation.md, *A thing's head carries
               // its links*): its code and topic go back to where it was
               // asked, its card in the chat, or its page for a page's
@@ -1119,6 +1112,21 @@ class BackButtonGhost extends ConsumerWidget {
       onPressed: onPressed ?? ref.read(sidePanelProvider.notifier).back,
     ),
   );
+}
+
+/// A decision's ‹ in the side panel, in its header, its history's or a
+/// version's: Back to Decisions, which leaves it for its chat's decisions
+/// from any of them (navigation.md, *‹ goes up one level*; A79, L115),
+/// where Escape goes up one level at a time. With no list to go back to,
+/// [step], the panel's Back up one level, its tip saying where, or none.
+Widget? decisionBackOf(WidgetRef ref, {String? step}) {
+  if (ref.watch(decisionsBackProvider) != null) {
+    return BackButtonGhost(
+      label: 'Back to Decisions',
+      onPressed: ref.read(sidePanelProvider.notifier).backToDecisions,
+    );
+  }
+  return step == null ? null : BackButtonGhost(label: step);
 }
 
 /// Where a page's [question] stands, as its card in the page's margin and

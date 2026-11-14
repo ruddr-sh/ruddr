@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -105,12 +106,14 @@ void main() {
       });
 
       testWidgets('when you click History, '
-          "then the history's header goes back to P8.", (tester) async {
+          "then the history's header goes back to the chat's decisions.", (
+        tester,
+      ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await clickHistory(tester);
 
-        expect(inHistory(find.byTooltip('Back to P8')), findsOneWidget);
+        expect(inHistory(find.byTooltip('Back to Decisions')), findsOneWidget);
       });
 
       testWidgets('when you click History, '
@@ -292,12 +295,12 @@ void main() {
       ),
     );
 
-    testWidgets('when you click Back to P8, '
+    testWidgets('when you press Escape, '
         'then the decision shows again in its place.', (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
       await clickHistory(tester);
 
-      await tester.tap(inHistory(find.byTooltip('Back to P8')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await settle(tester);
 
@@ -361,13 +364,13 @@ void main() {
     });
 
     testWidgets('when you click Show v1, '
-        "then v1's header goes back to the history.", (tester) async {
+        "then v1's header goes back to the chat's decisions.", (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
       await clickHistory(tester);
 
       await clickInHistory(tester, 'Show v1');
 
-      expect(inPanel(find.byTooltip('Back to the history')), findsOneWidget);
+      expect(inPanel(find.byTooltip('Back to Decisions')), findsOneWidget);
     });
 
     testWidgets('when you click Show v1, '
@@ -525,21 +528,35 @@ void main() {
     });
   });
 
-  group(
-    "Given P8's v1 shown from its history, v2 the newest you had seen,",
-    () {
-      late FakeBackend backend;
+  group("Given P8's v1 shown from its history, v2 the newest you had seen,", () {
+    late FakeBackend backend;
 
-      setUp(
-        () => backend = DecisionsPage.backend(
-          decisions: DecisionsPage.decisionsWith(p8AtV2),
-          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
-          versions: {(DecisionsPage.p8.id, 1): DecisionsPage.p8View},
-        ),
-      );
+    setUp(
+      () => backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(p8AtV2),
+        views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+        versions: {(DecisionsPage.p8.id, 1): DecisionsPage.p8View},
+      ),
+    );
 
-      testWidgets('when its agent patches B as v3, '
-          'then v3 is not marked seen while v1 shows.', (tester) async {
+    testWidgets('when its agent patches B as v3, '
+        'then v3 is not marked seen while v1 shows.', (tester) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      await clickHistory(tester);
+      await clickInHistory(tester, 'Show v1');
+
+      backend.patch(DecisionsPage.p8.id, p8V3());
+      await deliver(tester);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(backend.seen, isNot(contains((DecisionsPage.p8.id, 3))));
+    });
+
+    testWidgets(
+      'when its agent patches B as v3, and Escape goes back to P8 through the history, '
+      'then v3 is marked seen as P8 shows it.',
+      (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await clickHistory(tester);
         await clickInHistory(tester, 'Show v1');
@@ -548,50 +565,34 @@ void main() {
         await deliver(tester);
         await deliver(tester);
         await settle(tester);
-
-        expect(backend.seen, isNot(contains((DecisionsPage.p8.id, 3))));
-      });
-
-      testWidgets('when its agent patches B as v3, and you go back to P8, '
-          'then v3 is marked seen as P8 shows it.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
-        await clickHistory(tester);
-        await clickInHistory(tester, 'Show v1');
-
-        backend.patch(DecisionsPage.p8.id, p8V3());
-        await deliver(tester);
-        await deliver(tester);
-        await settle(tester);
-        await tester.tap(inPanel(find.byTooltip('Back to the history')));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
         await settle(tester);
-        await tester.tap(inHistory(find.byTooltip('Back to P8')));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
         await settle(tester);
 
         expect(backend.seen, contains((DecisionsPage.p8.id, 3)));
-      });
+      },
+    );
 
-      testWidgets('when its agent patches B as v3, and you close the panel, '
-          'then v3 is not marked seen as the panel slides out.', (
-        tester,
-      ) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
-        await clickHistory(tester);
-        await clickInHistory(tester, 'Show v1');
-        backend.patch(DecisionsPage.p8.id, p8V3());
-        await deliver(tester);
-        await deliver(tester);
-        await settle(tester);
+    testWidgets('when its agent patches B as v3, and you close the panel, '
+        'then v3 is not marked seen as the panel slides out.', (tester) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      await clickHistory(tester);
+      await clickInHistory(tester, 'Show v1');
+      backend.patch(DecisionsPage.p8.id, p8V3());
+      await deliver(tester);
+      await deliver(tester);
+      await settle(tester);
 
-        await tester.tap(find.bySemanticsLabel('Close the panel'));
-        await tester.pump();
-        await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Close the panel'));
+      await tester.pump();
+      await settle(tester);
 
-        expect(backend.seen, isNot(contains((DecisionsPage.p8.id, 3))));
-      });
-    },
-  );
+      expect(backend.seen, isNot(contains((DecisionsPage.p8.id, 3))));
+    });
+  });
 
   testWidgets(
     "Given P8 at v2, its agent having rewritten its context's link to its notes, "

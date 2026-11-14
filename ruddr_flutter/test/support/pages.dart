@@ -542,18 +542,14 @@ Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
 Finder inMargin(Finder finder) =>
     find.descendant(of: theMargin, matching: finder);
 
-/// The page bar's ‹, which goes up one level as Escape does, its tip saying
-/// where (A79).
+/// The page bar's ‹, which leaves the page for the chat's pages from any
+/// depth, its tip saying where (L115).
 Finder get pageBarBack => inPage(find.byType(BackButtonGhost));
 
-/// Clicks the page bar's ‹ up from a question in the margin to the chat's
-/// pages (A79): to the margin's cards, to the page, and then, by its tip,
-/// Back to Pages, waiting out what each moves.
+/// Clicks the page bar's ‹ from a question in the margin, by its tip, Back
+/// to Pages, which leaves the page for the chat's pages at once (L115), and
+/// waits out what it moves.
 Future<void> backFromQuestionToPages(WidgetTester tester) async {
-  await tester.tap(pageBarBack);
-  await letPageSettle(tester);
-  await tester.tap(pageBarBack);
-  await letPageSettle(tester);
   await tester.tap(backToPages);
   await letPageSettle(tester);
 }
