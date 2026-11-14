@@ -30,6 +30,8 @@ changes:
   - list:
 chat:
   - page:
+  - links:
+  - removeLink:
   - watch:
   - setDraft:
   - image:

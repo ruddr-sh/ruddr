@@ -11,7 +11,11 @@ import 'team_calls.dart';
 /// lines only mark a call running until its output, since their user
 /// messages carry injected context such as AGENTS.md.
 final class CodexAdapter implements TranscriptAdapter {
-  const CodexAdapter();
+  const CodexAdapter({this.toolLimit = toolTextLimit});
+
+  /// The most of a command's output its items carry, in UTF-8 bytes; null
+  /// for all of it ([adapterFor]).
+  final int? toolLimit;
 
   /// Codex takes a message into the running turn: no queue to rebuild.
   @override
@@ -164,7 +168,10 @@ final class CodexAdapter implements TranscriptAdapter {
     Map<dynamic, dynamic> item,
     DateTime at,
   ) {
-    final output = toolText('${item['aggregated_output'] ?? ''}');
+    final output = toolText(
+      '${item['aggregated_output'] ?? ''}',
+      limit: toolLimit,
+    );
     final script = _command(item['command']);
     if (teamCallOf(script) case final call?) {
       // One line holds the call and what the CLI printed.

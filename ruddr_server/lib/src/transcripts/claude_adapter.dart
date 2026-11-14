@@ -7,7 +7,11 @@ import 'team_calls.dart';
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
 final class ClaudeAdapter implements TranscriptAdapter {
-  const ClaudeAdapter();
+  const ClaudeAdapter({this.toolLimit = toolTextLimit});
+
+  /// The most of a tool's text its items carry, in UTF-8 bytes; null for
+  /// all of it ([adapterFor]).
+  final int? toolLimit;
 
   /// Its queue's operations, and the turn's end, where the queue is empty:
   /// every `system/turn_duration` of the 2.1.319 probes follows the dequeue
@@ -185,16 +189,26 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final structured = json['toolUseResult'];
     String? url;
     String? title;
+    String? path;
+    int? version;
     if (structured is Map) {
       if (structured['url'] case final String value) url = value;
       if (structured['title'] case final String value) title = value;
+      // An artifact's publish, as its result tells it (S103): its file,
+      // and its number among the address's publishes, `seq`, as v3 counts
+      // them (its `version` is an id).
+      if (structured['path'] case final String value) path = value;
+      if (structured['seq'] case final int value) version = value;
     }
-    final text = toolText(switch (structured) {
-      // SendMessage's refusal, as the agents' CLI words one (S49).
-      {'success': false, 'message': final String message} =>
-        'not sent: ${oneLine(message)}',
-      _ => _resultText(block['content']),
-    });
+    final text = toolText(
+      switch (structured) {
+        // SendMessage's refusal, as the agents' CLI words one (S49).
+        {'success': false, 'message': final String message} =>
+          'not sent: ${oneLine(message)}',
+        _ => _resultText(block['content']),
+      },
+      limit: toolLimit,
+    );
     return ItemEntry(
       chatItem(
         id: id,
@@ -205,6 +219,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
         truncated: text.truncated,
         artifactUrl: url,
         artifactTitle: url == null ? null : title,
+        artifactPath: url == null ? null : path,
+        artifactVersion: url == null ? null : version,
       ),
     );
   }
@@ -352,7 +368,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     DateTime at,
     String? messageId,
   ) {
-    final text = toolText(_resultText(block['content']));
+    final text = toolText(_resultText(block['content']), limit: toolLimit);
     return ItemEntry(
       chatItem(
         id: id,
@@ -459,6 +475,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         at: at,
         artifactUrl: url,
         artifactTitle: stringOf(json['title']),
+        artifactPath: stringOf(json['path']),
       ),
     );
   }

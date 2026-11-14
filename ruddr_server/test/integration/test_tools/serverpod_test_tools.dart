@@ -82,6 +82,8 @@ import 'package:ruddr_server/src/generated/threads/chat_thread.dart'
     as _ism7id8u;
 import 'package:ruddr_server/src/generated/threads/thread_event.dart'
     as _ict4g0a8;
+import 'package:ruddr_server/src/generated/transcripts/chat_links.dart'
+    as _i0euv3o4;
 import 'package:ruddr_server/src/generated/transcripts/chat_page.dart'
     as _in4z0o0f;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -1250,6 +1252,72 @@ class _ChatEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_in4z0o0f.ChatPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0euv3o4.ChatLinks> links(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'links',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'links',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0euv3o4.ChatLinks>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> removeLink(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String url,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'removeLink',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'removeLink',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'url': url,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

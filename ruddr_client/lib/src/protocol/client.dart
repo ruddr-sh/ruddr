@@ -78,6 +78,8 @@ import 'package:ruddr_client/src/protocol/threads/chat_thread.dart'
     as _imjp6pcz;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
+import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
+    as _ih1mcj77;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -495,6 +497,33 @@ class EndpointChat extends _isc.EndpointRef {
     {
       'chatId': chatId,
       'before': before,
+    },
+  );
+
+  /// What the chat's Pages lists after its open pages (S103; live.md, The
+  /// chat's Pages; in place of SPEC §12.3's artifacts.list): its artifacts,
+  /// then every link that went by in it, each once, the newest first, read
+  /// from its agent's record, local ones marked; none you removed, until
+  /// it goes by again.
+  _ida.Future<_ih1mcj77.ChatLinks> links(int chatId) =>
+      caller.callServerEndpoint<_ih1mcj77.ChatLinks>(
+        'chat',
+        'links',
+        {'chatId': chatId},
+      );
+
+  /// Removes the link to [url] from the chat's Pages (S103), on every
+  /// device, until it goes by in the chat again. An agent's process is
+  /// refused (§20, Only the app speaks for you).
+  _ida.Future<void> removeLink(
+    int chatId,
+    String url,
+  ) => caller.callServerEndpoint<void>(
+    'chat',
+    'removeLink',
+    {
+      'chatId': chatId,
+      'url': url,
     },
   );
 

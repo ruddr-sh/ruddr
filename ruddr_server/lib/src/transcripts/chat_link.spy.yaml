@@ -1,0 +1,22 @@
+### A link that went by in a chat (S103; live.md, The chat's Pages): in
+### your words, its agent's, or an agent's to or from it, as the bubble
+### links them; in a call its agent made, as its line sums it up; or an
+### address one of its commands printed, local or not.
+class: ChatLink
+fields:
+  ### Its address: http or https, its scheme and host lowercased, an empty
+  ### path as `/`, the rest as written. A bare local address, as
+  ### `localhost:5173`, reads as http.
+  url: String
+  ### When it last went by.
+  at: DateTime
+  ### The words of the latest Markdown link to it that aren't its address;
+  ### null for none.
+  title: String?
+  ### The call it last went by in, as its line sums it up, as a command;
+  ### null when that was a message.
+  from: String?
+  ### On your own machines: localhost and *.localhost, 127.0.0.0/8,
+  ### 0.0.0.0, ::1, 10/8, 172.16/12, 192.168/16, *.local, and the
+  ### tailnet's 100.64.0.0/10 and *.ts.net.
+  local: bool

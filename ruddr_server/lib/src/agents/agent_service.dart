@@ -18,6 +18,7 @@ import '../roles/roles.dart';
 import '../team/tokens.dart';
 import '../transcripts/adapter.dart'
     show leadingImagePlaceholders, skillsNote, withImageMarks;
+import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
@@ -328,6 +329,10 @@ final class AgentService {
 
   /// Each chat's seens (S82), written one at a time in the order they came.
   final _seens = <int, Future<void>>{};
+
+  /// Each chat's links removed from its Pages (S103), written one at a
+  /// time in the order they came.
+  final _linkRemovals = <int, Future<void>>{};
 
   /// Each chat's reads of its answers to you (S82), and its news (S89),
   /// written one at a time in the order they came.
@@ -1121,6 +1126,56 @@ final class AgentService {
       }),
     );
     return marked;
+  }
+
+  /// Removes the link to [url] from chat [chatId]'s Pages (S103; live.md,
+  /// The chat's Pages): its row keeps its address with the server's clock
+  /// now, so neither app lists it, across restarts, until it goes by in the
+  /// chat after that. Written one at a time, in the order they came.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `invalid` for an address that isn't a web page's.
+  Future<void> removeLink(int chatId, String url) async {
+    if (!_isLoaded) await loaded;
+    if (!_chats.containsKey(chatId)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final key = linkKey(url);
+    if (key == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'not a web page\'s address: $url',
+      );
+    }
+    final previous = _linkRemovals[chatId] ?? Future<void>.value();
+    final removed = previous.then((_) async {
+      await withSession((db) async {
+        final row = await Chat.db.findById(db, chatId);
+        if (row == null) return;
+        await Chat.db.updateRow(
+          db,
+          row.copyWith(
+            removedLinks: {...?row.removedLinks, key: _now().toUtc()},
+          ),
+          columns: (t) => [t.removedLinks],
+        );
+      });
+    });
+    final tracked = _linkRemovals[chatId] = removed.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_linkRemovals[chatId], tracked)) {
+          _linkRemovals.remove(chatId);
+        }
+      }),
+    );
+    return removed;
   }
 
   /// Keeps on chat [chatId]'s row what the server read of its answers to

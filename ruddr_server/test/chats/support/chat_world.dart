@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/team/member_asks.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -51,8 +52,10 @@ final class ChatWorld {
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
-  /// pages are read as it reads them. [hcTerminals] are the terminals hc
-  /// holds as the server starts, as hc sends their records. [beforeRows]
+  /// pages are read as it reads them; with [links], what its transcripts
+  /// told of links is kept as it keeps it (S103). [hcTerminals] are the
+  /// terminals hc holds as the server starts, as hc sends their records.
+  /// [beforeRows]
   /// runs once the agents start, before the rail's rows and their tails, as
   /// `run` starts the threads there (S94). On [core] and its [terminals],
   /// it is a server started again on the hc a first one left; a session
@@ -74,6 +77,7 @@ final class ChatWorld {
     OutsideSessions? outside,
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    ChatLinkReader? links,
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
   }) async {
@@ -121,6 +125,7 @@ final class ChatWorld {
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
       images: images,
+      links: links,
       pager: pager,
     );
     final world = ChatWorld._(

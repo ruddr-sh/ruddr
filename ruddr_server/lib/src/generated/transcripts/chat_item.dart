@@ -34,6 +34,8 @@ abstract class ChatItem
     this.toolSummary,
     this.artifactUrl,
     this.artifactTitle,
+    this.artifactPath,
+    this.artifactVersion,
     required this.running,
     required this.queued,
     bool? held,
@@ -71,6 +73,8 @@ abstract class ChatItem
     String? toolSummary,
     String? artifactUrl,
     String? artifactTitle,
+    String? artifactPath,
+    int? artifactVersion,
     required bool running,
     required bool queued,
     bool? held,
@@ -111,6 +115,8 @@ abstract class ChatItem
       toolSummary: jsonSerialization['toolSummary'] as String?,
       artifactUrl: jsonSerialization['artifactUrl'] as String?,
       artifactTitle: jsonSerialization['artifactTitle'] as String?,
+      artifactPath: jsonSerialization['artifactPath'] as String?,
+      artifactVersion: jsonSerialization['artifactVersion'] as int?,
       running: _is.BoolJsonExtension.fromJson(jsonSerialization['running']),
       queued: _is.BoolJsonExtension.fromJson(jsonSerialization['queued']),
       held: jsonSerialization['held'] == null
@@ -195,6 +201,14 @@ abstract class ChatItem
   String? artifactUrl;
 
   String? artifactTitle;
+
+  /// The file an artifact was published from, as Claude's record names it
+  /// (S103): its `frame-link`'s path, or its publish's.
+  String? artifactPath;
+
+  /// An artifact publish's number among its address's, as `v3` counts it
+  /// (S103): its result's `seq`.
+  int? artifactVersion;
 
   /// A call with no result in what the server read after it. A later
   /// result with the same toolCallId ends it.
@@ -308,6 +322,8 @@ abstract class ChatItem
     String? toolSummary,
     String? artifactUrl,
     String? artifactTitle,
+    String? artifactPath,
+    int? artifactVersion,
     bool? running,
     bool? queued,
     bool? held,
@@ -347,6 +363,8 @@ abstract class ChatItem
       if (toolSummary != null) 'toolSummary': toolSummary,
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
+      if (artifactPath != null) 'artifactPath': artifactPath,
+      if (artifactVersion != null) 'artifactVersion': artifactVersion,
       'running': running,
       'queued': queued,
       'held': held,
@@ -455,6 +473,8 @@ class _ChatItemImpl extends ChatItem {
     String? toolSummary,
     String? artifactUrl,
     String? artifactTitle,
+    String? artifactPath,
+    int? artifactVersion,
     required bool running,
     required bool queued,
     bool? held,
@@ -490,6 +510,8 @@ class _ChatItemImpl extends ChatItem {
          toolSummary: toolSummary,
          artifactUrl: artifactUrl,
          artifactTitle: artifactTitle,
+         artifactPath: artifactPath,
+         artifactVersion: artifactVersion,
          running: running,
          queued: queued,
          held: held,
@@ -531,6 +553,8 @@ class _ChatItemImpl extends ChatItem {
     Object? toolSummary = _Undefined,
     Object? artifactUrl = _Undefined,
     Object? artifactTitle = _Undefined,
+    Object? artifactPath = _Undefined,
+    Object? artifactVersion = _Undefined,
     bool? running,
     bool? queued,
     bool? held,
@@ -569,6 +593,10 @@ class _ChatItemImpl extends ChatItem {
       artifactTitle: artifactTitle is String?
           ? artifactTitle
           : this.artifactTitle,
+      artifactPath: artifactPath is String? ? artifactPath : this.artifactPath,
+      artifactVersion: artifactVersion is int?
+          ? artifactVersion
+          : this.artifactVersion,
       running: running ?? this.running,
       queued: queued ?? this.queued,
       held: held ?? this.held,

@@ -17,6 +17,12 @@ fields:
   toolSummary: String?
   artifactUrl: String?
   artifactTitle: String?
+  ### The file an artifact was published from, as Claude's record names it
+  ### (S103): its `frame-link`'s path, or its publish's.
+  artifactPath: String?, scope=serverOnly
+  ### An artifact publish's number among its address's, as `v3` counts it
+  ### (S103): its result's `seq`.
+  artifactVersion: int?, scope=serverOnly
   ### A call with no result in what the server read after it. A later
   ### result with the same toolCallId ends it.
   running: bool

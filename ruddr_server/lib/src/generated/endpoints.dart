@@ -736,6 +736,49 @@ class Endpoints extends _is.EndpointDispatch {
                 before: params['before'],
               ),
         ),
+        'links': _is.MethodConnector(
+          name: 'links',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).links(
+                session,
+                params['chatId'],
+              ),
+        ),
+        'removeLink': _is.MethodConnector(
+          name: 'removeLink',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'url': _is.ParameterDescription(
+              name: 'url',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chat'] as _islzekqx.ChatEndpoint).removeLink(
+                    session,
+                    params['chatId'],
+                    params['url'],
+                  ),
+        ),
         'setDraft': _is.MethodConnector(
           name: 'setDraft',
           params: {

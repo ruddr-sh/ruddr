@@ -10,6 +10,7 @@ import '../hc/gateway.dart';
 import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'adapter.dart';
+import 'chat_links.dart';
 import 'chat_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
@@ -72,10 +73,12 @@ final class TranscriptService {
     this.compactionCause,
     this.recordedLines,
     this.images,
+    ChatLinkReader? links,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}),
+       _links = links ?? ChatLinkReader();
 
   final HcGateway gateway;
   final WithSession withSession;
@@ -115,6 +118,10 @@ final class TranscriptService {
 
   final TranscriptPager Function(TranscriptAdapter adapter) _pager;
   final void Function(String message) _log;
+
+  /// What each transcript told of its chat's artifacts and links (S103),
+  /// kept where it says; in memory alone without one given.
+  final ChatLinkReader _links;
   final _rows = <int, Map<String, ChatTranscript>>{};
   final _pending = <int, Future<void>>{};
   final _tails = <int, Set<ChatTail>>{};
@@ -157,6 +164,22 @@ final class TranscriptService {
     await _pending[chatId];
     final rows = await _load(chatId);
     return rows.values.toList()..sort(_order);
+  }
+
+  /// Chat [chatId]'s artifacts and links (S103; live.md, The chat's Pages),
+  /// read from all its transcripts, what each told kept, across restarts
+  /// too, and only what was added read again; none of the links its row
+  /// says you removed, unless one went by after that. None for a chat this
+  /// server doesn't have.
+  Future<ChatLinks> links(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return ChatLinks(artifacts: [], links: []);
+    final transcripts = await transcriptsOf(chatId);
+    // The row as kept: your removals, from either app.
+    final row = await withSession((db) => Chat.db.findById(db, chatId));
+    return _links.read(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ], removed: row?.removedLinks);
   }
 
   /// The model, effort and permission mode chat [chatId]'s newest

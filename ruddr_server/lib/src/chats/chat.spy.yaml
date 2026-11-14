@@ -155,3 +155,7 @@ fields:
   ### until its coordinator's agent is in; cleared once its agent is in,
   ### or when it didn't come in. A restart takes each wait up again.
   comingIn: ComingIn?
+  ### The links you removed from its Pages (S103; live.md, The chat's
+  ### Pages), each by its address (ChatLink.url) with when: kept off them
+  ### until it goes by again after that.
+  removedLinks: Map<String, DateTime>?, scope=serverOnly

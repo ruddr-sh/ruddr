@@ -73,6 +73,18 @@ final class ChatStreams {
     }
   }
 
+  /// [chatId]'s artifacts and every link that went by in it, each once, the
+  /// newest first, read from its agent's record (S103; live.md, The chat's
+  /// Pages); none you removed from its Pages, until it goes by again.
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't
+  /// have. While the server starts, it waits for the chat rows.
+  Future<ChatLinks> links(int chatId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    _chat(chatId);
+    return transcripts.links(chatId);
+  }
+
   /// [chatId]'s live stream. Its `resync` holds the agent's status, its
   /// pending approvals and the messages in Claude's queue now, as its
   /// transcript records them (§9.4); items come as the

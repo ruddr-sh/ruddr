@@ -147,8 +147,11 @@ import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
 import 'threads/thread_span.dart' as _iyrddyu2;
 import 'threads/thread_span_kind.dart' as _i1ay4d2v;
+import 'transcripts/artifact_link.dart' as _i8luflfn;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
+import 'transcripts/chat_link.dart' as _i2iyzbpy;
+import 'transcripts/chat_links.dart' as _itw8g5u8;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
@@ -276,8 +279,11 @@ export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
 export 'threads/thread_span.dart';
 export 'threads/thread_span_kind.dart';
+export 'transcripts/artifact_link.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
+export 'transcripts/chat_link.dart';
+export 'transcripts/chat_links.dart';
 export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
@@ -419,8 +425,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5eujt25.ThreadEventKind>,
           _is.getType<_iyrddyu2.ThreadSpan>,
           _is.getType<_i1ay4d2v.ThreadSpanKind>,
+          _is.getType<_i8luflfn.ArtifactLink>,
           _is.getType<_i9o1x8ky.ChatItem>,
           _is.getType<_isft1r15.ChatItemKind>,
+          _is.getType<_i2iyzbpy.ChatLink>,
+          _is.getType<_itw8g5u8.ChatLinks>,
           _is.getType<_imp8ll7y.ChatPage>,
           _is.getType<_i2omzmyl.ChatPageLead>,
           _is.getType<_i6c78sgh.ChatTranscript>,
@@ -548,8 +557,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5eujt25.ThreadEventKind?>,
           _is.getType<_iyrddyu2.ThreadSpan?>,
           _is.getType<_i1ay4d2v.ThreadSpanKind?>,
+          _is.getType<_i8luflfn.ArtifactLink?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
           _is.getType<_isft1r15.ChatItemKind?>,
+          _is.getType<_i2iyzbpy.ChatLink?>,
+          _is.getType<_itw8g5u8.ChatLinks?>,
           _is.getType<_imp8ll7y.ChatPage?>,
           _is.getType<_i2omzmyl.ChatPageLead?>,
           _is.getType<_i6c78sgh.ChatTranscript?>,
@@ -569,6 +581,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ir1itzfs.ServerChange>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
+          _is.getType<Map<String, DateTime>>,
+          _is.getType<Map<String, DateTime>?>,
           _is.getType<List<_i9o1x8ky.ChatItem>>,
           _is.getType<List<_i9o1x8ky.ChatItem>?>,
           _is.getType<List<String>?>,
@@ -601,6 +615,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_i57mmuz2.ChatThread>>,
           _is.getType<List<_i57mmuz2.ChatThread>?>,
+          _is.getType<List<_i8luflfn.ArtifactLink>>,
+          _is.getType<List<_i2iyzbpy.ChatLink>>,
           _is.getType<List<_iozmkkfm.FoundRepository>>,
           _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<int>>,
@@ -735,8 +751,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ThreadEventKind',
           'ThreadSpan',
           'ThreadSpanKind',
+          'ArtifactLink',
           'ChatItem',
           'ChatItemKind',
+          'ChatLink',
+          'ChatLinks',
           'ChatPage',
           'ChatPageLead',
           'ChatTranscript',
@@ -1207,6 +1226,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'protocol:ComingIn?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'removedLinks',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,DateTime>?',
         ),
       ],
       foreignKeys: [
@@ -3503,11 +3528,20 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1ay4d2v.ThreadSpanKind) {
       return _i1ay4d2v.ThreadSpanKind.fromJson(data) as T;
     }
+    if (t == _i8luflfn.ArtifactLink) {
+      return _i8luflfn.ArtifactLink.fromJson(data) as T;
+    }
     if (t == _i9o1x8ky.ChatItem) {
       return _i9o1x8ky.ChatItem.fromJson(data) as T;
     }
     if (t == _isft1r15.ChatItemKind) {
       return _isft1r15.ChatItemKind.fromJson(data) as T;
+    }
+    if (t == _i2iyzbpy.ChatLink) {
+      return _i2iyzbpy.ChatLink.fromJson(data) as T;
+    }
+    if (t == _itw8g5u8.ChatLinks) {
+      return _itw8g5u8.ChatLinks.fromJson(data) as T;
     }
     if (t == _imp8ll7y.ChatPage) {
       return _imp8ll7y.ChatPage.fromJson(data) as T;
@@ -3938,11 +3972,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i1ay4d2v.ThreadSpanKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i8luflfn.ArtifactLink?>()) {
+      return (data != null ? _i8luflfn.ArtifactLink.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i9o1x8ky.ChatItem?>()) {
       return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_isft1r15.ChatItemKind?>()) {
       return (data != null ? _isft1r15.ChatItemKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2iyzbpy.ChatLink?>()) {
+      return (data != null ? _i2iyzbpy.ChatLink.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_itw8g5u8.ChatLinks?>()) {
+      return (data != null ? _itw8g5u8.ChatLinks.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_imp8ll7y.ChatPage?>()) {
       return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
@@ -4033,6 +4076,24 @@ class Protocol extends _is.DatabaseSerializationManager
               ? (data as List)
                     .map((e) => deserialize<_iwdp4nuo.HeldDequeue>(e))
                     .toList()
+              : null)
+          as T;
+    }
+    if (t == Map<String, DateTime>) {
+      return (data as Map).map(
+            (k, v) =>
+                MapEntry(deserialize<String>(k), deserialize<DateTime>(v)),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<String, DateTime>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) => MapEntry(
+                    deserialize<String>(k),
+                    deserialize<DateTime>(v),
+                  ),
+                )
               : null)
           as T;
     }
@@ -4254,6 +4315,18 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i8luflfn.ArtifactLink>) {
+      return (data as List)
+              .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i2iyzbpy.ChatLink>) {
+      return (data as List)
+              .map((e) => deserialize<_i2iyzbpy.ChatLink>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iozmkkfm.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iozmkkfm.FoundRepository>(e))
@@ -4461,8 +4534,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
       _iyrddyu2.ThreadSpan => 'ThreadSpan',
       _i1ay4d2v.ThreadSpanKind => 'ThreadSpanKind',
+      _i8luflfn.ArtifactLink => 'ArtifactLink',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
+      _i2iyzbpy.ChatLink => 'ChatLink',
+      _itw8g5u8.ChatLinks => 'ChatLinks',
       _imp8ll7y.ChatPage => 'ChatPage',
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
@@ -4722,10 +4798,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ThreadSpan';
       case _i1ay4d2v.ThreadSpanKind():
         return 'ThreadSpanKind';
+      case _i8luflfn.ArtifactLink():
+        return 'ArtifactLink';
       case _i9o1x8ky.ChatItem():
         return 'ChatItem';
       case _isft1r15.ChatItemKind():
         return 'ChatItemKind';
+      case _i2iyzbpy.ChatLink():
+        return 'ChatLink';
+      case _itw8g5u8.ChatLinks():
+        return 'ChatLinks';
       case _imp8ll7y.ChatPage():
         return 'ChatPage';
       case _i2omzmyl.ChatPageLead():
@@ -5112,11 +5194,20 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ThreadSpanKind') {
       return deserialize<_i1ay4d2v.ThreadSpanKind>(data['data']);
     }
+    if (dataClassName == 'ArtifactLink') {
+      return deserialize<_i8luflfn.ArtifactLink>(data['data']);
+    }
     if (dataClassName == 'ChatItem') {
       return deserialize<_i9o1x8ky.ChatItem>(data['data']);
     }
     if (dataClassName == 'ChatItemKind') {
       return deserialize<_isft1r15.ChatItemKind>(data['data']);
+    }
+    if (dataClassName == 'ChatLink') {
+      return deserialize<_i2iyzbpy.ChatLink>(data['data']);
+    }
+    if (dataClassName == 'ChatLinks') {
+      return deserialize<_itw8g5u8.ChatLinks>(data['data']);
     }
     if (dataClassName == 'ChatPage') {
       return deserialize<_imp8ll7y.ChatPage>(data['data']);

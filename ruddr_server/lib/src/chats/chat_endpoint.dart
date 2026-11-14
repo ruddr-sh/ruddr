@@ -12,6 +12,22 @@ class ChatEndpoint extends Endpoint {
   Future<ChatPage> page(Session session, int chatId, {String? before}) =>
       RuddrServices.chats.page(chatId, before: before);
 
+  /// What the chat's Pages lists after its open pages (S103; live.md, The
+  /// chat's Pages; in place of SPEC §12.3's artifacts.list): its artifacts,
+  /// then every link that went by in it, each once, the newest first, read
+  /// from its agent's record, local ones marked; none you removed, until
+  /// it goes by again.
+  Future<ChatLinks> links(Session session, int chatId) =>
+      RuddrServices.chats.links(chatId);
+
+  /// Removes the link to [url] from the chat's Pages (S103), on every
+  /// device, until it goes by in the chat again. An agent's process is
+  /// refused (§20, Only the app speaks for you).
+  Future<void> removeLink(Session session, int chatId, String url) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.agents.removeLink(chatId, url);
+  }
+
   /// `resync` first, then live items, status and turns.
   Stream<ChatEvent> watch(Session session, int chatId) async* {
     yield* RuddrServices.chats.watch(chatId);

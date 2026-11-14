@@ -61,6 +61,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pickEffort,
     bool? inPauseAll,
     this.comingIn,
+    this.removedLinks,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -111,6 +112,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    Map<String, DateTime>? removedLinks,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -198,6 +200,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _i9s76aw9.ComingIn.fromJson(
               (jsonSerialization['comingIn'] as String),
+            ),
+      removedLinks: jsonSerialization['removedLinks'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
+              jsonSerialization['removedLinks'],
             ),
     );
   }
@@ -400,6 +407,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// or when it didn't come in. A restart takes each wait up again.
   _i9s76aw9.ComingIn? comingIn;
 
+  /// The links you removed from its Pages (S103; live.md, The chat's
+  /// Pages), each by its address (ChatLink.url) with when: kept off them
+  /// until it goes by again after that.
+  Map<String, DateTime>? removedLinks;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -448,6 +460,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    Map<String, DateTime>? removedLinks =
+        const _is.$UndefinedMap<String, DateTime>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -494,6 +508,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pickEffort != null) 'pickEffort': pickEffort,
       'inPauseAll': inPauseAll,
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
+      if (removedLinks != null)
+        'removedLinks': removedLinks?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -608,6 +624,7 @@ class _ChatImpl extends Chat {
     String? pickEffort,
     bool? inPauseAll,
     _i9s76aw9.ComingIn? comingIn,
+    Map<String, DateTime>? removedLinks,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -649,6 +666,7 @@ class _ChatImpl extends Chat {
          pickEffort: pickEffort,
          inPauseAll: inPauseAll,
          comingIn: comingIn,
+         removedLinks: removedLinks,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -697,6 +715,8 @@ class _ChatImpl extends Chat {
     Object? pickEffort = _Undefined,
     bool? inPauseAll,
     Object? comingIn = _Undefined,
+    Map<String, DateTime>? removedLinks =
+        const _is.$UndefinedMap<String, DateTime>(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -749,6 +769,17 @@ class _ChatImpl extends Chat {
       pickEffort: pickEffort is String? ? pickEffort : this.pickEffort,
       inPauseAll: inPauseAll ?? this.inPauseAll,
       comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
+      removedLinks: removedLinks is _is.UndefinedSentinel
+          ? this.removedLinks?.map(
+              (
+                key0,
+                value0,
+              ) => MapEntry(
+                key0,
+                value0,
+              ),
+            )
+          : removedLinks,
     );
   }
 }
@@ -964,6 +995,13 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.comingIn,
     value,
   );
+
+  _is.ColumnValue<Map<String, DateTime>, Map<String, DateTime>> removedLinks(
+    Map<String, DateTime>? value,
+  ) => _is.ColumnValue(
+    table.removedLinks,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1134,6 +1172,10 @@ class ChatTable extends _is.Table<int?> {
       'comingIn',
       this,
       _is.EnumSerialization.byName,
+    );
+    removedLinks = _is.ColumnSerializable<Map<String, DateTime>>(
+      'removedLinks',
+      this,
     );
   }
 
@@ -1330,6 +1372,11 @@ class ChatTable extends _is.Table<int?> {
   /// or when it didn't come in. A restart takes each wait up again.
   late final _is.ColumnEnum<_i9s76aw9.ComingIn> comingIn;
 
+  /// The links you removed from its Pages (S103; live.md, The chat's
+  /// Pages), each by its address (ChatLink.url) with when: kept off them
+  /// until it goes by again after that.
+  late final _is.ColumnSerializable<Map<String, DateTime>> removedLinks;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1372,6 +1419,7 @@ class ChatTable extends _is.Table<int?> {
     pickEffort,
     inPauseAll,
     comingIn,
+    removedLinks,
   ];
 }
 

@@ -141,8 +141,11 @@ import 'team/team_member_view.dart' as _iz3ib3zs;
 import 'threads/chat_thread.dart' as _i57mmuz2;
 import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
+import 'transcripts/artifact_link.dart' as _i8luflfn;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
+import 'transcripts/chat_link.dart' as _i2iyzbpy;
+import 'transcripts/chat_links.dart' as _itw8g5u8;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
@@ -266,8 +269,11 @@ export 'team/team_member_view.dart';
 export 'threads/chat_thread.dart';
 export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
+export 'transcripts/artifact_link.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
+export 'transcripts/chat_link.dart';
+export 'transcripts/chat_links.dart';
 export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
@@ -406,8 +412,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i57mmuz2.ChatThread>,
           _isc.getType<_ibld1vu0.ThreadEvent>,
           _isc.getType<_i5eujt25.ThreadEventKind>,
+          _isc.getType<_i8luflfn.ArtifactLink>,
           _isc.getType<_i9o1x8ky.ChatItem>,
           _isc.getType<_isft1r15.ChatItemKind>,
+          _isc.getType<_i2iyzbpy.ChatLink>,
+          _isc.getType<_itw8g5u8.ChatLinks>,
           _isc.getType<_imp8ll7y.ChatPage>,
           _isc.getType<_i2omzmyl.ChatPageLead>,
           _isc.getType<_i6c78sgh.ChatTranscript>,
@@ -531,8 +540,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i57mmuz2.ChatThread?>,
           _isc.getType<_ibld1vu0.ThreadEvent?>,
           _isc.getType<_i5eujt25.ThreadEventKind?>,
+          _isc.getType<_i8luflfn.ArtifactLink?>,
           _isc.getType<_i9o1x8ky.ChatItem?>,
           _isc.getType<_isft1r15.ChatItemKind?>,
+          _isc.getType<_i2iyzbpy.ChatLink?>,
+          _isc.getType<_itw8g5u8.ChatLinks?>,
           _isc.getType<_imp8ll7y.ChatPage?>,
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
@@ -582,6 +594,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ifyec8zy.StateBlockView>?>,
           _isc.getType<List<_i57mmuz2.ChatThread>>,
           _isc.getType<List<_i57mmuz2.ChatThread>?>,
+          _isc.getType<List<_i8luflfn.ArtifactLink>>,
+          _isc.getType<List<_i2iyzbpy.ChatLink>>,
           _isc.getType<List<_iqhy79nf.FoundRepository>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<int>>,
@@ -712,8 +726,11 @@ class Protocol extends _isc.SerializationManager
           'ChatThread',
           'ThreadEvent',
           'ThreadEventKind',
+          'ArtifactLink',
           'ChatItem',
           'ChatItemKind',
+          'ChatLink',
+          'ChatLinks',
           'ChatPage',
           'ChatPageLead',
           'ChatTranscript',
@@ -1092,11 +1109,20 @@ class Protocol extends _isc.SerializationManager
     if (t == _i5eujt25.ThreadEventKind) {
       return _i5eujt25.ThreadEventKind.fromJson(data) as T;
     }
+    if (t == _i8luflfn.ArtifactLink) {
+      return _i8luflfn.ArtifactLink.fromJson(data) as T;
+    }
     if (t == _i9o1x8ky.ChatItem) {
       return _i9o1x8ky.ChatItem.fromJson(data) as T;
     }
     if (t == _isft1r15.ChatItemKind) {
       return _isft1r15.ChatItemKind.fromJson(data) as T;
+    }
+    if (t == _i2iyzbpy.ChatLink) {
+      return _i2iyzbpy.ChatLink.fromJson(data) as T;
+    }
+    if (t == _itw8g5u8.ChatLinks) {
+      return _itw8g5u8.ChatLinks.fromJson(data) as T;
     }
     if (t == _imp8ll7y.ChatPage) {
       return _imp8ll7y.ChatPage.fromJson(data) as T;
@@ -1512,11 +1538,20 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i5eujt25.ThreadEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i8luflfn.ArtifactLink?>()) {
+      return (data != null ? _i8luflfn.ArtifactLink.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i9o1x8ky.ChatItem?>()) {
       return (data != null ? _i9o1x8ky.ChatItem.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_isft1r15.ChatItemKind?>()) {
       return (data != null ? _isft1r15.ChatItemKind.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i2iyzbpy.ChatLink?>()) {
+      return (data != null ? _i2iyzbpy.ChatLink.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_itw8g5u8.ChatLinks?>()) {
+      return (data != null ? _itw8g5u8.ChatLinks.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_imp8ll7y.ChatPage?>()) {
       return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
@@ -1814,6 +1849,18 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i8luflfn.ArtifactLink>) {
+      return (data as List)
+              .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i2iyzbpy.ChatLink>) {
+      return (data as List)
+              .map((e) => deserialize<_i2iyzbpy.ChatLink>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iqhy79nf.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iqhy79nf.FoundRepository>(e))
@@ -2007,8 +2054,11 @@ class Protocol extends _isc.SerializationManager
       _i57mmuz2.ChatThread => 'ChatThread',
       _ibld1vu0.ThreadEvent => 'ThreadEvent',
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
+      _i8luflfn.ArtifactLink => 'ArtifactLink',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
+      _i2iyzbpy.ChatLink => 'ChatLink',
+      _itw8g5u8.ChatLinks => 'ChatLinks',
       _imp8ll7y.ChatPage => 'ChatPage',
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
@@ -2260,10 +2310,16 @@ class Protocol extends _isc.SerializationManager
         return 'ThreadEvent';
       case _i5eujt25.ThreadEventKind():
         return 'ThreadEventKind';
+      case _i8luflfn.ArtifactLink():
+        return 'ArtifactLink';
       case _i9o1x8ky.ChatItem():
         return 'ChatItem';
       case _isft1r15.ChatItemKind():
         return 'ChatItemKind';
+      case _i2iyzbpy.ChatLink():
+        return 'ChatLink';
+      case _itw8g5u8.ChatLinks():
+        return 'ChatLinks';
       case _imp8ll7y.ChatPage():
         return 'ChatPage';
       case _i2omzmyl.ChatPageLead():
@@ -2634,11 +2690,20 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ThreadEventKind') {
       return deserialize<_i5eujt25.ThreadEventKind>(data['data']);
     }
+    if (dataClassName == 'ArtifactLink') {
+      return deserialize<_i8luflfn.ArtifactLink>(data['data']);
+    }
     if (dataClassName == 'ChatItem') {
       return deserialize<_i9o1x8ky.ChatItem>(data['data']);
     }
     if (dataClassName == 'ChatItemKind') {
       return deserialize<_isft1r15.ChatItemKind>(data['data']);
+    }
+    if (dataClassName == 'ChatLink') {
+      return deserialize<_i2iyzbpy.ChatLink>(data['data']);
+    }
+    if (dataClassName == 'ChatLinks') {
+      return deserialize<_itw8g5u8.ChatLinks>(data['data']);
     }
     if (dataClassName == 'ChatPage') {
       return deserialize<_imp8ll7y.ChatPage>(data['data']);

@@ -1,0 +1,8 @@
+### What a chat's Pages lists after its open pages (S103; live.md, The
+### chat's Pages): its artifacts, then every link that went by in it, each
+### once, the newest first, read from its agent's record.
+class: ChatLinks
+fields:
+  artifacts: List<ArtifactLink>
+  ### None you removed from Pages, until it goes by again.
+  links: List<ChatLink>

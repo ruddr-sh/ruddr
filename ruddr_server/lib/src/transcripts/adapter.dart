@@ -32,12 +32,18 @@ abstract interface class TranscriptAdapter {
   List<ChatItem> settle(List<ChatItem> items);
 }
 
-/// The adapter for [kind]'s transcripts.
-TranscriptAdapter adapterFor(AgentKind kind) => switch (kind) {
-  AgentKind.claude => const ClaudeAdapter(),
-  AgentKind.codex => const CodexAdapter(),
-  AgentKind.unknown => const _NoAdapter(),
-};
+/// The adapter for [kind]'s transcripts; one whose items carry each tool's
+/// text whole when [wholeToolText], as a chat's links read every address a
+/// command printed (S103), where the pages show its first [toolTextLimit]
+/// bytes.
+TranscriptAdapter adapterFor(AgentKind kind, {bool wholeToolText = false}) =>
+    switch ((kind, wholeToolText)) {
+      (AgentKind.claude, false) => const ClaudeAdapter(),
+      (AgentKind.claude, true) => const ClaudeAdapter(toolLimit: null),
+      (AgentKind.codex, false) => const CodexAdapter(),
+      (AgentKind.codex, true) => const CodexAdapter(toolLimit: null),
+      (AgentKind.unknown, _) => const _NoAdapter(),
+    };
 
 final class _NoAdapter implements TranscriptAdapter {
   const _NoAdapter();
@@ -96,6 +102,8 @@ ChatItem chatItem({
   String? toolSummary,
   String? artifactUrl,
   String? artifactTitle,
+  String? artifactPath,
+  int? artifactVersion,
   bool running = false,
   bool queued = false,
   String? fromTerminal,
@@ -114,6 +122,8 @@ ChatItem chatItem({
   toolSummary: toolSummary,
   artifactUrl: artifactUrl,
   artifactTitle: artifactTitle,
+  artifactPath: artifactPath,
+  artifactVersion: artifactVersion,
   running: running,
   queued: queued,
   fromTerminal: fromTerminal,
@@ -422,14 +432,19 @@ final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 /// The most of a tool's text a chat item carries, in UTF-8 bytes.
 const toolTextLimit = 4096;
 
-/// A tool's text cut to [toolTextLimit] bytes at a character's edge, and
-/// whether it was cut.
-({String text, bool truncated}) toolText(String text) {
+/// A tool's text cut to [limit] bytes at a character's edge, and whether it
+/// was cut; whole when [limit] is null.
+({String text, bool truncated}) toolText(
+  String text, {
+  int? limit = toolTextLimit,
+}) {
   // A UTF-16 unit is at most three bytes of UTF-8.
-  if (text.length * 3 <= toolTextLimit) return (text: text, truncated: false);
+  if (limit == null || text.length * 3 <= limit) {
+    return (text: text, truncated: false);
+  }
   final bytes = utf8.encode(text);
-  if (bytes.length <= toolTextLimit) return (text: text, truncated: false);
-  var end = toolTextLimit;
+  if (bytes.length <= limit) return (text: text, truncated: false);
+  var end = limit;
   while (end > 0 && bytes[end] & 0xC0 == 0x80) {
     end--;
   }

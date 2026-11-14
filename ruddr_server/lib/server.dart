@@ -44,6 +44,7 @@ import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/threads/thread_service.dart';
+import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/team_settings.dart';
 import 'src/units/unit_files.dart';
@@ -275,6 +276,12 @@ Future<Serverpod> run(List<String> args) async {
       ...RuddrServices.threads.chatLinesOf(chatId),
     ],
     images: images,
+    // What each chat's transcripts told of links, kept across restarts
+    // (S103).
+    links: ChatLinkReader(
+      directory: '${pod.serverDirectory.path}/links',
+      log: (message) => stderr.writeln('links: $message'),
+    ),
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // What was left going or typed settles against the transcript (§21).

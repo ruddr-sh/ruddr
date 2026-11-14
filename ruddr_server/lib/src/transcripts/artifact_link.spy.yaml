@@ -1,0 +1,16 @@
+### An artifact of a chat (SPEC §11; S103), as its agent's record tells
+### it: published there, linked to it, or linked in its messages.
+class: ArtifactLink
+fields:
+  ### Its address, `https://claude.ai/artifact/<id>` or
+  ### `https://claude.ai/code/artifact/<id>`.
+  url: String
+  ### Its title as last published or linked; null when none tells it.
+  title: String?
+  ### When it last went by.
+  at: DateTime
+  ### The file it was last published from, as the record names it.
+  path: String?
+  ### Its latest publish's number among its own, as `v3` counts it; null
+  ### when none here tells it.
+  version: int?
