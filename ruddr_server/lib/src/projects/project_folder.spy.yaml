@@ -1,0 +1,8 @@
+### A folder New project offers (S106; agents.md, A project of your own): a
+### repository on this machine with no project yet, as Bring in finds it.
+class: ProjectFolder
+fields:
+  ### Its folder's name.
+  name: String
+  ### Its folder, absolute: its main worktree's top.
+  folder: String

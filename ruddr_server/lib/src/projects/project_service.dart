@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
@@ -18,6 +19,12 @@ import 'repositories.dart';
 /// shell.md's Avatars: the owner's projects by name, any other the one the
 /// fewest projects have, earliest in the list.
 ///
+/// New project (S106; agents.md, A project of your own) makes one before
+/// any agent runs there, with your name and your colour, which a later
+/// pick changes; [watch] tells every project, then each one made and each
+/// colour picked. Its folders come from Bring in's (`FoundAgents.folders`);
+/// Another folder… completes as you type ([complete]).
+///
 /// A note is yours: a title and text, its id a UUID v4 the app made. A save
 /// creates it or overwrites it, the last one winning; a deleted note's id is
 /// kept, so a later save of it is refused as gone. The images its text
@@ -28,6 +35,7 @@ final class ProjectService {
   ProjectService({
     required this.withSession,
     this.images,
+    this.home,
     String git = 'git',
     Map<String, String>? environment,
     DateTime Function()? now,
@@ -49,8 +57,19 @@ final class ProjectService {
   /// What git says of the folders' repositories.
   final Repositories repositories;
 
+  /// The server's home folder, which a folder you type reads `~` as; none,
+  /// and such a folder is none.
+  final String? home;
+
   final DateTime Function() _now;
   final void Function(String message) _log;
+
+  /// Each project made and each colour picked, told to [watch]'s listeners
+  /// as it's kept.
+  final _changes = StreamController<ProjectEvent>.broadcast(sync: true);
+
+  /// How many folders [complete] answers at most.
+  static const completions = 30;
 
   /// The palettes the owner's projects take, by their folders' names in
   /// lower case (shell.md, Avatars).
@@ -75,8 +94,9 @@ final class ProjectService {
   /// The projects, in the order they were made.
   final _projects = <Project>[];
 
-  /// The finding or making of projects, one at a time: two chats in one new
-  /// folder make one project.
+  /// The finding, making and colouring of projects, one at a time: two
+  /// chats in one new folder make one project, and [watch]'s snapshot falls
+  /// between two of them.
   Future<void> _finding = Future.value();
 
   /// The writes of notes, one at a time, in the order they came.
@@ -103,17 +123,158 @@ final class ProjectService {
   }
 
   /// The project of a chat in [cwd], made when no project holds it.
-  Future<int> projectFor(String cwd) {
-    final found = _finding.then((_) async => (await _projectFor(cwd))!);
-    _finding = found.then<void>((_) {}, onError: (Object _) {});
-    return found;
-  }
+  Future<int> projectFor(String cwd) =>
+      _find(() async => (await _projectFor(cwd))!);
 
   /// The project a chat in [cwd] would be in, as [projectFor] finds it,
   /// but never made: null when no project holds it yet (S67: a member
   /// comes from its coordinator's project only).
-  Future<int?> projectHolding(String cwd) {
-    final found = _finding.then((_) => _projectFor(cwd, make: false));
+  Future<int?> projectHolding(String cwd) =>
+      _find(() => _projectFor(cwd, make: false));
+
+  /// New project (S106; agents.md, A project of your own): the project of
+  /// [folder], absolute or under `~`, before any agent runs there. One
+  /// that holds it already, as [projectFor] finds it, its repository's, a
+  /// worktree's or a clone's, answers as it is, [name] and [color] aside.
+  /// Else a new one: at its repository's main worktree's top, or at
+  /// [folder] itself outside git; named [name], or its folder's when
+  /// that's blank; in [color], `#rrggbb` in any case, or none. Its palette
+  /// is the one a chat's start would give it, which an app from before
+  /// draws.
+  ///
+  /// Throws [AgentException]: `invalid` for a relative folder or a colour
+  /// that isn't `#rrggbb`; `notFound` for no folder there.
+  Future<ProjectView> make(
+    String folder, {
+    required String name,
+    String? color,
+  }) => _find(() async {
+    await _read.future;
+    final colour = color == null ? null : _colorOf(color);
+    final path = Repositories.withHome(folder, home);
+    if (!path.startsWith('/')) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'a project\'s folder is absolute or under ~, not $folder',
+      );
+    }
+    if (!await FileSystemEntity.isDirectory(path)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no folder at $folder',
+      );
+    }
+    final id = await _projectFor(path, name: name, color: colour);
+    return _counted(_project(id!));
+  });
+
+  /// Gives project [projectId] [color], `#rrggbb` in any case (S106; its
+  /// Overview's dot): kept, and told to [watch]'s listeners. Returns it as
+  /// it is now.
+  ///
+  /// Throws [AgentException]: `invalid` for a colour that isn't one;
+  /// `notFound` for no such project.
+  Future<ProjectView> setColor(int projectId, String color) => _find(() async {
+    await _read.future;
+    final colour = _colorOf(color);
+    final project = _project(projectId);
+    final kept = await withSession(
+      (session) =>
+          Project.db.updateRow(session, project.copyWith(color: colour)),
+    );
+    _projects[_projects.indexOf(project)] = kept;
+    _log('project ${kept.id} takes $colour');
+    final view = await _counted(kept);
+    _changes.add(ProjectEvent(kind: ProjectEventKind.changed, project: view));
+    return view;
+  });
+
+  /// Every project, in the order they were made, then each one made and
+  /// each colour picked (S106), as `projects.watch` streams them: the
+  /// snapshot is taken between two of those, so it and the changes after
+  /// it miss nothing and repeat nothing. A change of notes leaves it.
+  Stream<ProjectEvent> watch() {
+    StreamSubscription<ProjectEvent>? changes;
+    var cancelled = false;
+    late final StreamController<ProjectEvent> controller;
+    controller = StreamController<ProjectEvent>(
+      onListen: () {
+        _find(() async {
+          await _read.future;
+          final projects = await list();
+          if (cancelled) return;
+          controller.add(
+            ProjectEvent(kind: ProjectEventKind.snapshot, projects: projects),
+          );
+          changes = _changes.stream.listen(controller.add);
+        }).catchError((Object error, StackTrace stack) {
+          if (cancelled) return;
+          controller.addError(error, stack);
+          unawaited(controller.close());
+        });
+      },
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Another folder…'s completion (S106): the folders in [typed]'s own
+  /// folder whose names start with its last part, by name, at most
+  /// [completions]; one whose name starts with `.` only once that part
+  /// does. [typed] is absolute or under `~`, the server's [home], and each
+  /// answer is written as it was, `~/Co` answering `~/Codes`; `~` alone
+  /// reads as `~/`. A relative one, or one whose folder can't be read,
+  /// answers none.
+  Future<List<String>> complete(String typed) async {
+    final String written;
+    final String part;
+    if (typed == '~') {
+      (written, part) = ('~/', '');
+    } else {
+      final cut = typed.lastIndexOf('/');
+      if (cut < 0) return const [];
+      (written, part) = (typed.substring(0, cut + 1), typed.substring(cut + 1));
+    }
+    final parent = Repositories.withHome(written, home);
+    if (!parent.startsWith('/')) return const [];
+    final names = <String>[];
+    try {
+      await for (final entry in Directory(parent).list(followLinks: true)) {
+        if (entry is! Directory) continue;
+        final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+        if (!name.startsWith(part)) continue;
+        if (name.startsWith('.') && !part.startsWith('.')) continue;
+        names.add(name);
+      }
+    } on FileSystemException {
+      return const [];
+    }
+    names.sort((a, b) {
+      final byName = a.toLowerCase().compareTo(b.toLowerCase());
+      return byName != 0 ? byName : a.compareTo(b);
+    });
+    return [for (final name in names.take(completions)) '$written$name'];
+  }
+
+  /// [color] as a project keeps it, `#rrggbb` in lower case.
+  ///
+  /// Throws [AgentException] `invalid` for one that isn't `#rrggbb`.
+  static String _colorOf(String color) {
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(color)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'a project\'s colour is #rrggbb, not $color',
+      );
+    }
+    return color.toLowerCase();
+  }
+
+  /// [find] once the finding before it is done, the next waiting on it.
+  Future<T> _find<T>(Future<T> Function() find) {
+    final found = _finding.then((_) => find());
     _finding = found.then<void>((_) {}, onError: (Object _) {});
     return found;
   }
@@ -125,7 +286,14 @@ final class ProjectService {
     return _projects.where((p) => p.id == projectId).firstOrNull?.folder;
   }
 
-  Future<int?> _projectFor(String cwd, {bool make = true}) async {
+  /// The project of [cwd], made when none holds it and [make], named
+  /// [name] or after its folder, in [color] or none.
+  Future<int?> _projectFor(
+    String cwd, {
+    bool make = true,
+    String? name,
+    String? color,
+  }) async {
     await _read.future;
     final folder = await Repositories.realPath(cwd);
     final repository = await repositories.of(folder);
@@ -138,7 +306,7 @@ final class ProjectService {
       // A clone, where its remote's repository is (S100; agents.md, By
       // repository): the project whose repository it was cloned from.
       if (await _cloneOf(top) case final project?) return project.id!;
-      return make ? _make(top, gitDir: gitDir) : null;
+      return make ? _make(top, gitDir: gitDir, name: name, color: color) : null;
     }
     Project? holder;
     for (final project in _projects) {
@@ -147,51 +315,122 @@ final class ProjectService {
         holder = project;
       }
     }
-    return holder?.id ?? (make ? await _make(folder) : null);
+    return holder?.id ??
+        (make ? await _make(folder, name: name, color: color) : null);
   }
 
   /// The project whose repository the repository at [top] was cloned from,
   /// or from whose remote both were (S100): one of [top]'s remotes names
   /// the project's folder, or one of its remotes. The earliest project
-  /// first; none for a repository with no remote.
+  /// first; none for a repository with no remote. A project made of a
+  /// folder in no repository counts once its folder is a repository's top
+  /// (S106), which it then keeps as its own.
   Future<Project?> _cloneOf(String top) async {
     final remotes = await repositories.remotesOf(top);
     if (remotes.isEmpty) return null;
-    for (final project in _projects) {
-      if (project.gitDir == null) continue;
-      final keys = _remotes[project.id!] ??= {
-        project.folder,
-        ...await repositories.remotesOf(project.folder),
-      };
-      if (keys.any(remotes.contains)) return project;
+    for (var project in [..._projects]) {
+      if (project.gitDir == null) {
+        project = await _nowARepository(project) ?? project;
+        if (project.gitDir == null) continue;
+      }
+      if ((await _keysOf(project)).any(remotes.contains)) return project;
     }
     return null;
   }
 
-  /// Each git project's folder and its remotes, as [_cloneOf] read them
-  /// first.
-  final _remotes = <int, Set<String>>{};
+  /// [project], made of a folder in no repository, with the git directory
+  /// of the repository whose top its folder is now, kept ([_adopt]); null
+  /// while its folder is no repository's top.
+  Future<Project?> _nowARepository(Project project) async {
+    final dotGit = await FileSystemEntity.type('${project.folder}/.git');
+    if (dotGit == FileSystemEntityType.notFound) return null;
+    final repository = await repositories.of(project.folder);
+    if (repository == null || repository.top != project.folder) return null;
+    return _adopt(project, repository.gitDir);
+  }
 
-  Future<int> _make(String folder, {String? gitDir}) async {
-    final name = folder == '/'
+  /// Keeps [gitDir] as [project]'s, made of its folder before git was
+  /// (S106): its worktrees and its clones find it by it, after a restart
+  /// too. Returns it as kept.
+  Future<Project> _adopt(Project project, String gitDir) async {
+    final kept = await withSession(
+      (session) =>
+          Project.db.updateRow(session, project.copyWith(gitDir: gitDir)),
+    );
+    final at = _projects.indexWhere((each) => each.id == kept.id);
+    if (at >= 0) _projects[at] = kept;
+    _log('project ${kept.id} is the repository at ${kept.folder} now');
+    return kept;
+  }
+
+  /// [project]'s folder and its repository's remotes (S100), as [_cloneOf]
+  /// reads them: read again once its git directory's config changed, as a
+  /// remote added since changes it (S106).
+  Future<Set<String>> _keysOf(Project project) async {
+    final stamp = await _stampOf(File('${project.gitDir}/config'));
+    if (_remotes[project.id!] case (
+      stamp: final kept,
+      :final keys,
+    ) when kept == stamp) {
+      return keys;
+    }
+    final keys = {
+      project.folder,
+      ...await repositories.remotesOf(project.folder),
+    };
+    _remotes[project.id!] = (stamp: stamp, keys: keys);
+    return keys;
+  }
+
+  /// When [file] was last changed, and its size; null when it isn't there.
+  static Future<String?> _stampOf(File file) async {
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.notFound) return null;
+    return '${stat.modified.microsecondsSinceEpoch} ${stat.size}';
+  }
+
+  /// Each git project's folder and its remotes, as [_keysOf] last read
+  /// them, with its config's stamp then.
+  final _remotes = <int, ({String? stamp, Set<String> keys})>{};
+
+  /// A new project of [folder], named [name], or after the folder when
+  /// that's blank or none, in [color] or none; told to [watch]'s
+  /// listeners once kept.
+  Future<int> _make(
+    String folder, {
+    String? gitDir,
+    String? name,
+    String? color,
+  }) async {
+    final given = name?.trim() ?? '';
+    final named = given.isNotEmpty
+        ? given
+        : folder == '/'
         ? '/'
         : folder.substring(folder.lastIndexOf('/') + 1);
     final project = await withSession(
       (session) => Project.db.insertRow(
         session,
         Project(
-          name: name,
+          name: named,
           folder: folder,
           gitDir: gitDir,
-          palette: paletteFor(name, [
+          palette: paletteFor(named, [
             for (final project in _projects) project.palette,
           ]),
+          color: color,
           createdAt: _now().toUtc(),
         ),
       ),
     );
     _projects.add(project);
-    _log('made project ${project.id}, $name, of $folder');
+    _log('made project ${project.id}, $named, of $folder');
+    _changes.add(
+      ProjectEvent(
+        kind: ProjectEventKind.changed,
+        project: _view(project, 0),
+      ),
+    );
     return project.id!;
   }
 
@@ -228,16 +467,30 @@ final class ProjectService {
       counts[note.projectId] = (counts[note.projectId] ?? 0) + 1;
     }
     return [
-      for (final project in _projects)
-        ProjectView(
-          id: project.id!,
-          name: project.name,
-          folder: project.folder,
-          palette: project.palette,
-          notes: counts[project.id] ?? 0,
-        ),
+      for (final project in _projects) _view(project, counts[project.id] ?? 0),
     ];
   }
+
+  /// [project] as the app shows it, with its notes' count.
+  Future<ProjectView> _counted(Project project) async {
+    final notes = await withSession(
+      (session) => Note.db.count(
+        session,
+        where: (t) => t.projectId.equals(project.id) & t.deletedAt.equals(null),
+      ),
+    );
+    return _view(project, notes);
+  }
+
+  /// [project] as the app shows it, with [notes] notes.
+  static ProjectView _view(Project project, int notes) => ProjectView(
+    id: project.id!,
+    name: project.name,
+    folder: project.folder,
+    palette: project.palette,
+    color: project.color,
+    notes: notes,
+  );
 
   /// Project [projectId]'s notes, the last updated first.
   ///

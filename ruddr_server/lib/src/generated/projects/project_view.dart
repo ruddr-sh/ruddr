@@ -22,6 +22,7 @@ abstract class ProjectView
     required this.name,
     required this.folder,
     required this.palette,
+    this.color,
     required this.notes,
   });
 
@@ -30,6 +31,7 @@ abstract class ProjectView
     required String name,
     required String folder,
     required _icg83g0k.ProjectPalette palette,
+    String? color,
     required int notes,
   }) = _ProjectViewImpl;
 
@@ -41,6 +43,7 @@ abstract class ProjectView
       palette: _icg83g0k.ProjectPalette.fromJson(
         (jsonSerialization['palette'] as String),
       ),
+      color: jsonSerialization['color'] as String?,
       notes: jsonSerialization['notes'] as int,
     );
   }
@@ -53,6 +56,10 @@ abstract class ProjectView
 
   _icg83g0k.ProjectPalette palette;
 
+  /// Its colour, `#rrggbb` in lower case, else null, its [palette]
+  /// drawing it (S106).
+  String? color;
+
   /// How many notes it has.
   int notes;
 
@@ -64,6 +71,7 @@ abstract class ProjectView
     String? name,
     String? folder,
     _icg83g0k.ProjectPalette? palette,
+    String? color,
     int? notes,
   });
   @override
@@ -74,6 +82,7 @@ abstract class ProjectView
       'name': name,
       'folder': folder,
       'palette': palette.toJson(),
+      if (color != null) 'color': color,
       'notes': notes,
     };
   }
@@ -86,6 +95,7 @@ abstract class ProjectView
       'name': name,
       'folder': folder,
       'palette': palette.toJson(),
+      if (color != null) 'color': color,
       'notes': notes,
     };
   }
@@ -96,18 +106,22 @@ abstract class ProjectView
   }
 }
 
+class _Undefined {}
+
 class _ProjectViewImpl extends ProjectView {
   _ProjectViewImpl({
     required int id,
     required String name,
     required String folder,
     required _icg83g0k.ProjectPalette palette,
+    String? color,
     required int notes,
   }) : super._(
          id: id,
          name: name,
          folder: folder,
          palette: palette,
+         color: color,
          notes: notes,
        );
 
@@ -120,6 +134,7 @@ class _ProjectViewImpl extends ProjectView {
     String? name,
     String? folder,
     _icg83g0k.ProjectPalette? palette,
+    Object? color = _Undefined,
     int? notes,
   }) {
     return ProjectView(
@@ -127,6 +142,7 @@ class _ProjectViewImpl extends ProjectView {
       name: name ?? this.name,
       folder: folder ?? this.folder,
       palette: palette ?? this.palette,
+      color: color is String? ? color : this.color,
       notes: notes ?? this.notes,
     );
   }

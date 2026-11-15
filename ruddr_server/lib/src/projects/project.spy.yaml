@@ -1,5 +1,6 @@
 ### A project (SPEC §6, §19): a folder its chats run in, made by the first
-### chat in a folder outside every project, named after it.
+### chat in a folder outside every project, named after it, or by New
+### project with its name and its colour (S106).
 class: Project
 table: project
 fields:
@@ -11,7 +12,12 @@ fields:
   ### its worktrees finds it, wherever that directory is kept; null for a
   ### folder in none.
   gitDir: String?
+  ### The palette it takes when it has no [color], and the one an app from
+  ### before draws it in.
   palette: ProjectPalette
+  ### The one colour its avatars' shades are made from, `#rrggbb` in lower
+  ### case (S106; agents.md, A project of your own); null for none.
+  color: String?
   ### When it was made: projects are listed in that order.
   createdAt: DateTime
 indexes:

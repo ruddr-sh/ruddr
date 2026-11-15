@@ -3,11 +3,54 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 
-/// The projects (SPEC §19): the rail's Projects view lists them. Errors
-/// are [AgentException]s.
+/// The projects (SPEC §19): the rail's Projects view lists them, and New
+/// project makes one with its name and its colour (S106; agents.md, A
+/// project of your own). Errors are [AgentException]s.
 class ProjectsEndpoint extends Endpoint {
   /// Every project, in the order they were made, each with its notes'
   /// count.
   Future<List<ProjectView>> list(Session session) =>
       RuddrServices.projects.list();
+
+  /// Every project, in the order they were made, then each one made and
+  /// each colour picked, on every device at once (S106).
+  Stream<ProjectEvent> watch(Session session) => RuddrServices.projects.watch();
+
+  /// New project: the project of [folder], absolute or under `~`, before
+  /// any agent runs there, named [name], its folder's when blank, in
+  /// [color], `#rrggbb`, or none. A folder a project holds already, or a
+  /// worktree or a clone of its repository, answers that project as it
+  /// is. An agent's process is refused (§20, Only the app speaks for you).
+  Future<ProjectView> make(
+    Session session,
+    String folder,
+    String name, {
+    String? color,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.projects.make(folder, name: name, color: color);
+  }
+
+  /// Gives project [projectId] [color], `#rrggbb`, every avatar of its
+  /// agents redrawn in it, and answers it as it is now. An agent's process
+  /// is refused (§20, Only the app speaks for you).
+  Future<ProjectView> setColor(
+    Session session,
+    int projectId,
+    String color,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.projects.setColor(projectId, color);
+  }
+
+  /// New project's folders: the repositories on this machine with no
+  /// project yet, as Bring in finds them, each by its name and its folder.
+  Future<List<ProjectFolder>> folders(Session session) =>
+      RuddrServices.found.folders();
+
+  /// Another folder…'s completion: the folders under what you've typed,
+  /// absolute or under `~`, at most a few dozen, hidden ones only once
+  /// their dot is typed.
+  Future<List<String>> complete(Session session, String typed) =>
+      RuddrServices.projects.complete(typed);
 }

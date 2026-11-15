@@ -47,7 +47,21 @@ final class FoundAgents {
   /// The repositories and their sessions, those with a running one first,
   /// then the latest written. While the server starts, it waits for the
   /// chat rows and hc's first snapshot, as [AgentService.sessions] does.
-  Future<List<FoundRepository>> list() async {
+  Future<List<FoundRepository>> list() => _list(places: true);
+
+  /// New project's folders (S106; agents.md, A project of your own): the
+  /// repositories [list] finds with no project yet, each by its name and
+  /// its folder, in [list]'s order; a folder in no repository is left out,
+  /// for Another folder…. Where the running ones run isn't read.
+  Future<List<ProjectFolder>> folders() async => [
+    for (final repository in await _list(places: false))
+      if (repository.projectId == null &&
+          repository.agents.first.via != FoundVia.folder)
+        ProjectFolder(name: repository.name, folder: repository.folder),
+  ];
+
+  /// [list], reading where the running ones run only with [places].
+  Future<List<FoundRepository>> _list({required bool places}) async {
     await agents.untilRead();
     final held = await agents.heldSessions();
     final sessions = [
@@ -118,10 +132,10 @@ final class FoundAgents {
     }
 
     // Where the running ones run, read only when one runs.
-    final running = sessions.any(
-      (session) => _pidsOf(session, runs, codexHeld).isNotEmpty,
-    );
-    final places = (
+    final running =
+        places &&
+        sessions.any((session) => _pidsOf(session, runs, codexHeld).isNotEmpty);
+    final where = (
       herdr: running ? await _herdrTerminals() : const <HcTerminal>[],
       worktrees: running ? await orca.list() : const <String, String>{},
     );
@@ -155,7 +169,7 @@ final class FoundAgents {
         _ => FoundVia.clone,
       };
       final group = groups[key] ??= _Group(name, groupFolder, projectId);
-      group.agents.add(_agentOf(session, via, runs, codexHeld, places));
+      group.agents.add(_agentOf(session, via, runs, codexHeld, where));
     }
     final listed = [
       for (final group in groups.values)

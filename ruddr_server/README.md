@@ -836,7 +836,10 @@ that is kept (`git rev-parse --git-common-dir`), and made at its main
 worktree's top, so each worktree of it joins too; a chat in a clone of no
 project's joins the project of the repository it was cloned from, a remote
 of one naming the other's folder or a remote of it (S100), the earliest
-project first, while a clone with a project of its own keeps it; a chat
+project first, while a clone with a project of its own keeps it. A
+project's remotes are read again once its repository's `config` changed,
+and a project made of a folder in no repository counts once that folder
+is a repository's top, keeping its git directory from then on (S106); a chat
 outside git joins the project whose folder holds its own, the deepest;
 else it makes one of its folder. A member always takes
 its coordinator's. A project is named after its folder, and takes its
@@ -847,6 +850,26 @@ purple, blue, teal. Two chats in one new folder make one project. A chat
 from before projects gets its own when the server starts, coordinators
 first. Each row tells its chat's `projectId`, so the app builds the
 Overview from the rows it has.
+
+New project (S106; agents.md, A project of your own) makes one before any
+agent runs there. `projects.make(folder, name, color?)` takes a folder,
+absolute or under `~` (the server's `HOME`): one a project holds already,
+as a chat's start would find it, its repository's, a worktree's or a
+clone's, answers that project as it is; any other becomes a project at its
+repository's main worktree's top, or at itself outside git, named `name`,
+the folder's when blank, in `color`, `#rrggbb` kept in lower case, or
+none. Its palette is taken as a chat's start takes it, so an app from
+before draws it. `projects.setColor(projectId, color)` gives one a colour
+later. Both are the app's alone (SPEC §20, Only the app speaks for you).
+`projects.folders()` offers the repositories Bring in finds with no
+project yet, by its name and its folder, in Bring in's order, without
+reading where the running ones run; a folder in no repository comes
+through `projects.complete(typed)`, which answers the folders in what you
+typed's own folder starting with its last part, by name, at most 30, a
+`.` one only once that part starts with `.`, each written as you typed it.
+`projects.watch()` sends every project, then each one made, by a chat's
+start too, and each colour picked, to every device at once; its snapshot
+is taken between two of them, in the queue that finds and makes projects.
 
 Every call waits until the projects kept are read, as one that comes while
 the server starts may. `projects.list()` gives the projects in the order

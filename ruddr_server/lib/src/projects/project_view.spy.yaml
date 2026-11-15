@@ -6,5 +6,8 @@ fields:
   name: String
   folder: String
   palette: ProjectPalette
+  ### Its colour, `#rrggbb` in lower case, else null, its [palette]
+  ### drawing it (S106).
+  color: String?
   ### How many notes it has.
   notes: int

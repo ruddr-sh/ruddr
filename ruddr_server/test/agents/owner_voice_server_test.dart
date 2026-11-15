@@ -15,7 +15,8 @@ import '../server_start_test.dart' show StartedServer;
 /// decision has, as an agent's own script would on the app's client: a
 /// message, keys, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
-/// waiting one's delete (S81), a question on the state. Then a launch
+/// waiting one's delete (S81), a question on the state, a new project and
+/// a project's colour (S106). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -83,6 +84,14 @@ Future<void> main(List<String> args) async {
     await call('chats.seen', () => client.chats.seen(999999));
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
+      'projects.make',
+      () => client.projects.make('/s71-none', 'none', color: '#2f6fcf'),
+    );
+    await call(
+      'projects.setColor',
+      () => client.projects.setColor(999999, '#2f6fcf'),
+    );
+    await call(
       'agents.pick',
       () => client.agents.pick(999999, 'Opus', 'high'),
     );
@@ -118,6 +127,8 @@ const spoken = [
   'decisions.delete',
   'chats.seen',
   'state.ask',
+  'projects.make',
+  'projects.setColor',
   'agents.pick',
 ];
 

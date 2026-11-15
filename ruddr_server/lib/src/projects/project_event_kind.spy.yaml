@@ -1,0 +1,8 @@
+### What a project event tells.
+enum: ProjectEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

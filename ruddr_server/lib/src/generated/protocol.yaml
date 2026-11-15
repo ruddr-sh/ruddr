@@ -98,6 +98,11 @@ notes:
   - image:
 projects:
   - list:
+  - watch:
+  - make:
+  - setColor:
+  - folders:
+  - complete:
 roles:
   - list:
   - role:

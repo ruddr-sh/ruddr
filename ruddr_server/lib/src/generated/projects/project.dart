@@ -15,7 +15,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../projects/project_palette.dart' as _icg83g0k;
 
 /// A project (SPEC §6, §19): a folder its chats run in, made by the first
-/// chat in a folder outside every project, named after it.
+/// chat in a folder outside every project, named after it, or by New
+/// project with its name and its colour (S106).
 abstract class Project
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Project._({
@@ -24,6 +25,7 @@ abstract class Project
     required this.folder,
     this.gitDir,
     required this.palette,
+    this.color,
     required this.createdAt,
   });
 
@@ -33,6 +35,7 @@ abstract class Project
     required String folder,
     String? gitDir,
     required _icg83g0k.ProjectPalette palette,
+    String? color,
     required DateTime createdAt,
   }) = _ProjectImpl;
 
@@ -45,6 +48,7 @@ abstract class Project
       palette: _icg83g0k.ProjectPalette.fromJson(
         (jsonSerialization['palette'] as String),
       ),
+      color: jsonSerialization['color'] as String?,
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -69,7 +73,13 @@ abstract class Project
   /// folder in none.
   String? gitDir;
 
+  /// The palette it takes when it has no [color], and the one an app from
+  /// before draws it in.
   _icg83g0k.ProjectPalette palette;
+
+  /// The one colour its avatars' shades are made from, `#rrggbb` in lower
+  /// case (S106; agents.md, A project of your own); null for none.
+  String? color;
 
   /// When it was made: projects are listed in that order.
   DateTime createdAt;
@@ -86,6 +96,7 @@ abstract class Project
     String? folder,
     String? gitDir,
     _icg83g0k.ProjectPalette? palette,
+    String? color,
     DateTime? createdAt,
   });
   @override
@@ -97,6 +108,7 @@ abstract class Project
       'folder': folder,
       if (gitDir != null) 'gitDir': gitDir,
       'palette': palette.toJson(),
+      if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
     };
   }
@@ -110,6 +122,7 @@ abstract class Project
       'folder': folder,
       if (gitDir != null) 'gitDir': gitDir,
       'palette': palette.toJson(),
+      if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
     };
   }
@@ -151,6 +164,7 @@ class _ProjectImpl extends Project {
     required String folder,
     String? gitDir,
     required _icg83g0k.ProjectPalette palette,
+    String? color,
     required DateTime createdAt,
   }) : super._(
          id: id,
@@ -158,6 +172,7 @@ class _ProjectImpl extends Project {
          folder: folder,
          gitDir: gitDir,
          palette: palette,
+         color: color,
          createdAt: createdAt,
        );
 
@@ -171,6 +186,7 @@ class _ProjectImpl extends Project {
     String? folder,
     Object? gitDir = _Undefined,
     _icg83g0k.ProjectPalette? palette,
+    Object? color = _Undefined,
     DateTime? createdAt,
   }) {
     return Project(
@@ -179,6 +195,7 @@ class _ProjectImpl extends Project {
       folder: folder ?? this.folder,
       gitDir: gitDir is String? ? gitDir : this.gitDir,
       palette: palette ?? this.palette,
+      color: color is String? ? color : this.color,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -209,6 +226,11 @@ class ProjectUpdateTable extends _is.UpdateTable<ProjectTable> {
     value,
   );
 
+  _is.ColumnValue<String, String> color(String? value) => _is.ColumnValue(
+    table.color,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> createdAt(DateTime value) =>
       _is.ColumnValue(
         table.createdAt,
@@ -236,6 +258,10 @@ class ProjectTable extends _is.Table<int?> {
       this,
       _is.EnumSerialization.byName,
     );
+    color = _is.ColumnString(
+      'color',
+      this,
+    );
     createdAt = _is.ColumnDateTime(
       'createdAt',
       this,
@@ -255,7 +281,13 @@ class ProjectTable extends _is.Table<int?> {
   /// folder in none.
   late final _is.ColumnString gitDir;
 
+  /// The palette it takes when it has no [color], and the one an app from
+  /// before draws it in.
   late final _is.ColumnEnum<_icg83g0k.ProjectPalette> palette;
+
+  /// The one colour its avatars' shades are made from, `#rrggbb` in lower
+  /// case (S106; agents.md, A project of your own); null for none.
+  late final _is.ColumnString color;
 
   /// When it was made: projects are listed in that order.
   late final _is.ColumnDateTime createdAt;
@@ -267,6 +299,7 @@ class ProjectTable extends _is.Table<int?> {
     folder,
     gitDir,
     palette,
+    color,
     createdAt,
   ];
 }

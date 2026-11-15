@@ -111,6 +111,8 @@ Future<Serverpod> run(List<String> args) async {
   final projects = RuddrServices.projects = ProjectService(
     withSession: withSession,
     images: images,
+    // The folder New project reads `~` as (S106).
+    home: home,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Where the agents keep their own settings and sessions, as they find it

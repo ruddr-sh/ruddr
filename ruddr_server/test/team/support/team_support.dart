@@ -161,6 +161,13 @@ Future<String> gitRepository({String name = 'app', String? refFormat}) async {
   addTearDown(() => parent.delete(recursive: true));
   final repository = '${parent.path}/$name';
   await Directory(repository).create();
+  await gitInit(repository, refFormat: refFormat);
+  return repository;
+}
+
+/// Makes the folder [repository] a git repository with one commit on main,
+/// its refs in [refFormat] when given, else git's files.
+Future<void> gitInit(String repository, {String? refFormat}) async {
   for (final args in [
     [
       'init',
@@ -188,7 +195,6 @@ Future<String> gitRepository({String name = 'app', String? refFormat}) async {
     ], environment: scratchGit);
     if (result.exitCode != 0) throw StateError('${result.stderr}');
   }
-  return repository;
 }
 
 /// A clone of [repository] named [name], in a scratch folder of its own.

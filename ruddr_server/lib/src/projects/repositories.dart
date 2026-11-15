@@ -116,6 +116,20 @@ final class Repositories {
     }
   }
 
+  /// [folder] with a leading `~` read as the server's [home], as a shell
+  /// reads it: a launch's folder, a member's, Bring in's and New project's
+  /// (S106). Any other folder, or with no [home], as it is.
+  static String withHome(String folder, String? home) {
+    if (home == null || !(folder == '~' || folder.startsWith('~/'))) {
+      return folder;
+    }
+    final base = home.length > 1 && home.endsWith('/')
+        ? home.substring(0, home.length - 1)
+        : home;
+    final rest = folder.substring(1);
+    return base == '/' && rest.isNotEmpty ? rest : '$base$rest';
+  }
+
   /// [folder] without a trailing slash.
   static String trimmed(String folder) =>
       folder.length > 1 && folder.endsWith('/')

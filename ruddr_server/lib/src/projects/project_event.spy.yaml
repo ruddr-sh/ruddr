@@ -1,0 +1,9 @@
+### The projects' stream's one envelope (SPEC §12.1; projects.watch, S106):
+### a snapshot of every project first, then each change.
+class: ProjectEvent
+fields:
+  kind: ProjectEventKind
+  ### snapshot: every project, in the order they were made.
+  projects: List<ProjectView>?
+  ### changed: the project as it is now, a new one included.
+  project: ProjectView?

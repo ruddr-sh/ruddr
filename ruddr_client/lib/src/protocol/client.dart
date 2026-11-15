@@ -65,6 +65,10 @@ import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
+import 'package:ruddr_client/src/protocol/projects/project_event.dart'
+    as _iwurw57w;
+import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
+    as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
@@ -1510,8 +1514,9 @@ class EndpointNotes extends _isc.EndpointRef {
   );
 }
 
-/// The projects (SPEC §19): the rail's Projects view lists them. Errors
-/// are [AgentException]s.
+/// The projects (SPEC §19): the rail's Projects view lists them, and New
+/// project makes one with its name and its colour (S106; agents.md, A
+/// project of your own). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointProjects extends _isc.EndpointRef {
   EndpointProjects(_isc.EndpointCaller caller) : super(caller);
@@ -1526,6 +1531,72 @@ class EndpointProjects extends _isc.EndpointRef {
         'projects',
         'list',
         {},
+      );
+
+  /// Every project, in the order they were made, then each one made and
+  /// each colour picked, on every device at once (S106).
+  _ida.Stream<_iwurw57w.ProjectEvent> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iwurw57w.ProjectEvent>,
+        _iwurw57w.ProjectEvent
+      >(
+        'projects',
+        'watch',
+        {},
+        {},
+      );
+
+  /// New project: the project of [folder], absolute or under `~`, before
+  /// any agent runs there, named [name], its folder's when blank, in
+  /// [color], `#rrggbb`, or none. A folder a project holds already, or a
+  /// worktree or a clone of its repository, answers that project as it
+  /// is. An agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<_ijf67sg8.ProjectView> make(
+    String folder,
+    String name, {
+    String? color,
+  }) => caller.callServerEndpoint<_ijf67sg8.ProjectView>(
+    'projects',
+    'make',
+    {
+      'folder': folder,
+      'name': name,
+      'color': color,
+    },
+  );
+
+  /// Gives project [projectId] [color], `#rrggbb`, every avatar of its
+  /// agents redrawn in it, and answers it as it is now. An agent's process
+  /// is refused (§20, Only the app speaks for you).
+  _ida.Future<_ijf67sg8.ProjectView> setColor(
+    int projectId,
+    String color,
+  ) => caller.callServerEndpoint<_ijf67sg8.ProjectView>(
+    'projects',
+    'setColor',
+    {
+      'projectId': projectId,
+      'color': color,
+    },
+  );
+
+  /// New project's folders: the repositories on this machine with no
+  /// project yet, as Bring in finds them, each by its name and its folder.
+  _ida.Future<List<_izorrmay.ProjectFolder>> folders() =>
+      caller.callServerEndpoint<List<_izorrmay.ProjectFolder>>(
+        'projects',
+        'folders',
+        {},
+      );
+
+  /// Another folder…'s completion: the folders under what you've typed,
+  /// absolute or under `~`, at most a few dozen, hidden ones only once
+  /// their dot is typed.
+  _ida.Future<List<String>> complete(String typed) =>
+      caller.callServerEndpoint<List<String>>(
+        'projects',
+        'complete',
+        {'typed': typed},
       );
 }
 

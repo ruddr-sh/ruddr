@@ -2398,6 +2398,105 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
                   .list(session),
         ),
+        'make': _is.MethodConnector(
+          name: 'make',
+          params: {
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'color': _is.ParameterDescription(
+              name: 'color',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).make(
+                    session,
+                    params['folder'],
+                    params['name'],
+                    color: params['color'],
+                  ),
+        ),
+        'setColor': _is.MethodConnector(
+          name: 'setColor',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'color': _is.ParameterDescription(
+              name: 'color',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .setColor(
+                    session,
+                    params['projectId'],
+                    params['color'],
+                  ),
+        ),
+        'folders': _is.MethodConnector(
+          name: 'folders',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .folders(session),
+        ),
+        'complete': _is.MethodConnector(
+          name: 'complete',
+          params: {
+            'typed': _is.ParameterDescription(
+              name: 'typed',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .complete(
+                    session,
+                    params['typed'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).watch(
+                session,
+              ),
+        ),
       },
     );
     connectors['roles'] = _is.EndpointConnector(

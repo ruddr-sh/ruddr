@@ -14,6 +14,7 @@ import '../hc/errors.dart';
 import '../hc/gateway.dart';
 import '../hc/mirror.dart';
 import '../hc/terminal.dart';
+import '../projects/repositories.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
 import '../transcripts/adapter.dart'
@@ -3434,17 +3435,7 @@ final class AgentService {
 
   /// [folder] with a leading `~` read as the server's [home], as a shell
   /// reads it; any other folder as it is.
-  String _folderOf(String folder) {
-    final home = this.home;
-    if (home == null || !(folder == '~' || folder.startsWith('~/'))) {
-      return folder;
-    }
-    final base = home.length > 1 && home.endsWith('/')
-        ? home.substring(0, home.length - 1)
-        : home;
-    final rest = folder.substring(1);
-    return base == '/' && rest.isNotEmpty ? rest : '$base$rest';
-  }
+  String _folderOf(String folder) => Repositories.withHome(folder, home);
 
   /// A new avatar's seed, drawn at random as the app draws one: `a` and
   /// three letters or digits.
