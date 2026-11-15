@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/machine.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
 import '../shell/pause_all.dart';
 import '../shell/status_bar.dart';
+import '../shell/team.dart';
 import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -23,12 +26,38 @@ import '../widgets/whole_pixels.dart';
 /// Disk as icons with how much is in use, plain, and – for a figure the
 /// server doesn't have.
 /// A tap opens the Machine panel as a sheet, where the resets and the
-/// models' own windows are. Pause all ends it as it ends the status bar, at
-/// touch size, the machine's line narrowing for it; and while Pause all
-/// pauses, holds or resumes, what the bar says of it takes a line of its
-/// own over them, opening and folding there (the owner's answer on A86, 1).
+/// models' own windows are, and Pause all at its foot (phone.md, *Pause all
+/// leaves Home's foot*; L129): the foot keeps the machine's line alone. While
+/// Pause all pauses, holds or resumes, what the bar says of it takes a line
+/// of its own over them, opening and folding there (the owner's answer on
+/// A86, 1).
 class MachineFoot extends ConsumerWidget {
   const MachineFoot({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
+      ),
+      child: PauseAllPopovers(
+        builder: (context, pulls) => _PauseAllFoot(
+          pulls: pulls,
+          figures: _Figures(pulls: pulls),
+        ),
+      ),
+    );
+  }
+}
+
+/// The foot's machine line, which opens the Machine panel's sheet, with
+/// Pause all at its foot ([_MachineHold]).
+class _Figures extends ConsumerWidget {
+  const _Figures({required this.pulls});
+
+  final PauseAllPulls pulls;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +71,7 @@ class MachineFoot extends ConsumerWidget {
       (Glyphs.ram, 'RAM', ramOf(machine)),
       (Glyphs.disk, 'Disk', diskOf(machine)),
     ];
-    final figuresBox = Popover(
+    return Popover(
       anchor: (context, toggle) => Semantics(
         button: true,
         label: 'Machine',
@@ -63,8 +92,8 @@ class MachineFoot extends ConsumerWidget {
               color: palette.surface,
               borderRadius: BorderRadius.circular(Radii.card),
             ),
-            // Spread over the box, or on a phone too narrow for them beside
-            // Pause all, as small as they must be to stay whole.
+            // Spread over the box, or on a phone too narrow for them, as
+            // small as they must be to stay whole.
             child: LayoutBuilder(
               builder: (context, room) => FittedBox(
                 fit: BoxFit.scaleDown,
@@ -109,26 +138,67 @@ class MachineFoot extends ConsumerWidget {
           ),
         ),
       ),
-      panel: (context, close) => MachinePanel(onClose: close),
-    );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: BoxDecoration(
-        border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
-      ),
-      child: PauseAllPopovers(
-        builder: (context, pulls) =>
-            _PauseAllFoot(pulls: pulls, figures: figuresBox),
+      panel: (context, close) => MachinePanel(
+        onClose: close,
+        foot: _MachineHold(pulls: pulls, close: close),
       ),
     );
   }
 }
 
-/// The foot's line of the machine and Pause all, under what the bar says of
-/// Pause all while it has anything to say ([pauseAllWords]): Pause all,
-/// and once paused Resume all, each held for a second, at touch size, at
-/// the end of [figures]; while it pauses, a tap on its words shows its
-/// sheet again.
+/// Pause all at the machine's sheet's foot (design page 21's `.hold`):
+/// held for a second, it says the chats it pauses, and once paused Resume
+/// all takes its place, saying the chats it holds; nothing while it pauses
+/// or resumes. Once pulled, the sheet goes, and what Pause all opens rises
+/// from Home's foot in its place.
+class _MachineHold extends ConsumerWidget {
+  const _MachineHold({required this.pulls, required this.close});
+
+  final PauseAllPulls pulls;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = ref.watch(pauseAllProvider);
+    String inChats(int chats) => '· $chats ${chats == 1 ? 'chat' : 'chats'}';
+    return switch (all.step) {
+      PauseAllStep.none => HoldButton(
+        label: 'Hold to pause all',
+        hint: 'Hold to pause',
+        tip: 'Hold for a second to pause every agent',
+        glyph: Glyphs.pause,
+        detail: inChats(
+          listedChats([
+            for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
+              if (pausable(chat)) chat,
+          ]).length,
+        ),
+        large: true,
+        onHeld: () {
+          close();
+          pulls.pause();
+        },
+      ),
+      PauseAllStep.paused => HoldButton(
+        label: 'Hold to resume all',
+        hint: 'Hold to resume',
+        tip: 'Hold for a second to resume every agent',
+        look: ButtonLook.primary,
+        detail: inChats(all.chats),
+        large: true,
+        onHeld: () {
+          close();
+          pulls.resume();
+        },
+      ),
+      _ => const SizedBox.shrink(),
+    };
+  }
+}
+
+/// The foot's line of the machine, under what the bar says of Pause all
+/// while it has anything to say ([pauseAllWords]); while it pauses, a tap on
+/// its words shows its sheet again.
 class _PauseAllFoot extends HookConsumerWidget {
   const _PauseAllFoot({required this.pulls, required this.figures});
 
@@ -168,25 +238,6 @@ class _PauseAllFoot extends HookConsumerWidget {
       ),
       null => null,
     };
-    final Widget? button = switch (all.step) {
-      PauseAllStep.none => HoldButton(
-        label: 'Pause all',
-        hint: 'Hold to pause',
-        tip: 'Hold for a second to pause every agent',
-        glyph: Glyphs.pause,
-        tall: true,
-        onHeld: pulls.pause,
-      ),
-      PauseAllStep.paused => HoldButton(
-        label: 'Resume all',
-        hint: 'Hold to resume',
-        tip: 'Hold for a second to resume every agent',
-        look: ButtonLook.primary,
-        tall: true,
-        onHeld: pulls.resume,
-      ),
-      _ => null,
-    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,13 +255,7 @@ class _PauseAllFoot extends HookConsumerWidget {
             _ => line,
           },
         ),
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(child: figures),
-            ?button,
-          ],
-        ),
+        figures,
       ],
     );
   }

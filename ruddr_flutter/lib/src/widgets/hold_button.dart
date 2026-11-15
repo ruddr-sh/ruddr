@@ -26,6 +26,8 @@ class HoldButton extends HookWidget {
     this.look = ButtonLook.plain,
     this.small = false,
     this.tall = false,
+    this.large = false,
+    this.detail,
   });
 
   final String label;
@@ -43,6 +45,10 @@ class HoldButton extends HookWidget {
   final ButtonLook look;
   final bool small;
   final bool tall;
+  final bool large;
+
+  /// What it says after its words, muted, as `· 18 chats`.
+  final String? detail;
 
   /// How long its words say [hint] once let go early.
   static const hintFor = Duration(milliseconds: 1600);
@@ -97,6 +103,8 @@ class HoldButton extends HookWidget {
       look: look,
       small: small,
       tall: tall,
+      large: large,
+      detail: detail,
       fill: holding.value ? fill : 0,
       // Held anywhere it takes a touch, its touch room on the phone too.
       onPress: (down) => down ? start() : letGo(),

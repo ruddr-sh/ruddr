@@ -20,6 +20,7 @@ import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart' show openMachineSheet;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
@@ -828,36 +829,9 @@ void main() {
   );
 
   testWidgets(
-    'Given the phone, every agent at rest, '
-    'when Home shows, '
-    "then Pause all ends its foot, as tall as the machine's line beside it.",
-    (tester) async {
-      setPhoneDrawingSize(tester);
-
-      await showPauseAll(tester, PauseAllPage.atRest);
-
-      final foot = find.byType(MachineFoot);
-      final button = tester.getRect(
-        find.descendant(of: foot, matching: holdButton('Pause all')),
-      );
-      final line = tester.getRect(
-        find.descendant(of: foot, matching: machineLine),
-      );
-      expect(
-        (
-          after: button.left > line.right,
-          tall: button.height,
-          ends: button.right <= tester.getRect(foot).right,
-        ),
-        (after: true, tall: line.height, ends: true),
-      );
-    },
-  );
-
-  testWidgets(
     'Given a phone 320 px wide, every agent at rest, '
     'when Home shows, '
-    "then the machine's figures at its foot stand whole beside Pause all, nothing overflowing.",
+    "then the machine's figures at its foot stand whole, nothing overflowing.",
     (tester) async {
       setWindowSize(tester, const Size(320, 700));
 
@@ -871,15 +845,16 @@ void main() {
     "Given the phone, Search's coordinator compacting, every other agent at rest,",
     () {
       testWidgets(
-        'when Pause all is held its whole second and half a short motion passes once its sheet shows, '
+        "when Pause all is held its whole second at the machine's sheet's foot and half a short motion passes once its sheet shows, "
         'then its sheet is rising, below where it stands risen.',
         (tester) async {
           setPhoneDrawingSize(tester);
           await showPauseAll(tester, PauseAllPage.compacting);
+          await openMachineSheet(tester);
 
           await holdUntilShows(
             tester,
-            holdButton('Pause all'),
+            holdButton('Hold to pause all'),
             pausingSheet,
             kind: PointerDeviceKind.touch,
           );
@@ -892,39 +867,28 @@ void main() {
         },
       );
 
-      testWidgets('when Pause all is held its whole second, '
-          "then its sheet stands risen within motion.md's limit.", (
-        tester,
-      ) async {
-        setPhoneDrawingSize(tester);
-        await showPauseAll(tester, PauseAllPage.compacting);
-
-        await holdUntilShows(
-          tester,
-          holdButton('Pause all'),
-          pausingSheet,
-          kind: PointerDeviceKind.touch,
-        );
-        final moved = await settle(tester);
-
-        expect(
-          (inTime: moved <= motionLimit, sheet: pausingSheet.evaluate().length),
-          (inTime: true, sheet: 1),
-        );
-      });
-
       testWidgets(
-        "when Home shows and Pause all is held in its touch room above what it draws, "
-        'then Pause all is pulled.',
+        "when Pause all is held its whole second at the machine's sheet's foot, "
+        "then its sheet stands risen within motion.md's limit.",
         (tester) async {
           setPhoneDrawingSize(tester);
-          final backend = await showPauseAll(tester, PauseAllPage.compacting);
+          await showPauseAll(tester, PauseAllPage.compacting);
+          await openMachineSheet(tester);
 
-          final above = await holdAboveDrawn(tester, holdButton('Pause all'));
+          await holdUntilShows(
+            tester,
+            holdButton('Hold to pause all'),
+            pausingSheet,
+            kind: PointerDeviceKind.touch,
+          );
+          final moved = await settle(tester);
 
           expect(
-            (outside: above, pulls: backend.pauseAlls.length),
-            (outside: true, pulls: 1),
+            (
+              inTime: moved <= motionLimit,
+              sheet: pausingSheet.evaluate().length,
+            ),
+            (inTime: true, sheet: 1),
           );
         },
       );
@@ -933,16 +897,17 @@ void main() {
 
   testWidgets(
     "Given reduced motion and the phone, Search's coordinator compacting, every other agent at rest, "
-    'when Pause all is held its whole second and its sheet shows, '
+    "when Pause all is held its whole second at the machine's sheet's foot and its sheet shows, "
     'then its sheet stands risen at once.',
     (tester) async {
       setReducedMotion(tester);
       setPhoneDrawingSize(tester);
       await showPauseAll(tester, PauseAllPage.compacting);
+      await openMachineSheet(tester);
 
       await holdUntilShows(
         tester,
-        holdButton('Pause all'),
+        holdButton('Hold to pause all'),
         pausingSheet,
         kind: PointerDeviceKind.touch,
       );
@@ -953,21 +918,6 @@ void main() {
       expect(shown, risen);
     },
   );
-
-  testWidgets('Given the phone, every agent paused by Pause all, '
-      'when Resume all is held in its touch room above what it draws, '
-      'then Resume all is asked once.', (tester) async {
-    setPhoneDrawingSize(tester);
-    final backend = await showPauseAll(tester, PauseAllPage.paused);
-    await settle(tester);
-
-    final above = await holdAboveDrawn(tester, holdButton('Resume all'));
-
-    expect(
-      (outside: above, asked: backend.resumeAlls),
-      (outside: true, asked: 1),
-    );
-  });
 
   group('Given the phone, every agent at rest,', () {
     testWidgets(
@@ -1024,16 +974,18 @@ void main() {
   });
 
   testWidgets('Given the phone, every agent running, five at work, '
-      'when Pause all is held its whole second, '
+      "when Pause all is held its whole second at the machine's sheet's foot, "
       "then each member's name on its sheet shows whole, beside its step.", (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
     await showPauseAll(tester, PauseAllPage.running);
+    await settle(tester);
+    await openMachineSheet(tester);
 
     await pullHold(
       tester,
-      holdButton('Pause all'),
+      holdButton('Hold to pause all'),
       kind: PointerDeviceKind.touch,
     );
 
@@ -1089,21 +1041,5 @@ void main() {
         expect(words.bottom <= line.top, isTrue);
       },
     );
-
-    testWidgets('when Home shows, '
-        "then Resume all ends its foot.", (tester) async {
-      setPhoneDrawingSize(tester);
-
-      await showPauseAll(tester, PauseAllPage.paused);
-      await settle(tester);
-
-      expect(
-        find.descendant(
-          of: find.byType(MachineFoot),
-          matching: holdButton('Resume all'),
-        ),
-        findsOneWidget,
-      );
-    });
   });
 }

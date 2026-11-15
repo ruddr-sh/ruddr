@@ -24,14 +24,24 @@ import 'time.dart';
 /// on an empty bar.
 ///
 /// It floats over the end of the status bar whose figure opened it, 8 px in
-/// from the window's edge there, [width] wide; in the phone's sheet it spans
-/// the screen, each figure's words under its bar, where the row has no room
-/// for them.
+/// from the window's edge there, [width] wide. In the phone's sheet it is
+/// a sheet at the phone's size (phone.md, *Pause all leaves Home's foot*;
+/// design page 21's machine; L129): its grab, Machine as its title, and
+/// each figure's words under its bar, where the row has no room for them,
+/// then its [foot].
 class MachinePanel extends HookConsumerWidget {
-  const MachinePanel({super.key, required this.onClose, this.left = false});
+  const MachinePanel({
+    super.key,
+    required this.onClose,
+    this.left = false,
+    this.foot,
+  });
 
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
+
+  /// What stands under its figures in the phone's sheet, as Pause all.
+  final Widget? foot;
 
   /// Whether it floats over the bar's left end, as a vendor's figure opens
   /// it, rather than its right, as the machine's do.
@@ -56,13 +66,62 @@ class MachinePanel extends HookConsumerWidget {
       (now) => nextResetChange(machine, now),
     );
     final sheet = Popover.inSheet(context);
+    final sections = [
+      _Section(
+        name: 'This PC',
+        rows: [
+          _Row(name: 'CPU', figure: cpuOf(machine)),
+          _Row(name: 'RAM', figure: ramOf(machine), words: ramDetail(machine)),
+          _Row(
+            part: 'Windows',
+            figure: windowsRamOf(machine),
+            words: wslDetail(machine),
+          ),
+          _Row(
+            name: 'Disk',
+            part: 'C:',
+            figure: diskOf(machine),
+            words: diskDetail(machine),
+          ),
+          if (wslDiskDetail(machine) case final words?)
+            _Row(part: 'WSL', figure: wslDiskOf(machine), words: words),
+        ],
+      ),
+      _Section(
+        name: 'Remaining',
+        rows: [
+          for (final vendor in vendors) ..._windowRows(machine, vendor, now),
+        ],
+      ),
+    ];
+    if (sheet) {
+      return SheetPanel(
+        width: width,
+        padding: EdgeInsets.zero,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
+          child: SingleChildScrollView(
+            primary: false,
+            controller: Popover.scrollOf(context),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetTitle(title: Text('Machine')),
+                ...sections,
+                if (foot case final foot?)
+                  Padding(padding: const EdgeInsets.only(top: 14), child: foot),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final panel = Container(
-      width: sheet ? null : width + 2 * _line,
+      width: width + 2 * _line,
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: sheet
-            ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
-            : BorderRadius.circular(Radii.float),
+        borderRadius: BorderRadius.circular(Radii.float),
         border: PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
@@ -77,54 +136,11 @@ class MachinePanel extends HookConsumerWidget {
             children: [
               _Head(onClose: onClose),
               Padding(
-                // In the phone's sheet, its ground runs under the system's
-                // bar at the screen's foot.
-                padding: EdgeInsets.fromLTRB(
-                  14,
-                  10,
-                  14,
-                  14 + (sheet ? MediaQuery.paddingOf(context).bottom : 0),
-                ),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
-                  children: [
-                    _Section(
-                      name: 'This PC',
-                      rows: [
-                        _Row(name: 'CPU', figure: cpuOf(machine)),
-                        _Row(
-                          name: 'RAM',
-                          figure: ramOf(machine),
-                          words: ramDetail(machine),
-                        ),
-                        _Row(
-                          part: 'Windows',
-                          figure: windowsRamOf(machine),
-                          words: wslDetail(machine),
-                        ),
-                        _Row(
-                          name: 'Disk',
-                          part: 'C:',
-                          figure: diskOf(machine),
-                          words: diskDetail(machine),
-                        ),
-                        if (wslDiskDetail(machine) case final words?)
-                          _Row(
-                            part: 'WSL',
-                            figure: wslDiskOf(machine),
-                            words: words,
-                          ),
-                      ],
-                    ),
-                    _Section(
-                      name: 'Remaining',
-                      rows: [
-                        for (final vendor in vendors)
-                          ..._windowRows(machine, vendor, now),
-                      ],
-                    ),
-                  ],
+                  children: sections,
                 ),
               ),
             ],
@@ -132,7 +148,6 @@ class MachinePanel extends HookConsumerWidget {
         ),
       ),
     );
-    if (sheet) return panel;
     return Padding(
       padding: left
           ? const EdgeInsets.only(left: inset)
@@ -204,7 +219,9 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// A part of the panel (app.css's `.dr-s`): its name, then its rows.
+/// A part of the panel (app.css's `.dr-s`): its name, then its rows; in the
+/// phone's sheet with a sheet's room round its name (design page 21's
+/// `.sh-lbl`).
 class _Section extends StatelessWidget {
   const _Section({required this.name, required this.rows});
 
@@ -215,19 +232,33 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          name.toUpperCase(),
-          style: TextStyle(
-            fontSize: FontSizes.xs,
-            fontWeight: FontWeight.w600,
-            height: 1.3,
-            letterSpacing: .08 * FontSizes.xs,
-            color: Palette.of(context).ink3,
+      if (Popover.inSheet(context))
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 8),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              height: 1.3,
+              color: Palette.of(context).ink3,
+            ),
+          ),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            name.toUpperCase(),
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+              letterSpacing: .08 * FontSizes.xs,
+              color: Palette.of(context).ink3,
+            ),
           ),
         ),
-      ),
       ...rows,
     ],
   );
@@ -235,7 +266,8 @@ class _Section extends StatelessWidget {
 
 /// One figure of the panel (app.css's `.lim`): what it is and of what, its
 /// bar, its percent and its words, its bar and percent coloured by its
-/// level. In the phone's sheet its words go under its bar.
+/// level. In the phone's sheet it is at the phone's size, its words under
+/// its bar and percent (design page 21's `.plim`).
 class _Row extends StatelessWidget {
   const _Row({
     this.name = '',
@@ -265,6 +297,17 @@ class _Row extends StatelessWidget {
   static const _name = 52.0;
   static const _part = 56.0;
 
+  /// In the phone's sheet: a row's line, the room over and under it, its
+  /// part's and its percent's width, and its words' sizes; its part as
+  /// wide as the panel's, where Windows stands whole, which the page's 40
+  /// cuts.
+  static const _sheetHeight = 22.0;
+  static const _sheetRoom = 4.0;
+  static const _sheetPart = _part;
+  static const _sheetFigure = 40.0;
+  static const sheetWords = 14.0;
+  static const _sheetSmall = 12.5;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -278,28 +321,31 @@ class _Row extends StatelessWidget {
     final stacked = Popover.inSheet(context);
     final bar = MachineBar(share: figure.shown, fill: level);
     final line = SizedBox(
-      height: _height,
+      height: stacked ? _sheetHeight : _height,
       child: Row(
         spacing: _gap,
         children: [
           SizedBox(width: _name, child: _Words(name)),
           SizedBox(
-            width: _part,
-            child: _Words(part, style: muted),
+            width: stacked ? _sheetPart : _part,
+            child: _Words(
+              part,
+              style: stacked ? muted.copyWith(fontSize: 13) : muted,
+            ),
           ),
           if (stacked)
             Expanded(child: bar)
           else
             SizedBox(width: 112, child: bar),
           SizedBox(
-            width: 36,
+            width: stacked ? _sheetFigure : 36,
             child: Text(
               figure.label,
               textAlign: TextAlign.right,
               maxLines: 1,
               style: TextStyle(
                 fontFamily: Fonts.mono,
-                fontSize: 11.5,
+                fontSize: stacked ? FontSizes.s : 11.5,
                 fontWeight: FontWeight.w500,
                 height: 1,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -311,16 +357,25 @@ class _Row extends StatelessWidget {
         ],
       ),
     );
-    if (!stacked || words == null) return line;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        line,
-        Padding(
-          padding: const EdgeInsets.only(left: _name + _part + 2 * _gap),
-          child: _Words(words!, style: muted),
-        ),
-      ],
+    if (!stacked) return line;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          line,
+          if (words case final words?)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: _name + _sheetPart + 2 * _gap,
+              ),
+              child: _Words(
+                words,
+                style: muted.copyWith(fontSize: _sheetSmall),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

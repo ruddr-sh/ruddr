@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart' show openMachineSheet;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
@@ -16,18 +17,30 @@ import '../support/system.dart';
 // states on the desktop, and the phone's foot at rest, pausing, waiting
 // and paused, each in both themes, beside the page's drawings.
 
-/// Holds Pause all for its whole second with [kind] of pointer, as the
-/// page's states are pulled, and takes the pointer away, so that no hover
-/// stays over the bar.
+/// Holds Pause all, which reads [label], for its whole second with [kind]
+/// of pointer, as the page's states are pulled, and takes the pointer away,
+/// so that no hover stays over the bar.
 Future<void> pullPauseAll(
   WidgetTester tester, {
   PointerDeviceKind kind = PointerDeviceKind.mouse,
+  String label = 'Pause all',
 }) async {
-  final press = await pressOn(tester, holdButton('Pause all'), kind: kind);
+  final press = await pressOn(tester, holdButton(label), kind: kind);
   await tester.pump(Motion.holdFor);
   await press.up();
   await press.removePointer();
   await opens(tester);
+}
+
+/// Opens the machine's sheet from Home's foot and holds Pause all at its
+/// foot for its whole second with a finger, as the phone pulls it (L129).
+Future<void> pullPauseAllOnPhone(WidgetTester tester) async {
+  await openMachineSheet(tester);
+  await pullPauseAll(
+    tester,
+    kind: PointerDeviceKind.touch,
+    label: 'Hold to pause all',
+  );
 }
 
 /// The pausewait drawing: Retry fix's push waiting for your Allow?, Pause
@@ -163,7 +176,7 @@ void main() {
       setPhoneDrawingSize(tester);
       setSystemBrightness(tester, Brightness.light);
       await showPauseAll(tester, PauseAllPage.running);
-      await pullPauseAll(tester, kind: PointerDeviceKind.touch);
+      await pullPauseAllOnPhone(tester);
 
       final size = await captureWindow(tester, 'pausing-phone.light');
 
@@ -179,7 +192,7 @@ void main() {
       setPhoneDrawingSize(tester);
       setSystemBrightness(tester, Brightness.dark);
       await showPauseAll(tester, PauseAllPage.running);
-      await pullPauseAll(tester, kind: PointerDeviceKind.touch);
+      await pullPauseAllOnPhone(tester);
 
       final size = await captureWindow(tester, 'pausing-phone.dark');
 
@@ -195,7 +208,7 @@ void main() {
       setPhoneDrawingSize(tester);
       setSystemBrightness(tester, Brightness.light);
       await showPauseAll(tester, PauseAllPage.blocked);
-      await pullPauseAll(tester, kind: PointerDeviceKind.touch);
+      await pullPauseAllOnPhone(tester);
       await settle(tester);
 
       final size = await captureWindow(tester, 'pausewait-phone.light');
@@ -212,7 +225,7 @@ void main() {
       setPhoneDrawingSize(tester);
       setSystemBrightness(tester, Brightness.dark);
       await showPauseAll(tester, PauseAllPage.blocked);
-      await pullPauseAll(tester, kind: PointerDeviceKind.touch);
+      await pullPauseAllOnPhone(tester);
       await settle(tester);
 
       final size = await captureWindow(tester, 'pausewait-phone.dark');

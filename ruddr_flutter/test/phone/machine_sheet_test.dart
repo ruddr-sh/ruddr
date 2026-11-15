@@ -1,0 +1,303 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/hold_button.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/machine.dart';
+import '../support/machine_fixtures.dart';
+import '../support/motion.dart';
+import '../support/pause_all.dart';
+import '../support/pause_all_fixtures.dart';
+import '../support/phone.dart';
+import '../support/system.dart';
+
+// L129: Pause all leaves Home's foot (design page 21: Its foot, The
+// machine; phone.md, *Pause all leaves Home's foot*): the foot keeps the
+// machine's line alone, and the machine's sheet, the Machine panel at the
+// phone's size, has Pause all at its foot.
+
+/// The hold at the machine's sheet's foot that reads [label] at rest.
+Finder sheetHold(String label) => inMachinePanel(holdButton(label));
+
+/// The words after [hold]'s, muted, as the chats it pulls.
+String? detailOf(WidgetTester tester, Finder hold) => tester
+    .widget<Button>(find.descendant(of: hold, matching: find.byType(Button)))
+    .detail;
+
+/// Stands the phone at its drawing's size and starts the app on [chats], as
+/// Pause all's page has them.
+Future<FakeBackend> showPhonePauseAll(
+  WidgetTester tester,
+  List<Chat> chats,
+) async {
+  setPhoneDrawingSize(tester);
+  final backend = await showPauseAll(tester, chats);
+  await settle(tester);
+  return backend;
+}
+
+void main() {
+  testWidgets('Given the phone, every agent at rest, '
+      'when Home shows, '
+      'then its foot holds no hold button, Pause all gone from it.', (
+    tester,
+  ) async {
+    await showPhonePauseAll(tester, PauseAllPage.atRest);
+
+    expect(onFoot(find.byType(HoldButton)), findsNothing);
+  });
+
+  group('Given the phone, every agent at rest,', () {
+    testWidgets(
+      "when the machine's sheet opens, "
+      "then Hold to pause all stands at its foot, under every figure's words, across the sheet but for its sides.",
+      (tester) async {
+        await showPhonePauseAll(tester, PauseAllPage.atRest);
+
+        await openMachineSheet(tester);
+
+        final hold = sheetHold('Hold to pause all');
+        final drawn = tester.getRect(hold);
+        final lowest = [
+          for (final words in inMachinePanel(find.byType(RichText)).evaluate())
+            if (words.findAncestorWidgetOfExactType<HoldButton>() == null)
+              tester.getRect(find.byWidget(words.widget)).bottom,
+        ].reduce(math.max);
+        final sheet = tester.getRect(machinePanel);
+        final side = SheetSizes.side * PhoneShell.zoom;
+        expect(drawn.top, greaterThan(lowest));
+        expect(drawn.left - sheet.left, moreOrLessEquals(side));
+        expect(sheet.right - drawn.right, moreOrLessEquals(side));
+      },
+    );
+
+    testWidgets("when the machine's sheet opens, "
+        'then Hold to pause all says the chats it pauses after its words.', (
+      tester,
+    ) async {
+      await showPhonePauseAll(tester, PauseAllPage.atRest);
+
+      await openMachineSheet(tester);
+
+      expect(
+        detailOf(tester, sheetHold('Hold to pause all')),
+        '· ${PauseAllPage.chats} chats',
+      );
+    });
+
+    testWidgets("when the machine's sheet opens, "
+        'then it is titled Machine, with no Close.', (tester) async {
+      await showPhonePauseAll(tester, PauseAllPage.atRest);
+
+      await openMachineSheet(tester);
+
+      expect(
+        (
+          title: find
+              .descendant(
+                of: find.byType(SheetTitle),
+                matching: find.text('Machine'),
+              )
+              .evaluate()
+              .length,
+          close: inMachinePanel(findGlyph(Glyphs.x)).evaluate().length,
+        ),
+        (title: 1, close: 0),
+      );
+    });
+  });
+
+  group(
+    "Given the phone, Search's coordinator compacting, every other agent at rest,",
+    () {
+      testWidgets(
+        "when Pause all is held its whole second at the machine's sheet's foot, "
+        "then the machine's sheet goes and Pause all's sheet stands in its place.",
+        (tester) async {
+          await showPhonePauseAll(tester, PauseAllPage.compacting);
+          await openMachineSheet(tester);
+
+          await holdUntilShows(
+            tester,
+            sheetHold('Hold to pause all'),
+            pausingSheet,
+            kind: PointerDeviceKind.touch,
+          );
+          await settle(tester);
+
+          expect(
+            (
+              machine: machinePanel.evaluate().length,
+              pausing: pausingSheet.evaluate().length,
+            ),
+            (machine: 0, pausing: 1),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the phone, every agent paused by Pause all, '
+    "when the machine's sheet opens, "
+    'then Hold to resume all stands at its foot, saying the chats it holds.',
+    (tester) async {
+      await showPhonePauseAll(tester, PauseAllPage.paused);
+
+      await openMachineSheet(tester);
+
+      expect(
+        (
+          pause: sheetHold('Hold to pause all').evaluate().length,
+          resume: detailOf(tester, sheetHold('Hold to resume all')),
+        ),
+        (pause: 0, resume: '· ${PauseAllPage.chats} chats'),
+      );
+    },
+  );
+
+  testWidgets('Given the phone, every agent paused by Pause all, '
+      "when Resume all is held its whole second at the machine's sheet's foot, "
+      "then the machine's sheet goes and Resume all is asked once.", (
+    tester,
+  ) async {
+    final backend = await showPhonePauseAll(tester, PauseAllPage.paused);
+    await openMachineSheet(tester);
+
+    await pullHold(
+      tester,
+      sheetHold('Hold to resume all'),
+      kind: PointerDeviceKind.touch,
+    );
+    await settle(tester);
+
+    expect(
+      (machine: machinePanel.evaluate().length, asked: backend.resumeAlls),
+      (machine: 0, asked: 1),
+    );
+  });
+
+  group("Given Home's foot and the machine drawn on design page 21,", () {
+    // Captures beside the page's states, light and dark, over a bar.
+    void overBars(WidgetTester tester, Brightness theme) {
+      setSystemBrightness(tester, theme);
+      const bars = FakeViewPadding(top: 30, bottom: 24);
+      tester.view.padding = bars;
+      tester.view.viewPadding = bars;
+      addTearDown(tester.view.reset);
+    }
+
+    // [chats] at the phone drawing's size, the machine as the page reads it.
+    Future<void> drawn(WidgetTester tester, List<Chat> chats) async {
+      setPhoneDrawingSize(tester);
+      await showPauseAll(
+        tester,
+        chats,
+        backend: (chats, clock) => FakeBackend(
+          chats: chats,
+          projects: Projects.all,
+          clock: clock,
+          machine: MachinePage.drawn,
+        ),
+      );
+      await settle(tester);
+    }
+
+    testWidgets("when Home's foot is captured in the light theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.light);
+      await drawn(tester, PauseAllPage.atRest);
+
+      expect(await captureWindow(tester, 'l129/foot.light'), phoneDrawing);
+    });
+
+    testWidgets("when Home's foot is captured in the dark theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.dark);
+      await drawn(tester, PauseAllPage.atRest);
+
+      expect(await captureWindow(tester, 'l129/foot.dark'), phoneDrawing);
+    });
+
+    testWidgets("when Home's foot is captured paused in the light theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.light);
+      await drawn(tester, PauseAllPage.paused);
+
+      expect(
+        await captureWindow(tester, 'l129/foot-paused.light'),
+        phoneDrawing,
+      );
+    });
+
+    testWidgets("when Home's foot is captured paused in the dark theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.dark);
+      await drawn(tester, PauseAllPage.paused);
+
+      expect(
+        await captureWindow(tester, 'l129/foot-paused.dark'),
+        phoneDrawing,
+      );
+    });
+
+    testWidgets("when the machine's sheet is captured in the light theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.light);
+      await drawn(tester, PauseAllPage.atRest);
+      await openMachineSheet(tester);
+
+      expect(await captureWindow(tester, 'l129/machine.light'), phoneDrawing);
+    });
+
+    testWidgets("when the machine's sheet is captured in the dark theme, "
+        "then the capture is the phone's drawing's size.", (tester) async {
+      overBars(tester, Brightness.dark);
+      await drawn(tester, PauseAllPage.atRest);
+      await openMachineSheet(tester);
+
+      expect(await captureWindow(tester, 'l129/machine.dark'), phoneDrawing);
+    });
+
+    testWidgets(
+      "when the machine's sheet is captured paused in the light theme, "
+      "then the capture is the phone's drawing's size.",
+      (tester) async {
+        overBars(tester, Brightness.light);
+        await drawn(tester, PauseAllPage.paused);
+        await openMachineSheet(tester);
+
+        expect(
+          await captureWindow(tester, 'l129/machine-paused.light'),
+          phoneDrawing,
+        );
+      },
+    );
+
+    testWidgets(
+      "when the machine's sheet is captured paused in the dark theme, "
+      "then the capture is the phone's drawing's size.",
+      (tester) async {
+        overBars(tester, Brightness.dark);
+        await drawn(tester, PauseAllPage.paused);
+        await openMachineSheet(tester);
+
+        expect(
+          await captureWindow(tester, 'l129/machine-paused.dark'),
+          phoneDrawing,
+        );
+      },
+    );
+  });
+}

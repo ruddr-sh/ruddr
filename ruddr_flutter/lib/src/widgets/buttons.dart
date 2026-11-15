@@ -120,7 +120,9 @@ class Button extends StatefulWidget {
     this.small = false,
     this.wide = false,
     this.tall = false,
+    this.large = false,
     this.keys,
+    this.detail,
     this.fill = 0,
     this.onPress,
     this.onPressed,
@@ -157,7 +159,22 @@ class Button extends StatefulWidget {
   /// each side of its words, which are 14 px.
   final bool tall;
 
+  /// Whether it is the hold at a phone sheet's foot, as the machine's
+  /// Pause all (design page 21's `.hold`; L129): as wide as its place,
+  /// 52 px tall, its corners 14, its words 15 px and its icon 18, in its
+  /// middle.
+  final bool large;
+
+  /// What it says after its words, muted, as `· 18 chats` (design page
+  /// 21's `.hold small`).
+  final String? detail;
+
   final VoidCallback? onPressed;
+
+  /// A [large] one's height, corners and room between its parts.
+  static const largeHeight = 52.0;
+  static const _largeRadius = 14.0;
+  static const _largeGap = 10.0;
 
   /// How wide a button of [label] alone, with no icon, is drawn under
   /// [context], small as [small]: the room a row keeps for one that stands
@@ -251,7 +268,23 @@ class _ButtonState extends State<Button> {
     }
 
     final wide = widget.wide;
+    final large = widget.large;
     final onPress = widget.onPress;
+    final words = Text(
+      widget.label,
+      // A large one, as wide as its place, ends its words in … where they
+      // don't fit.
+      maxLines: large ? 1 : null,
+      overflow: large ? TextOverflow.ellipsis : null,
+      style: Button._labelStyle(widget.small).copyWith(
+        color: ink,
+        fontSize: wide || large
+            ? FontSizes.l
+            : widget.tall
+            ? 14
+            : null,
+      ),
+    );
     final face = Semantics(
       button: true,
       enabled: enabled,
@@ -266,8 +299,10 @@ class _ButtonState extends State<Button> {
             child: StateFade(
               on: _hovered && enabled,
               builder: (context, t, row) => Container(
-                width: wide ? double.infinity : null,
-                height: wide
+                width: wide || large ? double.infinity : null,
+                height: large
+                    ? Button.largeHeight
+                    : wide
                     ? 42
                     : widget.tall
                     ? 40
@@ -275,14 +310,20 @@ class _ButtonState extends State<Button> {
                     ? 24
                     : 28,
                 padding: EdgeInsets.symmetric(
-                  horizontal: widget.tall ? 18 : Button._padding(widget.small),
+                  horizontal: widget.tall || large
+                      ? 18
+                      : Button._padding(widget.small),
                 ),
-                alignment: wide ? Alignment.center : null,
+                alignment: wide || large ? Alignment.center : null,
                 decoration: BoxDecoration(
                   color: fill > 0 ? null : Color.lerp(ground, hover, t),
                   gradient: fill > 0 ? filled(t) : null,
                   borderRadius: BorderRadius.circular(
-                    wide ? Radii.card : Radii.control,
+                    large
+                        ? Button._largeRadius
+                        : wide
+                        ? Radii.card
+                        : Radii.control,
                   ),
                 ),
                 child: row,
@@ -294,20 +335,25 @@ class _ButtonState extends State<Button> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.glyph case final glyph?) ...[
-                      Glyph(glyph, size: 14, color: ink),
-                      const SizedBox(width: 6),
+                      Glyph(glyph, size: large ? 18 : 14, color: ink),
+                      SizedBox(width: large ? Button._largeGap : 6),
                     ],
-                    Text(
-                      widget.label,
-                      style: Button._labelStyle(widget.small).copyWith(
-                        color: ink,
-                        fontSize: wide
-                            ? FontSizes.l
-                            : widget.tall
-                            ? 14
-                            : null,
+                    if (large) Flexible(child: words) else words,
+                    if (widget.detail case final detail?) ...[
+                      SizedBox(width: large ? Button._largeGap : 6),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: large ? 13 : FontSizes.s,
+                          fontWeight: FontWeight.w400,
+                          height: 1,
+                          color: widget.look == ButtonLook.primary
+                              ? ink.withValues(alpha: ink.a * .62)
+                              : palette.ink3,
+                        ),
                       ),
-                    ),
+                    ],
                     if (widget.keys case final keys?) ...[
                       const SizedBox(width: 8),
                       Text(

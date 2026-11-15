@@ -92,23 +92,30 @@ void main() {
         await openMachineSheet(tester);
 
         final words = panelWords(tester);
-        expect(words.sublist(words.indexOf('REMAINING')), [
-          'REMAINING',
-          'Claude',
-          'week',
-          '39%',
-          'resets in 2d 18h',
-          'Fable',
-          '71%',
-          'resets in 2d 18h',
-          '5 h',
-          '66%',
-          'resets in 2h 10m',
-          'Codex',
-          'week',
-          '28%',
-          'resets in 2d 16h',
-        ]);
+        // Up to Pause all, at the sheet's foot.
+        expect(
+          words.sublist(
+            words.indexOf('Remaining'),
+            words.indexOf('Hold to pause all'),
+          ),
+          [
+            'Remaining',
+            'Claude',
+            'week',
+            '39%',
+            'resets in 2d 18h',
+            'Fable',
+            '71%',
+            'resets in 2d 18h',
+            '5 h',
+            '66%',
+            'resets in 2h 10m',
+            'Codex',
+            'week',
+            '28%',
+            'resets in 2d 16h',
+          ],
+        );
       },
     );
 

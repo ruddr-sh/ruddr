@@ -436,7 +436,8 @@ class DraftWords implements BoxWords {
 /// against the edge that stays ([growsUp]). On the desktop, Enter sends and
 /// Shift+Enter starts a new line; on the phone, the keyboard's Enter starts
 /// a new line; Ctrl+Enter sends on both (chat.md, *Enter sends on the
-/// desktop, Shift+Enter writes*).
+/// desktop, Shift+Enter writes*). On the phone, Send puts the keyboard away
+/// once what you wrote goes (phone.md, *Send puts the keyboard away*; L129).
 ///
 /// Where its place takes images ([takesImages]), they wait over what you write as chips,
 /// each its picture, its number and × to drop it (the shell page's chat
@@ -670,7 +671,8 @@ class MessageBox extends HookConsumerWidget {
     // can be its Markdown (shell.md, *Formatted messages*), each image's
     // marker its token (A66); spaces alone don't go, and images go alone
     // without them. Whether it went.
-    Future<bool> sendIt() async {
+    // On the phone, Send's [putAway] takes the keyboard down as it goes.
+    Future<bool> sendIt({bool putAway = false}) async {
       final onSend = this.onSend;
       if (onSend == null || !written() || !(ready?.call() ?? true)) {
         return false;
@@ -684,6 +686,7 @@ class MessageBox extends HookConsumerWidget {
       );
       drafts.sent(from);
       controller.clear();
+      if (putAway) focus.unfocus();
       try {
         await onSend(text, going);
         return true;
@@ -711,6 +714,10 @@ class MessageBox extends HookConsumerWidget {
     // Enter, and Send: what you wrote goes, or its place gives what it
     // holds.
     void give() => onSend == null ? onEnter?.call() : unawaited(sendIt());
+
+    // Send: as Enter, and on the phone the keyboard goes once it sends.
+    void sendPressed() =>
+        onSend == null ? onEnter?.call() : unawaited(sendIt(putAway: !desktop));
 
     // Ctrl+Enter: what you wrote goes, to wait for the agent's next step
     // while it works; with nothing written, the stop key, if anything you
@@ -1093,7 +1100,7 @@ class MessageBox extends HookConsumerWidget {
       widthFactor: 1,
       heightFactor: 1,
       child: SendButton(
-        onPressed: give,
+        onPressed: sendPressed,
         size: look.send,
         // Out to the box's edges beside and below it.
         reach: EdgeInsets.only(
