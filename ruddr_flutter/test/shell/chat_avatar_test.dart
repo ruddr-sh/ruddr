@@ -1,10 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -75,7 +80,11 @@ Offset beamLayerOf(WidgetTester tester, Finder avatar) {
 /// How high the beam of [avatar] stands above where a still one rests.
 double riseOf(WidgetTester tester, Finder avatar) {
   final rise = tester.widget<Transform>(
-    find.descendant(of: avatar, matching: find.byType(Transform)),
+    find.descendant(
+      of: avatar,
+      matching: find.byType(Transform, skipOffstage: false),
+      skipOffstage: false,
+    ),
   );
   return -rise.transform.getTranslation().y;
 }
@@ -110,7 +119,11 @@ Face faceOf(WidgetTester tester, Finder avatar) {
   final widget = tester.widget<Avatar>(avatar);
   final beam = Beam(widget.seed, widget.colors);
   final painter = find
-      .descendant(of: avatar, matching: find.byType(CustomPaint))
+      .descendant(
+        of: avatar,
+        matching: find.byType(CustomPaint, skipOffstage: false),
+        skipOffstage: false,
+      )
       .first;
   final canvas = TestRecordingCanvas();
   tester
@@ -725,6 +738,82 @@ void main() {
       opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
       1,
     );
+  });
+
+  group('Given Design pages at work and Search at rest, on the phone,', () {
+    late List<Chat> chats;
+
+    setUp(() {
+      chats = [ChatState.designPages, ChatState.search];
+    });
+
+    testWidgets('when Search\'s chat opens over Home, '
+        'then the app asks no frame as a second of steps passes.', (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: chats));
+
+      await showChat(tester, ChatState.search.id);
+      final asked = await framesAskedOver(tester, const Duration(seconds: 1));
+
+      expect(asked, 0);
+    });
+
+    testWidgets('when Search\'s chat opens over Home and Back takes it off, '
+        'then Design pages\' avatar moves again, a frame a step.', (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: chats));
+      final avatar = rowAvatar('Design pages · herdr');
+
+      await showChat(tester, ChatState.search.id);
+      await framesAskedOver(tester, Motion.loopStep * 2);
+      await tester.binding.handlePopRoute();
+      // Back closes the chat, whose screen then slides out a frame later.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final before = pointOf(tester, avatar);
+      final asked = await framesAskedOver(tester, Motion.loopStep);
+      final after = pointOf(tester, avatar);
+
+      expect(after, isNot(before));
+      expect(asked, 1);
+    });
+  });
+
+  testWidgets('Given Design pages at work with its chat open on the phone, '
+      'when its agent\'s screen opens over its chat, '
+      'then the chat\'s avatar goes on moving under it.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.designPages]));
+    await showChat(tester, ChatState.designPages.id);
+    final inChat = find
+        .descendant(
+          of: find.byType(ChatScreen, skipOffstage: false),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Avatar && widget.seed == ChatState.designPages.seed,
+            skipOffstage: false,
+          ),
+          skipOffstage: false,
+        )
+        .first;
+
+    ProviderScope.containerOf(
+      tester.element(find.byType(RuddrApp)),
+    ).read(openScreenProvider.notifier).open(ChatState.designPages.id);
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.pump();
+    final before = pointOf(tester, inChat);
+    await tester.pump(Motion.loopStep);
+
+    expect(find.byType(EmergencyScreen), findsOneWidget);
+    expect(pointOf(tester, inChat), isNot(before));
   });
 
   testWidgets('Given agents that don\'t work, '

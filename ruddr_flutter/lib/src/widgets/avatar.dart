@@ -25,8 +25,8 @@ enum AvatarMark {
 /// An agent's avatar: its beam in its project's colours. A working agent's
 /// rises and falls slowly, blinks, and glances aside now and then, tilting
 /// toward its look, each on its own time, a step at a time, while the window
-/// has the focus (avatars.md); a quiet one fades behind a dashed ring, and a
-/// dot marks one that needs you or stopped.
+/// has the focus and it is in sight (avatars.md); a quiet one fades behind a
+/// dashed ring, and a dot marks one that needs you or stopped.
 class Avatar extends StatefulWidget {
   const Avatar({
     super.key,
@@ -51,7 +51,8 @@ class Avatar extends StatefulWidget {
   final AvatarMark? mark;
 
   /// Whether its agent works. It moves, or wears a still ring under reduced
-  /// motion and while the window isn't focused, unless it is [quiet].
+  /// motion, while the window isn't focused and while it is out of sight,
+  /// unless it is [quiet].
   final bool working;
 
   /// Whether its agent has been quiet: working, with nothing running and
@@ -105,12 +106,15 @@ class _AvatarState extends State<Avatar> {
   }
 
   /// Whether it moves: the system allows motion, the window has the focus,
-  /// and its agent works without being quiet.
+  /// it is in sight, and its agent works without being quiet. Out of sight
+  /// is what [TickerMode] mutes, such as a phone's screen an opaque one
+  /// covers, which stays mounted under it.
   bool get _moves =>
       widget.working &&
       !widget.quiet &&
       Motion.of(context).bob > Duration.zero &&
-      WindowFocus.of(context);
+      WindowFocus.of(context) &&
+      TickerMode.valuesOf(context).enabled;
 
   /// Steps the loops while it moves, and stands them at rest otherwise.
   void _move() {
