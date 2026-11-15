@@ -94,15 +94,31 @@ PageNoteClick firstRulePressed(Size viewport) => PageNoteClick(
   name: 'From the card',
 );
 
-/// Opens Design pages on the phone and taps the page's card's Open page,
-/// which opens the page at P9, the question waiting on you there, whole in
-/// the sheet (A67c, A78), and then its ‹ Threads, which takes the sheet to
-/// the page's threads, and waits out what that moves.
-Future<void> openFromCard(WidgetTester tester, FakePageWeb web) async {
-  await startPhoneWithPage(tester, twoNotesBackend(), web);
+/// Opens Design pages on the phone, on [backend], and taps the page's
+/// card's Open page, which opens the page at P9, the question waiting on
+/// you there, whole in the sheet (A67c, A78), and waits out what that
+/// moves.
+Future<void> openAtQuestion(
+  WidgetTester tester,
+  FakePageWeb web, {
+  required FakeBackend backend,
+}) async {
+  await startPhoneWithPage(tester, backend, web);
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(find.text('Open page'));
   await letPageSettle(tester);
+}
+
+/// Opens Design pages on the phone, on [backend] or with your two notes,
+/// and taps the page's card's Open page, which opens the page at P9 whole
+/// in the sheet, and then its ‹ Threads, which takes the sheet to the
+/// page's threads, and waits out what that moves.
+Future<void> openFromCard(
+  WidgetTester tester,
+  FakePageWeb web, {
+  FakeBackend? backend,
+}) async {
+  await openAtQuestion(tester, web, backend: backend ?? twoNotesBackend());
   await backToTheList(tester);
 }
 

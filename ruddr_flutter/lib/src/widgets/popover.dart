@@ -690,16 +690,198 @@ abstract final class SheetSwipe {
   /// Whether a sheet let go at [velocity], in logical px a second down,
   /// from [at] on its rise, closes.
   static bool closes(double at, double velocity) => velocity > fling || at < .5;
+
+  /// The scrim a page's sheet pulled up leaves between it and the app bar
+  /// above it (design page 21, Pulled up).
+  static const underAppBar = 8.0;
+
+  /// Whether a sheet let go at [velocity] down, [pulled] of the way from
+  /// where it rests to where it's pulled up, rises there: flung up, or
+  /// let go past half way and not flung down; else it rests again.
+  static bool rises(double pulled, double velocity) =>
+      velocity < -fling || (velocity <= fling && pulled >= .5);
+}
+
+/// Where a phone's sheet rests and where it's pulled up to (phone.md, *A
+/// sheet pulls up*; A96), the popover's and a page's alike: one whose
+/// content is longer than it rests where it opens, [rest] tall, and pulled
+/// up, by its grab or by what scrolls in it, before that scrolls, it
+/// takes the room above, [full] tall: a page's sheet the room under its
+/// app bar, the popover's up to its gap. Pulled down it rests
+/// again, and further down it goes, as [SheetSwipe] has it. It follows the
+/// finger, and let go between its rests it settles on the nearer, or the
+/// one it's flung to, on the one curve; with no time, at once.
+class SheetRests {
+  SheetRests({required TickerProvider vsync})
+    : _pulled = AnimationController(vsync: vsync);
+
+  final AnimationController _pulled;
+
+  /// How far it's pulled up, from where it rests, at 0, to [full], at 1.
+  Animation<double> get pulled => _pulled;
+
+  /// How tall it rests, and how tall it is pulled up, as last laid out.
+  var rest = 0.0;
+  var full = 0.0;
+
+  /// How tall it is now, on its way between its rests.
+  double get height => rest + math.max(0.0, full - rest) * _pulled.value;
+
+  /// Whether it is on its way between its rests, pulled part of the way or
+  /// settling.
+  bool get between => _pulled.value > 0 && _pulled.value < 1;
+
+  /// Whether a pull up takes it, [height] tall at its place, up: with room
+  /// above it, and what it holds longer than it at rest, which takes all
+  /// the room it rests in, or pulled part of the way.
+  bool rises(double height) =>
+      full - rest > precisionErrorTolerance &&
+      _pulled.value < 1 &&
+      (_pulled.value > 0 || height >= rest - precisionErrorTolerance);
+
+  /// Takes [delta] of a pull on a sheet [height] tall, [rise] of the way up
+  /// from the screen's foot to its place, as a swipe of it does: down, its
+  /// pull gives way first, then it goes down, and [close] once at the foot;
+  /// up, it comes back to its place first, then rises while it can. Returns
+  /// what of [delta] it doesn't take: what goes up past where it can go.
+  double follow(
+    AnimationController rise,
+    double height,
+    double delta,
+    VoidCallback close,
+  ) {
+    if (delta > 0) {
+      final wasPulled = _pulled.value > 0;
+      final left = _pull(delta);
+      if (left <= 0) return 0;
+      // Pulled until now, it's as tall as where it rests from here on,
+      // whatever it was laid out at last, so it follows the finger one to
+      // one past there too.
+      final to = SheetSwipe.follow(rise.value, wasPulled ? rest : height, left);
+      if (to == null) {
+        close();
+      } else {
+        rise.value = to;
+      }
+      return 0;
+    }
+    var left = delta;
+    if (rise.value < 1) {
+      final to = SheetSwipe.follow(rise.value, height, left)!;
+      // Which stops at its place.
+      rise.value = to;
+      if (to <= 1) return 0;
+      left = (1 - to) * height;
+    }
+    return rises(height) ? _pull(left) : left;
+  }
+
+  /// Takes [delta] of a pull into how far it is pulled up, and returns
+  /// what of it goes past its rests.
+  double _pull(double delta) {
+    final at = _pulled.value;
+    final span = full - rest;
+    if (delta > 0 && at == 0) return delta;
+    // A pull takes it from a settle.
+    _pulled.stop();
+    if (span <= precisionErrorTolerance) {
+      _pulled.value = 0;
+      return delta;
+    }
+    final to = at - delta / span;
+    final now = clampDouble(to, 0, 1);
+    _pulled.value = now;
+    return (now - to) * span;
+  }
+
+  /// Let go at [velocity] down, a sheet [height] tall, [rise] of the way up
+  /// to its place: pulled up, part of the way or all of it, or flung up at
+  /// its place, it settles on the rest it goes to, [duration] long; else it
+  /// settles back to its place or [close]s, as a swipe of it does.
+  void let(
+    AnimationController rise,
+    double height,
+    double velocity,
+    Duration duration,
+    VoidCallback close,
+  ) {
+    final at = _pulled.value;
+    if (rise.value >= 1 &&
+        (at > 0 || (velocity < -SheetSwipe.fling && rises(height)))) {
+      unawaited(
+        _pulled.animateTo(
+          SheetSwipe.rises(at, velocity) ? 1 : 0,
+          duration: duration,
+          curve: Motion.curve,
+        ),
+      );
+      return;
+    }
+    if (SheetSwipe.closes(rise.value, velocity)) return close();
+    unawaited(rise.animateTo(1, duration: duration, curve: Motion.curve));
+  }
+
+  /// Back where it rests, at once, as the sheet goes.
+  void reset() => _pulled.value = 0;
+
+  void dispose() => _pulled.dispose();
+}
+
+/// A phone's sheet as what scrolls in it moves it ([SheetScroll]): the
+/// popover's or a page's.
+abstract interface class SheetMoves {
+  /// Takes [delta] of a pull, down when more than zero, as a swipe of the
+  /// sheet does, and returns what of it the sheet doesn't take.
+  double follow(double delta);
+
+  /// Let go at [velocity], in logical px a second down.
+  void let(double velocity);
+
+  /// Whether a pull is the sheet's from its first move: while it is below
+  /// its place, or between its rests.
+  bool get moving;
+
+  /// Whether a pull up on what scrolls in it takes the sheet up first,
+  /// however far that is scrolled ([SheetRests]).
+  bool get rises;
+}
+
+/// The phone's sheet that a thread or a question whole in it hands a pull
+/// to as its list does ([SheetScroll]; A96): a page's, while it holds
+/// them.
+class SheetPulls extends InheritedWidget {
+  const SheetPulls({super.key, required this.sheet, required super.child});
+
+  final SheetMoves sheet;
+
+  /// The sheet [context] is in, if any.
+  static SheetMoves? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SheetPulls>()?.sheet;
+
+  @override
+  bool updateShouldNotify(SheetPulls oldWidget) => sheet != oldWidget.sheet;
 }
 
 /// The phone's sheet: a route of its own over the scrim, whose barrier keeps
 /// what is under it from screen readers, and which leaves the focus where it
 /// was. It rises from the screen's foot and goes back down on the one curve
 /// (motion.md's phone row), and follows a swipe, or a pull past the top of
-/// a menu that scrolls.
-class _SheetRoute extends PopupRoute<void> {
+/// a menu that scrolls. One whose content is longer than it, resting lower
+/// than its gap, as under a control low on the screen, is pulled up to its
+/// gap, and rests again ([SheetRests]); one already there stays, and what
+/// it holds scrolls.
+class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   _SheetRoute(this._popover, {required this._from, required this._motion})
     : super(requestFocus: false);
+
+  /// Where it rests and where it's pulled up to.
+  late final SheetRests _rests;
+
+  @override
+  void install() {
+    super.install();
+    _rests = SheetRests(vsync: navigator!);
+  }
 
   /// What opened it, while it is in the tree, until it leaves.
   _PopoverState? _popover;
@@ -713,7 +895,7 @@ class _SheetRoute extends PopupRoute<void> {
   final _sheet = GlobalKey();
 
   /// Its menu's scroll, which hands it a pull past the menu's top.
-  late final _scroll = _SheetScroll(this);
+  late final _scroll = SheetScroll(this);
 
   /// Counts the times what it shows comes again (see [refresh]).
   final _shown = ValueNotifier(0);
@@ -801,8 +983,16 @@ class _SheetRoute extends PopupRoute<void> {
   bool get open => isActive && (controller?.isForwardOrCompleted ?? false);
 
   /// Whether it is below its place: rising, pulled down, settling back, or
-  /// going back down. A pull on it then is its own.
-  bool get below => !open || controller!.value < 1;
+  /// going back down; or between its rests. A pull on it then is its own.
+  @override
+  bool get moving => !open || controller!.value < 1 || _rests.between;
+
+  @override
+  bool get rises =>
+      open && controller!.value >= 1 && _rests.rises(_height ?? 0);
+
+  /// How tall the sheet is, once laid out.
+  double? get _height => _sheet.currentContext?.size?.height;
 
   @override
   AnimationController createAnimationController() =>
@@ -839,6 +1029,7 @@ class _SheetRoute extends PopupRoute<void> {
     _scroll.dispose();
     _shown.dispose();
     _whole.dispose();
+    _rests.dispose();
     super.dispose();
   }
 
@@ -895,31 +1086,25 @@ class _SheetRoute extends PopupRoute<void> {
   }
 
   /// Takes the sheet down by [delta], as a swipe of it does, or back up by
-  /// a negative one, and closes it once it gets to the foot. Returns what of
-  /// [delta] it doesn't take: what goes back up past its place.
+  /// a negative one, and closes it once it gets to the foot; pulled up, it
+  /// rests again first, and a pull up past its place pulls it up while its
+  /// content is longer than it ([SheetRests]). Returns what of [delta] it
+  /// doesn't take: what goes up past where it can go.
+  @override
   double follow(double delta) {
     if (!open) return 0;
-    final height = _sheet.currentContext?.size?.height;
+    final height = _height;
     if (height == null || height == 0) return delta;
-    final to = SheetSwipe.follow(controller!.value, height, delta);
-    if (to == null) {
-      _close();
-      return 0;
-    }
-    // Which stops at its place.
-    controller!.value = to;
-    return to > 1 ? (1 - to) * height : 0;
+    return _rests.follow(controller!, height, delta, _close);
   }
 
   /// Let go at [velocity], in logical px a second down, the sheet closes
-  /// when flung down or swiped past its half, and settles back otherwise.
+  /// when flung down or swiped past its half, and settles back otherwise;
+  /// between its rests, it settles on one ([SheetRests]).
+  @override
   void let(double velocity) {
     if (!open) return;
-    if (SheetSwipe.closes(controller!.value, velocity)) {
-      _close();
-    } else {
-      controller!.animateTo(1, duration: _motion.medium, curve: Motion.curve);
-    }
+    _rests.let(controller!, _height ?? 0, velocity, _motion.medium, _close);
   }
 
   /// [child] in the themes between the navigator and what opened it, such
@@ -1079,11 +1264,10 @@ class _SheetPageState extends State<_SheetPage>
                 // MenuPanel does; the whole of it, gap and all, once grown.
                 final whole = route._whole.value;
                 final bar = MediaQuery.paddingOf(context).top;
+                final under = math.max(0.0, screen.maxHeight - keyboard - bar);
                 final room = math.max(
                   0.0,
-                  screen.maxHeight -
-                      keyboard -
-                      bar -
+                  under -
                       (whole
                           ? 0
                           : route._gapUnder(
@@ -1093,6 +1277,12 @@ class _SheetPageState extends State<_SheetPage>
                               keyboard: keyboard,
                             )),
                 );
+                // Resting lower, as under New chat's chips (L128), it is
+                // pulled up to Material's gap, where the app bar stays in
+                // sight; one already there rests there (A96).
+                route._rests
+                  ..rest = room
+                  ..full = math.max(room, under - _SheetRoute._gap);
                 final panel = KeyedSubtree(
                   key: route._sheet,
                   child: route._buildPanel(context),
@@ -1103,8 +1293,17 @@ class _SheetPageState extends State<_SheetPage>
                       left: 0,
                       right: 0,
                       bottom: keyboard,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: room),
+                      child: ListenableBuilder(
+                        listenable: route._rests.pulled,
+                        // On its way up, and up, as tall as it's been pulled.
+                        builder: (context, sheet) => ConstrainedBox(
+                          constraints: route._rests.pulled.value > 0
+                              ? BoxConstraints.tightFor(
+                                  height: route._rests.height,
+                                )
+                              : BoxConstraints(maxHeight: room),
+                          child: sheet,
+                        ),
                         child: SlideTransition(
                           position: _rising,
                           child: GestureDetector(
@@ -1167,12 +1366,14 @@ class _Sheet extends InheritedWidget {
   bool updateShouldNotify(_Sheet oldWidget) => route != oldWidget.route;
 }
 
-/// A sheet's menu's scroll, which hands [sheet] a pull down past the menu's
-/// top.
-class _SheetScroll extends ScrollController {
-  _SheetScroll(this.sheet);
+/// The scroll of what scrolls in a phone's sheet, as a menu's items, which
+/// hands [sheet] a pull down past its top, and a pull up while the sheet
+/// rises (A96): the popover's sheet's, and a page's list's, thread's and
+/// question's.
+class SheetScroll extends ScrollController {
+  SheetScroll(this.sheet);
 
-  final _SheetRoute sheet;
+  final SheetMoves sheet;
 
   @override
   ScrollPosition createScrollPosition(
@@ -1190,11 +1391,13 @@ class _SheetScroll extends ScrollController {
   );
 }
 
-/// Where a sheet's menu is scrolled. What of a pull down goes past its top
-/// takes the sheet down with the finger instead, in the same move, and until
-/// the sheet is back in its place, however many pulls that takes, a pull is
-/// the sheet's: it settles or closes on letting go as a swipe of the sheet
-/// does, and what of it goes back up past the sheet's place scrolls the menu.
+/// Where what scrolls in a sheet is scrolled. What of a pull down goes past
+/// its top takes the sheet down with the finger instead, in the same move,
+/// and a pull up takes the sheet up first while it rises; until the
+/// sheet is back in its place, or at one of its rests, however many pulls
+/// that takes, a pull is the sheet's: it settles or closes on letting go as
+/// a swipe of the sheet does, and what of it goes up past where the sheet
+/// can go scrolls what it holds.
 class _SheetScrollPosition extends ScrollPositionWithSingleContext {
   _SheetScrollPosition({
     required this.sheet,
@@ -1206,33 +1409,37 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
     super.debugLabel,
   });
 
-  final _SheetRoute sheet;
+  final SheetMoves sheet;
 
-  /// Whether the pull going on moves the sheet rather than the menu.
+  /// Whether the pull going on moves the sheet rather than what it holds.
   var _moving = false;
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
     // One that starts with the sheet below its place, as it settles back,
-    // is the sheet's from the first move.
-    _moving = sheet.below;
+    // or between its rests, is the sheet's from the first move.
+    _moving = sheet.moving;
     return super.drag(details, dragCancelCallback);
   }
 
   @override
   void applyUserOffset(double delta) {
     var rest = delta;
-    if (!_moving && rest > 0) {
+    if (!_moving) {
       final toTop = math.max(0.0, pixels - minScrollExtent);
-      if (rest > toTop) {
+      if (rest > 0 && rest > toTop) {
         if (toTop > 0) super.applyUserOffset(toTop);
         rest -= toTop;
+        _moving = true;
+      } else if (rest < 0 && sheet.rises) {
+        // A pull up takes the sheet up first, however far what it holds is
+        // scrolled (A96).
         _moving = true;
       }
     }
     if (_moving) {
       rest = sheet.follow(rest);
-      _moving = sheet.below;
+      _moving = sheet.moving;
     }
     if (rest != 0) super.applyUserOffset(rest);
   }
@@ -1309,10 +1516,14 @@ class MenuPanel extends StatelessWidget {
     // In the phone's sheet, not the screen's own scroll, whose controller
     // would move it too, as a tap on the status bar does on iOS, but the
     // sheet's.
-    items = SingleChildScrollView(
-      primary: false,
-      controller: sheet?.scroll,
-      child: items,
+    // There, fading at its foot while more stands below (A96).
+    items = SheetFade(
+      on: sheet != null,
+      child: SingleChildScrollView(
+        primary: false,
+        controller: sheet?.scroll,
+        child: items,
+      ),
     );
     return Container(
       width: switch (width) {
@@ -1474,18 +1685,23 @@ class PopPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = _Sheet.of(context);
-    final parts = SingleChildScrollView(
-      primary: false,
-      controller: sheet?.scroll,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, part) in children.indexed) ...[
-            if (index > 0) const SizedBox(height: _gap),
-            part,
+    // In the phone's sheet, fading at its foot while more stands below
+    // (A96).
+    final parts = SheetFade(
+      on: sheet != null,
+      child: SingleChildScrollView(
+        primary: false,
+        controller: sheet?.scroll,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, part) in children.indexed) ...[
+              if (index > 0) const SizedBox(height: _gap),
+              part,
+            ],
           ],
-        ],
+        ),
       ),
     );
     return Container(
@@ -1796,6 +2012,63 @@ class SheetGrab extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// What scrolls in a phone's sheet, [child], fading out at its foot while
+/// more of it stands below, the fade shorter as less does (phone.md, *A
+/// sheet pulls up*; page 21's `.sh-list.fade`), [on] the phone's sheet;
+/// elsewhere, as on the desktop, as it is.
+class SheetFade extends StatefulWidget {
+  const SheetFade({super.key, this.on = true, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  /// How far up from its foot it fades.
+  static const fade = 56.0;
+
+  @override
+  State<SheetFade> createState() => _SheetFadeState();
+}
+
+class _SheetFadeState extends State<SheetFade> {
+  /// How much of what scrolls stands below its foot, as last heard.
+  var _below = 0.0;
+
+  bool _heard(ScrollMetrics metrics, int depth) {
+    if (depth == 0 && metrics.axis == Axis.vertical) {
+      final below = metrics.hasContentDimensions ? metrics.extentAfter : 0.0;
+      if (below != _below) setState(() => _below = below);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.on) return widget.child;
+    final fade = math.min(SheetFade.fade, _below);
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) =>
+          _heard(notification.metrics, notification.depth),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (notification) =>
+            _heard(notification.metrics, notification.depth),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: const [Color(0x00000000), Color(0xFF000000)],
+            stops: [
+              0,
+              bounds.height > 0 ? math.min(1, fade / bounds.height) : 0,
+            ],
+          ).createShader(bounds),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
 
 /// The line between a menu's groups (app.css's `.menu hr`).

@@ -1201,52 +1201,54 @@ class AnswerSheet extends HookConsumerWidget {
         spacing: 12,
         children: [
           Flexible(
-            child: SingleChildScrollView(
-              primary: false,
-              controller: Popover.scrollOf(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  Text(
-                    'YOUR ANSWER',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: .06 * 13,
-                      color: palette.ink3,
+            child: SheetFade(
+              child: SingleChildScrollView(
+                primary: false,
+                controller: Popover.scrollOf(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    Text(
+                      'YOUR ANSWER',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: .06 * 13,
+                        color: palette.ink3,
+                      ),
                     ),
-                  ),
-                  for (final option in options)
-                    Row(
-                      spacing: 10,
-                      children: [
-                        Text(
-                          option.id,
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink2,
+                    for (final option in options)
+                      Row(
+                        spacing: 10,
+                        children: [
+                          Text(
+                            option.id,
+                            style: TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink2,
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: MessageLine(option.title ?? '', style: pick),
-                        ),
-                      ],
+                          Expanded(
+                            child: MessageLine(option.title ?? '', style: pick),
+                          ),
+                        ],
+                      ),
+                    MessageBox(
+                      draft: decisionDraft(id),
+                      words: DecisionBoxWords(id),
+                      look: BoxLook.phone,
+                      ground: palette.page,
+                      takesImages: false,
+                      send: BoxSend.none,
+                      focus: focus,
+                      hint: 'Write a note',
+                      onEnter: gives,
                     ),
-                  MessageBox(
-                    draft: decisionDraft(id),
-                    words: DecisionBoxWords(id),
-                    look: BoxLook.phone,
-                    ground: palette.page,
-                    takesImages: false,
-                    send: BoxSend.none,
-                    focus: focus,
-                    hint: 'Write a note',
-                    onEnter: gives,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

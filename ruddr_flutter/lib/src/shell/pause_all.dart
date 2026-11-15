@@ -503,13 +503,18 @@ class PausingSheet extends HookConsumerWidget {
           ),
           const SizedBox(height: 10),
           Flexible(
-            child: SingleChildScrollView(
-              controller: Popover.scrollOf(context),
-              primary: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: tree,
+            // In the phone's sheet, fading at its foot while more stands
+            // below (A96).
+            child: SheetFade(
+              on: phone,
+              child: SingleChildScrollView(
+                controller: Popover.scrollOf(context),
+                primary: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tree,
+                ),
               ),
             ),
           ),

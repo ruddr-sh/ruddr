@@ -34,7 +34,16 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
 import '../widgets/popover.dart'
-    show SheetGrab, SheetSizes, SheetSwipe, SheetTitle;
+    show
+        SheetFade,
+        SheetGrab,
+        SheetMoves,
+        SheetPulls,
+        SheetRests,
+        SheetScroll,
+        SheetSizes,
+        SheetSwipe,
+        SheetTitle;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -2117,74 +2126,80 @@ class _PageList extends HookConsumerWidget {
       faded: !note.open || reading.gone(note.id),
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
     );
-    return ListView(
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      children: [
-        _SheetTitleRow(
-          page: row,
-          count: threads.length,
-          toSend: ref.watch(pageNotesToSendProvider(page)),
-        ),
-        if (questions.isNotEmpty) ...[
-          _Section(label: 'Questions', count: '${questions.length}'),
-          for (final question in questions)
-            if (pageStandsOf(
-                  question,
-                  ref.watch(agentNameProvider(question.chat)),
-                )
-                case (:final stands, :final after))
-              _ListRow(
-                key: ValueKey(question.id),
-                glyph: Glyphs.decide,
-                accent: true,
-                lead: '${question.codeLabel} · ',
-                text: listed[question.id] ?? question.topicLabel,
-                stands: stands,
-                on: [
-                  onLineOf(
-                    reading.questionsOn[question.id],
-                    reading.nameOf(question.pageAt ?? ''),
-                  ),
-                  ?after,
-                ].where((part) => part.isNotEmpty).join(' · '),
-                // Whole in the sheet, as Needs you opens it (A78).
-                onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
-              ),
-        ],
-        _Section(
-          label: 'Threads',
-          count: threads.isEmpty ? '0' : '${threads.length}, in page order',
-        ),
-        if (threads.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Text(
-              'Long-press anything on the page to pin a note to it.',
-              style: TextStyle(
-                fontSize: FontSizes.xs,
-                height: 1.4,
-                color: palette.ink3,
+    // Fading at its foot while more of it stands below, its scroll handing
+    // the sheet a pull past its top (A96).
+    return SheetFade(
+      child: ListView(
+        controller: _InPageSheet.scrollOf(context),
+        primary: false,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          _SheetTitleRow(
+            page: row,
+            count: threads.length,
+            toSend: ref.watch(pageNotesToSendProvider(page)),
+          ),
+          if (questions.isNotEmpty) ...[
+            _Section(label: 'Questions', count: '${questions.length}'),
+            for (final question in questions)
+              if (pageStandsOf(
+                    question,
+                    ref.watch(agentNameProvider(question.chat)),
+                  )
+                  case (:final stands, :final after))
+                _ListRow(
+                  key: ValueKey(question.id),
+                  glyph: Glyphs.decide,
+                  accent: true,
+                  lead: '${question.codeLabel} · ',
+                  text: listed[question.id] ?? question.topicLabel,
+                  stands: stands,
+                  on: [
+                    onLineOf(
+                      reading.questionsOn[question.id],
+                      reading.nameOf(question.pageAt ?? ''),
+                    ),
+                    ?after,
+                  ].where((part) => part.isNotEmpty).join(' · '),
+                  // Whole in the sheet, as Needs you opens it (A78).
+                  onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
+                ),
+          ],
+          _Section(
+            label: 'Threads',
+            count: threads.isEmpty ? '0' : '${threads.length}, in page order',
+          ),
+          if (threads.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text(
+                'Long-press anything on the page to pin a note to it.',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  height: 1.4,
+                  color: palette.ink3,
+                ),
               ),
             ),
-          ),
-        for (final note in threads) rowOf(note),
-        if (resolved.isNotEmpty) ...[
-          ResolvedRow(
-            count: resolved.length,
-            open: resolvedOpen.value,
-            onTap: () => resolvedOpen.value = !resolvedOpen.value,
-          ),
-          Fold(
-            child: resolvedOpen.value
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [for (final note in resolved) rowOf(note)],
-                  )
-                : null,
-          ),
+          for (final note in threads) rowOf(note),
+          if (resolved.isNotEmpty) ...[
+            ResolvedRow(
+              count: resolved.length,
+              open: resolvedOpen.value,
+              onTap: () => resolvedOpen.value = !resolvedOpen.value,
+            ),
+            Fold(
+              child: resolvedOpen.value
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final note in resolved) rowOf(note)],
+                    )
+                  : null,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -2782,7 +2797,10 @@ const _sheetFirstLine =
 /// stands in the room and what tells it moved. It follows a swipe on its
 /// grab or its head, as the popover's sheet does ([SheetSwipe]), and a
 /// swipe that closes it, or a tap on the page above it, calls [onClose]
-/// (L97).
+/// (L97). Holding more than its half, it is pulled up by its grab, or by
+/// its list once that's at its top, to the room under the app bar, the
+/// page dimmed under it and the light line gone, and rests again pulled
+/// down, as the popover's sheet does ([SheetRests]; A96).
 class _PageSheet extends StatefulWidget {
   const _PageSheet({
     required this.child,
@@ -2799,15 +2817,45 @@ class _PageSheet extends StatefulWidget {
 }
 
 class _PageSheetState extends State<_PageSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin
+    implements SheetMoves {
   /// Where it is on its rise, from the room's foot at 0 to its place at 1:
   /// on the one curve as it rises and goes back down, and with the finger
   /// as a swipe takes it.
   late final AnimationController _rise = AnimationController(vsync: this)
     ..addStatusListener((status) {
-      // Down, it lets what it held go.
-      if (status.isDismissed && mounted) setState(() {});
+      // Down, it lets what it held go, and rests again.
+      if (status.isDismissed && mounted) {
+        _rests.reset();
+        setState(() {});
+      }
     });
+
+  /// Where it rests and where it's pulled up to, and the scroll of its
+  /// list, which hands it a pull past the list's top (A96).
+  late final SheetRests _rests;
+  late final _scroll = SheetScroll(this);
+  late final _lineShows = ReverseAnimation(_rests.pulled);
+
+  /// How dim the page under it is: as far as it's pulled up, and as far as
+  /// it stands on its rise, so that the dim goes as it goes.
+  late final Animation<double> _dims = _Times(_rests.pulled, _rise);
+
+  @override
+  void initState() {
+    super.initState();
+    _rests = SheetRests(vsync: this)..pulled.addListener(_pulled);
+  }
+
+  /// Whether it's pulled up, part of the way or all of it, which what it
+  /// holds hears ([_InPageSheet]).
+  var _pulledUp = false;
+
+  void _pulled() {
+    final up = _rests.pulled.value > 0;
+    if (up != _pulledUp && mounted) setState(() => _pulledUp = up);
+  }
+
   late final Animation<Offset> _slide = _rise.drive(
     Tween(begin: const Offset(0, 1), end: Offset.zero),
   );
@@ -2822,7 +2870,7 @@ class _PageSheetState extends State<_PageSheet>
   /// glides.
   final _panel = GlobalKey();
   final _laidOut = ValueNotifier(0);
-  late final Listenable _moving = Listenable.merge([_rise, _laidOut]);
+  late final Listenable _moved = Listenable.merge([_rise, _laidOut]);
 
   @override
   void didChangeDependencies() {
@@ -2845,6 +2893,8 @@ class _PageSheetState extends State<_PageSheet>
 
   @override
   void dispose() {
+    _scroll.dispose();
+    _rests.dispose();
     _laidOut.dispose();
     _rise.dispose();
     super.dispose();
@@ -2853,22 +2903,40 @@ class _PageSheetState extends State<_PageSheet>
   /// To its place from where it is, on the one curve.
   void _up() => unawaited(_rise.animateTo(1, curve: Motion.curve));
 
+  /// How tall the sheet is, once laid out.
+  double? get _height => _panel.currentContext?.size?.height;
+
   /// Takes the sheet down by [delta], as a swipe does, or back up to its
-  /// place, and closes it once it gets to the foot.
-  void _follow(double delta) {
-    final height = _panel.currentContext?.size?.height;
-    if (widget.child == null || height == null || height == 0) return;
-    final to = SheetSwipe.follow(_rise.value, height, delta);
-    if (to == null) return widget.onClose();
-    _rise.value = to;
+  /// place, and closes it once it gets to the foot; pulled up, it rests
+  /// again first, and holding more than its half, a pull up past its place
+  /// pulls it up ([SheetRests]). Returns what of [delta] it doesn't take.
+  @override
+  double follow(double delta) {
+    final height = _height;
+    if (widget.child == null || height == null || height == 0) return 0;
+    return _rests.follow(_rise, height, delta, widget.onClose);
   }
 
-  /// Let go at [velocity] down, it closes or settles back.
-  void _let(double velocity) {
+  /// Let go at [velocity] down, it closes or settles back, or between its
+  /// rests settles on one.
+  @override
+  void let(double velocity) {
     if (widget.child == null) return;
-    if (SheetSwipe.closes(_rise.value, velocity)) return widget.onClose();
-    _up();
+    _rests.let(
+      _rise,
+      _height ?? 0,
+      velocity,
+      Motion.of(context).medium,
+      widget.onClose,
+    );
   }
+
+  @override
+  bool get moving => widget.child == null || _rise.value < 1 || _rests.between;
+
+  @override
+  bool get rises =>
+      widget.child != null && _rise.value >= 1 && _rests.rises(_height ?? 0);
 
   /// A touch went down outside the sheet: on the page above it, when it is
   /// in the sheet's room, and not on the page's bar.
@@ -2915,119 +2983,202 @@ class _PageSheetState extends State<_PageSheet>
     if (held == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final content = AnimatedSwitcher(
-      duration: motion.medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topLeft,
-        children: [
-          for (final each in previous)
-            Positioned(left: 0, top: 0, right: 0, child: each),
-          ?current,
-        ],
-      ),
-      child: held,
-    );
-    // The keyboard, up, pushes it up to stand on it (L56).
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     // Its ground runs under the system's bar at the screen's foot, which
     // the room stands over (L128); with the keyboard up, none is left.
     final bar = MediaQuery.paddingOf(context).bottom;
+    // The keyboard, up, pushes it up to stand on it (L56).
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return LayoutBuilder(
-      builder: (context, room) => Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: keyboard - bar,
-            // Below the screen's foot, it doesn't show. A tap outside it, on
-            // the page above, closes it.
-            child: TapRegion(
-              onTapOutside: _downOutside,
-              onTapUpOutside: _upOutside,
-              child: ClipRect(
-                clipper: const _AboveFoot(),
-                child: SlideTransition(
-                  position: _slide,
-                  child: _LaidOut(
-                    onLaidOut: (_) => _laidOut.value++,
-                    child: ConstrainedBox(
-                      key: _panel,
-                      constraints: BoxConstraints(
-                        maxHeight:
-                            bar +
-                            _sheetHeightIn(
-                              context,
-                              room.maxHeight,
-                              keyboard: keyboard,
-                            ),
-                      ),
-                      child: Semantics(
-                        container: true,
-                        explicitChildNodes: true,
-                        label: "The page's sheet",
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(16),
-                            ),
-                            boxShadow: palette.shadow2,
-                          ),
-                          // Over the page, it takes every tap on it, and
-                          // follows a swipe on its grab or its head, what
-                          // scrolls in it taking its own.
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragUpdate: (details) =>
-                                _follow(details.primaryDelta!),
-                            onVerticalDragEnd: (details) =>
-                                _let(details.velocity.pixelsPerSecond.dy),
-                            child: Padding(
-                              padding: _sheetInsets.copyWith(
-                                bottom: _sheetInsets.bottom + bar,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _grab,
-                                  const SizedBox(height: _sheetGap),
-                                  Flexible(
-                                    // Reduced motion takes its height at once:
-                                    // an AnimatedSize given no time lays itself
-                                    // out again as it lays out.
-                                    child: motion.medium == Duration.zero
-                                        ? content
-                                        : AnimatedSize(
-                                            duration: motion.medium,
-                                            curve: Motion.curve,
-                                            alignment: Alignment.topCenter,
-                                            child: content,
-                                          ),
+      builder: (context, room) {
+        // Where it rests, and pulled up, the room under the app bar (A96).
+        // Each with the system's bar its ground runs under (L128).
+        final rest =
+            bar + _sheetHeightIn(context, room.maxHeight, keyboard: keyboard);
+        _rests
+          ..rest = rest
+          ..full = math.max(
+            rest,
+            bar + room.maxHeight - keyboard - SheetSwipe.underAppBar,
+          );
+        // A thread or a question whole hands it its pulls as the list
+        // does, and a question pulled up takes the height of these
+        // rests, built after them: the last layout's are a keyboard's
+        // as it goes.
+        final content = SheetPulls(
+          sheet: this,
+          child: _InPageSheet(
+            scroll: _scroll,
+            tallest: _pulledUp ? _rests.full - bar : null,
+            child: AnimatedSwitcher(
+              duration: motion.medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topLeft,
+                children: [
+                  for (final each in previous)
+                    Positioned(left: 0, top: 0, right: 0, child: each),
+                  ?current,
+                ],
+              ),
+              child: held,
+            ),
+          ),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            // Pulled up, the page under it dims as under a sheet over the
+            // screen (page 21, Pulled up), and brightens as it goes.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _dims,
+                  child: ColoredBox(color: palette.scrim),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: keyboard - bar,
+              // Below the screen's foot, it doesn't show. A tap outside it, on
+              // the page above, closes it.
+              child: TapRegion(
+                onTapOutside: _downOutside,
+                onTapUpOutside: _upOutside,
+                child: ClipRect(
+                  clipper: const _AboveFoot(),
+                  child: SlideTransition(
+                    position: _slide,
+                    child: _LaidOut(
+                      onLaidOut: (_) => _laidOut.value++,
+                      child: ListenableBuilder(
+                        listenable: _rests.pulled,
+                        builder: (context, _) {
+                          // On its way up, and up, as tall as it's been pulled,
+                          // what it holds taking all of that.
+                          final pulled = _rests.pulled.value > 0;
+                          return ConstrainedBox(
+                            key: _panel,
+                            constraints: pulled
+                                ? BoxConstraints.tightFor(height: _rests.height)
+                                : BoxConstraints(maxHeight: rest),
+                            child: Semantics(
+                              container: true,
+                              explicitChildNodes: true,
+                              label: "The page's sheet",
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(16),
                                   ),
-                                ],
+                                  boxShadow: palette.shadow2,
+                                ),
+                                // Over the page, it takes every tap on it, and
+                                // follows a swipe on its grab or its head, what
+                                // scrolls in it taking its own.
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onVerticalDragUpdate: (details) =>
+                                      follow(details.primaryDelta!),
+                                  onVerticalDragEnd: (details) =>
+                                      let(details.velocity.pixelsPerSecond.dy),
+                                  child: Padding(
+                                    padding: _sheetInsets.copyWith(
+                                      bottom: _sheetInsets.bottom + bar,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        _grab,
+                                        const SizedBox(height: _sheetGap),
+                                        Flexible(
+                                          // Pulled up, what it holds takes the
+                                          // sheet's height with the finger.
+                                          fit: pulled
+                                              ? FlexFit.tight
+                                              : FlexFit.loose,
+                                          // Reduced motion takes its height at once:
+                                          // an AnimatedSize given no time lays itself
+                                          // out again as it lays out.
+                                          child: motion.medium == Duration.zero
+                                              ? content
+                                              : AnimatedSize(
+                                                  duration: motion.medium,
+                                                  curve: Motion.curve,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  child: content,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(child: widget.line(_sheetAt, _moving)),
-          ),
-        ],
-      ),
+            // Its light line, gone as it's pulled up over the page (A96).
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _lineShows,
+                  child: widget.line(_sheetAt, _moved),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
+}
+
+/// What the page's sheet on the phone tells what it holds (A96): the scroll
+/// of its list, which hands the sheet a pull past the list's top, and how
+/// tall it is at the most while it's pulled up, which a question whole
+/// takes, as it does the sheet's half at rest.
+class _InPageSheet extends InheritedWidget {
+  const _InPageSheet({
+    required this.scroll,
+    required this.tallest,
+    required super.child,
+  });
+
+  final SheetScroll scroll;
+  final double? tallest;
+
+  static _InPageSheet? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InPageSheet>();
+
+  static SheetScroll? scrollOf(BuildContext context) => _of(context)?.scroll;
+
+  static double? tallestOf(BuildContext context) => _of(context)?.tallest;
+
+  @override
+  bool updateShouldNotify(_InPageSheet oldWidget) =>
+      scroll != oldWidget.scroll || tallest != oldWidget.tallest;
+}
+
+/// [first] times [next], as each moves.
+class _Times extends CompoundAnimation<double> {
+  _Times(Animation<double> first, Animation<double> next)
+    : super(first: first, next: next);
+
+  @override
+  double get value => first.value * next.value;
 }
 
 /// Clips what stands below its foot, and nothing above or beside it, where
@@ -3199,7 +3350,10 @@ class _SheetQuestion extends ConsumerWidget {
     ];
     final at = open.indexOf(id);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
+      // Pulled up, the sheet's height there (A96).
+      constraints: BoxConstraints(
+        maxHeight: _InPageSheet.tallestOf(context) ?? maxHeight,
+      ),
       child: _PageQuestion(
         page: page,
         id: id,

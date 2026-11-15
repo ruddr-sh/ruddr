@@ -100,18 +100,24 @@ class MachinePanel extends HookConsumerWidget {
         padding: EdgeInsets.zero,
         child: DefaultTextStyle.merge(
           style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
-          child: SingleChildScrollView(
-            primary: false,
-            controller: Popover.scrollOf(context),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SheetTitle(title: Text('Machine')),
-                ...sections,
-                if (foot case final foot?)
-                  Padding(padding: const EdgeInsets.only(top: 14), child: foot),
-              ],
+          // Fading at its foot while more stands below (A96).
+          child: SheetFade(
+            child: SingleChildScrollView(
+              primary: false,
+              controller: Popover.scrollOf(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetTitle(title: Text('Machine')),
+                  ...sections,
+                  if (foot case final foot?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: foot,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

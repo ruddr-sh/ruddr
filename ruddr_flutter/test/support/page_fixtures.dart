@@ -136,6 +136,76 @@ abstract final class PagesPage {
     thread: [note, reply, addIt, n4],
   );
 
+  /// Eight notes more on v1, n20 to n27, each open, on one of the page's
+  /// rules, written after n4: with your two, a list longer than the phone's
+  /// sheet has room for at rest (A96).
+  static final eightMore = [
+    for (var index = 0; index < 8; index++)
+      PageEntry(
+        kind: PageEntryKind.note,
+        at: DateTime(2026, 11, 6, 14, 30 + index),
+        id: 'n${20 + index}',
+        note: 'n${20 + index}',
+        words: 'Should rule ${index + 1} say who it is for?',
+        version: 1,
+        path: '#rules > li:nth-child(1)',
+        text: "A decision opens from its chat's card.",
+        address: '#d-card',
+      ),
+  ];
+
+  /// v1 with your two notes and [eightMore], all ten open.
+  static final v1TenNotes = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note, reply, addIt, n4, ...eightMore],
+  );
+
+  /// The agent's long reply in n4, thirty paragraphs, more than a phone's
+  /// sheet holds.
+  static final n4LongReply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 15),
+    id: 'n40',
+    note: 'n4',
+    words: [
+      for (var paragraph = 1; paragraph <= 30; paragraph++)
+        'Paragraph $paragraph: it could, on its line, say who opened it.',
+    ].join('\n\n'),
+  );
+
+  /// v1 with your ten notes and thirty more, more than a phone's sheet
+  /// holds pulled up.
+  static final v1FortyNotes = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [
+      ...v1TenNotes.thread,
+      for (var index = 0; index < 30; index++)
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: DateTime(2026, 11, 6, 15, index),
+          id: 'n${30 + index}',
+          note: 'n${30 + index}',
+          words: 'Should rule ${index + 9} say when it was written?',
+          version: 1,
+          path: '#rules > li:nth-child(1)',
+          text: "A decision opens from its chat's card.",
+          address: '#d-card',
+        ),
+    ],
+  );
+
+  /// [v1TenNotes] with [n4LongReply] in n4.
+  static final v1LongThread = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [...v1TenNotes.thread, n4LongReply],
+  );
+
   /// The agent's reply in n4, after your two notes.
   static final n4Reply = PageEntry(
     kind: PageEntryKind.reply,
