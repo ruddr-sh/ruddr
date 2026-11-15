@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
@@ -11,6 +13,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
@@ -81,12 +84,23 @@ int? _pagesWaiting(Ref ref, bool Function(AgentPage page) holds) {
   return any ? waiting : null;
 }
 
-/// Chat [chat]'s doors, as its header and the phone's app bar end in them:
-/// one for each kind the chat has, in the drawing's order.
-List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat) => [
-  for (final kind in PanelKind.values)
+/// Chat [chat]'s doors, as its header ends in them, and with [phone] the
+/// phone's doors row: one for each kind the chat has, in the drawing's
+/// order, Pages, Decisions and Threads on the desktop, and Pages, Threads
+/// and Decisions on the phone (page 21, phone.md).
+List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
+  for (final kind
+      in phone
+          ? const [PanelKind.pages, PanelKind.threads, PanelKind.decisions]
+          : PanelKind.values)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
-      ChatDoor(key: ValueKey(kind), chat: chat, kind: kind, waiting: waiting),
+      ChatDoor(
+        key: ValueKey(kind),
+        chat: chat,
+        kind: kind,
+        waiting: waiting,
+        phone: phone,
+      ),
 ];
 
 /// A door in a chat's header (design page 14's `.tbtn.ghost`): [kind]'s
@@ -95,18 +109,22 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat) => [
 /// while the side panel shows what it holds, the door you are in, each as
 /// a small change of state does (motion.md). A click goes through it
 /// ([SidePanelNotifier.door]). Where the header is narrow, its name folds
-/// away, its icon and count kept ([NameAndDoors]).
+/// away, its icon and count kept ([NameAndDoors]). In the phone's doors
+/// row ([phone]), it is its name and count where the row has the room,
+/// else its icon with the count at its corner (page 21).
 class ChatDoor extends HookConsumerWidget {
   const ChatDoor({
     super.key,
     required this.chat,
     required this.kind,
     required this.waiting,
+    this.phone = false,
   });
 
   final ChatId chat;
   final PanelKind kind;
   final int waiting;
+  final bool phone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -136,80 +154,211 @@ class ChatDoor extends HookConsumerWidget {
           onExit: (_) => hovered.value = false,
           child: GestureDetector(
             onTap: () => ref.read(sidePanelProvider.notifier).door(chat, kind),
-            child: StateFade(
-              on: hovered.value || within,
-              builder: (context, ground, _) => Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * ground,
-                  ),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                // The door you are in reads in ink, the others muted.
-                child: StateFade(
-                  on: within,
-                  builder: (context, inside, _) {
-                    final ink = Color.lerp(palette.ink2, palette.ink, inside)!;
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Glyph(glyph, size: 14, color: ink),
-                        Flexible(
-                          child: WholeOrNone(
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                start: 6,
-                              ),
-                              child: Text(
-                                kind.label,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: TextStyle(
-                                  fontSize: FontSizes.s,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1,
-                                  color: ink,
-                                ),
-                              ),
-                            ),
-                          ),
+            child: phone
+                ? WholeOrElse(
+                    whole: _PhoneDoor(
+                      label: kind.label,
+                      glyph: glyph,
+                      waiting: waiting,
+                      lit: hovered.value || within,
+                      named: true,
+                    ),
+                    instead: _PhoneDoor(
+                      label: kind.label,
+                      glyph: glyph,
+                      waiting: waiting,
+                      lit: hovered.value || within,
+                      named: false,
+                    ),
+                  )
+                : StateFade(
+                    on: hovered.value || within,
+                    builder: (context, ground, _) => Container(
+                      height: 28,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: palette.hoverRaised.withValues(
+                          alpha: palette.hoverRaised.a * ground,
                         ),
-                        if (waiting > 0)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 6),
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 16),
-                              height: 16,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: palette.accent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '$waiting',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1,
-                                  color: palette.onAccent,
+                        borderRadius: BorderRadius.circular(Radii.control),
+                      ),
+                      // The door you are in reads in ink, the others muted.
+                      child: StateFade(
+                        on: within,
+                        builder: (context, inside, _) {
+                          final ink = Color.lerp(
+                            palette.ink2,
+                            palette.ink,
+                            inside,
+                          )!;
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Glyph(glyph, size: 14, color: ink),
+                              Flexible(
+                                child: WholeOrNone(
+                                  child: Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 6,
+                                    ),
+                                    child: Text(
+                                      kind.label,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        fontSize: FontSizes.s,
+                                        fontWeight: FontWeight.w500,
+                                        height: 1,
+                                        color: ink,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
+                              if (waiting > 0)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 6,
+                                  ),
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 16,
+                                    ),
+                                    height: 16,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: palette.accent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '$waiting',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1,
+                                        color: palette.onAccent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A door in the phone's doors row (page 21, `.door` and `.ic-d`): with
+/// [named], a pill with its name and how many wait on you, [waiting], in
+/// the accent, else its icon with that count at its corner; none while
+/// none does. Its ground rises while [lit], as a small change of state
+/// does (motion.md).
+class _PhoneDoor extends StatelessWidget {
+  const _PhoneDoor({
+    required this.label,
+    required this.glyph,
+    required this.waiting,
+    required this.lit,
+    required this.named,
+  });
+
+  final String label;
+  final GlyphData glyph;
+  final int waiting;
+  final bool lit;
+  final bool named;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    // How many wait on you, on the accent, [across] high with its [ring],
+    // the page's where it sits on the icon's corner.
+    Widget count(double across, double fontSize, double side, {Color? ring}) =>
+        Container(
+          constraints: BoxConstraints(minWidth: across),
+          height: across,
+          padding: EdgeInsets.symmetric(horizontal: side),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.accent,
+            borderRadius: BorderRadius.circular(across / 2),
+            border: ring == null ? null : Border.all(color: ring, width: 1.5),
+          ),
+          child: Text(
+            '$waiting',
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+              height: 1,
+              color: palette.onAccent,
+            ),
+          ),
+        );
+    return StateFade(
+      on: lit,
+      builder: (context, ground, _) {
+        final color = palette.hoverRaised.withValues(
+          alpha: palette.hoverRaised.a * ground,
+        );
+        if (!named) {
+          return Container(
+            width: 34,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Center(child: Glyph(glyph, size: 18, color: palette.ink2)),
+                if (waiting > 0)
+                  // At the icon's top corner, its ring outside it.
+                  Positioned(
+                    top: 3 - 1.5,
+                    right: 1 - 1.5,
+                    child: count(15 + 3, 10, 4, ring: palette.page),
+                  ),
+              ],
+            ),
+          );
+        }
+        return Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 7,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: FontSizes.m,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                  color: palette.ink2,
+                ),
+              ),
+              if (waiting > 0) count(18, 11.5, 5),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -218,37 +367,87 @@ class ChatDoor extends HookConsumerWidget {
 /// [gap] before each (navigation.md, *One door per kind*): the doors with
 /// their names while [name] stands whole before them, else with their
 /// icons and counts alone, [name] taking the room left, cut short if it
-/// must be. In the chat's header and the phone's app bar.
-class NameAndDoors extends MultiChildRenderObjectWidget {
-  NameAndDoors({
+/// must be. In the chat's header and the phone's app bar. One that [glides]
+/// takes its doors from their names to their icons and back as a glide,
+/// each door's width with them, as the phone's doors row does when its team
+/// grows past the room and back (motion.md): it reads whether [name] stands
+/// whole as it will once it has moved, from its widest, so the doors glide
+/// as the team's faces open or fold, and not after them. Reduced motion
+/// takes them there at once. In the chat's header they turn at once, as the
+/// window's width moves them.
+class NameAndDoors extends StatefulWidget {
+  const NameAndDoors({
     super.key,
-    required Widget name,
-    required List<Widget> doors,
+    required this.name,
+    required this.doors,
     this.gap = 10,
-  }) : super(children: [name, ...doors]);
+    this.glides = false,
+  });
+
+  final Widget name;
+  final List<Widget> doors;
+  final double gap;
+  final bool glides;
+
+  @override
+  State<NameAndDoors> createState() => _NameAndDoorsState();
+}
+
+class _NameAndDoorsState extends State<NameAndDoors>
+    with SingleTickerProviderStateMixin {
+  @override
+  Widget build(BuildContext context) => _NameAndDoorsRow(
+    gap: widget.gap,
+    vsync: widget.glides ? this : null,
+    duration: Motion.of(context).medium,
+    children: [widget.name, ...widget.doors],
+  );
+}
+
+class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
+  const _NameAndDoorsRow({
+    required this.gap,
+    required this.vsync,
+    required this.duration,
+    super.children,
+  });
 
   final double gap;
+  final TickerProvider? vsync;
+  final Duration duration;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderNameAndDoors(gap);
+      RenderNameAndDoors(gap, vsync: vsync, duration: duration);
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderNameAndDoors renderObject,
-  ) => renderObject.gap = gap;
+  ) => renderObject
+    ..gap = gap
+    ..vsync = vsync
+    ..duration = duration;
 }
 
 class _DoorSlot extends ContainerBoxParentData<RenderBox> {}
 
 /// How [NameAndDoors] lays its name and doors out: the doors at the end,
-/// with their names while the name stands whole before them.
+/// with their names while the name stands whole before them. Given a
+/// [vsync], it takes them from their names to their icons and back as a
+/// glide, [duration] long on the one curve, as an AnimatedSize does its
+/// size, and at once without one or with no time.
 class RenderNameAndDoors extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _DoorSlot>,
         RenderBoxContainerDefaultsMixin<RenderBox, _DoorSlot> {
-  RenderNameAndDoors(this._gap);
+  RenderNameAndDoors(
+    this._gap, {
+    TickerProvider? vsync,
+    required this.duration,
+  }) {
+    this.vsync = vsync;
+  }
 
   double _gap;
 
@@ -258,9 +457,78 @@ class RenderNameAndDoors extends RenderBox
     markNeedsLayout();
   }
 
+  Duration duration;
+
+  /// How far its doors are on their way from their icons, at 0, to their
+  /// names, at 1, while it glides.
+  AnimationController? _turn;
+  CurvedAnimation? _turning;
+
+  TickerProvider? _vsync;
+
+  set vsync(TickerProvider? vsync) {
+    if (identical(vsync, _vsync)) return;
+    _vsync = vsync;
+    if (vsync == null) {
+      _turning?.dispose();
+      _turn?.dispose();
+      _turning = null;
+      _turn = null;
+      _goal = null;
+      return;
+    }
+    if (_turn case final turn?) return turn.resync(vsync);
+    final turn = _turn = AnimationController(vsync: vsync)..addListener(_moved);
+    _turning = Motion.curved(turn);
+  }
+
+  /// Where its doors were on their way as it was last laid out, so that
+  /// only a move it didn't make itself lays it out again, as an
+  /// AnimatedSize does.
+  var _laidOutAt = 1.0;
+
+  void _moved() {
+    if (_turn?.value != _laidOutAt) markNeedsLayout();
+  }
+
+  /// Where its doors are going: to their names, or to their icons; none
+  /// before its first layout.
+  bool? _goal;
+
+  @override
+  void detach() {
+    _turn?.stop();
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    vsync = null;
+    super.dispose();
+  }
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _DoorSlot) child.parentData = _DoorSlot();
+  }
+
+  /// How far its doors stand on their way to their names, now that they
+  /// are to go to them, [named], or to their icons: there at once as they
+  /// first show or with no time, else on their way from where they were.
+  double _namedShare(bool named) {
+    final turn = _turn;
+    final to = named ? 1.0 : 0.0;
+    if (turn == null) return to;
+    if (_goal == null || duration == Duration.zero) {
+      _laidOutAt = to;
+      turn.value = to;
+    } else if (named != _goal) {
+      turn.duration = duration;
+      unawaited(named ? turn.forward() : turn.reverse());
+    }
+    _goal = named;
+    _laidOutAt = turn.value;
+    return _turning!.value;
   }
 
   @override
@@ -278,15 +546,33 @@ class RenderNameAndDoors extends RenderBox
     double across(bool named) =>
         doors.fold<double>(0, (sum, door) => sum + _gap + widthOf(door, named));
     // Named while the name stands whole in the room the named doors leave:
-    // laid out there, it is cut short only when it takes all of it.
-    var named = doors.isNotEmpty && room - across(true) > 0;
-    if (named) {
-      final left = room - across(true);
+    // laid out there, it is cut short only when it takes all of it. One
+    // that glides reads it at its widest, as it will stand once it has
+    // moved.
+    final left = room - across(true);
+    var named = doors.isNotEmpty && left > 0;
+    var laidOutLeft = false;
+    if (named && _turn != null) {
+      named =
+          name.getMaxIntrinsicWidth(constraints.maxHeight) <
+          left - precisionErrorTolerance;
+    } else if (named) {
       name.layout(tall.copyWith(maxWidth: left), parentUsesSize: true);
+      laidOutLeft = true;
       named = name.size.width < left - precisionErrorTolerance;
     }
-    final doorsWidth = across(named);
-    if (!named) {
+    // On their way, each door as wide as that takes it.
+    final share = _namedShare(named);
+    double widthAt(RenderBox door) => switch (share) {
+      1.0 => widthOf(door, true),
+      0.0 => widthOf(door, false),
+      _ => lerpDouble(widthOf(door, false), widthOf(door, true), share)!,
+    };
+    final doorsWidth = doors.fold<double>(
+      0,
+      (sum, door) => sum + _gap + widthAt(door),
+    );
+    if (!laidOutLeft || !named || share < 1) {
       name.layout(
         tall.copyWith(maxWidth: math.max(0, room - doorsWidth)),
         parentUsesSize: true,
@@ -294,10 +580,7 @@ class RenderNameAndDoors extends RenderBox
     }
     var height = name.size.height;
     for (final door in doors) {
-      door.layout(
-        tall.copyWith(maxWidth: widthOf(door, named)),
-        parentUsesSize: true,
-      );
+      door.layout(tall.copyWith(maxWidth: widthAt(door)), parentUsesSize: true);
       height = math.max(height, door.size.height);
     }
     size = constraints.constrain(Size(room, height));

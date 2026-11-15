@@ -30,7 +30,7 @@ List<ChatId> stackedChats(WidgetTester tester) => [
 ];
 
 /// Opens the chat of Home's row [row] on the phone, with [chats], and taps
-/// the team button in its app bar.
+/// the team button under its app bar.
 Future<void> openTeamSheet(
   WidgetTester tester, {
   required String row,
@@ -56,7 +56,7 @@ bool fitsIn(WidgetTester tester, Finder row) {
 
 void main() {
   testWidgets('Given Search open on the phone with its team, '
-      'when its team button in the app bar is tapped, '
+      'when its team button under the app bar is tapped, '
       "then the team's strip rises as a sheet, a row per member.", (
     tester,
   ) async {
@@ -148,7 +148,7 @@ void main() {
   });
 
   testWidgets("Given Search open with its team on a phone 320 px wide, "
-      'when its team button in the app bar is tapped, '
+      'when its team button under the app bar is tapped, '
       "then each member's row in the sheet keeps its columns inside it.", (
     tester,
   ) async {

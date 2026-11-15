@@ -12,9 +12,9 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 
-// A chat's doors on the phone (navigation.md, The phone): its app bar
-// carries Pages and Decisions, each with its icon and count, and each list
-// is a screen of its own over the chat.
+// A chat's doors on the phone (navigation.md, The phone): the row under its
+// app bar carries Pages and Decisions, each with its name and count (page
+// 21), and each list is a screen of its own over the chat.
 
 /// [finder]'s widgets on the chat's decisions' screen.
 Finder onDecisionsScreen(Finder finder) =>
@@ -37,19 +37,19 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        'then its app bar has Pages and Decisions, each with its count, their names folded away.',
+        'then the row under its app bar has Pages and Decisions, each with its name and count.',
         (tester) async {
           await show(tester);
 
           expect(drawnInDoor(PanelKind.pages, '1'), findsOneWidget);
           expect(drawnInDoor(PanelKind.decisions, '2'), findsOneWidget);
-          expect(drawnInDoor(PanelKind.pages, 'Pages'), findsNothing);
-          expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsNothing);
+          expect(drawnInDoor(PanelKind.pages, 'Pages'), findsOneWidget);
+          expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsOneWidget);
         },
       );
 
       testWidgets(
-        "when its app bar's Decisions is tapped, "
+        "when its Decisions under the app bar is tapped, "
         "then the chat's decisions take the whole screen, named Decisions over Design pages.",
         (tester) async {
           await show(tester);
@@ -69,22 +69,25 @@ void main() {
         },
       );
 
-      testWidgets("when its app bar's Decisions is tapped and then P8's row, "
-          'then P8 opens on its own screen.', (tester) async {
-        await show(tester);
-        await goThrough(tester, PanelKind.decisions);
+      testWidgets(
+        "when its Decisions under the app bar is tapped and then P8's row, "
+        'then P8 opens on its own screen.',
+        (tester) async {
+          await show(tester);
+          await goThrough(tester, PanelKind.decisions);
 
-        await tester.tap(inDecisions(find.text('P8')));
-        await letPageSettle(tester);
+          await tester.tap(inDecisions(find.text('P8')));
+          await letPageSettle(tester);
 
-        expect(
-          tester.widget<DecisionScreen>(find.byType(DecisionScreen)).id,
-          DecisionsPage.p8.id,
-        );
-      });
+          expect(
+            tester.widget<DecisionScreen>(find.byType(DecisionScreen)).id,
+            DecisionsPage.p8.id,
+          );
+        },
+      );
 
       testWidgets(
-        "when its app bar's Decisions, P8's row and P8's ← are tapped in turn, "
+        "when its Decisions under the app bar, P8's row and P8's ← are tapped in turn, "
         "then the chat's decisions show again, under it.",
         (tester) async {
           await show(tester);
@@ -105,7 +108,7 @@ void main() {
         },
       );
 
-      testWidgets("when its app bar's Decisions is tapped and then ←, "
+      testWidgets("when its Decisions under the app bar is tapped and then ←, "
           'then the chat shows again, the list gone.', (tester) async {
         await show(tester);
         await goThrough(tester, PanelKind.decisions);

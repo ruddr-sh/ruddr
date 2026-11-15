@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -131,13 +132,15 @@ class OpenTeamStrip extends Notifier<ChatId?> {
   void close() => state = null;
 }
 
-/// A team's avatars, 16 px across, each over the one before by 4 px and
+/// A team's avatars, [size] across, each over the one before by [over] and
 /// ringed by [ring] (app.css's `.minis`): working ones move, one that
 /// stopped or waits on an Allow? carries its dot, and with [dimRest] the
 /// rest are faded. One that joins them opens in at its place, and one that
 /// leaves folds away where it was, while the rest glide aside (motion.md).
 /// With [onTap], a click on one opens it, as a block's members do (the
-/// state's blocks).
+/// state's blocks). With [fitSize], where the room is short of them, each
+/// is [fitSize] across and they stack as close as fills it, as a long
+/// team's faces do in the phone's doors row (page 21, A long team).
 class TeamAvatars extends StatefulWidget {
   const TeamAvatars({
     super.key,
@@ -145,12 +148,22 @@ class TeamAvatars extends StatefulWidget {
     required this.ring,
     this.dimRest = true,
     this.onTap,
+    this.size = 16,
+    this.over = 4,
+    this.fitSize,
   });
 
   final List<Chat> members;
 
   /// The ground they sit on (app.css's `--ring`).
   final Color ring;
+
+  /// How wide each is, and how far it reaches over the one before.
+  final double size;
+  final double over;
+
+  /// How wide each is where the room is short of them, if they fit it.
+  final double? fitSize;
 
   /// Whether the members neither working nor marked are faded, as the
   /// header's are (the team state, note 1).
@@ -184,10 +197,6 @@ final class _Mini {
 
 class _TeamAvatarsState extends State<TeamAvatars>
     with TickerProviderStateMixin {
-  /// How wide each avatar is, and how far it reaches over the one before.
-  static const _size = 16.0;
-  static const _over = 4.0;
-
   /// The avatars on show, those on their way out included.
   late var _minis = [
     for (final member in widget.members) _mini(member, open: 1),
@@ -252,17 +261,47 @@ class _TeamAvatarsState extends State<TeamAvatars>
     super.dispose();
   }
 
+  /// From the first one's start to the last one's end of [opened] of them,
+  /// each [size] across and [step] after the one before.
+  static double _across(double opened, double size, double step) =>
+      step * opened + (size - step) * math.min(1, opened);
+
   @override
   Widget build(BuildContext context) {
     if (_minis.isEmpty) return const SizedBox.shrink();
+    if (widget.fitSize == null) return _avatars(null);
+    // Its widest is the team's once each has opened or folded, whole: so a
+    // row that makes room for it reads where it is going (NameAndDoors).
+    return _Widest(
+      width: _across(
+        widget.members.length.toDouble(),
+        widget.size,
+        widget.size - widget.over,
+      ),
+      child: LayoutBuilder(builder: (context, room) => _avatars(room.maxWidth)),
+    );
+  }
+
+  /// The avatars, as close as fills [room] where it is short of them.
+  Widget _avatars(double? room) {
     return AnimatedBuilder(
       animation: Listenable.merge([for (final mini in _minis) mini.open]),
       builder: (context, _) {
+        final opened = _minis.fold(0.0, (sum, mini) => sum + mini.open.value);
+        // From the first one's start to the last one's end, each [step]
+        // after the one before.
+        double across(double size, double step) => _across(opened, size, step);
+        var size = widget.size;
+        var step = widget.size - widget.over;
+        if (room != null &&
+            across(size, step) > room + precisionErrorTolerance) {
+          size = widget.fitSize!;
+          if (opened > 1) step = math.max(2, (room - size) / (opened - 1));
+        }
         // Each after the one before, which it is drawn over, as far along as
         // those before it have opened; one opening or folding shows as much
         // of itself as it has opened.
         var left = 0.0;
-        var opened = 0.0;
         final placed = <Widget>[];
         final onTap = widget.onTap;
         for (final mini in _minis) {
@@ -271,6 +310,7 @@ class _TeamAvatarsState extends State<TeamAvatars>
             member: mini.member,
             ring: widget.ring,
             dim: widget.dimRest,
+            size: size,
           );
           placed.add(
             Positioned(
@@ -296,12 +336,11 @@ class _TeamAvatarsState extends State<TeamAvatars>
               ),
             ),
           );
-          left += (_size - _over) * open;
-          opened += open;
+          left += step * open;
         }
         return SizedBox(
-          width: (_size - _over) * opened + _over * math.min(1, opened),
-          height: _size,
+          width: across(size, step),
+          height: size,
           child: Stack(clipBehavior: Clip.none, children: placed),
         );
       },
@@ -309,20 +348,23 @@ class _TeamAvatarsState extends State<TeamAvatars>
   }
 }
 
-/// A member's avatar 16 px across, ringed by its ground (app.css's `.av.xs`):
-/// moving while it works, with its dot while it stopped or waits on an
-/// Allow?, and faded, with [dim] or while it is paused, while neither.
+/// A member's avatar [size] across, 16 px unless given, ringed by its
+/// ground (app.css's `.av.xs`): moving while it works, with its dot while
+/// it stopped or waits on an Allow?, and faded, with [dim] or while it is
+/// paused, while neither.
 class MemberAvatar extends StatelessWidget {
   const MemberAvatar({
     super.key,
     required this.member,
     required this.ring,
     this.dim = false,
+    this.size = 16,
   });
 
   final Chat member;
   final Color ring;
   final bool dim;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +373,7 @@ class MemberAvatar extends StatelessWidget {
     return Avatar(
       seed: member.avatarSeed,
       colors: AvatarPalettes.of(member.palette),
-      size: 16,
+      size: size,
       mark: mark,
       working: working,
       ring: ring,
@@ -344,11 +386,20 @@ class MemberAvatar extends StatelessWidget {
 /// The header's team button (app.css's `.teambtn`): every member's avatar,
 /// on no ground of its own until it is hovered, as a ghost button is
 /// (shell.md, The team button has no ground). It opens the team's strip.
+/// In the phone's doors row ([doors]), it is a pill as the doors are, its
+/// avatars 20 px across, and closer where the row is short of them (page
+/// 21, `.doors .door`).
 class TeamButton extends StatefulWidget {
-  const TeamButton({super.key, required this.members, required this.onTap});
+  const TeamButton({
+    super.key,
+    required this.members,
+    required this.onTap,
+    this.doors = false,
+  });
 
   final List<Chat> members;
   final VoidCallback onTap;
+  final bool doors;
 
   @override
   State<TeamButton> createState() => _TeamButtonState();
@@ -374,15 +425,19 @@ class _TeamButtonState extends State<TeamButton> {
             child: StateFade(
               on: _hovered,
               builder: (context, t, _) => Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                height: widget.doors ? 32 : 28,
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.doors ? 10 : 8,
+                ),
                 decoration: BoxDecoration(
                   color: Color.lerp(
                     palette.hoverRaised.withValues(alpha: 0),
                     palette.hoverRaised,
                     t,
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(
+                    widget.doors ? 16 : Radii.control,
+                  ),
                 ),
                 child: Center(
                   widthFactor: 1,
@@ -391,6 +446,9 @@ class _TeamButtonState extends State<TeamButton> {
                   child: TeamAvatars(
                     members: widget.members,
                     ring: Color.lerp(palette.page, palette.hoverRaised, t)!,
+                    size: widget.doors ? 20 : 16,
+                    over: widget.doors ? 6 : 4,
+                    fitSize: widget.doors ? 18 : null,
                   ),
                 ),
               ),
@@ -443,6 +501,39 @@ class TeamStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [child], which takes the room it's given, saying it is [width] wide,
+/// which a LayoutBuilder can't say of itself.
+class _Widest extends SingleChildRenderObjectWidget {
+  const _Widest({required this.width, required super.child});
+
+  final double width;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWidest(width);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWidest renderObject) =>
+      renderObject.width = width;
+}
+
+class _RenderWidest extends RenderProxyBox {
+  _RenderWidest(this._width);
+
+  double _width;
+
+  set width(double width) {
+    if (width == _width) return;
+    _width = width;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _width;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _width;
 }
 
 /// A member's row in its team's strip (app.css's `.strip-row`): its avatar

@@ -46,7 +46,8 @@ Future<void> startThreaded(
 }
 
 /// Starts the app on the phone on [backend], telling design page 11's
-/// time, with Design pages open.
+/// time, with Design pages open, and waits out its doors row opening as
+/// its threads come in (A95).
 Future<void> startThreadedPhone(
   WidgetTester tester,
   FakeBackend backend,
@@ -55,6 +56,7 @@ Future<void> startThreadedPhone(
   await pumpApp(tester, backend: backend, clock: drawingClock(threadsTime));
   await readDecisions(tester);
   await showChat(tester, Threaded.chat.id);
+  await settle(tester);
 }
 
 /// [thread]'s line in the chat.

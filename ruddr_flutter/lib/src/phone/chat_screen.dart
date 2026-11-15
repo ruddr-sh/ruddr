@@ -10,11 +10,11 @@ import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
-import '../shell/pause.dart';
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/fold.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
@@ -25,15 +25,18 @@ import 'app_bar.dart';
 /// standing on the keyboard when one is up. A new chat's app bar has New
 /// chat, muted, over its chips, whose menus rise as sheets.
 ///
-/// A coordinator's app bar has its team's avatars, which open its team's
-/// strip as a sheet (the phone page's chat, note 1). A member's chat comes
-/// over its coordinator's, and its app bar has its name in the team over
-/// its title, muted. Pause, or Resume once its agent paused, follows the
-/// name, as in the desktop's header (L68), and the chat's doors follow
-/// them, Pages and Decisions, each listing what it holds on a screen of its
-/// own (navigation.md, *The phone*), their names folding away before the
-/// chat's name is cut short. With the chat's state open over its thread,
-/// Back closes it, and the next Back leaves the chat.
+/// The app bar ends in the chat's ⋮, which holds Pause, or Resume once its
+/// agent paused, with the rest of its menu (page 21, phone/p1 A). A
+/// member's chat comes over its coordinator's, and its app bar has its
+/// name in the team over its title, muted. Under the app bar, the chat's
+/// doors take a row of their own: a coordinator's team's avatars at its
+/// start, which open its team's strip as a sheet (the phone page's chat,
+/// note 1), and Pages, Threads and Decisions at its end, each listing what
+/// it holds on a screen of its own (navigation.md, *The phone*), their
+/// words turning into icons with their counts where a long team leaves
+/// them too little room. A chat with neither has no such row. With the
+/// chat's state open over its thread, Back closes it, and the next Back
+/// leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -52,6 +55,9 @@ class ChatScreen extends ConsumerWidget {
 
   /// The type size of the app bar's first line (`.ab-t b`).
   static const _titleSize = 16.0;
+
+  /// How tall the doors row is (page 21's `.doors`).
+  static const _doorsHeight = 44.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,12 +84,18 @@ class ChatScreen extends ConsumerWidget {
     );
     final stateOpen = ref.watch(openStateProvider) == chat.id;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // Over a keyboard that leaves it less room than its app bar and the
-    // state's strip, as on a phone turned sideways (L122), it keeps them
-    // standing on the keyboard, its top going out of sight, as the agent's
-    // screen does, and its body gives way under them.
+    final doors = draft == null
+        ? chatDoorsOf(ref, chat.id, phone: true)
+        : const <Widget>[];
+    // A chat with neither a team nor a door has no doors row.
+    final doorsRow = draft == null && (members.isNotEmpty || doors.isNotEmpty);
+    final doorsHeight = doorsRow ? _doorsHeight : 0.0;
+    // Over a keyboard that leaves it less room than its app bar, its doors
+    // and the state's strip, as on a phone turned sideways (L122), it keeps
+    // them standing on the keyboard, its top going out of sight, as the
+    // agent's screen does, and its body gives way under them.
     return LeastHeight(
-      least: PhoneAppBar.height + StateStrip.height + keyboard,
+      least: PhoneAppBar.height + doorsHeight + StateStrip.height + keyboard,
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: Column(
@@ -92,15 +104,8 @@ class ChatScreen extends ConsumerWidget {
             PhoneAppBar(
               onBack: () => Navigator.of(context).maybePop(),
               actions: [
-                if (members.isNotEmpty)
-                  Popover(
-                    anchor: (context, toggle) =>
-                        TeamButton(members: members, onTap: toggle),
-                    panel: (context, close) =>
-                        _TeamSheet(coordinator: chat.id, onOpened: close),
-                  ),
-                // Its menu, as the desktop's header's (design page 17,
-                // pmenu).
+                // Its menu, Pause among its items, none beside it (page
+                // 21, phone/p1 A).
                 if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
               ],
               title: Row(
@@ -117,79 +122,85 @@ class ChatScreen extends ConsumerWidget {
                       dot: false,
                       ring: palette.page,
                     ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: NameAndDoors(
-                      gap: 8,
-                      name: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // The chat's name renames it; a member's name
-                                // in its team stays, and its title under it
-                                // renames its chat.
-                                if (draft == null && coordinator == null)
-                                  ChatName(
-                                    chat: chat,
-                                    style: title.copyWith(color: palette.ink),
-                                    // Muted until its agent titles it.
-                                    untitled: palette.ink3,
-                                  )
-                                else
-                                  Text(
-                                    switch (coordinator) {
-                                      final coordinator? when draft == null =>
-                                        teamNameOf(chat, coordinator),
-                                      _ => 'New chat',
-                                    },
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: title.copyWith(
-                                      color: draft == null
-                                          ? palette.ink
-                                          : palette.ink3,
-                                    ),
-                                  ),
-                                switch ((draft, coordinator)) {
-                                  (final draft?, _) => NewChatChips(
-                                    draft: draft,
-                                  ),
-                                  (null, _?) => ChatName(
-                                    chat: chat,
-                                    style: under,
-                                  ),
-                                  (null, null) => Text(
-                                    chat.project,
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: under,
-                                  ),
-                                },
-                              ],
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // The chat's name renames it; a member's name in its
+                        // team stays, and its title under it renames its
+                        // chat.
+                        if (draft == null && coordinator == null)
+                          ChatName(
+                            chat: chat,
+                            style: title.copyWith(color: palette.ink),
+                            // Muted until its agent titles it.
+                            untitled: palette.ink3,
+                          )
+                        else
+                          Text(
+                            switch (coordinator) {
+                              final coordinator? when draft == null =>
+                                teamNameOf(chat, coordinator),
+                              _ => 'New chat',
+                            },
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: title.copyWith(
+                              color: draft == null ? palette.ink : palette.ink3,
                             ),
                           ),
-                          // Pause, or Resume once paused, right after the
-                          // name, apart from the doors and the team, as in
-                          // the desktop's header (L68).
-                          if (draft == null && !chat.archived)
-                            PauseButton(
-                              chat: chat,
-                              coordinator: coordinator,
-                              gap: 8,
-                            ),
-                        ],
-                      ),
-                      doors: [if (draft == null) ...chatDoorsOf(ref, chat.id)],
+                        switch ((draft, coordinator)) {
+                          (final draft?, _) => NewChatChips(draft: draft),
+                          (null, _?) => ChatName(chat: chat, style: under),
+                          (null, null) => Text(
+                            chat.project,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: under,
+                          ),
+                        },
+                      ],
                     ),
                   ),
                 ],
               ),
+            ),
+            // Its doors in a row of their own: the team's faces at its
+            // start, which open its team as a sheet, and Pages, Threads and
+            // Decisions at its end, their words turning into icons where
+            // the faces leave them too little room (page 21), and gliding
+            // there and back. It opens as a chat gains its first door and
+            // folds away as it loses its last, the thread gliding under it
+            // (motion.md).
+            Fold(
+              child: !doorsRow
+                  ? null
+                  : Container(
+                      height: doorsHeight,
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                      child: NameAndDoors(
+                        gap: 2,
+                        glides: true,
+                        name: members.isEmpty
+                            ? const SizedBox.shrink()
+                            : Popover(
+                                anchor: (context, toggle) => TeamButton(
+                                  members: members,
+                                  onTap: toggle,
+                                  doors: true,
+                                ),
+                                panel: (context, close) => _TeamSheet(
+                                  coordinator: chat.id,
+                                  onOpened: close,
+                                ),
+                              ),
+                        doors: doors,
+                      ),
+                    ),
             ),
             // The chat's state under the app bar, which draws the thread's top
             // border, or that border alone (the quiet page's phone, Chat).

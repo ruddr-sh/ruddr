@@ -136,6 +136,15 @@ Finder menuItem(String label) => find.descendant(
   ),
 );
 
+/// Opens the open chat's ⋯, or the phone's ⋮, and chooses its [item], and
+/// lets what that moves end.
+Future<void> chooseInChatMenu(WidgetTester tester, String item) async {
+  await tester.tap(headerMenu);
+  await settle(tester);
+  await tester.tap(menuItem(item));
+  await settle(tester);
+}
+
 /// Delete's sheet, while it shows.
 Finder get deleteSheet => find.byType(DeleteSheet);
 

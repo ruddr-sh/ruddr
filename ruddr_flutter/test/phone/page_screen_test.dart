@@ -106,7 +106,7 @@ Future<void> openFromCard(WidgetTester tester, FakePageWeb web) async {
   await backToTheList(tester);
 }
 
-/// Taps the chat's Pages in its app bar, and waits out what that moves.
+/// Taps the chat's Pages under its app bar, and waits out what that moves.
 Future<void> listPagesFromAppBar(WidgetTester tester) async {
   await tester.tap(pagesButton);
   await letPageSettle(tester);
@@ -279,7 +279,7 @@ void main() {
     );
 
     testWidgets(
-      "when its app bar's Pages is tapped, "
+      "when its Pages under the app bar is tapped, "
       "then the chat's pages list over it, the decisions page under Waiting on you, its question waiting.",
       (tester) async {
         await show(tester);
@@ -295,7 +295,7 @@ void main() {
     );
 
     testWidgets(
-      "when its app bar's Pages is tapped and the decisions page is picked, "
+      "when its Pages under the app bar is tapped and the decisions page is picked, "
       'then the page takes the whole screen.',
       (tester) async {
         await show(tester);
@@ -312,7 +312,7 @@ void main() {
     );
 
     testWidgets(
-      "when its app bar's Pages is tapped, the decisions page picked, and ← tapped, "
+      "when its Pages under the app bar is tapped, the decisions page picked, and ← tapped, "
       "then the chat's pages show again.",
       (tester) async {
         await show(tester);

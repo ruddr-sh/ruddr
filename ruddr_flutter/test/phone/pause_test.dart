@@ -1,13 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/chat_name.dart';
-import 'package:ruddr_flutter/src/shell/team.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
-import '../shell/pause_test.dart'
-    show pauseButton, pauseIn, teamPausedAt, withChats;
+import 'package:ruddr_flutter/src/shell/pause.dart';
+
+import '../shell/pause_test.dart' show teamPausedAt, withChats;
 import '../support/app.dart';
+import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'compaction_test.dart' show openOnPhone;
@@ -19,8 +18,7 @@ void main() {
       final now = DateTime(2026, 11, 6, 15, 12);
 
       testWidgets('when it is open, '
-          'then its app bar has Pause right after its name, '
-          "apart from its team's avatars at the bar's end.", (tester) async {
+          'then its app bar has no Pause, its ⋮ at its end.', (tester) async {
         await openOnPhone(
           tester,
           FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
@@ -28,17 +26,31 @@ void main() {
           row: 'Search · Larch',
         );
 
-        final name = tester.getRect(find.byType(ChatName));
-        final pause = tester.getRect(pauseButton);
-        final team = tester.getRect(find.byType(TeamButton));
-        expect(pauseIn(tester).label, 'Pause Search');
-        expect(pause.left, greaterThanOrEqualTo(name.right));
-        expect(pause.right, lessThan(team.left));
-        // Beside the name, far from the team.
-        expect(pause.left - name.right, lessThan(team.left - pause.right));
+        expect(
+          (
+            pauses: find.byType(PauseButton).evaluate().length,
+            more: headerMenu.evaluate().length,
+          ),
+          (pauses: 0, more: 1),
+        );
       });
 
-      testWidgets('when Pause is tapped, '
+      testWidgets('when its ⋮ is opened, '
+          'then its menu offers Pause.', (tester) async {
+        await openOnPhone(
+          tester,
+          FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
+          now: now,
+          row: 'Search · Larch',
+        );
+
+        await tester.tap(headerMenu);
+        await settle(tester);
+
+        expect(menuOf(tester), 'Rename, Start fresh, Pause, Archive, Delete…');
+      });
+
+      testWidgets('when Pause is chosen in its ⋮, '
           'then the server is asked to pause Search.', (tester) async {
         final backend = FakeBackend(
           chats: PauseOneState.atRest,
@@ -46,14 +58,13 @@ void main() {
         );
         await openOnPhone(tester, backend, now: now, row: 'Search · Larch');
 
-        await tester.tap(pauseButton);
-        await tester.pump();
+        await chooseInChatMenu(tester, 'Pause');
 
         expect(backend.pauses, [PauseOneState.search.id]);
       });
 
-      testWidgets('when Pause is tapped and Search has paused, '
-          'then Resume takes its place.', (tester) async {
+      testWidgets('when Pause is chosen in its ⋮ and Search has paused, '
+          'then its ⋮ offers Resume in its place.', (tester) async {
         await openOnPhone(
           tester,
           FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
@@ -61,14 +72,13 @@ void main() {
           row: 'Search · Larch',
         );
 
-        await tester.tap(pauseButton);
+        await chooseInChatMenu(tester, 'Pause');
         await deliver(tester);
         await settle(tester);
+        await tester.tap(headerMenu);
+        await settle(tester);
 
-        expect(
-          (pauseIn(tester).label, pauseIn(tester).glyph),
-          ('Resume Search', Glyphs.resume),
-        );
+        expect(menuOf(tester), 'Rename, Start fresh, Resume, Archive, Delete…');
       });
     },
   );
@@ -115,7 +125,7 @@ void main() {
 
   testWidgets(
     'Given Search on the phone, it and its team paused at 15:10, and the clock at 15:12, '
-    'when Resume is tapped, '
+    'when Resume is chosen in its ⋮, '
     'then the server is asked to resume Search.',
     (tester) async {
       final now = DateTime(2026, 11, 6, 15, 12);
@@ -125,8 +135,7 @@ void main() {
       );
       await openOnPhone(tester, backend, now: now, row: 'Search · Larch');
 
-      await tester.tap(pauseButton);
-      await tester.pump();
+      await chooseInChatMenu(tester, 'Resume');
 
       expect(backend.resumes, [PauseOneState.search.id]);
     },
