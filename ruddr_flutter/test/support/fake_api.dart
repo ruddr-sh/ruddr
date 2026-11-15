@@ -331,6 +331,16 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<wire.TeamTemplate> saveTeamFrom(
+    int coordinatorChatId,
+    String name,
+    wire.TemplatePlace place,
+  ) async {
+    calls.add(['saveTeamFrom', coordinatorChatId, name, place]);
+    return teamTemplates.firstWhere((team) => team.name == name);
+  }
+
+  @override
   Future<wire.AgentView> startTeam(
     String cwd,
     wire.TeamTemplate template, {

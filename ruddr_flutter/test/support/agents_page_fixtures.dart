@@ -162,17 +162,18 @@ abstract final class TemplatesPage {
     serverReviewer,
   ];
 
-  /// The page's backend: its chats, its roles and their instructions, and
-  /// its team templates, herdr's with [herdrRoles] and [herdrTeams] after
-  /// its own, Basalt upkeep's [serverpodRoles] and [bodies] for any of
-  /// them, on the page's clock.
+  /// The page's backend: its chats, or [chats] when given, its roles and
+  /// their instructions, and its team templates, herdr's with [herdrRoles]
+  /// and [herdrTeams] after its own, Basalt upkeep's [serverpodRoles]
+  /// and [bodies] for any of them, on the page's clock.
   static FakeBackend backend({
+    List<Chat>? chats,
     List<Role> herdrRoles = const [],
     List<TeamTemplate> herdrTeams = const [],
     List<Role> serverpodRoles = const [],
     Map<String, String> bodies = const {},
   }) => FakeBackend(
-    chats: chats,
+    chats: chats ?? TemplatesPage.chats,
     roleFiles: yours,
     projectRoles: {
       Projects.herdr.id: [reviewer, ...herdrRoles],

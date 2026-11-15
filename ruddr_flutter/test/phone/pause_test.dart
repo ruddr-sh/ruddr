@@ -49,7 +49,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'Rename, Start fresh, Pause, Archive, —, Delete…',
+          'Rename, Save as a template…, Start fresh, Pause, Archive, —, Delete…',
         );
       });
 
@@ -83,7 +83,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'Rename, Start fresh, Resume, Archive, —, Delete…',
+          'Rename, Save as a template…, Start fresh, Resume, Archive, —, Delete…',
         );
       });
     },

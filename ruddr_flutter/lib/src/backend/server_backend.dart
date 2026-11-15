@@ -682,6 +682,15 @@ final class ServerBackend implements Backend {
   );
 
   @override
+  Future<TeamTemplate> saveTeamFrom(
+    ChatId coordinator,
+    String name,
+    TemplatePlace place,
+  ) async => teamTemplateOf(
+    await _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
+  );
+
+  @override
   Future<ChatId> startTeam(String folder, TeamTemplate team) async {
     // Its coordinator's chat named as the sheet named it (S108).
     final coordinator = await _api.startTeam(

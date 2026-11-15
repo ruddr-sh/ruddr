@@ -225,6 +225,12 @@ class RolesView extends Notifier<RolesAndTeams?> {
     state = null;
   }
 
+  /// Reads the roles and teams again while it shows, as when a team saved
+  /// as a template from its chat's menu has come.
+  void reread() {
+    if (state != null) unawaited(_read());
+  }
+
   Backend get _backend => ref.read(backendProvider);
 
   /// Reads the roles and teams again; with [pick], picks the first role,
@@ -1028,41 +1034,14 @@ class _PathLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final picked = shown.picked!;
-    final project = shown.project;
-    String nameOf(TemplatePlace place) => switch (place) {
-      TemplatePlace.project => project?.name ?? 'the project',
-      TemplatePlace.yours => 'Everywhere',
-    };
     final path = this.path;
     return Row(
       spacing: 8,
       children: [
-        Popover(
-          anchor: (context, toggle) => HeaderChip(
-            label: nameOf(picked.place),
-            outlined: true,
-            small: true,
-            onTap: toggle,
-          ),
-          panel: (context, close) => MenuPanel(
-            width: 232,
-            children: [
-              for (final place in TemplatePlace.values)
-                if (place == TemplatePlace.yours || project != null)
-                  MenuItem(
-                    label: nameOf(place),
-                    detail: switch (place) {
-                      TemplatePlace.project => 'In its repository',
-                      TemplatePlace.yours => "In Ruddr's folder",
-                    },
-                    chosen: picked.place == place,
-                    onTap: () {
-                      close();
-                      ref.read(rolesViewProvider.notifier).moveTo(place);
-                    },
-                  ),
-            ],
-          ),
+        PlaceChip(
+          place: picked.place,
+          project: shown.project?.name,
+          onChosen: ref.read(rolesViewProvider.notifier).moveTo,
         ),
         if (path != null)
           Expanded(
@@ -1081,6 +1060,61 @@ class _PathLine extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Where a role or a team template lives, as its chip says it (`.pthl
+/// .chip`): [project]'s own, by the project's name, or yours, Everywhere.
+/// Its menu offers both, yours alone with no [project], and tells
+/// [onChosen] the one you choose: Roles and teams moves what is picked
+/// there, and Save as a template saves there.
+class PlaceChip extends StatelessWidget {
+  const PlaceChip({
+    super.key,
+    required this.place,
+    required this.project,
+    required this.onChosen,
+  });
+
+  final TemplatePlace place;
+
+  /// The project's name; null with none.
+  final String? project;
+  final ValueChanged<TemplatePlace> onChosen;
+
+  String _nameOf(TemplatePlace place) => switch (place) {
+    TemplatePlace.project => project ?? 'the project',
+    TemplatePlace.yours => 'Everywhere',
+  };
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    anchor: (context, toggle) => HeaderChip(
+      label: _nameOf(place),
+      outlined: true,
+      // In the phone's sheet, as large as its other chips.
+      small: !Popover.inSheet(context),
+      onTap: toggle,
+    ),
+    panel: (context, close) => MenuPanel(
+      width: 232,
+      children: [
+        for (final each in TemplatePlace.values)
+          if (each == TemplatePlace.yours || project != null)
+            MenuItem(
+              label: _nameOf(each),
+              detail: switch (each) {
+                TemplatePlace.project => 'In its repository',
+                TemplatePlace.yours => "In Ruddr's folder",
+              },
+              chosen: place == each,
+              onTap: () {
+                close();
+                onChosen(each);
+              },
+            ),
+      ],
+    ),
+  );
 }
 
 /// What is picked's name, as large as a view's heading (`.rv-r .h`), and

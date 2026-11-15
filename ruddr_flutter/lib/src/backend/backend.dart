@@ -136,6 +136,17 @@ abstract interface class Backend {
     required ProjectId project,
   });
 
+  /// Save as a template (agents.md, *A chat's menu*; S101): writes
+  /// [coordinator]'s team as template [name] in [place], its project's own
+  /// or yours: its coordinator's role and what it runs on, then each member
+  /// that hasn't ended, with a role, by its name, its role and what it runs
+  /// on. Returns it as its file holds it now.
+  Future<TeamTemplate> saveTeamFrom(
+    ChatId coordinator,
+    String name,
+    TemplatePlace place,
+  );
+
   /// New team (agents.md, *Templates*; S101): starts [team] in [folder],
   /// its coordinator, then each member, idle, each in its role, and
   /// returns the coordinator's chat.

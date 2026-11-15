@@ -104,6 +104,40 @@ void main() {
   );
 
   test(
+    "Given a server that writes chat 5's team as herdr's design-pages, "
+    "when the app saves chat 5's team as the project's own template design-pages, "
+    'then it asks for chat 5, the name and the project, and gets the template with its place and its path.',
+    () async {
+      final api = FakeApi()
+        ..teamTemplates = [
+          wire.TeamTemplate(
+            name: 'design-pages',
+            coordinator: wire.TeamTemplateAgent(role: 'coordinator'),
+            members: [],
+            about: '',
+            place: wire.TemplatePlace.project,
+            path: '/home/you/herdr/.agents/teams/design-pages.md',
+          ),
+        ];
+
+      final saved = await ServerBackend(
+        api,
+      ).saveTeamFrom(const ChatId(5), 'design-pages', TemplatePlace.project);
+
+      expect(api.calls.single.join(' '), 'saveTeamFrom 5 design-pages project');
+      expect(
+        saved,
+        const TeamTemplate(
+          name: 'design-pages',
+          coordinator: TeamAgent(role: 'coordinator'),
+          place: TemplatePlace.project,
+          path: '/home/you/herdr/.agents/teams/design-pages.md',
+        ),
+      );
+    },
+  );
+
+  test(
     "Given the server's team templates, herdr's Build team with its coordinator and a reviewer on Codex, "
     'when the app reads them, '
     'then each comes with its agents, its place and its path.',

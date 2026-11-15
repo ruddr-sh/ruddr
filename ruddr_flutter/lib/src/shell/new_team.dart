@@ -494,21 +494,7 @@ class NewTeamSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Row(
-            spacing: 10,
-            children: [
-              Glyph(Glyphs.team, size: 14, color: palette.ink),
-              Text(
-                'New team',
-                style: TextStyle(
-                  fontSize: FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                  height: Fonts.height,
-                  color: palette.ink,
-                ),
-              ),
-            ],
-          ),
+          const SheetHead(glyph: Glyphs.team, title: 'New team'),
           // From (`.tplr`): the template's chip, and what it starts.
           DefaultTextStyle.merge(
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),

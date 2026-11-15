@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/role.dart';
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -24,6 +25,8 @@ import 'call_toast.dart';
 import 'chat_list.dart';
 import 'open_chat.dart';
 import 'pause.dart';
+import 'roles_view.dart';
+import 'save_template.dart';
 import 'status_bar.dart';
 import 'team.dart';
 import 'time.dart';
@@ -107,6 +110,15 @@ class ChatActions {
   void delete(ChatId chat) =>
       _ask((backend) => backend.deleteChat(chat), 'while deleting a chat');
 
+  /// Writes coordinator [chat]'s team as team template [name] in [place];
+  /// Roles and teams, while it shows, lists it once it's written, and New
+  /// team's From as it opens.
+  void saveAsTemplate(ChatId chat, String name, TemplatePlace place) => _ask(
+    (backend) => backend.saveTeamFrom(chat, name, place),
+    'while saving a team as a template',
+    then: () => _ref.read(rolesViewProvider.notifier).reread(),
+  );
+
   void _ask(
     Future<void> Function(Backend backend) call,
     String doing, {
@@ -131,20 +143,22 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
     chats?.where((each) => each.id == chat).firstOrNull;
 
 /// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
-/// menu*), from its row, its header and the phone's ⋮ alike: Rename, Start
-/// fresh, Pause or Resume as its header's Pause offers them, Archive, and
-/// Delete… in red, which asks in Delete's sheet first ([onDelete]). An
-/// archived chat's holds Reopen and Delete… (the Overview's `.arm`). Each
-/// item closes it. On the phone's sheet the chat's name and its project
-/// title it, and its one line stands before Delete… (design page 21, A
-/// menu; L128). It reads the chat itself, as the phone's sheet comes a frame after the
-/// control that opened it.
+/// menu*), from its row, its header and the phone's ⋮ alike: Rename, Save
+/// as a template… for a coordinator with members, which asks in its sheet
+/// ([onSaveAsTemplate]), Start fresh, Pause or Resume as its header's
+/// Pause offers them, Archive, and Delete… in red, which asks in Delete's
+/// sheet first ([onDelete]). An archived chat's holds Reopen and Delete…
+/// (the Overview's `.arm`). Each item closes it. On the phone's sheet the
+/// chat's name and its project title it, and its one line stands before
+/// Delete… (design page 21, A menu; L128). It reads the chat itself, as the
+/// phone's sheet comes a frame after the control that opened it.
 class ChatMenuPanel extends ConsumerWidget {
   const ChatMenuPanel({
     super.key,
     required this.chat,
     required this.close,
     required this.onDelete,
+    required this.onSaveAsTemplate,
   });
 
   final ChatId chat;
@@ -153,10 +167,21 @@ class ChatMenuPanel extends ConsumerWidget {
   /// Opens Delete's sheet.
   final VoidCallback onDelete;
 
+  /// Opens Save as a template's sheet.
+  final VoidCallback onSaveAsTemplate;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = ref.watch(
       chatsProvider.select((chats) => _chatIn(chats.value, this.chat)),
+    );
+    final saves = ref.watch(
+      chatsProvider.select(
+        (chats) => switch (_chatIn(chats.value, this.chat)) {
+          final chat? => savesAsTemplate(chat, chats.value!),
+          null => false,
+        },
+      ),
     );
     if (chat == null) return const MenuPanel(children: []);
     final actions = ref.read(chatActionsProvider);
@@ -227,6 +252,12 @@ class ChatMenuPanel extends ConsumerWidget {
             rename.ask(chat.id);
           }),
         ),
+        if (saves)
+          MenuItem(
+            glyph: Glyphs.role,
+            label: 'Save as a template…',
+            onTap: then(onSaveAsTemplate),
+          ),
         MenuItem(
           glyph: Glyphs.fresh,
           label: 'Start fresh',
@@ -260,6 +291,7 @@ class ChatMenuButton extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final deleting = useState(0);
+    final saving = useState(0);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -275,9 +307,11 @@ class ChatMenuButton extends HookWidget {
             chat: chat,
             close: close,
             onDelete: () => deleting.value++,
+            onSaveAsTemplate: () => saving.value++,
           ),
         ),
         DeleteSheetPopover(chat: chat, asked: deleting.value),
+        SaveTemplatePopover(chat: chat, asked: saving.value),
       ],
     );
   }
@@ -301,9 +335,11 @@ class RowMenu extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final deleting = useState(0);
+    final saving = useState(0);
     final menu = useRef(false);
     final sheet = useRef(false);
-    void told() => onOpen(menu.value || sheet.value);
+    final template = useRef(false);
+    void told() => onOpen(menu.value || sheet.value || template.value);
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -319,6 +355,7 @@ class RowMenu extends HookWidget {
             chat: chat,
             close: close,
             onDelete: () => deleting.value++,
+            onSaveAsTemplate: () => saving.value++,
           ),
         ),
         DeleteSheetPopover(
@@ -326,6 +363,14 @@ class RowMenu extends HookWidget {
           asked: deleting.value,
           onOpen: (open) {
             sheet.value = open;
+            told();
+          },
+        ),
+        SaveTemplatePopover(
+          chat: chat,
+          asked: saving.value,
+          onOpen: (open) {
+            template.value = open;
             told();
           },
         ),
@@ -415,25 +460,7 @@ class DeleteSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Row(
-            spacing: 10,
-            children: [
-              Glyph(Glyphs.trash, size: 14, color: palette.ink),
-              Expanded(
-                child: Text(
-                  'Delete ${chat.name}?',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: phone ? SheetSizes.title : FontSizes.l,
-                    fontWeight: FontWeight.w600,
-                    height: Fonts.height,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          SheetHead(glyph: Glyphs.trash, title: 'Delete ${chat.name}?'),
           Text(forgets, style: lead),
           Text(stays, style: lead),
           Padding(

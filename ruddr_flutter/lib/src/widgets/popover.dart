@@ -1844,6 +1844,43 @@ class SheetPanel extends StatelessWidget {
   }
 }
 
+/// A sheet's head (app.css's `.sheet h4`): its [glyph], then its [title]
+/// in the large type, ending in … where the sheet holds no more; at the
+/// phone's title size in the phone's sheet. Delete's, New team's and Save
+/// as a template's.
+class SheetHead extends StatelessWidget {
+  const SheetHead({super.key, required this.glyph, required this.title});
+
+  final GlyphData glyph;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      spacing: 10,
+      children: [
+        Glyph(glyph, size: 14, color: palette.ink),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: Popover.inSheet(context)
+                  ? SheetSizes.title
+                  : FontSizes.l,
+              fontWeight: FontWeight.w600,
+              height: Fonts.height,
+              color: palette.ink,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// A menu's item (app.css's `.menu-i`): a check when it is the choice made,
 /// or its [glyph], its words, and what else it holds at its end. Words
 /// longer than the menu holds end in …. One with a glyph and nothing to do

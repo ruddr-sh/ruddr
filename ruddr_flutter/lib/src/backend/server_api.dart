@@ -121,6 +121,13 @@ abstract interface class ServerApi {
     int projectId,
   );
 
+  /// `roles.saveTeamFrom(coordinatorChatId, name, place)` (S101).
+  Future<wire.TeamTemplate> saveTeamFrom(
+    int coordinatorChatId,
+    String name,
+    wire.TemplatePlace place,
+  );
+
   /// `agents.startTeam(cwd, template, name:)` (S101, S108).
   Future<wire.AgentView> startTeam(
     String cwd,
@@ -480,6 +487,13 @@ class ClientApi implements ServerApi {
     wire.TemplatePlace to,
     int projectId,
   ) => client.roles.moveTeam(name, from, to, projectId);
+
+  @override
+  Future<wire.TeamTemplate> saveTeamFrom(
+    int coordinatorChatId,
+    String name,
+    wire.TemplatePlace place,
+  ) => client.roles.saveTeamFrom(coordinatorChatId, name, place);
 
   @override
   Future<wire.AgentView> startTeam(

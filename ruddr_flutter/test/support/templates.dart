@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/roles_view.dart';
+import 'package:ruddr_flutter/src/shell/save_template.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -127,6 +128,16 @@ Future<void> addMember(WidgetTester tester, String role) async {
   await tester.tap(itemSaying(role));
   await settle(tester);
 }
+
+/// Save as a template's sheet, while it shows.
+Finder get saveTemplateSheet => find.byType(SaveTemplateSheet);
+
+/// Finds what [finder] finds in Save as a template's sheet.
+Finder inSaveTemplateSheet(Finder finder) =>
+    find.descendant(of: saveTemplateSheet, matching: finder);
+
+/// Save as a template's name field.
+Finder get templateNameField => inSaveTemplateSheet(find.byType(EditableText));
 
 /// The words Roles and teams' list shows, in order.
 List<String> rolesListOf(WidgetTester tester) => [

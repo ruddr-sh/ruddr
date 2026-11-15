@@ -1305,6 +1305,50 @@ class FakeBackend implements Backend {
     return _keepTeam(team.copyWith(place: to), project);
   }
 
+  /// The teams saved as templates, in order: their coordinator's chat, the
+  /// template's name and its place.
+  final teamsSavedFrom = <(ChatId, String, TemplatePlace)>[];
+
+  /// Writes [coordinator]'s team as template [name] in [place] as the
+  /// server does: its coordinator's role and what it runs on, then each
+  /// member listed with a role, by its name, its role and what it runs on;
+  /// in the coordinator's project for the project's own. Whether a member
+  /// ended is the server's to tell: the fake takes them all.
+  @override
+  Future<TeamTemplate> saveTeamFrom(
+    ChatId coordinator,
+    String name,
+    TemplatePlace place,
+  ) async {
+    teamsSavedFrom.add((coordinator, name, place));
+    final byId = {for (final chat in _chats) chat.id: chat};
+    final lead =
+        byId[coordinator] ?? (throw StateError('no chat ${coordinator.value}'));
+    if (lead.coordinator != null) {
+      throw StateError('chat ${coordinator.value} is a member');
+    }
+    TeamAgent agentOf(Chat chat, {String? name}) => TeamAgent(
+      name: name,
+      role: chat.role,
+      agent: chat.kind,
+      model: chat.runsOn?.model,
+      effort: chat.runsOn?.effort,
+    );
+    return _keepTeam(
+      TeamTemplate(
+        name: name,
+        place: place,
+        coordinator: agentOf(lead),
+        members: [
+          for (final member in lead.members)
+            if (byId[member.chat] case final chat? when chat.role != null)
+              agentOf(chat, name: member.name),
+        ],
+      ),
+      lead.projectId,
+    );
+  }
+
   /// Starts [team] in [folder] as the server does: its coordinator, then
   /// each member, idle, each in its role, with the faces the team gives
   /// them, or drawn here; each member named as the team names it, else
