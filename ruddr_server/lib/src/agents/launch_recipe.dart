@@ -113,19 +113,21 @@ final class LaunchRecipe {
   /// make, in the CLI's (S102), each of which changed Claude's launch alone
   /// ([latestFor]); 18 is Codex's, the members' rule for their `ruddr unit`
   /// verbs, which Codex reads only as it starts, with `--file` in the CLI's
-  /// skill (S107); and 19 is the coordinator's `findings` on a passed unit
-  /// in the CLI's skill (S110), which changes neither kind's latest: no
-  /// running agent needs it, as a failed land's line names that call when
-  /// it's needed.
-  static const version = 19;
+  /// skill (S107); 19 is the coordinator's `findings` on a passed unit in
+  /// the CLI's skill (S110), and 20 one screen's captures at the same state
+  /// in every option, in that skill's capture paragraph (L131b), neither of
+  /// which changes either kind's latest: no running agent needs them, as a
+  /// failed land's line names that call when it's needed, and a capture's
+  /// line names each option with none at a state as it comes.
+  static const version = 20;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 18, the
   /// members' rule (S107): 4 to 17 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
   /// (S45) with no relaunch. Claude's is 17: 18's `--file` only adds a way
-  /// its here-documents already have, and 19's sentence comes with the
-  /// line that needs it (S110).
+  /// its here-documents already have, and 19's and 20's sentences come
+  /// with the lines that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 18,
     AgentKind.claude || AgentKind.unknown => 17,

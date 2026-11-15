@@ -698,7 +698,8 @@ void main() {
 
       test(
         'when its agent captures out/a.desktop.2560.light.png, a path from its folder, '
-        'then it prints "1 capture: a × desktop × 2560 × light", and exits 0.',
+        'then it prints "1 capture: a × desktop × 2560 × light · b has none at desktop · 2560 · light", '
+        'and exits 0.',
         () async {
           final folder = await Directory.systemTemp.createTemp('work.');
           addTearDown(() => folder.delete(recursive: true));
@@ -718,7 +719,8 @@ void main() {
           expect(
             (captured.stdout, captured.exitCode),
             (
-              '1 capture: a × desktop × 2560 × light\n',
+              '1 capture: a × desktop × 2560 × light '
+                  '· b has none at desktop · 2560 · light\n',
               0,
             ),
           );

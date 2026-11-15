@@ -93,11 +93,13 @@ void main() {
               });
 
               test(
-                'then it prints "4 captures: a, b × desktop, phone × 2560, 412 × light, dark".',
+                'then it prints the four, then that B has none at desktop · 2560 · dark and A none at phone · 412 · light.',
                 () {
                   expect(
                     line,
-                    '4 captures: a, b × desktop, phone × 2560, 412 × light, dark',
+                    '4 captures: a, b × desktop, phone × 2560, 412 × light, dark · '
+                    'b has none at desktop · 2560 · dark; '
+                    'a has none at phone · 412 · light',
                   );
                 },
               );
@@ -161,9 +163,16 @@ void main() {
                 ).readAsBytes();
               });
 
-              test('then it prints "1 capture replaced on a".', () {
-                expect(line, '1 capture replaced on a');
-              });
+              test(
+                'then it prints "1 capture replaced on a", then that B has none at desktop · 2560 · light.',
+                () {
+                  expect(
+                    line,
+                    '1 capture replaced on a · '
+                    'b has none at desktop · 2560 · light',
+                  );
+                },
+              );
 
               test('then the decision holds "second" under that name.', () {
                 expect(held, pngBytes('second'));
@@ -271,6 +280,42 @@ void main() {
                   AgentErrorKind.notFound,
                   'shell/p1 has no capture ../v1.md',
                 ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", with options A and B,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+
+          setUp(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            coordinator = await world.coordinatorOf('app');
+            await openIn(world, coordinator, 'shell', window);
+          });
+
+          test(
+            'when its coordinator captures a.heada.412.light.png and b.headb.412.light.png, each at its own state, '
+            'then it prints the two, then that B has none at heada and A none at headb.',
+            () async {
+              final line = await world.decisions.addCaptures(
+                coordinator.token,
+                'shell/p1',
+                [
+                  await pngNamed('a.heada.412.light.png'),
+                  await pngNamed('b.headb.412.light.png'),
+                ],
+              );
+
+              expect(
+                line,
+                '2 captures: a, b × heada, headb × 412 × light · '
+                'b has none at heada · 412 · light; '
+                'a has none at headb · 412 · light',
               );
             },
           );

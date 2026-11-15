@@ -719,7 +719,8 @@ final class DecisionService {
   /// latest version's in either case, kept in lower case; one of a name
   /// already there replaces it. Returns the CLI's line, as `16 captures:
   /// a, b × phone, desktop × 2560, 1920 × light, dark`, or `8 captures
-  /// replaced on a`.
+  /// replaced on a`, then each screen one option has and another lacks
+  /// across all its captures, as `· b has none at phone · 2560 · light`.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
   /// for a settled decision, a check, no paths, a path that isn't absolute,
@@ -770,7 +771,9 @@ final class DecisionService {
         await part.rename(target);
       }
       await _tellCaptures(row);
-      return _capturedLine(added, replaced);
+      final gaps = _gapsOf(options, await _capturesOf(row));
+      final line = _capturedLine(added, replaced);
+      return gaps.isEmpty ? line : '$line · $gaps';
     });
   }
 
@@ -2724,6 +2727,31 @@ final class DecisionService {
     return replaced.isEmpty
         ? line
         : '$line · ${replaced.length} replaced on ${on(replaced)}';
+  }
+
+  /// The screens of [captures] some of [options] have and others lack, as
+  /// `b, c have none at heada · 412 · light; a has none at headb · 412 ·
+  /// light`, each a state, width and theme, in name order; empty when every
+  /// option has each. The capture bar shows every option at the one screen
+  /// it's on, and one with none there draws Missing.
+  static String _gapsOf(List<String> options, List<String> captures) {
+    final screens = <String, Set<String>>{};
+    for (final name in captures) {
+      final at = name.indexOf('.');
+      final screen = name.substring(at + 1, name.length - '.png'.length);
+      (screens[screen] ??= {}).add(name.substring(0, at));
+    }
+    return [
+      for (final MapEntry(key: screen, value: have)
+          in screens.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+        if ([
+              for (final option in options)
+                if (!have.contains(option)) option,
+            ]
+            case final lack when lack.isNotEmpty)
+          '${lack.join(', ')} ${lack.length == 1 ? 'has' : 'have'} none at '
+              '${screen.split('.').join(' · ')}',
+    ].join('; ');
   }
 
   /// [count] [thing]s, as `1 capture` or `8 captures`.

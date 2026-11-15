@@ -170,7 +170,10 @@ MD
 
 `ruddr decision capture <id> <png…>` adds screenshots of the options, each named
 `<option>.<state>.<width>.<theme>.png`, as `a.rest.1280.light.png`; one with a name the decision
-has replaces it.
+has replaces it. One screen takes the same state in every option, as `a.rest.1280.light.png`
+beside `b.rest.1280.light.png`: the capture bar shows each option at the state it's on, and one
+with none there draws Missing. Its line ends with each such gap, as
+`b, c have none at rest · 1280 · light`.
 
 ### Their notes and answer
 
