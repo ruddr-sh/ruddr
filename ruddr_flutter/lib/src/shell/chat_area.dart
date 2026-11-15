@@ -45,6 +45,7 @@ import 'pause.dart';
 import 'pause_all.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
+import 'roles_view.dart';
 import 'screen_view.dart';
 import 'state_panel.dart';
 import 'state_strip.dart';
@@ -129,10 +130,13 @@ class ChatArea extends HookConsumerWidget {
     final bringing = ref.watch(
       bringInProvider.select((shown) => shown != null),
     );
+    final roles = ref.watch(rolesViewProvider.select((shown) => shown != null));
     final Widget view = switch ((draft, chat)) {
       // Bring in, in place of a chat, a new one or a project's view, which
       // it leaves as it opens (design page 17, A first start).
       _ when bringing => const BringInView(key: ValueKey(BringInView)),
+      // Roles and teams alike (design page 17, Roles and teams).
+      _ when roles => const RolesTeamsView(key: ValueKey(RolesTeamsView)),
       // A new chat keeps its key once it starts, so its chat carries on in
       // place: the same key, of the same type.
       (final draft?, _) => _ChatOrScreen(

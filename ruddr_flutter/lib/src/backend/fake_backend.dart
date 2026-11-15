@@ -36,6 +36,10 @@ class FakeBackend implements Backend {
     this.folders = const {},
     Map<ChatId, DateTime> expiries = const {},
     this.roleFiles = shippedRoles,
+    Map<ProjectId, List<Role>> projectRoles = const {},
+    Map<String, String> roleBodies = const {},
+    List<TeamTemplate> teamFiles = const [],
+    Map<ProjectId, List<TeamTemplate>> projectTeams = const {},
     this.titles = const {},
     Map<ChatId, ChatDraft> drafts = const {},
     List<Project>? projects,
@@ -56,6 +60,16 @@ class FakeBackend implements Backend {
     Clock? clock,
     List<FoundRepository> found = const [],
   }) : _found = List.unmodifiable(found),
+       projectRoles = {
+         for (final MapEntry(:key, :value) in projectRoles.entries)
+           key: [...value],
+       },
+       _bodies = {...roleBodies},
+       teamFiles = [...teamFiles],
+       projectTeams = {
+         for (final MapEntry(:key, :value) in projectTeams.entries)
+           key: [...value],
+       },
        _chats = List.unmodifiable(chats),
        _states = {...states},
        _decisions = List.unmodifiable(
@@ -138,8 +152,56 @@ class FakeBackend implements Backend {
   ];
 
   /// The roles in the server's roles/ folder now, by name, which [roles]
-  /// reads and [launch] starts in.
+  /// reads and [launch] starts in: yours.
   List<Role> roleFiles;
+
+  /// Each project's own roles, in its repository (S101), which [roles]
+  /// lists for it.
+  final Map<ProjectId, List<Role>> projectRoles;
+
+  /// Each role's instructions, by its file's path; none is empty.
+  final Map<String, String> _bodies;
+
+  /// Your team templates, and each project's own (S101).
+  final List<TeamTemplate> teamFiles;
+  final Map<ProjectId, List<TeamTemplate>> projectTeams;
+
+  /// Where Ruddr's folder is, which holds your roles and team templates.
+  static const ruddrFolder = '/home/you/.local/share/ruddr';
+
+  /// The roles written, in order, each with the project it was written for.
+  final rolesSaved = <(RoleFile, ProjectId?)>[];
+
+  /// What the next roles written, the next team templates written and the
+  /// next moves of either wait for before the server answers, one each in
+  /// order, as writes the server takes its time with; none once each list
+  /// is spent.
+  final roleSavesWait = <Future<void>>[];
+  final teamSavesWait = <Future<void>>[];
+  final movesWait = <Future<void>>[];
+
+  /// What the next listings of team templates and the next readings of a
+  /// role's file wait for before the server answers them, each read as it
+  /// was when asked, as the server's answers come in whatever order its
+  /// reads end.
+  final teamListsWait = <Future<void>>[];
+  final roleFilesWait = <Future<void>>[];
+
+  /// Waits for the first of [waits], taken out, if it holds any.
+  static Future<void> _waitFirst(List<Future<void>> waits) async {
+    if (waits.isEmpty) return;
+    await waits.removeAt(0);
+  }
+
+  /// The team templates written, in order, likewise.
+  final teamsSaved = <(TeamTemplate, ProjectId?)>[];
+
+  /// The roles and team templates moved, in order: whose, its name, from
+  /// where and to where.
+  final moved = <(String kind, String name, TemplatePlace, TemplatePlace)>[];
+
+  /// The teams started, in order: their folder and their template.
+  final teamsStarted = <(String, TeamTemplate)>[];
 
   final Clock _clock;
 
@@ -1060,7 +1122,247 @@ class FakeBackend implements Backend {
   final _starting = <ChatId>{};
 
   @override
-  Future<List<Role>> roles() async => List.unmodifiable(roleFiles);
+  Future<List<Role>> roles({ProjectId? project}) async {
+    if (project == null) return List.unmodifiable(roleFiles);
+    final own = projectRoles[project] ?? const <Role>[];
+    final names = {for (final role in own) role.name};
+    return List.unmodifiable(
+      [
+        ...own,
+        for (final role in roleFiles)
+          role.copyWith(replaced: names.contains(role.name)),
+      ]..sort((a, b) => a.name.compareTo(b.name)),
+    );
+  }
+
+  /// Where [place]'s [what], `roles` or `teams`, are kept: [project]'s
+  /// repository's, or Ruddr's folder.
+  String _folderOf(TemplatePlace place, ProjectId? project, String what) =>
+      switch (place) {
+        TemplatePlace.project =>
+          '${_projects.firstWhere((each) => each.id == project).folder}'
+              '/.agents/$what',
+        TemplatePlace.yours => '$ruddrFolder/$what',
+      };
+
+  /// [place]'s roles, [project]'s own or yours, as kept.
+  List<Role> _rolesIn(TemplatePlace place, ProjectId? project) =>
+      switch (place) {
+        TemplatePlace.project => projectRoles.putIfAbsent(project!, () => []),
+        TemplatePlace.yours => roleFiles,
+      };
+
+  @override
+  Future<RoleFile> roleFile(
+    String name,
+    TemplatePlace place, {
+    ProjectId? project,
+  }) async {
+    final file = _roleFileNow(name, place, project);
+    if (roleFilesWait.isNotEmpty) await roleFilesWait.removeAt(0);
+    return file;
+  }
+
+  /// [place]'s role [name], [project]'s own or yours, and its file, as kept
+  /// now.
+  RoleFile _roleFileNow(String name, TemplatePlace place, ProjectId? project) {
+    final role =
+        _rolesIn(
+          place,
+          project,
+        ).where((each) => each.name == name).firstOrNull ??
+        (throw StateError('no role $name of ${place.name}'));
+    return RoleFile(role: role, body: _bodies[role.path] ?? '');
+  }
+
+  @override
+  Future<RoleFile> saveRole(RoleFile file, {ProjectId? project}) async {
+    rolesSaved.add((file, project));
+    await _waitFirst(roleSavesWait);
+    return _keepRole(file, project);
+  }
+
+  /// Keeps [file] where its role's place says, in its file's path there.
+  RoleFile _keepRole(RoleFile file, ProjectId? project) {
+    final place = file.role.placed;
+    final role = file.role.copyWith(
+      place: place,
+      path: '${_folderOf(place, project, 'roles')}/${file.role.name}.md',
+      replaced: false,
+    );
+    final roles = [..._rolesIn(place, project)];
+    final at = roles.indexWhere((each) => each.name == role.name);
+    if (at < 0) {
+      roles.add(role);
+    } else {
+      roles[at] = role;
+    }
+    _setRoles(place, project, roles);
+    _bodies[role.path!] = file.body;
+    return RoleFile(role: role, body: file.body);
+  }
+
+  void _setRoles(TemplatePlace place, ProjectId? project, List<Role> roles) {
+    switch (place) {
+      case TemplatePlace.project:
+        projectRoles[project!] = roles;
+      case TemplatePlace.yours:
+        roleFiles = roles;
+    }
+  }
+
+  @override
+  Future<RoleFile> moveRole(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  }) async {
+    moved.add(('role', name, from, to));
+    await _waitFirst(movesWait);
+    // As the server refuses a place that holds one of its name already.
+    if (_rolesIn(to, project).any((role) => role.name == name)) {
+      throw Refused('there is a role $name of ${to.name} already');
+    }
+    final file = _roleFileNow(name, from, project);
+    _setRoles(from, project, [
+      for (final role in _rolesIn(from, project))
+        if (role.name != name) role,
+    ]);
+    _bodies.remove(file.role.path);
+    return _keepRole(
+      file.copyWith(role: file.role.copyWith(place: to)),
+      project,
+    );
+  }
+
+  @override
+  Future<List<TeamTemplate>> teams({ProjectId? project}) async {
+    final own = project == null
+        ? const <TeamTemplate>[]
+        : projectTeams[project] ?? const <TeamTemplate>[];
+    final names = {for (final team in own) team.name};
+    final listed = List<TeamTemplate>.unmodifiable(
+      [
+        ...own,
+        for (final team in teamFiles)
+          team.copyWith(replaced: names.contains(team.name)),
+      ]..sort((a, b) => a.name.compareTo(b.name)),
+    );
+    if (teamListsWait.isNotEmpty) await teamListsWait.removeAt(0);
+    return listed;
+  }
+
+  /// [place]'s team templates, [project]'s own or yours, as kept.
+  List<TeamTemplate> _teamsIn(TemplatePlace place, ProjectId? project) =>
+      switch (place) {
+        TemplatePlace.project => projectTeams.putIfAbsent(project!, () => []),
+        TemplatePlace.yours => teamFiles,
+      };
+
+  @override
+  Future<TeamTemplate> saveTeam(TeamTemplate team, {ProjectId? project}) async {
+    teamsSaved.add((team, project));
+    await _waitFirst(teamSavesWait);
+    return _keepTeam(team, project);
+  }
+
+  /// Keeps [team] where its place says, in its file's path there.
+  TeamTemplate _keepTeam(TeamTemplate team, ProjectId? project) {
+    final place = team.placed;
+    final kept = team.copyWith(
+      place: place,
+      path: '${_folderOf(place, project, 'teams')}/${team.name}.md',
+      replaced: false,
+    );
+    final teams = _teamsIn(place, project);
+    final at = teams.indexWhere((each) => each.name == kept.name);
+    if (at < 0) {
+      teams.add(kept);
+    } else {
+      teams[at] = kept;
+    }
+    return kept;
+  }
+
+  @override
+  Future<TeamTemplate> moveTeam(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  }) async {
+    moved.add(('team', name, from, to));
+    await _waitFirst(movesWait);
+    if (_teamsIn(to, project).any((team) => team.name == name)) {
+      throw Refused('there is a team template $name of ${to.name} already');
+    }
+    final teams = _teamsIn(from, project);
+    final team =
+        teams.where((each) => each.name == name).firstOrNull ??
+        (throw StateError('no team template $name of ${from.name}'));
+    teams.remove(team);
+    return _keepTeam(team.copyWith(place: to), project);
+  }
+
+  /// Starts [team] in [folder] as the server does: its coordinator, then
+  /// each member, idle, each in its role, with the faces the team gives
+  /// them, or drawn here; each member named as the team names it, else
+  /// after its role, numbered when taken.
+  @override
+  Future<ChatId> startTeam(String folder, TeamTemplate team) async {
+    teamsStarted.add((folder, team));
+    final project = _projectFor(folder);
+    final now = _clock.now();
+    var last = _chats.fold(0, (last, chat) => math.max(last, chat.id.value));
+    final lead = ChatId(++last);
+    final taken = {Role.coordinator};
+    final members = <(ChatId, String, TeamAgent)>[];
+    for (final member in team.members) {
+      var name = member.name ?? member.role!;
+      for (var number = 2; taken.contains(name); number++) {
+        name = '${member.name ?? member.role}-$number';
+      }
+      taken.add(name);
+      members.add((ChatId(++last), name, member));
+    }
+    final roles = [...?projectRoles[project.id], ...roleFiles];
+    Chat chatOf(ChatId id, TeamAgent agent, {String? memberName}) {
+      final role = roles.where((each) => each.name == agent.role);
+      // Named as the team names it (S108), else New chat until titled.
+      final name = memberName ?? agent.name;
+      return Chat(
+        id: id,
+        name: name ?? 'New chat',
+        titled: name != null,
+        project: project.name,
+        projectId: project.id,
+        palette: project.palette,
+        folder: folder,
+        latestAt: now,
+        newsAt: now,
+        seed: agent.seed ?? 'a${id.value}',
+        kind: agent.agent ?? role.firstOrNull?.agent ?? AgentKind.claude,
+        role: agent.role,
+        coordinator: memberName == null ? null : lead,
+        memberName: memberName,
+        members: memberName != null
+            ? const []
+            : [
+                for (final (id, name, _) in members)
+                  Member(chat: id, name: name),
+              ],
+      );
+    }
+
+    chats = [
+      ..._chats,
+      chatOf(lead, team.coordinator),
+      for (final (id, name, agent) in members)
+        chatOf(id, agent, memberName: name),
+    ];
+    return lead;
+  }
 
   /// Each agent's models and efforts, as picker.md lists them, and its own:
   /// Codex's terra · high, as design page 12 has it, and Claude's Opus ·

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -27,9 +28,9 @@ class HeldRoles extends FakeBackend {
   final _gate = Completer<void>();
 
   @override
-  Future<List<Role>> roles() async {
+  Future<List<Role>> roles({ProjectId? project}) async {
     await _gate.future;
-    return super.roles();
+    return super.roles(project: project);
   }
 
   /// Lets the roles come.
@@ -76,7 +77,8 @@ class UnreachableRoles extends FakeBackend {
   UnreachableRoles({super.chats});
 
   @override
-  Future<List<Role>> roles() async => throw StateError('The server is down.');
+  Future<List<Role>> roles({ProjectId? project}) async =>
+      throw StateError('The server is down.');
 }
 
 /// What the open menu's items read, in order.
@@ -1034,5 +1036,43 @@ void main() {
 
       expect(await captureWindow(tester, 'l130/phone.dark'), phoneDrawing);
     });
+  });
+
+  testWidgets("Given a server with its shipped roles and herdr's own planner, "
+      'when you open a new chat from Search, move it to herdr by its project chip and open its role chip, '
+      "then it offers herdr's planner before yours.", (tester) async {
+    final backend = FakeBackend(
+      chats: ChatState.atRest,
+      roleFiles: FakeBackend.shippedRoles,
+      projectRoles: {
+        Projects.herdr.id: const [
+          Role(
+            name: 'planner',
+            agent: AgentKind.claude,
+            place: TemplatePlace.project,
+          ),
+        ],
+      },
+    );
+    await pumpApp(tester, backend: backend, seeds: () => 'as56');
+    await fresh.showChat(tester, ChatState.search.id);
+    await tapPlus(tester);
+    await tester.pump(motionLimit);
+    await tester.pump();
+
+    await tester.tap(fresh.chip('Larch'));
+    await tester.pump();
+    await tester.pump(motionLimit);
+    await tester.tap(fresh.item('herdr'));
+    await settle(tester);
+    await openRoles(tester, 'No role');
+
+    expect(menuItems(tester), [
+      'Coordinator',
+      'No role',
+      'Planner',
+      'Implementer',
+      'Reviewer',
+    ]);
   });
 }

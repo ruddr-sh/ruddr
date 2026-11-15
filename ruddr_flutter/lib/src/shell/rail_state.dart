@@ -6,6 +6,7 @@ import '../model/project.dart';
 import 'bring_in.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'roles_view.dart';
 
 // The rail's two views (shell.md, *A Projects view*): Chats, every chat by
 // its activity, and Projects, one project's views, its chats and every
@@ -95,6 +96,7 @@ class RailViews extends Notifier<RailState> {
   void _open(ProjectId? project, {required bool overview}) {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
+    ref.read(rolesViewProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: project ?? state.project,
@@ -114,6 +116,7 @@ class RailViews extends Notifier<RailState> {
   void openPage(ProjectPage page) {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
+    ref.read(rolesViewProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: state.project,

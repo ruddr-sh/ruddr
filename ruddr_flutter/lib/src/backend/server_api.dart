@@ -80,8 +80,53 @@ abstract interface class ServerApi {
   /// `agents.launch(request)`.
   Future<wire.AgentView> launch(wire.LaunchRequest request);
 
-  /// `roles.list()`.
-  Future<List<wire.AgentRole>> roles();
+  /// `roles.list(projectId)`.
+  Future<List<wire.AgentRole>> roles({int? projectId});
+
+  /// `roles.role(name, place, projectId)` (S101).
+  Future<wire.RoleTemplate> role(
+    String name,
+    wire.TemplatePlace place, {
+    int? projectId,
+  });
+
+  /// `roles.save(template, projectId)` (S101).
+  Future<wire.RoleTemplate> saveRole(
+    wire.RoleTemplate template, {
+    int? projectId,
+  });
+
+  /// `roles.move(name, from, to, projectId)` (S101).
+  Future<wire.RoleTemplate> moveRole(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  );
+
+  /// `roles.teams(projectId)` (S101).
+  Future<List<wire.TeamTemplate>> teams({int? projectId});
+
+  /// `roles.saveTeam(template, projectId)` (S101).
+  Future<wire.TeamTemplate> saveTeam(
+    wire.TeamTemplate template, {
+    int? projectId,
+  });
+
+  /// `roles.moveTeam(name, from, to, projectId)` (S101).
+  Future<wire.TeamTemplate> moveTeam(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  );
+
+  /// `agents.startTeam(cwd, template, name:)` (S101, S108).
+  Future<wire.AgentView> startTeam(
+    String cwd,
+    wire.TeamTemplate template, {
+    String? name,
+  });
 
   /// `agents.models()` (S85).
   Future<List<wire.AgentModels>> models();
@@ -394,7 +439,54 @@ class ClientApi implements ServerApi {
       client.agents.launch(request);
 
   @override
-  Future<List<wire.AgentRole>> roles() => client.roles.list();
+  Future<List<wire.AgentRole>> roles({int? projectId}) =>
+      client.roles.list(projectId: projectId);
+
+  @override
+  Future<wire.RoleTemplate> role(
+    String name,
+    wire.TemplatePlace place, {
+    int? projectId,
+  }) => client.roles.role(name, place, projectId: projectId);
+
+  @override
+  Future<wire.RoleTemplate> saveRole(
+    wire.RoleTemplate template, {
+    int? projectId,
+  }) => client.roles.save(template, projectId: projectId);
+
+  @override
+  Future<wire.RoleTemplate> moveRole(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  ) => client.roles.move(name, from, to, projectId);
+
+  @override
+  Future<List<wire.TeamTemplate>> teams({int? projectId}) =>
+      client.roles.teams(projectId: projectId);
+
+  @override
+  Future<wire.TeamTemplate> saveTeam(
+    wire.TeamTemplate template, {
+    int? projectId,
+  }) => client.roles.saveTeam(template, projectId: projectId);
+
+  @override
+  Future<wire.TeamTemplate> moveTeam(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  ) => client.roles.moveTeam(name, from, to, projectId);
+
+  @override
+  Future<wire.AgentView> startTeam(
+    String cwd,
+    wire.TeamTemplate template, {
+    String? name,
+  }) => client.agents.startTeam(cwd, template, name: name);
 
   @override
   Future<List<wire.AgentModels>> models() => client.agents.models();

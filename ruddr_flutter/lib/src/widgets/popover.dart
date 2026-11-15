@@ -175,6 +175,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   var _motion = Motion.full;
 
+  /// The popovers whose panels it stands in, outermost first ([_Within]).
+  var _within = const <Object>[];
+
   /// Whether it has opened as it came ([Popover.openAtStart]).
   var _started = false;
 
@@ -193,6 +196,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _motion = Motion.of(context);
+    _within = _Within.of(context);
     _growth.duration = _motion.short;
     _asSheet = FormFactor.of(context) == FormFactor.phone;
     _followTickerMode();
@@ -437,6 +441,18 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         )
       : child;
 
+  /// [panel] as what it floats, and as what each popover it stands in
+  /// floats too ([_within]): a tap on it is in each of them, so that none
+  /// closes for it, as a menu's in New team's sheet doesn't close the
+  /// sheet (A90).
+  Widget _owned(Widget panel) {
+    Widget owned = _Within(popovers: [..._within, this], child: panel);
+    for (final popover in _within) {
+      owned = TapRegion(groupId: popover, child: owned);
+    }
+    return owned;
+  }
+
   void _hide() {
     if (!_floats) return;
     setState(_sink);
@@ -517,7 +533,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         // it out spans the window.
         child: PointerGate.around(
           this.context,
-          _resting(widget.panel(context, _close)),
+          _resting(_owned(widget.panel(context, _close))),
         ),
       ),
       child: anchor,
@@ -540,7 +556,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
             // spans the window.
             child: PointerGate.around(
               context,
-              _resting(widget.panel(context, _close)),
+              _resting(_owned(widget.panel(context, _close))),
             ),
           ),
         ),
@@ -617,7 +633,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
                   ),
                   child: PointerGate.around(
                     this.context,
-                    widget.panel(context, _close),
+                    _owned(widget.panel(context, _close)),
                   ),
                 ),
               ),
@@ -627,6 +643,22 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       ],
     );
   }
+}
+
+/// The popovers [child] floats in, outermost first, which a popover in
+/// it floats its own panel in too ([_PopoverState._owned]).
+class _Within extends InheritedWidget {
+  const _Within({required this.popovers, required super.child});
+
+  final List<Object> popovers;
+
+  static List<Object> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Within>()?.popovers ??
+      const [];
+
+  @override
+  bool updateShouldNotify(_Within oldWidget) =>
+      !listEquals(popovers, oldWidget.popovers);
 }
 
 /// Lays what floats over [control], its right edge on the control's, or

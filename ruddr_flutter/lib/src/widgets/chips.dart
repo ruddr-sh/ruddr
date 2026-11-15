@@ -7,13 +7,16 @@ import 'glide_size.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
+import 'whole_pixels.dart';
 
 /// A chip in a chat's header that opens a menu (app.css's `.pchip`): its
 /// choice and a chevron, on a pill. Given less room than its choice needs,
 /// the choice ends in … and the chevron stays. Another choice's width glides
 /// from the last one's (motion.md). On a ground of its own, it stands out
 /// where it is, as the note dialog's project does (design page 20's
-/// `.chip`).
+/// `.chip`). [outlined], it is design page 17's `.chip` instead, as a
+/// sheet's or a pane's choices are: outlined, with no ground until hovered,
+/// [detail] muted after its choice, and [small] as its `.chip.sm`.
 class HeaderChip extends StatefulWidget {
   const HeaderChip({
     super.key,
@@ -21,6 +24,9 @@ class HeaderChip extends StatefulWidget {
     required this.onTap,
     this.ground,
     this.large = false,
+    this.outlined = false,
+    this.small = false,
+    this.detail,
   });
 
   final String label;
@@ -33,6 +39,14 @@ class HeaderChip extends StatefulWidget {
   /// Its ground until hovered: the surface's, as the header's, when null.
   final Color? ground;
 
+  /// Whether it is page 17's outlined `.chip`, and [small] its `.chip.sm`.
+  final bool outlined;
+  final bool small;
+
+  /// What stands after its choice, muted, as `herdr's` after a template's
+  /// name: outlined only.
+  final String? detail;
+
   @override
   State<HeaderChip> createState() => _HeaderChipState();
 }
@@ -43,6 +57,9 @@ class _HeaderChipState extends State<HeaderChip> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final outlined = widget.outlined;
+    final small = widget.small;
+    final detail = widget.detail;
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -54,24 +71,46 @@ class _HeaderChipState extends State<HeaderChip> {
             onTap: widget.onTap,
             child: StateFade(
               on: _hovered,
-              builder: (context, t, row) => Container(
-                height: widget.large ? 30 : 24,
-                padding: widget.large
-                    ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
-                    : const EdgeInsets.fromLTRB(10, 0, 6, 0),
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    widget.ground ?? palette.surface,
-                    palette.hoverRaised,
-                    t,
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: row,
-              ),
+              builder: (context, t, row) => outlined
+                  ? Container(
+                      height: small ? 24 : 28,
+                      padding: small
+                          ? const EdgeInsets.fromLTRB(8, 0, 6, 0)
+                          : const EdgeInsets.fromLTRB(10, 0, 8, 0),
+                      decoration: BoxDecoration(
+                        color: palette.hover.withValues(
+                          alpha: palette.hover.a * t,
+                        ),
+                        borderRadius: BorderRadius.circular(Radii.control),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(Radii.control),
+                        border: PixelBorder.allOf(
+                          context,
+                          color: palette.line2,
+                        ),
+                      ),
+                      child: row,
+                    )
+                  : Container(
+                      height: widget.large ? 30 : 24,
+                      padding: widget.large
+                          ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
+                          : const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          widget.ground ?? palette.surface,
+                          palette.hoverRaised,
+                          t,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: row,
+                    ),
               child: GlideSize(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
+                  spacing: outlined ? 6 : 0,
                   children: [
                     Flexible(
                       child: Text(
@@ -79,16 +118,39 @@ class _HeaderChipState extends State<HeaderChip> {
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: widget.large ? FontSizes.m : FontSizes.s,
-                          fontWeight: FontWeight.w500,
-                          height: 1,
-                          color: palette.ink2,
-                        ),
+                        style: outlined
+                            ? TextStyle(
+                                fontSize: small ? FontSizes.xs : FontSizes.s,
+                                height: 1,
+                                color: small ? palette.ink2 : palette.ink,
+                              )
+                            : TextStyle(
+                                fontSize: widget.large
+                                    ? FontSizes.m
+                                    : FontSizes.s,
+                                fontWeight: FontWeight.w500,
+                                height: 1,
+                                color: palette.ink2,
+                              ),
                       ),
                     ),
-                    SizedBox(width: widget.large ? 4 : 3),
-                    Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
+                    if (outlined && detail != null)
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: FontSizes.xs,
+                          height: 1,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    if (outlined)
+                      Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3)
+                    else ...[
+                      SizedBox(width: widget.large ? 4 : 3),
+                      Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
+                    ],
                   ],
                 ),
               ),

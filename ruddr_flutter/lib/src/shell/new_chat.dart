@@ -13,6 +13,7 @@ import 'bring_in.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'roles_view.dart';
 import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
@@ -73,8 +74,9 @@ class NewChat {
   /// devices (the owner, 2026-11-14, on design page 21; L130).
   final String? role;
 
-  /// The server's roles, by name, as they were when it opened: null until
-  /// they come, and while the server can't be reached.
+  /// The roles it can take in its project, its own first, as the server
+  /// listed them as it opened or moved there: null until they come, and
+  /// while the server can't be reached.
   final List<Role>? roles;
 
   /// Whether you chose [role], which the server's roles then leave as it is.
@@ -142,9 +144,11 @@ class NewChat {
     folder: folder,
   );
 
-  /// It with the server's [roles], in the role you chose or in none, and on
-  /// the agent its role's file names, unless you chose another since.
-  NewChat withRoles(List<Role> roles) {
+  /// It with the roles the server [listed] for its project, those it can
+  /// take ([rolesToTake]), in the role you chose or in none, and on the
+  /// agent its role's file names, unless you chose another since.
+  NewChat withRoles(List<Role> listed) {
+    final roles = rolesToTake(listed);
     final role = this.role;
     final file = roles.where((file) => file.name == role).firstOrNull;
     final kind = kindChosen ? this.kind : file?.agent ?? this.kind;
@@ -213,6 +217,40 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
   void keep(ChatId chat, Object key) => state = {...state, chat: key};
 }
 
+/// Where something you start with + starts (the shell page, new, note 4):
+/// the project open in Projects, else the one Roles and teams shows,
+/// [viewing], while it does, else the open chat's, else the latest chat's;
+/// and that chat, whose folder a new chat takes while no project is known.
+/// New chat, New team and Roles and teams alike (A90).
+({Project? project, Chat? from}) startsIn(Ref ref, {Project? viewing}) {
+  final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+  final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;
+  final project = switch (ref.read(railProvider).view) {
+    RailView.projects => ref.read(openProjectProvider),
+    RailView.chats => viewing ?? _projectOf(ref, from),
+  };
+  return (project: project, from: from);
+}
+
+/// [chat]'s project, as the server lists it, or as its row names it while
+/// the projects aren't listed yet, as on a phone that hasn't read them;
+/// none for a chat the server hasn't placed.
+Project? _projectOf(Ref ref, Chat? chat) {
+  final id = chat?.projectId;
+  final folder = chat?.folder;
+  if (chat == null || id == null) return null;
+  final projects = ref.read(projectsProvider).value ?? const <Project>[];
+  return projects.where((each) => each.id == id).firstOrNull ??
+      (folder == null
+          ? null
+          : Project(
+              id: id,
+              name: chat.project,
+              folder: folder,
+              palette: chat.palette,
+            ));
+}
+
 /// The new chat in the window, or null while there is none.
 final newChatProvider = NotifierProvider<NewChatNotifier, NewChat?>(
   NewChatNotifier.new,
@@ -237,12 +275,10 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// pick in another chat saves one (picker.md, *Other chats keep theirs*).
   void open() {
     if (state != null) return;
-    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-    final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;
-    final project = switch (ref.read(railProvider).view) {
-      RailView.projects => ref.read(openProjectProvider),
-      RailView.chats => _projectOf(from),
-    };
+    final (:project, :from) = startsIn(
+      ref,
+      viewing: ref.read(rolesViewProvider)?.project,
+    );
     _starting = null;
     final draft = NewChat(
       key: Object(),
@@ -255,59 +291,49 @@ class NewChatNotifier extends Notifier<NewChat?> {
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
     ref.read(bringInProvider.notifier).leave();
+    ref.read(rolesViewProvider.notifier).leave();
     ref.invalidate(agentModelsProvider);
-    unawaited(_readRoles(draft.key));
+    unawaited(_readRoles(draft.key, project?.id));
   }
 
-  /// [chat]'s project, as the server lists it, or as its row names it while
-  /// the projects aren't listed yet, as on a phone that hasn't read them;
-  /// none for a chat the server hasn't placed.
-  Project? _projectOf(Chat? chat) {
-    final id = chat?.projectId;
-    final folder = chat?.folder;
-    if (chat == null || id == null) return null;
-    final projects = ref.read(projectsProvider).value ?? const <Project>[];
-    return projects.where((each) => each.id == id).firstOrNull ??
-        (folder == null
-            ? null
-            : Project(
-                id: id,
-                name: chat.project,
-                folder: folder,
-                palette: chat.palette,
-              ));
-  }
-
-  /// Gives the new chat known by [key] the server's roles, unless it has
-  /// gone meanwhile; a message that didn't start it goes again with what
-  /// they settle. Without them, as while the server can't be reached, it
+  /// Gives the new chat known by [key] the roles it can take in [project],
+  /// as the server has them once what Roles and teams wrote has landed,
+  /// unless it has gone meanwhile; a message that didn't start it goes
+  /// again with what they settle. Without them, as while the server can't be reached, it
   /// keeps the role it has, and its menu offers Coordinator and No role.
-  Future<void> _readRoles(Object key) async {
+  Future<void> _readRoles(Object key, ProjectId? project) async {
     final List<Role> roles;
     try {
-      roles = await ref.read(backendProvider).roles();
+      // Never older than a change Roles and teams made.
+      await ref.read(rolesViewProvider.notifier).landed;
+      roles = await ref.read(backendProvider).roles(project: project);
     } catch (_) {
       return;
     }
     if (!ref.mounted) return;
     final draft = state;
-    if (draft == null || draft.key != key) return;
+    if (draft == null || draft.key != key || draft.project?.id != project) {
+      return;
+    }
     state = draft.withRoles(roles);
   }
 
-  /// Starts it in [project] instead, in its folder, until you send.
+  /// Starts it in [project] instead, in its folder, until you send, with
+  /// the roles it can take there.
   void moveTo(Project project) {
     final draft = state;
     if (draft == null || _starting != null) return;
     state = draft.copyWith(project: project, folder: project.folder);
+    unawaited(_readRoles(draft.key, project.id));
   }
 
   /// Starts it in [folder] instead, a folder you typed, until you send: the
-  /// server places its chat in a project.
+  /// server places its chat in a project. It takes your roles alone.
   void moveToFolder(String folder) {
     final draft = state;
     if (draft == null || _starting != null) return;
     state = draft.copyWith(project: null, folder: folder);
+    unawaited(_readRoles(draft.key, null));
   }
 
   /// Starts it in the role [name] instead, or in none when it's null, until

@@ -748,7 +748,8 @@ wire.LaunchRequest bringInRequestOf(
 );
 
 /// [role] as New chat's role chip offers it: its name, and the agent its file
-/// names.
+/// names; and as Roles and teams lists it, where it lives and whether the
+/// project's own replaces it (S101).
 Role roleOf(wire.AgentRole role) => Role(
   name: role.name,
   agent: kindOf(role.agent),
@@ -757,7 +758,92 @@ Role roleOf(wire.AgentRole role) => Role(
   // chat*).
   model: role.model,
   effort: role.effort,
+  place: placeOf(role.place),
+  path: role.path,
+  replaced: role.replaced,
 );
+
+/// [role] as the server writes it.
+wire.AgentRole wireRoleOf(Role role) => wire.AgentRole(
+  name: role.name,
+  agent: wireKindOf(role.agent),
+  model: role.model,
+  effort: role.effort,
+  place: wirePlaceOf(role.placed),
+  path: role.path,
+  replaced: role.replaced,
+);
+
+/// Where a template lives, as the server says it; null where it doesn't.
+TemplatePlace? placeOf(wire.TemplatePlace? place) => switch (place) {
+  wire.TemplatePlace.project => TemplatePlace.project,
+  wire.TemplatePlace.yours => TemplatePlace.yours,
+  wire.TemplatePlace.unknown || null => null,
+};
+
+/// [place] as the server takes it.
+wire.TemplatePlace wirePlaceOf(TemplatePlace place) => switch (place) {
+  TemplatePlace.project => wire.TemplatePlace.project,
+  TemplatePlace.yours => wire.TemplatePlace.yours,
+};
+
+/// [file] as Roles and teams edits it.
+RoleFile roleFileOf(wire.RoleTemplate file) =>
+    RoleFile(role: roleOf(file.role), body: file.body);
+
+/// [file] as the server writes it.
+wire.RoleTemplate wireRoleFileOf(RoleFile file) =>
+    wire.RoleTemplate(role: wireRoleOf(file.role), body: file.body);
+
+/// [team] as New team and Roles and teams show it.
+TeamTemplate teamTemplateOf(wire.TeamTemplate team) => TeamTemplate(
+  name: team.name,
+  coordinator: _teamAgentOf(team.coordinator),
+  members: List.unmodifiable([
+    for (final member in team.members) _teamAgentOf(member),
+  ]),
+  about: team.about,
+  place: placeOf(team.place),
+  path: team.path,
+  replaced: team.replaced,
+);
+
+TeamAgent _teamAgentOf(wire.TeamTemplateAgent agent) => TeamAgent(
+  name: agent.name,
+  role: agent.role,
+  agent: switch (agent.agent) {
+    final kind? => kindOf(kind),
+    null => null,
+  },
+  model: agent.model,
+  effort: agent.effort,
+);
+
+/// [team] as the server writes it and starts it, each agent with the face
+/// New team showed it with, which the server starts its chat with and
+/// never writes into a template's file (S108).
+wire.TeamTemplate wireTeamOf(TeamTemplate team) => wire.TeamTemplate(
+  name: team.name,
+  coordinator: _wireTeamAgentOf(team.coordinator),
+  members: [for (final member in team.members) _wireTeamAgentOf(member)],
+  about: team.about,
+  place: wirePlaceOf(team.placed),
+  path: team.path,
+  replaced: team.replaced,
+);
+
+wire.TeamTemplateAgent _wireTeamAgentOf(TeamAgent agent) =>
+    wire.TeamTemplateAgent(
+      name: agent.name,
+      role: agent.role,
+      agent: switch (agent.agent) {
+        final kind? => wireKindOf(kind),
+        null => null,
+      },
+      model: agent.model,
+      effort: agent.effort,
+      avatarSeed: agent.seed,
+    );
 
 /// [server]'s build and its changes, each the server's, as `changes.list`
 /// gives them (S90).

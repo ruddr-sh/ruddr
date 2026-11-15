@@ -473,64 +473,15 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     if (draft == null) return const MenuPanel(width: 298, children: []);
     final notifier = ref.read(newChatProvider.notifier);
     final lists = _listsOf(ref, draft.kind);
-    return MenuPanel(
-      width: 298,
-      children: [
-        // Runs on (`.pk-run`): its words in line with the rows' labels, the
-        // agents' tabs at its end, in line with the rows' tabs. A menu's
-        // item would hold a check's room before its words.
-        SizedBox(
-          height: Popover.inSheet(context) ? SheetSizes.row : 36,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: RunsOnRows.labelPadding(context).left,
-              right: RunsOnRows.tabsPadding(context).right,
-            ),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Runs on',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Palette.of(context).ink2),
-                  ),
-                ),
-                Tabs<AgentKind>(
-                  values: AgentKind.values,
-                  chosen: draft.kind,
-                  labelOf: (kind) => kind.label,
-                  onChosen: notifier.runOn,
-                  height: Popover.inSheet(context) ? SheetSizes.tabs : 24,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const MenuDivider(),
-        // Another agent's rows and foot can take another height, to which
-        // the card glides (motion.md, change of size).
-        GlideSize(
-          alignment: Alignment.topLeft,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (lists != null) ...[
-                RunsOnRows(
-                  lists: lists,
-                  model: draft.modelOf(lists),
-                  effort: draft.effortOf(lists),
-                  onModel: notifier.pickModel,
-                  onEffort: notifier.pickEffort,
-                ),
-                RunsOnFoot(_whose(draft, Palette.of(context))),
-              ],
-            ],
-          ),
-        ),
-      ],
+    return RunsOnCard(
+      kind: draft.kind,
+      lists: lists,
+      model: draft.modelOf(lists),
+      effort: draft.effortOf(lists),
+      onKind: notifier.runOn,
+      onModel: notifier.pickModel,
+      onEffort: notifier.pickEffort,
+      foot: _whose(draft, Palette.of(context)),
     );
   }
 
@@ -562,6 +513,111 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     }
     return TextSpan(
       text: draft.picked ? first : "No role: $agent's own. $first",
+    );
+  }
+}
+
+/// What an agent runs on, as a role or a team's member names it, in one
+/// line, as resting on an agent's avatar shows it (design page 17, Roles
+/// and teams, A team): its agent, then its model and its effort where
+/// they're named, `Codex · astra · xhigh`.
+String runsOnLine(AgentKind agent, String? model, String? effort) =>
+    [agent.label, ?model, ?effort].join(' · ');
+
+/// The agents' models and efforts the server lists for [agent], if any,
+/// for a card that reads them.
+AgentModels? listsFor(WidgetRef ref, AgentKind agent) => _listsOf(ref, agent);
+
+/// The card of what an agent to be runs on (design page 12, newopen and
+/// newcodex): Runs on, Claude or Codex, above the agent's rows, which
+/// choosing the other agent redraws with its models and efforts, and
+/// [foot] under them; a new chat's, a new team's member's and a role's
+/// (A90). [model] and [effort] are marked.
+class RunsOnCard extends StatelessWidget {
+  const RunsOnCard({
+    super.key,
+    required this.kind,
+    required this.lists,
+    required this.model,
+    required this.effort,
+    required this.onKind,
+    required this.onModel,
+    required this.onEffort,
+    required this.foot,
+  });
+
+  final AgentKind kind;
+
+  /// [kind]'s models and efforts, while the server lists them.
+  final AgentModels? lists;
+  final String? model;
+  final String? effort;
+  final ValueChanged<AgentKind> onKind;
+  final ValueChanged<String> onModel;
+  final ValueChanged<String> onEffort;
+  final InlineSpan foot;
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = this.lists;
+    return MenuPanel(
+      width: 298,
+      children: [
+        // Runs on (`.pk-run`): its words in line with the rows' labels, the
+        // agents' tabs at its end, in line with the rows' tabs. A menu's
+        // item would hold a check's room before its words.
+        SizedBox(
+          height: Popover.inSheet(context) ? SheetSizes.row : 36,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: RunsOnRows.labelPadding(context).left,
+              right: RunsOnRows.tabsPadding(context).right,
+            ),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Runs on',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Palette.of(context).ink2),
+                  ),
+                ),
+                Tabs<AgentKind>(
+                  values: AgentKind.values,
+                  chosen: kind,
+                  labelOf: (kind) => kind.label,
+                  onChosen: onKind,
+                  height: Popover.inSheet(context) ? SheetSizes.tabs : 24,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const MenuDivider(),
+        // Another agent's rows and foot can take another height, to which
+        // the card glides (motion.md, change of size).
+        GlideSize(
+          alignment: Alignment.topLeft,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (lists != null) ...[
+                RunsOnRows(
+                  lists: lists,
+                  model: model,
+                  effort: effort,
+                  onModel: onModel,
+                  onEffort: onEffort,
+                ),
+                RunsOnFoot(foot),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

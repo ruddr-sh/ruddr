@@ -5,6 +5,7 @@ import '../model/chat.dart';
 import 'bring_in.dart';
 import 'new_chat.dart';
 import 'rail_state.dart';
+import 'roles_view.dart';
 import 'window_frame.dart';
 
 /// The chat a window opens with, which `main` sets from what started the
@@ -39,6 +40,7 @@ class OpenChat extends Notifier<ChatId?> {
     ref.read(openScreenProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
     ref.read(bringInProvider.notifier).leave();
+    ref.read(rolesViewProvider.notifier).leave();
   }
 
   /// Opens none, as a new chat takes the chat area.

@@ -263,9 +263,88 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<List<wire.AgentRole>> roles() async {
-    calls.add(['roles']);
+  Future<List<wire.AgentRole>> roles({int? projectId}) async {
+    calls.add(['roles', projectId]);
     return [...roleFiles];
+  }
+
+  /// What [role], [saveRole] and [moveRole] answer.
+  wire.RoleTemplate? roleTemplate;
+
+  @override
+  Future<wire.RoleTemplate> role(
+    String name,
+    wire.TemplatePlace place, {
+    int? projectId,
+  }) async {
+    calls.add(['role', name, place, projectId]);
+    return roleTemplate!;
+  }
+
+  @override
+  Future<wire.RoleTemplate> saveRole(
+    wire.RoleTemplate template, {
+    int? projectId,
+  }) async {
+    calls.add(['saveRole', template, projectId]);
+    return roleTemplate ?? template;
+  }
+
+  @override
+  Future<wire.RoleTemplate> moveRole(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  ) async {
+    calls.add(['moveRole', name, from, to, projectId]);
+    return roleTemplate!;
+  }
+
+  /// The team templates [teams] reads.
+  var teamTemplates = <wire.TeamTemplate>[];
+
+  @override
+  Future<List<wire.TeamTemplate>> teams({int? projectId}) async {
+    calls.add(['teams', projectId]);
+    return [...teamTemplates];
+  }
+
+  @override
+  Future<wire.TeamTemplate> saveTeam(
+    wire.TeamTemplate template, {
+    int? projectId,
+  }) async {
+    calls.add(['saveTeam', template, projectId]);
+    return template;
+  }
+
+  @override
+  Future<wire.TeamTemplate> moveTeam(
+    String name,
+    wire.TemplatePlace from,
+    wire.TemplatePlace to,
+    int projectId,
+  ) async {
+    calls.add(['moveTeam', name, from, to, projectId]);
+    return teamTemplates.firstWhere((team) => team.name == name);
+  }
+
+  @override
+  Future<wire.AgentView> startTeam(
+    String cwd,
+    wire.TeamTemplate template, {
+    String? name,
+  }) async {
+    calls.add(['startTeam', cwd, template, name]);
+    return wire.AgentView(
+      id: 't12',
+      chatId: 12,
+      kind: wire.AgentKind.claude,
+      cwd: cwd,
+      live: true,
+      pendingApprovals: [],
+    );
   }
 
   /// What `agents.models()` gives (S85).

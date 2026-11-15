@@ -95,8 +95,51 @@ abstract interface class Backend {
   });
 
   /// The roles a new chat can start in, as the server reads its roles/
-  /// folder now, by name (SPEC §19).
-  Future<List<Role>> roles();
+  /// folder now, by name (SPEC §19): yours, and with [project] that
+  /// project's own too, each of yours it replaces marked so (S101).
+  Future<List<Role>> roles({ProjectId? project});
+
+  /// Role [name] of [place], its body whole, as Roles and teams edits it;
+  /// [project] names the project for its own (S101).
+  Future<RoleFile> roleFile(
+    String name,
+    TemplatePlace place, {
+    ProjectId? project,
+  });
+
+  /// Writes [file] where its role's place says, a new role or one changed,
+  /// and returns it as its file holds it now (S101).
+  Future<RoleFile> saveRole(RoleFile file, {ProjectId? project});
+
+  /// Moves [project]'s role [name] from [from] to [to], its file with it,
+  /// and returns it as it stands there (S101).
+  Future<RoleFile> moveRole(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  });
+
+  /// Every team template, by name, as [roles] lists the roles (S101).
+  Future<List<TeamTemplate>> teams({ProjectId? project});
+
+  /// Writes [team] where its place says, and returns it as its file holds
+  /// it now (S101).
+  Future<TeamTemplate> saveTeam(TeamTemplate team, {ProjectId? project});
+
+  /// Moves [project]'s team template [name] from [from] to [to], as
+  /// [moveRole] moves a role (S101).
+  Future<TeamTemplate> moveTeam(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  });
+
+  /// New team (agents.md, *Templates*; S101): starts [team] in [folder],
+  /// its coordinator, then each member, idle, each in its role, and
+  /// returns the coordinator's chat.
+  Future<ChatId> startTeam(String folder, TeamTemplate team);
 
   /// Each agent's models and efforts, as the server's settings list them,
   /// with any model a role names (picker.md, *The lists*; S85's

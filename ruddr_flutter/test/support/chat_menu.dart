@@ -20,14 +20,15 @@ import 'motion.dart';
 import 'phone.dart';
 
 /// Starts the app on [backend] in a desktop window the size of a drawing,
-/// at one pixel a point, at the time design page 17's rows were drawn, and
-/// opens [chat] when given, letting what comes in come.
+/// or [window], at one pixel a point, at the time design page 17's rows
+/// were drawn, and opens [chat] when given, letting what comes in come.
 Future<void> showAgentsPage(
   WidgetTester tester,
   FakeBackend backend, {
   ChatId? chat,
+  Size window = desktopDrawing,
 }) async {
-  setDesktopDrawingSize(tester);
+  setWindowSize(tester, window);
   await pumpApp(
     tester,
     backend: backend,

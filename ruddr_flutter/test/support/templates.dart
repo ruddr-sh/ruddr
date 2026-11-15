@@ -1,0 +1,137 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/new_team.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/roles_view.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+
+import 'app.dart';
+import 'motion.dart';
+
+// Starting from templates (A90): New team's sheet and its rows, and Roles
+// and teams, as the tests find and drive them.
+
+/// The chat open in the window, if any.
+ChatId? openChatOf(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(RuddrApp)),
+).read(openChatIdProvider);
+
+/// New team's sheet, while it shows.
+Finder get teamSheet => find.byType(NewTeamSheet);
+
+/// Finds what [finder] finds in New team's sheet.
+Finder inTeamSheet(Finder finder) =>
+    find.descendant(of: teamSheet, matching: finder);
+
+/// The row of the team's agent named [name].
+Finder teamRowOf(String name) => find.byWidgetPredicate(
+  (widget) => widget is TeamRowView && widget.row.agent.name == name,
+);
+
+/// Finds what [finder] finds in the row of the agent named [name].
+Finder inTeamRow(String name, Finder finder) =>
+    find.descendant(of: teamRowOf(name), matching: finder);
+
+/// Each agent of the team as its row shows it, in order: its name, its
+/// role's chip and what it runs on, `app-reviewer · reviewer · Codex ·
+/// astra · xhigh`.
+List<String> teamRowsOf(WidgetTester tester) => [
+  for (final row in tester.widgetList<TeamRowView>(find.byType(TeamRowView)))
+    [
+      row.row.agent.name,
+      for (final chip in tester.widgetList<HeaderChip>(
+        inTeamRow(row.row.agent.name!, find.byType(HeaderChip)),
+      ))
+        chip.label,
+    ].join(' · '),
+];
+
+/// The chip saying [label], outlined, wherever it shows.
+Finder chipSaying(String label) => find.byWidgetPredicate(
+  (widget) => widget is HeaderChip && widget.label == label,
+);
+
+/// The menu's item saying [label], in whatever menu shows.
+Finder itemSaying(String label) => find.byWidgetPredicate(
+  (widget) => widget is MenuItem && widget.label == label,
+);
+
+/// The button saying [label], wherever it shows.
+Finder buttonSaying(String label) => find.byWidgetPredicate(
+  (widget) => widget is Button && widget.label == label,
+);
+
+/// The icon button whose label is [label], wherever it shows.
+Finder iconButtonSaying(String label) => find.byWidgetPredicate(
+  (widget) => widget is IconButtonGhost && widget.label == label,
+);
+
+/// Chooses New team… in +, and lets its sheet grow in.
+Future<void> openNewTeam(WidgetTester tester) async {
+  await chooseInPlus(tester, 'New team…');
+  await settle(tester);
+}
+
+/// Opens the chip saying [chip] and chooses [item] in its menu, letting
+/// what moves end.
+Future<void> chooseInChip(WidgetTester tester, String chip, String item) async {
+  await tester.tap(chipSaying(chip));
+  await settle(tester);
+  await tester.tap(itemSaying(item));
+  await settle(tester);
+}
+
+/// Roles and teams, while it shows.
+Finder get rolesView => find.byType(RolesTeamsView);
+
+/// Finds what [finder] finds in Roles and teams.
+Finder inRolesView(Finder finder) =>
+    find.descendant(of: rolesView, matching: finder);
+
+/// Chooses Roles and teams in +, and lets it come.
+Future<void> openRolesAndTeams(WidgetTester tester) async {
+  await chooseInPlus(tester, 'Roles and teams');
+  await settle(tester);
+}
+
+/// Roles and teams' list, while it shows.
+Finder get templateList => inRolesView(find.byType(TemplateList));
+
+/// What says [text] in Roles and teams' list.
+Finder listRowSaying(String text) =>
+    find.descendant(of: templateList, matching: find.text(text));
+
+/// The scroll that holds what [finder] finds, the nearest.
+Finder scrollHolding(Finder finder) =>
+    find.ancestor(of: finder, matching: find.byType(Scrollable)).first;
+
+/// What the open menu's items say, in order.
+List<String> menuItemsOf(WidgetTester tester) => [
+  for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
+    item.label,
+];
+
+/// Adds a member in [role] by New team's Add a member, brought into sight
+/// first as the sheet's rows scroll, letting what moves end.
+Future<void> addMember(WidgetTester tester, String role) async {
+  final add = inTeamSheet(find.text('Add a member'));
+  await tester.ensureVisible(add);
+  await settle(tester);
+  await tester.tap(add);
+  await settle(tester);
+  await tester.tap(itemSaying(role));
+  await settle(tester);
+}
+
+/// The words Roles and teams' list shows, in order.
+List<String> rolesListOf(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: templateList, matching: find.byType(Text)),
+  ))
+    ?text.data,
+];

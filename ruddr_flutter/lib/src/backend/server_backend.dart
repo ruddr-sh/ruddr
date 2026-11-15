@@ -617,9 +617,84 @@ final class ServerBackend implements Backend {
       _api.pick(chat.value, runsOn.model, runsOn.effort);
 
   @override
-  Future<List<Role>> roles() async => [
-    for (final role in await _api.roles()) roleOf(role),
+  Future<List<Role>> roles({ProjectId? project}) async => [
+    for (final role in await _api.roles(projectId: project?.value))
+      roleOf(role),
   ];
+
+  @override
+  Future<RoleFile> roleFile(
+    String name,
+    TemplatePlace place, {
+    ProjectId? project,
+  }) async => roleFileOf(
+    await _api.role(name, wirePlaceOf(place), projectId: project?.value),
+  );
+
+  @override
+  Future<RoleFile> saveRole(RoleFile file, {ProjectId? project}) async =>
+      roleFileOf(
+        await _api.saveRole(wireRoleFileOf(file), projectId: project?.value),
+      );
+
+  @override
+  Future<RoleFile> moveRole(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  }) async => roleFileOf(
+    await _api.moveRole(
+      name,
+      wirePlaceOf(from),
+      wirePlaceOf(to),
+      project.value,
+    ),
+  );
+
+  @override
+  Future<List<TeamTemplate>> teams({ProjectId? project}) async => [
+    for (final team in await _api.teams(projectId: project?.value))
+      teamTemplateOf(team),
+  ];
+
+  @override
+  Future<TeamTemplate> saveTeam(
+    TeamTemplate team, {
+    ProjectId? project,
+  }) async => teamTemplateOf(
+    await _api.saveTeam(wireTeamOf(team), projectId: project?.value),
+  );
+
+  @override
+  Future<TeamTemplate> moveTeam(
+    String name, {
+    required TemplatePlace from,
+    required TemplatePlace to,
+    required ProjectId project,
+  }) async => teamTemplateOf(
+    await _api.moveTeam(
+      name,
+      wirePlaceOf(from),
+      wirePlaceOf(to),
+      project.value,
+    ),
+  );
+
+  @override
+  Future<ChatId> startTeam(String folder, TeamTemplate team) async {
+    // Its coordinator's chat named as the sheet named it (S108).
+    final coordinator = await _api.startTeam(
+      folder,
+      wireTeamOf(team),
+      name: team.coordinator.name,
+    );
+    // As a launch's, until the rows list it.
+    if (!_rows.containsKey(coordinator.chatId)) {
+      _launched[coordinator.chatId] = coordinator.id;
+    }
+    return ChatId(coordinator.chatId);
+  }
 
   /// After a drop, the server's snapshot lists every decision again.
   @override

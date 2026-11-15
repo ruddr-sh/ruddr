@@ -10,6 +10,7 @@ import 'chat_name.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'roles_view.dart';
 
 // Bring in (agents.md, *A first start shows your running agents*; design
 // page 17, A first start and Bringing in): your running agents by
@@ -121,6 +122,7 @@ class BringIn extends Notifier<BringInState?> {
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
+    ref.read(rolesViewProvider.notifier).leave();
     state = const BringInState();
     unawaited(_read());
   }

@@ -296,6 +296,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-role` (design page 17): a role, a file with its lines.
+  static const role = GlyphData([
+    PathMark(
+      'M4 1.8h5.5L12.6 5v9.2H4zM9.3 1.8V5h3.3M6.2 8.2h4.2M6.2 10.8h4.2',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(
