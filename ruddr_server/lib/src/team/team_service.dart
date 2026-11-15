@@ -458,13 +458,8 @@ final class TeamService {
     final roles = agents.roles;
     if (roles == null) throw _invalid('this server keeps no roles');
     final project = await agents.templatesFor(cwd);
-    Future<AgentKind?> kindOf(TeamTemplateAgent agent) async =>
-        agent.agent ??
-        (agent.role == null
-            ? null
-            : (await roles.read(agent.role!, project: project)).role.agent);
     final lead = template.coordinator;
-    final leadKind = await kindOf(lead);
+    final leadKind = await roles.agentOf(lead, project: project);
     if (leadKind == null) {
       throw _invalid(
         'the coordinator runs on claude or codex: give it a role '
@@ -487,7 +482,11 @@ final class TeamService {
       }
       final name = given ?? _numbered(role, {...taken, ..._namedIn(template)});
       taken.add(name);
-      members.add((name: name, kind: (await kindOf(member))!, agent: member));
+      members.add((
+        name: name,
+        kind: (await roles.agentOf(member, project: project))!,
+        agent: member,
+      ));
     }
     final coordinator = await agents.launch(
       LaunchRequest(

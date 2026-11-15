@@ -65,52 +65,75 @@ class RolesEndpoint extends Endpoint {
     ),
   );
 
-  /// Every team template, by name, as [list] lists the roles.
-  Future<List<TeamTemplate>> teams(Session session, {int? projectId}) async =>
-      RuddrServices.roles.teamTemplates(project: await _folderOf(projectId));
+  /// Every team template, by name, as [list] lists the roles, each agent's
+  /// model by its name as [list] gives a role's (S109), by the list of the
+  /// agent it runs on, its own or its role's; its file kept as it is.
+  Future<List<TeamTemplate>> teams(Session session, {int? projectId}) async {
+    final project = await _folderOf(projectId);
+    return [
+      for (final template in await RuddrServices.roles.teamTemplates(
+        project: project,
+      ))
+        await _namedTeam(template, project),
+    ];
+  }
 
   /// Team template [name]: with [projectId], that project's own when it
-  /// has one, else yours.
+  /// has one, else yours; each model by its name, as [teams] gives it.
   Future<TeamTemplate> team(
     Session session,
     String name, {
     int? projectId,
-  }) async => RuddrServices.roles.teamTemplate(
-    name,
-    project: await _folderOf(projectId),
-  );
+  }) async {
+    final project = await _folderOf(projectId);
+    return _namedTeam(
+      await RuddrServices.roles.teamTemplate(name, project: project),
+      project,
+    );
+  }
 
-  /// Writes [template] where its place says. Returns it as its file holds
-  /// it now.
+  /// Writes [template] where its place says, as it comes. Returns it as
+  /// its file holds it now, each model by its name, as [teams] gives it.
   Future<TeamTemplate> saveTeam(
     Session session,
     TeamTemplate template, {
     int? projectId,
-  }) async => RuddrServices.roles.writeTeam(
-    template,
-    project: await _folderOf(projectId),
-  );
+  }) async {
+    final project = await _folderOf(projectId);
+    return _namedTeam(
+      await RuddrServices.roles.writeTeam(template, project: project),
+      project,
+    );
+  }
 
   /// Moves team template [name] of project [projectId] from [from] to
-  /// [to], its file with it.
+  /// [to], its file with it; returns it, each model by its name, as
+  /// [teams] gives it.
   Future<TeamTemplate> moveTeam(
     Session session,
     String name,
     TemplatePlace from,
     TemplatePlace to,
     int projectId,
-  ) async => RuddrServices.roles.moveTeam(
-    name,
-    from: from,
-    to: to,
-    project: (await _folderOf(projectId))!,
-  );
+  ) async {
+    final project = (await _folderOf(projectId))!;
+    return _namedTeam(
+      await RuddrServices.roles.moveTeam(
+        name,
+        from: from,
+        to: to,
+        project: project,
+      ),
+      project,
+    );
+  }
 
   /// Save as a template (S101; agents.md, A chat's menu): writes coordinator
   /// chat [coordinatorChatId]'s team as template [name] in [place], its
   /// project's own or yours: its coordinator's role and what it runs on,
   /// and each member that hasn't ended, with a role, by its name, its role
-  /// and what it runs on. Returns it as its file holds it now.
+  /// and what it runs on. Returns it as its file holds it now, each model
+  /// by its name, as [teams] gives it.
   Future<TeamTemplate> saveTeamFrom(
     Session session,
     int coordinatorChatId,
@@ -121,17 +144,51 @@ class RolesEndpoint extends Endpoint {
       coordinatorChatId,
       name,
     );
-    return RuddrServices.roles.writeTeam(
-      template.copyWith(place: place),
-      project: await _folderOf(
-        RuddrServices.agents.chat(coordinatorChatId)?.projectId,
+    final project = await _folderOf(
+      RuddrServices.agents.chat(coordinatorChatId)?.projectId,
+    );
+    return _namedTeam(
+      await RuddrServices.roles.writeTeam(
+        template.copyWith(place: place),
+        project: project,
       ),
+      project,
     );
   }
 
   /// [template] with its model by its name.
   static RoleTemplate _named(RoleTemplate template) =>
       template.copyWith(role: RuddrServices.models.named(template.role));
+
+  /// [template] as the app gets it (S109), its file kept as it is: each
+  /// agent's model by its name, as [list] gives a role's, by the list of
+  /// the agent it runs on, its own, else its role's in [project]'s folder
+  /// ([Roles.agentOf], as New team starts it). One with no agent known, a
+  /// coordinator in no role or one in a role there's none of, keeps its
+  /// model as its file has it.
+  static Future<TeamTemplate> _namedTeam(
+    TeamTemplate template,
+    String? project,
+  ) async {
+    Future<TeamTemplateAgent> named(TeamTemplateAgent agent) async {
+      final model = agent.model;
+      if (model == null) return agent;
+      final AgentKind? kind;
+      try {
+        kind = await RuddrServices.roles.agentOf(agent, project: project);
+      } on AgentException {
+        return agent;
+      }
+      return kind == null
+          ? agent
+          : agent.copyWith(model: RuddrServices.models.nameOf(kind, model));
+    }
+
+    return template.copyWith(
+      coordinator: await named(template.coordinator),
+      members: [for (final member in template.members) await named(member)],
+    );
+  }
 
   /// Project [projectId]'s folder; null for no project.
   ///

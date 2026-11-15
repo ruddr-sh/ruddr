@@ -1674,7 +1674,9 @@ class EndpointRoles extends _isc.EndpointRef {
     },
   );
 
-  /// Every team template, by name, as [list] lists the roles.
+  /// Every team template, by name, as [list] lists the roles, each agent's
+  /// model by its name as [list] gives a role's (S109), by the list of the
+  /// agent it runs on, its own or its role's; its file kept as it is.
   _ida.Future<List<_iw9hxjwp.TeamTemplate>> teams({int? projectId}) =>
       caller.callServerEndpoint<List<_iw9hxjwp.TeamTemplate>>(
         'roles',
@@ -1683,7 +1685,7 @@ class EndpointRoles extends _isc.EndpointRef {
       );
 
   /// Team template [name]: with [projectId], that project's own when it
-  /// has one, else yours.
+  /// has one, else yours; each model by its name, as [teams] gives it.
   _ida.Future<_iw9hxjwp.TeamTemplate> team(
     String name, {
     int? projectId,
@@ -1696,8 +1698,8 @@ class EndpointRoles extends _isc.EndpointRef {
     },
   );
 
-  /// Writes [template] where its place says. Returns it as its file holds
-  /// it now.
+  /// Writes [template] where its place says, as it comes. Returns it as
+  /// its file holds it now, each model by its name, as [teams] gives it.
   _ida.Future<_iw9hxjwp.TeamTemplate> saveTeam(
     _iw9hxjwp.TeamTemplate template, {
     int? projectId,
@@ -1711,7 +1713,8 @@ class EndpointRoles extends _isc.EndpointRef {
   );
 
   /// Moves team template [name] of project [projectId] from [from] to
-  /// [to], its file with it.
+  /// [to], its file with it; returns it, each model by its name, as
+  /// [teams] gives it.
   _ida.Future<_iw9hxjwp.TeamTemplate> moveTeam(
     String name,
     _i6uio0ia.TemplatePlace from,
@@ -1732,7 +1735,8 @@ class EndpointRoles extends _isc.EndpointRef {
   /// chat [coordinatorChatId]'s team as template [name] in [place], its
   /// project's own or yours: its coordinator's role and what it runs on,
   /// and each member that hasn't ended, with a role, by its name, its role
-  /// and what it runs on. Returns it as its file holds it now.
+  /// and what it runs on. Returns it as its file holds it now, each model
+  /// by its name, as [teams] gives it.
   _ida.Future<_iw9hxjwp.TeamTemplate> saveTeamFrom(
     int coordinatorChatId,
     String name,

@@ -199,6 +199,21 @@ final class Roles {
         (throw _invalid('no team template $name'));
   }
 
+  /// The agent a team template's [agent] runs on, as New team starts it:
+  /// its own, else its role's, read as [read] reads it with [project];
+  /// null for one with neither, a coordinator in no role.
+  ///
+  /// Throws what [read] throws for its role.
+  Future<AgentKind?> agentOf(
+    TeamTemplateAgent agent, {
+    String? project,
+  }) async =>
+      agent.agent ??
+      switch (agent.role) {
+        final role? => (await read(role, project: project)).role.agent,
+        null => null,
+      };
+
   /// Writes [template] where its place says, as Save as a template and
   /// Roles and teams do. Returns it as its file holds it now.
   ///
