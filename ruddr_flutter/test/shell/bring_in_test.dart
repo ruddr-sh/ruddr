@@ -950,7 +950,7 @@ void main() {
 
     testWidgets(
       'when you click +, '
-      'then its menu holds New chat, New team…, Bring in… and Roles and teams, each saying what it starts.',
+      'then its menu holds New chat, New team…, Bring in…, New project… and Roles and teams, each saying what it starts.',
       (tester) async {
         await showBringInPage(tester, backend);
 
@@ -965,6 +965,7 @@ void main() {
           'New chat: A new session with or without a role | '
           'New team…: One coordinator agent and its members | '
           'Bring in…: Import agents you run somewhere else | '
+          'New project…: Add a folder from where to manage agents | '
           'Roles and teams: Templates for building new agents',
         );
       },

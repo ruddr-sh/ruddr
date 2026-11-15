@@ -162,6 +162,26 @@ abstract interface class ServerApi {
   /// `projects.list()`.
   Future<List<wire.ProjectView>> projects();
 
+  /// `projects.watch()`: every project, then each one made and each colour
+  /// picked (S106).
+  Stream<wire.ProjectEvent> watchProjects();
+
+  /// `projects.make(folder, name, color)`: New project (S106).
+  Future<wire.ProjectView> makeProject(
+    String folder,
+    String name, {
+    String? color,
+  });
+
+  /// `projects.setColor(projectId, color)`.
+  Future<wire.ProjectView> setProjectColor(int projectId, String color);
+
+  /// `projects.folders()`: New project's folders.
+  Future<List<wire.ProjectFolder>> projectFolders();
+
+  /// `projects.complete(typed)`: Another folder…'s completion.
+  Future<List<String>> completeFolder(String typed);
+
   /// `notes.list(projectId)`.
   Future<List<wire.NoteView>> notes(int projectId);
 
@@ -533,6 +553,28 @@ class ClientApi implements ServerApi {
 
   @override
   Future<List<wire.ProjectView>> projects() => client.projects.list();
+
+  @override
+  Stream<wire.ProjectEvent> watchProjects() => client.projects.watch();
+
+  @override
+  Future<wire.ProjectView> makeProject(
+    String folder,
+    String name, {
+    String? color,
+  }) => client.projects.make(folder, name, color: color);
+
+  @override
+  Future<wire.ProjectView> setProjectColor(int projectId, String color) =>
+      client.projects.setColor(projectId, color);
+
+  @override
+  Future<List<wire.ProjectFolder>> projectFolders() =>
+      client.projects.folders();
+
+  @override
+  Future<List<String>> completeFolder(String typed) =>
+      client.projects.complete(typed);
 
   @override
   Future<List<wire.NoteView>> notes(int projectId) =>

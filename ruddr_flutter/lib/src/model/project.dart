@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 
@@ -7,23 +8,75 @@ import 'thread.dart';
 /// A project's id: the server's project row (SPEC §19).
 extension type const ProjectId(int value) {}
 
-/// The colours a project's avatars are drawn in, by the key the server gives
-/// each project (shell.md, *Avatars*): the app maps each to its colours.
-enum ProjectPalette {
+/// The colours a project's avatars are drawn in (shell.md, *Avatars*): one
+/// of the five palettes the server names by their keys, or the five shades
+/// of the one colour picked for it (agents.md, *A project of your own*;
+/// S106). The app maps each to its colours (`AvatarPalettes`).
+@immutable
+sealed class ProjectPalette {
+  const ProjectPalette();
+
+  /// The five shades of [colour], the one picked for its project.
+  const factory ProjectPalette.of(Color colour) = PickedPalette;
+
   /// Larch's.
-  warm,
+  static const warm = NamedPalette.warm;
 
   /// field_notebook's.
-  green,
+  static const green = NamedPalette.green;
 
   /// pebble_sync's.
-  purple,
+  static const purple = NamedPalette.purple;
 
   /// Basalt upkeep's.
-  blue,
+  static const blue = NamedPalette.blue;
 
   /// herdr's, and that of a project the server hasn't named yet.
-  teal,
+  static const teal = NamedPalette.teal;
+}
+
+/// One of the five palettes the server names, by its key, as a project made
+/// before New project has until you pick its colour.
+enum NamedPalette implements ProjectPalette { warm, green, purple, blue, teal }
+
+/// The five shades of the one colour picked for a project, in New project
+/// or from its Overview (S106).
+final class PickedPalette extends ProjectPalette {
+  const PickedPalette(this.colour);
+
+  /// The colour picked, its shades' main one.
+  final Color colour;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PickedPalette && other.colour == colour;
+
+  @override
+  int get hashCode => colour.hashCode;
+
+  @override
+  String toString() => 'PickedPalette($colour)';
+}
+
+/// A folder New project offers (S106; agents.md, *A project of your own*):
+/// a repository on this machine with no project yet, as Bring in finds it,
+/// by its folder's name and the folder, absolute.
+@immutable
+class ProjectFolder {
+  const ProjectFolder({required this.name, required this.folder});
+
+  final String name;
+  final String folder;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProjectFolder && other.name == name && other.folder == folder;
+
+  @override
+  int get hashCode => Object.hash(name, folder);
+
+  @override
+  String toString() => 'ProjectFolder($name, $folder)';
 }
 
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
@@ -53,6 +106,15 @@ class Project {
 
   /// It with [notes] notes.
   Project withNotes(int notes) => Project(
+    id: id,
+    name: name,
+    folder: folder,
+    palette: palette,
+    notes: notes,
+  );
+
+  /// It drawn in [palette], as a colour tried on it.
+  Project withPalette(ProjectPalette palette) => Project(
     id: id,
     name: name,
     folder: folder,

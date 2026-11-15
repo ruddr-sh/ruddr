@@ -120,3 +120,38 @@ class _Glide extends DrivenScrollActivity {
   @override
   bool get shouldIgnorePointer => false;
 }
+
+/// Keeps [child] in sight in the scrolls it is in once [kept] turns on, as
+/// the keys move a list's row there (@'s list, New project's folders that
+/// complete a path): after that frame, the least scroll that shows it
+/// whole, at either end.
+class KeptInSight extends StatefulWidget {
+  const KeptInSight({super.key, required this.kept, required this.child});
+
+  final bool kept;
+  final Widget child;
+
+  @override
+  State<KeptInSight> createState() => _KeptInSightState();
+}
+
+class _KeptInSightState extends State<KeptInSight> {
+  @override
+  void didUpdateWidget(KeptInSight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.kept && !oldWidget.kept) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final policy in [
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ]) {
+          Scrollable.ensureVisible(context, alignmentPolicy: policy);
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

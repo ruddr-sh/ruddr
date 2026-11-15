@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/project.dart';
 import '../shell/chat_pages.dart';
+import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_view.dart';
 import '../shell/rail_state.dart';
@@ -23,6 +24,10 @@ class ProjectScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
     detail: project.name,
+    // The Overview's dot, which opens its colour, a touch picking (A94).
+    leading: page == ProjectPage.overview
+        ? ProjectColourDot(project: project)
+        : null,
     actions: switch (page) {
       ProjectPage.overview => const [OverviewNewChat()],
       // Find narrows to the room the app bar leaves it.

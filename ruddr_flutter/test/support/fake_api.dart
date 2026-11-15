@@ -443,6 +443,68 @@ class FakeApi implements ServerApi {
     return [...projectViews];
   }
 
+  /// Each opening of the projects' stream, in order.
+  final projectWatches = <StreamController<wire.ProjectEvent>>[];
+
+  @override
+  Stream<wire.ProjectEvent> watchProjects() {
+    final stream = StreamController<wire.ProjectEvent>();
+    projectWatches.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [event] on the projects' stream opened last, and lets it arrive.
+  Future<void> tellProjects(wire.ProjectEvent event) async {
+    projectWatches.last.add(event);
+    await pumpEventQueue();
+  }
+
+  /// What New project and a colour's pick answer, as the server keeps the
+  /// project, by its folder or its id; a refusal when set.
+  final madeViews = <String, wire.ProjectView>{};
+  final colouredViews = <int, wire.ProjectView>{};
+  Object? makeRefusal;
+
+  @override
+  Future<wire.ProjectView> makeProject(
+    String folder,
+    String name, {
+    String? color,
+  }) async {
+    calls.add(['makeProject', folder, name, color]);
+    if (makeRefusal case final refusal?) throw refusal;
+    return madeViews[folder]!;
+  }
+
+  /// What a colour's pick waits for before it is answered, as from a slow
+  /// server; none when null.
+  Completer<void>? holdColour;
+
+  @override
+  Future<wire.ProjectView> setProjectColor(int projectId, String color) async {
+    calls.add(['setProjectColor', projectId, color]);
+    await holdColour?.future;
+    return colouredViews[projectId]!;
+  }
+
+  /// The folders New project offers, which [projectFolders] answers.
+  var folderViews = <wire.ProjectFolder>[];
+
+  @override
+  Future<List<wire.ProjectFolder>> projectFolders() async {
+    calls.add(['projectFolders']);
+    return [...folderViews];
+  }
+
+  /// What each completion answers, by what was typed.
+  final completions = <String, List<String>>{};
+
+  @override
+  Future<List<String>> completeFolder(String typed) async {
+    calls.add(['completeFolder', typed]);
+    return [...?completions[typed]];
+  }
+
   @override
   Future<List<wire.NoteView>> notes(int projectId) async {
     calls.add(['notes', projectId]);
@@ -1048,6 +1110,7 @@ class FakeApi implements ServerApi {
       for (final each in pageViews.values) ...each,
       for (final each in states.values) ...each,
       ...machines,
+      ...projectWatches,
       for (final watch in callWatches) watch.stream,
     ]) {
       if (stream.isClosed) continue;

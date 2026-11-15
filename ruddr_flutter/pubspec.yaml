@@ -55,6 +55,10 @@ dependencies:
   flutter_inappwebview_platform_interface: 1.3.0+1
   flutter_inappwebview_android: 1.1.3
   flutter_inappwebview_windows: 0.6.0
+  # A project's colour (agents.md, *A project of your own*; A94): the last
+  # swatch's colour area and hue slider, pure Dart. Pinned, as it draws
+  # what you pick.
+  flutter_colorpicker: 1.1.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn

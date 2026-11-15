@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
@@ -27,6 +29,70 @@ void main() {
         folder: '/home/you/code/field_notebook',
         palette: ProjectPalette.green,
         notes: 2,
+      ),
+    );
+  });
+
+  test(
+    'Given weather_app as the server lists it, its colour picked as #E0773A, '
+    'when the app reads it, '
+    "then it is drawn in that colour's five shades, not in its palette.",
+    () {
+      final view = wire.ProjectView(
+        id: 6,
+        name: 'weather_app',
+        folder: '/home/you/code/weather_app',
+        palette: wire.ProjectPalette.warm,
+        color: '#e0773a',
+        notes: 0,
+      );
+
+      final project = projectOfView(view);
+
+      expect(project.palette, const ProjectPalette.of(Color(0xFFE0773A)));
+    },
+  );
+
+  test("Given a project whose colour the app can't read, as #e0773, "
+      'when the app reads it, '
+      'then it is drawn in its palette.', () {
+    final view = wire.ProjectView(
+      id: 6,
+      name: 'weather_app',
+      folder: '/home/you/code/weather_app',
+      palette: wire.ProjectPalette.green,
+      color: '#e0773',
+      notes: 0,
+    );
+
+    final project = projectOfView(view);
+
+    expect(project.palette, ProjectPalette.green);
+  });
+
+  test('Given orange, '
+      'when the app writes it for the server, '
+      'then it is #e0773a, in lower case.', () {
+    final hex = hexOfColour(const Color(0xFFE0773A));
+
+    expect(hex, '#e0773a');
+  });
+
+  test('Given a folder New project offers, as the server lists it, '
+      'when the app reads it, '
+      'then it is weather_app, in its folder.', () {
+    final folder = projectFolderOf(
+      wire.ProjectFolder(
+        name: 'weather_app',
+        folder: '/home/you/code/weather_app',
+      ),
+    );
+
+    expect(
+      folder,
+      const ProjectFolder(
+        name: 'weather_app',
+        folder: '/home/you/code/weather_app',
       ),
     );
   });

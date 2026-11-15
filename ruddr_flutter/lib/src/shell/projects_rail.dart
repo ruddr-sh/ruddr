@@ -18,6 +18,7 @@ import '../widgets/touch_target.dart';
 import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
+import 'new_project.dart';
 import 'rail_state.dart';
 
 // The rail's Projects view (the shell page, project), around its one list
@@ -227,7 +228,8 @@ class ProjectViewRow extends HookWidget {
 
 /// Every project at the rail's foot (app.css's `.plist`), in the order they
 /// were made, which never changes, each with its colour, and a dot when one
-/// of its agents needs you (the shell page, project, note 4). It folds to
+/// of its agents needs you (the shell page, project, note 4), then New
+/// project, which opens its sheet (design page 17's round 2). It folds to
 /// the open project, and a tap on that row brings back the rest, and folds
 /// them away again: those that leave fold away in place, and those that
 /// come open in at their place, while the open one glides to its own.
@@ -255,26 +257,35 @@ class ProjectList extends ConsumerWidget {
     return Semantics(
       container: true,
       label: 'Projects',
-      child: GlideColumn(
-        gap: 1,
-        selected: open == null ? null : ValueKey(open.id),
-        selection: const _RailSelection(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 1,
         children: [
-          for (final project in projects)
-            if (!folded || project.id == open?.id)
-              ProjectRow(
-                key: ValueKey(project.id),
-                project: project,
-                open: project.id == open?.id,
-                folded: folded,
-                needsYou: needing.contains(project.id),
-                foldedNeeding: project.id == open?.id && folded ? count : 0,
-                onTap: project.id == open?.id
-                    ? ref.read(projectsFoldedProvider.notifier).toggle
-                    : () => ref
-                          .read(railProvider.notifier)
-                          .openProject(project.id, overview: !phone),
-              ),
+          GlideColumn(
+            gap: 1,
+            selected: open == null ? null : ValueKey(open.id),
+            selection: const _RailSelection(),
+            children: [
+              for (final project in projects)
+                if (!folded || project.id == open?.id)
+                  ProjectRow(
+                    key: ValueKey(project.id),
+                    project: project,
+                    open: project.id == open?.id,
+                    folded: folded,
+                    needsYou: needing.contains(project.id),
+                    foldedNeeding: project.id == open?.id && folded ? count : 0,
+                    onTap: project.id == open?.id
+                        ? ref.read(projectsFoldedProvider.notifier).toggle
+                        : () => ref
+                              .read(railProvider.notifier)
+                              .openProject(project.id, overview: !phone),
+                  ),
+            ],
+          ),
+          // After the last, folded or not (A94).
+          const NewProjectRow(),
         ],
       ),
     );

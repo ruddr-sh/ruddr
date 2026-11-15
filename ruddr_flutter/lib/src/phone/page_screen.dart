@@ -84,6 +84,7 @@ class ListScreen extends StatelessWidget {
     super.key,
     required this.title,
     required this.detail,
+    this.leading,
     this.actions = const [],
     required this.child,
   });
@@ -93,12 +94,16 @@ class ListScreen extends StatelessWidget {
   /// What it is of, such as the chat's name; none while it isn't known.
   final String? detail;
 
+  /// What stands before its title, as the Overview's dot (A94).
+  final Widget? leading;
+
   final List<Widget> actions;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final title = PhoneBarTitle(title: this.title, detail: detail);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -106,7 +111,16 @@ class ListScreen extends StatelessWidget {
         children: [
           PhoneAppBar(
             onBack: () => Navigator.of(context).maybePop(),
-            title: PhoneBarTitle(title: title, detail: detail),
+            title: switch (leading) {
+              final leading? => Row(
+                children: [
+                  leading,
+                  const SizedBox(width: 8),
+                  Expanded(child: title),
+                ],
+              ),
+              null => title,
+            },
             actions: actions,
           ),
           Container(height: 1, color: palette.line),

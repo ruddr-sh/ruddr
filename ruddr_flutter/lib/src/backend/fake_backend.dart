@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -59,7 +60,10 @@ class FakeBackend implements Backend {
     this.serverRuns,
     Clock? clock,
     List<FoundRepository> found = const [],
+    List<ProjectFolder> newProjectFolders = const [],
+    this.home = '/home/you',
   }) : _found = List.unmodifiable(found),
+       _newProjectFolders = List.unmodifiable(newProjectFolders),
        projectRoles = {
          for (final MapEntry(:key, :value) in projectRoles.entries)
            key: [...value],
@@ -1995,6 +1999,154 @@ class FakeBackend implements Backend {
   set projects(List<Project> projects) {
     _projects = List.unmodifiable(projects);
     _projectChanges.add(_projects);
+  }
+
+  /// The repositories with no project yet that New project offers, as Bring
+  /// in finds them; none unless set.
+  final List<ProjectFolder> _newProjectFolders;
+
+  /// The server's home, which a folder typed under `~` is in.
+  final String home;
+
+  /// Each project New project asked for, in order: its folder as typed or
+  /// chosen, its name and its colour.
+  final madeProjects = <(String, String, Color)>[];
+
+  /// Each colour picked for a project, in order.
+  final coloursPicked = <(ProjectId, Color)>[];
+
+  /// Each completion asked for, by what was typed, in order.
+  final completionsAsked = <String>[];
+
+  /// Whether the completions wait for [complete] before they answer, as
+  /// from a server slow to read its folders.
+  bool completionsWait = false;
+
+  /// What each next project made and colour kept waits for before it is
+  /// answered, in order, as from a slow server: a future that fails fails
+  /// it, as a dropped connection does.
+  final makesWait = <Future<void>>[];
+  final coloursWait = <Future<void>>[];
+  Completer<void>? _completed;
+
+  /// Lets the completions that wait answer, and the next answer at once.
+  void complete() {
+    completionsWait = false;
+    _completed?.complete();
+    _completed = null;
+  }
+
+  @override
+  Future<List<ProjectFolder>> projectFolders() async => [
+    for (final folder in _newProjectFolders)
+      if (!_projects.any(
+        (project) => _underHome(project.folder) == _underHome(folder.folder),
+      ))
+        folder,
+  ];
+
+  /// [typed] with `~` read as [home].
+  String _underHome(String typed) => typed == '~' || typed.startsWith('~/')
+      ? '$home${typed.substring(1)}'
+      : typed;
+
+  /// The folders there are: [folders], the projects', the chats', New
+  /// project's, and every folder each of them is in.
+  Set<String> get _foldersThere {
+    final there = <String>{};
+    for (final folder in [
+      ...folders,
+      for (final project in _projects) project.folder,
+      for (final chat in _chats) ?chat.folder,
+      for (final folder in _newProjectFolders) folder.folder,
+    ]) {
+      var path = _underHome(folder);
+      while (path.length > 1 && there.add(path)) {
+        path = path.substring(0, math.max(1, path.lastIndexOf('/')));
+      }
+    }
+    return there;
+  }
+
+  /// As the server completes: the folders in [typed]'s own folder whose
+  /// names start with its last part, by name, those starting with `.` only
+  /// once that part does, each written as typed.
+  @override
+  Future<List<String>> completeFolder(String typed) async {
+    completionsAsked.add(typed);
+    if (completionsWait) await (_completed ??= Completer()).future;
+    final written = typed == '~'
+        ? '~/'
+        : typed.substring(0, typed.lastIndexOf('/') + 1);
+    if (written.isEmpty) return const [];
+    final part = typed == '~' ? '' : typed.substring(written.length);
+    final parent = _underHome(written);
+    final names =
+        [
+              for (final folder in _foldersThere)
+                if (folder.startsWith(parent) &&
+                    folder.length > parent.length &&
+                    !folder.substring(parent.length).contains('/'))
+                  folder.substring(parent.length),
+            ]
+            .where((name) => name.startsWith(part))
+            .where((name) => !name.startsWith('.') || part.startsWith('.'))
+            .toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return [for (final name in names.take(30)) '$written$name'];
+  }
+
+  /// As the server makes it: the project holding [folder], or one it is
+  /// in, as it is; else a new one at [folder], named [name] or after it, in
+  /// [colour]'s shades, at the end of the list. A folder that isn't there
+  /// is refused, in the server's words.
+  @override
+  Future<Project> makeProject(
+    String folder, {
+    required String name,
+    required Color colour,
+  }) async {
+    madeProjects.add((folder, name, colour));
+    if (makesWait.isNotEmpty) await makesWait.removeAt(0);
+    final path = _underHome(folder);
+    if (_projects.where((project) {
+          final held = _underHome(project.folder);
+          return path == held || path.startsWith('$held/');
+        }).firstOrNull
+        case final project?) {
+      return project;
+    }
+    if (!_foldersThere.contains(path)) throw Refused('no folder at $folder');
+    final made = Project(
+      id: ProjectId(
+        _projects.fold(0, (last, p) => math.max(last, p.id.value)) + 1,
+      ),
+      name: name.trim().isEmpty ? projectOf(path) : name.trim(),
+      folder: path,
+      palette: ProjectPalette.of(colour),
+    );
+    projects = [..._projects, made];
+    return made;
+  }
+
+  /// As the server keeps it: the project in [colour]'s shades, and every
+  /// chat of it, on every device.
+  @override
+  Future<Project> setProjectColour(ProjectId project, Color colour) async {
+    coloursPicked.add((project, colour));
+    if (coloursWait.isNotEmpty) await coloursWait.removeAt(0);
+    final palette = ProjectPalette.of(colour);
+    final coloured = _projects
+        .firstWhere((each) => each.id == project)
+        .withPalette(palette);
+    projects = [
+      for (final each in _projects) each.id == project ? coloured : each,
+    ];
+    chats = [
+      for (final chat in _chats)
+        chat.projectId == project ? chat.copyWith(palette: palette) : chat,
+    ];
+    return coloured;
   }
 
   /// The projects [chats] are in, as the server lists them when none are

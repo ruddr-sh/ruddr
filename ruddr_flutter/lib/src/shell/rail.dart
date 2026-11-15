@@ -25,6 +25,7 @@ import 'decisions_state.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
 import 'new_chat.dart';
+import 'new_project.dart';
 import 'new_team.dart';
 import 'projects_rail.dart';
 import 'rail_state.dart';
@@ -102,9 +103,10 @@ class Rail extends ConsumerWidget {
 /// + above the list, and in the phone's app bar over Home, at the form
 /// factor's size unless [small] (design page 17, +): its menu of what you
 /// can start, in plain words, each with what it does under it: New chat,
-/// New team…, whose sheet grows from it, Bring in…, and Roles and teams,
-/// in the chat area's place (A90). On the phone, its sheet, with New chat
-/// and Bring in… alone, as page 17 draws the other two on the desktop
+/// New team…, whose sheet grows from it, Bring in…, New project…, whose
+/// sheet grows from it too (A94), and Roles and teams, in the chat area's
+/// place (A90). On the phone, its sheet, with New chat, Bring in… and New
+/// project…, as page 17 draws New team… and Roles and teams on the desktop
 /// only.
 class PlusMenu extends HookConsumerWidget {
   const PlusMenu({super.key, this.small = true});
@@ -116,6 +118,7 @@ class PlusMenu extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final teaming = useState(0);
+    final projecting = useState(0);
     final plus = Popover(
       anchor: (context, toggle) => IconButtonGhost(
         glyph: Glyphs.plus,
@@ -155,8 +158,18 @@ class PlusMenu extends HookConsumerWidget {
               ref.read(bringInProvider.notifier).open();
             },
           ),
-          if (!phone) ...[
-            const MenuDivider(),
+          const MenuDivider(),
+          MenuItem(
+            glyph: Glyphs.folder,
+            label: 'New project…',
+            detail: 'Add a folder from where to manage agents',
+            onTap: () {
+              close();
+              ref.read(newProjectProvider.notifier).open();
+              projecting.value++;
+            },
+          ),
+          if (!phone)
             MenuItem(
               glyph: Glyphs.role,
               label: 'Roles and teams',
@@ -166,16 +179,15 @@ class PlusMenu extends HookConsumerWidget {
                 ref.read(rolesViewProvider.notifier).open();
               },
             ),
-          ],
         ],
       ),
     );
-    if (phone) return plus;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         plus,
-        NewTeamPopover(asked: teaming.value),
+        if (!phone) NewTeamPopover(asked: teaming.value),
+        NewProjectPopover(asked: projecting.value),
       ],
     );
   }

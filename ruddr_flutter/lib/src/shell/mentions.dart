@@ -744,8 +744,9 @@ class MentionList extends StatelessWidget {
   }
 }
 
-/// An agent's row in the list @ opens (design page 16's `.ml-r`).
-class _MentionRow extends StatefulWidget {
+/// An agent's row in the list @ opens (design page 16's `.ml-r`). The keys'
+/// row stays in sight as they move through the list.
+class _MentionRow extends StatelessWidget {
   const _MentionRow({
     required this.found,
     required this.selected,
@@ -759,31 +760,12 @@ class _MentionRow extends StatefulWidget {
   final VoidCallback onRest;
 
   @override
-  State<_MentionRow> createState() => _MentionRowState();
-}
+  Widget build(BuildContext context) =>
+      KeptInSight(kept: selected, child: _row(context));
 
-class _MentionRowState extends State<_MentionRow> {
-  @override
-  void didUpdateWidget(_MentionRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // The keys' row stays in sight as they move through the list.
-    if (widget.selected && !oldWidget.selected) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final policy in [
-          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        ]) {
-          Scrollable.ensureVisible(context, alignmentPolicy: policy);
-        }
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _row(BuildContext context) {
     final palette = Palette.of(context);
-    final (:row, :inName, :inAbout) = widget.found;
+    final (:row, :inName, :inAbout) = found;
     TextSpan marked(String text, TextRange found, TextStyle style) => TextSpan(
       style: style,
       children: found.isCollapsed || !found.isValid
@@ -800,13 +782,13 @@ class _MentionRowState extends State<_MentionRow> {
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => widget.onRest(),
+      onEnter: (_) => onRest(),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: onTap,
         child: Semantics(
           button: true,
-          selected: widget.selected,
+          selected: selected,
           label: row.mention.name,
           value: [
             row.about,
@@ -816,7 +798,7 @@ class _MentionRowState extends State<_MentionRow> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: widget.selected ? palette.hover : null,
+              color: selected ? palette.hover : null,
               borderRadius: BorderRadius.circular(Radii.control),
             ),
             child: Row(

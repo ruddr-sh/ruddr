@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -266,8 +268,35 @@ abstract interface class Backend {
 
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a
-  /// folder no project holds, or a note comes or goes.
+  /// folder no project holds, a note comes or goes, New project makes one
+  /// or a colour is picked, here or on another device (S106).
   Stream<List<Project>> watchProjects();
+
+  /// New project (agents.md, *A project of your own*; S106): the project of
+  /// [folder], absolute or under `~`, before any agent runs there, named
+  /// [name], its folder's when blank, in [colour]'s five shades. A folder a
+  /// project holds already, or a worktree or a clone of its repository,
+  /// answers that project as it is. The projects tell it as they change.
+  /// A path with no folder there is [Refused], in the server's words.
+  Future<Project> makeProject(
+    String folder, {
+    required String name,
+    required Color colour,
+  });
+
+  /// Gives [project] [colour], every avatar of its agents drawn in its five
+  /// shades on every device, and answers it as it is now. The projects tell
+  /// it as they change.
+  Future<Project> setProjectColour(ProjectId project, Color colour);
+
+  /// New project's folders: the repositories on this machine with no
+  /// project yet, as Bring in finds them, each by its name and its folder.
+  Future<List<ProjectFolder>> projectFolders();
+
+  /// Another folder…'s completion: the folders under [typed], absolute or
+  /// under `~`, each written as typed, by name, a few dozen at most, hidden
+  /// ones only once their dot is typed.
+  Future<List<String>> completeFolder(String typed);
 
   /// [project]'s notes, the last updated first.
   Future<List<Note>> notes(ProjectId project);
@@ -607,16 +636,118 @@ final class ChatListing extends UnmodifiableListView<Chat> {
 }
 
 /// Every chat. Until the first list arrives, and while the backend fails,
-/// there are none to show.
+/// there are none to show. While a colour is tried on a project
+/// ([triedPaletteProvider]), that project's chats are drawn in it. A
+/// listing the backend brings says, as the backend's does, whether the
+/// server listed every chat again; one the try alone brings says it
+/// didn't.
 final chatsProvider = StreamProvider<List<Chat>>(
-  (ref) => ref.watch(backendProvider).watchChats(),
+  (ref) => _whileTried(ref, ref.watch(backendProvider).watchChats(), (
+    chats,
+    tried, {
+    required again,
+  }) {
+    if (tried == null && !again) return chats;
+    return ChatListing([
+      for (final chat in chats)
+        if (tried != null && chat.projectId == tried.project)
+          chat.copyWith(palette: tried.palette)
+        else
+          chat,
+    ], resync: !again && chats is ChatListing && chats.resync);
+  }),
 );
 
 /// Every project, in the order they were made. Until the first list
-/// arrives there are none to show.
+/// arrives there are none to show. While a colour is tried on one
+/// ([triedPaletteProvider]), it is drawn in it.
 final projectsProvider = StreamProvider<List<Project>>(
-  (ref) => ref.watch(backendProvider).watchProjects(),
+  (ref) => _whileTried(
+    ref,
+    ref.watch(backendProvider).watchProjects(),
+    (projects, tried, {required again}) => tried == null
+        ? projects
+        : [
+            for (final project in projects)
+              if (project.id == tried.project)
+                project.withPalette(tried.palette)
+              else
+                project,
+          ],
+  ),
 );
+
+/// [listed] as the backend tells it, each list as [draw] draws it with the
+/// colour tried then, and drawn [again] each time the try changes. The
+/// stream's own events tell what changed, as the backend's do: a provider
+/// that only derived its list from the backend's would tell its listeners
+/// while Riverpod rebuilds, and one of them that opens a chat then, as New
+/// chat's does, would rebuild what it reads twice in that frame.
+Stream<List<T>> _whileTried<T>(
+  Ref ref,
+  Stream<List<T>> listed,
+  List<T> Function(List<T> listed, TriedPalette? tried, {required bool again})
+  draw,
+) {
+  // At once, so that each list comes when the backend's does.
+  final shown = StreamController<List<T>>(sync: true);
+  List<T>? last;
+  ref.listen(triedPaletteProvider, (_, tried) {
+    if (last case final list?) shown.add(draw(list, tried, again: true));
+  });
+  // Open after the backend's ends, for a try to draw its last list.
+  final told = listed.listen((list) {
+    last = list;
+    shown.add(draw(list, ref.read(triedPaletteProvider), again: false));
+  }, onError: shown.addError);
+  ref.onDispose(() {
+    told.cancel();
+    shown.close();
+  });
+  return shown.stream;
+}
+
+/// A colour tried on a project: the project, the palette it is drawn in,
+/// and what tries it, as one opening of the project's colour; null for
+/// anything.
+typedef TriedPalette = ({
+  ProjectId project,
+  ProjectPalette palette,
+  Object? by,
+});
+
+/// The colour tried on a project's avatars (agents.md, *A project of your
+/// own*): resting on a swatch in its Overview's colour, or one picked there
+/// before you leave it, draws every avatar of its agents in it, in the rail
+/// and in its chats, on this device alone, until the try ends. One at a
+/// time.
+final triedPaletteProvider = NotifierProvider<TriedPalettes, TriedPalette?>(
+  TriedPalettes.new,
+);
+
+class TriedPalettes extends Notifier<TriedPalette?> {
+  @override
+  TriedPalette? build() => null;
+
+  /// Draws [project]'s avatars in [palette] until the try ends, as [by]
+  /// tries it.
+  void tryOn(ProjectId project, ProjectPalette palette, {Object? by}) =>
+      state = (project: project, palette: palette, by: by);
+
+  /// Ends the try on [project], if it's the one tried, and [by]'s when it
+  /// names who ends it: its avatars are drawn as the projects have it
+  /// again. A try made since by another, as the project's colour opened
+  /// again, stays. Once the app is gone, as a dot that went with its
+  /// colour open ends its try after the frame, or a colour kept after the
+  /// server answers, there is none to end.
+  void end(ProjectId project, {Object? by}) {
+    if (!ref.mounted) return;
+    final tried = state;
+    if (tried == null || tried.project != project) return;
+    if (by != null && !identical(tried.by, by)) return;
+    state = null;
+  }
+}
 
 /// Every decision, in the order their agents opened them. Until the first
 /// list arrives there are none to show.

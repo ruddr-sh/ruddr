@@ -1888,7 +1888,10 @@ class SheetHead extends StatelessWidget {
 /// (design page 19's `.mi.off`). One [negative], as Delete, is in the
 /// negative's ink, its glyph too (design page 17's `.menu-i.neg`). One with
 /// a [detail] says it under its words, as +'s items do (design page 17's
-/// `.menu.plus`), as tall as its two lines.
+/// `.menu.plus`), as tall as its two lines. One that is a place, as New
+/// project's folders are, keeps its glyph chosen, its check at its end, on
+/// the raised hover's ground, and its detail, a path, is in the mono font
+/// (design page 17's round 2's `.fo`).
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
@@ -1899,12 +1902,16 @@ class MenuItem extends StatefulWidget {
     this.onTap,
     this.trailing,
     this.negative = false,
+    this.place = false,
   });
 
   final String label;
 
   /// What it does, in a line of its own under [label], muted.
   final String? detail;
+
+  /// Whether it is a place, its [detail] a path.
+  final bool place;
 
   /// Whether it does what can't be undone, in the negative's ink.
   final bool negative;
@@ -1973,26 +1980,31 @@ class _MenuItemState extends State<MenuItem> {
                 vertical: detail == null ? 0 : 7,
               ),
               decoration: BoxDecoration(
-                color: widget.chosen
+                color: widget.chosen && !widget.place
                     ? palette.accentSoft
                     : palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * t,
+                        alpha: palette.hoverRaised.a * (widget.chosen ? 1 : t),
                       ),
                 borderRadius: BorderRadius.circular(Radii.control),
               ),
               child: row,
             ),
             child: Row(
-              crossAxisAlignment: detail == null
+              crossAxisAlignment: detail == null || widget.place
                   ? CrossAxisAlignment.center
                   : CrossAxisAlignment.start,
               children: [
                 Padding(
                   // Beside its words' first line, with a detail under them.
-                  padding: EdgeInsets.only(top: detail == null ? 0 : 2),
+                  padding: EdgeInsets.only(
+                    top: detail == null || widget.place ? 0 : 2,
+                  ),
                   child: SizedBox.square(
                     dimension: glyphSize,
-                    child: switch ((widget.chosen, widget.glyph)) {
+                    child: switch ((
+                      widget.chosen && !widget.place,
+                      widget.glyph,
+                    )) {
                       (true, _) => Glyph(
                         Glyphs.check,
                         size: glyphSize,
@@ -2031,6 +2043,7 @@ class _MenuItemState extends State<MenuItem> {
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
+                                  fontFamily: widget.place ? Fonts.mono : null,
                                   fontSize: FontSizes.xs,
                                   color: palette.ink3,
                                 ),
@@ -2040,6 +2053,8 @@ class _MenuItemState extends State<MenuItem> {
                   ),
                 ),
                 ?widget.trailing,
+                if (widget.place && widget.chosen)
+                  Glyph(Glyphs.check, size: glyphSize, color: palette.ink2),
               ],
             ),
           ),

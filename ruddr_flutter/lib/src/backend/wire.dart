@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -212,14 +213,33 @@ Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
   );
 }
 
-/// [view] as the Projects view lists it.
+/// [view] as the Projects view lists it: in its colour's five shades, or
+/// its named palette while it has none (S106).
 Project projectOfView(wire.ProjectView view) => Project(
   id: ProjectId(view.id),
   name: view.name,
   folder: view.folder,
-  palette: paletteOf(view.palette),
+  palette: switch (colourOfHex(view.color)) {
+    final colour? => ProjectPalette.of(colour),
+    null => paletteOf(view.palette),
+  },
   notes: view.notes,
 );
+
+/// The colour [hex] writes, `#rrggbb` in either case; null for none, or
+/// one that isn't that.
+Color? colourOfHex(String? hex) {
+  if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
+  return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+}
+
+/// [colour] as a project keeps it, `#rrggbb` in lower case.
+String hexOfColour(Color colour) =>
+    '#${(colour.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+/// [folder] as New project offers it.
+ProjectFolder projectFolderOf(wire.ProjectFolder folder) =>
+    ProjectFolder(name: folder.name, folder: folder.folder);
 
 /// The colours [palette] names; one the app doesn't know yet is teal, as
 /// herdr's and any project's the page doesn't name.

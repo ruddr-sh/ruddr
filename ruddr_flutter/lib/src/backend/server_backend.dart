@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
@@ -54,9 +55,32 @@ final class ServerBackend implements Backend {
   /// Tells the rail's rows that a screen changed.
   final _screensChanged = StreamController<void>.broadcast(sync: true);
 
-  /// The projects as the server last listed them, in the order they were
-  /// made.
+  /// The projects as the app shows them, in the order they were made: as
+  /// the server last listed them ([_listed]), each as its stream last told
+  /// it when it did ([_told]), with the listing's count of its notes.
   var _projects = const <Project>[];
+
+  /// The projects as the server last listed them, each with its notes'
+  /// count.
+  var _listed = const <Project>[];
+
+  /// The projects as `projects.watch` last told them, by id, in the order
+  /// they were made: its snapshot, then each one made and each colour
+  /// picked, here or on another device (S106). What it tells of a project
+  /// wins over a listing, which may have been asked for before it.
+  var _told = <int, Project>{};
+
+  /// How many times the projects' stream has told of them, and the last
+  /// time it told of each, by id: a call's answer that the stream has told
+  /// news of its project since the call was asked leaves it as the stream
+  /// told it, newer than the answer.
+  var _tellings = 0;
+  final _toldAt = <int, int>{};
+
+  /// How many of the rail's rows' and the projects' watches follow the
+  /// projects' stream, which runs while one does.
+  var _following = 0;
+  StreamSubscription<wire.ProjectEvent>? _projectEvents;
 
   /// Whether the projects were listed once, or failed to be: the rail's
   /// rows wait for that, so that no avatar shows in colours it then loses.
@@ -137,10 +161,12 @@ final class ServerBackend implements Backend {
     }, onError: listener.addError);
     final screens = _screensChanged.stream.listen((_) => list());
     final projects = _projectsChanged.stream.listen((_) => list());
+    _follow();
     listener.onCancel = () async {
       await projects.cancel();
       await screens.cancel();
       await changes.cancel();
+      await _unfollow();
     };
   });
 
@@ -156,8 +182,122 @@ final class ServerBackend implements Backend {
     tell();
     final changes = _projectsChanged.stream.listen((_) => tell());
     if (!_projectsRead) _listProjects();
-    listener.onCancel = changes.cancel;
+    _follow();
+    listener.onCancel = () async {
+      await changes.cancel();
+      await _unfollow();
+    };
   });
+
+  /// Follows the projects' stream for one more watch, opening it for the
+  /// first, and again after it drops. A server from before S106, which
+  /// has none, leaves the projects to their listings.
+  void _follow() {
+    if (_following++ > 0) return;
+    _projectEvents = reconnecting(
+      _api.watchProjects,
+      wait: wait,
+    ).listen(_heard, onError: (Object _) {});
+  }
+
+  /// Stops following it for a watch, closing it after the last.
+  Future<void> _unfollow() async {
+    if (--_following > 0) return;
+    final events = _projectEvents;
+    _projectEvents = null;
+    await events?.cancel();
+  }
+
+  /// Takes what the projects' stream tells: every project, or one as it is
+  /// now.
+  void _heard(wire.ProjectEvent event) {
+    switch (event.kind) {
+      case wire.ProjectEventKind.snapshot:
+        final telling = ++_tellings;
+        _told = {
+          for (final view in event.projects ?? const <wire.ProjectView>[])
+            view.id: projectOfView(view),
+        };
+        for (final id in _told.keys) {
+          _toldAt[id] = telling;
+        }
+      case wire.ProjectEventKind.changed:
+        final view = event.project;
+        if (view == null) return;
+        _told[view.id] = projectOfView(view);
+        _toldAt[view.id] = ++_tellings;
+      case wire.ProjectEventKind.unknown:
+        return;
+    }
+    _show();
+  }
+
+  /// Shows the projects as the listing and the stream have them, and tells
+  /// of them when they changed, or when they are first known.
+  void _show() {
+    final listed = {for (final project in _listed) project.id};
+    final projects = List<Project>.unmodifiable([
+      for (final project in _listed)
+        switch (_told[project.id.value]) {
+          final told? => told.withNotes(project.notes),
+          null => project,
+        },
+      for (final project in _told.values)
+        if (!listed.contains(project.id)) project,
+    ]);
+    if (_projectsRead && listEquals(projects, _projects)) return;
+    _projects = projects;
+    _projectsRead = true;
+    _projectsChanged.add(null);
+  }
+
+  /// [view], as the server answered a call asked when the stream had told
+  /// [asked] times, shown at once as its stream would tell it; unless the
+  /// stream has told of its project since, which is newer.
+  Project _answered(wire.ProjectView view, {required int asked}) {
+    final project = projectOfView(view);
+    if ((_toldAt[view.id] ?? 0) > asked) return project;
+    _told[view.id] = project;
+    _show();
+    return project;
+  }
+
+  /// A folder the server refuses, as one with no folder there, comes as
+  /// [Refused], in its words.
+  @override
+  Future<Project> makeProject(
+    String folder, {
+    required String name,
+    required Color colour,
+  }) async {
+    final asked = _tellings;
+    try {
+      return _answered(
+        await _api.makeProject(folder, name, color: hexOfColour(colour)),
+        asked: asked,
+      );
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+  }
+
+  @override
+  Future<Project> setProjectColour(ProjectId project, Color colour) async {
+    final asked = _tellings;
+    return _answered(
+      await _api.setProjectColor(project.value, hexOfColour(colour)),
+      asked: asked,
+    );
+  }
+
+  @override
+  Future<List<ProjectFolder>> projectFolders() async => [
+    for (final folder in await _api.projectFolders()) projectFolderOf(folder),
+  ];
+
+  @override
+  Future<List<String>> completeFolder(String typed) =>
+      _api.completeFolder(typed);
 
   /// The project [id] names, as the server last listed it, if it did.
   Project? _projectOf(int? id) =>
@@ -195,18 +335,14 @@ final class ServerBackend implements Backend {
   /// server can't be reached, leaves them as they were until the next
   /// listing.
   Future<void> _readProjects() async {
-    var projects = _projects;
     try {
-      projects = List.unmodifiable([
+      _listed = List.unmodifiable([
         for (final view in await _api.projects()) projectOfView(view),
       ]);
     } catch (_) {
       // Listed again with the next snapshot, or the next unknown project.
     }
-    if (_projectsRead && listEquals(projects, _projects)) return;
-    _projects = projects;
-    _projectsRead = true;
-    _projectsChanged.add(null);
+    _show();
   }
 
   @override

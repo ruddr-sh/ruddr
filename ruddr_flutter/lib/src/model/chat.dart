@@ -627,10 +627,12 @@ class Chat {
   /// changed: [compactsAt], [agentId], [pausedAt], [compactingSince] and
   /// [stopForward] take null, as an agent that pauses, resumes or ends a
   /// compaction has them, and a stop that ends; so do [pick] and
-  /// [newsThread] when given null.
+  /// [newsThread] when given null. [palette] draws it in its project's
+  /// colours, as one tried on it.
   Chat copyWith({
     String? name,
     bool? titled,
+    ProjectPalette? palette,
     AgentState? state,
     List<Approval>? approvals,
     String? latest,
@@ -671,7 +673,7 @@ class Chat {
     titled: titled ?? this.titled,
     project: project,
     projectId: projectId,
-    palette: palette,
+    palette: palette ?? this.palette,
     state: state ?? this.state,
     approvals: approvals ?? this.approvals,
     latest: latest ?? this.latest,

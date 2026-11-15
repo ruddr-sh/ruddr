@@ -140,4 +140,92 @@ void main() {
 
     expect(colors, AvatarPalettes.serverpod);
   });
+
+  // A colour's five shades, as design page 17's round 2's family() makes
+  // them, which its own script gave for each of these colours (A94).
+
+  test(
+    'Given slate, the last swatch, '
+    'when its five shades are made, '
+    'then they are the slate Bring in draws a repository with no project in.',
+    () {
+      final shades = AvatarPalettes.familyOf(const Color(0xFF6B7280));
+
+      expect(shades, AvatarPalettes.slate);
+    },
+  );
+
+  test(
+    'Given orange, '
+    'when its five shades are made, '
+    'then they are its tint, its dark, itself, its lighter and its light, as the page makes them.',
+    () {
+      final shades = AvatarPalettes.familyOf(const Color(0xFFE0773A));
+
+      expect(shades, const [
+        Color(0xFFEAD8CD),
+        Color(0xFF542A12),
+        Color(0xFFE0773A),
+        Color(0xFFE3854F),
+        Color(0xFFDEB49B),
+      ]);
+    },
+  );
+
+  test(
+    'Given cyan, '
+    'when its five shades are made, '
+    'then its lighter one takes 0.6 lightness at most, as the page makes it.',
+    () {
+      final shades = AvatarPalettes.familyOf(const Color(0xFF1C8DB5));
+
+      expect(shades, const [
+        Color(0xFFCDE2EA),
+        Color(0xFF114355),
+        Color(0xFF1C8DB5),
+        Color(0xFF38B4E0),
+        Color(0xFF9BCDDF),
+      ]);
+    },
+  );
+
+  test('Given white, a colour with no hue, '
+      'when its five shades are made, '
+      'then they are greys, as the page makes them.', () {
+    final shades = AvatarPalettes.familyOf(const Color(0xFFFFFFFF));
+
+    expect(shades, const [
+      Color(0xFFDBDBDB),
+      Color(0xFF333333),
+      Color(0xFFFFFFFF),
+      Color(0xFF999999),
+      Color(0xFFBDBDBD),
+    ]);
+  });
+
+  test('Given a project whose colour was picked as #123456, '
+      'when its avatars\' colours are looked up, '
+      'then they are its five shades.', () {
+    final colors = AvatarPalettes.of(
+      const ProjectPalette.of(Color(0xFF123456)),
+    );
+
+    expect(colors, const [
+      Color(0xFFCEDBE8),
+      Color(0xFF153351),
+      Color(0xFF123456),
+      Color(0xFF1E5891),
+      Color(0xFF9EBDDB),
+    ]);
+  });
+
+  test('Given a project whose colour was picked as #123456, '
+      'when its dot\'s colour is looked up, '
+      'then it is #123456.', () {
+    final dot = AvatarPalettes.dotOf(
+      const ProjectPalette.of(Color(0xFF123456)),
+    );
+
+    expect(dot, const Color(0xFF123456));
+  });
 }

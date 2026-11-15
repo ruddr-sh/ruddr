@@ -64,25 +64,102 @@ abstract final class AvatarPalettes {
     Color(0xFFB9BBC1),
   ];
 
-  /// The colours of the avatars of a project with [palette], the key the
-  /// server gives it.
+  /// The colours of the avatars of a project with [palette]: the server's
+  /// named one's, or the five shades of the colour picked for it.
   static List<Color> of(ProjectPalette palette) => switch (palette) {
-    ProjectPalette.warm => larch,
-    ProjectPalette.green => fieldNotebook,
-    ProjectPalette.purple => pebbleSync,
-    ProjectPalette.blue => serverpod,
-    ProjectPalette.teal => herdr,
+    NamedPalette.warm => larch,
+    NamedPalette.green => fieldNotebook,
+    NamedPalette.purple => pebbleSync,
+    NamedPalette.blue => serverpod,
+    NamedPalette.teal => herdr,
+    PickedPalette(:final colour) => familyOf(colour),
   };
 
   /// The colour of a project with [palette] on its own, as its dot in the
-  /// list of projects (app.css's `.pdot`, the page's `--pc`).
+  /// list of projects (app.css's `.pdot`, the page's `--pc`): its main
+  /// colour, the one a swatch held by it compares.
   static Color dotOf(ProjectPalette palette) => switch (palette) {
-    ProjectPalette.warm => const Color(0xFFD45A68),
-    ProjectPalette.green => const Color(0xFF3D8A5A),
-    ProjectPalette.purple => const Color(0xFF7A5BD3),
-    ProjectPalette.blue => const Color(0xFF2F6FCF),
-    ProjectPalette.teal => const Color(0xFF24898A),
+    NamedPalette.warm => const Color(0xFFD45A68),
+    NamedPalette.green => const Color(0xFF3D8A5A),
+    NamedPalette.purple => const Color(0xFF7A5BD3),
+    NamedPalette.blue => const Color(0xFF2F6FCF),
+    NamedPalette.teal => const Color(0xFF24898A),
+    PickedPalette(:final colour) => colour,
   };
+
+  /// The colours New project and a project's Overview offer (agents.md,
+  /// *A project of your own*), each a hue's main colour by its name, rose to
+  /// slate, in their order.
+  static const swatches = [
+    (colour: Color(0xFFD45A68), name: 'rose'),
+    (colour: Color(0xFFE0773A), name: 'orange'),
+    (colour: Color(0xFFD9A21B), name: 'amber'),
+    (colour: Color(0xFF97A52B), name: 'olive'),
+    (colour: Color(0xFF3D8A5A), name: 'green'),
+    (colour: Color(0xFF24898A), name: 'teal'),
+    (colour: Color(0xFF1C8DB5), name: 'cyan'),
+    (colour: Color(0xFF2F6FCF), name: 'blue'),
+    (colour: Color(0xFF5160C8), name: 'indigo'),
+    (colour: Color(0xFF7A5BD3), name: 'purple'),
+    (colour: Color(0xFFB04FA8), name: 'magenta'),
+    (colour: Color(0xFF6B7280), name: 'slate'),
+  ];
+
+  /// The five shades made from [main], as design page 17's round 2 makes
+  /// them (its `family()`), in HSL: a tint at its hue, 0.55 of its
+  /// saturation and 0.86 lightness; a dark at 0.9 of its saturation, at
+  /// most 1, and 0.2; [main] itself; a lighter one at its saturation and
+  /// its lightness + 0.14, at most 0.6; and a light one at 0.7 of its
+  /// saturation and 0.74. Each colour's are made once, so that its avatars
+  /// keep one list of them.
+  static List<Color> familyOf(Color main) =>
+      _families[main.toARGB32()] ??= List.unmodifiable(_family(main));
+
+  static final _families = <int, List<Color>>{};
+
+  static List<Color> _family(Color main) {
+    final (hue, saturation, lightness) = _hslOf(main);
+    return [
+      _ofHsl(hue, saturation * .55, .86),
+      _ofHsl(hue, math.min(1, saturation * .9), .2),
+      main,
+      _ofHsl(hue, saturation, math.min(.6, lightness + .14)),
+      _ofHsl(hue, saturation * .7, .74),
+    ];
+  }
+
+  /// [colour]'s hue in degrees, its saturation and its lightness, each
+  /// lightness and saturation from 0 to 1, as the page reads them.
+  static (double, double, double) _hslOf(Color colour) {
+    final (r, g, b) = (colour.r, colour.g, colour.b);
+    final most = math.max(r, math.max(g, b));
+    final least = math.min(r, math.min(g, b));
+    final lightness = (most + least) / 2;
+    if (most == least) return (0, 0, lightness);
+    final span = most - least;
+    final saturation = lightness > .5
+        ? span / (2 - most - least)
+        : span / (most + least);
+    final hue = most == r
+        ? (g - b) / span + (g < b ? 6 : 0)
+        : most == g
+        ? (b - r) / span + 2
+        : (r - g) / span + 4;
+    return (hue * 60, saturation, lightness);
+  }
+
+  /// The colour at [hue], [saturation] and [lightness], each channel
+  /// rounded to a whole step, as the page writes it in hex.
+  static Color _ofHsl(double hue, double saturation, double lightness) {
+    final a = saturation * math.min(lightness, 1 - lightness);
+    int channel(int n) {
+      final k = (n + hue / 30) % 12;
+      final step = math.max(-1.0, math.min(math.min(k - 3, 9 - k), 1.0));
+      return (255 * (lightness - a * step)).round();
+    }
+
+    return Color.fromARGB(255, channel(0), channel(8), channel(4));
+  }
 }
 
 /// Boring Avatars' beam (MIT), as the shell page draws it: a face on a body

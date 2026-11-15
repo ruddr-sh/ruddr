@@ -168,11 +168,27 @@ class _AvatarState extends State<Avatar> {
       AvatarMark.stop => palette.negative,
       null => null,
     };
+    final short = Motion.of(context).short;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: widget.ring ?? palette.surface),
-      duration: turning ? Duration.zero : Motion.of(context).short,
+      duration: turning ? Duration.zero : short,
       curve: Motion.curve,
-      builder: (context, ground, _) => _marked(ground!, mark, moves),
+      // Its colours change as a small change of state does (motion.md), as
+      // a colour tried or picked on its project draws it (A94): each part
+      // goes from its old colour to its new one, the face staying.
+      builder: (context, ground, _) => TweenAnimationBuilder<_Colours>(
+        tween: _ColoursTween(end: _Colours(widget.colors)),
+        duration: short,
+        curve: Motion.curve,
+        builder: (context, colours, _) => _marked(
+          ground!,
+          mark,
+          moves,
+          listEquals(colours.list, widget.colors)
+              ? _beam
+              : Beam(widget.seed, colours.list),
+        ),
+      ),
     );
   }
 
@@ -186,99 +202,141 @@ class _AvatarState extends State<Avatar> {
     return Motion.loopCurve.transform(t < .5 ? 2 * t : 2 - 2 * t);
   }
 
-  /// The avatar on [ground], with its [mark] and its loops: on whole pixels
-  /// of the screen, so that its rim is as sharp on every side, and rising
-  /// from there through fractions of a pixel.
-  Widget _marked(Color ground, Color? mark, bool moves) {
+  /// The avatar on [ground], with its [mark] and its loops, its [beam] in
+  /// the colours it stands in: on whole pixels of the screen, so that its
+  /// rim is as sharp on every side, and rising from there through fractions
+  /// of a pixel.
+  Widget _marked(Color ground, Color? mark, bool moves, Beam beam) {
     final palette = Palette.of(context);
     return SizedBox.square(
       dimension: widget.size,
-      child: WholePixelSquare(child: _parts(ground, mark, moves, palette)),
+      child: WholePixelSquare(
+        child: _parts(ground, mark, moves, palette, beam),
+      ),
     );
   }
 
   /// Its beam, its rings and its dot, filling its square.
-  Widget _parts(Color ground, Color? mark, bool moves, Palette palette) =>
-      Stack(
-        clipBehavior: Clip.none,
-        fit: StackFit.expand,
-        children: [
-          if (widget.working && !widget.quiet)
-            // Working where nothing may move, or while the window isn't
-            // focused: a ring of the ground, then one of ink (app.css,
-            // reduced motion), which comes and goes as a small change of
-            // state does (motion.md).
-            Positioned.fill(
-              child: ShownFade(
-                shown: !moves,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(color: palette.ink3, spreadRadius: 3),
-                      BoxShadow(color: ground, spreadRadius: 1.5),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          // The fade around the rise, not under it: the fade keeps a layer
-          // of its own, and the desktop's renderer puts a layer on whole
-          // pixels of the screen, so a rise that moved it would step a pixel
-          // at a time (A50). Under the fade, the rise is drawn into the
-          // layer's picture, through fractions of a pixel.
-          AnimatedOpacity(
-            opacity: widget.dim ? Avatar.faded : 1,
-            duration: Motion.of(context).short,
-            curve: Motion.curve,
-            child: AnimatedBuilder(
-              animation: _bob,
-              // It rises 2 px from half a pixel low, and comes back as
-              // slowly.
-              builder: (context, beam) => Transform.translate(
-                offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
-                child: beam,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: widget.ringed
-                      ? [BoxShadow(color: ground, spreadRadius: 1.5)]
-                      : null,
-                ),
-                child: CustomPaint(
-                  painter: _AvatarPainter(
-                    beam: _beam,
-                    look: _look,
-                    round: Motion.of(context).look,
-                    moves: moves,
-                    quiet: widget.quiet,
-                    ink: palette.ink3,
-                  ),
-                ),
+  Widget _parts(
+    Color ground,
+    Color? mark,
+    bool moves,
+    Palette palette,
+    Beam beam,
+  ) => Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.expand,
+    children: [
+      if (widget.working && !widget.quiet)
+        // Working where nothing may move, or while the window isn't
+        // focused: a ring of the ground, then one of ink (app.css,
+        // reduced motion), which comes and goes as a small change of
+        // state does (motion.md).
+        Positioned.fill(
+          child: ShownFade(
+            shown: !moves,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(color: palette.ink3, spreadRadius: 3),
+                  BoxShadow(color: ground, spreadRadius: 1.5),
+                ],
               ),
             ),
           ),
-          if (mark != null)
-            // A dot over the corner, 2 px past it, ringed by the ground: 10
-            // px, or 7 on a team's avatars (app.css's `.av.xs .st`).
-            Positioned(
-              right: -2,
-              bottom: -2,
-              width: _small ? 7 : 10,
-              height: _small ? 7 : 10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: mark,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: ground, spreadRadius: _small ? 1.5 : 2),
-                  ],
-                ),
+        ),
+      // The fade around the rise, not under it: the fade keeps a layer
+      // of its own, and the desktop's renderer puts a layer on whole
+      // pixels of the screen, so a rise that moved it would step a pixel
+      // at a time (A50). Under the fade, the rise is drawn into the
+      // layer's picture, through fractions of a pixel.
+      AnimatedOpacity(
+        opacity: widget.dim ? Avatar.faded : 1,
+        duration: Motion.of(context).short,
+        curve: Motion.curve,
+        child: AnimatedBuilder(
+          animation: _bob,
+          // It rises 2 px from half a pixel low, and comes back as
+          // slowly.
+          builder: (context, beam) => Transform.translate(
+            offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
+            child: beam,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: widget.ringed
+                  ? [BoxShadow(color: ground, spreadRadius: 1.5)]
+                  : null,
+            ),
+            child: CustomPaint(
+              painter: _AvatarPainter(
+                beam: beam,
+                look: _look,
+                round: Motion.of(context).look,
+                moves: moves,
+                quiet: widget.quiet,
+                ink: palette.ink3,
               ),
             ),
-        ],
-      );
+          ),
+        ),
+      ),
+      if (mark != null)
+        // A dot over the corner, 2 px past it, ringed by the ground: 10
+        // px, or 7 on a team's avatars (app.css's `.av.xs .st`).
+        Positioned(
+          right: -2,
+          bottom: -2,
+          width: _small ? 7 : 10,
+          height: _small ? 7 : 10,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: mark,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(color: ground, spreadRadius: _small ? 1.5 : 2),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// An avatar's colours, compared by what they are rather than by which list
+/// holds them, so that a list made again with the same colours moves
+/// nothing.
+@immutable
+class _Colours {
+  const _Colours(this.list);
+
+  final List<Color> list;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Colours && listEquals(other.list, list);
+
+  @override
+  int get hashCode => Object.hashAll(list);
+}
+
+/// From one avatar's colours to another's, each in its place; to a list of
+/// another length at once.
+class _ColoursTween extends Tween<_Colours> {
+  _ColoursTween({super.end});
+
+  @override
+  _Colours lerp(double t) {
+    final from = begin!.list;
+    final to = end!.list;
+    if (from.length != to.length) return end!;
+    return _Colours([
+      for (var index = 0; index < to.length; index++)
+        Color.lerp(from[index], to[index], t)!,
+    ]);
+  }
 }
 
 /// The clock working avatars' loops step on (avatars.md, *Light on the

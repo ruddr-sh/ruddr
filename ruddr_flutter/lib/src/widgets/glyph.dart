@@ -296,6 +296,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-folder` (design page 17's round 2): a folder, its tab on top.
+  static const folder = GlyphData([
+    PathMark(
+      'M2 4.5c0-.8.7-1.5 1.5-1.5h3l1.5 1.5h4.5c.8 0 1.5.7 1.5 1.5v5.5'
+      'c0 .8-.7 1.5-1.5 1.5h-9C2.7 13 2 12.3 2 11.5z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-role` (design page 17): a role, a file with its lines.
   static const role = GlyphData([
     PathMark(

@@ -37,6 +37,7 @@ import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
+import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'rail_state.dart';
 import 'team.dart';
@@ -218,8 +219,9 @@ class _DecisionsHeader extends ConsumerWidget {
   }
 }
 
-/// The Overview's header: the project's name, how many chats and agents it
-/// has and its folder, and New chat, which opens a new chat in it.
+/// The Overview's header: the project's dot, which opens its colour (A94),
+/// its name, how many chats and agents it has and its folder, and New
+/// chat, which opens a new chat in it.
 class _OverviewHeader extends ConsumerWidget {
   const _OverviewHeader({required this.project});
 
@@ -245,6 +247,8 @@ class _OverviewHeader extends ConsumerWidget {
     ];
     return Row(
       children: [
+        ProjectColourDot(project: project),
+        const SizedBox(width: 8),
         Expanded(
           child: _Heading(
             title: project.name,
