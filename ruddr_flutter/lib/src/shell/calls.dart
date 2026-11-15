@@ -18,7 +18,6 @@ import 'pages_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
 import 'system_notifications.dart';
-import 'time.dart';
 import 'window_frame.dart';
 
 /// How long without input, keyboard or mouse, before the PC counts as left
@@ -137,7 +136,7 @@ class Calls extends HookConsumerWidget {
         case null:
       }
     });
-    _usePush(ref, place, latestShows);
+    _usePush(ref, latestShows);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -242,10 +241,11 @@ void Function(Call) _useNotifications(
 /// The phone's push (calls.md, *A42's answers* and its precision 2): its
 /// token registered at each start and refresh, the permission to notify
 /// asked for, each notification you tap opening its item, and, in front,
-/// each notification taken down whose item no longer waits, once the list
-/// that would hold it was read after it was posted. A finished turn's goes
-/// as the phone comes to the front. Decisions show as [shows] says now.
-void _usePush(WidgetRef ref, AppPlace place, ObjectRef<DecisionShows> shows) {
+/// each notification of a call FCM says stopped waiting on you taken down
+/// (S112; L139). Coming to the front takes none down: only a call's gone,
+/// your own swipe or your tap does (the owner, 2026-11-15). Decisions show
+/// as [shows] says now.
+void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
   final push = ref.watch(pushProvider);
   final backend = ref.watch(backendProvider);
   useEffect(() {
@@ -267,41 +267,19 @@ void _usePush(WidgetRef ref, AppPlace place, ObjectRef<DecisionShows> shows) {
       (item) =>
           openItem(ref, item.chat, decision: item.decision, shows: shows.value),
     );
+    final gone = push.gone.listen(
+      (item) => unawaited(() async {
+        for (final shown in await push.showing()) {
+          if (shown.item == item) await push.remove(shown);
+        }
+      }()),
+    );
     return () {
       unawaited(tokens.cancel());
       unawaited(taps.cancel());
+      unawaited(gone.cancel());
     };
   }, [push, backend]);
-  // When each list was last read, as what's waiting changed.
-  final clock = ref.watch(clockProvider);
-  final chatsRead = useRef<DateTime?>(null);
-  final decisionsRead = useRef<DateTime?>(null);
-  ref
-    ..listen(chatsProvider, (_, next) {
-      if (next.hasValue) chatsRead.value = clock.now();
-    })
-    ..listen(decisionsProvider, (_, next) {
-      if (next.hasValue) decisionsRead.value = clock.now();
-    });
-  final waiting = ref.watch(waitingItemsProvider);
-  useEffect(() {
-    if (push == null || !place.front) return null;
-    unawaited(() async {
-      for (final shown in await push.showing()) {
-        final item = shown.item;
-        final read = switch (item.type) {
-          CallType.decision || CallType.reply => decisionsRead.value,
-          _ => chatsRead.value,
-        };
-        final answered =
-            waiting != null &&
-            !waiting.contains(item) &&
-            (read?.isAfter(shown.posted) ?? false);
-        if (!_listed(item) || answered) await push.remove(shown);
-      }
-    }());
-    return null;
-  }, [push, waiting, place.front]);
 }
 
 /// Where the app is now, for the server's routing (calls.md, *A42's

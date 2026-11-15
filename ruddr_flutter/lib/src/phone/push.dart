@@ -31,6 +31,10 @@ abstract interface class Push {
   /// first.
   Stream<CallItem> get tapped;
 
+  /// The item of each call FCM says stopped waiting on you while the app
+  /// is in front (S112), whose notification goes.
+  Stream<CallItem> get gone;
+
   /// The calls' notifications showing now.
   Future<List<PushedCall>> showing();
 
@@ -88,6 +92,12 @@ String payloadOf(CallItem item, DateTime posted) =>
   }
   return null;
 }
+
+/// The item a call's gone names (S112): the data of its push, with
+/// `gone: "1"`, once the call stopped waiting on you. Null for a call's
+/// own push, or a message that isn't a call's.
+CallItem? goneOf(Map<String, Object?> data) =>
+    data['gone'] == '1' ? CallItem.fromData(data) : null;
 
 /// The one channel the calls' notifications go to, at high importance, so
 /// that each comes as a heads-up.
@@ -174,6 +184,14 @@ final class CallNotifications {
   Future<void> remove(PushedCall call) =>
       _plugin.cancel(id: call.id, tag: call.tag);
 
+  /// Takes down each notification of [item] showing, by the id and the
+  /// tag it was posted with; with none, does nothing.
+  Future<void> takeDown(CallItem item) async {
+    for (final shown in await showing()) {
+      if (shown.item == item) await remove(shown);
+    }
+  }
+
   /// Asks Android for its permission to notify, while it isn't given.
   Future<void> askPermission() async {
     await _android?.requestNotificationsPermission();
@@ -188,10 +206,17 @@ final class CallNotifications {
 /// FCM's handler of a data message while the app is behind or gone (SPEC
 /// §24; calls.md, *A42's answers*): it reads the call's words from the
 /// server within [readWithin] and posts its notification, or the kind
-/// alone. A message in front is FCM's onMessage's, which the app drops: its
-/// stream shows the call there.
+/// alone. A call's gone (S112) posts nothing and takes its notification
+/// down. A message in front is FCM's onMessage's: the app drops a call's,
+/// as its stream shows the call there, and takes a gone's down ([Push.gone]).
 @pragma('vm:entry-point')
 Future<void> onPushBehind(RemoteMessage message) async {
+  if (goneOf(message.data) case final gone?) {
+    final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+    await notifications.start();
+    await notifications.takeDown(gone);
+    return;
+  }
   final item = CallItem.fromData(message.data);
   if (item == null) return;
   Call? call;
@@ -221,6 +246,7 @@ final class FirebasePush implements Push {
 
   final CallNotifications _notifications;
   final _tapped = StreamController<CallItem>.broadcast();
+  final _gone = StreamController<CallItem>.broadcast();
 
   /// What was tapped before anything listened, as the tap that started the
   /// app.
@@ -243,6 +269,9 @@ final class FirebasePush implements Push {
     final push = FirebasePush._(
       CallNotifications(FlutterLocalNotificationsPlugin()),
     );
+    FirebaseMessaging.onMessage.listen((message) {
+      if (goneOf(message.data) case final gone?) push._gone.add(gone);
+    });
     await push._notifications.start(onTap: push._open);
     if (await push._notifications.launchTap() case final tap?) {
       push._open(tap);
@@ -291,6 +320,9 @@ final class FirebasePush implements Push {
     final heard = _tapped.stream.listen(listener.add);
     listener.onCancel = heard.cancel;
   });
+
+  @override
+  Stream<CallItem> get gone => _gone.stream;
 
   @override
   Future<List<PushedCall>> showing() => _notifications.showing();

@@ -167,7 +167,8 @@ class FakePresence implements PcPresence {
 }
 
 /// The phone's push as a test stands it in: FCM's token, its refreshes,
-/// Android's permission, the notifications showing, and each tap on one.
+/// Android's permission, the notifications showing, each tap on one, and
+/// each call's gone FCM tells the app in front.
 class FakePush implements Push {
   FakePush({this.first});
 
@@ -203,6 +204,15 @@ class FakePush implements Push {
 
   /// Taps the notification of [item].
   void tap(CallItem item) => _tapped.add(item);
+
+  final _gone = StreamController<CallItem>.broadcast();
+
+  @override
+  Stream<CallItem> get gone => _gone.stream;
+
+  /// Tells the app in front that [item]'s call stopped waiting on you, as
+  /// FCM does with its gone.
+  void tellGone(CallItem item) => _gone.add(item);
 
   @override
   Future<List<PushedCall>> showing() async => [...notifications];

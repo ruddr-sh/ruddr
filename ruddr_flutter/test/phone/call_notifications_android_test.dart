@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -107,4 +108,88 @@ void main() {
 
     expect(android.shown, isEmpty);
   });
+
+  test(
+    "Given Search's decision's and Retry fix's Allow?'s notifications showing on Android, "
+    "when FCM brings Search's decision's gone while the app is behind, "
+    "then Retry fix's alone shows.",
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await notifications.post(
+        CallsPage.searchDecision.item,
+        CallsPage.searchDecision,
+        posted: CallsPage.at,
+      );
+      await notifications.post(
+        CallsPage.retryPush.item,
+        CallsPage.retryPush,
+        posted: CallsPage.at,
+      );
+
+      await onPushBehind(
+        RemoteMessage(
+          data: {...CallsPage.searchDecision.item.data, 'gone': '1'},
+        ),
+      );
+
+      expect(
+        [for (final (_, id) in android.shown.keys) id],
+        [CallsPage.retryPush.id],
+      );
+    },
+  );
+
+  test("Given Retry fix's Allow?'s notification showing on Android, "
+      "when FCM brings Search's decision's gone while the app is behind, "
+      "then Retry fix's still shows, and nothing is posted.", () async {
+    final android = FakeAndroidNotifications(messenger);
+    final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+    await notifications.start();
+    await notifications.post(
+      CallsPage.retryPush.item,
+      CallsPage.retryPush,
+      posted: CallsPage.at,
+    );
+
+    await onPushBehind(
+      RemoteMessage(data: {...CallsPage.searchDecision.item.data, 'gone': '1'}),
+    );
+
+    expect(
+      [for (final (_, id) in android.shown.keys) id],
+      [CallsPage.retryPush.id],
+    );
+  });
+
+  test(
+    "Given Retry fix's Allow?'s notification showing on Android, "
+    "when FCM brings Search's decision's own push while the app is behind and the server refuses its read, "
+    "then Search's decision's notification shows too, its kind alone.",
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await notifications.post(
+        CallsPage.retryPush.item,
+        CallsPage.retryPush,
+        posted: CallsPage.at,
+      );
+
+      // The test binding answers every request with a 400.
+      await onPushBehind(
+        RemoteMessage(data: CallsPage.searchDecision.item.data),
+      );
+
+      expect(
+        [for (final shown in android.shown.values) shown['title']],
+        [CallsPage.retryPush.heading, 'Decision'],
+      );
+    },
+  );
 }

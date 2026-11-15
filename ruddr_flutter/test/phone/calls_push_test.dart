@@ -38,13 +38,6 @@ class SilentBackend extends FakeBackend {
   Future<Call?> readCall(CallItem item) => Completer<Call?>().future;
 }
 
-/// P10's item, a decision the decisions page's lists don't have.
-final p10 = CallItem(
-  CallType.decision,
-  DecisionsPage.p10.chat,
-  decision: DecisionsPage.p10.id,
-);
-
 void main() {
   testWidgets("Given the phone with push and FCM's token fcm-1, "
       'when the app starts, '
@@ -145,17 +138,75 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's decision's notification, posted before the app started, and the decision settled since, "
-    'when the app starts in front, '
-    'then the notification is taken down.',
+    "Given the phone app in front, with Search's decision's and Retry fix's Allow?'s notifications showing, "
+    "when FCM tells it Search's decision stopped waiting on you, "
+    "then Search's decision's notification is taken down and Retry fix's stays.",
+    (tester) async {
+      final push = FakePush(first: 'fcm-1');
+      push.notifications.addAll([
+        (
+          id: 42,
+          tag: null,
+          item: CallsPage.searchDecision.item,
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+        (
+          id: 43,
+          tag: null,
+          item: CallsPage.retryPush.item,
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+      ]);
+      await startWithPush(tester, callsBackend(), push);
+
+      push.tellGone(CallsPage.searchDecision.item);
+      await deliver(tester);
+
+      expect([for (final shown in push.notifications) shown.id], [43]);
+    },
+  );
+
+  testWidgets(
+    "Given the phone app in front, with Retry fix's Allow?'s notification showing alone, "
+    "when FCM tells it Search's decision stopped waiting on you, "
+    'then no notification is taken down.',
     (tester) async {
       final push = FakePush(first: 'fcm-1');
       push.notifications.add((
-        id: 42,
+        id: 43,
         tag: null,
-        item: CallsPage.searchDecision.item,
+        item: CallsPage.retryPush.item,
         posted: CallsPage.at.subtract(const Duration(minutes: 2)),
       ));
+      await startWithPush(tester, callsBackend(), push);
+
+      push.tellGone(CallsPage.searchDecision.item);
+      await deliver(tester);
+
+      expect(push.removed, isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given Search's decision's and Cadernos's finished turn's notifications, posted before the app started, and the decision settled since, "
+    'when the app starts in front, '
+    'then neither is taken down.',
+    (tester) async {
+      final push = FakePush(first: 'fcm-1');
+      push.notifications.addAll([
+        (
+          id: 42,
+          tag: null,
+          item: CallsPage.searchDecision.item,
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+        (
+          id: 44,
+          tag: null,
+          item: CallsPage.cadernosFinished.item,
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+      ]);
       final backend = callsBackend(
         decisions: DecisionsPage.decisionsWith(
           DecisionsPage.search.copyWith(state: DecisionState.settled),
@@ -164,94 +215,49 @@ void main() {
 
       await startWithPush(tester, backend, push);
 
-      expect(push.removed, [42]);
-    },
-  );
-
-  testWidgets(
-    "Given Search's decision's notification, posted before the app started, and the decision still waiting, "
-    'when the app starts in front, '
-    'then the notification stays.',
-    (tester) async {
-      final push = FakePush(first: 'fcm-1');
-      push.notifications.add((
-        id: 42,
-        tag: null,
-        item: CallsPage.searchDecision.item,
-        posted: CallsPage.at.subtract(const Duration(minutes: 2)),
-      ));
-
-      await startWithPush(tester, callsBackend(), push);
-
       expect(push.removed, isEmpty);
     },
   );
 
   testWidgets(
-    "Given Cadernos's finished turn's notification, posted before the app started, "
-    'when the app starts in front, '
-    'then the notification is taken down.',
-    (tester) async {
-      final push = FakePush(first: 'fcm-1');
-      push.notifications.add((
-        id: 44,
-        tag: null,
-        item: CallsPage.cadernosFinished.item,
-        posted: CallsPage.at.subtract(const Duration(minutes: 2)),
-      ));
-
-      await startWithPush(tester, callsBackend(), push);
-
-      expect(push.removed, [44]);
-    },
-  );
-
-  testWidgets(
-    "Given the phone app behind, and P10's notification posted after its lists were last read, which don't have P10, "
-    'when the app comes back to the front, '
-    'then the notification stays.',
-    (tester) async {
-      final push = FakePush(first: 'fcm-1');
-      await startWithPush(tester, callsBackend(), push);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump(const Duration(minutes: 1));
-      push.notifications.add((
-        id: 50,
-        tag: null,
-        item: p10,
-        posted: CallsPage.at.add(const Duration(seconds: 30)),
-      ));
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await deliver(tester);
-
-      expect(push.removed, isEmpty);
-    },
-  );
-
-  testWidgets(
-    "Given the phone app in front, with P10's notification posted after its lists were last read, which don't have P10, "
-    'when the decisions are read again, still without P10, '
-    'then the notification is taken down.',
+    "Given the phone app behind, Search's decision settled, with its notification, Cadernos's finished turn's and Retry fix's Allow?'s posted since its lists were read, "
+    'when the app comes back to the front and reads them again, '
+    'then no notification is taken down.',
     (tester) async {
       final push = FakePush(first: 'fcm-1');
       final backend = callsBackend();
       await startWithPush(tester, backend, push);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump(const Duration(minutes: 1));
-      push.notifications.add((
-        id: 50,
-        tag: null,
-        item: p10,
-        posted: CallsPage.at.add(const Duration(seconds: 30)),
-      ));
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.search.copyWith(state: DecisionState.settled),
+      );
+      push.notifications.addAll([
+        (
+          id: 42,
+          tag: null,
+          item: CallsPage.searchDecision.item,
+          posted: CallsPage.at.add(const Duration(seconds: 30)),
+        ),
+        (
+          id: 44,
+          tag: null,
+          item: CallsPage.cadernosFinished.item,
+          posted: CallsPage.at.add(const Duration(seconds: 30)),
+        ),
+        (
+          id: 43,
+          tag: null,
+          item: CallsPage.retryPush.item,
+          posted: CallsPage.at.add(const Duration(seconds: 30)),
+        ),
+      ]);
+
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await deliver(tester);
-
-      backend.decisions = DecisionsPage.decisions;
       await deliver(tester);
 
-      expect(push.removed, [50]);
+      expect(push.removed, isEmpty);
     },
   );
 
