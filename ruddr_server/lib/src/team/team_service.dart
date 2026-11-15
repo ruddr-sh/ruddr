@@ -438,14 +438,22 @@ final class TeamService {
   /// the template gives its own. A member is named as the template names
   /// it, else after its role, numbered when taken (`implementer-2`). The
   /// roles are the project's own that holds [cwd] when it has them, else
-  /// yours, each read before anything starts. Returns the coordinator's
-  /// agent; a member that doesn't start is logged, and the rest go on.
+  /// yours, each read before anything starts. Each chat takes the face its
+  /// agent's [TeamTemplateAgent.avatarSeed] gives, the one New team's sheet
+  /// showed it with, and the coordinator's chat [name] (S108), as a session
+  /// coming in takes its own (S100); without them, a drawn face, and the
+  /// name its agent gives it. Returns the coordinator's agent; a member
+  /// that doesn't start is logged, and the rest go on.
   ///
   /// Throws [AgentException] `invalid` for a coordinator with neither a
   /// role nor an agent, a member's name that isn't an hc name, or is
   /// `coordinator` or taken in the template, a role there's none of; and
   /// what the coordinator's launch throws.
-  Future<AgentView> startTeam(String cwd, TeamTemplate template) async {
+  Future<AgentView> startTeam(
+    String cwd,
+    TeamTemplate template, {
+    String? name,
+  }) async {
     await agents.untilRead();
     final roles = agents.roles;
     if (roles == null) throw _invalid('this server keeps no roles');
@@ -488,6 +496,8 @@ final class TeamService {
         role: lead.role,
         model: lead.model,
         effort: lead.effort,
+        avatarSeed: lead.avatarSeed,
+        name: name,
       ),
     );
     for (final (:name, :kind, :agent) in members) {
@@ -499,6 +509,7 @@ final class TeamService {
             role: agent.role,
             model: agent.model,
             effort: agent.effort,
+            avatarSeed: agent.avatarSeed,
           ),
           coordinatorChatId: coordinator.chatId,
           name: name,

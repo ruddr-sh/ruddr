@@ -9,3 +9,7 @@ fields:
   agent: AgentKind?
   model: String?
   effort: String?
+  ### The face New team's sheet showed it with (S108; agents.md,
+  ### Templates), its chat's from the start; else one drawn as a new chat's.
+  ### The sheet's, for one start: a template's file never keeps it.
+  avatarSeed: String?

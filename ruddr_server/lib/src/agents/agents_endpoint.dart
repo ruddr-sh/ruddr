@@ -153,13 +153,15 @@ class AgentsEndpoint extends Endpoint {
 
   /// New team from [template] in [cwd] (S101; agents.md, Templates): its
   /// coordinator, then each member, idle, each in its role, as the
-  /// template, as the sheet left it, gives them. Returns the coordinator's
-  /// agent.
+  /// template, as the sheet left it, gives them: each chat with the face
+  /// the sheet showed it with, and the coordinator's chat [name] (S108).
+  /// Returns the coordinator's agent.
   Future<AgentView> startTeam(
     Session session,
     String cwd,
-    TeamTemplate template,
-  ) => RuddrServices.team.startTeam(cwd, template);
+    TeamTemplate template, {
+    String? name,
+  }) => RuddrServices.team.startTeam(cwd, template, name: name);
 
   /// Pause all, the handbrake (§21; shell.md, A handbrake, not a button):
   /// refused while any agent is blocked, on an Allow? or its own dialog,

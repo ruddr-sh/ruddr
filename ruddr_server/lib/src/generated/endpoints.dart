@@ -516,6 +516,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_izi3j5yl.TeamTemplate>(),
               nullable: false,
             ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -526,6 +531,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['cwd'],
                     params['template'],
+                    name: params['name'],
                   ),
         ),
         'pauseAll': _is.MethodConnector(

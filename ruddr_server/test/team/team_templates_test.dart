@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -12,12 +13,13 @@ import 'support/team_support.dart';
 /// Teams from templates (S101; agents.md, Templates): a project's own role
 /// takes the place of yours of the same name in that project, for a chat
 /// and a member alike; a team template starts its coordinator and members,
-/// idle, each in its role; Save as a template writes one from a running
-/// team.
+/// idle, each in its role, with the faces and the coordinator's name New
+/// team's sheet showed (S108); Save as a template writes one from a running
+/// team, and no template's file keeps a face.
 void main() {
   withServerpod(
     'Teams from templates',
-    (sessionBuilder, _) {
+    (sessionBuilder, endpoints) {
       /// The projects, as the server finds them.
       ProjectService projectsOf() => ProjectService(
         withSession: <T>(action) => action(sessionBuilder.build()),
@@ -40,6 +42,13 @@ void main() {
       /// The argv of hc's latest run for chat [chatId].
       List<String> argvOf(ChatWorld world, int chatId) =>
           (runOf(world.core, chatId)['argv']! as List).cast<String>();
+
+      /// Chat [lead]'s members, oldest first.
+      List<Chat> membersOf(ChatWorld world, int lead) =>
+          world.agents.chats.values
+              .where((chat) => chat.coordinatorChatId == lead)
+              .toList()
+            ..sort((a, b) => a.id!.compareTo(b.id!));
 
       group(
         'Given your implementer on Claude, "You implement the task.", and a repository whose own implementer is on Codex, "You implement here.", its coordinator running there,',
@@ -210,6 +219,184 @@ void main() {
                     [isEmpty, isEmpty],
                   );
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your implementer on Claude and your reviewer on Codex, a repository, and New team served by the endpoints,',
+        () {
+          late ChatWorld world;
+          late String repository;
+
+          setUpAll(() async {
+            repository = await gitRepository(name: 'app');
+            world = await teamWorld(sessionBuilder, projects: projectsOf());
+            RuddrServices.team = world.team;
+            addTearDown(() => RuddrServices.team = null);
+          });
+
+          group(
+            'when a team starts there as New team\'s sheet showed it, the coordinator\'s chat named "Build the app": its coordinator on Claude with the face ak3v, an implementer with the face am7q and a reviewer with the face ar2x,',
+            () {
+              late Chat lead;
+              late List<Chat> members;
+
+              setUpAll(() async {
+                final started = await endpoints.agents.startTeam(
+                  sessionBuilder,
+                  repository,
+                  TeamTemplate(
+                    name: 'build',
+                    coordinator: TeamTemplateAgent(
+                      agent: AgentKind.claude,
+                      avatarSeed: 'ak3v',
+                    ),
+                    members: [
+                      TeamTemplateAgent(
+                        role: 'implementer',
+                        avatarSeed: 'am7q',
+                      ),
+                      TeamTemplateAgent(role: 'reviewer', avatarSeed: 'ar2x'),
+                    ],
+                    about: 'Builds the app.',
+                  ),
+                  name: 'Build the app',
+                );
+                lead = world.agents.chat(started.chatId)!;
+                members = membersOf(world, started.chatId);
+              });
+
+              test(
+                'then the coordinator\'s chat has the face ak3v and the name "Build the app".',
+                () {
+                  expect(
+                    [lead.avatarSeed, lead.name],
+                    ['ak3v', 'Build the app'],
+                  );
+                },
+              );
+
+              test(
+                'then its members have the faces the sheet showed them with, am7q the implementer\'s and ar2x the reviewer\'s.',
+                () {
+                  expect(
+                    [
+                      for (final member in members)
+                        (member.memberName, member.avatarSeed),
+                    ],
+                    [('implementer', 'am7q'), ('reviewer', 'ar2x')],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your implementer on Claude and your reviewer on Codex, a repository, and New team served by the endpoints,',
+        () {
+          late ChatWorld world;
+          late String repository;
+
+          setUpAll(() async {
+            repository = await gitRepository(name: 'app');
+            world = await teamWorld(sessionBuilder, projects: projectsOf());
+            RuddrServices.team = world.team;
+            addTearDown(() => RuddrServices.team = null);
+          });
+
+          group(
+            'when a team starts there from a template that gives no face and no name: its coordinator on Claude, an implementer and a reviewer,',
+            () {
+              late Chat lead;
+              late List<Chat> members;
+
+              setUpAll(() async {
+                final started = await endpoints.agents.startTeam(
+                  sessionBuilder,
+                  repository,
+                  TeamTemplate(
+                    name: 'build',
+                    coordinator: TeamTemplateAgent(agent: AgentKind.claude),
+                    members: [
+                      TeamTemplateAgent(role: 'implementer'),
+                      TeamTemplateAgent(role: 'reviewer'),
+                    ],
+                    about: 'Builds the app.',
+                  ),
+                );
+                lead = world.agents.chat(started.chatId)!;
+                members = membersOf(world, started.chatId);
+              });
+
+              test(
+                'then each of its three chats has a face drawn as a new chat\'s, a and three letters or digits.',
+                () {
+                  expect(
+                    [
+                      lead.avatarSeed,
+                      for (final member in members) member.avatarSeed,
+                    ],
+                    List.filled(3, matches(RegExp(r'^a[0-9a-z]{3}$'))),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s chat has no name of its own, its agent\'s title showing.',
+                () {
+                  expect(lead.name, isNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a repository, and New team\'s sheet\'s template build, its coordinator on Claude with the face ak3v and an implementer with the face am7q,',
+        () {
+          late ChatWorld world;
+          late String repository;
+          late TeamTemplate template;
+
+          setUpAll(() async {
+            repository = await gitRepository(name: 'app');
+            world = await teamWorld(sessionBuilder, projects: projectsOf());
+            template = TeamTemplate(
+              name: 'build',
+              coordinator: TeamTemplateAgent(
+                agent: AgentKind.claude,
+                avatarSeed: 'ak3v',
+              ),
+              members: [
+                TeamTemplateAgent(role: 'implementer', avatarSeed: 'am7q'),
+              ],
+              about: '',
+            );
+          });
+
+          test(
+            'when it is saved as the project\'s template, '
+            'then its file holds no face: a template\'s agents are faces-free.',
+            () async {
+              await world.agents.roles!.writeTeam(
+                template.copyWith(place: TemplatePlace.project),
+                project: repository,
+              );
+
+              expect(
+                await File('$repository/.agents/teams/build.md').readAsString(),
+                '---\n'
+                'coordinator:\n'
+                '  agent: claude\n'
+                'members:\n'
+                '  - role: implementer\n'
+                '---\n',
               );
             },
           );

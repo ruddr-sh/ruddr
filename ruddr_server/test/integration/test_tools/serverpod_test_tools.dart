@@ -933,8 +933,9 @@ class _AgentsEndpoint {
   _ida.Future<_ilf6m0r6.AgentView> startTeam(
     _ist.TestSessionBuilder sessionBuilder,
     String cwd,
-    _izi3j5yl.TeamTemplate template,
-  ) async {
+    _izi3j5yl.TeamTemplate template, {
+    String? name,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -949,6 +950,7 @@ class _AgentsEndpoint {
           parameters: _ist.testObjectToJson({
             'cwd': cwd,
             'template': template,
+            'name': name,
           }),
           serializationManager: _serializationManager,
         );

@@ -24,6 +24,7 @@ abstract class TeamTemplateAgent
     this.agent,
     this.model,
     this.effort,
+    this.avatarSeed,
   });
 
   factory TeamTemplateAgent({
@@ -32,6 +33,7 @@ abstract class TeamTemplateAgent
     _i36msw6e.AgentKind? agent,
     String? model,
     String? effort,
+    String? avatarSeed,
   }) = _TeamTemplateAgentImpl;
 
   factory TeamTemplateAgent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +47,7 @@ abstract class TeamTemplateAgent
             ),
       model: jsonSerialization['model'] as String?,
       effort: jsonSerialization['effort'] as String?,
+      avatarSeed: jsonSerialization['avatarSeed'] as String?,
     );
   }
 
@@ -59,6 +62,11 @@ abstract class TeamTemplateAgent
 
   String? effort;
 
+  /// The face New team's sheet showed it with (S108; agents.md,
+  /// Templates), its chat's from the start; else one drawn as a new chat's.
+  /// The sheet's, for one start: a template's file never keeps it.
+  String? avatarSeed;
+
   /// Returns a shallow copy of this [TeamTemplateAgent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -68,6 +76,7 @@ abstract class TeamTemplateAgent
     _i36msw6e.AgentKind? agent,
     String? model,
     String? effort,
+    String? avatarSeed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -78,6 +87,7 @@ abstract class TeamTemplateAgent
       if (agent != null) 'agent': agent?.toJson(),
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
 
@@ -90,6 +100,7 @@ abstract class TeamTemplateAgent
       if (agent != null) 'agent': agent?.toJson(),
       if (model != null) 'model': model,
       if (effort != null) 'effort': effort,
+      if (avatarSeed != null) 'avatarSeed': avatarSeed,
     };
   }
 
@@ -108,12 +119,14 @@ class _TeamTemplateAgentImpl extends TeamTemplateAgent {
     _i36msw6e.AgentKind? agent,
     String? model,
     String? effort,
+    String? avatarSeed,
   }) : super._(
          name: name,
          role: role,
          agent: agent,
          model: model,
          effort: effort,
+         avatarSeed: avatarSeed,
        );
 
   /// Returns a shallow copy of this [TeamTemplateAgent]
@@ -126,6 +139,7 @@ class _TeamTemplateAgentImpl extends TeamTemplateAgent {
     Object? agent = _Undefined,
     Object? model = _Undefined,
     Object? effort = _Undefined,
+    Object? avatarSeed = _Undefined,
   }) {
     return TeamTemplateAgent(
       name: name is String? ? name : this.name,
@@ -133,6 +147,7 @@ class _TeamTemplateAgentImpl extends TeamTemplateAgent {
       agent: agent is _i36msw6e.AgentKind? ? agent : this.agent,
       model: model is String? ? model : this.model,
       effort: effort is String? ? effort : this.effort,
+      avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,
     );
   }
 }

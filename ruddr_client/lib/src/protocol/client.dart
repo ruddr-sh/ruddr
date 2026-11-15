@@ -318,17 +318,20 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// New team from [template] in [cwd] (S101; agents.md, Templates): its
   /// coordinator, then each member, idle, each in its role, as the
-  /// template, as the sheet left it, gives them. Returns the coordinator's
-  /// agent.
+  /// template, as the sheet left it, gives them: each chat with the face
+  /// the sheet showed it with, and the coordinator's chat [name] (S108).
+  /// Returns the coordinator's agent.
   _ida.Future<_igaqg2b9.AgentView> startTeam(
     String cwd,
-    _iw9hxjwp.TeamTemplate template,
-  ) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
+    _iw9hxjwp.TeamTemplate template, {
+    String? name,
+  }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
     'agents',
     'startTeam',
     {
       'cwd': cwd,
       'template': template,
+      'name': name,
     },
   );
 
