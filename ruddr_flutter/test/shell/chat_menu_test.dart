@@ -936,7 +936,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds Rename, Start fresh, Pause, Archive and Delete…, no line between them.',
+      'then its sheet holds Rename, Start fresh, Pause, Archive and Delete…, a line before Delete… alone.',
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -949,7 +949,10 @@ void main() {
 
         expect(
           (sheet: menuInSheet(tester), items: menuOf(tester)),
-          (sheet: true, items: 'Rename, Start fresh, Pause, Archive, Delete…'),
+          (
+            sheet: true,
+            items: 'Rename, Start fresh, Pause, Archive, —, Delete…',
+          ),
         );
       },
     );

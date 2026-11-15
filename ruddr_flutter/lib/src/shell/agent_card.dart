@@ -213,10 +213,38 @@ class AgentCard extends ConsumerWidget {
     final palette = Palette.of(context);
     // When a pick counts (picker.md, When a pick applies).
     final when = (row?.paused ?? false) ? 'its resume' : 'its next turn';
+    final sheet = Popover.inSheet(context);
     return MenuPanel(
       width: 298,
+      // On the phone's sheet, who it is titles it, its avatar first, the
+      // role at a sheet's title's size (design page 21, The picker; L128).
+      sheetTitle: row == null
+          ? null
+          : SheetTitle(
+              title: Row(
+                spacing: 10,
+                children: [
+                  ChatAvatar(
+                    chat: row,
+                    size: 28,
+                    dot: false,
+                    ring: palette.surface,
+                  ),
+                  Flexible(child: Text(row.role ?? row.kind.label)),
+                  if (row.role != null)
+                    Text(
+                      row.kind.label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                        color: palette.ink3,
+                      ),
+                    ),
+                ],
+              ),
+            ),
       children: [
-        if (row != null)
+        if (row != null && !sheet)
           // Who it is (`.ag-who`): its role, then its agent, muted.
           Padding(
             padding: const EdgeInsets.all(8),
@@ -292,15 +320,27 @@ class RunsOnRows extends StatelessWidget {
   final ValueChanged<String> onEffort;
 
   /// Around a row's label (`.pk-l`), in [context]'s card or sheet.
+  /// In the phone's sheet, its words and tabs stand at the sheet's sides
+  /// (design page 21, The picker; L128).
   static EdgeInsets labelPadding(BuildContext context) =>
       Popover.inSheet(context)
-      ? const EdgeInsets.fromLTRB(6, 6, 6, 4)
+      ? EdgeInsets.fromLTRB(
+          MenuPanel.wordsInset(context),
+          10,
+          MenuPanel.wordsInset(context),
+          8,
+        )
       : const EdgeInsets.fromLTRB(8, 8, 8, 4);
 
   /// Around a row's tabs (`.pk-e`), in [context]'s card or sheet.
   static EdgeInsets tabsPadding(BuildContext context) =>
       Popover.inSheet(context)
-      ? const EdgeInsets.fromLTRB(0, 2, 0, 6)
+      ? EdgeInsets.fromLTRB(
+          MenuPanel.wordsInset(context),
+          0,
+          MenuPanel.wordsInset(context),
+          4,
+        )
       : const EdgeInsets.fromLTRB(4, 2, 4, 6);
 
   @override
@@ -323,7 +363,7 @@ class RunsOnRows extends StatelessWidget {
               if (picked != null && picked != model) onModel(picked);
             },
             fill: true,
-            height: sheet ? 36 : 24,
+            height: sheet ? SheetSizes.tabs : 24,
           ),
         ),
         SectionLabel('Effort', padding: label),
@@ -337,7 +377,7 @@ class RunsOnRows extends StatelessWidget {
               if (picked != null && picked != effort) onEffort(picked);
             },
             fill: true,
-            height: sheet ? 36 : 24,
+            height: sheet ? SheetSizes.tabs : 24,
           ),
         ),
       ],
@@ -359,7 +399,12 @@ class RunsOnFoot extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 2),
       padding: sheet
-          ? const EdgeInsets.fromLTRB(6, 10, 6, 0)
+          ? EdgeInsets.fromLTRB(
+              MenuPanel.wordsInset(context),
+              14,
+              MenuPanel.wordsInset(context),
+              0,
+            )
           : const EdgeInsets.fromLTRB(8, 8, 8, 6),
       decoration: BoxDecoration(
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
@@ -367,7 +412,7 @@ class RunsOnFoot extends StatelessWidget {
       child: Text.rich(
         text,
         style: TextStyle(
-          fontSize: sheet ? 13 : FontSizes.xs,
+          fontSize: sheet ? FontSizes.m : FontSizes.xs,
           height: 1.4,
           color: palette.ink3,
         ),
@@ -382,9 +427,12 @@ class RunsOnFoot extends StatelessWidget {
 /// none names, as while the server knows no agent's own (S98). It opens the
 /// new chat's card under it, a sheet on the phone.
 class RunsOnChip extends ConsumerWidget {
-  const RunsOnChip({super.key, required this.draft});
+  const RunsOnChip({super.key, required this.draft, this.large = false});
 
   final NewChat draft;
+
+  /// Whether it is at the phone's size ([HeaderChip.large]).
+  final bool large;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -396,7 +444,8 @@ class RunsOnChip extends ConsumerWidget {
     );
     return Popover(
       gap: 10,
-      anchor: (context, toggle) => HeaderChip(label: label, onTap: toggle),
+      anchor: (context, toggle) =>
+          HeaderChip(label: label, large: large, onTap: toggle),
       panel: (context, close) => const NewChatCard(),
     );
   }
@@ -431,7 +480,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
         // agents' tabs at its end, in line with the rows' tabs. A menu's
         // item would hold a check's room before its words.
         SizedBox(
-          height: 36,
+          height: Popover.inSheet(context) ? SheetSizes.row : 36,
           child: Padding(
             padding: EdgeInsets.only(
               left: RunsOnRows.labelPadding(context).left,
@@ -453,6 +502,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
                   chosen: draft.kind,
                   labelOf: (kind) => kind.label,
                   onChosen: notifier.runOn,
+                  height: Popover.inSheet(context) ? SheetSizes.tabs : 24,
                 ),
               ],
             ),

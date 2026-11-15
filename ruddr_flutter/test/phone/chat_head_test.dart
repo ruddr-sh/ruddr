@@ -141,7 +141,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        'then its menu holds Pause with Rename, Start fresh, Archive and Delete.',
+        'then its menu holds Pause with Rename, Start fresh, Archive and, past a line, Delete.',
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -150,7 +150,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'Rename, Start fresh, Pause, Archive, Delete…',
+            'Rename, Start fresh, Pause, Archive, —, Delete…',
           );
         },
       );

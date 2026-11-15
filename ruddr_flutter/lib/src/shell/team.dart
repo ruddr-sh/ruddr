@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/fold.dart';
+import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -568,6 +569,7 @@ class StripRow extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final sheet = Popover.inSheet(context);
     final ended = hasEnded(member);
     final pausedAt = member.pausedAt;
     final commandSince = member.commandSince;
@@ -612,9 +614,12 @@ class StripRow extends HookConsumerWidget {
             on: hovered.value,
             builder: (context, t, _) {
               final ring = Color.lerp(ground, palette.hoverRaised, t)!;
+              // In the phone's team sheet, a sheet's row (L128).
               return Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                height: sheet ? SheetSizes.row : 30,
+                padding: EdgeInsets.symmetric(
+                  horizontal: MenuPanel.wordsInset(context),
+                ),
                 decoration: BoxDecoration(
                   color: palette.hoverRaised.withValues(
                     alpha: palette.hoverRaised.a * t,
@@ -622,7 +627,10 @@ class StripRow extends HookConsumerWidget {
                   borderRadius: BorderRadius.circular(Radii.control),
                 ),
                 child: DefaultTextStyle.merge(
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                  style: TextStyle(
+                    fontSize: sheet ? FontSizes.m : FontSizes.s,
+                    color: palette.ink3,
+                  ),
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -642,7 +650,9 @@ class StripRow extends HookConsumerWidget {
                               child: Text(
                                 name,
                                 style: TextStyle(
-                                  fontSize: FontSizes.m,
+                                  fontSize: sheet
+                                      ? SheetSizes.words
+                                      : FontSizes.m,
                                   fontWeight: FontWeight.w500,
                                   color: palette.ink,
                                 ),

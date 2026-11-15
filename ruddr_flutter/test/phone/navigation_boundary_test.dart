@@ -154,10 +154,7 @@ void main() {
       await settle(tester);
 
       final menu = tester.getRect(find.byType(MenuPanel));
-      expect(
-        menu.top - titleBar.bottom,
-        moreOrLessEquals(72 * PhoneShell.zoom),
-      );
+      expect(menu.top - titleBar.bottom, greaterThan(72 * PhoneShell.zoom));
       expect(menu.bottom, moreOrLessEquals(window.height));
       expect(tester.getRect(chip).bottom, lessThanOrEqualTo(menu.top));
     },

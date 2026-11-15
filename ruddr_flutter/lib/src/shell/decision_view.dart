@@ -67,7 +67,17 @@ class DecisionPane extends HookConsumerWidget {
     this.onPage = false,
     this.threadFrom,
     this.above,
+    this.inset = false,
   });
+
+  /// Whether, unexpanded, it stands inset on the ground it is on, as a
+  /// page's question in the phone's sheet does (phone/p2 B; L128): its head,
+  /// and what stands [above] it, on that ground, and the rest on the
+  /// decision's own ground in a shape with rounded corners.
+  final bool inset;
+
+  /// The corners of its own ground, [inset].
+  static const insetRadius = 16.0;
 
   final DecisionId id;
 
@@ -118,7 +128,7 @@ class DecisionPane extends HookConsumerWidget {
         )
         .value;
     if (decision == null || view == null) {
-      return ColoredBox(color: palette.page);
+      return inset ? const SizedBox.shrink() : ColoredBox(color: palette.page);
     }
     final chat = ref.watch(
       chatsProvider.select((chats) {
@@ -301,148 +311,159 @@ class DecisionPane extends HookConsumerWidget {
               if (!expanded && !onPage) CopyIdButton(decision: decision),
             ],
           );
-    return ColoredBox(
-      color: palette.page,
-      child: expanded
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                head,
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, room) => Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: _LeastWidth(
-                            // What the panel has yet to grow by to the
-                            // window, which its columns are laid out with
-                            // from the start of its motion (L71).
-                            growing: math.max(
-                              0,
-                              (PanelWidths.of(context)?.whole ?? 0) -
-                                  room.maxWidth,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    child: _Sides(
-                                      look: look,
-                                      band: band,
-                                      parts: parts,
-                                      sides: sides,
-                                      commitsKey: commitsKey,
-                                    ),
+    // Inset, its body and its foot stand on its own ground, rounded where
+    // they end, on the ground it is on.
+    final insetOn = inset && !expanded;
+    Widget grounded(Widget part, BorderRadius corners) => insetOn
+        ? ClipRRect(
+            borderRadius: corners,
+            child: ColoredBox(color: palette.page, child: part),
+          )
+        : part;
+    const round = Radius.circular(insetRadius);
+    final pane = expanded
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              head,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, room) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _LeastWidth(
+                          // What the panel has yet to grow by to the
+                          // window, which its columns are laid out with
+                          // from the start of its motion (L71).
+                          growing: math.max(
+                            0,
+                            (PanelWidths.of(context)?.whole ?? 0) -
+                                room.maxWidth,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  child: _Sides(
+                                    look: look,
+                                    band: band,
+                                    parts: parts,
+                                    sides: sides,
+                                    commitsKey: commitsKey,
                                   ),
                                 ),
-                                foot,
-                              ],
-                            ),
+                              ),
+                              foot,
+                            ],
                           ),
                         ),
-                        // The thread slides in from the window's right edge
-                        // as the columns narrow, and back out (motion.md).
-                        Fold(
-                          axis: Axis.horizontal,
-                          child: threadOpen && !readOnly
-                              ? _ThreadColumn(
-                                  room: room.maxWidth,
-                                  entries: view.thread.length,
-                                  child: thread,
-                                )
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            )
-          // Given less room than its head and its box take, as in a page's
-          // sheet on a phone turned sideways, its body gives way first, and
-          // then its top goes out of sight (L122).
-          : GiveWay(
-              top: switch (above) {
-                final above? => Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [above, head],
-                ),
-                null => head,
-              },
-              body: // At its foot, its thread's, which stands well clear
-                  // of its box (L94), it follows what comes in (L69).
-                  FollowsFoot(
-                    entries: view.thread.length,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
-                      // As the decision settles, its band opens in over
-                      // the question and its commits after the options,
-                      // while the rest glides aside (motion.md).
-                      child: GlideColumn(
-                        gap: 12,
-                        children: [
-                          if (band != null)
-                            KeyedSubtree(
-                              key: const ValueKey('band'),
-                              child: band,
-                            ),
-                          KeyedSubtree(
-                            key: const ValueKey('question'),
-                            child: _PatchFlash(
-                              patched: look.patched['q'],
-                              child: DecisionQuestion(view.question),
-                            ),
-                          ),
-                          if (view.context.isNotEmpty)
-                            KeyedSubtree(
-                              key: const ValueKey('context'),
-                              child: _PatchFlash(
-                                patched: look.patched['ctx'],
-                                child: _Context(
-                                  view.context,
-                                  code: view.codeIn('ctx'),
-                                ),
-                              ),
-                            ),
-                          if (_switches(parts))
-                            KeyedSubtree(
-                              key: const ValueKey('bar'),
-                              child: CaptureBar(
-                                id: id,
-                                parts: parts,
-                                shown: shown!,
-                              ),
-                            ),
-                          if (options.isNotEmpty)
-                            Column(
-                              key: const ValueKey('options'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 8,
-                              children: [
-                                for (final option in options)
-                                  _Option(look: look, option: option),
-                              ],
-                            ),
-                          if (!readOnly && _settled(decision))
-                            KeyedSubtree(
-                              key: const ValueKey('commits'),
-                              child: _Commits(view.commits, key: commitsKey),
-                            ),
-                          if (!readOnly)
-                            KeyedSubtree(
-                              key: const ValueKey('thread'),
-                              child: thread,
-                            ),
-                        ],
                       ),
-                    ),
+                      // The thread slides in from the window's right edge
+                      // as the columns narrow, and back out (motion.md).
+                      Fold(
+                        axis: Axis.horizontal,
+                        child: threadOpen && !readOnly
+                            ? _ThreadColumn(
+                                room: room.maxWidth,
+                                entries: view.thread.length,
+                                child: thread,
+                              )
+                            : null,
+                      ),
+                    ],
                   ),
-              foot: foot,
+                ),
+              ),
+            ],
+          )
+        // Given less room than its head and its box take, as in a page's
+        // sheet on a phone turned sideways, its body gives way first, and
+        // then its top goes out of sight (L122).
+        : GiveWay(
+            top: switch (above) {
+              final above? => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [above, head],
+              ),
+              null => head,
+            },
+            body: grounded(
+              // At its foot, its thread's, which stands well clear of its
+              // box (L94), it follows what comes in (L69).
+              FollowsFoot(
+                entries: view.thread.length,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
+                  // As the decision settles, its band opens in over
+                  // the question and its commits after the options,
+                  // while the rest glides aside (motion.md).
+                  child: GlideColumn(
+                    gap: 12,
+                    children: [
+                      if (band != null)
+                        KeyedSubtree(key: const ValueKey('band'), child: band),
+                      KeyedSubtree(
+                        key: const ValueKey('question'),
+                        child: _PatchFlash(
+                          patched: look.patched['q'],
+                          child: DecisionQuestion(view.question),
+                        ),
+                      ),
+                      if (view.context.isNotEmpty)
+                        KeyedSubtree(
+                          key: const ValueKey('context'),
+                          child: _PatchFlash(
+                            patched: look.patched['ctx'],
+                            child: _Context(
+                              view.context,
+                              code: view.codeIn('ctx'),
+                            ),
+                          ),
+                        ),
+                      if (_switches(parts))
+                        KeyedSubtree(
+                          key: const ValueKey('bar'),
+                          child: CaptureBar(
+                            id: id,
+                            parts: parts,
+                            shown: shown!,
+                          ),
+                        ),
+                      if (options.isNotEmpty)
+                        Column(
+                          key: const ValueKey('options'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            for (final option in options)
+                              _Option(look: look, option: option),
+                          ],
+                        ),
+                      if (!readOnly && _settled(decision))
+                        KeyedSubtree(
+                          key: const ValueKey('commits'),
+                          child: _Commits(view.commits, key: commitsKey),
+                        ),
+                      if (!readOnly)
+                        KeyedSubtree(
+                          key: const ValueKey('thread'),
+                          child: thread,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              // With no field under it, as once settled, it ends rounded.
+              !readOnly && decision.open
+                  ? const BorderRadius.vertical(top: round)
+                  : const BorderRadius.all(round),
             ),
-    );
+            foot: grounded(foot, const BorderRadius.vertical(bottom: round)),
+          );
+    return insetOn ? pane : ColoredBox(color: palette.page, child: pane);
   }
 
   /// Whether the bar has anything to switch: a part with more than one

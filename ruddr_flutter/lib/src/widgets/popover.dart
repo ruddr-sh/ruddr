@@ -749,6 +749,39 @@ class _SheetRoute extends PopupRoute<void> {
   /// opened it in sight, where a tap closes it.
   static const _gap = 72.0;
 
+  /// The scrim it leaves under a control it stops under ([_gapUnder]).
+  static const _underControl = 8.0;
+
+  /// The gap such a sheet leaves under the system's bar, given its [screen],
+  /// [height] tall, and how tall the bar is, [bar]: [_gap], or, under a
+  /// control in the screen's upper half that stands lower than that, as
+  /// New chat's chips in their row of their own (L128), [_underControl]
+  /// under the control's foot, so that it stays in sight. Over a
+  /// [keyboard], which leaves it little room, it keeps Material's.
+  double _gapUnder(
+    RenderObject? screen,
+    double height,
+    double bar, {
+    required double keyboard,
+  }) {
+    final control = _popover?.context.findRenderObject();
+    if (keyboard > 0 ||
+        screen is! RenderBox ||
+        !screen.attached ||
+        control is! RenderBox ||
+        !control.attached ||
+        !control.hasSize) {
+      return _gap;
+    }
+    final foot = screen
+        .globalToLocal(control.localToGlobal(Offset(0, control.size.height)))
+        .dy;
+    // Under a control in the screen's lower half, as an answer's Choose, it
+    // keeps Material's.
+    if (foot > height / 2) return _gap;
+    return math.max(_gap, foot + _underControl - bar);
+  }
+
   @override
   Color? get barrierColor => null;
 
@@ -1045,12 +1078,20 @@ class _SheetPageState extends State<_SheetPage>
                 // the gap, which a panel taller than it scrolls in, as
                 // MenuPanel does; the whole of it, gap and all, once grown.
                 final whole = route._whole.value;
+                final bar = MediaQuery.paddingOf(context).top;
                 final room = math.max(
                   0.0,
                   screen.maxHeight -
                       keyboard -
-                      MediaQuery.paddingOf(context).top -
-                      (whole ? 0 : _SheetRoute._gap),
+                      bar -
+                      (whole
+                          ? 0
+                          : route._gapUnder(
+                              context.findRenderObject(),
+                              screen.maxHeight,
+                              bar,
+                              keyboard: keyboard,
+                            )),
                 );
                 final panel = KeyedSubtree(
                   key: route._sheet,
@@ -1210,19 +1251,40 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext {
 /// Its items scroll when they need more room than it has, as over a
 /// keyboard. In the phone's sheet it spans the screen, which gives it its
 /// width, with its top corners rounded, and a pull past its items' top takes
-/// the sheet down.
+/// the sheet down. There it is at the phone's sizes (L128): its grab on top,
+/// [sheetTitle] under it, its items' words [SheetSizes.side] from its sides
+/// and its foot [SheetSizes.overBar] over the system's bar.
 class MenuPanel extends StatelessWidget {
-  const MenuPanel({super.key, this.width, required this.children});
+  const MenuPanel({
+    super.key,
+    this.width,
+    this.sheetTitle,
+    required this.children,
+  });
 
   /// Its surface's width, as the page gives a menu's, or as wide as its
   /// widest item, from 216. Its line goes around it, as the page's outline
   /// does.
   final double? width;
 
+  /// Its title in the phone's sheet, over its items, as ⋮'s chat's name
+  /// (design page 21, A menu); none on the desktop.
+  final Widget? sheetTitle;
+
   final List<Widget> children;
 
   /// How thick its line is.
   static const _line = 1.0;
+
+  /// The room between the sheet's sides and its items, whose own padding
+  /// takes their words the rest of [SheetSizes.side] in.
+  static const _sheetInset = 8.0;
+
+  /// How far a part that isn't an item stands its words in from the
+  /// panel's room, so that they line up with its items': as an item's
+  /// padding is, in [context]'s menu or sheet.
+  static double wordsInset(BuildContext context) =>
+      _Sheet.of(context) != null ? SheetSizes.side - _sheetInset : 8;
 
   @override
   Widget build(BuildContext context) {
@@ -1231,7 +1293,17 @@ class MenuPanel extends StatelessWidget {
     Widget items = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+      children: [
+        if (sheet != null)
+          if (sheetTitle case final title?)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: SheetSizes.side - _sheetInset,
+              ),
+              child: title,
+            ),
+        ...children,
+      ],
     );
     if (width == null) items = IntrinsicWidth(child: items);
     // In the phone's sheet, not the screen's own scroll, whose controller
@@ -1252,10 +1324,10 @@ class MenuPanel extends StatelessWidget {
       // screen's foot.
       padding: sheet != null
           ? EdgeInsets.fromLTRB(
-              4,
-              4,
-              4,
-              4 + MediaQuery.paddingOf(context).bottom,
+              _sheetInset,
+              0,
+              _sheetInset,
+              SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
             )
           : const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -1263,12 +1335,116 @@ class MenuPanel extends StatelessWidget {
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
-        border: PixelBorder.allOf(context, color: palette.line, width: _line),
+        // In the phone's sheet, raised on its shadow alone, as every sheet is
+        // (page 21's `.sh`), its words [SheetSizes.side] from its edge.
+        border: sheet != null
+            ? null
+            : PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-        child: items,
+        style: TextStyle(
+          fontSize: sheet != null ? SheetSizes.words : FontSizes.s,
+          color: palette.ink,
+        ),
+        // Its grab stays on top as its items scroll.
+        child: sheet != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SheetGrab.onTop,
+                  Flexible(child: items),
+                ],
+              )
+            : items,
+      ),
+    );
+  }
+}
+
+/// The phone's sheets' sizes, as its lists are (phone.md, *Sheets at the
+/// phone's own sizes*; design page 21's `.sh`; L128): rows 48 px high, words
+/// at 15 px, icons at 20 px, 20 px at a sheet's sides, 12 px under its grab
+/// and 24 px over the system's bar, its title at 17 px and a picker's tabs
+/// 40 px high.
+abstract final class SheetSizes {
+  static const row = 48.0;
+  static const words = 15.0;
+  static const glyph = 20.0;
+  static const side = 20.0;
+  static const underGrab = 12.0;
+  static const overBar = 24.0;
+  static const title = 17.0;
+  static const tabs = 40.0;
+
+  /// The room above the grab, at the sheet's top.
+  static const overGrab = 8.0;
+
+  /// The room between an item's glyph and its words.
+  static const glyphGap = 16.0;
+}
+
+/// A sheet's title on the phone (design page 21's `.sh-h`): [title] at
+/// [SheetSizes.title], [under] it muted when given, and [trailing] at the
+/// row's end, at least 40 px high, 4 px over what follows.
+class SheetTitle extends StatelessWidget {
+  const SheetTitle({
+    super.key,
+    required this.title,
+    this.under,
+    this.trailing = const [],
+  });
+
+  final Widget title;
+  final String? under;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle.merge(
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: SheetSizes.title,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                      color: palette.ink,
+                    ),
+                    child: title,
+                  ),
+                  if (under case final under?)
+                    Text(
+                      under,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.3,
+                        color: palette.ink3,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ...trailing,
+          ],
+        ),
       ),
     );
   }
@@ -1314,25 +1490,42 @@ class PopPanel extends StatelessWidget {
     );
     return Container(
       width: sheet != null ? null : width + 2 * _line,
-      // In the phone's sheet, its ground runs under the system's bar at the
-      // screen's foot.
-      padding: EdgeInsets.fromLTRB(
-        14,
-        12,
-        14,
-        12 + (sheet != null ? MediaQuery.paddingOf(context).bottom : 0),
-      ),
+      // In the phone's sheet, at the phone's sizes under its grab, its
+      // ground runs under the system's bar at the screen's foot (L128).
+      padding: sheet != null
+          ? EdgeInsets.fromLTRB(
+              SheetSizes.side,
+              0,
+              SheetSizes.side,
+              SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
+            )
+          : const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
             : BorderRadius.circular(Radii.float),
-        border: PixelBorder.allOf(context, color: palette.line, width: _line),
+        // In the phone's sheet, raised on its shadow alone (page 21's `.sh`).
+        border: sheet != null
+            ? null
+            : PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
-        child: parts,
+        style: TextStyle(
+          fontSize: sheet != null ? SheetSizes.words : FontSizes.m,
+          color: palette.ink,
+        ),
+        child: sheet != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SheetGrab.onTop,
+                  Flexible(child: parts),
+                ],
+              )
+            : parts,
       ),
     );
   }
@@ -1341,21 +1534,28 @@ class PopPanel extends StatelessWidget {
 /// A popover's sheet's panel ([Popover.sheetWidth]; app.css's `.sheet`):
 /// on the desktop the surface, [width] wide with its line inside it,
 /// rounded and floating, [padding] around what it holds; in the phone's
-/// sheet as wide as the screen, its top corners rounded, [phonePadding]
-/// around what it holds and its ground under the system's bar at the
-/// screen's foot. What's new is one, and so is Pause all's.
+/// sheet as wide as the screen, its top corners rounded, its grab on top,
+/// and what it holds at the phone's sizes (L128): [phoneSides] from its
+/// sides, [SheetSizes.underGrab] under its grab and [SheetSizes.overBar]
+/// over the system's bar, its ground under that bar at the screen's foot.
+/// What's new is one, and so is Pause all's.
 class SheetPanel extends StatelessWidget {
   const SheetPanel({
     super.key,
     required this.width,
     required this.padding,
-    required this.phonePadding,
+    this.phoneSides = SheetSizes.side,
     required this.child,
   });
 
   final double width;
   final EdgeInsets padding;
-  final EdgeInsets phonePadding;
+
+  /// The room at its sides in the phone's sheet: [SheetSizes.side], or
+  /// less for what stands its own words further in, as What's new's
+  /// timeline does.
+  final double phoneSides;
+
   final Widget child;
 
   @override
@@ -1367,9 +1567,11 @@ class SheetPanel extends StatelessWidget {
       child: Container(
         width: phone ? null : width,
         padding: phone
-            ? phonePadding.copyWith(
-                bottom:
-                    phonePadding.bottom + MediaQuery.paddingOf(context).bottom,
+            ? EdgeInsets.fromLTRB(
+                phoneSides,
+                0,
+                phoneSides,
+                SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
               )
             : padding,
         decoration: BoxDecoration(
@@ -1382,7 +1584,16 @@ class SheetPanel extends StatelessWidget {
               : PixelBorder.allOf(context, color: palette.line, width: 1),
           boxShadow: palette.shadow2,
         ),
-        child: child,
+        child: phone
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SheetGrab.onTop,
+                  Flexible(child: child),
+                ],
+              )
+            : child,
       ),
     );
   }
@@ -1454,6 +1665,9 @@ class _MenuItemState extends State<MenuItem> {
             : null,
       ),
     );
+    // In the phone's sheet, at the phone's sizes (L128).
+    final sheet = Popover.inSheet(context);
+    final glyphSize = sheet ? SheetSizes.glyph : 14.0;
     return TouchTarget(
       active: tappable,
       child: MouseRegion(
@@ -1466,10 +1680,16 @@ class _MenuItemState extends State<MenuItem> {
           child: StateFade(
             on: _hovered && tappable,
             builder: (context, t, row) => Container(
-              height: detail == null ? 28 : null,
-              padding: detail == null
-                  ? const EdgeInsets.symmetric(horizontal: 8)
-                  : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              height: detail == null ? (sheet ? SheetSizes.row : 28) : null,
+              // With a detail, in the phone's sheet, a sheet's row at the
+              // least.
+              constraints: detail != null && sheet
+                  ? const BoxConstraints(minHeight: SheetSizes.row)
+                  : null,
+              padding: EdgeInsets.symmetric(
+                horizontal: MenuPanel.wordsInset(context),
+                vertical: detail == null ? 0 : 7,
+              ),
               decoration: BoxDecoration(
                 color: widget.chosen
                     ? palette.accentSoft
@@ -1489,16 +1709,16 @@ class _MenuItemState extends State<MenuItem> {
                   // Beside its words' first line, with a detail under them.
                   padding: EdgeInsets.only(top: detail == null ? 0 : 2),
                   child: SizedBox.square(
-                    dimension: 14,
+                    dimension: glyphSize,
                     child: switch ((widget.chosen, widget.glyph)) {
                       (true, _) => Glyph(
                         Glyphs.check,
-                        size: 14,
+                        size: glyphSize,
                         color: palette.ink,
                       ),
                       (false, final glyph?) => Glyph(
                         glyph,
-                        size: 14,
+                        size: glyphSize,
                         color: off
                             ? palette.ink4
                             : widget.negative
@@ -1509,7 +1729,7 @@ class _MenuItemState extends State<MenuItem> {
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: sheet ? SheetSizes.glyphGap : 8),
                 // The check, for a screen reader: the item reads as selected,
                 // as a chosen tab does. One without it reads as before.
                 Expanded(
@@ -1552,6 +1772,15 @@ class _MenuItemState extends State<MenuItem> {
 class SheetGrab extends StatelessWidget {
   const SheetGrab({super.key, required this.margin});
 
+  /// At a sheet's top, [SheetSizes.overGrab] under its edge and
+  /// [SheetSizes.underGrab] over what it holds (L128).
+  static const onTop = SheetGrab(
+    margin: EdgeInsets.only(
+      top: SheetSizes.overGrab,
+      bottom: SheetSizes.underGrab,
+    ),
+  );
+
   final EdgeInsets margin;
 
   @override
@@ -1575,8 +1804,12 @@ class MenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In the phone's sheet, across it as far as its items go (page 21's
+    // `.sh hr`).
     return PixelLine(
-      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+      margin: Popover.inSheet(context)
+          ? const EdgeInsets.symmetric(vertical: 6)
+          : const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
       color: Palette.of(context).line,
     );
   }

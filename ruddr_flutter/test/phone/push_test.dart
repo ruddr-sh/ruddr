@@ -375,7 +375,8 @@ void main() {
     () {
       testWidgets(
         'when you open its project menu, '
-        'then 72 px of scrim, at the phone\'s scale, stand between the status bar and the menu.',
+        'then the menu stops under its project chip, in its row under the app bar, '
+        "nearer it than Material's 72 px, at the phone's scale, would.",
         (tester) async {
           setPhoneDrawingSize(tester);
           tester.view.padding = const FakeViewPadding(top: 24);
@@ -404,12 +405,14 @@ void main() {
           await chooseNewChat(tester);
           await settle(tester);
 
-          await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
+          final chip = find.widgetWithText(HeaderChip, 'Folder 0');
+          await tester.tap(chip);
           await settle(tester);
 
           expect(
-            tester.getRect(find.byType(MenuPanel)).top,
-            moreOrLessEquals(24 + 72 * PhoneShell.zoom),
+            tester.getRect(find.byType(MenuPanel)).top -
+                tester.getRect(chip).bottom,
+            inExclusiveRange(0, 72 * PhoneShell.zoom),
           );
         },
       );

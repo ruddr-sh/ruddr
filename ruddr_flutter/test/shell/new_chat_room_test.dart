@@ -1,6 +1,8 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
+import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +21,7 @@ void main() {
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat in pebble_sync on the phone, '
     'when that role is chosen, '
-    "then its chip ends its name in … before the chip of what it runs on, at the app bar's end, while the project chip stays whole.",
+    "then its chip ends its name in … before the chip of what it runs on, at its row's end, while the project chip stays whole.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -40,21 +42,24 @@ void main() {
       await tester.tap(fresh.item(Role.labelOf(wideRole)));
       await settle(tester);
 
-      final title = tester.getRect(
-        find
-            .ancestor(
-              of: fresh.chip('pebble_sync'),
-              matching: find.byType(Column),
-            )
-            .first,
-      );
+      // Their row of their own under New chat's name, inside its room
+      // (L128).
+      final room = find
+          .ancestor(
+            of: find.byType(NewChatChips),
+            matching: find.byType(Padding),
+          )
+          .first;
+      final end =
+          tester.getRect(room).right -
+          tester.widget<Padding>(room).padding.horizontal / 2 * PhoneShell.zoom;
 
       expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
       expect(
         tester.getRect(fresh.chip(Role.labelOf(wideRole))).right,
         lessThan(tester.getRect(runsOnChip).left),
       );
-      expect(tester.getRect(runsOnChip).right, moreOrLessEquals(title.right));
+      expect(tester.getRect(runsOnChip).right, moreOrLessEquals(end));
       expect(cutShort(tester, 'pebble_sync'), isFalse);
     },
   );

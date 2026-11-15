@@ -79,7 +79,8 @@ void main() {
       final screen = tester.getRect(find.byType(Home));
       final sheet = tester.getRect(machinePanel);
       expect((sheet.left, sheet.right), (screen.left, screen.right));
-      expect(sheet.bottom, greaterThanOrEqualTo(screen.bottom));
+      // To the screen's foot, as zoomed sizes add up to it (L128).
+      expect(sheet.bottom, greaterThanOrEqualTo(screen.bottom - 1e-9));
     });
 
     testWidgets(

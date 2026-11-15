@@ -33,7 +33,8 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
-import '../widgets/popover.dart' show SheetGrab, SheetSwipe;
+import '../widgets/popover.dart'
+    show SheetGrab, SheetSizes, SheetSwipe, SheetTitle;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -1329,6 +1330,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                         };
                   return Stack(
                     fit: StackFit.expand,
+                    // The phone's sheet runs under the system's bar (L128).
+                    clipBehavior: Clip.none,
                     children: [
                       Positioned(
                         left: 0,
@@ -1359,7 +1362,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             sheet: sheetAt,
                             moving: moving,
                           ),
-                          child: sheet,
+                          child: _heldInSheet(sheet),
                         ),
                       ),
                       if (besideMargin)
@@ -1883,10 +1886,14 @@ class _BarButton extends StatefulWidget {
     this.you = false,
     this.ghost = false,
     this.height = 28,
+    this.glyphSize = 14,
     this.toggled,
   });
 
   final GlyphData glyph;
+
+  /// How large its icon is: 14 points, unless given.
+  final double glyphSize;
   final String label;
   final bool shows;
   final int? count;
@@ -1959,7 +1966,7 @@ class _BarButtonState extends State<_BarButton> {
                     child: Glyph(
                       key: ValueKey(widget.glyph),
                       widget.glyph,
-                      size: 14,
+                      size: widget.glyphSize,
                       color: ink,
                     ),
                   ),
@@ -2114,11 +2121,11 @@ class _PageList extends HookConsumerWidget {
       shrinkWrap: true,
       padding: EdgeInsets.zero,
       children: [
-        if (row != null)
-          _SheetNotesBar(
-            page: row,
-            toSend: ref.watch(pageNotesToSendProvider(page)),
-          ),
+        _SheetTitleRow(
+          page: row,
+          count: threads.length,
+          toSend: ref.watch(pageNotesToSendProvider(page)),
+        ),
         if (questions.isNotEmpty) ...[
           _Section(label: 'Questions', count: '${questions.length}'),
           for (final question in questions)
@@ -2192,29 +2199,54 @@ String standsOf(PageNote note, AgentPage? page) => switch (page) {
   _ => repliesOf(note),
 };
 
-/// The head of the page's list in its sheet, on the phone (S81): the notes'
-/// switch at its start, its tip on a long press, and at its end Send notes
-/// with its words while your notes wait on [page], [toSend] of them.
-class _SheetNotesBar extends StatelessWidget {
-  const _SheetNotesBar({required this.page, required this.toSend});
+/// The head of the page's list in its sheet, on the phone, its title row
+/// (design page 21, A page's threads; L128): Threads at a sheet's title's
+/// size with how many are open, [count], and at its end, for an agent's
+/// [page], Send notes with its words while your notes wait on it, [toSend]
+/// of them (S81), then the notes' switch, its tip on a long press.
+class _SheetTitleRow extends StatelessWidget {
+  const _SheetTitleRow({
+    required this.page,
+    required this.count,
+    required this.toSend,
+  });
 
-  final AgentPage page;
+  final AgentPage? page;
+  final int count;
   final int toSend;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 0, 2, _navUnder),
-    child: SizedBox(
-      height: _navHeight,
-      child: Row(
-        children: [
-          _NotesSwitch(page: page),
-          const Spacer(),
-          _SendNotes(page: page, count: toSend, shows: true),
-        ],
+  Widget build(BuildContext context) {
+    final page = this.page;
+    // Its words where the rows' stand.
+    final title = SheetTitle(
+      title: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'Threads'),
+            TextSpan(
+              text: '  $count',
+              style: TextStyle(
+                fontSize: SheetSizes.words,
+                fontWeight: FontWeight.w500,
+                color: Palette.of(context).ink3,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+      trailing: [
+        if (page != null) ...[
+          _SendNotes(page: page, count: toSend, shows: true),
+          _NotesSwitch(page: page, sheet: true),
+        ],
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+      child: title,
+    );
+  }
 }
 
 /// How many replies [note]'s agent wrote in it, as a list's row and a
@@ -2382,9 +2414,13 @@ Future<void> _reported(Future<void> future, String doing) async {
 /// Together's layers or At once's bolt, the one crossing into the other as
 /// it turns; a click turns it.
 class _NotesSwitch extends ConsumerWidget {
-  const _NotesSwitch({required this.page});
+  const _NotesSwitch({required this.page, this.sheet = false});
 
   final AgentPage page;
+
+  /// Whether it ends the phone's sheet's title row, at the sheet's sizes: as
+  /// tall as the row, its icon a sheet's (L128).
+  final bool sheet;
 
   /// Its tips, Together's and At once's.
   static const together = 'Notes go together, until Send notes';
@@ -2400,6 +2436,8 @@ class _NotesSwitch extends ConsumerWidget {
       on: false,
       toggled: goesTogether,
       ghost: true,
+      height: sheet ? 40 : 28,
+      glyphSize: sheet ? SheetSizes.glyph : 14,
       onPressed: () => unawaited(_turnNotes(ref, page)),
     );
   }
@@ -2670,11 +2708,42 @@ double _sheetShareIn(BuildContext context, double room) =>
 
 /// The sheet's insets (page 9's `.psheet`), its top's alone, the room its
 /// grab takes with what stands above and under it (`.grab`), and the gap
-/// between what it holds.
+/// between what it holds: at the phone's sizes, the grab
+/// [SheetSizes.underGrab] over what it holds (L128). Its sides' and its
+/// foot's are a question's small grey margin round its ground (phone/p2
+/// B), and what else it holds stands [_heldSide] further in, its words at
+/// [SheetSizes.side] as its rows and its thread stand them in, and
+/// [SheetSizes.overBar] over its foot ([_heldInSheet]).
 const _sheetTop = 6.0;
-const _sheetInsets = EdgeInsets.fromLTRB(12, _sheetTop, 12, 16);
-const _grabRoom = 12.0;
+const _sheetEdge = 8.0;
+const _sheetInsets = EdgeInsets.fromLTRB(
+  _sheetEdge,
+  _sheetTop,
+  _sheetEdge,
+  _sheetEdge,
+);
+const _sheetInside = SheetSizes.side - _sheetEdge;
+const _heldSide = _sheetInside - _onSheetSide;
+const _grabRoom = 2 + 4 + SheetSizes.underGrab - _sheetGap;
 const _sheetGap = 4.0;
+
+/// What the page's sheet holds, at the phone's sizes (L128): a question
+/// whole as it is, its ground inset at the sheet's edge; anything else
+/// [_heldSide] further in, its words at [SheetSizes.side], and
+/// [SheetSizes.overBar] over its foot, keyed as what it holds, so that one
+/// still cross-fades into the next.
+Widget? _heldInSheet(Widget? held) => held == null || held is _SheetQuestion
+    ? held
+    : Padding(
+        key: held.key,
+        padding: const EdgeInsets.fromLTRB(
+          _heldSide,
+          0,
+          _heldSide,
+          SheetSizes.overBar - _sheetEdge,
+        ),
+        child: held,
+      );
 
 /// A thread's head in the sheet (`.ps-nav`): its buttons' height, and the
 /// room under them.
@@ -2682,9 +2751,11 @@ const _navHeight = 28.0;
 const _navUnder = 4.0;
 
 /// How far in a thread or a note stands on the sheet itself, with no box
-/// of its own (`.psheet .card`): its top's alone, and its sides'.
+/// of its own (`.psheet .card`): its top's alone, and its sides', as far
+/// as the list's rows stand their words in, so that both stand at the
+/// phone's [SheetSizes.side] ([_heldSide]; L128).
 const _onSheetTop = 2.0;
-const _onSheetSide = 2.0;
+const _onSheetSide = 8.0;
 
 /// How far down the sheet its thread's first line stands, at its middle
 /// (a card's `.on`), which the light line rises from.
@@ -2860,15 +2931,19 @@ class _PageSheetState extends State<_PageSheet>
     );
     // The keyboard, up, pushes it up to stand on it (L56).
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // Its ground runs under the system's bar at the screen's foot, which
+    // the room stands over (L128); with the keyboard up, none is left.
+    final bar = MediaQuery.paddingOf(context).bottom;
     return LayoutBuilder(
       builder: (context, room) => Stack(
         fit: StackFit.expand,
+        clipBehavior: Clip.none,
         children: [
           Positioned(
             left: 0,
             right: 0,
-            bottom: keyboard,
-            // Below the room's foot, it doesn't show. A tap outside it, on
+            bottom: keyboard - bar,
+            // Below the screen's foot, it doesn't show. A tap outside it, on
             // the page above, closes it.
             child: TapRegion(
               onTapOutside: _downOutside,
@@ -2882,11 +2957,13 @@ class _PageSheetState extends State<_PageSheet>
                     child: ConstrainedBox(
                       key: _panel,
                       constraints: BoxConstraints(
-                        maxHeight: _sheetHeightIn(
-                          context,
-                          room.maxHeight,
-                          keyboard: keyboard,
-                        ),
+                        maxHeight:
+                            bar +
+                            _sheetHeightIn(
+                              context,
+                              room.maxHeight,
+                              keyboard: keyboard,
+                            ),
                       ),
                       child: Semantics(
                         container: true,
@@ -2910,7 +2987,9 @@ class _PageSheetState extends State<_PageSheet>
                             onVerticalDragEnd: (details) =>
                                 _let(details.velocity.pixelsPerSecond.dy),
                             child: Padding(
-                              padding: _sheetInsets,
+                              padding: _sheetInsets.copyWith(
+                                bottom: _sheetInsets.bottom + bar,
+                              ),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3089,7 +3168,9 @@ class _SheetThread extends HookConsumerWidget {
 /// [maxHeight] tall at the most, the sheet's share of the room, as it
 /// cross-fades out too. In less room than its head, the decision's and its
 /// box take, the decision's body gives way first, and then its head goes
-/// out of sight above (L122).
+/// out of sight above (L122). Its heads stand on the sheet's grey, and the
+/// rest on the decision's own ground, inset with a small grey margin round
+/// it (phone/p2 B; L128).
 class _SheetQuestion extends ConsumerWidget {
   const _SheetQuestion({
     super.key,
@@ -3123,8 +3204,16 @@ class _SheetQuestion extends ConsumerWidget {
         page: page,
         id: id,
         active: active,
+        // On the sheet's grey, the decision's own ground inset under its
+        // head (phone/p2 B; L128).
+        inset: true,
         above: Padding(
-          padding: const EdgeInsets.only(bottom: _sheetGap),
+          padding: const EdgeInsets.fromLTRB(
+            _heldSide,
+            0,
+            _heldSide,
+            _sheetGap,
+          ),
           child: _SheetNav(
             kind: 'question',
             onBack: () => panel.showOnPage(const PageList()),
@@ -3449,6 +3538,7 @@ class _PageQuestion extends HookConsumerWidget {
     required this.id,
     required this.active,
     this.above,
+    this.inset = false,
   });
 
   final PageId page;
@@ -3457,6 +3547,9 @@ class _PageQuestion extends HookConsumerWidget {
 
   /// What stands above the decision's head: the sheet's head.
   final Widget? above;
+
+  /// Whether it stands inset on the sheet ([DecisionPane.inset]).
+  final bool inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3478,6 +3571,7 @@ class _PageQuestion extends HookConsumerWidget {
       id: id,
       onPage: true,
       above: above,
+      inset: inset,
       threadFrom: note == null
           ? null
           : _FromNote(note: note, name: reading.nameOf(note.address)),
@@ -5124,7 +5218,7 @@ class _PageThreadLineState extends State<PageThreadLine>
       final sheet = sheetOf();
       if (sheet == null) return null;
       final start = Offset(
-        sheet.right - _sheetInsets.right,
+        sheet.right - SheetSizes.side,
         sheet.top + _sheetFirstLine,
       );
       // Beside the ring, or, where the ring reaches the line's side, at

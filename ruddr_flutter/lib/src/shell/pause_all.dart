@@ -483,17 +483,14 @@ class PausingSheet extends HookConsumerWidget {
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      phonePadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (phone)
-            const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 10)),
           Text(
             'Pausing all',
             style: TextStyle(
-              fontSize: FontSizes.l,
+              fontSize: phone ? SheetSizes.title : FontSizes.l,
               fontWeight: FontWeight.w600,
               height: Fonts.height,
               color: palette.ink,
@@ -617,9 +614,10 @@ class PausingRow extends HookConsumerWidget {
       hangFrom: 6,
       ring: palette.surface,
       children: [
-        // The step takes at most three fifths of the room it shares with
-        // the name, so that a member's name stays whole beside a long
-        // step on the phone, the step's words ending short first.
+        // The step takes at most half the room it shares with the name, so
+        // that a member's name stays whole beside a long step on the
+        // phone's sheet, at its sides' 20 px (L128), the step's words ending
+        // short first.
         Expanded(
           child: LayoutBuilder(
             builder: (context, room) => Row(
@@ -627,7 +625,7 @@ class PausingRow extends HookConsumerWidget {
                 Expanded(child: name),
                 const SizedBox(width: 10),
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: room.maxWidth * 3 / 5),
+                  constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
                   child: step,
                 ),
               ],

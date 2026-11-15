@@ -367,7 +367,8 @@ void main() {
         for (final text in tester.widgetList<Text>(
           find.descendant(of: theSheet, matching: find.byType(Text)),
         ))
-          text.data,
+          // Under its title row, whose words are rich (L128).
+          ?text.data,
       ];
       expect(texts.first, 'QUESTIONS');
       expect(texts.indexOf('THREADS'), greaterThan(0));

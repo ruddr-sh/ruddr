@@ -918,14 +918,20 @@ class _NewChatHeader extends StatelessWidget {
 /// is made, in the phone's sheet too, which comes again with its chip only
 /// a frame later.
 class NewChatChips extends ConsumerWidget {
-  const NewChatChips({super.key, required this.draft});
+  const NewChatChips({super.key, required this.draft, this.large = false});
 
   final NewChat draft;
+
+  /// Whether they stand at the phone's size, 8 px apart, in their row of
+  /// their own under New chat's name there (design page 21, New chat; L128).
+  final bool large;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(newChatProvider.notifier);
+    final phone = large;
     return _Chips(
+      gap: phone ? 8 : 10,
       project: Popover(
         // It asks again each time a message waits for its folder.
         openOn: draft.asks,
@@ -935,6 +941,7 @@ class NewChatChips extends ConsumerWidget {
             (null, final folder?) => projectOf(folder),
             (null, null) => 'Which folder?',
           },
+          large: phone,
           onTap: toggle,
         ),
         panel: (context, close) => _ProjectMenu(
@@ -955,6 +962,7 @@ class NewChatChips extends ConsumerWidget {
             final role? => Role.labelOf(role),
             null => 'No role',
           },
+          large: phone,
           onTap: toggle,
         ),
         panel: (context, close) => _RoleMenu(
@@ -964,7 +972,7 @@ class NewChatChips extends ConsumerWidget {
           },
         ),
       ),
-      runsOn: RunsOnChip(draft: draft),
+      runsOn: RunsOnChip(draft: draft, large: phone),
     );
   }
 }
@@ -976,13 +984,23 @@ class NewChatChips extends ConsumerWidget {
 /// what remains; past that, each takes half.
 class _Chips extends MultiChildRenderObjectWidget {
   _Chips({
+    required this.gap,
     required Widget project,
     required Widget role,
     required Widget runsOn,
   }) : super(children: [project, role, runsOn]);
 
+  /// The room between them.
+  final double gap;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderChips();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderChips(gap: gap);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderChips renderObject) {
+    renderObject.gap = gap;
+  }
 }
 
 class _ChipData extends ContainerBoxParentData<RenderBox> {}
@@ -991,8 +1009,18 @@ class _RenderChips extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ChipData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ChipData> {
-  /// The room between the chips.
-  static const _gap = 10.0;
+  _RenderChips({required double gap}) : _gapBetween = gap;
+
+  double _gapBetween;
+
+  /// The room between the chips: 8 px on the phone, in their row of their
+  /// own (design page 21, New chat; L128), and 10 on the desktop.
+  double get gap => _gapBetween;
+  set gap(double value) {
+    if (value == _gapBetween) return;
+    _gapBetween = value;
+    markNeedsLayout();
+  }
 
   RenderBox get _project => firstChild!;
   RenderBox get _role => childAfter(_project)!;
@@ -1012,7 +1040,7 @@ class _RenderChips extends RenderBox
     BoxConstraints constraints,
     Size Function(RenderBox chip, BoxConstraints constraints) lay,
   ) {
-    final all = math.max(0.0, constraints.maxWidth - 2 * _gap);
+    final all = math.max(0.0, constraints.maxWidth - 2 * gap);
     BoxConstraints upTo(double width) => BoxConstraints(
       maxWidth: math.max(0.0, width),
       maxHeight: constraints.maxHeight,
@@ -1039,7 +1067,7 @@ class _RenderChips extends RenderBox
     }
     return constraints.constrain(
       Size(
-        folder.width + _gap + role.width + _gap + runsOn.width,
+        folder.width + gap + role.width + gap + runsOn.width,
         math.max(math.max(folder.height, role.height), runsOn.height),
       ),
     );
@@ -1058,8 +1086,8 @@ class _RenderChips extends RenderBox
           (size.height - chip.size.height) / 2,
         );
     place(_project, 0);
-    place(_role, _project.size.width + _gap);
-    place(_runsOn, _project.size.width + _gap + _role.size.width + _gap);
+    place(_role, _project.size.width + gap);
+    place(_runsOn, _project.size.width + gap + _role.size.width + gap);
   }
 
   @override
@@ -1071,17 +1099,17 @@ class _RenderChips extends RenderBox
   @override
   double computeMinIntrinsicWidth(double height) =>
       _project.getMinIntrinsicWidth(height) +
-      _gap +
+      gap +
       _role.getMinIntrinsicWidth(height) +
-      _gap +
+      gap +
       _runsOn.getMinIntrinsicWidth(height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
       _project.getMaxIntrinsicWidth(height) +
-      _gap +
+      gap +
       _role.getMaxIntrinsicWidth(height) +
-      _gap +
+      gap +
       _runsOn.getMaxIntrinsicWidth(height);
 
   @override
@@ -1293,7 +1321,8 @@ class _PathField extends HookWidget {
     return Padding(
       padding: const EdgeInsets.all(4),
       child: Container(
-        height: 28,
+        // In the phone's sheet, as tall as its rows ask a thumb for (L128).
+        height: Popover.inSheet(context) ? 40 : 28,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(

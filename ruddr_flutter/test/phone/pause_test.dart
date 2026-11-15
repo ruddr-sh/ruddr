@@ -47,7 +47,10 @@ void main() {
         await tester.tap(headerMenu);
         await settle(tester);
 
-        expect(menuOf(tester), 'Rename, Start fresh, Pause, Archive, Delete…');
+        expect(
+          menuOf(tester),
+          'Rename, Start fresh, Pause, Archive, —, Delete…',
+        );
       });
 
       testWidgets('when Pause is chosen in its ⋮, '
@@ -78,7 +81,10 @@ void main() {
         await tester.tap(headerMenu);
         await settle(tester);
 
-        expect(menuOf(tester), 'Rename, Start fresh, Resume, Archive, Delete…');
+        expect(
+          menuOf(tester),
+          'Rename, Start fresh, Resume, Archive, —, Delete…',
+        );
       });
     },
   );

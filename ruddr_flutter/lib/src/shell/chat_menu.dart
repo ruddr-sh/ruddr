@@ -135,8 +135,9 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// fresh, Pause or Resume as its header's Pause offers them, Archive, and
 /// Delete… in red, which asks in Delete's sheet first ([onDelete]). An
 /// archived chat's holds Reopen and Delete… (the Overview's `.arm`). Each
-/// item closes it; on the phone's sheet no line parts them, as drawn. It
-/// reads the chat itself, as the phone's sheet comes a frame after the
+/// item closes it. On the phone's sheet the chat's name and its project
+/// title it, and its one line stands before Delete… (design page 21, A
+/// menu; L128). It reads the chat itself, as the phone's sheet comes a frame after the
 /// control that opened it.
 class ChatMenuPanel extends ConsumerWidget {
   const ChatMenuPanel({
@@ -167,7 +168,10 @@ class ChatMenuPanel extends ConsumerWidget {
       close();
       does();
     };
-    final parted = [if (!Popover.inSheet(context)) const MenuDivider()];
+    final sheet = Popover.inSheet(context);
+    // On the phone's sheet, its name over its items, its project under it
+    // (design page 21, A menu).
+    final title = SheetTitle(title: Text(chat.name), under: chat.project);
     final delete = MenuItem(
       glyph: Glyphs.trash,
       label: 'Delete…',
@@ -176,13 +180,14 @@ class ChatMenuPanel extends ConsumerWidget {
     );
     if (chat.archived) {
       return MenuPanel(
+        sheetTitle: title,
         children: [
           MenuItem(
             glyph: Glyphs.archive,
             label: 'Reopen',
             onTap: then(() => actions.reopen(chat.id)),
           ),
-          ...parted,
+          const MenuDivider(),
           delete,
         ],
       );
@@ -209,6 +214,7 @@ class ChatMenuPanel extends ConsumerWidget {
       PauseOffer.none => null,
     };
     return MenuPanel(
+      sheetTitle: title,
       children: [
         MenuItem(
           glyph: Glyphs.rename,
@@ -227,12 +233,13 @@ class ChatMenuPanel extends ConsumerWidget {
           onTap: then(() => actions.startFresh(chat.id)),
         ),
         ?pause,
-        ...parted,
+        if (!sheet) const MenuDivider(),
         MenuItem(
           glyph: Glyphs.archive,
           label: 'Archive',
           onTap: then(() => actions.archive(chat.id)),
         ),
+        if (sheet) const MenuDivider(),
         delete,
       ],
     );
@@ -403,14 +410,11 @@ class DeleteSheet extends ConsumerWidget {
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      phonePadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          if (phone)
-            const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 0)),
           Row(
             spacing: 10,
             children: [
@@ -421,7 +425,7 @@ class DeleteSheet extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: FontSizes.l,
+                    fontSize: phone ? SheetSizes.title : FontSizes.l,
                     fontWeight: FontWeight.w600,
                     height: Fonts.height,
                     color: palette.ink,

@@ -177,9 +177,12 @@ class _OpenSheet extends HookConsumerWidget {
     return MenuPanel(
       width: 330,
       children: [
-        if (Popover.inSheet(context))
-          const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 4)),
-        ListSection('Open in this chat', open.length),
+        // Its words where its rows' stand, 20 px in (L128).
+        ListSection(
+          'Open in this chat',
+          open.length,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        ),
         for (final (index, page) in rows.indexed)
           SwipeAway(
             key: ValueKey(('open', page.id)),
@@ -202,7 +205,7 @@ class _OpenSheet extends HookConsumerWidget {
               page: page,
               sheet: true,
               current: page.id == current,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               onTap: () {
                 close();
                 live.show(page.id);

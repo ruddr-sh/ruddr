@@ -20,10 +20,15 @@ class HeaderChip extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.ground,
+    this.large = false,
   });
 
   final String label;
   final VoidCallback onTap;
+
+  /// Whether it is at the phone's size, as New chat's are there (design
+  /// page 21's `.cp`; L128): 30 px tall, its words at 13.5 px.
+  final bool large;
 
   /// Its ground until hovered: the surface's, as the header's, when null.
   final Color? ground;
@@ -50,8 +55,10 @@ class _HeaderChipState extends State<HeaderChip> {
             child: StateFade(
               on: _hovered,
               builder: (context, t, row) => Container(
-                height: 24,
-                padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                height: widget.large ? 30 : 24,
+                padding: widget.large
+                    ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
+                    : const EdgeInsets.fromLTRB(10, 0, 6, 0),
                 decoration: BoxDecoration(
                   color: Color.lerp(
                     widget.ground ?? palette.surface,
@@ -73,14 +80,14 @@ class _HeaderChipState extends State<HeaderChip> {
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: FontSizes.s,
+                          fontSize: widget.large ? FontSizes.m : FontSizes.s,
                           fontWeight: FontWeight.w500,
                           height: 1,
                           color: palette.ink2,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 3),
+                    SizedBox(width: widget.large ? 4 : 3),
                     Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
                   ],
                 ),
@@ -261,7 +268,9 @@ class Tabs<T> extends StatelessWidget {
               on: value == chosen,
               builder: (context, t, _) => Container(
                 height: height,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                // Tall, in the phone's sheet, its words take the room a
+                // thumb's five tabs leave them (page 21's `.sh .tabs`).
+                padding: EdgeInsets.symmetric(horizontal: height > 24 ? 6 : 10),
                 alignment: Alignment.center,
                 decoration: raised
                     ? BoxDecoration(

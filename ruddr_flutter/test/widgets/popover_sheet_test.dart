@@ -128,7 +128,7 @@ void main() {
 
     testWidgets(
       'when you open its role chip, '
-      'then its menu is drawn as the desktop draws it, with the top corners of what floats and a square foot.',
+      'then its menu is drawn on the surface with the top corners of what floats, a square foot and no outline, as a sheet is.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
@@ -144,7 +144,7 @@ void main() {
           const BorderRadius.vertical(top: Radius.circular(Radii.float)),
         );
         expect(decoration.color, Palette.light.surface);
-        expect(decoration.border, Border.all(color: Palette.light.line));
+        expect(decoration.border, isNull);
       },
     );
 

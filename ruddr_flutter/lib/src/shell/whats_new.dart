@@ -606,7 +606,6 @@ class WhatsNewSheet extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (phone) const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 10)),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: AnimatedSwitcher(
@@ -658,7 +657,9 @@ class WhatsNewSheet extends HookConsumerWidget {
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(6, 16, 6, 12),
-      phonePadding: const EdgeInsets.fromLTRB(6, 6, 6, 14),
+      // Its head and foot stand their words 12 px further in, at the
+      // phone's 20 (L128).
+      phoneSides: SheetSizes.side - 12,
       child: body,
     );
   }

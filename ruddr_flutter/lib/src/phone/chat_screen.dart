@@ -152,17 +152,19 @@ class ChatScreen extends ConsumerWidget {
                               color: draft == null ? palette.ink : palette.ink3,
                             ),
                           ),
-                        switch ((draft, coordinator)) {
-                          (final draft?, _) => NewChatChips(draft: draft),
-                          (null, _?) => ChatName(chat: chat, style: under),
-                          (null, null) => Text(
-                            chat.project,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: under,
-                          ),
-                        },
+                        // A new chat's chips take a row of their own
+                        // under it (design page 21, New chat).
+                        if (draft == null)
+                          if (coordinator != null)
+                            ChatName(chat: chat, style: under)
+                          else
+                            Text(
+                              chat.project,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: under,
+                            ),
                       ],
                     ),
                   ),
@@ -214,8 +216,16 @@ class ChatScreen extends ConsumerWidget {
                 },
                 child: StateStrip(chat: chat.id, rule: true),
               )
-            else
+            else ...[
+              // A new chat's chips, the app's own at the phone's size, in a
+              // row of their own 10 px under its name, over the thread's
+              // top border (design page 21, New chat; L128).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: NewChatChips(draft: draft, large: true),
+              ),
               Container(height: 1, color: palette.line),
+            ],
             Expanded(
               child: ChatBody(known: known, chat: chat, draft: draft),
             ),
