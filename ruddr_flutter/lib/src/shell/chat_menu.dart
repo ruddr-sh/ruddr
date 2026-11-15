@@ -524,6 +524,18 @@ class FreshToastLayer extends ConsumerWidget {
         null => const SizedBox.shrink(),
       },
     );
+    return placedAtFoot(context, ref, toast);
+  }
+
+  /// [toast], a toast of something you just did, where Start fresh's
+  /// stands: at the window's foot, at its end, over the status bar, as
+  /// drawn; on the phone where a call's stands, under the app bar. A deleted
+  /// note's stands there too (L133).
+  static Widget placedAtFoot(
+    BuildContext context,
+    WidgetRef ref,
+    Widget toast,
+  ) {
     if (FormFactor.of(context) == FormFactor.phone) {
       return Positioned(
         top: phoneToastTop(context, ref),

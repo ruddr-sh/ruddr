@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../theme/palette.dart';
+import '../theme/sizes.dart';
+import '../widgets/toast.dart';
+import 'chat_menu.dart';
+import 'notes_state.dart';
+
+/// The toast of a note you deleted, or emptied and left (L133): that it was
+/// deleted, its title or its words' first line, and Undo, which brings it
+/// back whole, where it stood. Where Start fresh's stands, as that one
+/// rises in and fades out, after as long; the server forgets the note once
+/// it goes.
+class NoteToastLayer extends ConsumerWidget {
+  const NoteToastLayer({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final deleted = ref.watch(noteToastProvider);
+    final showing = deleted == null ? null : ValueKey(('note', deleted.shown));
+    final toast = ToastSwitcher(
+      showing: showing,
+      alignment: Alignment.bottomRight,
+      child: switch (deleted) {
+        final deleted? => ToastStay(
+          key: showing,
+          shown: deleted.shown,
+          onGone: () => ref.read(noteToastProvider.notifier).gone(deleted.note),
+          child: ToastFrame(
+            child: ToastBody(
+              head: Text(
+                'Note deleted',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: sizes.rowName,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              line: Text(
+                deleted.line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
+              ),
+              action: 'Undo',
+              onOpen: () =>
+                  ref.read(noteToastProvider.notifier).undo(deleted.note),
+            ),
+          ),
+        ),
+        null => const SizedBox.shrink(),
+      },
+    );
+    return FreshToastLayer.placedAtFoot(context, ref, toast);
+  }
+}

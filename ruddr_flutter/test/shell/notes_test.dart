@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -469,7 +470,7 @@ void main() {
     );
 
     testWidgets(
-      'when the pointer rests over the second note and you click its Delete, '
+      'when the pointer rests over the second note and you click its Delete, and its toast goes, '
       'then the server forgets it.',
       (tester) async {
         setDesktopDrawingSize(tester);
@@ -482,6 +483,8 @@ void main() {
         await mouse.moveTo(tester.getCenter(note));
         await settle(tester);
         await click(tester, mouse, deleteIn(note));
+        await settle(tester);
+        await tester.pump(toastStays);
         await settle(tester);
 
         expect(backend.deletedNotes, [NotesState.reviews.id]);
@@ -615,6 +618,7 @@ void main() {
     });
 
     testWidgets('when you open the first note and click Delete, '
+        'and its toast goes, '
         'then the server forgets it.', (tester) async {
       setDesktopDrawingSize(tester);
       final backend = herdrsNotes();
@@ -626,11 +630,14 @@ void main() {
       await settle(tester);
       await tester.tap(deleteIn(note));
       await settle(tester);
+      await tester.pump(toastStays);
+      await settle(tester);
 
       expect(backend.deletedNotes, [NotesState.emulator.id]);
     });
 
     testWidgets('when you open the first note and click Delete, '
+        'and its toast goes, '
         'then Notes counts 2.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
@@ -640,6 +647,8 @@ void main() {
       await tester.tap(textField(note));
       await settle(tester);
       await tester.tap(deleteIn(note));
+      await settle(tester);
+      await tester.pump(toastStays);
       await settle(tester);
 
       expect(notesCount(tester), '2');

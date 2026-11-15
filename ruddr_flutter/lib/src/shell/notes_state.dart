@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
@@ -44,8 +46,9 @@ class Notes {
 
 /// Each project's notes, read from the server as its Notes view opens, with
 /// their images' bytes. While one of yours waits to be saved, or is being
-/// saved, they stay as you left them, and Notes shows them so if it opens
-/// again meanwhile. A note's images wait in its box as a message's do
+/// saved, or a deleted one waits on its toast's Undo, they stay as you left
+/// them, and Notes shows them so if it opens again meanwhile. None is saved
+/// empty (L133). A note's images wait in its box as a message's do
 /// before it goes ([noteDraftOf]), and each new one goes with every save of
 /// it until one lands, which keeps it by its id (L114).
 final notesProvider = NotifierProvider.autoDispose
@@ -58,6 +61,11 @@ class NotesNotifier extends Notifier<Notes> {
 
   /// How long after you stop writing in a note it is saved.
   static const saveAfter = Duration(seconds: 1);
+
+  /// How long the app's exit waits for the deletes it sends at the most:
+  /// with the server away or slow, the app closes anyway, and the note stays
+  /// on the server (L133).
+  static const exitWaits = Duration(seconds: 2);
 
   /// The backend the notes are read from and written to, kept for the saves
   /// that go as the view does.
@@ -73,6 +81,15 @@ class NotesNotifier extends Notifier<Notes> {
   /// The notes the server has, or will once the save under way lands, by
   /// id: a delete of any other note asks nothing of it.
   final _known = <String>{};
+
+  /// Each note as the server last kept it, by id: what Undo brings back of
+  /// one you emptied.
+  final _saved = <String, Note>{};
+
+  /// The notes deleted whose toast still shows, by id: each as Undo brings
+  /// it back, and whether it waited to be saved. The server forgets each
+  /// once its toast goes.
+  final _deleted = <String, ({Note note, bool unsaved})>{};
 
   /// The save each note waits for, after you stop writing in it, by id.
   final _waits = <String, Timer>{};
@@ -101,11 +118,21 @@ class NotesNotifier extends Notifier<Notes> {
   @override
   Notes build() {
     _backend = ref.watch(backendProvider);
+    // A delete that waits on its toast goes as the app does: before it
+    // exits, or on a phone as it leaves the screen, where the system may
+    // end it without asking.
+    final closing = AppLifecycleListener(
+      onExitRequested: _beforeExit,
+      onHide: () {
+        if (_onPhone) _forgetDeleted();
+      },
+    );
     ref
       // After the life-cycle's call, in which the notes can neither be kept
       // nor shown.
       ..onCancel(() => scheduleMicrotask(_gone))
-      ..onDispose(_stopWaiting);
+      ..onDispose(_stopWaiting)
+      ..onDispose(closing.dispose);
     unawaited(_read());
     return const Notes();
   }
@@ -129,11 +156,15 @@ class NotesNotifier extends Notifier<Notes> {
     _wasRead = true;
     final here = {for (final note in _notes) note.id: note};
     _known.addAll(read.map((note) => note.id));
+    for (final note in read) {
+      _saved[note.id] = note;
+    }
     _notes = [
       for (final note in _notes)
         if (!read.any((each) => each.id == note.id)) note,
       for (final note in read)
-        _unsaved.contains(note.id) ? here[note.id] ?? note : note,
+        if (!_deleted.containsKey(note.id))
+          _unsaved.contains(note.id) ? here[note.id] ?? note : note,
     ];
     for (final note in read) {
       if (!_unsaved.contains(note.id)) _bind(note.id);
@@ -240,8 +271,9 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// Leaves the note [id], if it is the one open: it is saved now if you
-  /// wrote in it, or goes away if it's new and empty, and it takes its place
-  /// by its last update.
+  /// wrote in it, or goes away if it's empty, and it takes its place by its
+  /// last update. One the server keeps that you emptied goes as a delete
+  /// does, its toast's Undo bringing it back as the server last kept it.
   void leave(String id) {
     if (_open != id) return;
     _leave();
@@ -255,14 +287,8 @@ class NotesNotifier extends Notifier<Notes> {
     if (_added == id) _added = null;
     final note = _noteOf(id);
     if (note == null) return;
-    if (note.isEmpty && !_known.contains(id)) {
-      _waits.remove(id)?.cancel();
-      _unsaved.remove(id);
-      _notes = [
-        for (final each in _notes)
-          if (each.id != id) each,
-      ];
-      _keep();
+    if (note.isEmpty) {
+      _takeOut(id, back: _saved[id]);
       return;
     }
     if (_unsaved.contains(id)) _save(id);
@@ -313,11 +339,22 @@ class NotesNotifier extends Notifier<Notes> {
     _show(_notes);
   }
 
-  /// Deletes the note [id] at once. The server forgets it once any save of
-  /// it under way has landed.
+  /// Deletes the note [id] at once, and shows the toast whose Undo brings
+  /// it back whole, as it stood (L133). The server forgets it once the toast
+  /// goes, after any save of it under way has landed. An empty one the
+  /// server never kept goes with no toast.
   void delete(String id) {
+    final note = _noteOf(id);
+    if (note == null) return;
+    _takeOut(id, back: note);
+  }
+
+  /// Takes the note [id] out of the notes, and, when there is something to
+  /// bring [back], keeps it until its toast goes, the toast showing; the
+  /// server forgets one it kept then.
+  void _takeOut(String id, {required Note? back}) {
     _waits.remove(id)?.cancel();
-    _unsaved.remove(id);
+    final unsaved = _unsaved.remove(id);
     _words.remove(id);
     if (_marks.remove(id) != null) {
       ref.read(composerImagesProvider.notifier).take(noteDraftOf(id), '');
@@ -329,11 +366,76 @@ class NotesNotifier extends Notifier<Notes> {
         if (each.id != id) each,
     ];
     _show(_notes);
-    if (_known.remove(id)) {
-      _write(id, () => _backend.deleteNote(id), 'while deleting a note');
+    if (back == null || back.isEmpty) {
+      _forget(id);
+    } else {
+      _deleted[id] = (
+        note: back,
+        unsaved: unsaved && !identical(back, _saved[id]),
+      );
+      ref.read(noteToastProvider.notifier).show(project, id, lineOf: back);
     }
     _keep();
   }
+
+  /// Brings back the note [id] deleted, whole, while its toast shows: at
+  /// its place by its last update, saved again a moment after if it waited
+  /// to be.
+  void undoDelete(String id) {
+    final deleted = _deleted.remove(id);
+    if (deleted == null) return;
+    ref.read(noteToastProvider.notifier).hide(id);
+    _notes = [deleted.note, ..._notes];
+    _bind(id);
+    if (deleted.unsaved) {
+      _unsaved.add(id);
+      _waits[id] = Timer(saveAfter, () => _save(id));
+    }
+    _show(_notes);
+    _keep();
+  }
+
+  /// The toast of the note [id] deleted went: the server forgets it.
+  void forgetDeleted(String id) {
+    if (_deleted.remove(id) == null) return;
+    _forget(id);
+    _keep();
+  }
+
+  /// The server forgets the note [id], if it keeps it, once any save of it
+  /// under way has landed.
+  void _forget(String id) {
+    _saved.remove(id);
+    if (_known.remove(id)) {
+      _write(id, () => _backend.deleteNote(id), 'while deleting a note');
+    }
+  }
+
+  /// Sends the deletes that wait on their toast, the toast going with them,
+  /// and returns once they land.
+  Future<void> _forgetDeleted() {
+    final ids = [..._deleted.keys];
+    for (final id in ids) {
+      ref.read(noteToastProvider.notifier).hide(id);
+      forgetDeleted(id);
+    }
+    return Future.wait([for (final id in ids) ?_writes[id]]);
+  }
+
+  /// Before the app exits, the deletes that wait on their toast go, and it
+  /// exits once they land, or after [exitWaits] at the most.
+  Future<AppExitResponse> _beforeExit() async {
+    if (_deleted.isEmpty) return AppExitResponse.exit;
+    await _forgetDeleted().timeout(exitWaits, onTimeout: () => const []);
+    return AppExitResponse.exit;
+  }
+
+  /// Whether the app runs on a phone, which the system may end once it
+  /// leaves the screen.
+  static bool get _onPhone => switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS => true,
+    _ => false,
+  };
 
   /// Saves the note [id] as it is once the saves before it have landed, so
   /// that it names each image they kept by its id, the new ones with their
@@ -345,6 +447,8 @@ class NotesNotifier extends Notifier<Notes> {
     _waits.remove(id)?.cancel();
     final asked = _noteOf(id);
     if (asked == null || !_unsaved.remove(id)) return;
+    // None is saved empty: one you emptied goes as you leave it (L133).
+    if (asked.isEmpty) return _keep();
     _known.add(id);
     _write(id, () async {
       final note = _noteOf(id) ?? asked;
@@ -370,6 +474,10 @@ class NotesNotifier extends Notifier<Notes> {
         kept[image] = saved.images[index];
       }
     }
+    _saved[id] = sent.copyWith(
+      updatedAt: saved.updatedAt,
+      images: [for (final image in sent.images) kept[image] ?? image],
+    );
     _notes = [
       for (final each in _notes)
         each.id == id
@@ -419,10 +527,11 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// Keeps the notes while one of them waits to be saved, or is being
-  /// saved, and lets them go with Notes once none is.
+  /// saved, or a deleted one waits on its toast, and lets them go with
+  /// Notes once none is.
   void _keep() {
     if (!ref.mounted) return;
-    if (_unsaved.isNotEmpty || _writes.isNotEmpty) {
+    if (_unsaved.isNotEmpty || _writes.isNotEmpty || _deleted.isNotEmpty) {
       _kept ??= ref.keepAlive();
     } else {
       _kept?.close();
@@ -479,6 +588,75 @@ class NotesNotifier extends Notifier<Notes> {
         return by != 0 ? by : a.$1.compareTo(b.$1);
       });
     return [for (final (_, note) in indexed) note];
+  }
+}
+
+/// The note deleted whose toast shows, while it does (L133): its project,
+/// its id, the line the toast reads, and how many times one has shown, so
+/// that another delete shows its own.
+typedef NoteToastShown = ({
+  ProjectId project,
+  String note,
+  String line,
+  int shown,
+});
+
+final noteToastProvider = NotifierProvider<NoteToast, NoteToastShown?>(
+  NoteToast.new,
+);
+
+class NoteToast extends Notifier<NoteToastShown?> {
+  var _shown = 0;
+
+  @override
+  NoteToastShown? build() => null;
+
+  /// Shows the toast of [project]'s note [note], deleted as [lineOf] was:
+  /// its title, or its words' first line when it has none. One that showed
+  /// goes, the server forgetting its note.
+  void show(ProjectId project, String note, {required Note lineOf}) {
+    final before = state;
+    state = (
+      project: project,
+      note: note,
+      line: _lineOf(lineOf),
+      shown: ++_shown,
+    );
+    if (before != null && before.note != note) {
+      ref
+          .read(notesProvider(before.project).notifier)
+          .forgetDeleted(before.note);
+    }
+  }
+
+  /// The toast of the note [note] went, its time up: the server forgets it.
+  void gone(String note) {
+    final shown = state;
+    if (shown == null || shown.note != note) return;
+    state = null;
+    ref.read(notesProvider(shown.project).notifier).forgetDeleted(note);
+  }
+
+  /// Undo brings the note [note] back.
+  void undo(String note) {
+    final shown = state;
+    if (shown == null || shown.note != note) return;
+    ref.read(notesProvider(shown.project).notifier).undoDelete(note);
+  }
+
+  /// Takes the toast of the note [note] down, if it shows.
+  void hide(String note) {
+    if (state?.note == note) state = null;
+  }
+
+  /// [note]'s title, or its words' first line when it has none.
+  static String _lineOf(Note note) {
+    final title = note.title.trim();
+    if (title.isNotEmpty) return title;
+    return note.text
+        .split('\n')
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
   }
 }
 
