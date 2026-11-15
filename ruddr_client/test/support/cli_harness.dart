@@ -45,6 +45,7 @@ final class CliHarness {
     int status = HttpStatus.ok,
     String entry = 'ruddr',
     bool trailingSlash = true,
+    String? workingDirectory,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, Object?>>[];
@@ -61,6 +62,7 @@ final class CliHarness {
         status: status,
         entry: entry,
         trailingSlash: trailingSlash,
+        workingDirectory: workingDirectory,
       );
     }
     final listener = server.listen((request) {
@@ -101,6 +103,7 @@ final class CliHarness {
           if (token != null) 'RUDDR_TOKEN': token,
         },
         includeParentEnvironment: false,
+        workingDirectory: workingDirectory,
       );
       final output = utf8.decoder.bind(process.stdout).join();
       final error = utf8.decoder.bind(process.stderr).join();

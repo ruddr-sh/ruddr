@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
+import 'src/agents/codex_hooks.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/found_agents.dart';
 import 'src/agents/model_lists.dart';
@@ -122,6 +123,24 @@ Future<Serverpod> run(List<String> args) async {
       (home == null ? null : '$home/.claude');
   final codexHome =
       environment['CODEX_HOME'] ?? (home == null ? null : '$home/.codex');
+  // Ruddr's own rule beside yours, for a Codex member's `ruddr unit` verbs
+  // (S107): written before the server starts any Codex, as Codex reads its
+  // rules only as it starts, and only when it differs.
+  if (codexHome != null) {
+    try {
+      if (await installCodexUnitRule(codexHome: codexHome)) {
+        stderr.writeln(
+          'codex: wrote $codexHome/rules/ruddr.rules: a Codex member runs '
+          'its `ruddr unit` verbs with no approval',
+        );
+      }
+    } on FileSystemException catch (error) {
+      stderr.writeln(
+        'codex: no rule for the members\' `ruddr unit` verbs: '
+        '${error.message}, ${error.path}',
+      );
+    }
+  }
   // Claude's own settings, read only: its auto-compact windows (§22) and
   // its own model and effort (S98).
   final claudeSettings = claudeSettingsFile(

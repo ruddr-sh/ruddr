@@ -424,9 +424,15 @@ in the last week, each with its steps, their times and who took them but
 not their text or patch, and tells each again as it's written (a `unit`
 event): what the app draws its Today and Next from, with no call of its
 own. A Codex
-member runs `ruddr unit next` and `show` by one sandbox rule,
-`$CODEX_HOME/rules/ruddr.rules`, which `bin/install_codex_hooks.dart`
-writes beside the owner's rules. A member is handed its next unit once it rests with
+member runs its verbs, `ruddr unit next`, `show`, `done`, `ask`, `findings`
+and `pass`, with no approval and outside its sandbox by one rule,
+`$CODEX_HOME/rules/ruddr.rules`, which the server writes beside the
+owner's rules as it starts, whole and only when it differs (S107). Codex
+reads its rules only as it starts, so a Codex launched before them is
+relaunched (launch 18), and matches a command's own words only, so `done`,
+`ask` and `findings` read their text from `--file` too: a command fed by a
+here-document, a redirect or a pipe is off the rule
+(`docs/probes/s107-probe.txt`). A member is handed its next unit once it rests with
 none in hand, its transcript marking its turn's end after all the server
 typed (§22), whatever hc says: compacted first when the workflow says so
 (`/compact`, recorded as the idle rule's), then its line; `unit next`
@@ -641,7 +647,8 @@ role, a child of that chat's agent once it's in, which it waits for.
 
 Codex reads its hooks from `~/.codex/hooks.json` only:
 `dart run bin/install_codex_hooks.dart` adds the SessionStart entry, and is
-run only with the owner's OK (`hooks/README.md`). The entry runs the hook in
+run only with the owner's OK (`hooks/README.md`); the members' rule beside
+it is the server's own to write (S107). The entry runs the hook in
 `$RUDDR_HOOKS`, which the launch sets, so it reaches the service's copy or
 a checkout's alike, and does nothing in a Codex the server didn't launch.
 

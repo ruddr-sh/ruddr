@@ -200,6 +200,16 @@ void main() {
           expect(commands, [codexSessionStartCommand]);
         });
 
+        test(
+          'then it writes no rule: the members\' ruddr.rules is the server\'s.',
+          () {
+            expect(
+              Directory('${scratch.path}/codex/rules').existsSync(),
+              false,
+            );
+          },
+        );
+
         test('then it says the hook from before the rename runs it now.', () {
           expect(
             installed.stdout,

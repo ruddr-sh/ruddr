@@ -9,8 +9,9 @@ import 'support/relaunch_fixtures.dart';
 /// The quiet skill's lone `·` reaches the agents already running (SPEC
 /// §8.6; S53): it came with launch 4, which changed Claude's plugin alone,
 /// so a chat's own Claude launched under 3 is relaunched with it, with no
-/// call of yours. Codex's taught copy follows its hash (S45), so a Codex
-/// agent launched under 3 isn't behind.
+/// call of yours. Codex's taught copy follows its hash (S45), so launch 4
+/// left Codex out: a Codex agent launched under 3 is behind only by launch
+/// 18, the members' rule, which Codex reads as it starts (S107).
 void main() {
   withServerpod(
     'The quiet skill\'s lone dot reaches running agents',
@@ -96,9 +97,12 @@ void main() {
               behind = after.agents.behind(old.chatId);
             });
 
-            test('then its agent isn\'t behind the launch.', () {
-              expect(behind, isFalse);
-            });
+            test(
+              'then its agent is behind the launch, by launch 18, the members\' rule, Codex\'s own.',
+              () {
+                expect(behind, isTrue);
+              },
+            );
           });
         },
       );

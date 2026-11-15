@@ -120,17 +120,22 @@ Future<CodexHookInstall> installCodexSessionStartHook({
   return replacing ? CodexHookInstall.replaced : CodexHookInstall.installed;
 }
 
-/// The one sandbox rule a Codex member needs for the team through Ruddr
-/// (S79; design page 10, Its sandbox): it reads its queue and its units
-/// with `ruddr unit next` and `ruddr unit show`, which reach the server,
-/// beside `team.rules`' rule for mail.
+/// The one rule a Codex member needs for the team through Ruddr (S79,
+/// S107; team/p9 A): a member's verbs of `ruddr unit`, `next`, `show`,
+/// `done`, `ask`, `findings` and `pass`, run with no approval and outside
+/// its sandbox, beside `team.rules`' rule for mail. Codex matches a
+/// command's own words only: one fed by a here-document, a redirect or a
+/// pipe is off the rule, so `done`, `ask` and `findings` read their text
+/// from `--file` too (docs/probes/s107-probe.txt).
 const codexUnitRule =
-    'prefix_rule(pattern=["ruddr", "unit", ["next", "show"]], '
+    'prefix_rule(pattern=["ruddr", "unit", '
+    '["next", "show", "done", "ask", "findings", "pass"]], '
     'decision="allow")\n';
 
 /// Writes [codexUnitRule] as `rules/ruddr.rules` in [codexHome], the file
-/// of Ruddr's own beside the owner's: whole, so an install from before is
-/// replaced. Returns whether it changed the file.
+/// of Ruddr's own beside the owner's, as the server starts (S107): whole,
+/// so one from before is replaced, and only when it differs. Returns
+/// whether it changed the file.
 Future<bool> installCodexUnitRule({required String codexHome}) async {
   final file = File('$codexHome/rules/ruddr.rules');
   if (await file.exists() && await file.readAsString() == codexUnitRule) {

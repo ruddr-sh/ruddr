@@ -336,13 +336,14 @@ void main() {
       });
 
       test(
-        'then ruddr.rules beside it holds one rule, for `ruddr unit next` and `show` alone.',
+        'then ruddr.rules beside it holds one rule, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass.',
         () {
           expect(
             (changed, rule),
             (
               true,
-              'prefix_rule(pattern=["ruddr", "unit", ["next", "show"]], '
+              'prefix_rule(pattern=["ruddr", "unit", '
+                  '["next", "show", "done", "ask", "findings", "pass"]], '
                   'decision="allow")\n',
             ),
           );
@@ -358,4 +359,80 @@ void main() {
       });
     });
   });
+
+  group(
+    'Given a Codex home whose ruddr.rules holds the rule from before, for `ruddr unit next` and `show` alone,',
+    () {
+      late Directory codexHome;
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await Directory('${codexHome.path}/rules').create();
+        await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
+          'prefix_rule(pattern=["ruddr", "unit", ["next", "show"]], '
+          'decision="allow")\n',
+        );
+      });
+
+      test(
+        'when the members\' unit rule is installed, '
+        'then the members\' rule takes its place whole.',
+        () async {
+          final changed = await installCodexUnitRule(
+            codexHome: codexHome.path,
+          );
+          final rule = await File(
+            '${codexHome.path}/rules/ruddr.rules',
+          ).readAsString();
+
+          expect(
+            (changed, rule),
+            (
+              true,
+              'prefix_rule(pattern=["ruddr", "unit", '
+                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  'decision="allow")\n',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex home whose ruddr.rules is already the members\' rule, dated 2026-01-01,',
+    () {
+      late Directory codexHome;
+      final dated = DateTime(2026);
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await Directory('${codexHome.path}/rules').create();
+        final file = File('${codexHome.path}/rules/ruddr.rules');
+        await file.writeAsString(
+          'prefix_rule(pattern=["ruddr", "unit", '
+          '["next", "show", "done", "ask", "findings", "pass"]], '
+          'decision="allow")\n',
+        );
+        await file.setLastModified(dated);
+      });
+
+      test(
+        'when the members\' unit rule is installed, '
+        'then the file is kept as it was, still dated 2026-01-01.',
+        () async {
+          final changed = await installCodexUnitRule(
+            codexHome: codexHome.path,
+          );
+          final modified = await File(
+            '${codexHome.path}/rules/ruddr.rules',
+          ).lastModified();
+
+          expect((changed, modified), (false, dated));
+        },
+      );
+    },
+  );
 }

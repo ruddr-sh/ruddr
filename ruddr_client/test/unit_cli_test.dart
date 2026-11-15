@@ -400,6 +400,157 @@ void main() {
     },
   );
 
+  group(
+    "Given a member's folder holding findings.md, Markdown of two paragraphs with a dollar sign, backticks and quotes, ending in a line end,",
+    () {
+      late Directory folder;
+
+      setUpAll(() async {
+        folder = await Directory.systemTemp.createTemp("member.");
+        addTearDown(() => folder.delete(recursive: true));
+        await File("${folder.path}/findings.md").writeAsString(
+          "# S79 round 1\n"
+          "\n"
+          "blocker: `\$HOME/notes` is read as \"~/notes\".\n",
+        );
+      });
+
+      test(
+        "when unit findings is called from that folder with --file findings.md, "
+        "then its request carries the file's text without its last line end.",
+        () async {
+          final result = await cli.run(
+            ["unit", "findings", "S79", "--file", "findings.md"],
+            replies: ["S79 · findings to server-implementer, round 1"],
+            workingDirectory: folder.path,
+          );
+
+          expect(result, {
+            "code": 0,
+            "out": "S79 · findings to server-implementer, round 1\n",
+            "err": "",
+            "requests": [
+              {
+                "path": "/units/findings",
+                "body": {
+                  "token": "test-token",
+                  "unit": "S79",
+                  "repeats": false,
+                  "text":
+                      "# S79 round 1\n"
+                      "\n"
+                      "blocker: `\$HOME/notes` is read as \"~/notes\".",
+                },
+              },
+            ],
+          });
+        },
+      );
+
+      test(
+        "when unit done is called from that folder with --patch s79.patch and --file findings.md, "
+        "then its request carries the patch's absolute path and the file's text as its note.",
+        () async {
+          final result = await cli.run(
+            [
+              "unit",
+              "done",
+              "S79",
+              "--patch",
+              "s79.patch",
+              "--file",
+              "findings.md",
+            ],
+            replies: [
+              "S79 · to server-reviewer, round 1 · sha256 3b10923f1846",
+            ],
+            workingDirectory: folder.path,
+          );
+
+          expect(result, {
+            "code": 0,
+            "out": "S79 · to server-reviewer, round 1 · sha256 3b10923f1846\n",
+            "err": "",
+            "requests": [
+              {
+                "path": "/units/done",
+                "body": {
+                  "token": "test-token",
+                  "unit": "S79",
+                  "patch": "${folder.resolveSymbolicLinksSync()}/s79.patch",
+                  "note":
+                      "# S79 round 1\n"
+                      "\n"
+                      "blocker: `\$HOME/notes` is read as \"~/notes\".",
+                },
+              },
+            ],
+          });
+        },
+      );
+
+      test(
+        "when unit ask is called from that folder with --block and --file findings.md, "
+        "then its request carries the file's text as its question.",
+        () async {
+          final result = await cli.run(
+            ["unit", "ask", "S79", "--block", "--file", "findings.md"],
+            replies: ["S79 · blocked: the coordinator is told"],
+            workingDirectory: folder.path,
+          );
+
+          expect(result, {
+            "code": 0,
+            "out": "S79 · blocked: the coordinator is told\n",
+            "err": "",
+            "requests": [
+              {
+                "path": "/units/ask",
+                "body": {
+                  "token": "test-token",
+                  "unit": "S79",
+                  "block": true,
+                  "text":
+                      "# S79 round 1\n"
+                      "\n"
+                      "blocker: `\$HOME/notes` is read as \"~/notes\".",
+                },
+              },
+            ],
+          });
+        },
+      );
+    },
+  );
+
+  group("Given a member's folder with no note.md,", () {
+    late Directory folder;
+
+    setUpAll(() async {
+      folder = await Directory.systemTemp.createTemp("member.");
+      addTearDown(() => folder.delete(recursive: true));
+    });
+
+    test(
+      "when unit findings is called from that folder with --file note.md, "
+      "then it is refused with exit code 1 and nothing is sent.",
+      () async {
+        final result = await cli.run(
+          ["unit", "findings", "S79", "--file", "note.md"],
+          replies: [],
+          workingDirectory: folder.path,
+        );
+
+        expect(result, {
+          "code": 1,
+          "out": "refused: can't read note.md: No such file or directory\n",
+          "err": "",
+          "requests": [],
+        });
+      },
+    );
+  });
+
   test(
     "Given a unit in review, when unit pass is refused, then the refusal is printed with exit code 1.",
     () async {

@@ -95,18 +95,24 @@ Usage:
       its round; then your queue after it. After a compaction, the same
       call brings it back.
   $cliName unit done <unit> --patch <file> <<'MD'
+  $cliName unit done <unit> --patch <file> --file <note>
       Hands your unit on with its patch and the note you pipe in, its flags
       too: to its reviewer, or to your coordinator for a light one. The
       patch must apply on the coordinator's HEAD. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn:
       your next comes as a line.
   $cliName unit ask <unit> [--block] <<'MD'
+  $cliName unit ask <unit> [--block] --file <question>
       Asks your coordinator the question you pipe in, your default first;
       with --block, one you can't go on without. Its answer comes as a line.
   $cliName unit findings <unit> [--repeats] <<'MD'
+  $cliName unit findings <unit> [--repeats] --file <findings>
       Gives the findings you pipe in of a unit you review to its member. From
       a third review on, --repeats says a blocker repeats what an earlier
       round fixed, which parks the unit as the owner's question.
+      With --file, done, ask and findings read the text from that file in
+      your folder instead: Codex's rule runs them with no approval only so,
+      never fed by a here-document, a redirect or a pipe.
   $cliName unit pass <unit>
       Passes a unit you review: it's ready to land.
   $cliName decision open --topic <topic> --waits [--several] <<'MD'

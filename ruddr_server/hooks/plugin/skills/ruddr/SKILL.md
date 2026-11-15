@@ -105,14 +105,20 @@ A member's:
   your turn: your next comes as a line.
 - `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator the question you pipe in, your
   default first; with `--block`, one you can't go on without. Its answer comes as a line.
+- As Codex, write the note, the question or the findings to a file in your folder first, and give
+  it with `--file <file>` in place of the here-document: `ruddr unit done <unit> --patch <file>
+  --file <note>`, `ruddr unit ask <unit> --file <question>`, `ruddr unit findings <unit> --file
+  <findings>`. Your rule runs a `ruddr unit` call with no approval only by its own words, never one
+  a here-document, a redirect or a pipe feeds.
 
 A reviewer's:
 
 - `ruddr unit next` prints the unit to review: its brief, its round, and its worktree, made at the
   coordinator's HEAD with its patch applied.
-- `ruddr unit findings <unit> [--repeats] <<'MD'` gives the findings you pipe in to its member.
-  From a third review on, `--repeats` says a blocker repeats what an earlier round fixed, which
-  parks the unit as the owner's question.
+- `ruddr unit findings <unit> [--repeats] <<'MD'` gives the findings you pipe in to its member,
+  or, as Codex, those in `--file <findings>`, as a member's calls above. From a third review on,
+  `--repeats` says a blocker repeats what an earlier round fixed, which parks the unit as the
+  owner's question.
 - `ruddr unit pass <unit>` passes it: it's ready to land.
 
 ## Asking the owner

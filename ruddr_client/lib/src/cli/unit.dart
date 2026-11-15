@@ -100,11 +100,13 @@ final class UnitCommand extends RuddrFamily {
       // A review's worktree is made and its patches applied first.
       timeout: (_) => const Duration(minutes: 2),
     );
+    // done, ask and findings take their text piped in or from --file
+    // (S107), a Codex member's way under its rule.
     action(
       'done',
       ArgumentShape(
         positional: const ['unit'],
-        options: const {'patch': CliOption.value},
+        options: const {'patch': CliOption.value, 'file': CliOption.value},
         validate: (raw, args) => requireArguments(args.value('patch') != null),
       ),
       (client, token, args) async => client.units.done(
@@ -112,7 +114,7 @@ final class UnitCommand extends RuddrFamily {
         args[0],
         // As the member names it, from its own folder.
         File(args.value('patch')!).absolute.path,
-        await context.piped(),
+        await context.textOf(args.value('file')),
       ),
       // Its patch is tried on the coordinator's HEAD first.
       timeout: (_) => const Duration(minutes: 2),
@@ -121,26 +123,26 @@ final class UnitCommand extends RuddrFamily {
       'ask',
       const ArgumentShape(
         positional: ['unit'],
-        options: {'block': CliOption.flag},
+        options: {'block': CliOption.flag, 'file': CliOption.value},
       ),
       (client, token, args) async => client.units.ask(
         token,
         args[0],
         args.flag('block'),
-        await context.piped(),
+        await context.textOf(args.value('file')),
       ),
     );
     action(
       'findings',
       const ArgumentShape(
         positional: ['unit'],
-        options: {'repeats': CliOption.flag},
+        options: {'repeats': CliOption.flag, 'file': CliOption.value},
       ),
       (client, token, args) async => client.units.findings(
         token,
         args[0],
         args.flag('repeats'),
-        await context.piped(),
+        await context.textOf(args.value('file')),
       ),
     );
     action(

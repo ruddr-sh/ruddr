@@ -111,16 +111,20 @@ final class LaunchRecipe {
   /// their allow rule (S94), and 17 the state's own calls, `item`, `next`,
   /// `done`, `fact` and `flag`, and a unit's `--fix` and the item its units
   /// make, in the CLI's (S102), each of which changed Claude's launch alone
-  /// ([latestFor]).
-  static const version = 17;
+  /// ([latestFor]); 18 is Codex's, the members' rule for their `ruddr unit`
+  /// verbs, which Codex reads only as it starts, with `--file` in the CLI's
+  /// skill (S107).
+  static const version = 18;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 3: 4 to 17
-  /// changed only Claude's plugins and settings, and Codex's taught copy
-  /// of the skills follows their hash (S45) with no relaunch.
+  /// launched under an older one is behind (§8.6). Codex's is 18, the
+  /// members' rule (S107): 4 to 17 changed only Claude's plugins and
+  /// settings, and Codex's taught copy of the skills follows their hash
+  /// (S45) with no relaunch. Claude's is 17: 18's `--file` only adds a way
+  /// its here-documents already have.
   static int latestFor(AgentKind kind) => switch (kind) {
-    AgentKind.codex => 3,
-    AgentKind.claude || AgentKind.unknown => version,
+    AgentKind.codex => 18,
+    AgentKind.claude || AgentKind.unknown => 17,
   };
 
   /// The label that carries the version an agent was launched under.

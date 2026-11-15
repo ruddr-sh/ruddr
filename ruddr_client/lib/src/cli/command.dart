@@ -16,10 +16,20 @@ final class CliContext {
   final Map<String, String> environment;
   final Stream<List<int>> input;
 
-  Future<String> piped() async {
-    final text = await input.transform(utf8.decoder).join();
-    return text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
-  }
+  Future<String> piped() async =>
+      _lastLineEndless(await input.transform(utf8.decoder).join());
+
+  /// A call's text: the file at [path], from the caller's own folder, when
+  /// it names one (S107), else what is piped in. Codex's rule allows a
+  /// command by its own words, so a Codex member's long text comes from a
+  /// file: a command fed by a here-document, a redirect or a pipe is off
+  /// the rule.
+  Future<String> textOf(String? path) async => path == null
+      ? piped()
+      : _lastLineEndless(await File(path).readAsString());
+
+  static String _lastLineEndless(String text) =>
+      text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
 
   /// Calls the server with [request], which carries the agent's token;
   /// with [tokenless], a read-only call that is the owner's too (S87),
@@ -53,6 +63,13 @@ final class CliContext {
           ? 'not sent'
           : 'refused';
       stdout.writeln('$what: ${error.message}');
+      return 1;
+    } on FileSystemException catch (error) {
+      // A call's --file (textOf), before anything is sent.
+      stdout.writeln(
+        'refused: can\'t read ${error.path}: '
+        '${error.osError?.message ?? error.message}',
+      );
       return 1;
     } on Exception catch (error) {
       stdout.writeln('failed: $error');
