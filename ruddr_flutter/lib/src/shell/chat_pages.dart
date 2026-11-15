@@ -22,6 +22,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_links.dart';
 import 'decisions_state.dart';
@@ -711,7 +712,7 @@ class ChatPagesList extends HookConsumerWidget {
           0.0,
           math.min(room.maxWidth - padding.horizontal, look.readingWidth),
         );
-        return SingleChildScrollView(
+        return GlideScrollView(
           padding: padding,
           child: Align(
             alignment: Alignment.topCenter,

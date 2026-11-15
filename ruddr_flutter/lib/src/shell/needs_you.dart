@@ -20,6 +20,7 @@ import '../widgets/line_box.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
@@ -363,7 +364,7 @@ class NeedsYou extends StatelessWidget {
             behavior: ScrollConfiguration.of(
               context,
             ).copyWith(scrollbars: false),
-            child: SingleChildScrollView(
+            child: GlideScrollView(
               child: GlideColumn(
                 gap: sizes.rowsGap,
                 children: [
@@ -858,7 +859,7 @@ class NeedCard extends HookConsumerWidget {
                 behavior: ScrollConfiguration.of(
                   context,
                 ).copyWith(scrollbars: false),
-                child: SingleChildScrollView(
+                child: GlideScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,

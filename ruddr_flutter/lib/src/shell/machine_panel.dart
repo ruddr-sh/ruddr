@@ -8,6 +8,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_state.dart';
 import 'time.dart';
@@ -102,8 +103,7 @@ class MachinePanel extends HookConsumerWidget {
           style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
           // Fading at its foot while more stands below (A96).
           child: SheetFade(
-            child: SingleChildScrollView(
-              primary: false,
+            child: GlideScrollView(
               controller: Popover.scrollOf(context),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -133,8 +133,7 @@ class MachinePanel extends HookConsumerWidget {
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-        child: SingleChildScrollView(
-          primary: false,
+        child: GlideScrollView(
           controller: Popover.scrollOf(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,

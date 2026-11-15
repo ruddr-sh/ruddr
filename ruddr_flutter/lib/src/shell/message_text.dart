@@ -14,6 +14,7 @@ import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
 import 'image_marks.dart';
@@ -1166,7 +1167,7 @@ class _SideScroll extends StatefulWidget {
 }
 
 class _SideScrollState extends State<_SideScroll> {
-  final _scroll = ScrollController();
+  final _scroll = WheelGlideController();
 
   @override
   void dispose() {
@@ -1177,7 +1178,7 @@ class _SideScrollState extends State<_SideScroll> {
   @override
   Widget build(BuildContext context) => Scrollbar(
     controller: _scroll,
-    child: SingleChildScrollView(
+    child: GlideScrollView(
       controller: _scroll,
       scrollDirection: Axis.horizontal,
       child: widget.child,

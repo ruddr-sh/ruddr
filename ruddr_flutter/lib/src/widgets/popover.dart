@@ -16,6 +16,7 @@ import 'glyph.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
+import 'wheel_glide.dart';
 import 'whole_pixels.dart';
 
 /// What floats under the control that opened it, such as a chip's menu,
@@ -1398,7 +1399,8 @@ class SheetScroll extends ScrollController {
 /// that takes, a pull is the sheet's: it settles or closes on letting go as
 /// a swipe of the sheet does, and what of it goes up past where the sheet
 /// can go scrolls what it holds.
-class _SheetScrollPosition extends ScrollPositionWithSingleContext {
+class _SheetScrollPosition extends ScrollPositionWithSingleContext
+    with WheelGlidePosition {
   _SheetScrollPosition({
     required this.sheet,
     required super.physics,
@@ -1519,11 +1521,7 @@ class MenuPanel extends StatelessWidget {
     // There, fading at its foot while more stands below (A96).
     items = SheetFade(
       on: sheet != null,
-      child: SingleChildScrollView(
-        primary: false,
-        controller: sheet?.scroll,
-        child: items,
-      ),
+      child: GlideScrollView(controller: sheet?.scroll, child: items),
     );
     return Container(
       width: switch (width) {
@@ -1689,8 +1687,7 @@ class PopPanel extends StatelessWidget {
     // (A96).
     final parts = SheetFade(
       on: sheet != null,
-      child: SingleChildScrollView(
-        primary: false,
+      child: GlideScrollView(
         controller: sheet?.scroll,
         child: Column(
           mainAxisSize: MainAxisSize.min,

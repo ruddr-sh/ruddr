@@ -10,6 +10,7 @@ import '../theme/tokens.dart';
 import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
 
 /// A stopped agent's screen pushed over its chat (the shell page's phone,
@@ -207,11 +208,10 @@ class _ScreenText extends StatelessWidget {
         color: palette.screenBg,
         borderRadius: BorderRadius.circular(Radii.card),
       ),
-      child: SingleChildScrollView(
+      child: GlideScrollView(
         // Not the screen's own scroll, which the chat under it holds.
-        primary: false,
         padding: const EdgeInsets.all(12),
-        child: SingleChildScrollView(
+        child: GlideScrollView(
           scrollDirection: Axis.horizontal,
           child: Text.rich(
             screenSpan(text, palette),

@@ -104,8 +104,7 @@ class ThreadView extends HookConsumerWidget {
     final thread = ref.watch(threadProvider(chat.id));
     // A wheel's notch glides, as a browser's does (chat.md, *Fixes you asked
     // for*, 2).
-    final scroll = useMemoized(WheelGlideController.new);
-    useEffect(() => scroll.dispose, [scroll]);
+    final scroll = useWheelGlideController();
     // The list's own controller, which tells where its pieces are in the
     // view and lands one there, built or not.
     final list = useMemoized(ListController.new);

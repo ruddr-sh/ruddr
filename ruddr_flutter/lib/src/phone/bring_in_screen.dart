@@ -5,6 +5,7 @@ import '../shell/bring_in.dart';
 import '../shell/bring_in_view.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/wheel_glide.dart';
 import 'page_screen.dart';
 
 /// Bring in on the phone (design page 17's phone, Bring in): your running
@@ -26,7 +27,7 @@ class BringInScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Expanded(
-            child: SingleChildScrollView(
+            child: GlideScrollView(
               padding: EdgeInsets.symmetric(horizontal: 12),
               child: FoundList(),
             ),

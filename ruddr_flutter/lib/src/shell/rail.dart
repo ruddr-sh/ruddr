@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'bring_in.dart';
 import 'chat_list.dart';
@@ -206,7 +207,7 @@ class ViewLinks extends ConsumerWidget {
 /// a view, starts the list at its top, scrolling there as its rows move
 /// (motion.md, *Rail views*).
 ScrollController useViewsScroll(RailView view) {
-  final scroll = useScrollController();
+  final scroll = useWheelGlideController();
   final motion = Motion.of(useContext());
   useValueChanged<RailView, void>(view, (_, _) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -362,7 +363,7 @@ class _Views extends HookConsumerWidget {
                       children: [
                         ScrollConfiguration(
                           behavior: calm,
-                          child: SingleChildScrollView(
+                          child: GlideScrollView(
                             controller: scroll,
                             child: ChatList(
                               chats: [
@@ -404,7 +405,7 @@ class _Views extends HookConsumerWidget {
                             ),
                             child: ScrollConfiguration(
                               behavior: calm,
-                              child: SingleChildScrollView(
+                              child: GlideScrollView(
                                 child: ArchivedChats(chats: chats),
                               ),
                             ),
@@ -425,7 +426,7 @@ class _Views extends HookConsumerWidget {
                                 ),
                                 child: ScrollConfiguration(
                                   behavior: calm,
-                                  child: const SingleChildScrollView(
+                                  child: const GlideScrollView(
                                     child: ProjectList(),
                                   ),
                                 ),

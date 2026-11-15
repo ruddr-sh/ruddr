@@ -34,6 +34,7 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
 
 /// A decision on the phone, pushed over what opened it (the decisions
@@ -723,7 +724,7 @@ class _OptionPage extends StatelessWidget {
     const padding = EdgeInsets.fromLTRB(16, 6, 16, 10);
     final shown = this.shown;
     if (shown == null) {
-      return SingleChildScrollView(padding: padding, child: words);
+      return GlideScrollView(padding: padding, child: words);
     }
     final capture = shown.nameOf(option.id);
     return Padding(
@@ -750,7 +751,7 @@ class _OptionPage extends StatelessWidget {
           ),
           LayoutId(
             id: _OptionPart.words,
-            child: SingleChildScrollView(child: words),
+            child: GlideScrollView(child: words),
           ),
         ],
       ),
@@ -1202,8 +1203,7 @@ class AnswerSheet extends HookConsumerWidget {
         children: [
           Flexible(
             child: SheetFade(
-              child: SingleChildScrollView(
-                primary: false,
+              child: GlideScrollView(
                 controller: Popover.scrollOf(context),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'popover.dart';
+import 'wheel_glide.dart';
 
 /// A thread's scroll, which follows its foot as the chat's thread does (L69;
 /// motion.md, *The thread*): at its foot, what comes in at its end, your
@@ -69,9 +70,8 @@ class _FollowsFootState extends State<FollowsFoot> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) => GlideScrollView(
     controller: _scroll,
-    primary: _scroll == null ? null : false,
     physics: _physics,
     padding: widget.padding,
     child: widget.child,

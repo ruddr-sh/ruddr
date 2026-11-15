@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart';
@@ -430,8 +431,8 @@ class _Screen extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final focused = useListenable(focus).hasFocus;
-    final across = useScrollController();
-    final down = useScrollController();
+    final across = useWheelGlideController();
+    final down = useWheelGlideController();
     return Focus(
       focusNode: focus,
       onKeyEvent: (node, event) {
@@ -475,13 +476,13 @@ class _Screen extends HookWidget {
             ),
             child: Scrollbar(
               controller: down,
-              child: SingleChildScrollView(
+              child: GlideScrollView(
                 controller: down,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 14,
                 ),
-                child: SingleChildScrollView(
+                child: GlideScrollView(
                   controller: across,
                   scrollDirection: Axis.horizontal,
                   child: Text.rich(

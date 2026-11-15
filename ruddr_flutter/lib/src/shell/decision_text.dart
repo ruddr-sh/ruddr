@@ -6,6 +6,7 @@ import '../model/decision.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'message_text.dart';
 
@@ -249,7 +250,7 @@ class DecisionTable extends StatelessWidget {
       fontWeight: FontWeight.w500,
     );
     return LayoutBuilder(
-      builder: (context, room) => SingleChildScrollView(
+      builder: (context, room) => GlideScrollView(
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: room.maxWidth),
@@ -425,7 +426,7 @@ class CodeReference extends StatelessWidget {
               ),
             ),
             if (code != null && code.lines.isNotEmpty)
-              SingleChildScrollView(
+              GlideScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
                 child: Table(

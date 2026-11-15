@@ -32,6 +32,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
 import 'composer.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
@@ -610,7 +611,7 @@ class _PhoneCards extends HookConsumerWidget {
       ThreadFocus(:final thread) => thread,
       _ => null,
     };
-    return SingleChildScrollView(
+    return GlideScrollView(
       padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
       child: GlideColumn(
         gap: marginGap,

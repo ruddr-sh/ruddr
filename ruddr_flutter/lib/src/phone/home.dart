@@ -24,6 +24,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
@@ -135,7 +136,7 @@ class _ProjectsFoot extends StatelessWidget {
     child: ScrollConfiguration(
       // The page draws no scrollbar, for calm.
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: const SingleChildScrollView(child: ProjectList()),
+      child: const GlideScrollView(child: ProjectList()),
     ),
   );
 }
@@ -227,7 +228,7 @@ class _HomeList extends HookWidget {
             behavior: ScrollConfiguration.of(
               context,
             ).copyWith(scrollbars: false),
-            child: SingleChildScrollView(
+            child: GlideScrollView(
               controller: scroll,
               padding: const EdgeInsets.only(top: 4, bottom: _fade),
               child: Column(

@@ -47,6 +47,7 @@ import '../widgets/popover.dart'
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
@@ -2095,6 +2096,7 @@ class _PageList extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final view = ref.watch(pageViewProvider(page)).value;
     final resolvedOpen = useState(false);
+    final scroll = useWheelGlideController();
     final listed = {
       for (final listed in ref.watch(listedDecisionsProvider))
         listed.decision.id: listed.question,
@@ -2130,7 +2132,7 @@ class _PageList extends HookConsumerWidget {
     // the sheet a pull past its top (A96).
     return SheetFade(
       child: ListView(
-        controller: _InPageSheet.scrollOf(context),
+        controller: _InPageSheet.scrollOf(context) ?? scroll,
         primary: false,
         shrinkWrap: true,
         padding: EdgeInsets.zero,

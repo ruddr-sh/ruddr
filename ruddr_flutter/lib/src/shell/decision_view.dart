@@ -24,6 +24,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
@@ -345,7 +346,7 @@ class DecisionPane extends HookConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(
-                                child: SingleChildScrollView(
+                                child: GlideScrollView(
                                   child: _Sides(
                                     look: look,
                                     band: band,

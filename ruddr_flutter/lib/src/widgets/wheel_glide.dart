@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
 
@@ -27,16 +28,50 @@ class WheelGlideController extends ScrollController {
   }
 }
 
-class _WheelGlidePosition extends ScrollPositionWithSingleContext {
-  _WheelGlidePosition({
-    required super.physics,
-    required super.context,
-    super.initialPixels,
-    super.keepScrollOffset,
-    super.oldPosition,
-    super.debugLabel,
+/// A [WheelGlideController] of the hook's widget's own, disposed with it.
+WheelGlideController useWheelGlideController() {
+  final scroll = useMemoized(WheelGlideController.new);
+  useEffect(() => scroll.dispose, [scroll]);
+  return scroll;
+}
+
+/// A [SingleChildScrollView] whose wheel glides, as the chat's thread does
+/// (L132): on [controller], which should be a [WheelGlideController], or
+/// with none on one of its own. Every list, panel and sheet the wheel
+/// scrolls scrolls in one.
+class GlideScrollView extends HookWidget {
+  const GlideScrollView({
+    super.key,
+    this.scrollDirection = Axis.vertical,
+    this.padding,
+    this.controller,
+    this.physics,
+    this.child,
   });
 
+  final Axis scrollDirection;
+  final EdgeInsetsGeometry? padding;
+  final ScrollController? controller;
+  final ScrollPhysics? physics;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final own = useWheelGlideController();
+    return SingleChildScrollView(
+      scrollDirection: scrollDirection,
+      padding: padding,
+      controller: controller ?? own,
+      physics: physics,
+      child: child,
+    );
+  }
+}
+
+/// Where a scroll whose wheel glides is: a notch's step glides there with a
+/// short ease, or with the system's animations off lands at once, as
+/// Flutter's own does.
+mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   @override
   void pointerScroll(double delta) {
     final glide = Motion.of(context.storageContext).short;
@@ -54,6 +89,18 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext {
       _Glide(this, from: pixels, to: to, duration: glide, vsync: context.vsync),
     );
   }
+}
+
+class _WheelGlidePosition extends ScrollPositionWithSingleContext
+    with WheelGlidePosition {
+  _WheelGlidePosition({
+    required super.physics,
+    required super.context,
+    super.initialPixels,
+    super.keepScrollOffset,
+    super.oldPosition,
+    super.debugLabel,
+  });
 }
 
 /// A notch's glide to [to]. Unlike `animateTo`'s, it lets the pointer

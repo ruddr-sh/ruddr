@@ -17,6 +17,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/floating.dart';
 import '../widgets/pointer_gate.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
 import 'image_marks.dart';
@@ -718,8 +719,7 @@ class MentionList extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.float),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
-      child: SingleChildScrollView(
-        primary: false,
+      child: GlideScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

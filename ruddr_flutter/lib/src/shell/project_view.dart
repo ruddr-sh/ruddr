@@ -22,6 +22,7 @@ import '../widgets/section_label.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
@@ -307,7 +308,7 @@ class ProjectOverview extends ConsumerWidget {
     final palette = Palette.of(context);
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: SingleChildScrollView(
+      child: GlideScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
         child: Align(
           alignment: Alignment.topLeft,
@@ -877,7 +878,7 @@ class ProjectNotes extends ConsumerWidget {
     final notifier = ref.read(notesProvider(project.id).notifier);
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: SingleChildScrollView(
+      child: GlideScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
         child: Align(
           alignment: Alignment.topLeft,

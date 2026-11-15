@@ -16,6 +16,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'bring_in.dart';
@@ -101,7 +102,7 @@ class BringInView extends ConsumerWidget {
                           ),
                           const SizedBox(height: 10),
                           const Expanded(
-                            child: SingleChildScrollView(child: FoundList()),
+                            child: GlideScrollView(child: FoundList()),
                           ),
                         ],
                       ),

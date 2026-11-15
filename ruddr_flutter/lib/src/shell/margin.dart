@@ -19,6 +19,7 @@ import '../widgets/beam.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'time.dart';
 
@@ -587,7 +588,7 @@ class ResolvedFoot extends HookWidget {
             child: open.value
                 ? ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: maxHeight),
-                    child: SingleChildScrollView(
+                    child: GlideScrollView(
                       padding: const EdgeInsets.fromLTRB(
                         marginSide,
                         0,

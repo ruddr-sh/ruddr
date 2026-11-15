@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
@@ -228,8 +229,7 @@ class StatePanel extends HookConsumerWidget {
         ),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
-      child: SingleChildScrollView(
-        primary: false,
+      child: GlideScrollView(
         padding: phone
             ? const EdgeInsets.fromLTRB(4, 2, 4, 8)
             : const EdgeInsets.fromLTRB(12, 4, 12, 8),

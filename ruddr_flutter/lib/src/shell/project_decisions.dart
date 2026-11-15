@@ -18,6 +18,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
@@ -326,7 +327,7 @@ class ProjectDecisions extends HookConsumerWidget {
                     shown.everywhere,
                   )),
                   behavior: calm,
-                  child: SingleChildScrollView(
+                  child: GlideScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
                     child: shown.finding
                         ? _FoundList(
@@ -416,7 +417,7 @@ class ChatDecisions extends HookConsumerWidget {
       child: LayoutBuilder(
         builder: (context, room) => ScrollConfiguration(
           behavior: calm,
-          child: SingleChildScrollView(
+          child: GlideScrollView(
             padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
             child: _DecisionList(
               decisions: decisions,

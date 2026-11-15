@@ -12,6 +12,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'changes_state.dart';
 import 'message_text.dart';
@@ -485,7 +486,7 @@ class WhatsNewSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final place = phone ? ChangesPlace.phoneSheet : ChangesPlace.sheet;
     final all = useState(this.all);
-    final scroll = useScrollController();
+    final scroll = useWheelGlideController();
     final more = useState(false);
     // What's new is the first node: the running build's, with its news,
     // which it keeps as it folds away once they're shown; Changes, every
@@ -627,9 +628,8 @@ class WhatsNewSheet extends HookConsumerWidget {
                 more.value = notification.metrics.extentAfter > 0;
                 return false;
               },
-              child: SingleChildScrollView(
+              child: GlideScrollView(
                 controller: phone ? Popover.scrollOf(context) : scroll,
-                primary: false,
                 child: ChangeTimeline(
                   nodes: nodes,
                   place: place,

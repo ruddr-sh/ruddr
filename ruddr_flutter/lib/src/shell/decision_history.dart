@@ -9,6 +9,7 @@ import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
@@ -155,7 +156,7 @@ class DecisionHistory extends HookConsumerWidget {
             title: 'History',
           ),
           Expanded(
-            child: SingleChildScrollView(
+            child: GlideScrollView(
               padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
               child: Align(
                 alignment: Alignment.topLeft,

@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
@@ -507,9 +508,8 @@ class PausingSheet extends HookConsumerWidget {
             // below (A96).
             child: SheetFade(
               on: phone,
-              child: SingleChildScrollView(
+              child: GlideScrollView(
                 controller: Popover.scrollOf(context),
-                primary: false,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
