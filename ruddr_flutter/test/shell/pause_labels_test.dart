@@ -274,4 +274,59 @@ void main() {
       expect(isStarting(paused), isFalse);
     },
   );
+
+  test(
+    "Given its agent's fresh start at 14:21, and the clock at 14:31 that day, "
+    "when its chat's line says it, "
+    'then it says Started fresh at 14:21 · a new session.',
+    () {
+      final fresh = Pause(
+        id: 'fresh-1',
+        at: DateTime(2026, 11, 6, 14, 21),
+        resumed: true,
+        fresh: true,
+      );
+
+      expect(
+        freshLabel(fresh, DateTime(2026, 11, 6, 14, 31)),
+        'Started fresh at 14:21 · a new session',
+      );
+    },
+  );
+
+  test("Given its agent's fresh start yesterday at 14:21, "
+      "when its chat's line says it, "
+      'then it says Started fresh yesterday · a new session.', () {
+    final fresh = Pause(
+      id: 'fresh-1',
+      at: DateTime(2026, 11, 5, 14, 21),
+      resumed: true,
+      fresh: true,
+    );
+
+    expect(
+      freshLabel(fresh, DateTime(2026, 11, 6, 9)),
+      'Started fresh yesterday · a new session',
+    );
+  });
+
+  test(
+    "Given the reviewer's fresh start at 14:21, in its coordinator's thread, "
+    'when the line says it, '
+    'then it says reviewer started fresh at 14:21.',
+    () {
+      final fresh = Pause(
+        id: 'fresh-2',
+        at: DateTime(2026, 11, 6, 14, 21),
+        resumed: true,
+        fresh: true,
+        member: 'reviewer',
+      );
+
+      expect(
+        freshLabel(fresh, DateTime(2026, 11, 6, 14, 31)),
+        'reviewer started fresh at 14:21',
+      );
+    },
+  );
 }

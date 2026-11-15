@@ -1,0 +1,774 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../phone/phone_shell.dart';
+import '../theme/form_factor.dart';
+import '../theme/palette.dart';
+import '../theme/sizes.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/toast.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/zoom.dart';
+import 'call_toast.dart';
+import 'chat_list.dart';
+import 'open_chat.dart';
+import 'pause.dart';
+import 'status_bar.dart';
+import 'team.dart';
+import 'time.dart';
+
+// A chat's menu and what it does (agents.md, *A chat's menu*; design page
+// 17): Rename, Start fresh with its toast, Pause, Archive and Delete with its
+// sheet, and the archived chats at the list's foot, each with Reopen.
+
+/// Asks a chat's name to open as its field, as Rename in its menu does: the
+/// chat, until its name in its header takes the ask ([ChatName]).
+final renameAskProvider = NotifierProvider<RenameAsk, ChatId?>(RenameAsk.new);
+
+class RenameAsk extends Notifier<ChatId?> {
+  @override
+  ChatId? build() => null;
+
+  /// Asks [chat]'s name to open as its field.
+  void ask(ChatId chat) => state = chat;
+
+  /// [chat]'s name took the ask.
+  void taken(ChatId chat) {
+    if (state == chat) state = null;
+  }
+}
+
+/// The chat whose Start fresh's toast shows, while it does, with how many
+/// times one has, so that another fresh start shows its own.
+final freshToastProvider =
+    NotifierProvider<FreshToast, ({ChatId chat, int shown})?>(FreshToast.new);
+
+class FreshToast extends Notifier<({ChatId chat, int shown})?> {
+  var _shown = 0;
+
+  @override
+  ({ChatId chat, int shown})? build() => null;
+
+  /// Shows [chat]'s toast.
+  void show(ChatId chat) => state = (chat: chat, shown: ++_shown);
+
+  /// Takes [chat]'s toast down, if it shows.
+  void hide(ChatId chat) {
+    if (state?.chat == chat) state = null;
+  }
+}
+
+/// What a chat's menu asks of the server, each refusal reported.
+final chatActionsProvider = Provider<ChatActions>(ChatActions.new);
+
+class ChatActions {
+  ChatActions(this._ref);
+
+  final Ref _ref;
+
+  /// A new session in [chat], its name, face, place and role kept; its
+  /// toast shows once the server has started it.
+  void startFresh(ChatId chat) => _ask(
+    (backend) => backend.startFresh(chat),
+    'while starting a chat fresh',
+    then: () => _ref.read(freshToastProvider.notifier).show(chat),
+  );
+
+  /// Takes [chat]'s latest Start fresh back, its earlier session resuming,
+  /// and its toast down.
+  void undoFresh(ChatId chat) {
+    _ref.read(freshToastProvider.notifier).hide(chat);
+    _ask(
+      (backend) => backend.undoFresh(chat),
+      "while undoing a chat's fresh start",
+    );
+  }
+
+  /// Archives [chat], its agent paused, a coordinator's members with it.
+  void archive(ChatId chat) =>
+      _ask((backend) => backend.archive(chat), 'while archiving a chat');
+
+  /// Reopens archived [chat], resuming its session.
+  void reopen(ChatId chat) =>
+      _ask((backend) => backend.reopen(chat), 'while reopening a chat');
+
+  /// Has Ruddr forget [chat], a coordinator's members with it.
+  void delete(ChatId chat) =>
+      _ask((backend) => backend.deleteChat(chat), 'while deleting a chat');
+
+  void _ask(
+    Future<void> Function(Backend backend) call,
+    String doing, {
+    VoidCallback? then,
+  }) => unawaited(
+    call(_ref.read(backendProvider)).then(
+      (_) => then?.call(),
+      onError: (Object error, StackTrace stack) => FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(doing),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [chat] among [chats], when it is there.
+Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
+    chats?.where((each) => each.id == chat).firstOrNull;
+
+/// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
+/// menu*), from its row, its header and the phone's ⋮ alike: Rename, Start
+/// fresh, Pause or Resume as its header's Pause offers them, Archive, and
+/// Delete… in red, which asks in Delete's sheet first ([onDelete]). An
+/// archived chat's holds Reopen and Delete… (the Overview's `.arm`). Each
+/// item closes it; on the phone's sheet no line parts them, as drawn. It
+/// reads the chat itself, as the phone's sheet comes a frame after the
+/// control that opened it.
+class ChatMenuPanel extends ConsumerWidget {
+  const ChatMenuPanel({
+    super.key,
+    required this.chat,
+    required this.close,
+    required this.onDelete,
+  });
+
+  final ChatId chat;
+  final VoidCallback close;
+
+  /// Opens Delete's sheet.
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(
+      chatsProvider.select((chats) => _chatIn(chats.value, this.chat)),
+    );
+    if (chat == null) return const MenuPanel(children: []);
+    final actions = ref.read(chatActionsProvider);
+    final rename = ref.read(renameAskProvider.notifier);
+    final opening = ref.read(openChatIdProvider.notifier);
+    final pauses = ref.read(keptPausesProvider.notifier);
+    final asked = ref.watch(keptPausesProvider.select((kept) => kept[chat.id]));
+    VoidCallback then(VoidCallback does) => () {
+      close();
+      does();
+    };
+    final parted = [if (!Popover.inSheet(context)) const MenuDivider()];
+    final delete = MenuItem(
+      glyph: Glyphs.trash,
+      label: 'Delete…',
+      negative: true,
+      onTap: then(onDelete),
+    );
+    if (chat.archived) {
+      return MenuPanel(
+        children: [
+          MenuItem(
+            glyph: Glyphs.archive,
+            label: 'Reopen',
+            onTap: then(() => actions.reopen(chat.id)),
+          ),
+          ...parted,
+          delete,
+        ],
+      );
+    }
+    final pause = switch (pauseOfferOf(chat, asked)) {
+      PauseOffer.pause => MenuItem(
+        glyph: Glyphs.pause,
+        label: 'Pause',
+        onTap: then(() => pauses.pause(chat.id)),
+      ),
+      PauseOffer.resume => MenuItem(
+        glyph: Glyphs.resume,
+        label: 'Resume',
+        onTap: then(() => pauses.resume(chat.id)),
+      ),
+      PauseOffer.pausing => const MenuItem(
+        glyph: Glyphs.pause,
+        label: 'Pausing',
+      ),
+      PauseOffer.resuming => const MenuItem(
+        glyph: Glyphs.resume,
+        label: 'Resuming',
+      ),
+      PauseOffer.none => null,
+    };
+    return MenuPanel(
+      children: [
+        MenuItem(
+          glyph: Glyphs.rename,
+          label: 'Rename',
+          onTap: then(() {
+            // It shows the chat first, whose header's name takes the ask:
+            // from its row, opening it, and from behind a project's view or
+            // its agent's screen, which leave it, as opening it does.
+            opening.open(chat.id);
+            rename.ask(chat.id);
+          }),
+        ),
+        MenuItem(
+          glyph: Glyphs.fresh,
+          label: 'Start fresh',
+          onTap: then(() => actions.startFresh(chat.id)),
+        ),
+        ?pause,
+        ...parted,
+        MenuItem(
+          glyph: Glyphs.archive,
+          label: 'Archive',
+          onTap: then(() => actions.archive(chat.id)),
+        ),
+        delete,
+      ],
+    );
+  }
+}
+
+/// ⋯ at a chat's header's end, and ⋮ in the phone's app bar ([appBar]),
+/// which opens its menu under it, its end on the button's, or the phone's
+/// sheet; Delete… in it opens Delete's sheet, growing from the button.
+class ChatMenuButton extends HookWidget {
+  const ChatMenuButton({super.key, required this.chat, this.appBar = false});
+
+  final ChatId chat;
+
+  /// Whether it is in the phone's app bar, at the bar's buttons' size.
+  final bool appBar;
+
+  @override
+  Widget build(BuildContext context) {
+    final deleting = useState(0);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Popover(
+          toEnd: true,
+          anchor: (context, toggle) => IconButtonGhost(
+            glyph: Glyphs.more,
+            label: 'More',
+            small: !appBar,
+            onPressed: toggle,
+          ),
+          panel: (context, close) => ChatMenuPanel(
+            chat: chat,
+            close: close,
+            onDelete: () => deleting.value++,
+          ),
+        ),
+        DeleteSheetPopover(chat: chat, asked: deleting.value),
+      ],
+    );
+  }
+}
+
+/// A chat's menu where a right-click on its row asked for it, under the
+/// pointer, opening as [asked] changes, with Delete's sheet it opens; it
+/// tells [onOpen] while either shows, as the row keeps its ground then.
+class RowMenu extends HookWidget {
+  const RowMenu({
+    super.key,
+    required this.chat,
+    required this.asked,
+    required this.onOpen,
+  });
+
+  final ChatId chat;
+  final Object? asked;
+  final ValueChanged<bool> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final deleting = useState(0);
+    final menu = useRef(false);
+    final sheet = useRef(false);
+    void told() => onOpen(menu.value || sheet.value);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Popover(
+          gap: 0,
+          openOn: asked,
+          onOpen: (open) {
+            menu.value = open;
+            told();
+          },
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) => ChatMenuPanel(
+            chat: chat,
+            close: close,
+            onDelete: () => deleting.value++,
+          ),
+        ),
+        DeleteSheetPopover(
+          chat: chat,
+          asked: deleting.value,
+          onOpen: (open) {
+            sheet.value = open;
+            told();
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Delete's sheet, opening as [asked] changes from where it stands, which
+/// takes no room.
+class DeleteSheetPopover extends StatelessWidget {
+  const DeleteSheetPopover({
+    super.key,
+    required this.chat,
+    required this.asked,
+    this.onOpen,
+  });
+
+  final ChatId chat;
+  final int asked;
+  final ValueChanged<bool>? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    sheetWidth: DeleteSheet.width,
+    openOn: asked,
+    onOpen: onOpen,
+    anchor: (context, toggle) => const SizedBox.shrink(),
+    panel: (context, close) => DeleteSheet(chat: chat, close: close),
+  );
+}
+
+/// Delete's sheet (design page 17, delete; agents.md, *Delete*): what
+/// Ruddr forgets of the chat, and a coordinator's members with it, what
+/// stays with its project, and that its sessions stay their agents', where
+/// Bring in finds them; Cancel, and Delete on the negative, which forgets
+/// it. It reads the chat itself, and closes once the chat is gone.
+class DeleteSheet extends ConsumerWidget {
+  const DeleteSheet({super.key, required this.chat, required this.close});
+
+  final ChatId chat;
+  final VoidCallback close;
+
+  /// How wide it is over the window, as drawn.
+  static const width = 520.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chats = ref.watch(chatsProvider).value;
+    final chat = _chatIn(chats, this.chat);
+    if (chat == null) return const SizedBox.shrink();
+    final members = membersOf(chat, chats ?? const []);
+    final phone = Popover.inSheet(context);
+    final whose = switch ({
+      chat.kind,
+      for (final member in members) member.kind,
+    }) {
+      final kinds when kinds.length > 1 => "Claude's and Codex's",
+      final kinds => "${kinds.single.label}'s",
+    };
+    final (forgets, stays) = members.isEmpty
+        ? (
+            'Ruddr forgets the chat: its messages here, its name and its '
+                'avatar. Its pages and decisions stay with ${chat.project}.',
+            'Its session stays $whose, where it ran, and Bring in can find '
+                'it again.',
+          )
+        : (
+            'Ruddr forgets the chat and '
+                '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
+                'their messages here, their names and their avatars. Their '
+                'pages and decisions stay with ${chat.project}.',
+            'Their sessions stay $whose, where they ran, and Bring in can '
+                'find them again.',
+          );
+    final lead = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.5,
+      color: palette.ink3,
+    );
+    return SheetPanel(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      phonePadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (phone)
+            const SheetGrab(margin: EdgeInsets.only(top: 2, bottom: 0)),
+          Row(
+            spacing: 10,
+            children: [
+              Glyph(Glyphs.trash, size: 14, color: palette.ink),
+              Expanded(
+                child: Text(
+                  'Delete ${chat.name}?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: FontSizes.l,
+                    fontWeight: FontWeight.w600,
+                    height: Fonts.height,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(forgets, style: lead),
+          Text(stays, style: lead),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: 8,
+              children: [
+                Button(
+                  label: 'Cancel',
+                  look: ButtonLook.ghost,
+                  tall: phone,
+                  onPressed: close,
+                ),
+                Button(
+                  label: 'Delete',
+                  look: ButtonLook.negative,
+                  tall: phone,
+                  onPressed: () {
+                    close();
+                    ref.read(chatActionsProvider).delete(chat.id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The toast of a chat started fresh (design page 17, fresh): that it did,
+/// that its earlier session stays its agent's, and Undo, which takes the
+/// fresh start back, its earlier session resuming. At the window's foot, at
+/// its end, over the status bar, as drawn; on the phone where a call's
+/// stands, under the app bar. It rises in and fades out as a call's does,
+/// after as long.
+class FreshToastLayer extends ConsumerWidget {
+  const FreshToastLayer({super.key});
+
+  /// Its room from the window's end and from the status bar, as drawn.
+  static const margin = 10.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final fresh = ref.watch(freshToastProvider);
+    final chats = ref.watch(chatsProvider).value;
+    final chat = fresh == null ? null : _chatIn(chats, fresh.chat);
+    final coordinator = switch (chat?.coordinator) {
+      final id? => _chatIn(chats, id),
+      null => null,
+    };
+    final showing = chat == null ? null : ValueKey(('fresh', fresh!.shown));
+    final toast = ToastSwitcher(
+      showing: showing,
+      alignment: Alignment.bottomRight,
+      child: switch (chat) {
+        final chat? => ToastStay(
+          key: showing,
+          shown: fresh!.shown,
+          onGone: () => ref.read(freshToastProvider.notifier).hide(chat.id),
+          child: ToastFrame(
+            child: ToastBody(
+              head: Text(
+                '${teamNameOf(chat, coordinator)} started fresh',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: sizes.rowName,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              line: Text(
+                "Its earlier session stays ${chat.kind.label}'s.",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
+              ),
+              action: 'Undo',
+              onOpen: () => ref.read(chatActionsProvider).undoFresh(chat.id),
+            ),
+          ),
+        ),
+        null => const SizedBox.shrink(),
+      },
+    );
+    if (FormFactor.of(context) == FormFactor.phone) {
+      return Positioned(
+        top: phoneToastTop(context, ref),
+        left: CallToastLayer.phoneMargin,
+        right: CallToastLayer.phoneMargin,
+        child: Zoom(factor: PhoneShell.zoom, child: toast),
+      );
+    }
+    return Positioned(
+      right: margin,
+      bottom: StatusBar.height + margin,
+      width: ToastFrame.width + 2 * ToastFrame.line,
+      child: toast,
+    );
+  }
+}
+
+/// What an archived chat holds at its foot in place of the composer
+/// (design page 17's `.arch-bar`): when it was archived, that Reopen
+/// resumes its session where it stopped, a coordinator's with its members',
+/// and Reopen.
+class ArchivedBar extends HookConsumerWidget {
+  const ArchivedBar({super.key, required this.chat});
+
+  final Chat chat;
+
+  /// How wide it is at the most, as the thread's column.
+  static const _most = 760.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
+    final at = chat.archivedAt ?? now;
+    final team = chat.members.isNotEmpty;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(phone ? 12 : 24, 0, phone ? 12 : 24, 14),
+      // As tall as it is, the thread taking the rest above it.
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _most),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            decoration: BoxDecoration(
+              color: palette.well,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                Glyph(Glyphs.archive, size: 14, color: palette.ink3),
+                Expanded(
+                  child: Text(
+                    'Archived ${archivedAgoLabel(at, now)}. Reopen resumes '
+                    '${team ? 'their sessions where they' : 'its session where it'} '
+                    'stopped.',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+                Button(
+                  label: 'Reopen',
+                  look: ButtonLook.primary,
+                  tall: phone,
+                  onPressed: () =>
+                      ref.read(chatActionsProvider).reopen(chat.id),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The archived chats at the list's foot (design page 17, archived;
+/// agents.md, *Archived chats wait at the list's foot*): Archived and how
+/// many, which a click opens downward, the latest archived first, each a
+/// row as the list's, its avatar dimmed as a paused one's, with when it was
+/// archived, and folds back up. The open chat's row is selected, the
+/// selection gliding to it. A chat archived opens in at its place, one
+/// reopened or deleted folds away, and none archived, it folds away whole.
+class ArchivedChats extends HookConsumerWidget {
+  const ArchivedChats({super.key, required this.chats});
+
+  /// Every chat, members among them.
+  final List<Chat> chats;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = useState(false);
+    final openChat = ref.watch(openChatIdProvider);
+    final archived = [
+      for (final chat in listedChats(chats))
+        if (chat.archivedAt != null) chat,
+    ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+    final selected = archived.where((chat) => chat.id == openChat).firstOrNull;
+    return Fold(
+      fades: true,
+      child: archived.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ArchivedFoot(
+                  count: archived.length,
+                  open: open.value,
+                  onTap: () => open.value = !open.value,
+                ),
+                Fold(
+                  child: open.value
+                      ? GlideColumn(
+                          gap: Sizes.of(context).rowsGap,
+                          selected: selected == null
+                              ? null
+                              : ValueKey(selected.id),
+                          selection: const RowSelection(),
+                          children: [
+                            for (final chat in archived)
+                              ChatRow(
+                                key: ValueKey(chat.id),
+                                chat: chat,
+                                selected: chat.id == selected?.id,
+                              ),
+                          ],
+                        )
+                      : null,
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// The archived chats' foot (design page 17's `.lfoot`): the archive's
+/// icon, Archived, and how many at its end, then a chevron down while it is
+/// [open], its words in the second ink then; on the hover's ground under
+/// the pointer.
+class ArchivedFoot extends HookWidget {
+  const ArchivedFoot({
+    super.key,
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Semantics(
+              button: true,
+              expanded: open,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, row) => Container(
+                  height: 36,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                  child: row,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: StateFade(
+                        on: open,
+                        builder: (context, t, _) {
+                          final ink = Color.lerp(
+                            palette.ink3,
+                            palette.ink2,
+                            t,
+                          )!;
+                          return Row(
+                            children: [
+                              Glyph(Glyphs.archive, size: 14, color: ink),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Archived',
+                                style: TextStyle(
+                                  fontSize: FontSizes.s,
+                                  color: ink,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '$count',
+                                style: TextStyle(
+                                  fontSize: FontSizes.s,
+                                  fontWeight: FontWeight.w500,
+                                  color: ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                        child: const SizedBox.shrink(),
+                      ),
+                    ),
+                    // Its chevron opens in after the count as it opens, and
+                    // folds away as it closes.
+                    Fold(
+                      axis: Axis.horizontal,
+                      fades: true,
+                      child: open
+                          ? Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Glyph(
+                                Glyphs.chevronDown,
+                                size: 12,
+                                color: palette.ink3,
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

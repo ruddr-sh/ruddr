@@ -1246,6 +1246,129 @@ class FakeBackend implements Backend {
     _giveOwed(chat);
   }
 
+  /// The chats started fresh, and those whose Start fresh was undone, in
+  /// order.
+  final freshStarts = <ChatId>[];
+  final freshUndos = <ChatId>[];
+
+  /// The chats archived, reopened and deleted, in order.
+  final archives = <ChatId>[];
+  final reopens = <ChatId>[];
+  final deletes = <ChatId>[];
+
+  /// What a Start fresh, an Archive, a Reopen and a Delete the server
+  /// refuses throw, as the server's refusal; null while it takes them.
+  Object? chatMenuRefusal;
+
+  /// The session each chat's latest Start fresh left, which Undo resumes:
+  /// its thread's items before the fresh line.
+  final _freshFrom = <ChatId, int>{};
+
+  @override
+  Future<void> startFresh(ChatId chat) async {
+    freshStarts.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+    final fresh = _chats.where((each) => each.id == chat).firstOrNull;
+    if (fresh == null) return;
+    final now = _clock.now();
+    _freshFrom[chat] = (_threads[chat] ?? const <ThreadItem>[]).length;
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: AgentState.idle,
+                agentId: 'fresh:${chat.value}',
+                latest: 'Started fresh',
+                latestAt: now,
+                context: const AgentContext(tokens: 0),
+              )
+            : each,
+    ];
+    write(chat, [
+      Pause(id: 'fresh:${_made++}', at: now, resumed: true, fresh: true),
+    ]);
+    if (fresh.coordinator case final coordinator?) {
+      write(coordinator, [
+        Pause(
+          id: 'fresh:${_made++}',
+          at: now,
+          resumed: true,
+          fresh: true,
+          member: fresh.memberName,
+        ),
+      ]);
+    }
+  }
+
+  @override
+  Future<void> undoFresh(ChatId chat) async {
+    freshUndos.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+    final from = _freshFrom.remove(chat);
+    if (from == null) return;
+    write(
+      chat,
+      const [],
+      gone: [
+        for (final item in (_threads[chat] ?? const <ThreadItem>[]).skip(from))
+          item.id,
+      ],
+    );
+  }
+
+  @override
+  Future<void> archive(ChatId chat) async {
+    archives.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+    final archiving = _chats.where((each) => each.id == chat).firstOrNull;
+    if (archiving == null) return;
+    final now = _clock.now();
+    final team = {chat, for (final member in archiving.members) member.chat};
+    chats = [
+      for (final each in _chats)
+        team.contains(each.id)
+            ? each.copyWith(
+                state: AgentState.idle,
+                agentId: null,
+                pausedAt: each.pausedAt ?? now,
+                archivedAt: now,
+              )
+            : each,
+    ];
+  }
+
+  @override
+  Future<void> reopen(ChatId chat) async {
+    reopens.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+    final reopening = _chats.where((each) => each.id == chat).firstOrNull;
+    if (reopening == null) return;
+    final team = {chat, for (final member in reopening.members) member.chat};
+    chats = [
+      for (final each in _chats)
+        team.contains(each.id)
+            ? each.copyWith(
+                agentId: 'reopened:${each.id.value}',
+                pausedAt: null,
+                archivedAt: null,
+              )
+            : each,
+    ];
+  }
+
+  @override
+  Future<void> deleteChat(ChatId chat) async {
+    deletes.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+    final deleting = _chats.where((each) => each.id == chat).firstOrNull;
+    if (deleting == null) return;
+    final team = {chat, for (final member in deleting.members) member.chat};
+    chats = [
+      for (final each in _chats)
+        if (!team.contains(each.id)) each,
+    ];
+  }
+
   /// Each Pause all asked, by whether it was Pause now, in order.
   final pauseAlls = <bool>[];
 

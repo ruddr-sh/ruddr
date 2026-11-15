@@ -102,6 +102,10 @@ enum ButtonLook {
 
   /// As [plain], in the negative's ink: what can't be undone.
   danger,
+
+  /// On the negative, as [primary] is on the accent: a sheet's last word
+  /// on what can't be undone, as Delete's (design page 17's `.neg-btn`).
+  negative,
 }
 
 /// A button with its words, and an icon before them when it has one
@@ -222,6 +226,11 @@ class _ButtonState extends State<Button> {
         palette.hoverRaised,
         palette.accentSoft,
         palette.negative,
+      ),
+      ButtonLook.negative => (
+        palette.negative,
+        Color.lerp(palette.negative, palette.ink, .12)!,
+        palette.onAccent,
       ),
     };
     final fill = widget.fill.clamp(0.0, 1.0);

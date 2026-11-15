@@ -240,10 +240,15 @@ final class Pause extends ThreadItem {
     required super.at,
     this.resumed = false,
     this.member,
+    this.fresh = false,
   });
 
   /// Whether it is where the agent resumed, rather than where it paused.
   final bool resumed;
+
+  /// Whether it is where the agent started fresh (S101; agents.md, *Start
+  /// fresh*): a new session, which has none of what's above it.
+  final bool fresh;
 
   /// The member that paused or resumed, by its name in its team, when it is
   /// in its coordinator's thread.

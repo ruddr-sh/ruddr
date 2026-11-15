@@ -132,6 +132,30 @@ abstract interface class Backend {
   /// writes to it.
   Future<void> resume(ChatId chat);
 
+  /// Start fresh (S101; agents.md, *Start fresh*): [chat]'s agent starts a
+  /// new session in the same chat, its name, face, place, role, model and
+  /// effort kept, from its role's instructions alone; its line comes into
+  /// the chat once the new agent is in. A member's coordinator is told.
+  Future<void> startFresh(ChatId chat);
+
+  /// Undo of [chat]'s latest Start fresh: its earlier session resumes, and
+  /// the fresh one's messages and its line leave the chat.
+  Future<void> undoFresh(ChatId chat);
+
+  /// Archive (S101; agents.md, *Archived chats*): [chat] goes to the list's
+  /// foot, its agent paused, a coordinator's members with it.
+  Future<void> archive(ChatId chat);
+
+  /// Reopen: [chat] leaves the list's foot, a coordinator's members with
+  /// it, each resuming its session.
+  Future<void> reopen(ChatId chat);
+
+  /// Delete (S101; agents.md, *Delete*): Ruddr forgets [chat], a
+  /// coordinator's members with it: its messages, name and face. Its pages
+  /// and decisions stay with the project, and its session is never
+  /// deleted.
+  Future<void> deleteChat(ChatId chat);
+
   /// Pause all, the handbrake (S95; shell.md, *A handbrake, not a button*):
   /// every running agent pauses at once, each as [pause] pauses one, its
   /// chat's row held by it ([Chat.inPauseAll]) and saying its steps; with

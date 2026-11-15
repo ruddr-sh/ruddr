@@ -391,4 +391,32 @@ void main() {
 
     expect(dayLabel(at, changes!), 'Nov 3, 2026');
   });
+
+  group(
+    'Given chats archived at 14:21 that day, at 16:10 the day before and 5 days before at 11:00, the clock at 14:31,',
+    () {
+      final now = DateTime(2026, 11, 6, 14, 31);
+      final archived = [
+        DateTime(2026, 11, 6, 14, 21),
+        DateTime(2026, 11, 5, 16, 10),
+        DateTime(2026, 11, 1, 11),
+      ];
+
+      test('when their rows say when they were archived, '
+          'then they say 10 min, yesterday and 5 d.', () {
+        expect(
+          [for (final at in archived) archivedLabel(at, now)],
+          ['10 min', 'yesterday', '5 d'],
+        );
+      });
+
+      test('when their bars and the Overview say when they were archived, '
+          'then they say 10 min ago, yesterday and 5 days ago.', () {
+        expect(
+          [for (final at in archived) archivedAgoLabel(at, now)],
+          ['10 min ago', 'yesterday', '5 days ago'],
+        );
+      });
+    },
+  );
 }

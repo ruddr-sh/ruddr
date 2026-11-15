@@ -18,12 +18,14 @@ import '../theme/form_factor.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/section_label.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'chat_menu.dart';
 import 'chat_pages.dart';
 import 'composer.dart';
 import 'context_donut.dart';
@@ -232,7 +234,11 @@ class _OverviewHeader extends ConsumerWidget {
         ],
       ),
     );
-    final listed = listedChats(chats);
+    // Its archived chats aren't counted (design page 17, parchived).
+    final listed = [
+      for (final chat in listedChats(chats))
+        if (!chat.archived) chat,
+    ];
     final agents = [
       for (final chat in listed) ...[chat, ...membersOf(chat, chats)],
     ];
@@ -289,7 +295,15 @@ class ProjectOverview extends ConsumerWidget {
         ],
       ),
     );
-    final listed = listedChats(byActivity(chats));
+    final all = listedChats(byActivity(chats));
+    final listed = [
+      for (final chat in all)
+        if (!chat.archived) chat,
+    ];
+    final archived = [
+      for (final chat in all)
+        if (chat.archivedAt != null) chat,
+    ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
     final palette = Palette.of(context);
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
@@ -319,10 +333,139 @@ class ProjectOverview extends ConsumerWidget {
                       coordinator: chat,
                     ),
                 ],
+                // Its archived chats under the rest (design page 17,
+                // parchived), the latest archived first.
+                if (archived.isNotEmpty)
+                  _ArchivedHeading(
+                    key: const ValueKey('archived'),
+                    count: archived.length,
+                  ),
+                for (final chat in archived)
+                  _ArchivedRow(
+                    key: ValueKey(('archived', chat.id)),
+                    chat: chat,
+                    members: membersOf(chat, chats).length,
+                  ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The head of a project's archived chats in its Overview (design page
+/// 17's `.arc .hd`): the archive's icon, Archived and how many chats.
+class _ArchivedHeading extends StatelessWidget {
+  const _ArchivedHeading({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
+      child: Row(
+        spacing: 8,
+        children: [
+          Glyph(Glyphs.archive, size: 14, color: palette.ink3),
+          Flexible(
+            child: SectionLabel(
+              'Archived · $count ${count == 1 ? 'chat' : 'chats'}',
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An archived chat in its project's Overview (design page 17's `.ar`): its
+/// avatar, its name, its team or its agent muted after it, when it was
+/// archived, Reopen, and its menu, which holds Reopen and Delete. A tap
+/// opens the chat, Reopen at its foot. Its columns stand as drawn while the
+/// row has room for them beside a name; narrower, as on the phone, when it
+/// was archived goes under its name, and Reopen and its menu follow it.
+class _ArchivedRow extends HookConsumerWidget {
+  const _ArchivedRow({super.key, required this.chat, required this.members});
+
+  final Chat chat;
+
+  /// How many members it has, which go and come back with it.
+  final int members;
+
+  /// The room its drawn columns take, each with its gap: when it was
+  /// archived, Reopen and its menu.
+  static const _columns = 10 + 240 + 10 + 92 + 10 + 28.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
+    final who = switch (members) {
+      0 => chat.kind.label,
+      1 => 'coordinator and 1 member',
+      _ => 'coordinator and $members members',
+    };
+    final name = Text.rich(
+      TextSpan(
+        text: chat.name,
+        style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink),
+        children: [
+          TextSpan(
+            text: '  $who',
+            style: TextStyle(fontWeight: FontWeight.w400, color: palette.ink3),
+          ),
+        ],
+      ),
+    );
+    final archived = Text(
+      'archived ${archivedAgoLabel(chat.archivedAt ?? now, now)}',
+      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    );
+    final reopen = Button(
+      label: 'Reopen',
+      small: true,
+      onPressed: () => ref.read(chatActionsProvider).reopen(chat.id),
+    );
+    final menu = ChatMenuButton(chat: chat.id);
+    return LayoutBuilder(
+      builder: (context, room) => TreeRowFrame(
+        chat: chat,
+        member: false,
+        height: 44,
+        hangFrom: 0,
+        ring: palette.page,
+        onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+        children: room.maxWidth >= TreeColumns._least + _columns
+            ? [
+                Expanded(child: name),
+                const SizedBox(width: 10),
+                SizedBox(width: 240, child: archived),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 92,
+                  child: Align(alignment: Alignment.centerLeft, child: reopen),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(width: 28, child: Center(child: menu)),
+              ]
+            : [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [name, archived],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                reopen,
+                const SizedBox(width: 4),
+                menu,
+              ],
       ),
     );
   }

@@ -17,6 +17,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_list.dart';
+import 'chat_menu.dart';
 import 'decisions_state.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
@@ -344,6 +345,25 @@ class _Views extends HookConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
+                  // In Chats, the archived wait at its foot, half the room at
+                  // most, scrolling when they need more, as the projects do
+                  // in Projects (design page 17, archived).
+                  Fold(
+                    fades: true,
+                    child: projects
+                        ? null
+                        : ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: below.maxHeight / 2,
+                            ),
+                            child: ScrollConfiguration(
+                              behavior: calm,
+                              child: SingleChildScrollView(
+                                child: ArchivedChats(chats: chats),
+                              ),
+                            ),
+                          ),
                   ),
                   Fold(
                     fades: true,

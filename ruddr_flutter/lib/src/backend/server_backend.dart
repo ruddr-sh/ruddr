@@ -513,6 +513,24 @@ final class ServerBackend implements Backend {
     await _api.resume(chat.value);
   }
 
+  /// Answered once the new agent is in: its line comes with the thread.
+  @override
+  Future<void> startFresh(ChatId chat) => _api.startFresh(chat.value);
+
+  @override
+  Future<void> undoFresh(ChatId chat) => _api.undoFresh(chat.value);
+
+  /// Answered once its pauses are under way: the rows say the rest.
+  @override
+  Future<void> archive(ChatId chat) => _api.archive(chat.value);
+
+  @override
+  Future<void> reopen(ChatId chat) => _api.reopen(chat.value);
+
+  /// Answered once it's forgotten: its row goes from the list.
+  @override
+  Future<void> deleteChat(ChatId chat) => _api.deleteChat(chat.value);
+
   /// Answered once the pauses are under way: the rows say the rest, each
   /// held by it (S95); the server's refusal while an agent is blocked, as
   /// [Refused], in its words.

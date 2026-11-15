@@ -136,6 +136,43 @@ DateTime? stampLabelChanges(DateTime at, DateTime now) {
   return day.year == today.year ? DateTime(today.year + 1) : null;
 }
 
+/// When [at], a chat's archiving, was, as its row at the list's foot says
+/// it (design page 17, archived): how long ago that day, `10 min` or `5 h`,
+/// then `yesterday`, then how many days ago, `5 d`.
+String archivedLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
+  0 => spanLabel(now.difference(at)),
+  1 => 'yesterday',
+  final days => '$days d',
+};
+
+/// When [at], a chat's archiving, was, as its foot's bar and its project's
+/// Overview say it (design page 17): `10 min ago`, `yesterday`, `5 days
+/// ago`.
+String archivedAgoLabel(DateTime at, DateTime now) =>
+    switch (_daysAgo(at, now)) {
+      0 => '${spanLabel(now.difference(at))} ago',
+      1 => 'yesterday',
+      final days => '$days days ago',
+    };
+
+/// When [archivedLabel] and [archivedAgoLabel] may next change after
+/// [now]: at its next minute.
+DateTime archivedLabelChanges(DateTime now) =>
+    DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+
+/// How many days before [now]'s [at]'s is, where the clock is.
+int _daysAgo(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  return (DateTime(
+            today.year,
+            today.month,
+            today.day,
+          ).difference(DateTime(day.year, day.month, day.day)).inHours /
+          24)
+      .round();
+}
+
 /// How long [span] is, as a wait says it: in minutes, at least one, then in
 /// hours and in days.
 String spanLabel(Duration span) {

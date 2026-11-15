@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'buttons.dart';
@@ -45,18 +46,23 @@ class ToastFrame extends StatelessWidget {
 }
 
 /// What a notification says (app.css's `.toast .tt`, `.ts` and `.btn`): its
-/// [head], the [line] under it, and Open at its end, over both.
+/// [head], the [line] under it, and its [action] at its end, over both:
+/// Open, or Undo as a chat started fresh says (design page 17).
 class ToastBody extends StatelessWidget {
   const ToastBody({
     super.key,
     required this.head,
     required this.line,
     required this.onOpen,
+    this.action = 'Open',
   });
 
   final Widget head;
   final Widget line;
   final VoidCallback onOpen;
+
+  /// What its button says.
+  final String action;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -72,10 +78,68 @@ class ToastBody extends StatelessWidget {
             children: [head, line],
           ),
         ),
-        Button(label: 'Open', small: true, onPressed: onOpen),
+        Button(label: action, small: true, onPressed: onOpen),
       ],
     ),
   );
+}
+
+/// A notification at its place, as it comes and goes (motion.md, *Toast*):
+/// the one [showing], its [child] keyed by it, rises in at its place, and
+/// the one it replaces, or whose time is up, fades out where it stands; in
+/// the window's type, as it stands over the frames.
+class ToastSwitcher extends StatelessWidget {
+  const ToastSwitcher({
+    super.key,
+    required this.showing,
+    required this.child,
+    this.alignment = Alignment.topCenter,
+  });
+
+  /// The key of the notification that shows; null while none does.
+  final Key? showing;
+
+  /// The notification keyed [showing], or nothing.
+  final Widget child;
+
+  /// Where what leaves and what comes stand against each other.
+  final AlignmentGeometry alignment;
+
+  /// How far it rises as it comes in.
+  static const rise = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    return DefaultTextStyle(
+      style: Theme.of(context).textTheme.bodyMedium!,
+      child: AnimatedSwitcher(
+        duration: motion.medium,
+        reverseDuration: motion.short,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.curve,
+        layoutBuilder: (current, previous) =>
+            Stack(alignment: alignment, children: [...previous, ?current]),
+        transitionBuilder: (child, animation) {
+          final coming = showing != null && child.key == showing;
+          return FadeTransition(
+            opacity: animation,
+            child: coming
+                ? AnimatedBuilder(
+                    animation: animation,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, rise * (1 - animation.value)),
+                      child: child,
+                    ),
+                    child: child,
+                  )
+                : child,
+          );
+        },
+        child: child,
+      ),
+    );
+  }
 }
 
 /// [child], a notification, which goes once it has shown [toastStays]: its

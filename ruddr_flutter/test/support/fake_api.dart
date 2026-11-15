@@ -112,6 +112,23 @@ class FakeApi implements ServerApi {
   Future<void> pause(int chatId) async => calls.add(['pause', chatId]);
 
   @override
+  Future<void> startFresh(int chatId) async =>
+      calls.add(['startFresh', chatId]);
+
+  @override
+  Future<void> undoFresh(int chatId) async => calls.add(['undoFresh', chatId]);
+
+  @override
+  Future<void> archive(int chatId) async => calls.add(['archive', chatId]);
+
+  @override
+  Future<void> reopen(int chatId) async => calls.add(['reopen', chatId]);
+
+  @override
+  Future<void> deleteChat(int chatId) async =>
+      calls.add(['deleteChat', chatId]);
+
+  @override
   Future<wire.AgentView> resume(int chatId) async {
     calls.add(['resume', chatId]);
     return wire.AgentView(

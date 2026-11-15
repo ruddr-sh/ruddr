@@ -687,6 +687,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Asked() => 'Allow? sent to you',
     ApprovalLine(:final end) => end.label,
     Stopped() => 'Stopped',
+    Pause(fresh: true) => 'Started fresh',
     Pause(:final resumed) => resumed ? 'Resumed' : 'Paused',
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     // Each draws its own line.

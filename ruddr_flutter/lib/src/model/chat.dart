@@ -316,6 +316,7 @@ class Chat {
     this.runsOn,
     this.pick,
     this.newsThread,
+    this.archivedAt,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -524,6 +525,14 @@ class Chat {
   /// started; null for none.
   final ChatThread? newsThread;
 
+  /// When you archived it (S101; agents.md, *Archived chats wait at the
+  /// list's foot*): its agent paused, and the chat at the list's foot until
+  /// Reopen; null for every chat not archived.
+  final DateTime? archivedAt;
+
+  /// Whether it is archived.
+  bool get archived => archivedAt != null;
+
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
 
@@ -629,6 +638,7 @@ class Chat {
     RunsOn? runsOn,
     Object? pick = _same,
     Object? newsThread = _same,
+    Object? archivedAt = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -686,6 +696,9 @@ class Chat {
     newsThread: identical(newsThread, _same)
         ? this.newsThread
         : newsThread as ChatThread?,
+    archivedAt: identical(archivedAt, _same)
+        ? this.archivedAt
+        : archivedAt as DateTime?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -727,6 +740,7 @@ class Chat {
     runsOn: runsOn,
     pick: pick,
     newsThread: newsThread,
+    archivedAt: archivedAt,
   );
 }
 

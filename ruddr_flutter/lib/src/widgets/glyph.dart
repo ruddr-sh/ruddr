@@ -218,6 +218,36 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-box` (design page 17): Archive, a box under its lid.
+  static const archive = GlyphData([
+    PathMark(
+      'M2.2 3.2h11.6v3H2.2zM3.2 6.2v6.6h9.6V6.2M6.5 8.8h3',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-pen` (design page 17): Rename, a pen.
+  static const rename = GlyphData([
+    PathMark(
+      'M10.6 2.6l2.8 2.8-7.6 7.6-3.3.5.5-3.3z',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-fresh` (design page 17): Start fresh, a turn back to the start.
+  static const fresh = GlyphData([
+    PathMark(
+      'M13 8.2A5 5 0 1 1 11.4 4.4M11.8 1.9v2.8H9',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/least_height.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
@@ -28,6 +29,7 @@ import 'agent_card.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
+import 'chat_menu.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'context_donut.dart';
@@ -393,7 +395,9 @@ class _ChatView extends ConsumerWidget {
                           // row, so that a click for a door, the team or
                           // the panel never meets it (L68: the owner,
                           // 2026-11-12).
-                          if (draft == null)
+                          // An archived chat has none: Reopen is at its foot
+                          // (design page 17, archived).
+                          if (draft == null && !chat.archived)
                             PauseButton(
                               chat: chat,
                               coordinator: coordinator,
@@ -418,6 +422,11 @@ class _ChatView extends ConsumerWidget {
                         ref.read(openStateProvider.notifier).close();
                       },
                     ),
+                  ],
+                  // Its menu, at the row's end (design page 17, menu).
+                  if (draft == null) ...[
+                    const SizedBox(width: 6),
+                    ChatMenuButton(chat: chat.id),
                   ],
                 ],
               ),
@@ -571,25 +580,68 @@ class ChatBody extends ConsumerWidget {
     // Dimmed in its preview, which takes no keys, and full once it opens
     // (design page 6, *A chat on hover*, A).
     final inert = WarmScope.of(context) != null;
+    // An archived chat has Reopen at its foot in the composer's place, each
+    // cross-fading into the other as it is archived and reopened (design
+    // page 17, archived), the foot gliding from the one's height to the
+    // other's, the thread's foot with it (motion.md). The one going stands
+    // on the foot without taking room, so that the foot's height is the
+    // one coming's from the start; the composer's own growth is its own
+    // glide.
+    final archived = draft == null && chat.archived;
+    final foot = GlideSize(
+      alignment: Alignment.bottomCenter,
+      glidesOn: archived,
+      child: AnimatedSwitcher(
+        duration: Motion.of(context).short,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.none,
+          children: [
+            for (final going in previous)
+              Align(
+                key: going.key,
+                alignment: Alignment.bottomCenter,
+                heightFactor: 0,
+                child: going,
+              ),
+            if (current != null)
+              Align(
+                key: current.key,
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1,
+                child: current,
+              ),
+          ],
+        ),
+        child: archived
+            ? KeyedSubtree(
+                key: const ValueKey(ArchivedBar),
+                child: ArchivedBar(chat: chat),
+              )
+            : KeyedSubtree(
+                key: const ValueKey(Composer),
+                child: LeastHeight(
+                  least: Composer.least(context),
+                  child: StateFade(
+                    on: inert,
+                    builder: (context, t, drawn) => Opacity(
+                      opacity: lerpDouble(1, PendingDim.dim, t)!,
+                      child: drawn,
+                    ),
+                    child: composer,
+                  ),
+                ),
+              ),
+      ),
+    );
     return SeesChat(
       chat: draft == null ? chat.id : draft.started,
       child: CustomMultiChildLayout(
         delegate: _ComposerUnderThread(),
         children: [
-          LayoutId(
-            id: _ChatPart.composer,
-            child: LeastHeight(
-              least: Composer.least(context),
-              child: StateFade(
-                on: inert,
-                builder: (context, t, drawn) => Opacity(
-                  opacity: lerpDouble(1, PendingDim.dim, t)!,
-                  child: drawn,
-                ),
-                child: composer,
-              ),
-            ),
-          ),
+          LayoutId(id: _ChatPart.composer, child: foot),
           LayoutId(id: _ChatPart.thread, child: thread),
         ],
       ),

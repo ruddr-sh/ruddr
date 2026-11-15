@@ -10,7 +10,9 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_menu.dart';
 import 'kept_choices.dart';
+import 'warm_chat.dart';
 
 /// [name] as the server keeps a chat's name: its runs of whitespace one
 /// space, and trimmed.
@@ -44,7 +46,8 @@ class KeptNames extends KeptChoices<String> {
 /// as it was, changes nothing. Kept blank, the chat goes back to its agent's
 /// latest title. A name kept shows at once, until the server took it and
 /// the chat's row brought it ([keptNamesProvider]), and goes back if the
-/// server refuses it. On the desktop the name's tip says Rename.
+/// server refuses it. On the desktop the name's tip says Rename. Rename in
+/// the chat's menu opens the field as a click does ([renameAskProvider]).
 class ChatName extends HookConsumerWidget {
   const ChatName({
     super.key,
@@ -85,6 +88,31 @@ class ChatName extends HookConsumerWidget {
       if (typed == foldedName(opened.value)) return;
       ref.read(keptNamesProvider.notifier).keep(renaming.value, typed);
     }
+
+    void startEditing() {
+      renaming.value = chat.id;
+      opened.value = shownName;
+      field.value = TextEditingValue(
+        text: shownName,
+        selection: TextSelection(baseOffset: 0, extentOffset: shownName.length),
+      );
+      editing.value = true;
+    }
+
+    // Rename in the chat's menu opens it as the click does, the chat shown,
+    // not warming out of sight.
+    final asked = ref.watch(renameAskProvider.select((ask) => ask == chat.id));
+    final warm = WarmScope.of(context) != null;
+    final starting = useRef(startEditing)..value = startEditing;
+    useEffect(() {
+      if (!asked || warm) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ref.read(renameAskProvider.notifier).taken(chat.id);
+        starting.value();
+      });
+      return null;
+    }, [asked, warm]);
 
     // The focus leaves with the latest of what the field knows.
     final keeping = useRef(keep)..value = keep;
@@ -148,18 +176,7 @@ class ChatName extends HookConsumerWidget {
         cursor: SystemMouseCursors.text,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
-            renaming.value = chat.id;
-            opened.value = shownName;
-            field.value = TextEditingValue(
-              text: shownName,
-              selection: TextSelection(
-                baseOffset: 0,
-                extentOffset: shownName.length,
-              ),
-            );
-            editing.value = true;
-          },
+          onTap: startEditing,
           child: Text(
             pending ?? chat.name,
             maxLines: 1,

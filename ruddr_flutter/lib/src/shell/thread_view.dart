@@ -1298,6 +1298,12 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             what: runsOnLabel(item.runsOn),
             detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
           ),
+          // Where it started fresh, across the chat: what's above it the
+          // new session doesn't have (design page 17, Started fresh).
+          PauseLine(:final item) when item.fresh => AcrossMarker(
+            words: freshLabel(item, widget.now),
+            solid: true,
+          ),
           // When it paused or resumed, or which member did, with when after
           // it (the shell page, pauseone).
           PauseLine(:final item) => InfoLineRow(

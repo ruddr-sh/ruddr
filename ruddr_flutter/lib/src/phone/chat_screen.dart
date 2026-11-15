@@ -8,6 +8,7 @@ import '../shell/chat_area.dart';
 import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
+import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
 import '../shell/pause.dart';
 import '../shell/state_strip.dart';
@@ -98,6 +99,9 @@ class ChatScreen extends ConsumerWidget {
                     panel: (context, close) =>
                         _TeamSheet(coordinator: chat.id, onOpened: close),
                   ),
+                // Its menu, as the desktop's header's (design page 17,
+                // pmenu).
+                if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
               ],
               title: Row(
                 children: [
@@ -173,7 +177,7 @@ class ChatScreen extends ConsumerWidget {
                           // Pause, or Resume once paused, right after the
                           // name, apart from the doors and the team, as in
                           // the desktop's header (L68).
-                          if (draft == null)
+                          if (draft == null && !chat.archived)
                             PauseButton(
                               chat: chat,
                               coordinator: coordinator,

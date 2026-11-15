@@ -138,6 +138,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     role: row.role,
     runsOn: runsOnOf(row.runsOn),
     pick: runsOnOf(row.pick),
+    // Archived, at the list's foot until Reopen (S101).
+    archivedAt: row.archivedAt,
     // The thread its line names while its agent's message there is one
     // you haven't read (S94; threads.md, *The list's dot*).
     newsThread: switch (row.newsThread) {
@@ -815,13 +817,13 @@ ThreadItem? itemOf(wire.ChatItem item) {
       member: item.toName,
     ),
     // Where the agent started fresh, from the server's records (S101;
-    // agents.md, Start fresh): drawn as its resume's line is until A89
-    // draws its own, with its Undo.
+    // agents.md, Start fresh): its line across the chat.
     wire.ChatItemKind.startedFresh => Pause(
       id: id,
       at: at,
       resumed: true,
       member: item.toName,
+      fresh: true,
     ),
     // Where the agent came to run on what you picked, from the server's
     // records (S85; picker.md, *When a pick applies*): `Opus · high from

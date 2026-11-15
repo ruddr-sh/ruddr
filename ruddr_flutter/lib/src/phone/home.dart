@@ -13,6 +13,7 @@ import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
 import '../shell/needs_you.dart';
 import '../shell/new_chat.dart';
+import '../shell/chat_menu.dart';
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_state.dart';
@@ -279,6 +280,12 @@ class _HomeList extends HookWidget {
                           chat,
                     ],
                     project: project?.id,
+                  ),
+                  // In Chats, the list ends in the archived, as the rail's
+                  // does (A89a's answers).
+                  Fold(
+                    fades: true,
+                    child: projects ? null : ArchivedChats(chats: chats),
                   ),
                 ],
               ),

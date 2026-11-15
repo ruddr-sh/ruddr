@@ -9,6 +9,7 @@ import '../model/call.dart';
 import '../model/chat.dart';
 import '../phone/push.dart';
 import 'call_toast.dart';
+import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -138,7 +139,7 @@ class Calls extends HookConsumerWidget {
     _usePush(ref, place, latestShows);
     return Stack(
       fit: StackFit.passthrough,
-      children: [child, const CallToastLayer()],
+      children: [child, const CallToastLayer(), const FreshToastLayer()],
     );
   }
 }

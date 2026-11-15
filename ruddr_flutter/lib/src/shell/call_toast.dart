@@ -6,7 +6,6 @@ import '../model/call.dart';
 import '../phone/app_bar.dart';
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../widgets/toast.dart';
@@ -35,7 +34,7 @@ class CallToastLayer extends ConsumerWidget {
   static const width = ToastFrame.width;
 
   /// How far it rises as it comes in.
-  static const rise = 8.0;
+  static const rise = ToastSwitcher.rise;
 
   /// Where it stands on the desktop, as drawn: from the window's top, under
   /// the open chat's header, and from its right.
@@ -48,38 +47,12 @@ class CallToastLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final call = ref.watch(callToastProvider);
-    final motion = Motion.of(context);
-    // The toast that shows now rises as it comes in; the one it replaces, or
-    // whose time is up, fades out where it stands.
     final showing = switch (call) {
       final call? => ValueKey(call.id),
       null => null,
     };
-    final switcher = AnimatedSwitcher(
-      duration: motion.medium,
-      reverseDuration: motion.short,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.curve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
-      ),
-      transitionBuilder: (child, animation) {
-        final coming = showing != null && child.key == showing;
-        return FadeTransition(
-          opacity: animation,
-          child: coming
-              ? AnimatedBuilder(
-                  animation: animation,
-                  builder: (context, child) => Transform.translate(
-                    offset: Offset(0, rise * (1 - animation.value)),
-                    child: child,
-                  ),
-                  child: child,
-                )
-              : child,
-        );
-      },
+    final toast = ToastSwitcher(
+      showing: showing,
       child: switch (call) {
         final call? => ToastStay(
           key: showing,
@@ -90,18 +63,9 @@ class CallToastLayer extends ConsumerWidget {
         null => const SizedBox.shrink(),
       },
     );
-    // It stands beside the frames, over them, so it takes their text.
-    final toast = DefaultTextStyle(
-      style: Theme.of(context).textTheme.bodyMedium!,
-      child: switcher,
-    );
     if (FormFactor.of(context) == FormFactor.phone) {
-      // Under the app bar, which a narrow window's title bar is over.
-      final bars = ref.watch(windowFrameProvider) != null
-          ? WindowButtons.size.height
-          : MediaQuery.paddingOf(context).top;
       return Positioned(
-        top: bars + (PhoneAppBar.height + phoneMargin) * PhoneShell.zoom,
+        top: phoneToastTop(context, ref),
         left: phoneMargin,
         right: phoneMargin,
         child: Zoom(factor: PhoneShell.zoom, child: toast),
@@ -114,6 +78,16 @@ class CallToastLayer extends ConsumerWidget {
       child: toast,
     );
   }
+}
+
+/// Where a toast stands on the phone: under the app bar, which a narrow
+/// window's title bar is over, [CallToastLayer.phoneMargin] under it.
+double phoneToastTop(BuildContext context, WidgetRef ref) {
+  final bars = ref.watch(windowFrameProvider) != null
+      ? WindowButtons.size.height
+      : MediaQuery.paddingOf(context).top;
+  return bars +
+      (PhoneAppBar.height + CallToastLayer.phoneMargin) * PhoneShell.zoom;
 }
 
 /// One call's toast (app.css's `.toast`): its chat's avatar, its name and

@@ -17,6 +17,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'chat_menu.dart';
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -79,7 +80,11 @@ class ChatList extends ConsumerWidget {
       children: [
         // A new chat's row opens at the top, where you made it, until its
         // chat comes and takes its place.
-        for (final chat in [?drafted, ...listedChats(workingFirst(chats))])
+        // An archived chat waits at the list's foot instead ([ArchivedChats]).
+        for (final chat in [
+          ?drafted,
+          ...listedChats(workingFirst(chats)).where((chat) => !chat.archived),
+        ])
           ChatRow(
             key: keyOf(chat),
             chat: chat,
@@ -165,7 +170,9 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
 /// it, warms its chat out of sight, and leaving it lets the chat go
 /// (chat/p1, B; A65). While a chat's preview shows in place of yours, the
-/// other rows dim, but its and yours (chat/p2, A).
+/// other rows dim, but its and yours (chat/p2, A). A right-click opens its
+/// menu under the pointer ([RowMenu]). An archived chat's says when it was
+/// archived in place of its latest's time.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
@@ -192,16 +199,34 @@ class ChatRow extends HookConsumerWidget {
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
     final hovered = useState(false);
+    // An archived chat's says when it was archived (design page 17).
+    final archivedAt = chat.archivedAt;
     final at = chat.latestAt;
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => at == null ? null : whenLabelChanges(at, now),
+      (now) => switch ((archivedAt, at)) {
+        (_?, _) => archivedLabelChanges(now),
+        (null, final at?) => whenLabelChanges(at, now),
+        (null, null) => null,
+      },
     );
+    final time = switch ((archivedAt, at)) {
+      (final archived?, _) => archivedLabel(archived, now),
+      (null, final at?) => whenLabel(at, now),
+      (null, null) => '',
+    };
+    // A right-click asks for its menu where the pointer is (design page
+    // 17, menu), and the row keeps its ground while the menu, or the sheet
+    // it opens, shows.
+    final menuAt = useState<Offset?>(null);
+    final menuAsked = useState(0);
+    final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
     // While it carries its dot, whatever marks it, its name is bold beside
     // it, and both end together.
     final marked = rowMarkOf(ref, chat) != null;
-    final ring = rowRing(context, ground: hovered.value || selected);
+    final grounded = hovered.value || menuShows.value;
+    final ring = rowRing(context, ground: grounded || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
     // Passing over it on the way warms nothing; the phone has no rest.
@@ -225,7 +250,7 @@ class ChatRow extends HookConsumerWidget {
     }
 
     final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
-    return TouchTarget(
+    final row = TouchTarget(
       active: opens,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -250,10 +275,16 @@ class ChatRow extends HookConsumerWidget {
                       .read(openChatIdProvider.notifier)
                       .open(chat.id, fromRail: true)
                 : null,
+            onSecondaryTapUp: warms
+                ? (details) {
+                    menuAt.value = details.localPosition;
+                    menuAsked.value++;
+                  }
+                : null,
             child: PendingDim(
               on: previewed != null && previewed != chat.id && !selected,
               child: StateFade(
-                on: hovered.value,
+                on: grounded,
                 builder: (context, t, row) => Container(
                   padding: sizes.rowPadding,
                   decoration: BoxDecoration(
@@ -328,7 +359,7 @@ class ChatRow extends HookConsumerWidget {
                                   left: sizes.rowSpacing,
                                 ),
                                 child: Text(
-                                  at == null ? '' : whenLabel(at, now),
+                                  time,
                                   maxLines: 1,
                                   softWrap: false,
                                   style: muted.copyWith(
@@ -374,6 +405,26 @@ class ChatRow extends HookConsumerWidget {
           ),
         ),
       ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        row,
+        // There before it is asked for, so that the ask is a change it
+        // opens on, under the pointer.
+        if (warms)
+          Positioned(
+            left: menuAt.value?.dx ?? 0,
+            top: menuAt.value?.dy ?? 0,
+            child: RowMenu(
+              chat: chat.id,
+              asked: menuAsked.value,
+              onOpen: (shows) {
+                if (context.mounted) menuShows.value = shows;
+              },
+            ),
+          ),
+      ],
     );
   }
 }

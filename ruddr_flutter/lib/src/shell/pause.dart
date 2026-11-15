@@ -41,6 +41,17 @@ String pauseLabel(Pause pause, DateTime now) {
   return whenLabelOf(what, pause.at, now);
 }
 
+/// What the line where an agent started fresh says (design page 17, Started
+/// fresh): `Started fresh at 01:14 · a new session` in its own chat, and
+/// `reviewer started fresh at 01:14` in its coordinator's.
+String freshLabel(Pause fresh, DateTime now) {
+  final when = whenLabelOf('started fresh', fresh.at, now);
+  return switch (fresh.member) {
+    final member? => '$member $when',
+    null => 'S${when.substring(1)} · a new session',
+  };
+}
+
 /// [what] and when it was, at [at], as a pause's line says it: at its time
 /// today, then yesterday, then on its date, as `Paused at 18:42`; Pause
 /// all's bar says when it paused so too.
@@ -98,6 +109,40 @@ class KeptPauses extends KeptAsks<bool> {
   static const _doing = "while pausing or resuming a chat's agent";
 }
 
+/// What Pause offers for a chat, as its header's Pause and its menu show it.
+enum PauseOffer {
+  /// A live agent: at rest, at work, or at its own dialog, whose turn the
+  /// pause waits out.
+  pause,
+
+  /// A paused one.
+  resume,
+
+  /// One whose pause, or resume, you asked for or the row says goes on.
+  pausing,
+  resuming,
+
+  /// Nothing to pause, or one Pause all holds, whose composer's line brings
+  /// it back alone (the shell page, paused, note 3).
+  none,
+}
+
+/// What Pause offers for [chat], with what you [asked] of it on this device
+/// ([keptPausesProvider]): what you asked shows until the server took it and
+/// the row says so; then the row says what goes on, as another device's
+/// asking does.
+PauseOffer pauseOfferOf(Chat chat, bool? asked) => switch (chat) {
+  Chat(inPauseAll: true) => PauseOffer.none,
+  _ when asked == false => PauseOffer.resuming,
+  _ when asked == true => PauseOffer.pausing,
+  Chat(resuming: true) => PauseOffer.resuming,
+  Chat(pausing: true) => PauseOffer.pausing,
+  Chat(paused: true) => PauseOffer.resume,
+  Chat(agentId: _?, state: AgentState.idle || AgentState.working) ||
+  Chat(agentId: _?, stop: AgentStop.ownDialog) => PauseOffer.pause,
+  _ => PauseOffer.none,
+};
+
 /// Pause in a chat's header, right after its name, which becomes Resume in
 /// its place once its agent paused (the shell page, pauseone, note 1; L68):
 /// once its turn ends, it
@@ -137,26 +182,17 @@ class PauseButton extends ConsumerWidget {
       null,
     );
     final resuming = (Glyphs.resume, 'Resuming $name', 'Resuming $name', null);
-    final (glyph, label, tip, onPressed) = switch (chat) {
-      // While Pause all holds it, the composer's line brings it back alone
-      // (the shell page, paused, note 3), and the header has no Pause.
-      Chat(inPauseAll: true) => (null, '', '', null),
-      // What you asked shows until the server took it and the row says so;
-      // then the row says what goes on, as another device's asking does.
-      _ when asked == false => resuming,
-      _ when asked == true => pausing,
-      Chat(resuming: true) => resuming,
-      Chat(pausing: true) => pausing,
-      Chat(paused: true) => (
+    final (glyph, label, tip, onPressed) = switch (pauseOfferOf(chat, asked)) {
+      PauseOffer.none => (null, '', '', null),
+      PauseOffer.resuming => resuming,
+      PauseOffer.pausing => pausing,
+      PauseOffer.resume => (
         Glyphs.resume,
         'Resume $name',
         'Resume $name',
         () => pauses.resume(chat.id),
       ),
-      // A live agent: at rest, at work, or at its own dialog, whose turn
-      // the pause waits out.
-      Chat(agentId: _?, state: AgentState.idle || AgentState.working) ||
-      Chat(agentId: _?, stop: AgentStop.ownDialog) => (
+      PauseOffer.pause => (
         Glyphs.pause,
         'Pause $name',
         chat.members.isEmpty
@@ -165,7 +201,6 @@ class PauseButton extends ConsumerWidget {
                   'their terminals end, their sessions stay',
         () => pauses.pause(chat.id),
       ),
-      _ => (null, '', '', null),
     };
     final Widget? button = switch (glyph) {
       final glyph? => IconButtonGhost(

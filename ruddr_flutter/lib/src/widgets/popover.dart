@@ -1392,7 +1392,8 @@ class SheetPanel extends StatelessWidget {
 /// or its [glyph], its words, and what else it holds at its end. Words
 /// longer than the menu holds end in …. One with a glyph and nothing to do
 /// is drawn off, dimmed, as a live page's Forward with nowhere to go
-/// (design page 19's `.mi.off`).
+/// (design page 19's `.mi.off`). One [negative], as Delete, is in the
+/// negative's ink, its glyph too (design page 17's `.menu-i.neg`).
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
@@ -1401,9 +1402,13 @@ class MenuItem extends StatefulWidget {
     this.glyph,
     this.onTap,
     this.trailing,
+    this.negative = false,
   });
 
   final String label;
+
+  /// Whether it does what can't be undone, in the negative's ink.
+  final bool negative;
 
   /// Whether it is the choice made: checked, on the accent's tint, and
   /// selected for a screen reader.
@@ -1465,7 +1470,11 @@ class _MenuItemState extends State<MenuItem> {
                     (false, final glyph?) => Glyph(
                       glyph,
                       size: 14,
-                      color: off ? palette.ink4 : palette.ink3,
+                      color: off
+                          ? palette.ink4
+                          : widget.negative
+                          ? palette.negative
+                          : palette.ink3,
                     ),
                     _ => null,
                   },
@@ -1483,7 +1492,11 @@ class _MenuItemState extends State<MenuItem> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontWeight: widget.chosen ? FontWeight.w500 : null,
-                        color: off ? palette.ink4 : null,
+                        color: off
+                            ? palette.ink4
+                            : widget.negative
+                            ? palette.negative
+                            : null,
                       ),
                     ),
                   ),
