@@ -11,6 +11,8 @@
 #        drops below it.
 #      MIN_DISK_MB (default 10240) - the disk room the machine always keeps. A run is killed when the room drops below
 #        it.
+#      MAX_QUIET_SECONDS (default 900) - a run whose log gets nothing for this long is killed: a test spinning in a
+#        loop never yields to its own timeout (2026-11-15: four flutter_testers spun a core each for four hours). 0 never.
 #      SAMPLE_SECONDS (default 5) - how often a run checks the machine and takes its measures.
 #      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
 #        used for this many days are deleted (see below).
@@ -54,6 +56,7 @@ cores=$(nproc)
 min_mb=${MIN_AVAILABLE_MB:-6144}
 min_disk_mb=${MIN_DISK_MB:-10240}
 sample=${SAMPLE_SECONDS:-5}
+quiet_limit=${MAX_QUIET_SECONDS:-900}
 cache_days=${GUARD_CACHE_DAYS:-3}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.fidelity}}
@@ -74,6 +77,10 @@ to_mb() {
 cap_mb=$(to_mb "$max_memory") || exit 2
 if ! [[ $cpus =~ ^[1-9][0-9]*$ ]] || (( cpus > cores )); then
   echo "GUARD: MAX_CPUS must be a whole number from 1 to the machine's ${cores} CPUs, got '${cpus}'" >&2
+  exit 2
+fi
+if ! [[ $quiet_limit =~ ^[0-9]+$ ]]; then
+  echo "GUARD: MAX_QUIET_SECONDS must be a whole number, 0 for never, got '${quiet_limit}'" >&2
   exit 2
 fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
@@ -446,6 +453,13 @@ while kill -0 "$pid" 2>/dev/null; do
     kill_run "the disk image ${image_path} is ${size} bytes, past its ${image_max} max"
     break
   fi
+  if (( quiet_limit > 0 )); then
+    quiet=$(( $(date +%s) - $(stat -c %Y -- "$log" 2>/dev/null || date +%s) ))
+    if (( quiet >= quiet_limit )); then
+      kill_run "the log got nothing for ${quiet} s, as a test spinning past its timeout does"
+      break
+    fi
+  fi
   if (( SECONDS >= next_renewal )); then
     ledger renew
     builds_now=$(builds_mb)
@@ -468,7 +482,7 @@ wait "$pid"; status=$?
 builds_now=$(builds_mb)
 disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
 (( disk_mb > peak_disk )) && peak_disk=$disk_mb
-if (( status == 137 && ${#cap[@]} > 0 )); then
+if (( status == 137 && !killed && ${#cap[@]} > 0 )); then
   echo "GUARD: exit 137 usually means the run hit its ${max_memory} cap; rerun with a larger GUARD_PROFILE or MAX_MEMORY" | tee -a "$log" >&2
 fi
 if (( status != 0 )) && awk -v a="$peak_load" -v b="$cores" 'BEGIN {exit !(a > b)}'; then
