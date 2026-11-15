@@ -348,6 +348,10 @@ final class AgentService {
   /// Each chat's end while it is written to its row.
   final _endWrites = <int, Future<void>>{};
 
+  /// Each ended chat's pause at its end while it is written, for yours
+  /// that wakes it (S111), and whether it paused.
+  final _endPauses = <int, Future<bool>>{};
+
   /// The handle of each chat secret's tokens, as worked out.
   final _handles = <String, String>{};
 
@@ -3457,7 +3461,8 @@ final class AgentService {
   /// While something waits for the agent in the database, or its chat is
   /// marked pausing, it waits there too, after what came before (§21),
   /// and no key is pressed; so does yours naming a paused member of its
-  /// team with an @, which resumes that one. One sent to an agent that
+  /// team with an @, which resumes that one, or an ended one on the
+  /// session it ran last (S111). One sent to an agent that
   /// never reported takes its place as it is sent; refused as still
   /// starting, it waits there for its readiness, as a first task does
   /// (§8.3), whatever came since. Returns whether it waits.
@@ -3473,6 +3478,12 @@ final class AgentService {
     bool keepsDraft = false,
   }) async {
     final chatId = _agent(agentId).chatId;
+    // Yours naming an ended member is kept as it wakes that one (S111).
+    if (caller == null) {
+      if (_holdWaking(chatId, text, keepsDraft: keepsDraft) case final held?) {
+        return held;
+      }
+    }
     final waits = await _send(
       agentId,
       text,
@@ -5202,7 +5213,9 @@ final class AgentService {
   /// one Pause all holds (S95), it waits for that one's next resume, and
   /// resumes nobody. Yours naming a paused
   /// member of the chat's team with an @ resumes that one, and waits until
-  /// it is ready (§21). Returns whether it waits. Yours, once taken, typed
+  /// it is ready (§21). Yours wakes an ended chat, and an ended member it
+  /// names, as a paused one, on the session it ran last ([_holdWaking]).
+  /// Returns whether it waits. Yours, once taken, typed
   /// or kept, clears the chat's draft (§6), unless it [keepsDraft], as
   /// yours in a thread does (S94); another agent's leaves it.
   ///
@@ -5212,8 +5225,9 @@ final class AgentService {
   /// nothing is saved or sent.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `stopped` for one that ended, or has no agent to take it;
-  /// `invalid` for an image refused; and what [send] throws.
+  /// server's; `stopped` for one that ended, archived or with no session
+  /// to resume, another agent's to any that ended, or one with no agent to
+  /// take it; `invalid` for an image refused; and what [send] throws.
   Future<bool> sendToChat(
     int chatId,
     String text, {
@@ -5228,6 +5242,17 @@ final class AgentService {
         kind: AgentErrorKind.notFound,
         message: 'no chat $chatId',
       );
+    }
+    if (caller == null) {
+      if (_holdWaking(
+            chatId,
+            text,
+            images: images,
+            keepsDraft: keepsDraft,
+          )
+          case final held?) {
+        return held;
+      }
     }
     final now =
         !_waitsFor(chatId) &&
@@ -5398,41 +5423,172 @@ final class AgentService {
   );
 
   /// The chats of the members of [chatId]'s team that [text] names with
-  /// an @ and are paused or pausing (§21), in the order it names them: a
-  /// coordinator's members by their names, and a member's siblings and its
-  /// coordinator.
-  List<int> _namedAsleep(int chatId, String text) {
+  /// an @ and are paused or pausing (§21), in the order it names them.
+  List<int> _namedAsleep(int chatId, String text) => [
+    for (final named in _named(chatId, text))
+      if (named.pausedAt != null || named.pausing) named.id!,
+  ];
+
+  /// The chats of the members of [chatId]'s team that [text] names with
+  /// an @, each once, in the order it names them: a coordinator's members
+  /// by their names, and a member's siblings and its coordinator.
+  List<Chat> _named(int chatId, String text) {
     final chat = _chats[chatId];
     if (chat == null) return const [];
     final team = chat.coordinatorChatId ?? chatId;
-    final asleep = <int>[];
+    final named = <Chat>[];
     for (final match in _mention.allMatches(text)) {
       final name = match.group(1)!;
-      final named = name == 'coordinator'
+      final member = name == 'coordinator'
           ? (team == chatId ? null : _chats[team])
           : _memberNamed(team, name);
-      if (named == null || named.id == chatId) continue;
-      if ((named.pausedAt != null || named.pausing) &&
-          !asleep.contains(named.id)) {
-        asleep.add(named.id!);
+      if (member == null ||
+          member.id == chatId ||
+          named.any((each) => each.id == member.id)) {
+        continue;
       }
+      named.add(member);
     }
-    return asleep;
+    return named;
   }
 
   /// The newest chat of [team]'s members named [name] that hasn't ended:
-  /// live, pausing or paused.
+  /// live, pausing or paused; else the newest that has, which yours wakes
+  /// (S111).
   Chat? _memberNamed(int team, String name) {
     Chat? newest;
+    Chat? newestEnded;
     for (final chat in _chats.values) {
       if (chat.coordinatorChatId != team || chat.memberName != name) continue;
-      if (chat.endedAt != null && chat.pausedAt == null) continue;
-      if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
+      if (chat.endedAt != null && chat.pausedAt == null) {
+        if (newestEnded == null ||
+            chat.createdAt.isAfter(newestEnded.createdAt)) {
+          newestEnded = chat;
+        }
+      } else if (newest == null || chat.createdAt.isAfter(newest.createdAt)) {
         newest = chat;
       }
     }
-    return newest;
+    return newest ?? newestEnded;
   }
+
+  /// Keeps yours, [text] to [chatId], when it wakes ended chats (S111;
+  /// §21): [chatId] itself, and each ended member of its team it names
+  /// with an @, one with no session passed over, each paused at its end to
+  /// resume as a paused chat does ([_pauseEnded]). Its place in [chatId]'s
+  /// line is taken first, as the server receives it, with nothing awaited,
+  /// so what comes after it waits behind it while they wake (§22); then it
+  /// is kept as yours for a paused agent is, waiting for the first member
+  /// it names. Its [images] are saved before, as [sendToChat] saves them.
+  /// Null, with nothing taken, when it wakes none; else completes with
+  /// true, as it waits.
+  ///
+  /// Throws [AgentException] `stopped` for [chatId] ended with no session
+  /// to resume, and what saving its images or keeping it throws: then it
+  /// leaves its place, and its images go.
+  Future<bool>? _holdWaking(
+    int chatId,
+    String text, {
+    List<ChatImage> images = const [],
+    bool keepsDraft = false,
+  }) {
+    final itself = _wakesFromEnd(chatId);
+    final named = [
+      for (final member in _named(chatId, text))
+        if (_wakesFromEnd(member.id!)) member.id!,
+    ];
+    if (!itself && named.isEmpty) return null;
+    final paths = images.isEmpty
+        ? const <String>[]
+        : _saveImages(chatId, images);
+    final message = ChatImages.messageWith(text, paths);
+    final place = _takePlace(chatId, message);
+    return () async {
+      try {
+        try {
+          if (itself && !await _pauseEnded(chatId)) {
+            throw AgentException(
+              kind: AgentErrorKind.stopped,
+              message:
+                  'chat $chatId has no session to resume: Start fresh starts '
+                  'a new one',
+            );
+          }
+          for (final member in named) {
+            await _pauseEnded(member);
+          }
+        } on Object {
+          _leave(place);
+          rethrow;
+        }
+        await _holdFor(
+          chatId,
+          message,
+          place: _placeFor(place, _namedAsleep(chatId, text).firstOrNull),
+        );
+      } on Object catch (error) {
+        // As [sendToChat]'s: a lost answer may have kept it, and its images.
+        if (paths.isNotEmpty &&
+            !(error is AgentException &&
+                error.kind == AgentErrorKind.unavailable)) {
+          this.images?.drop(chatId, paths);
+        }
+        rethrow;
+      }
+      _tookYours(chatId, keepsDraft: keepsDraft);
+      return true;
+    }();
+  }
+
+  /// [place], unstored, waiting for [forChatId]'s agent from here, where it
+  /// stands in its chat's line.
+  HeldMessage _placeFor(HeldMessage place, int? forChatId) {
+    if (place.forChatId == forChatId) return place;
+    final now = place.copyWith(forChatId: forChatId);
+    final held = _held[place.chatId];
+    final at = held?.indexWhere((each) => identical(each, place)) ?? -1;
+    if (at >= 0) held![at] = now;
+    return now;
+  }
+
+  /// Whether yours wakes [chatId] from its end (S111): it ended, with no
+  /// agent and no fresh start or resume under way, and isn't archived,
+  /// which keeps it ended. A message of yours waiting for it, as one
+  /// waking it already, doesn't keep it from waking: it shares that one's.
+  bool _wakesFromEnd(int chatId) {
+    final chat = _chats[chatId];
+    return chat != null &&
+        chat.endedAt != null &&
+        chat.pausedAt == null &&
+        chat.archivedAt == null &&
+        !chat.freshing &&
+        !chat.resuming &&
+        !_resumes.containsKey(chatId) &&
+        _liveAgentOf(chatId) == null;
+  }
+
+  /// Pauses [chatId], ended, at its end, to resume the session it ran last
+  /// (S111): its newest transcript's whose file is there, else its row's,
+  /// as Detach and Start fresh read an ended chat's, on the model and
+  /// effort its row keeps. Its ended terminal goes from hc, as a pause's
+  /// own end removes one (S104). Completes with whether it stands: false,
+  /// still ended, with no such session. One under way is shared.
+  Future<bool> _pauseEnded(int chatId) => _endPauses[chatId] ??=
+      () async {
+        final session =
+            await _newestSession(chatId, onDisk: true) ??
+            _chats[chatId]?.sessionId;
+        final chat = _chats[chatId];
+        if (chat == null) return false;
+        // Back meanwhile, as started fresh.
+        if (chat.endedAt == null) return true;
+        if (session == null) return false;
+        await _pausedAt(chatId, session, chat.endedAt!);
+        await _removeEnded(chat.hcAddress);
+        return true;
+      }().whenComplete(() {
+        _endPauses.remove(chatId);
+      });
 
   /// [chatId]'s name in its team, as an @ names it: `coordinator` for the
   /// coordinator, a member's name for a member.
@@ -6798,27 +6954,34 @@ final class AgentService {
   }
 
   /// The session of [chatId]'s newest transcript, or null for none, or
-  /// when it can't be read.
-  Future<String?> _newestSession(int chatId) async {
+  /// when it can't be read; [onDisk], of its newest whose file is there
+  /// (S111), as one with no path has none.
+  Future<String?> _newestSession(int chatId, {bool onDisk = false}) async {
     try {
       final rows = await withSession(
         (db) => ChatTranscript.db.find(
           db,
           where: (t) => t.chatId.equals(chatId),
           orderBy: (t) => t.at.desc(),
-          limit: 1,
+          limit: onDisk ? null : 1,
         ),
       );
-      return rows.firstOrNull?.sessionId;
+      for (final row in rows) {
+        if (!onDisk || (row.path.isNotEmpty && await File(row.path).exists())) {
+          return row.sessionId;
+        }
+      }
+      return null;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s newest session: $error');
       return null;
     }
   }
 
-  /// Marks [chatId] paused at [at], to resume [session] (§21): its row,
-  /// then its pause's record, then what shows. A failed write is logged,
-  /// and the pause shows anyway: its agent is gone.
+  /// Marks [chatId] paused at [at], to resume [session] (§21), and ended
+  /// no more, as one ended that yours wakes (S111): its row, then its
+  /// pause's record, then what shows. A failed write is logged, and the
+  /// pause shows anyway: its agent is gone.
   Future<void> _pausedAt(int chatId, String session, DateTime at) async {
     final chat = _chats[chatId]!;
     final paused = chat.copyWith(
@@ -6826,6 +6989,7 @@ final class AgentService {
       pausedAt: at,
       sessionId: session,
       hcAddress: null,
+      endedAt: null,
     );
     ChatPause? pause;
     try {
@@ -6833,7 +6997,13 @@ final class AgentService {
         (db) => Chat.db.updateRow(
           db,
           paused,
-          columns: (t) => [t.pausing, t.pausedAt, t.sessionId, t.hcAddress],
+          columns: (t) => [
+            t.pausing,
+            t.pausedAt,
+            t.sessionId,
+            t.hcAddress,
+            t.endedAt,
+          ],
         ),
       );
       // A relaunch is no pause of yours: no line (§8.6).
@@ -6857,6 +7027,7 @@ final class AgentService {
       pausedAt: at,
       sessionId: session,
       hcAddress: null,
+      endedAt: null,
     );
     // Its terminal, ended, is its own no longer, so its row reads paused
     // (S104).

@@ -76,11 +76,23 @@ Future<(AgentView, AgentView)> teamOf(
   return (coordinator, member);
 }
 
+/// Starts [coordinator]'s Claude member named [name] in [world], as
+/// [idleMember] does, then pauses it (SPEC §21). Returns its chat, paused.
+Future<Chat> pausedMember(
+  PauseWorld world,
+  AgentView coordinator,
+  String name,
+  String session,
+) async {
+  final chatId = (await idleMember(world, coordinator, name, session)).id!;
+  await world.pauses.pause(chatId);
+  return world.chatOf(chatId);
+}
+
 /// Starts [coordinator]'s Claude member named [name] in [world], in the
 /// implementer's role, its task "Review the change" typed in and in its
-/// transcript, its turn ended, reporting [session]; then pauses it (SPEC
-/// §21). Returns its chat, paused.
-Future<Chat> pausedMember(
+/// transcript, its turn ended, reporting [session], idle. Returns its chat.
+Future<Chat> idleMember(
   PauseWorld world,
   AgentView coordinator,
   String name,
@@ -114,6 +126,5 @@ Future<Chat> pausedMember(
   await until(() => world.list.rowOf(chatId)?.lastTurnEndedAt == ended);
   // Its task went in: its transcript holds it.
   await until(() => world.agents.heldOf(chatId).isEmpty);
-  await world.pauses.pause(chatId);
   return world.chatOf(chatId);
 }

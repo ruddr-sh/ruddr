@@ -953,7 +953,15 @@ meanwhile waits behind it, whatever came since its refusal; a message
 for a paused, pausing or resuming agent (`agents.sendToChat` resumes a
 paused one for it); and yours naming paused members of the chat's team with
 an `@`, which resumes each of them and waits until the first is ready, or
-its chat ends. They go in once each, in the order the server received them
+its chat ends. Yours wakes an ended chat, and an ended member it names, as
+a paused one (S111): paused at its end, with a pause line there, on the
+session it ran last, its newest transcript's whose file is there, else its
+row's, on the model and effort its row keeps, and its finished terminal
+goes from hc. Yours takes its place in the chat's line as it comes, so what
+comes after it waits behind it while they wake, and goes in after it. An
+ended chat with no such session refuses yours, saying so,
+and an ended member with none is passed over; an archived chat, and
+another agent's message, find an ended chat refused as before. They go in once each, in the order the server received them
 (`seq`, after a restart too), each taking its place before its insert
 lands: marked `going` before hc types one, `typed`
 once hc answers, back to `waiting` on a refusal, and deleted once the

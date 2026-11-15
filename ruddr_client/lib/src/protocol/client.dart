@@ -395,9 +395,11 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
-  /// what waits, and a paused agent resumes for it. Returns whether it
-  /// waits. Your message: an agent's process is refused (§20, Only the app
-  /// speaks for you), and reaches a chat with `ruddr agent send chat:<n>`.
+  /// what waits, and a paused agent resumes for it; so does an ended one
+  /// that isn't archived, on the session it ran last, else it's refused as
+  /// having none (S111). Returns whether it waits. Your message: an
+  /// agent's process is refused (§20, Only the app speaks for you), and
+  /// reaches a chat with `ruddr agent send chat:<n>`.
   /// Its [images] are saved in the chat's folder, and the agent gets each
   /// one's path on a line of its own after the words (S72); one over 20 MB,
   /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
