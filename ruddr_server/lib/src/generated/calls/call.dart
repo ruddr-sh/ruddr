@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../calls/call_type.dart' as _i4n6rnb7;
 
@@ -26,6 +27,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.decisionId,
     this.approvalId,
     required this.at,
+    this.pushedTo,
   });
 
   factory Call({
@@ -36,6 +38,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? decisionId,
     String? approvalId,
     required DateTime at,
+    List<int>? pushedTo,
   }) = _CallImpl;
 
   factory Call.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -47,6 +50,11 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
       decisionId: jsonSerialization['decisionId'] as int?,
       approvalId: jsonSerialization['approvalId'] as String?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      pushedTo: jsonSerialization['pushedTo'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<int>>(
+              jsonSerialization['pushedTo'],
+            ),
     );
   }
 
@@ -72,6 +80,12 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// When it was made.
   DateTime at;
 
+  /// The devices its push reached, by their `device` rows' ids, until its
+  /// gone went to them (S112), so that a restart between the two still
+  /// tells them; null for a call never pushed, one whose push reached
+  /// none, and once its gone went.
+  List<int>? pushedTo;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -86,6 +100,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? decisionId,
     String? approvalId,
     DateTime? at,
+    List<int>? pushedTo = const _is.$UndefinedList<int>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -98,6 +113,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
       'at': at.toJson(),
+      if (pushedTo != null) 'pushedTo': pushedTo?.toJson(),
     };
   }
 
@@ -154,6 +170,7 @@ class _CallImpl extends Call {
     int? decisionId,
     String? approvalId,
     required DateTime at,
+    List<int>? pushedTo,
   }) : super._(
          id: id,
          type: type,
@@ -162,6 +179,7 @@ class _CallImpl extends Call {
          decisionId: decisionId,
          approvalId: approvalId,
          at: at,
+         pushedTo: pushedTo,
        );
 
   /// Returns a shallow copy of this [Call]
@@ -176,6 +194,7 @@ class _CallImpl extends Call {
     Object? decisionId = _Undefined,
     Object? approvalId = _Undefined,
     DateTime? at,
+    List<int>? pushedTo = const _is.$UndefinedList<int>(),
   }) {
     return Call(
       id: id is int? ? id : this.id,
@@ -185,6 +204,9 @@ class _CallImpl extends Call {
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       approvalId: approvalId is String? ? approvalId : this.approvalId,
       at: at ?? this.at,
+      pushedTo: pushedTo is _is.UndefinedSentinel
+          ? this.pushedTo?.map((e0) => e0).toList()
+          : pushedTo,
     );
   }
 }
@@ -223,6 +245,12 @@ class CallUpdateTable extends _is.UpdateTable<CallTable> {
     table.at,
     value,
   );
+
+  _is.ColumnValue<List<int>, List<int>> pushedTo(List<int>? value) =>
+      _is.ColumnValue(
+        table.pushedTo,
+        value,
+      );
 }
 
 class CallTable extends _is.Table<int?> {
@@ -253,6 +281,10 @@ class CallTable extends _is.Table<int?> {
       'at',
       this,
     );
+    pushedTo = _is.ColumnSerializable<List<int>>(
+      'pushedTo',
+      this,
+    );
   }
 
   late final CallUpdateTable updateTable;
@@ -272,6 +304,12 @@ class CallTable extends _is.Table<int?> {
   /// When it was made.
   late final _is.ColumnDateTime at;
 
+  /// The devices its push reached, by their `device` rows' ids, until its
+  /// gone went to them (S112), so that a restart between the two still
+  /// tells them; null for a call never pushed, one whose push reached
+  /// none, and once its gone went.
+  late final _is.ColumnSerializable<List<int>> pushedTo;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -281,6 +319,7 @@ class CallTable extends _is.Table<int?> {
     decisionId,
     approvalId,
     at,
+    pushedTo,
   ];
 }
 

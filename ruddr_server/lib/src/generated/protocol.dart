@@ -618,6 +618,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iz8imw26.FoundAgent>>,
           _is.getType<List<_i1ptz1t8.ChatImage>>,
           _is.getType<List<_i1ptz1t8.ChatImage>?>,
+          _is.getType<List<int>>,
+          _is.getType<List<int>?>,
           _is.getType<List<_ir1itzfs.ServerChange>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
@@ -981,6 +983,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pushedTo',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<int>?',
         ),
       ],
       foreignKeys: [],
@@ -4276,6 +4284,15 @@ class Protocol extends _is.DatabaseSerializationManager
               ? (data as List)
                     .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
                     .toList()
+              : null)
+          as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == _is.getType<List<int>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<int>(e)).toList()
               : null)
           as T;
     }

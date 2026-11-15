@@ -373,7 +373,15 @@ Future<Serverpod> run(List<String> args) async {
     logLine: (message) => stderr.writeln('compaction: $message'),
   );
   // What needs you, told once per item where you are (§24): pushed as the
-  // owner's Firebase service account, once its file is there (calls/c1).
+  // owner's Firebase service account, once its file is there (calls/c1),
+  // and told gone to the phones it reached once it no longer waits (S112).
+  final sender = home == null
+      ? null
+      : FcmSender(
+          devices: devices,
+          accountPath: FcmSender.defaultAccountPath(home),
+          log: (message) => stderr.writeln('calls: $message'),
+        );
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,
@@ -382,13 +390,8 @@ Future<Serverpod> run(List<String> args) async {
     transcripts: transcripts,
     projects: projects,
     asks: asks,
-    push: home == null
-        ? null
-        : FcmSender(
-            devices: devices,
-            accountPath: FcmSender.defaultAccountPath(home),
-            log: (message) => stderr.writeln('calls: $message'),
-          ).push,
+    push: sender?.push,
+    gone: sender?.gone,
     log: (message) => stderr.writeln('calls: $message'),
   );
   RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);

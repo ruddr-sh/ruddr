@@ -66,6 +66,15 @@ typedef CallItem = ({
 /// any in front, a toast on each of those alone; else a push to each phone
 /// and a notification on each desktop. A place counts as in front only
 /// while it's [fresh] and its stream is open.
+///
+/// A pushed call's gone (S112) goes to each device its push reached once
+/// what it's about no longer waits for you, wherever that happened, as
+/// Needs you drops it: its decision or check settled, withdrawn, or
+/// waiting on its agent with your answer or note; a reply's read too; its
+/// Allow? answered or gone; its stop over; its finished turn's chat seen
+/// since it called. Its row keeps those devices until then ([Call.pushedTo]),
+/// so a restart in between still tells them. A call never pushed sends
+/// none.
 final class CallService {
   CallService({
     required this.withSession,
@@ -76,6 +85,7 @@ final class CallService {
     this.projects,
     this.asks,
     this.push,
+    this.gone,
     this.fresh = const Duration(seconds: 90),
     DateTime Function()? now,
     void Function(String message)? log,
@@ -100,8 +110,13 @@ final class CallService {
   /// without it, a member's Allow? and stop call as anyone's do.
   final MemberAsks? asks;
 
-  /// Pushes a call to the phones ([FcmSender.push]); none without it.
-  final Future<void> Function(PushData data)? push;
+  /// Pushes a call to the phones ([FcmSender.push]), giving the ids of the
+  /// devices it reached; none without it.
+  final Future<List<int>> Function(PushData data)? push;
+
+  /// Tells the devices of the ids given, those a call's push reached, that
+  /// it's gone ([FcmSender.gone]); none without it.
+  final Future<void> Function(PushData data, List<int> reached)? gone;
 
   /// How long an app's place stands after it sent it.
   final Duration fresh;
@@ -133,6 +148,19 @@ final class CallService {
   var _checking = Future<void>.value();
   var _closed = false;
 
+  /// The calls pushed whose gone hasn't gone, by id (S112): those whose
+  /// rows keep the devices their pushes reached, and those being pushed.
+  final _pushed = <int, Call>{};
+
+  /// The pushes and the gones, one at a time in the order the checks made
+  /// them, so that a gone comes after its push, and before a push of the
+  /// same item after it.
+  var _pushes = Future<void>.value();
+
+  /// Whether the rows' first snapshot came, after hc's: before it, a row
+  /// may not show its Allow? cards or its stop yet, so none is gone.
+  var _rowsRead = false;
+
   /// Whether the rows' and the decisions' first snapshots came, and their
   /// checks were queued.
   final _listed = Completer<void>();
@@ -153,6 +181,9 @@ final class CallService {
       for (final call in made)
         if (call.type == CallType.reply) ?call.decisionId,
     ]);
+    for (final call in made) {
+      if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
+    }
     _subscriptions
       ..add(decisions.watch().listen(_onDecisions))
       ..add(decisions.entries.listen(_onEntry))
@@ -176,13 +207,15 @@ final class CallService {
   }
 
   /// Done once the first snapshots came, and the checks of what was read
-  /// so far, and the calls they made, are.
+  /// so far, and the calls, pushes and gones they made, are.
   Future<void> get settled async {
     await Future.wait([_listed.future, _decided.future]);
     await _checking;
+    await _pushes;
   }
 
-  /// Stops following, and ends every app's stream.
+  /// Stops following, and ends every app's stream, once the pushes and
+  /// gones made go.
   Future<void> close() async {
     _closed = true;
     if (!_listed.isCompleted) _listed.complete();
@@ -192,6 +225,7 @@ final class CallService {
     }
     _subscriptions.clear();
     await _checking;
+    await _pushes;
     for (final watcher in _watchers.toList()) {
       await watcher.close();
     }
@@ -256,6 +290,11 @@ final class CallService {
   }
 
   void _onRows(ChatListEvent event) {
+    if (event.kind == ChatListEventKind.snapshot) _rowsRead = true;
+    // A chat deleted: what its pushed calls were about went with it.
+    if (event.kind == ChatListEventKind.removed) {
+      if (event.chatId case final chatId?) _queue(() => _checkChat(chatId));
+    }
     for (final row in [...?event.rows, ?event.row]) {
       final chatId = row.chatId;
       _queue(() => _checkChat(chatId));
@@ -285,7 +324,13 @@ final class CallService {
       _decisions[row.id!] = row;
     }
     final snapshot = event.kind == DecisionEventKind.snapshot;
+    final ids = {for (final row in rows) row.id!};
     _queue(() async {
+      _goneWhere(
+        (call) =>
+            (call.type == CallType.decision || call.type == CallType.reply) &&
+            ids.contains(call.decisionId),
+      );
       await _callAll([
         for (final row in rows) ?_decisionDue(row.id!),
         // At each start, what a reply left that may not have called.
@@ -316,9 +361,19 @@ final class CallService {
 
   /// Checks chat [chatId]'s Allow? cards, its stop, its decisions and its
   /// turn's end; a coordinator's, its members' asks too, which its own
-  /// state sends to you while it isn't running.
+  /// state sends to you while it isn't running. Its pushed calls' gones go
+  /// first, before a push of the same item, as a stop's next.
   Future<void> _checkChat(int chatId) async {
     final row = list.rowOf(chatId);
+    if (_rowsRead) {
+      _goneWhere(
+        (call) =>
+            call.chatId == chatId &&
+            (call.type == CallType.approval ||
+                call.type == CallType.stopped ||
+                call.type == CallType.finished),
+      );
+    }
     if (row == null) return;
     final items = <({CallItem item, String what})>[
       for (final approval in row.pendingApprovals)
@@ -652,16 +707,108 @@ final class CallService {
     }
     final push = this.push;
     if (push != null) {
-      unawaited(
-        push((
-          type: row.type,
-          chatId: row.chatId,
-          decisionId: row.decisionId,
-          approvalId: row.approvalId,
-        )).catchError((Object error) => _log('could not push: $error')),
-      );
+      _pushed[row.id!] = row;
+      _inTurn('push', () async {
+        final reached = await push(_dataOf(row));
+        if (reached.isEmpty) {
+          _pushed.remove(row.id);
+          return;
+        }
+        await withSession(
+          (session) => Call.db.updateRow(
+            session,
+            row.copyWith(pushedTo: reached),
+            columns: (t) => [t.pushedTo],
+          ),
+        );
+      });
     }
   }
+
+  /// Tells the devices each pushed call [of] picks reached that it's gone,
+  /// once what it's about no longer waits for you ([_stillWaits]): each
+  /// once, after its push.
+  void _goneWhere(bool Function(Call call) of) {
+    for (final call in _pushed.values.where(of).toList()) {
+      if (_stillWaits(call) != false) continue;
+      _pushed.remove(call.id);
+      _inTurn('tell a ${call.type.name} call gone', () => _tellGone(call));
+    }
+  }
+
+  /// Whether what pushed call [call] is about still waits for you, as
+  /// Needs you or Not blocking would list it: its decision open and on
+  /// you, a reply's unseen too; its Allow? pending; its stop the one that
+  /// needs you now; its finished turn's chat not seen since it called.
+  /// Null when nothing tells, as for a review's or the inbox's.
+  bool? _stillWaits(Call call) {
+    final decision = switch (call.decisionId) {
+      final id? => _decisions[id],
+      null => null,
+    };
+    final onYou =
+        decision != null &&
+        (decision.state == DecisionState.waiting ||
+            decision.state == DecisionState.notBlocking) &&
+        decision.waitsOn != DecisionWaitsOn.agent;
+    final row = list.rowOf(call.chatId);
+    return switch (call.type) {
+      CallType.decision => onYou,
+      CallType.reply => onYou && decision.replyUnseen,
+      CallType.approval =>
+        row?.pendingApprovals.any(
+              (approval) => approval.id == call.approvalId,
+            ) ??
+            false,
+      CallType.stopped => row != null && _stopOf(row)?.item == call.item,
+      CallType.finished => switch (row) {
+        null => false,
+        ChatListRow(:final seenAt?) => seenAt.isBefore(call.at),
+        _ => true,
+      },
+      CallType.review || CallType.github || CallType.unknown => null,
+    };
+  }
+
+  /// Sends [call]'s gone to the devices its row keeps, then forgets them.
+  Future<void> _tellGone(Call call) async {
+    final kept = await withSession(
+      (session) => Call.db.findById(session, call.id!),
+    );
+    final reached = kept?.pushedTo;
+    if (kept == null || reached == null) return;
+    final gone = this.gone;
+    if (gone != null && reached.isNotEmpty) {
+      await gone(_dataOf(kept), reached);
+    }
+    await withSession(
+      (session) => Call.db.updateRow(
+        session,
+        kept.copyWith(pushedTo: null),
+        columns: (t) => [t.pushedTo],
+      ),
+    );
+  }
+
+  /// Runs [step] after the pushes and gones before it, logging what
+  /// it could not [what].
+  void _inTurn(String what, Future<void> Function() step) {
+    _pushes = _pushes.then((_) async {
+      try {
+        await step();
+      } on Object catch (error) {
+        _log('could not $what: $error');
+      }
+    });
+  }
+
+  /// What [row]'s push, and its gone, carry: its type and ids.
+  static PushData _dataOf(Call row) => (
+    type: row.type,
+    chatId: row.chatId,
+    decisionId: row.decisionId,
+    approvalId: row.approvalId,
+  );
 
   /// [row] as an app shows it, [showAs], its words read now.
   Future<CallView> _viewOf(Call row, CallShow? showAs) async {

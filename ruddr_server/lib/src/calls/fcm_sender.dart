@@ -28,7 +28,8 @@ typedef PushData = ({
 /// calls unregistered loses its device; an answer FCM asks to try again
 /// (429, 500, 503) is tried up to [retries] more times, after its
 /// Retry-After, else [backoff]; anything else is logged. Pushes go one at a
-/// time.
+/// time, and a call's gone (S112), the same message with `gone: "1"`, goes
+/// as they do, to the devices its push reached.
 final class FcmSender {
   FcmSender({
     required this.devices,
@@ -74,17 +75,34 @@ final class FcmSender {
   var _closed = false;
   final _closing = Completer<void>();
 
-  /// Pushes [data] to every device, after the pushes before it.
-  Future<void> push(PushData data) {
-    final pushed = _pushing.then((_) => _push(data));
-    _pushing = pushed.then<void>((_) {}, onError: (Object _) {});
-    return pushed;
+  /// Pushes [data] to every device, after the pushes before it. Returns
+  /// the ids of the devices FCM took it for, the call's gone's ([gone]).
+  Future<List<int>> push(PushData data) =>
+      _inTurn(() => _sendAll(data, gone: false));
+
+  /// Tells the devices of the ids in [reached], those still registered,
+  /// that [data]'s call is gone (S112), after the pushes before it: its
+  /// push's message with `gone: "1"`, which takes its notification down.
+  Future<void> gone(PushData data, List<int> reached) =>
+      _inTurn(() => _sendAll(data, gone: true, to: reached.toSet()));
+
+  /// Runs [send] after the sends before it.
+  Future<T> _inTurn<T>(Future<T> Function() send) {
+    final sent = _pushing.then((_) => send());
+    _pushing = sent.then<void>((_) {}, onError: (Object _) {});
+    return sent;
   }
 
-  Future<void> _push(PushData data) async {
-    if (_closed) return;
+  /// Sends [data], or its [gone], to every device, or to those whose ids
+  /// are [to]; returns the ids of those FCM took it for.
+  Future<List<int>> _sendAll(
+    PushData data, {
+    required bool gone,
+    Set<int>? to,
+  }) async {
+    if (_closed) return const [];
     final account = await _accountNow();
-    if (account == null) return;
+    if (account == null) return const [];
     final AutoRefreshingAuthClient client;
     try {
       client = await account.client;
@@ -92,19 +110,26 @@ final class FcmSender {
       // The next push asks again.
       if (identical(_account, account)) _account = null;
       _log('could not get FCM\'s token for $accountPath: $error');
-      return;
+      return const [];
     }
     final List<Device> targets;
     try {
-      targets = await devices.all();
+      targets = [
+        for (final device in await devices.all())
+          if (to == null || to.contains(device.id)) device,
+      ];
     } on Object catch (error) {
       _log('could not read the devices to push to: $error');
-      return;
+      return const [];
     }
-    await Future.wait([
+    final took = await Future.wait([
       for (final device in targets)
-        _send(client, account.project, device.fcmToken, data),
+        _send(client, account.project, device.fcmToken, data, gone: gone),
     ]);
+    return [
+      for (final (index, device) in targets.indexed)
+        if (took[index]) device.id!,
+    ];
   }
 
   /// The account the file at [accountPath] holds now, its client kept while
@@ -162,13 +187,15 @@ final class FcmSender {
     return null;
   }
 
-  /// Sends [data] to the device of [token], as [project]'s.
-  Future<void> _send(
+  /// Sends [data], or its [gone], to the device of [token], as
+  /// [project]'s; returns whether FCM took it.
+  Future<bool> _send(
     http.Client client,
     String project,
     String token,
-    PushData data,
-  ) async {
+    PushData data, {
+    required bool gone,
+  }) async {
     final body = jsonEncode({
       'message': {
         'token': token,
@@ -178,6 +205,7 @@ final class FcmSender {
           'chatId': ?data.chatId?.toString(),
           'decisionId': ?data.decisionId?.toString(),
           'approvalId': ?data.approvalId,
+          if (gone) 'gone': '1',
         },
         'android': {'priority': 'high'},
       },
@@ -186,6 +214,9 @@ final class FcmSender {
       'fcm.googleapis.com',
       '/v1/projects/$project/messages:send',
     );
+    final what = gone
+        ? 'a ${data.type.name} call\'s gone'
+        : 'a ${data.type.name} call';
     for (var retry = 0; ; retry++) {
       final http.Response response;
       try {
@@ -195,10 +226,10 @@ final class FcmSender {
           body: body,
         );
       } on Object catch (error) {
-        _log('could not push a ${data.type.name} call: $error');
-        return;
+        _log('could not push $what: $error');
+        return false;
       }
-      if (response.statusCode == 200) return;
+      if (response.statusCode == 200) return true;
       if (_unregistered(response)) {
         try {
           await devices.forget(token);
@@ -206,21 +237,21 @@ final class FcmSender {
         } on Object catch (error) {
           _log('could not forget an unregistered device: $error');
         }
-        return;
+        return false;
       }
       if (_again.contains(response.statusCode) && retry < retries) {
         await Future.any([
           Future<void>.delayed(_retryAfter(response) ?? _backoff(retry)),
           _closing.future,
         ]);
-        if (_closed) return;
+        if (_closed) return false;
         continue;
       }
       _log(
-        'FCM refused a ${data.type.name} call (${response.statusCode}): '
+        'FCM refused $what (${response.statusCode}): '
         '${response.body.replaceAll(RegExp(r'\s+'), ' ').trim()}',
       );
-      return;
+      return false;
     }
   }
 

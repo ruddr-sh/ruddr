@@ -13,6 +13,11 @@ fields:
   approvalId: String?
   ### When it was made.
   at: DateTime
+  ### The devices its push reached, by their `device` rows' ids, until its
+  ### gone went to them (S112), so that a restart between the two still
+  ### tells them; null for a call never pushed, one whose push reached
+  ### none, and once its gone went.
+  pushedTo: List<int>?, scope=serverOnly
 indexes:
   call_item_idx:
     fields: type, item

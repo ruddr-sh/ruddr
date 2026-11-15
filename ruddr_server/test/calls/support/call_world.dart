@@ -42,10 +42,27 @@ final class CallWorld {
       ),
       sessionBuilder,
       // The calls of the worlds before this one, on the same database.
-      (await Call.db.find(sessionBuilder.build())).length,
+      await _earlierCalls(sessionBuilder),
     );
     if (calling) await world.restart();
     return world;
+  }
+
+  /// How many calls the worlds before this one made on the same database,
+  /// their pushes' devices dropped: their gones are none of this world's.
+  static Future<int> _earlierCalls(TestSessionBuilder sessionBuilder) async {
+    final session = sessionBuilder.build();
+    final earlier = await Call.db.find(session);
+    for (final call in earlier) {
+      if (call.pushedTo != null) {
+        await Call.db.updateRow(
+          session,
+          call.copyWith(pushedTo: null),
+          columns: (t) => [t.pushedTo],
+        );
+      }
+    }
+    return earlier.length;
   }
 
   final DecisionWorld decisions;
@@ -53,6 +70,14 @@ final class CallWorld {
 
   /// What the calls pushed, in order.
   final pushes = <PushData>[];
+
+  /// The ids of the devices each push reaches, as FCM took it for them:
+  /// none until a test names them.
+  var reaches = const <int>[];
+
+  /// The gones the calls told (S112), in order: each its push's data, and
+  /// the ids of the devices it went to.
+  final gones = <({PushData data, List<int> to})>[];
 
   /// What the calls logged, across restarts.
   final logLines = <String>[];
@@ -78,7 +103,11 @@ final class CallWorld {
       transcripts: chats.transcripts,
       projects: decisions.projects,
       asks: chats.asks,
-      push: (data) async => pushes.add(data),
+      push: (data) async {
+        pushes.add(data);
+        return reaches;
+      },
+      gone: (data, to) async => gones.add((data: data, to: to)),
       now: () => DateTime.now().add(_ahead),
       log: logLines.add,
     );
