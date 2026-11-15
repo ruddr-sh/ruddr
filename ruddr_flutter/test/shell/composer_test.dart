@@ -1,15 +1,16 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
-import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
 
 /// The composer's field.
@@ -22,14 +23,18 @@ final field = find.descendant(
 String written(WidgetTester tester) =>
     tester.widget<EditableText>(field).controller.text;
 
-/// How much of the composer's edge shows: its line's opacity.
+/// How much of the composer's edge shows: its line's opacity, over its
+/// box or on it, 0 when it draws none.
 double edgeOf(WidgetTester tester) {
   final box = tester.widget<Container>(
     find
         .descendant(of: find.byType(Composer), matching: find.byType(Container))
         .first,
   );
-  return (box.foregroundDecoration! as BoxDecoration).border!.top.color.a;
+  final edge =
+      (box.foregroundDecoration as BoxDecoration?)?.border ??
+      (box.decoration as BoxDecoration?)?.border;
+  return edge?.top.color.a ?? 0;
 }
 
 /// Opens [chat] and waits for it to fade in.
@@ -177,34 +182,53 @@ void main() {
     );
 
     testWidgets('when you tap the field, '
-        'then its edge starts showing.', (tester) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend);
+        'then its box draws no edge.', (tester) async {
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await showChat(tester, ChatState.search.id);
 
       await tester.tap(field);
-      await tester.pump();
-      final moving = tester.hasRunningAnimations;
-      await tester.pump(midMotion);
+      await settle(tester);
 
-      expect(moving, isTrue);
-      expect(edgeOf(tester), inExclusiveRange(0, Palette.light.line2.a));
+      expect(edgeOf(tester), 0);
     });
 
-    testWidgets('when you tap the field, '
-        'then its edge shows in full within motion.md\'s limit.', (
-      tester,
-    ) async {
-      final backend = FakeBackend(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend);
+    testWidgets('when you write in the field, '
+        'then its box draws no edge.', (tester) async {
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await showChat(tester, ChatState.search.id);
 
       await tester.tap(field);
-      await tester.pump();
-      final moved = await settle(tester);
+      await tester.enterText(field, 'B it is.');
+      await settle(tester);
 
-      expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(edgeOf(tester), Palette.light.line2.a);
+      expect(edgeOf(tester), 0);
+    });
+  });
+
+  group('Given Search pushed on the phone,', () {
+    testWidgets('when you tap the field, '
+        'then its box draws no edge.', (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tap(field);
+      await settle(tester);
+
+      expect(edgeOf(tester), 0);
+    });
+
+    testWidgets('when you write in the field, '
+        'then its box draws no edge.', (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tap(field);
+      await tester.enterText(field, 'B it is.');
+      await settle(tester);
+
+      expect(edgeOf(tester), 0);
     });
   });
 
@@ -237,17 +261,62 @@ void main() {
     });
   });
 
-  testWidgets('Given reduced motion and Search open, '
-      'when you tap the field, '
-      'then one frame shows its edge and nothing moves.', (tester) async {
-    setReducedMotion(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-    await showChat(tester, ChatState.search.id);
+  group('Given Search open, its field taking what you write,', () {
+    testWidgets('when it is captured in the light theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await tester.tap(field);
+      await tester.enterText(field, 'B it is.');
+      await settle(tester);
 
-    await tester.tap(field);
-    await tester.pump();
+      expect(await captureWindow(tester, 'l134/desktop.light'), desktopDrawing);
+    });
 
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(edgeOf(tester), Palette.light.line2.a);
+    testWidgets('when it is captured in the dark theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await tester.tap(field);
+      await tester.enterText(field, 'B it is.');
+      await settle(tester);
+
+      expect(await captureWindow(tester, 'l134/desktop.dark'), desktopDrawing);
+    });
   });
+
+  group(
+    'Given Search pushed on the phone, its field taking what you write,',
+    () {
+      testWidgets('when it is captured in the light theme, '
+          "then the capture is the phone's drawing's size.", (tester) async {
+        setPhoneDrawingSize(tester);
+        setSystemBrightness(tester, Brightness.light);
+        await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+        await showChat(tester, ChatState.search.id);
+        await tester.tap(field);
+        await tester.enterText(field, 'B it is.');
+        await settle(tester);
+
+        expect(await captureWindow(tester, 'l134/phone.light'), phoneDrawing);
+      });
+
+      testWidgets('when it is captured in the dark theme, '
+          "then the capture is the phone's drawing's size.", (tester) async {
+        setPhoneDrawingSize(tester);
+        setSystemBrightness(tester, Brightness.dark);
+        await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+        await showChat(tester, ChatState.search.id);
+        await tester.tap(field);
+        await tester.enterText(field, 'B it is.');
+        await settle(tester);
+
+        expect(await captureWindow(tester, 'l134/phone.dark'), phoneDrawing);
+      });
+    },
+  );
 }

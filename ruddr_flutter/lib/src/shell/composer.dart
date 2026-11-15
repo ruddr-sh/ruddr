@@ -214,15 +214,14 @@ class BoxLook {
     this.wordsAtTop = false,
   });
 
-  /// The chat's (app.css's `.composer`): its words over its row, its edge
-  /// drawn while you're in it.
+  /// The chat's (app.css's `.composer`): its words over its row, with no
+  /// edge, as you write in it too (the owner, 2026-11-14).
   static const chat = BoxLook(
     padding: EdgeInsets.fromLTRB(13, 9, 10, 9),
     radius: 14,
     fontSize: 14,
     lines: 10,
     rows: true,
-    line: BoxLine.focused,
     send: 28,
     words: EdgeInsets.zero,
     cursorHeight: 17,
@@ -383,10 +382,9 @@ class BoxLook {
   );
 }
 
-/// When a box's edge is drawn: never, while you're in it, as the chat's,
-/// while it holds words, as a card's, or always, in the line's own ink, as
-/// the note dialog's.
-enum BoxLine { none, focused, written, always }
+/// When a box's edge is drawn: never, as the chat's, while it holds words,
+/// as a card's, or always, in the line's own ink, as the note dialog's.
+enum BoxLine { none, written, always }
 
 /// When a box shows Send: always, while it holds words, or never, where
 /// its place's own buttons give what it holds, as a decision's do.
@@ -614,7 +612,6 @@ class MessageBox extends HookConsumerWidget {
     );
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
-    final focused = useListenable(focus).hasFocus;
     final picker = useMentionPicker(context, ref, controller, focus);
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
@@ -1243,7 +1240,6 @@ class MessageBox extends HookConsumerWidget {
         child: StateFade(
           on: switch (look.line) {
             BoxLine.none => false,
-            BoxLine.focused => focused,
             BoxLine.written => typing,
             BoxLine.always => true,
           },
@@ -1261,8 +1257,8 @@ class MessageBox extends HookConsumerWidget {
               color: ground ?? palette.well,
               borderRadius: BorderRadius.circular(look.radius),
             ),
-            // app.css's `.composer.focus`: a line inside its edge, drawn over
-            // it as an inset shadow is, so it takes no room.
+            // A line inside its edge, drawn over it as an inset shadow is, so
+            // it takes no room.
             foregroundDecoration: look.line == BoxLine.none
                 ? null
                 : BoxDecoration(
