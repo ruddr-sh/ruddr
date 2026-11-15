@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
+import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'app.dart';
@@ -290,6 +291,47 @@ Future<void> restMouseOn(WidgetTester tester, Finder finder) async {
   await tester.pump();
   await letMotionEnd(tester);
 }
+
+/// The dot of the unit titled [title] in its member's row of the team's
+/// strip.
+Finder unitDotOf(String title) => find.byWidgetPredicate(
+  (widget) => widget is UnitDot && widget.unit.title == title,
+);
+
+/// The titles of the units whose dots the team strip's row of the member
+/// named [member] carries, in their order.
+List<String> dotsOn(WidgetTester tester, String member) {
+  final dots = find.descendant(
+    of: find.widgetWithText(StripRow, member),
+    matching: find.byType(UnitDot),
+  );
+  final shown = tester.widgetList<UnitDot>(dots).toList()
+    ..sort(
+      (a, b) => tester
+          .getCenter(find.byWidget(a))
+          .dx
+          .compareTo(tester.getCenter(find.byWidget(b)).dx),
+    );
+  return [for (final dot in shown) dot.unit.title];
+}
+
+/// How the dot of the unit titled [title] is drawn: its fill, its ring and
+/// its shape.
+BoxDecoration dotLookOf(WidgetTester tester, String title) =>
+    tester
+            .widget<Container>(
+              find.descendant(
+                of: unitDotOf(title),
+                matching: find.byType(Container),
+              ),
+            )
+            .decoration!
+        as BoxDecoration;
+
+/// Opens the team's strip from its button in the header, and lets it slide
+/// down.
+Future<void> openTeamStrip(WidgetTester tester) =>
+    tapAndLetEnd(tester, find.byType(TeamButton));
 
 /// Finds what [finder] finds on a unit's card, as a rest shows it.
 Finder onCard(Finder finder) =>

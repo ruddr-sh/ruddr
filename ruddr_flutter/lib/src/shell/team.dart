@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/state.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -22,6 +23,8 @@ import 'chat_avatar.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'state_strip.dart';
+import 'state_today.dart';
 import 'time.dart';
 
 // A coordinator's team (SPEC §19, §20; the shell page's team state): the
@@ -462,8 +465,12 @@ class _TeamButtonState extends State<TeamButton> {
 }
 
 /// The team's strip (app.css's `.strip`), read-only: a row per member, ended
-/// ones too, the oldest first. A row opens its member's chat in place.
-class TeamStrip extends StatelessWidget {
+/// ones too, the oldest first. A row opens its member's chat in place. Each
+/// row carries a dot a unit queued for its member, in a column of its own
+/// that stands before its coordinator's state comes (state.md, *The team's
+/// strip*; design page 8, A dot a unit), and says what waits on you; a click
+/// on a dot opens its unit's item in the state, its history showing.
+class TeamStrip extends HookConsumerWidget {
   const TeamStrip({
     super.key,
     required this.coordinator,
@@ -474,8 +481,44 @@ class TeamStrip extends StatelessWidget {
   final List<Chat> members;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final state = ref.watch(stateViewProvider(coordinator.id));
+    // A unit's card says its times as today's, or another day's.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => DateTime(now.year, now.month, now.day + 1),
+    );
+    // Its units' column stands from the strip's first frame, while the
+    // state is still to come too, so that the first unit to come opens in
+    // at its place, as each after it does.
+    final team = useMemoized(
+      () => TodayTeam.of(state ?? const StateView(), now),
+      [state, now],
+    );
+    StateBlock? itemOf(StateUnit unit) => switch (unit.item) {
+      final id? => state?.blockOf(id),
+      null => null,
+    };
+    // As a click on its bar or block does, it reads the item it opens.
+    void open(StateUnit unit) {
+      final block = itemOf(unit);
+      if (block == null) return;
+      ref.read(stateReadsProvider(coordinator.id).notifier).read(block);
+      ref.read(openStateProvider.notifier).openAt(coordinator.id, block.id);
+    }
+
+    // What of [name]'s waits on you, the first of its dots in the accent:
+    // its title, and its item's question when the item waits on a decision.
+    ({String title, String? question})? waitsOf(String name) {
+      final unit = [
+        ...?team.inHand[name],
+        ...?team.next[name],
+      ].where((unit) => team.waitOnYou.contains(unit.name)).firstOrNull;
+      if (unit == null) return null;
+      return (title: unit.title, question: itemOf(unit)?.waits?.question);
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
       decoration: BoxDecoration(
@@ -496,6 +539,13 @@ class TeamStrip extends StatelessWidget {
                 member: member,
                 name: teamNameOf(member, coordinator),
                 ground: palette.surface,
+                waits: waitsOf(teamNameOf(member, coordinator)),
+                queue: UnitDots(
+                  team: team,
+                  member: teamNameOf(member, coordinator),
+                  now: now,
+                  onOpen: open,
+                ),
               ),
             ),
         ],
@@ -543,13 +593,18 @@ class _RenderWidest extends RenderProxyBox {
 /// pick waits (design page 12, `.mdlv`), hc's word for it, and the
 /// command it runs and for how long, or else what it says it is doing, or
 /// why it stopped. One whose chat ended is faded, and
-/// one just started has no word yet. Tapping it opens its chat in place.
+/// one just started has no word yet. While one of its units waits on you
+/// ([waits]), its word says so, in an Allow?'s look, and its step says what,
+/// unless it stopped, waits on an Allow?, ended or is paused. Its units'
+/// dots ([queue]) end it. Tapping it opens its chat in place.
 class StripRow extends HookConsumerWidget {
   const StripRow({
     super.key,
     required this.member,
     required this.name,
     required this.ground,
+    this.waits,
+    this.queue,
     this.onOpened,
   });
 
@@ -561,6 +616,13 @@ class StripRow extends HookConsumerWidget {
   /// The ground the row is on, which rings its avatar until it is hovered.
   final Color ground;
 
+  /// One of its units that waits on you, while one does: its title, and its
+  /// item's question when the item waits on a decision.
+  final ({String title, String? question})? waits;
+
+  /// Its units, after its step, as the team's strip draws them.
+  final Widget? queue;
+
   /// What else its tap does, after it opens the member's chat, as closing the
   /// phone's sheet.
   final VoidCallback? onOpened;
@@ -571,6 +633,10 @@ class StripRow extends HookConsumerWidget {
     final hovered = useState(false);
     final sheet = Popover.inSheet(context);
     final ended = hasEnded(member);
+    // What waits on you, while its word says so.
+    final waits = StatusWord.waitsShow(member, ended: ended)
+        ? this.waits
+        : null;
     final pausedAt = member.pausedAt;
     final commandSince = member.commandSince;
     // A paused member's step says since when, which changes at midnight,
@@ -588,6 +654,10 @@ class StripRow extends HookConsumerWidget {
         stopReason(stop, kind),
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
+      // What waits on you: its unit, and its item's question.
+      _ when waits?.question != null => MessageLine(
+        '${waits!.title}: ${waits.question}',
+      ),
       // A call in its turn, or a command it left running in the background
       // (the shell page, failed, note 1).
       Chat(running: true, :final command?) => Text(
@@ -635,6 +705,7 @@ class StripRow extends HookConsumerWidget {
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   child: _StripColumns(
+                    trailing: queue == null ? 0 : UnitDots.width,
                     children: [
                       Row(
                         children: [
@@ -693,9 +764,14 @@ class StripRow extends HookConsumerWidget {
                         // terminal.
                         child: isStarting(member)
                             ? null
-                            : StatusWord(member: member, ended: ended),
+                            : StatusWord(
+                                member: member,
+                                ended: ended,
+                                waits: waits != null,
+                              ),
                       ),
                       step,
+                      ?queue,
                     ],
                   ),
                 ),
@@ -710,14 +786,23 @@ class StripRow extends HookConsumerWidget {
 
 /// A strip row's columns (app.css's `.strip-row` grid): the member, what it
 /// runs on and hc's word for it, as wide as the page has them and 10 px
-/// apart, then the step in the rest of the row. In a row too narrow for all
-/// of them, as on a narrow phone, the step gives way first, and then the
-/// columns, each as much as its width.
+/// apart, then the step in the rest of the row, and after it, [trailing]
+/// wide when it's more than nothing, its units, in the columns of a strip
+/// that carries them (design page 8's `.strip.q .strip-row`). In a row too
+/// narrow for all of them, as on a narrow phone, the step gives way first,
+/// and then the columns, each as much as its width.
 class _StripColumns extends MultiChildRenderObjectWidget {
-  const _StripColumns({required super.children});
+  const _StripColumns({required super.children, this.trailing = 0});
+
+  final double trailing;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderColumns();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderColumns(trailing);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderColumns renderObject) =>
+      renderObject.trailing = trailing;
 }
 
 class _ColumnData extends ContainerBoxParentData<RenderBox> {}
@@ -726,14 +811,32 @@ class _RenderColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ColumnData> {
+  _RenderColumns(this._trailing);
+
   /// The columns' widths before the step's, as the page has them (design
-  /// page 12's `.strip-row`, whose second says the model and effort).
-  static const _widths = [136.0, 132.0, 72.0];
+  /// page 12's `.strip-row`, whose second says the model and effort), and
+  /// in a strip that carries its units (page 8's `.strip.q .strip-row`,
+  /// whose word can say waits on you).
+  static const _plain = [136.0, 132.0, 72.0];
+  static const _queued = [136.0, 96.0, 104.0];
+  List<double> get _widths => _trailing > 0 ? _queued : _plain;
 
   /// The room between each two columns.
   static const _gap = 10.0;
 
-  static final _fixed = _widths.reduce((sum, width) => sum + width);
+  /// The width of the column after the step, if any.
+  double _trailing;
+
+  set trailing(double trailing) {
+    if (trailing == _trailing) return;
+    _trailing = trailing;
+    markNeedsLayout();
+  }
+
+  /// The widths of the columns other than the step's, as the page has
+  /// them, and how far they reach together.
+  List<double> get _others => [..._widths, if (_trailing > 0) _trailing];
+  double get _fixed => _others.reduce((sum, width) => sum + width);
 
   @override
   void setupParentData(RenderBox child) {
@@ -742,20 +845,29 @@ class _RenderColumns extends RenderBox
 
   List<RenderBox> get _children => getChildrenAsList();
 
+  /// The step, the column after the others before it.
+  RenderBox? get _step => _children.elementAtOrNull(_widths.length);
+
   /// The width the columns would take with room to spare, the step whole.
   double get _natural =>
       _fixed +
-      _gap * _widths.length +
-      (lastChild?.getMaxIntrinsicWidth(double.infinity) ?? 0);
+      _gap * _others.length +
+      (_step?.getMaxIntrinsicWidth(double.infinity) ?? 0);
 
-  /// Each column's width in [room], the step's last. Without room for the
+  /// Each column's width in [room], in their order. Without room for the
   /// step, its gap goes with it, and the rest share what there is.
   List<double> _widthsIn(double room) {
+    final others = _others;
     final width = room.isFinite ? room : _natural;
-    final step = width - _fixed - _gap * _widths.length;
-    if (step >= 0) return [..._widths, step];
-    final share = math.max(0.0, width - _gap * (_widths.length - 1)) / _fixed;
-    return [for (final each in _widths) each * share, 0];
+    final step = width - _fixed - _gap * others.length;
+    final trailing = others.skip(_widths.length);
+    if (step >= 0) return [..._widths, step, ...trailing];
+    final share = math.max(0.0, width - _gap * (others.length - 1)) / _fixed;
+    return [
+      for (final each in _widths) each * share,
+      0,
+      for (final each in trailing) each * share,
+    ];
   }
 
   /// How tall the row is with [widths]: as its tallest column, laid out or
@@ -814,9 +926,10 @@ class _RenderColumns extends RenderBox
     );
   }
 
-  /// The room between the columns that have some.
+  /// The room between the columns that have some: the step's gap goes
+  /// with it.
   double _gapsIn(List<double> widths) =>
-      _gap * (widths.last > 0 ? _widths.length : _widths.length - 1);
+      _gap * (_others.length - (widths[_widths.length] > 0 ? 0 : 1));
 
   @override
   void performLayout() {
@@ -837,14 +950,15 @@ class _RenderColumns extends RenderBox
         }),
       ),
     );
-    // Each after the one before, a column given no room at the row's end.
+    // Each after the one before, a column given no room at the row's end,
+    // and with no gap after it.
     var x = 0.0;
     for (final child in children) {
       (child.parentData! as _ColumnData).offset = Offset(
         math.min(x, size.width - child.size.width),
         (size.height - child.size.height) / 2,
       );
-      x += child.size.width + _gap;
+      x += child.size.width + (child.size.width > 0 ? _gap : 0);
     }
   }
 
@@ -886,14 +1000,41 @@ enum WordLook {
 
 /// hc's word for [member], `ended` once its chat has, in its look (app.css's
 /// `.sw`): what it is doing, whether it waits on you, and whether it stopped.
+/// With [waits], one of its units waits on you, which its word says in an
+/// Allow?'s look unless [waitsShow] says otherwise.
 class StatusWord extends StatelessWidget {
-  const StatusWord({super.key, required this.member, required this.ended});
+  const StatusWord({
+    super.key,
+    required this.member,
+    required this.ended,
+    this.waits = false,
+  });
 
   final Chat member;
   final bool ended;
+  final bool waits;
 
-  /// [member]'s word and its look.
-  static (String, WordLook) of(Chat member, {required bool ended}) {
+  /// Whether [member]'s word can say a unit of its waits on you: not while
+  /// it stopped, waits on an Allow?, ended, or is paused or on its way to
+  /// or from it, each of which keeps its own word.
+  static bool waitsShow(Chat member, {required bool ended}) =>
+      !ended &&
+      member.state != AgentState.stopped &&
+      member.approvals.isEmpty &&
+      !member.paused &&
+      !member.pausing &&
+      !member.resuming;
+
+  /// [member]'s word and its look; with [waits], one of its units waits on
+  /// you.
+  static (String, WordLook) of(
+    Chat member, {
+    required bool ended,
+    bool waits = false,
+  }) {
+    if (waits && waitsShow(member, ended: ended)) {
+      return ('waits on you', WordLook.asking);
+    }
     final look = switch (member) {
       Chat(state: AgentState.stopped) => WordLook.stopped,
       Chat(approvals: [_, ...]) => WordLook.asking,
@@ -931,7 +1072,7 @@ class StatusWord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (word, look) = of(member, ended: ended);
+    final (word, look) = of(member, ended: ended, waits: waits);
     final (ground, ink, dot) = switch (look) {
       WordLook.working => (palette.hoverRaised, palette.ink2, null),
       WordLook.resting => (null, palette.ink3, null),

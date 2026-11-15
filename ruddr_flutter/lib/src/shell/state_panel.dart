@@ -64,6 +64,11 @@ class StateOverThread extends HookConsumerWidget {
     }
 
     final state = ref.watch(stateViewProvider(chat.id));
+    // The item it opened at, as from a unit's dot in the team's strip.
+    final opensAt = switch (ref.watch(stateOpensAtProvider)) {
+      (:final chat, :final item) when chat == this.chat.id => item,
+      _ => null,
+    };
     final shows = open && state != null && !state.isEmpty;
     final duration = Motion.of(context).medium;
     final controller = useAnimationController(
@@ -127,7 +132,15 @@ class StateOverThread extends HookConsumerWidget {
               child: SizeTransition(
                 sizeFactor: growth,
                 alignment: Alignment.bottomCenter,
-                child: StatePanel(chat: chat, state: shown, open: shows),
+                // Opened at an item, it starts afresh with that item's
+                // history showing, though it was still folding away.
+                child: StatePanel(
+                  key: ValueKey(opensAt),
+                  chat: chat,
+                  state: shown,
+                  open: shows,
+                  opensAt: opensAt,
+                ),
               ),
             ),
           ),
@@ -145,13 +158,15 @@ class StateOverThread extends HookConsumerWidget {
 /// read it; Flags folded below it the same way; and the routine as pills at
 /// its foot. A click on an item opens its history in place, one at a time,
 /// and reads it; opening the panel reads nothing, and tells the server it
-/// opened.
+/// opened. Opened at an item ([opensAt]), that item's history shows as it
+/// comes.
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
     super.key,
     required this.chat,
     required this.state,
     required this.open,
+    this.opensAt,
   });
 
   final Chat chat;
@@ -159,6 +174,9 @@ class StatePanel extends HookConsumerWidget {
 
   /// Whether it shows open, rather than on its way out.
   final bool open;
+
+  /// The id of the item whose history shows as it comes, if any.
+  final String? opensAt;
 
   /// How long a pointer rests on a row before it reads it.
   static const restFor = Duration(seconds: 1);
@@ -186,7 +204,7 @@ class StatePanel extends HookConsumerWidget {
       (now) => lineTimeLabelChanges(updated ?? now, now),
     );
     // The item whose history shows, one at a time.
-    final opened = useState<String?>(null);
+    final opened = useState<String?>(opensAt);
     final doneOpen = useState(false);
     final flagsOpen = useState(false);
     final unread = unreadOf(state, reads);

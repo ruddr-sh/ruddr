@@ -3095,12 +3095,16 @@ class FakeBackend implements Backend {
   @override
   Stream<StateView> watchState(ChatId chat) => Stream.multi((listener) {
     watchedStates.add(chat);
-    listener.add(stateOf(chat));
+    if (!statesWait) listener.add(stateOf(chat));
     final changes = _stateChanges.stream
         .where((change) => change.$1 == chat)
         .listen((change) => listener.add(change.$2));
     listener.onCancel = changes.cancel;
   });
+
+  /// Whether a watch of a chat's state starts with nothing, its first state
+  /// coming with the next [tellState], as from a server slow to read it.
+  bool statesWait = false;
 
   /// [chat]'s state as the server has it now.
   StateView stateOf(ChatId chat) => _states[chat] ?? const StateView();

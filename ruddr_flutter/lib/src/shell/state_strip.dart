@@ -85,12 +85,36 @@ class OpenState extends Notifier<ChatId?> {
       return;
     }
     ref.read(openTeamStripProvider.notifier).close();
+    ref.read(stateOpensAtProvider.notifier)._at(null);
+    state = chat;
+  }
+
+  /// Opens [chat]'s state at its item [item], that item's history showing,
+  /// closing its team's strip, as a click on a unit's dot there does
+  /// (state.md, *The team's strip*).
+  void openAt(ChatId chat, String item) {
+    ref.read(openTeamStripProvider.notifier).close();
+    ref.read(stateOpensAtProvider.notifier)._at((chat: chat, item: item));
     state = chat;
   }
 
   /// Closes it, as the team's strip opens in its place, or on Escape or a
   /// click in the thread.
   void close() => state = null;
+}
+
+/// The item a chat's state opened at, its history showing ([OpenState.openAt]):
+/// the chat and the item's id, until the state opens from its strip again.
+final stateOpensAtProvider =
+    NotifierProvider<StateOpensAt, ({ChatId chat, String item})?>(
+      StateOpensAt.new,
+    );
+
+class StateOpensAt extends Notifier<({ChatId chat, String item})?> {
+  @override
+  ({ChatId chat, String item})? build() => null;
+
+  void _at(({ChatId chat, String item})? at) => state = at;
 }
 
 /// What you read of each chat's state on this device, ahead of the server's

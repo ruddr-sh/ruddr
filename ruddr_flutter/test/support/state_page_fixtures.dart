@@ -511,6 +511,68 @@ abstract final class StatePage {
     ),
   );
 
+  /// The empty table's crash, its guard and test built after the reviewer
+  /// took Conflict resolution's re-review, waiting for its review (the
+  /// page's A dot a unit).
+  static final emptyTableReview = unit(
+    'A3',
+    'Crash on an empty table',
+    kind: StateKind.fix,
+    status: UnitStatus.review,
+    place: 3,
+    item: emptyTable.id,
+    steps: [
+      step(UnitStepKind.added, 9, 10, 'coordinator'),
+      step(UnitStepKind.started, 18, 39, 'implementer'),
+      step(UnitStepKind.done, 18, 44, 'implementer'),
+    ],
+  );
+
+  /// Export to CSV, built after it, waiting for its review after it.
+  static final csvReview = unit(
+    'A8',
+    'Export to CSV',
+    status: UnitStatus.review,
+    place: 8,
+    item: csv.id,
+    steps: [
+      step(UnitStepKind.added, 9, 35, 'coordinator'),
+      step(UnitStepKind.started, 18, 45, 'implementer'),
+      step(UnitStepKind.done, 18, 48, 'implementer'),
+    ],
+  );
+
+  /// Sync v2's state as its team's strip draws it (the page's A dot a
+  /// unit): the reviewer on Conflict resolution's re-review, with Crash on
+  /// an empty table and Export to CSV waiting for it, and the implementer
+  /// on Batch uploads, which waits on your batch size, with Schema export
+  /// after it.
+  static final team = toldOf(
+    StateView(
+      blocks: [
+        headline,
+        tempFolder,
+        conflicts,
+        emptyTable,
+        batches,
+        schema,
+        csv,
+        slowCi,
+        releasedToday,
+        exampleApp,
+        ci,
+      ],
+      units: [
+        conflictsUnit,
+        batchesUnit,
+        emptyTableReview,
+        schemaUnit,
+        csvReview,
+      ],
+      seenAt: readAt,
+    ),
+  );
+
   /// Flaky test, Basalt upkeep's agent on its own, at work.
   static final flaky = Chat(
     id: const ChatId(95),
@@ -572,26 +634,27 @@ abstract final class StatePage {
     ),
   );
 
-  /// The page's backend: Sync v2 and its team, Flaky test, the batch
-  /// size's decision, and Sync v2's state as you come back to it unless
-  /// [state] is given.
-  static FakeBackend backend({StateView? state}) => FakeBackend(
-    chats: [syncV2, reviewer, implementer, flaky],
-    projects: Projects.all,
-    threads: {
-      syncV2.id: [
-        YourMessage(
-          id: 'state-you',
-          at: at(16, 28),
-          text:
-              'Ship conflict resolution once it passes review, then batch '
-              'uploads.',
-        ),
-      ],
-      flaky.id: const [],
-    },
-    decisions: [batchSize],
-    decisionViews: {batchSize.id: batchSizeView},
-    states: {syncV2.id: state ?? coming, flaky.id: small},
-  );
+  /// The page's backend: Sync v2 and its team, Flaky test, or [chats] when
+  /// given, the batch size's decision, and Sync v2's state as you come back
+  /// to it unless [state] is given.
+  static FakeBackend backend({StateView? state, List<Chat>? chats}) =>
+      FakeBackend(
+        chats: chats ?? [syncV2, reviewer, implementer, flaky],
+        projects: Projects.all,
+        threads: {
+          syncV2.id: [
+            YourMessage(
+              id: 'state-you',
+              at: at(16, 28),
+              text:
+                  'Ship conflict resolution once it passes review, then batch '
+                  'uploads.',
+            ),
+          ],
+          flaky.id: const [],
+        },
+        decisions: [batchSize],
+        decisionViews: {batchSize.id: batchSizeView},
+        states: {syncV2.id: state ?? coming, flaky.id: small},
+      );
 }

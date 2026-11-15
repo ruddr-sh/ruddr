@@ -150,13 +150,8 @@ class TodayAndNext extends HookConsumerWidget {
           chat: chats.where((each) => each.id == member.chat).firstOrNull,
         ),
     ];
-    final places = <String, String>{
-      for (final MapEntry(key: member, value: units) in team.next.entries)
-        for (final (at, unit) in units.indexed)
-          unit.name: _placeWords(member, at, at > 0 ? units[at - 1] : null),
-    };
     Widget card(StateUnit unit) =>
-        UnitCard(unit: unit, place: places[unit.name], now: now);
+        UnitCard(unit: unit, place: team.placeOf(unit), now: now);
 
     return LayoutBuilder(
       builder: (context, room) {
@@ -606,6 +601,9 @@ class TodayTeam {
   const TodayTeam._({
     required this.spans,
     required this.next,
+    required this.inHand,
+    required this.waitOnYou,
+    required this._places,
     required this.marks,
     required this.coloured,
     required this.earliest,
@@ -721,6 +719,36 @@ class TodayTeam {
         for (final (at: _, :unit) in theirs) unit,
       ]);
     }
+    final places = <String, String>{
+      for (final MapEntry(key: member, value: units) in next.entries)
+        for (final (at, unit) in units.indexed)
+          unit.name: _placeWords(member, at, at > 0 ? units[at - 1] : null),
+    };
+    // What each member has in hand, in its order: what it builds, fixes or
+    // reviews now, and what it built that's parked.
+    final inHand = <String, List<StateUnit>>{};
+    void take(String member, StateUnit unit) {
+      final theirs = inHand[member] ??= [];
+      if (!theirs.any((each) => each.name == unit.name)) theirs.add(unit);
+    }
+
+    for (final span in spans) {
+      if (span.to == null && span.work != TodayWork.wait) {
+        take(span.lane, span.unit);
+      }
+    }
+    for (final unit in state.units) {
+      if (unit.status == UnitStatus.parked) take(unit.member, unit);
+    }
+    for (final units in inHand.values) {
+      units.sort((a, b) => a.place.compareTo(b.place));
+    }
+    final waitOnYou = {
+      for (final span in spans)
+        if (span.to == null && span.work == TodayWork.wait) span.unit.name,
+      for (final unit in state.units)
+        if (unit.status == UnitStatus.parked) unit.name,
+    };
     final marks = [
       for (final unit in state.units)
         for (final step in unit.steps)
@@ -794,6 +822,9 @@ class TodayTeam {
     return TodayTeam._(
       spans: spans,
       next: next,
+      inHand: inHand,
+      waitOnYou: waitOnYou,
+      places: places,
       marks: marks,
       coloured: [for (final (at: _, :unit) in coloured) unit],
       earliest: earliest.isBefore(week) ? week : earliest,
@@ -807,6 +838,22 @@ class TodayTeam {
   /// order, then the reviews that wait for it, held ones too, in the order
   /// they came.
   final Map<String, List<StateUnit>> next;
+
+  /// Each member's units in hand by its name, in its order: what it builds,
+  /// fixes or reviews now, and what it built that's parked.
+  final Map<String, List<StateUnit>> inHand;
+
+  /// The names of the units that wait on you: an ask that blocks them has
+  /// no answer yet, or they're parked.
+  final Set<String> waitOnYou;
+
+  /// Where each unit stands in its member's Next, by its name.
+  final Map<String, String> _places;
+
+  /// Where [unit] stands in its member's order while it waits in its Next,
+  /// as `Second in the implementer's order, after Batch retries`; null
+  /// while it doesn't wait there.
+  String? placeOf(StateUnit unit) => _places[unit.name];
 
   /// The coordinator's marks: landings, releases and hand-overs.
   final List<TodayMark> marks;
@@ -1761,38 +1808,62 @@ class _NextLane extends StatelessWidget {
             Positioned(
               left: fit * _step,
               top: 0,
-              // A rest on it lists the units it stands for, in their order
-              // (L136), as a block's card shows: a click on one opens it.
-              child: Popover(
-                hover: true,
-                anchor: (context, _) => Text(
-                  '+$more',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: _type,
-                    fontWeight: FontWeight.w500,
-                    height: 20 / _type,
-                    color: palette.ink3,
-                  ),
-                ),
-                panel: (context, close) => MenuPanel(
-                  children: [
-                    for (final unit in units.skip(fit))
-                      MenuItem(
-                        key: ValueKey(unit.name),
-                        glyph: unit.kind == StateKind.feature
-                            ? Glyphs.feature
-                            : Glyphs.fix,
-                        label: unit.title,
-                        onTap: () {
-                          close();
-                          onOpen(unit);
-                        },
-                      ),
-                  ],
-                ),
+              child: _MoreUnits(
+                units: units.skip(fit).toList(),
+                height: 20,
+                onOpen: onOpen,
               ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How many more units than fit, as `+3` (the page's `.qm`), on a line
+/// [height] tall, which a rest on lists, each by its marker and title, in
+/// their order (L136), as a block's card shows: a click on one opens it
+/// ([onOpen]).
+class _MoreUnits extends StatelessWidget {
+  const _MoreUnits({
+    required this.units,
+    required this.height,
+    required this.onOpen,
+  });
+
+  final List<StateUnit> units;
+  final double height;
+  final ValueChanged<StateUnit> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Popover(
+      hover: true,
+      anchor: (context, _) => Text(
+        '+${units.length}',
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: _type,
+          fontWeight: FontWeight.w500,
+          height: height / _type,
+          color: palette.ink3,
+        ),
+      ),
+      panel: (context, close) => MenuPanel(
+        children: [
+          for (final unit in units)
+            MenuItem(
+              key: ValueKey(unit.name),
+              glyph: unit.kind == StateKind.feature
+                  ? Glyphs.feature
+                  : Glyphs.fix,
+              label: unit.title,
+              onTap: () {
+                close();
+                onOpen(unit);
+              },
             ),
         ],
       ),
@@ -1863,6 +1934,204 @@ class NextBlock extends HookWidget {
           ),
         ),
         child: const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
+/// A member's units in its row of the team's strip (state.md, *The team's
+/// strip*; design page 8's `.qd`): a dot a unit, those it has in hand, then
+/// its Next in its order, as many as fit and how many more, as its Next's
+/// lane says them. A rest on a dot shows its unit's card, as its block's
+/// does, and a click opens it as the state's item ([onOpen]). A dot that
+/// comes opens in at its place, and one that goes folds away as the rest
+/// glide to theirs.
+class UnitDots extends StatelessWidget {
+  const UnitDots({
+    super.key,
+    required this.team,
+    required this.member,
+    required this.now,
+    required this.onOpen,
+  });
+
+  final TodayTeam team;
+
+  /// The member's name in its team.
+  final String member;
+  final DateTime now;
+
+  /// Opens a unit as the state's item.
+  final ValueChanged<StateUnit> onOpen;
+
+  /// The column's width, as the page draws it.
+  static const width = 84.0;
+
+  /// The room a dot takes with the gap after it, and how many more's.
+  static const _step = UnitDot.size + 6;
+  static const _more = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final held = {
+      for (final unit in team.inHand[member] ?? const <StateUnit>[]) unit.name,
+    };
+    final seen = <String>{};
+    final units = [
+      for (final unit in [...?team.inHand[member], ...?team.next[member]])
+        if (seen.add(unit.name)) unit,
+    ];
+    // In the room its row gives it, which a narrow window makes less than
+    // the page's.
+    return LayoutBuilder(
+      builder: (context, room) =>
+          _dots(units, held, room.hasBoundedWidth ? room.maxWidth : width),
+    );
+  }
+
+  /// [units], those [held] in hand filled, as many as fit in [room] and how
+  /// many more.
+  Widget _dots(List<StateUnit> units, Set<String> held, double room) {
+    // As many places as the column has room for, whatever comes and goes,
+    // so that a dot keeps its place as it folds away, the last one too.
+    final places = (room + 6) ~/ _step;
+    final fit = units.length * _step - 6 <= room
+        ? units.length
+        : math.max(0, (room - _more) ~/ _step);
+    final more = units.length - fit;
+    return SizedBox(
+      width: room,
+      height: UnitDot.height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (places > 0)
+            SizedBox(
+              width: places * _step - 6,
+              child: GlideColumn(
+                children: [
+                  for (final unit in units.take(fit))
+                    GlideTile(
+                      key: ValueKey(unit.name),
+                      columns: places,
+                      across: 6,
+                      child: _ofUnit(
+                        unit: unit,
+                        card: (unit) => UnitCard(
+                          unit: unit,
+                          place: team.placeOf(unit),
+                          now: now,
+                        ),
+                        onOpen: onOpen,
+                        child: UnitDot(
+                          unit: unit,
+                          inHand: held.contains(unit.name),
+                          waits: team.waitOnYou.contains(unit.name),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (more > 0)
+            Positioned(
+              left: fit * _step,
+              top: 0,
+              child: _MoreUnits(
+                units: units.skip(fit).toList(),
+                height: UnitDot.height,
+                onOpen: onOpen,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A unit's dot in its member's row of the team's strip (the page's
+/// `.qd i`): a circle for a feature and a diamond for a fix, ringed while
+/// it waits in Next, filled while its member has it in hand, and in the
+/// accent while it waits on you; ringed in ink, with a halo, under the
+/// pointer. It fills as its unit starts, and takes the accent and the halo,
+/// in the time a small change takes.
+class UnitDot extends HookWidget {
+  const UnitDot({
+    super.key,
+    required this.unit,
+    required this.inHand,
+    required this.waits,
+  });
+
+  final StateUnit unit;
+
+  /// Whether its member has it in hand.
+  final bool inHand;
+
+  /// Whether it waits on you.
+  final bool waits;
+
+  /// How wide the dot is, and how tall the room it takes the pointer in.
+  static const size = 9.0;
+  static const height = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final fix = unit.kind == StateKind.fix;
+    return MouseRegion(
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: SizedBox(
+        width: size,
+        height: height,
+        child: Center(
+          child: StateFade(
+            on: inHand,
+            builder: (context, filled, _) => StateFade(
+              on: waits,
+              builder: (context, accent, _) => StateFade(
+                on: hovered.value,
+                builder: (context, hover, _) {
+                  final ink = Color.lerp(palette.ink3, palette.accent, accent)!;
+                  final ring = Color.lerp(
+                    Color.lerp(
+                      Color.lerp(palette.ink4, palette.accent, accent),
+                      ink,
+                      filled,
+                    ),
+                    palette.ink2,
+                    hover,
+                  )!;
+                  final dot = Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: ink.a * filled),
+                      shape: fix ? BoxShape.rectangle : BoxShape.circle,
+                      borderRadius: fix ? BorderRadius.circular(1) : null,
+                      border: Border.all(color: ring, width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * hover,
+                          ),
+                          spreadRadius: 4,
+                        ),
+                      ],
+                    ),
+                  );
+                  if (!fix) return dot;
+                  return Transform.rotate(
+                    angle: math.pi / 4,
+                    child: Transform.scale(scale: .82, child: dot),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
