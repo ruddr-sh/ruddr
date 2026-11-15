@@ -240,8 +240,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   Set<String> _showingNotes = const {};
   Set<String> _showingQuestions = const {};
 
-  /// Where the margin last laid its cards out, by their keys.
+  /// Where the margin last laid its cards out, by their keys, and the one
+  /// the pointer rests on, null for none.
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
+  final _rested = ValueNotifier<String?>(null);
 
   /// How far down the page is and how tall, in its own pixels, as it last
   /// told, for the scrollbar beside its margin (L95).
@@ -425,6 +427,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
+    _rested.dispose();
     _scroll.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
@@ -1398,6 +1401,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                               pageWidth: pageWidth,
                               laidWidth: marginAtRest,
                               cards: _cards,
+                              rested: _rested,
                               onShowVersion: showVersion,
                               onClose: _putThreadsAway,
                               composer: click == null || element == null
@@ -1429,13 +1433,18 @@ class _PagePaneState extends ConsumerState<PagePane>
                       if (besideMargin)
                         Positioned.fill(
                           child: IgnorePointer(
-                            child: PageThreadLine(
-                              card: margin ? _focusedCard(element) : null,
-                              cards: _cards,
-                              places: _places,
-                              element: element,
-                              pageWidth: pageWidth,
-                              marginLeft: marginLeft,
+                            child: ValueListenableBuilder(
+                              valueListenable: _rested,
+                              builder: (context, rested, _) => PageThreadLine(
+                                card: margin
+                                    ? _lineCard(element, rested)
+                                    : null,
+                                cards: _cards,
+                                places: _places,
+                                element: element,
+                                pageWidth: pageWidth,
+                                marginLeft: marginLeft,
+                              ),
                             ),
                           ),
                         ),
@@ -1488,11 +1497,22 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   /// The card the light line goes from, in the margin: the composer's
-  /// while you write a note, else the focused note's, or the question
-  /// whole in the margin, while its element shows (design page 14, v9's
-  /// step 3).
-  String? _focusedCard(Rect? element) {
+  /// while you write a note, else the card [rested] on, among the cards,
+  /// as a focused one's does (L127), else the focused note's, or the
+  /// question whole in the margin, each while its element shows (design
+  /// page 14, v9's step 3).
+  String? _lineCard(Rect? element, String? rested) {
     if (_composing) return element == null ? null : _composerKey;
+    final restedShows = switch (rested) {
+      _ when widget.shows is PageQuestionShows => false,
+      final key? when key.startsWith(_noteKey) => _showingNotes.contains(
+        key.substring(_noteKey.length),
+      ),
+      final key? when key.startsWith(_questionKey) =>
+        _showingQuestions.contains(key.substring(_questionKey.length)),
+      _ => false,
+    };
+    if (restedShows) return rested;
     return switch (widget.shows) {
       PageNoteShows(:final note) when _showingNotes.contains(note) =>
         '$_noteKey$note',
@@ -3548,6 +3568,7 @@ class _Margin extends StatelessWidget {
     required this.pageWidth,
     required this.laidWidth,
     required this.cards,
+    required this.rested,
     required this.onShowVersion,
     required this.onClose,
     this.composer,
@@ -3563,8 +3584,10 @@ class _Margin extends StatelessWidget {
   /// How wide the page is laid out, in the window's points.
   final double pageWidth;
 
-  /// Where the cards were laid out last, by their keys.
+  /// Where the cards were laid out last, by their keys, and the one the
+  /// pointer rests on.
   final ValueNotifier<Map<String, Rect>> cards;
+  final ValueNotifier<String?> rested;
 
   final VoidCallback onShowVersion;
 
@@ -3641,6 +3664,7 @@ class _Margin extends StatelessWidget {
                         showingQuestions: showingQuestions,
                         pageWidth: pageWidth,
                         cards: cards,
+                        rested: rested,
                         onShowVersion: onShowVersion,
                         composer: composer,
                       ),
@@ -4050,6 +4074,7 @@ class _MarginCards extends ConsumerStatefulWidget {
     required this.showingQuestions,
     required this.pageWidth,
     required this.cards,
+    required this.rested,
     required this.onShowVersion,
     this.composer,
   });
@@ -4066,6 +4091,7 @@ class _MarginCards extends ConsumerStatefulWidget {
   final Set<String> showingQuestions;
   final double pageWidth;
   final ValueNotifier<Map<String, Rect>> cards;
+  final ValueNotifier<String?> rested;
   final VoidCallback onShowVersion;
   final ({double top, Widget child})? composer;
 
@@ -4178,6 +4204,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       pinned: pinned,
       composer: composer,
       rects: cards,
+      resting: widget.rested,
       whole: whole == null ? null : '$_noteKey$whole',
       held: {
         for (final MapEntry(:key, :value) in leaving.entries)
@@ -4221,8 +4248,10 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 child: _NoteCard(
                   page: page,
                   note: note,
-                  // Rested on, it shows as it does focused (L116).
+                  // Rested on, it shows as it does focused (L116), but for
+                  // its field, which waits for a click into it (L127).
                   whole: note.id == whole || resting,
+                  answers: note.id == whole,
                   active: active,
                   focused: composer == null && note.id == focused,
                   raised: resting,
@@ -4342,8 +4371,9 @@ class _ResolvedFoot extends ConsumerWidget {
 /// at the margin's top says it; whole, its thread: what it's on at which
 /// state, your words, the agent's replies, a dot before each you hadn't
 /// read as it came whole, each version that answered it, and a field to
-/// answer, as it shows rested on too (L116: one card, never a second
-/// layout). Showing whole, its replies are read. Focused, it stands out in
+/// answer while it [answers], as it shows rested on too, but for that field
+/// (L116: one card, never a second layout; L127). Showing whole, its
+/// replies are read. Focused, it stands out in
 /// its ring; [raised] alone, as the pointer rests on it, its shadow rises
 /// over the others, the cards below gliding down as it opens (L113). A
 /// pointer down anywhere on it calls [onFocus]. Folding and opening, it
@@ -4359,12 +4389,16 @@ class _NoteCard extends HookConsumerWidget {
     required this.onFocus,
     required this.onShowVersion,
     this.raised = false,
+    this.answers = true,
     this.on,
   });
 
   final PageId page;
   final PageNote note;
   final bool whole;
+
+  /// Whether its thread shows its field, whole.
+  final bool answers;
 
   /// Whether the pane shows: only then are its replies read.
   final bool active;
@@ -4403,9 +4437,20 @@ class _NoteCard extends HookConsumerWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
-                child: _NoteField(page: page, note: note.id, open: note.open),
+              // Rested on alone, it waits for a click into the thread,
+              // then opens in under it (L127).
+              Fold(
+                fades: true,
+                child: answers
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
+                        child: _NoteField(
+                          page: page,
+                          note: note.id,
+                          open: note.open,
+                        ),
+                      )
+                    : null,
               ),
             ],
           )

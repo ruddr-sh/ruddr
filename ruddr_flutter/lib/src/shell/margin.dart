@@ -37,8 +37,9 @@ import 'time.dart';
 const marginSide = 14.0;
 const marginGap = 8.0;
 
-/// What a margin's new card is known by among its cards.
+/// What a margin's new card is known by among its cards, and its foot.
 const _composerKey = 'composer';
+const _footKey = 'foot';
 
 /// One card of a [MarginCards]: what it is known by, how it builds, given
 /// whether the pointer rests on it, and whether resting on it opens it, as
@@ -66,9 +67,11 @@ class MarginCard {
 /// over the others, the cards below gliding down as it opens (L113, L116).
 /// The card [whole] and the one you write in never go into a pile's hidden
 /// part; those [held], folding away, keep the top they stood at. [rects]
-/// tells where each card went, as the margin last laid them out. A click on
-/// the margin around them calls [onTapAround]; with no card, it shows
-/// [empty]; and [foot], given half its height, stands at its foot.
+/// tells where each card went, as the margin last laid them out, and
+/// [resting] the card the pointer rests on, by its key, null for none. A
+/// click on the margin around them calls [onTapAround]; with no card, it
+/// shows [empty]; and [foot], given half its height, stands at its foot,
+/// the cards and their piles above it, so that it covers none (L127).
 class MarginCards extends StatefulWidget {
   const MarginCards({
     super.key,
@@ -85,6 +88,7 @@ class MarginCards extends StatefulWidget {
     this.onTapAround,
     this.empty,
     this.foot,
+    this.resting,
   });
 
   final List<MarginCard> cards;
@@ -107,6 +111,7 @@ class MarginCards extends StatefulWidget {
   final VoidCallback? onTapAround;
   final Widget? empty;
   final Widget Function(double maxHeight)? foot;
+  final ValueNotifier<String?>? resting;
 
   @override
   State<MarginCards> createState() => _MarginCardsState();
@@ -245,11 +250,14 @@ class _MarginCardsState extends State<MarginCards>
               _restFoot = stands?.bottom;
               _resting = card.key;
               _raised = card.key;
+              widget.resting?.value = card.key;
             })
           : null,
       onExit: card.rests
           ? (_) {
-              if (_resting == card.key) setState(() => _resting = null);
+              if (_resting != card.key) return;
+              setState(() => _resting = null);
+              widget.resting?.value = null;
             }
           : null,
       child: card.build(card.rests && _resting == card.key),
@@ -310,7 +318,12 @@ class _MarginCardsState extends State<MarginCards>
                     _ => null,
                   },
                 ),
-                children: children,
+                children: [
+                  ...children,
+                  // Over the cards, as the margin lays them out above it.
+                  if (widget.foot case final foot?)
+                    LayoutId(id: _footKey, child: foot(room.maxHeight / 2)),
+                ],
               ),
               // Each pile's row at its far edge, where the margin laid it.
               _AfterLayout(
@@ -349,13 +362,6 @@ class _MarginCardsState extends State<MarginCards>
                   ],
                 ),
               ),
-              if (widget.foot case final foot?)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: foot(room.maxHeight / 2),
-                ),
             ],
           ),
         ),
@@ -1141,7 +1147,21 @@ class _MarginLayout extends MultiChildLayoutDelegate {
 
   @override
   void performLayout(Size size) {
-    final foot = math.max(_top, size.height - _side);
+    // The margin's foot at its foot, the cards and their piles above it
+    // (L127).
+    var footTall = 0.0;
+    if (hasChild(_footKey)) {
+      footTall = layoutChild(
+        _footKey,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: size.height,
+        ),
+      ).height;
+      positionChild(_footKey, Offset(0, size.height - footTall));
+    }
+    final foot = math.max(_top, size.height - footTall - _side);
     final width = math.max(0.0, size.width - 2 * _side);
     final constraints = BoxConstraints(
       minWidth: width,
@@ -1219,7 +1239,9 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     final levels = {for (final (top, _, key) in level) key: top};
     // The card rested on opens down from where it stood as the pointer came,
     // in a margin whose cards stack as in one level with each other's too
-    // (L116; the coordinator's A84 round 2).
+    // (L116; the coordinator's A84 round 2), above its level too, where the
+    // card rested on before had pushed it up: it stays under the pointer
+    // as that one folds back, and pushes it down (L127).
     if (rested case (
       :final key,
       top: final top?,
@@ -1227,7 +1249,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       height: _,
       foot: _,
     ) when levels.containsKey(key)) {
-      levels[key] = math.max(levels[key]!, top);
+      levels[key] = top;
     }
 
     // A pile's cards, the nearest first, from [step] on: as many whole as
@@ -1333,7 +1355,11 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       tops = {};
       var floor = floor0;
       for (final key in levelOnes) {
-        final top = math.max(levels[key]!, floor);
+        // The card rested on keeps its place under the pointer, those above
+        // it going up rather than pushing it down (L127).
+        final top = key == restingOn
+            ? math.max(levels[key]!, floor0)
+            : math.max(levels[key]!, floor);
         tops[key] = top;
         floor = top + tall(key) + _gap;
       }

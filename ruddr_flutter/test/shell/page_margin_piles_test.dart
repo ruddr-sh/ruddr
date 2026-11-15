@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/motion.dart';
@@ -418,7 +419,7 @@ void main() {
               whole: find
                   .descendant(
                     of: ruleCard(lowest),
-                    matching: find.text('Reply…'),
+                    matching: find.byType(CardOn),
                   )
                   .evaluate()
                   .length,
@@ -518,7 +519,7 @@ void main() {
         (
           under: reaches(tester, n1Card, pointer),
           open: find
-              .descendant(of: n1Card, matching: find.text('Reply…'))
+              .descendant(of: n1Card, matching: find.byType(CardOn))
               .evaluate()
               .length,
         ),

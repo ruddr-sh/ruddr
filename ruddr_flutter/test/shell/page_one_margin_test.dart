@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -444,11 +445,12 @@ void main() {
         );
       });
 
-      // L116: a card you rest on shows as the focused one does.
+      // L116: a card you rest on shows as the focused one does, but for its
+      // Reply box, which waits for a click into it (L127).
 
       testWidgets(
         "when the pointer rests on n4's card, "
-        "then it shows its thread as a clicked card does: what it's on, your words, its reply with its agent's face, and its Reply box.",
+        "then it shows its thread as a clicked card does, what it's on, your words and its reply with its agent's face, but no Reply box.",
         (tester) async {
           await show(tester);
 
@@ -466,28 +468,63 @@ void main() {
               (part) =>
                   find.descendant(of: n4Card, matching: part).evaluate().length,
             ),
-            [1, 1, 1, 1, 1],
+            [1, 1, 1, 1, 0],
           );
         },
       );
 
       testWidgets(
         "when the pointer rests on n4's card and then clicks its reply, "
-        'then nothing in it moves, its reply and its Reply box where they stood.',
+        'then its reply stays where it stood, and its Reply box shows under it.',
         (tester) async {
           await show(tester);
           await restOn(tester, n4Card);
           await settle(tester);
-          Rect at(Finder part) =>
-              tester.getRect(find.descendant(of: n4Card, matching: part));
-          final reply = find.text(PagesPage.n4Reply.words!, findRichText: true);
-          final box = find.text('Reply…');
-          final rested = (reply: at(reply), box: at(box));
+          final reply = find.descendant(
+            of: n4Card,
+            matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+          );
+          final rested = tester.getRect(reply);
 
-          await tester.tap(find.descendant(of: n4Card, matching: reply));
+          await tester.tap(reply);
           await letPageSettle(tester);
 
-          expect((reply: at(reply), box: at(box)), rested);
+          final box = find.descendant(
+            of: n4Card,
+            matching: find.text('Reply…'),
+          );
+          expect(tester.getRect(reply), rested);
+          expect(tester.getTopLeft(box).dy, greaterThan(rested.bottom));
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on n4's card and then clicks its reply, "
+        "then the card opens to its Reply box on its way midway and whole by motion.md's limit.",
+        (tester) async {
+          await show(tester);
+          await restOn(tester, n4Card);
+          await settle(tester);
+          final rested = tester.getSize(n4Card).height;
+
+          await tester.tap(
+            find.descendant(
+              of: n4Card,
+              matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+            ),
+          );
+          // In frames, as the card's height follows its box's as it opens.
+          await tester.pump();
+          await tester.pump(midMotion ~/ 2);
+          await tester.pump(midMotion - midMotion ~/ 2);
+          final midway = tester.getSize(n4Card).height;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getSize(n4Card).height;
+          await letPageSettle(tester);
+          final whole = tester.getSize(n4Card).height;
+
+          expect(midway, inExclusiveRange(rested, whole));
+          expect(atLimit, whole);
         },
       );
 
@@ -506,36 +543,79 @@ void main() {
         );
       });
 
-      testWidgets("when the pointer rests on n4's card, "
-          'then no light line goes from it to its element.', (tester) async {
-        await show(tester);
+      testWidgets(
+        "when the pointer rests on n4's card, "
+        "then a light line fades in from it to its element, on its way midway and whole by motion.md's limit.",
+        (tester) async {
+          await show(tester);
 
-        await restOn(tester, n4Card);
+          await restOn(tester, n4Card);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = lineOf(tester);
+          await tester.pump(motionLimit - midMotion);
+          final come = lineOf(tester);
+
+          expect(coming?.shown, inExclusiveRange(0, 1));
+          expect(come?.shown, closeTo(1, 1e-6));
+          expect(come?.end, endsBeside(onScreen(tester, n4At)));
+        },
+      );
+
+      testWidgets("when the pointer rests on n4's card and then leaves it, "
+          'then its line goes with the rest.', (tester) async {
+        await show(tester);
+        final mouse = await restOn(tester, n4Card);
+        await settle(tester);
+
+        await mouse.moveTo(Offset.zero);
         await settle(tester);
 
         expect(lineOf(tester), isNull);
       });
 
-      testWidgets("when the pointer rests on n4's card, "
-          'then its Reply box takes no focus.', (tester) async {
-        await show(tester);
+      testWidgets(
+        "when n1's card is clicked and the pointer rests on n4's, "
+        "then the line glides from n1's element to n4's, on its way midway and there by motion.md's limit.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n1Card);
+          await letPageSettle(tester);
 
-        await restOn(tester, n4Card);
-        await settle(tester);
+          await restOn(tester, n4Card);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final gliding = lineOf(tester);
+          await tester.pump(motionLimit - midMotion);
+          final glided = lineOf(tester);
 
-        expect(
-          tester
-              .widget<EditableText>(
-                find.descendant(
-                  of: n4Card,
-                  matching: find.byType(EditableText),
-                ),
-              )
-              .focusNode
-              .hasFocus,
-          isFalse,
-        );
-      });
+          expect(
+            gliding?.end.dy,
+            inExclusiveRange(
+              onScreen(tester, n4At).bottom,
+              onScreen(tester, n1At).top,
+            ),
+          );
+          expect(glided?.end, endsBeside(onScreen(tester, n4At)));
+        },
+      );
+
+      testWidgets(
+        "when n1's card is clicked and the pointer rests on n4's and then leaves it, "
+        "then the line goes back to n1's element.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n1Card);
+          await letPageSettle(tester);
+          final mouse = await restOn(tester, n4Card);
+          await settle(tester);
+
+          await mouse.moveTo(Offset.zero);
+          await settle(tester);
+
+          expect(lineOf(tester)?.end, endsBeside(onScreen(tester, n1At)));
+        },
+      );
 
       testWidgets("when the pointer rests on n4's card, "
           "then it opens on its way midway and whole by motion.md's limit.", (
@@ -601,7 +681,7 @@ void main() {
   testWidgets(
     'Given reduced motion, v1 given the window, its threads beside it, P9 and P10 open on it, and your two open notes, '
     "when the pointer rests on n4's card, "
-    'then one frame opens it whole, its Reply box in it.',
+    'then one frame opens it whole.',
     (tester) async {
       setReducedMotion(tester);
       await startWithPage(tester, marginBackend(), marginWeb());
@@ -614,10 +694,200 @@ void main() {
       await settle(tester);
 
       expect(
+        find.descendant(
+          of: n4Card,
+          matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(oneFrame, tester.getSize(n4Card).height);
+    },
+  );
+
+  testWidgets(
+    'Given reduced motion, v1 given the window, its threads beside it, P9 and P10 open on it, your two open notes, and the pointer resting on n4\'s card, '
+    'when its reply is clicked, '
+    'then one frame opens its Reply box.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithPage(tester, marginBackend(), marginWeb());
+      await openPageExpanded(tester);
+      await openThreads(tester);
+      await restOn(tester, n4Card);
+      await settle(tester);
+
+      await tester.tap(
+        find.descendant(
+          of: n4Card,
+          matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+        ),
+      );
+      await tester.pump();
+      final oneFrame = tester.getSize(n4Card).height;
+      await letPageSettle(tester);
+
+      expect(
         find.descendant(of: n4Card, matching: find.text('Reply…')),
         findsOneWidget,
       );
       expect(oneFrame, tester.getSize(n4Card).height);
+    },
+  );
+
+  group(
+    "Given v1 given the window, its threads beside it, n4's element 400 points down the page's window and n1's 450, and the pointer resting on n1's card, n4's pushed up above it,",
+    () {
+      /// Shows it, and gives back the mouse resting on n1's card.
+      Future<TestGesture> show(WidgetTester tester) async {
+        final web = FakePageWeb()
+          ..notePlaces.addAll({
+            'n4': const Rect.fromLTWH(98, 400, 592, 22),
+            'n1': const Rect.fromLTWH(98, 450, 592, 22),
+          })
+          ..questionPlaces['9'] = const Rect.fromLTWH(98, 60, 592, 22);
+        await startWithPage(tester, marginBackend(), web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+        final mouse = await restOn(tester, n1Card);
+        await settle(tester);
+        return mouse;
+      }
+
+      testWidgets("when the pointer moves onto n4's card where it stands, "
+          'then n4 opens to its reply there, under the pointer.', (
+        tester,
+      ) async {
+        final mouse = await show(tester);
+        final at = tester.getCenter(n4Card);
+
+        await mouse.moveTo(at);
+        await settle(tester);
+
+        expect(tester.getRect(n4Card).contains(at), isTrue);
+        expect(
+          find.descendant(
+            of: n4Card,
+            matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("when the pointer moves onto n4's card where it stands, "
+          "then n1's card is pushed down below n4's reply.", (tester) async {
+        final mouse = await show(tester);
+
+        await mouse.moveTo(tester.getCenter(n4Card));
+        await settle(tester);
+
+        final reply = find.descendant(
+          of: n4Card,
+          matching: find.text(PagesPage.n4Reply.words!, findRichText: true),
+        );
+        expect(
+          tester.getTopLeft(n1Card).dy,
+          greaterThan(tester.getBottomLeft(reply).dy),
+        );
+      });
+
+      testWidgets(
+        "when the pointer moves onto n4's card where it stands, "
+        "then n4's card opens on its way midway and whole by motion.md's limit.",
+        (tester) async {
+          final mouse = await show(tester);
+          final folded = tester.getSize(n4Card).height;
+
+          await mouse.moveTo(tester.getCenter(n4Card));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getSize(n4Card).height;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getSize(n4Card).height;
+          await settle(tester);
+          final whole = tester.getSize(n4Card).height;
+
+          expect(midway, inExclusiveRange(folded, whole));
+          expect(atLimit, whole);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given v1 given the window, its threads beside it, n4 open on it, its element 620 points down the page's window, by the margin's foot, and n1 resolved,",
+    () {
+      Future<void> show(WidgetTester tester) async {
+        final web = marginWeb()
+          ..notePlaces['n4'] = const Rect.fromLTWH(98, 620, 592, 22);
+        await startWithPage(tester, resolvedBackend(), web);
+        await openPageExpanded(tester);
+        await openThreads(tester);
+      }
+
+      testWidgets('when it shows, '
+          "then n4's card stands whole above the Resolved row.", (
+        tester,
+      ) async {
+        await show(tester);
+
+        expect(
+          tester.getBottomLeft(n4Card).dy,
+          lessThanOrEqualTo(tester.getTopLeft(resolvedRow).dy),
+        );
+      });
+
+      testWidgets("when the pointer rests on n4's card, "
+          'then it opens whole above the Resolved row.', (tester) async {
+        await show(tester);
+
+        await restOn(tester, n4Card);
+        await settle(tester);
+
+        expect(
+          tester.getBottomLeft(n4Card).dy,
+          lessThanOrEqualTo(tester.getTopLeft(resolvedRow).dy),
+        );
+      });
+
+      testWidgets("when n4's card is clicked, "
+          'then it shows whole above the Resolved row.', (tester) async {
+        await show(tester);
+
+        await tester.tap(n4Card);
+        await letPageSettle(tester);
+
+        expect(
+          tester.getBottomLeft(n4Card).dy,
+          lessThanOrEqualTo(tester.getTopLeft(resolvedRow).dy),
+        );
+      });
+
+      testWidgets(
+        "when n4's card is clicked and then the margin's Resolved, "
+        "then n4's card rises with it as n1's opens under it, on its way midway and above it by motion.md's limit.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          final stood = tester.getTopLeft(n4Card).dy;
+
+          await tester.tap(resolvedFoot);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getTopLeft(n4Card).dy;
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getTopLeft(n4Card).dy;
+          await letPageSettle(tester);
+          final risen = tester.getTopLeft(n4Card).dy;
+
+          expect(midway, inExclusiveRange(risen, stood));
+          expect(atLimit, risen);
+          expect(
+            tester.getBottomLeft(n4Card).dy,
+            lessThanOrEqualTo(tester.getTopLeft(resolvedRow).dy),
+          );
+        },
+      );
     },
   );
 
@@ -1100,8 +1370,10 @@ FakeBackend resolvedBackend() => marginBackend(
 );
 
 /// The margin's foot, Resolved and [resolvedBackend]'s one, which opens and
-/// folds its cards.
+/// folds its cards, and the whole of it, from its line.
 Finder get resolvedFoot => inPage(find.text('Resolved · 1'));
+Finder get resolvedRow =>
+    find.ancestor(of: resolvedFoot, matching: find.byType(ResolvedFoot));
 
 /// The ground [card] stands on in the margin.
 BoxDecoration groundOf(WidgetTester tester, Finder card) =>
