@@ -64,6 +64,25 @@ final pageQuestionsProvider = Provider.autoDispose
       ];
     });
 
+/// Page [id]'s settled questions (L135): its project's decisions of its
+/// topic pinned to it, settled, built or withdrawn, in the order they were
+/// opened. They stay among its threads, under Resolved.
+final pageSettledQuestionsProvider = Provider.autoDispose
+    .family<List<Decision>, PageId>((ref, id) {
+      final page = ref.watch(agentPageProvider(id));
+      if (page == null) return const [];
+      final decisions =
+          ref.watch(decisionsProvider).value ?? const <Decision>[];
+      return [
+        for (final decision in decisions)
+          if (!decision.open &&
+              decision.onPage &&
+              decision.project == page.project &&
+              decision.topic == page.topic)
+            decision,
+      ];
+    });
+
 /// Whether your [entry] on decision [question]'s thread waits to be sent with
 /// the notes of [page], the page it is a question of (S81): a note, while
 /// the page's notes go together, that its agent wasn't given.
@@ -424,6 +443,38 @@ List<Decision> questionsInPageOrder(
       _ => number(a).compareTo(number(b)),
     };
   });
+}
+
+/// A page's resolved [notes], in page order ([notesInPageOrder]), and its
+/// settled [questions] in one page order (L135), as Resolved lists them:
+/// by their elements' places in the page, so that a question stands where
+/// the open margin puts one among the threads; those the page hasn't
+/// placed after, the questions first. Each is a [PageNote] or a
+/// [Decision].
+List<Object> resolvedInPageOrder(
+  List<PageNote> notes,
+  List<Decision> questions,
+  PageReading reading,
+) {
+  final ordered = questionsInPageOrder(questions, reading);
+  final placed =
+      [
+        for (final question in ordered)
+          if (reading.questions[question.id] case final at?)
+            (at, question as Object),
+        for (final note in notes)
+          if (reading.notes[note.id] case final at?) (at, note as Object),
+      ].indexed.toList()..sort((a, b) {
+        final byPlace = a.$2.$1.compareTo(b.$2.$1);
+        return byPlace != 0 ? byPlace : a.$1.compareTo(b.$1);
+      });
+  return [
+    for (final (_, (_, each)) in placed) each,
+    for (final question in ordered)
+      if (reading.questions[question.id] == null) question,
+    for (final note in notes)
+      if (reading.notes[note.id] == null) note,
+  ];
 }
 
 /// [version] of page [key].$1, as rendered, its own script run (pages.md,

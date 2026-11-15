@@ -1173,6 +1173,43 @@ Widget? decisionBackOf(WidgetRef ref, {String? step}) {
   _ => (stands: standsOf(question, agent: agent).$1, after: null),
 };
 
+/// What a settled [decision]'s card says of it, in its pill (decisions.md,
+/// *The agent settles*): where it stands ([settledStandsOf]), then the
+/// option chosen's title ([settledTitleOf]), as `Settled · A · Docked, with
+/// Expand`.
+String settledWordsOf(Decision decision) => switch (settledTitleOf(decision)) {
+  final title? => '${settledStandsOf(decision)} · $title',
+  null => settledStandsOf(decision),
+};
+
+/// Where a settled [decision] stands, in short, as its card under a page's
+/// Resolved says it beside its question (L135), as an open one says Waits
+/// on you: Settled, or Built once a commit of it is on main, then the
+/// option chosen, as `Settled · A`, several by their numbers, or none; a
+/// check's answer given, Done or Approved; or Withdrawn, once its agent
+/// withdrew it (S83).
+String settledStandsOf(Decision decision) {
+  if (decision.state == DecisionState.withdrawn) return 'Withdrawn';
+  if (decision.kind == DecisionKind.check) return decision.checkAnswer.given;
+  final stands = decision.state == DecisionState.built ? 'Built' : 'Settled';
+  return switch (decision.chosen) {
+    null => stands,
+    [] => '$stands · none',
+    final options =>
+      '$stands · ${[for (final option in options) option.id].join(', ')}',
+  };
+}
+
+/// The title of the one option a settled [decision] chose, as
+/// `Docked, with Expand`; none for a check, a withdrawn one, or one that
+/// chose none or several.
+String? settledTitleOf(Decision decision) => switch (decision) {
+  Decision(state: DecisionState.withdrawn) => null,
+  Decision(kind: DecisionKind.check) => null,
+  Decision(chosen: [final option]) => option.title,
+  _ => null,
+};
+
 /// Where [decision] stands, as its pill says it, and how the pill looks:
 /// its header's, and its card's and its row's beside a page (L47). Open, it
 /// says whom it waits on (design page 2's round 2): you, or its agent,

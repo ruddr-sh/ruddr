@@ -146,7 +146,7 @@ class LayerNote {
 /// A question as the layer follows it: the element it decides.
 @immutable
 class LayerQuestion {
-  const LayerQuestion({required this.id, this.on});
+  const LayerQuestion({required this.id, this.on, this.settled = false});
 
   /// Its decision's id.
   final String id;
@@ -154,14 +154,21 @@ class LayerQuestion {
   /// The element it decides, by its selector.
   final String? on;
 
-  Map<String, Object?> toJson() => {'id': id, 'on': on};
+  /// Whether it is settled (L135): its place is read, for its card under
+  /// Resolved, but a note on its element is the page's, not its.
+  final bool settled;
+
+  Map<String, Object?> toJson() => {'id': id, 'on': on, 'settled': settled};
 
   @override
   bool operator ==(Object other) =>
-      other is LayerQuestion && other.id == id && other.on == on;
+      other is LayerQuestion &&
+      other.id == id &&
+      other.on == on &&
+      other.settled == settled;
 
   @override
-  int get hashCode => Object.hash(id, on);
+  int get hashCode => Object.hash(id, on, settled);
 }
 
 /// The app's layer on a page as it puts it: each note's element and each

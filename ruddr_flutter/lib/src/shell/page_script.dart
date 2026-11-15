@@ -414,9 +414,10 @@ const _script = r'''
     const first = e.composedPath()[0];
     const el = first instanceof Element ? first : e.target;
     if (!(el instanceof Element)) return;
-    // A note on a question's element, or in it, goes to that question.
+    // A note on an open question's element, or in it, goes to that
+    // question; one on a settled question's is the page's.
     fresh();
-    const on = layer.marks.find((m) => m.el && (m.el === el || m.el.contains(el)));
+    const on = layer.marks.find((m) => !m.settled && m.el && (m.el === el || m.el.contains(el)));
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el), rect: rectOf(el),
       address: location.hash, name: nameOf(location.hash) || nearestName(el),
@@ -527,7 +528,7 @@ const _script = r'''
         layer.notes.push({ id: n.id, path: n.path, text: n.text, el: null });
       }
       for (const q of spec.questions || []) {
-        layer.marks.push({ id: q.id, on: q.on, el: null });
+        layer.marks.push({ id: q.id, on: q.on, settled: !!q.settled, el: null });
       }
       for (const p of spec.changes || []) {
         layer.changes.push({ path: p, make: () => made('box chg'), box: null, el: null });

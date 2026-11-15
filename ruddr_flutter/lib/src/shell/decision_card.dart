@@ -59,7 +59,7 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// as Open decision does, a check's too. It is kept current from the decision, as its
 /// patches come, and any height a patch gives or takes glides. Once its
 /// decision settles, it stays a card where it stood, shrunk to its question
-/// and a clear Settled with the option chosen ([_settledWords]), and a click
+/// and a clear Settled with the option chosen ([settledWordsOf]), and a click
 /// on it opens the decision (decisions.md, *The agent settles*): the rest
 /// folds away as its foot cross-fades into what the settle says (motion.md,
 /// *Cards*); once its agent withdraws it, it folds the same way, saying
@@ -157,7 +157,7 @@ class DecisionCardView extends ConsumerWidget {
         children: [
           Flexible(
             child: DecisionPill(
-              words: _settledWords(decision),
+              words: settledWordsOf(decision),
               // Nobody answered a withdrawn one.
               look: withdrawn ? DecisionStands.answered : DecisionStands.done,
             ),
@@ -382,24 +382,6 @@ class CardFoot extends StatelessWidget {
       child: Padding(key: child.key, padding: padding, child: child),
     ),
   );
-}
-
-/// What a settled [decision]'s card says of it, in its pill (decisions.md,
-/// *The agent settles*): Settled, or Built once a commit of it is on main,
-/// then the option chosen with its title, as `Settled · A · Docked, with
-/// Expand`, several by their numbers, or none; a check's answer given, Done
-/// or Approved; or Withdrawn, once its agent withdrew it (S83).
-String _settledWords(Decision decision) {
-  if (decision.state == DecisionState.withdrawn) return 'Withdrawn';
-  if (decision.kind == DecisionKind.check) return decision.checkAnswer.given;
-  final stands = decision.state == DecisionState.built ? 'Built' : 'Settled';
-  return switch (decision.chosen) {
-    null => stands,
-    [] => '$stands · none',
-    [final option] => '$stands · ${option.id} · ${option.title}',
-    final options =>
-      '$stands · ${[for (final option in options) option.id].join(', ')}',
-  };
 }
 
 /// One of the card's options (app.css's `.opt`): its letter or number on

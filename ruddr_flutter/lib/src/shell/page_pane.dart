@@ -1082,6 +1082,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     final view = ref.watch(pageViewProvider(widget.page)).value;
     final questions = ref.watch(pageQuestionsProvider(widget.page));
+    final settled = ref.watch(pageSettledQuestionsProvider(widget.page));
     final reading = ref.watch(pageReadingProvider(widget.page));
     final shown = _shown;
     final seen = page?.seenVersion ?? 0;
@@ -1107,6 +1108,14 @@ class _PagePaneState extends ConsumerState<PagePane>
         for (final question in questions)
           if (question.pageOn != null)
             LayerQuestion(id: '${question.id.value}', on: question.pageOn),
+        // Read for their places under Resolved (L135).
+        for (final question in settled)
+          if (question.pageOn != null)
+            LayerQuestion(
+              id: '${question.id.value}',
+              on: question.pageOn,
+              settled: true,
+            ),
       ],
       changes: changes?.outline ?? const [],
       // The element a new note is on takes the ring, as its card is focused
@@ -2081,9 +2090,12 @@ String elementTitleOf(String text, String path) =>
 /// at which state; then its threads in page order, each with its first
 /// line, its replies, a dot before them while one is a reply you haven't
 /// read, and what it's on at which state, those whose element is gone
-/// last; then Resolved, folded to how many, which a tap opens. Picking one
-/// shows it in the sheet, a question whole (A78), and takes the page to
-/// it. With no threads, it says how to pin one.
+/// last; then Resolved, folded to how many, which a tap opens: its settled
+/// questions, each with what settled it, then its resolved threads (L135).
+/// A question that settles folds away from the questions, and opens in
+/// under Resolved while that is open. Picking one shows it in the sheet, a
+/// question whole (A78), and takes the page to it. With no threads, it says
+/// how to pin one.
 class _PageList extends HookConsumerWidget {
   const _PageList({super.key, required this.page});
 
@@ -2105,6 +2117,12 @@ class _PageList extends HookConsumerWidget {
       ref.watch(pageQuestionsProvider(page)),
       reading,
     );
+    final settled = questionsInPageOrder(
+      ref.watch(pageSettledQuestionsProvider(page)),
+      reading,
+    );
+    final leaving = useLeavingQuestions(questions);
+    final fresh = useFreshQuestions(settled);
     final notes = notesInPageOrder(view?.notes ?? const [], reading);
     final threads = [
       for (final note in notes)
@@ -2128,6 +2146,29 @@ class _PageList extends HookConsumerWidget {
       faded: !note.open || reading.gone(note.id),
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
     );
+    Widget questionRowOf(Decision question) => switch (pageStandsOf(
+      question,
+      ref.watch(agentNameProvider(question.chat)),
+    )) {
+      (:final stands, :final after) => _ListRow(
+        key: ValueKey(question.id),
+        glyph: Glyphs.decide,
+        accent: question.open,
+        lead: '${question.codeLabel} · ',
+        text: listed[question.id] ?? questionTextOf(ref, question),
+        stands: question.open ? stands : settledStandsOf(question),
+        on: [
+          onLineOf(
+            reading.questionsOn[question.id],
+            reading.nameOf(question.pageAt ?? ''),
+          ),
+          if (question.open) ?after else ?settledTitleOf(question),
+        ].where((part) => part.isNotEmpty).join(' · '),
+        faded: !question.open,
+        // Whole in the sheet, as Needs you opens it (A78).
+        onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
+      ),
+    };
     // Fading at its foot while more of it stands below, its scroll handing
     // the sheet a pull past its top (A96).
     return SheetFade(
@@ -2142,31 +2183,34 @@ class _PageList extends HookConsumerWidget {
             count: threads.length,
             toSend: ref.watch(pageNotesToSendProvider(page)),
           ),
-          if (questions.isNotEmpty) ...[
-            _Section(label: 'Questions', count: '${questions.length}'),
+          if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
+            // The heading folds away with its last question (motion.md,
+            // Lists).
+            Grow(
+              key: const ValueKey('questions'),
+              open: questions.isNotEmpty,
+              grows: false,
+              onGone: () {},
+              child: _Section(label: 'Questions', count: '${questions.length}'),
+            ),
             for (final question in questions)
-              if (pageStandsOf(
-                    question,
-                    ref.watch(agentNameProvider(question.chat)),
-                  )
-                  case (:final stands, :final after))
-                _ListRow(
-                  key: ValueKey(question.id),
-                  glyph: Glyphs.decide,
-                  accent: true,
-                  lead: '${question.codeLabel} · ',
-                  text: listed[question.id] ?? question.topicLabel,
-                  stands: stands,
-                  on: [
-                    onLineOf(
-                      reading.questionsOn[question.id],
-                      reading.nameOf(question.pageAt ?? ''),
-                    ),
-                    ?after,
-                  ].where((part) => part.isNotEmpty).join(' · '),
-                  // Whole in the sheet, as Needs you opens it (A78).
-                  onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
-                ),
+              Grow(
+                key: ValueKey(question.id),
+                open: true,
+                grows: false,
+                onGone: () {},
+                child: questionRowOf(question),
+              ),
+            // A question that settled, as it was, folding away (L135).
+            for (final MapEntry(key: id, value: question)
+                in leaving.leaving.entries)
+              Grow(
+                key: ValueKey(id),
+                open: false,
+                grows: false,
+                onGone: () => leaving.gone(id),
+                child: questionRowOf(question),
+              ),
           ],
           _Section(
             label: 'Threads',
@@ -2185,9 +2229,9 @@ class _PageList extends HookConsumerWidget {
               ),
             ),
           for (final note in threads) rowOf(note),
-          if (resolved.isNotEmpty) ...[
+          if (resolved.isNotEmpty || settled.isNotEmpty) ...[
             ResolvedRow(
-              count: resolved.length,
+              count: settled.length + resolved.length,
               open: resolvedOpen.value,
               onTap: () => resolvedOpen.value = !resolvedOpen.value,
             ),
@@ -2195,7 +2239,19 @@ class _PageList extends HookConsumerWidget {
               child: resolvedOpen.value
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [for (final note in resolved) rowOf(note)],
+                      children: [
+                        // Its questions above its threads, as the open
+                        // list has them (L135).
+                        for (final question in settled)
+                          Grow(
+                            key: ValueKey(question.id),
+                            open: true,
+                            grows: fresh.contains(question.id),
+                            onGone: () {},
+                            child: questionRowOf(question),
+                          ),
+                        for (final note in resolved) rowOf(note),
+                      ],
                     )
                   : null,
             ),
@@ -2205,6 +2261,54 @@ class _PageList extends HookConsumerWidget {
     );
   }
 }
+
+/// The open [questions] that left them since the last build, each as it
+/// was, by its id (L135): its row or card folds away where it stood, and
+/// whoever shows it takes it out as its fold ends.
+({Map<DecisionId, Decision> leaving, void Function(DecisionId) gone})
+useLeavingQuestions(List<Decision> questions) {
+  final was = useRef(questions);
+  final leaving = useRef(<DecisionId, Decision>{});
+  final gone = useState(0);
+  final open = {for (final question in questions) question.id};
+  for (final question in was.value) {
+    if (!open.contains(question.id)) {
+      leaving.value.putIfAbsent(question.id, () => question);
+    }
+  }
+  leaving.value.removeWhere((id, _) => open.contains(id));
+  was.value = questions;
+  return (
+    leaving: {...leaving.value},
+    gone: (id) {
+      leaving.value.remove(id);
+      gone.value++;
+    },
+  );
+}
+
+/// The ids of the settled [questions] that weren't among them at the last
+/// build (L135), which open in where they show, as one that settles while
+/// Resolved is open does; none at the first build, where they all stand.
+Set<DecisionId> useFreshQuestions(List<Decision> questions) {
+  final known = useRef<Set<DecisionId>?>(null);
+  final ids = {for (final question in questions) question.id};
+  final fresh = switch (known.value) {
+    null => const <DecisionId>{},
+    final known => ids.difference(known),
+  };
+  known.value = ids;
+  return fresh;
+}
+
+/// A page's [question] as its row and card say it once it isn't listed
+/// open: its `#` line, as the server or its view has it, else its topic and
+/// code.
+String questionTextOf(WidgetRef ref, Decision question) =>
+    question.question.isNotEmpty
+    ? question.question
+    : ref.watch(decisionViewProvider(question.id)).value?.question ??
+          question.topicLabel;
 
 /// Where [note] stands, as a list's row and a folded card say it after its
 /// first line: `Waits` while words of yours in it wait for Send notes on
@@ -4311,8 +4415,10 @@ class _BarPosition extends ScrollPositionWithSingleContext {
 /// every other folds to its line, and resting on one unfolds it over the
 /// cards below, a thread to its last reply and a question to its options
 /// or where it stands, raised as it unfolds, until the pointer leaves it.
-/// Resolved threads wait at the margin's foot. A click on the margin around
-/// them lets the focused one go. With none, it says how to pin a note.
+/// Resolved threads wait at the margin's foot, with the settled questions
+/// (L135); a question's card that settles folds away where it stood. A
+/// click on the margin around them lets the focused one go. With none, it
+/// says how to pin a note.
 class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
     super.key,
@@ -4358,6 +4464,13 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
   final _leaving = <String, ({PageNote note, bool whole, double top})>{};
   String? _whole;
 
+  /// The open questions carded as it last built.
+  var _cardedQuestions = const <Decision>[];
+
+  /// Each question that settled since its card showed (L135), by its id:
+  /// its card as it was, folding away at the top it stood at.
+  final _questionsLeaving = <DecisionId, ({Decision question, double top})>{};
+
   @override
   Widget build(BuildContext context) {
     final _MarginCards(
@@ -4397,6 +4510,25 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       ref.watch(pageQuestionsProvider(page)),
       reading,
     );
+    final settled = ref.watch(pageSettledQuestionsProvider(page));
+    // A question's card that leaves the open ones, settled, folds away
+    // where it stood.
+    final open = {for (final question in questions) question.id};
+    for (final question in _cardedQuestions) {
+      if (open.contains(question.id) ||
+          _questionsLeaving.containsKey(question.id)) {
+        continue;
+      }
+      _questionsLeaving[question.id] = (
+        question: question,
+        top: cards.value['$_questionKey${question.id.value}']?.top ?? 0,
+      );
+    }
+    _cardedQuestions = questions;
+    final questionsLeaving = {
+      for (final MapEntry(:key, :value) in _questionsLeaving.entries)
+        if (!open.contains(key)) key: value,
+    };
     final carded = {for (final note in notes) note.id};
     final composer = widget.composer;
     final whole = composer == null && carded.contains(focused) ? focused : null;
@@ -4446,6 +4578,29 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       );
     }
 
+    // An open question's card, as it shows among the others and as it folds
+    // away once settled.
+    Widget openQuestionCard(Decision question, {required bool unfolded}) =>
+        switch (pageStandsOf(
+          question,
+          ref.watch(agentNameProvider(question.chat)),
+        )) {
+          (:final stands, :final after) => _QuestionCard(
+            question: question,
+            text: listed[question.id] ?? questionTextOf(ref, question),
+            stands: stands,
+            on: [
+              onLineOf(
+                reading.questionsOn[question.id],
+                reading.nameOf(question.pageAt ?? ''),
+              ),
+              ?after,
+            ].where((part) => part.isNotEmpty).join(' · '),
+            unfolded: unfolded,
+            onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
+          ),
+        };
+
     return MarginCards(
       top: _marginHead + marginSide,
       elementOf: elementOf,
@@ -4459,6 +4614,8 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       held: {
         for (final MapEntry(:key, :value) in leaving.entries)
           '$_noteKey$key': value.top,
+        for (final MapEntry(:key, :value) in questionsLeaving.entries)
+          '$_questionKey${key.value}': value.top,
       },
       onTapAround: focused == null
           ? null
@@ -4467,25 +4624,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         for (final question in questions)
           MarginCard(
             '$_questionKey${question.id.value}',
-            (resting) => switch (pageStandsOf(
-              question,
-              ref.watch(agentNameProvider(question.chat)),
-            )) {
-              (:final stands, :final after) => _QuestionCard(
-                question: question,
-                text: listed[question.id] ?? question.topicLabel,
-                stands: stands,
-                on: [
-                  onLineOf(
-                    reading.questionsOn[question.id],
-                    reading.nameOf(question.pageAt ?? ''),
-                  ),
-                  ?after,
-                ].where((part) => part.isNotEmpty).join(' · '),
-                unfolded: resting,
-                onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
-              ),
-            },
+            // Wrapped as it folds away once settled, so that it folds from
+            // there.
+            (resting) => Grow(
+              open: true,
+              grows: false,
+              onGone: () {},
+              child: openQuestionCard(question, unfolded: resting),
+            ),
           ),
         for (final note in notes)
           if ('$_noteKey${note.id}' case final key)
@@ -4524,6 +4670,19 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 ),
               ),
             ),
+        for (final MapEntry(key: id, value: left) in questionsLeaving.entries)
+          MarginCard(
+            '$_questionKey${id.value}',
+            (_) => Grow(
+              open: false,
+              grows: false,
+              onGone: () {
+                if (mounted) setState(() => _questionsLeaving.remove(id));
+              },
+              child: openQuestionCard(left.question, unfolded: false),
+            ),
+            rests: false,
+          ),
         for (final MapEntry(key: id, value: left) in leaving.entries)
           MarginCard(
             '$_noteKey$id',
@@ -4547,7 +4706,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             rests: false,
           ),
       ],
-      empty: resolved.isNotEmpty
+      empty: resolved.isNotEmpty || settled.isNotEmpty
           ? null
           : Padding(
               padding: const EdgeInsets.fromLTRB(20, _marginHead + 16, 20, 0),
@@ -4561,11 +4720,12 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 ),
               ),
             ),
-      foot: resolved.isEmpty
+      foot: resolved.isEmpty && settled.isEmpty
           ? null
           : (maxHeight) => _ResolvedFoot(
               page: page,
               notes: resolved,
+              questions: settled,
               maxHeight: maxHeight,
               onShowVersion: onShowVersion,
             ),
@@ -4573,42 +4733,72 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
   }
 }
 
-/// The margin's foot while the page has resolved threads (A78): Resolved
-/// and how many, as the phone's list has it, folded until a click opens
-/// their cards under it as the foot rises, each folded to its line and
-/// muted, scrolling past [maxHeight]; a click on one focuses it, whole
-/// among the others, the page going to it ([ResolvedFoot]).
-class _ResolvedFoot extends ConsumerWidget {
+/// The margin's foot while the page has resolved threads or settled
+/// questions (A78, L135): Resolved and how many, as the phone's list has
+/// it, folded until a click opens their cards under it as the foot rises,
+/// in page order ([resolvedInPageOrder]), each folded to its line and
+/// muted, a question's saying what settled it, scrolling past [maxHeight];
+/// a click on a thread's focuses it, whole among the others, the page
+/// going to it, and on a question's shows it whole, as an open one's does
+/// ([ResolvedFoot]). A question that settles while it is open opens in at
+/// its place.
+class _ResolvedFoot extends HookConsumerWidget {
   const _ResolvedFoot({
     required this.page,
     required this.notes,
+    required this.questions,
     required this.maxHeight,
     required this.onShowVersion,
   });
 
   final PageId page;
   final List<PageNote> notes;
+  final List<Decision> questions;
   final double maxHeight;
   final VoidCallback onShowVersion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.read(sidePanelProvider.notifier);
+    final reading = ref.watch(pageReadingProvider(page));
+    final fresh = useFreshQuestions(questions);
     return ResolvedFoot(
-      count: notes.length,
+      count: notes.length + questions.length,
       maxHeight: maxHeight,
       cards: [
-        for (final note in notes)
-          _NoteCard(
-            key: ValueKey(note.id),
-            page: page,
-            note: note,
-            whole: false,
-            active: false,
-            focused: false,
-            onFocus: () => panel.showOnPage(PageNoteShows(note.id)),
-            onShowVersion: onShowVersion,
-          ),
+        for (final each in resolvedInPageOrder(notes, questions, reading))
+          switch (each) {
+            final Decision question => Grow(
+              key: ValueKey(question.id),
+              open: true,
+              grows: fresh.contains(question.id),
+              onGone: () {},
+              child: _QuestionCard(
+                question: question,
+                text: questionTextOf(ref, question),
+                stands: settledStandsOf(question),
+                on: [
+                  onLineOf(
+                    reading.questionsOn[question.id],
+                    reading.nameOf(question.pageAt ?? ''),
+                  ),
+                  ?settledTitleOf(question),
+                ].join(' · '),
+                onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
+              ),
+            ),
+            final PageNote note => _NoteCard(
+              key: ValueKey(note.id),
+              page: page,
+              note: note,
+              whole: false,
+              active: false,
+              focused: false,
+              onFocus: () => panel.showOnPage(PageNoteShows(note.id)),
+              onShowVersion: onShowVersion,
+            ),
+            _ => throw StateError('Resolved holds notes and questions.'),
+          },
       ],
     );
   }
@@ -5018,8 +5208,9 @@ class _NewNoteCard extends StatelessWidget {
 }
 
 /// A question's card in the margin (design page 9's `.card.q`): its code
-/// and its question, where it stands, and what it's on at which state; a
-/// click opens it whole in the margin. [unfolded], as the pointer rests on
+/// and its question, where it stands, and what it's on at which state,
+/// muted once settled, as a resolved thread's card is (L135); a click opens
+/// it whole in the margin. [unfolded], as the pointer rests on
 /// it, it opens down to its options, or where it stands once answered,
 /// raised ([_questionMore]; design page 14's v10, rule 3), the cards below
 /// gliding down as it opens (L113).
@@ -5079,11 +5270,11 @@ class _QuestionCard extends ConsumerWidget {
                         spacing: 10,
                         children: [
                           // Muted once it waits on its agent (round 2's
-                          // `.ico.dim`).
+                          // `.ico.dim`), and once settled.
                           Glyph(
                             Glyphs.decide,
                             size: 13,
-                            color: question.onAgent
+                            color: question.onAgent || !question.open
                                 ? palette.ink3
                                 : palette.accent,
                           ),
@@ -5095,7 +5286,9 @@ class _QuestionCard extends ConsumerWidget {
                                 fontSize: FontSizes.s,
                                 height: 1.45,
                                 fontWeight: FontWeight.w500,
-                                color: palette.ink,
+                                color: question.open
+                                    ? palette.ink
+                                    : palette.ink3,
                               ),
                             ),
                           ),
