@@ -232,13 +232,14 @@ projects:
             });
 
             test(
-              'then you are woken: its check failed with exit 3, nothing committed, with its log, its worktree and its last line.',
+              'then you are woken: its check failed with exit 3, nothing committed, with its log, its worktree, the findings that give it back and its last line.',
               () {
                 expect(wake, [
                   'unit S80 not landed: its check failed with exit 3, so '
                       'nothing was committed · its log '
                       '$repository/.ruddr/land-s80.log · its worktree '
-                      '$repository/.ruddr/land-s80',
+                      '$repository/.ruddr/land-s80 · ruddr unit findings S80 '
+                      'gives it back',
                   'notes are short',
                 ]);
               },
@@ -334,13 +335,13 @@ projects:
               });
 
               test(
-                'then you are woken: main moved while its check ran, nothing committed.',
+                'then you are woken: main moved while its check ran, nothing committed, with the findings that give it back.',
                 () {
                   expect(wake, [
                     'unit S80 not landed: main moved while its check ran, '
                         'from ${from.substring(0, 7)} to '
                         '${yours.substring(0, 7)}, so nothing was committed: '
-                        'land again',
+                        'land again · ruddr unit findings S80 gives it back',
                   ]);
                 },
               );
@@ -512,12 +513,13 @@ projects:
             });
 
             test(
-              'then you are woken: your index holds staged changes to its files, nothing committed.',
+              'then you are woken: your index holds staged changes to its files, nothing committed, with the findings that give it back.',
               () {
                 expect(wake, [
                   'unit S80 not landed: $repository\'s index holds staged '
                       'changes to its files, so nothing was committed: '
-                      'commit or unstage them, then land again',
+                      'commit or unstage them, then land again · ruddr unit '
+                      'findings S80 gives it back',
                 ]);
               },
             );
@@ -689,13 +691,14 @@ projects:
               });
 
               test(
-                'then you are woken: its check failed with exit 4, nothing committed, with its log, its worktree and its last line.',
+                'then you are woken: its check failed with exit 4, nothing committed, with its log, its worktree, the findings that give it back and its last line.',
                 () {
                   expect(wake, [
                     'unit S80 not landed: its check failed with exit 4, so '
                         'nothing was committed · its log '
                         '$repository/.ruddr/land-s80.log · its worktree '
-                        '$repository/.ruddr/land-s80',
+                        '$repository/.ruddr/land-s80 · ruddr unit findings '
+                        'S80 gives it back',
                     'yours failed',
                   ]);
                 },

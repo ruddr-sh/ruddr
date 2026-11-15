@@ -109,7 +109,9 @@ Usage:
   $cliName unit findings <unit> [--repeats] --file <findings>
       Gives the findings you pipe in of a unit you review to its member. From
       a third review on, --repeats says a blocker repeats what an earlier
-      round fixed, which parks the unit as the owner's question.
+      round fixed, which parks the unit as the owner's question. As the
+      coordinator, you give a passed unit back so, as after a land that
+      failed: its next round goes as any round does.
       With --file, done, ask and findings read the text from that file in
       your folder instead: Codex's rule runs them with no approval only so,
       never fed by a here-document, a redirect or a pipe.

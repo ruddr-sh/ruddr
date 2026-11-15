@@ -91,6 +91,9 @@ The coordinator's:
 - `ruddr unit land <unit>… [--check <command>] <<'MD'` lands passed units as one commit on your
   project's branch, the message you pipe in: the project's check, then `--check`, the push and
   the after-land script. A failure wakes you; a land that passes shows in the units' items.
+- `ruddr unit findings <unit> <<'MD'` gives a passed unit back to its member with the findings
+  you pipe in, as a review's do, in either lane, such as after a land that failed: its next round
+  goes to its reviewer, or to your gate, as any round does. One landing now is refused.
 - `ruddr unit show <unit>` prints a unit of your team, for anyone in it: its status, member and
   reviewer, steps and brief.
 - At your gate, a light unit's findings and pass are yours, with a reviewer's calls.

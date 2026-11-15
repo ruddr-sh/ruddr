@@ -907,14 +907,16 @@ final class Units implements OwedLines {
   /// Gives unit [unit]'s findings [text] of its review: to its member, at
   /// once. From a third review on, with [repeats], a blocker repeats what
   /// an earlier round fixed, and in a lane that parks repeats the unit
-  /// parks as the owner's question instead. Returns the CLI's line, as
-  /// `S79 · findings to server-implementer, round 1`.
+  /// parks as the owner's question instead. The coordinator gives a passed
+  /// unit back the same way, in either lane, as after a land that failed
+  /// (S110): its next round goes as any round does. Returns the CLI's
+  /// line, as `S79 · findings to server-implementer, round 1`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for blank findings, a unit not in review, a caller
-  /// that isn't its reviewer, or the coordinator for a light one, or
-  /// [repeats] before a third review; `notFound` for a unit the team
-  /// hasn't.
+  /// chat; `invalid` for blank findings, a unit neither in review nor, for
+  /// its coordinator, passed, one landing now, a caller that isn't its
+  /// reviewer, or the coordinator for a light one, or [repeats] before a
+  /// third review; `notFound` for a unit the team hasn't.
   Future<String> findings(
     String token,
     String unit,
@@ -926,7 +928,8 @@ final class Units implements OwedLines {
       throw _invalid("pipe the findings in: unit findings $unit <<'MD'");
     }
     return _locked(() async {
-      final reviewed = _reviewedBy(caller, unit);
+      final passed = _passedOf(caller, unit);
+      final reviewed = passed ?? _reviewedBy(caller, unit);
       if (repeats && reviewed.round < 3) {
         throw _invalid(
           '--repeats is for a third review on: '
@@ -970,7 +973,10 @@ final class Units implements OwedLines {
             'them, then ruddr unit done ${reviewed.name} --patch <file>\n'
             '${text.trim()}',
           ),
-          if (round >= 3 && lane.wakesOnThirdRound && reviewed.reviewer != null)
+          if (round >= 3 &&
+              lane.wakesOnThirdRound &&
+              reviewed.reviewer != null &&
+              passed == null)
             _wakeOf(
               reviewed,
               'unit ${reviewed.name} findings, round $round, by $by, back to '
@@ -1033,8 +1039,10 @@ final class Units implements OwedLines {
   /// nothing and keeps its worktree and its log, a branch that moved, an
   /// index that didn't take the commit's files, a push, or the after-land
   /// script; once committed, what follows doesn't run, and the units that
-  /// start after their land are held, for the coordinator to release. A
-  /// land that passes shows in the units' items alone. Returns the CLI's
+  /// start after their land are held, for the coordinator to release; one
+  /// that committed nothing says the coordinator's findings give a unit
+  /// back to its member ([findings], S110). A land that passes shows in
+  /// the units' items alone. Returns the CLI's
   /// line, as `S80 · landing on
   /// projects: its check runs, and a failure wakes you`.
   ///
@@ -1340,10 +1348,16 @@ final class Units implements OwedLines {
         final waiting = held.join(' ');
         await _landWake(
           units,
-          held.isEmpty
-              ? words
-              : '$words · $waiting ${held.length > 1 ? 'wait' : 'waits'} '
-                    'for its land, held: ruddr unit release $waiting',
+          [
+            words,
+            if (held.isNotEmpty)
+              '$waiting ${held.length > 1 ? 'wait' : 'waits'} for its land, '
+                  'held: ruddr unit release $waiting',
+            // Not landed, each is still passed: its findings give it back
+            // to its member (S110).
+            if (commit == null)
+              'ruddr unit findings ${names.join(' or ')} gives it back',
+          ].join(' · '),
           tail,
         );
       }
@@ -2113,6 +2127,19 @@ final class Units implements OwedLines {
       );
     }
     return reviewed;
+  }
+
+  /// The passed unit named [unit] when [caller] is its coordinator, who
+  /// gives it back with findings (S110); null for any other caller, or a
+  /// unit not passed, which [_reviewedBy] takes.
+  ///
+  /// Throws [AgentException] `invalid` for one landing now.
+  TeamUnit? _passedOf(Chat caller, String unit) {
+    if (caller.coordinatorChatId != null) return null;
+    final named = _unitIn(_teamOf(caller), unit);
+    if (named.status != UnitStatus.passed) return null;
+    if (_landing.contains(named.id)) throw _invalid('${named.name} lands now');
+    return named;
   }
 
   void _mustBeMembers(TeamUnit unit, Chat caller) {

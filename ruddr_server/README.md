@@ -448,7 +448,11 @@ third round and each after it, a repeat's park (`findings --repeats`, from
 a third review) and a stall wake the coordinator; the wakes that come
 within a minute of the first go as one. A parked unit goes on with `unit
 release`: back to its member with its findings, or, with `--flag`, passed
-with its repeat kept as a flag. Each line is a `unit_line` row, written in
+with its repeat kept as a flag. The coordinator's `findings` give a passed
+unit back to its member the same way, in either lane, as after a land
+that failed (S110): its next round goes to its reviewer, or to the
+coordinator's gate, as any round does; one landing now, or landed, is
+refused. Each line is a `unit_line` row, written in
 one transaction with its unit's row and steps, and given as your notes are
 (`OwedLines`): through a watch that waits, else typed in as a line of the
 `<ruddr-watch>` message, once, across a restart too.
@@ -478,7 +482,9 @@ shell, as agents launch. A check that fails keeps the worktree and its
 log, `land-<units>.log`; it, a branch that moved, an index that didn't take
 the commit's files, a push that failed and an after-land script that failed
 wake the coordinator with their last lines, and once committed, what
-follows the failure doesn't run. A unit added `--after-land` one of them
+follows the failure doesn't run. A land that committed nothing leaves its
+units passed, and its line says `ruddr unit findings <unit> gives it back`.
+A unit added `--after-land` one of them
 starts once the after-land script is done, and is held, for you to
 release, when the land fails after its commit. A land that passes shows in
 the units' items alone. The server's install, and the after-land script,
