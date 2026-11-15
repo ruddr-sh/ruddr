@@ -53,6 +53,23 @@ final crewOfTwelve = TeamTemplate(
   path: '${Projects.herdr.folder}/.agents/teams/crew.md',
 );
 
+/// Basalt upkeep's own reviewer, of the same name as herdr's, on what
+/// herdr's isn't.
+final serverpodReviewer = Role(
+  name: 'reviewer',
+  agent: AgentKind.claude,
+  model: 'Opus',
+  effort: 'high',
+  place: TemplatePlace.project,
+  path: '${Projects.serverpod.folder}/.agents/roles/reviewer.md',
+);
+
+/// Its instructions.
+const serverpodReviewerBody =
+    '# Reviewer\n'
+    '\n'
+    'You review the pull requests on Serverpod.';
+
 void main() {
   group(
     "Given Design pages open in herdr, with page 17's roles and team templates,",
@@ -926,6 +943,77 @@ void main() {
             (roles: rolesView.evaluate().length, chat: openChatOf(tester)),
             (roles: 0, chat: ChatState.retryFix.id),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages open in herdr, with page 17's roles and team templates, and Basalt upkeep's own reviewer,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = TemplatesPage.backend(
+          serverpodRoles: [serverpodReviewer],
+          bodies: {serverpodReviewer.path!: serverpodReviewerBody},
+        ),
+      );
+
+      Future<void> show(WidgetTester tester) =>
+          showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+      testWidgets(
+        "when you choose Roles and teams in +, open Triage and choose it there, both reviewers' files held, and let herdr's come before Basalt upkeep's, "
+        "then its instructions hold Basalt upkeep's reviewer's.",
+        (tester) async {
+          final herdrs = Completer<void>();
+          final serverpods = Completer<void>();
+          await show(tester);
+          backend.roleFilesWait.addAll([herdrs.future, serverpods.future]);
+
+          await openRolesAndTeams(tester);
+          await showChat(tester, ChatState.triage.id);
+          await openRolesAndTeams(tester);
+          herdrs.complete();
+          await settle(tester);
+          serverpods.complete();
+          await settle(tester);
+
+          expect(
+            tester.widget<TextField>(instructions).controller?.text,
+            serverpodReviewerBody,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose Roles and teams in +, open Triage and choose it there, both reviewers' files held, let herdr's come before Basalt upkeep's, and add a line at the end of its instructions, "
+        "then Basalt upkeep's reviewer's file holds its own with that line.",
+        (tester) async {
+          final herdrs = Completer<void>();
+          final serverpods = Completer<void>();
+          await show(tester);
+          backend.roleFilesWait.addAll([herdrs.future, serverpods.future]);
+
+          await openRolesAndTeams(tester);
+          await showChat(tester, ChatState.triage.id);
+          await openRolesAndTeams(tester);
+          herdrs.complete();
+          await settle(tester);
+          serverpods.complete();
+          await settle(tester);
+          final shown = tester.widget<TextField>(instructions).controller!.text;
+          await tester.enterText(instructions, '$shown\n\nBe brief.');
+          await tester.pump(RolesView.saveAfter);
+          await settle(tester);
+          final file = await backend.roleFile(
+            'reviewer',
+            TemplatePlace.project,
+            project: Projects.serverpod.id,
+          );
+
+          expect(file.body, '$serverpodReviewerBody\n\nBe brief.');
         },
       );
     },

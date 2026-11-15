@@ -290,8 +290,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
   }
 
   /// Reads [key]'s file, once the writes asked before have landed, so that
-  /// it's never older than them. It lands only while [key] is picked, when
-  /// no change was made since it was asked and no later reading landed,
+  /// it's never older than them. It lands only while [key] is picked in the
+  /// project it was read for, as another's role may have its name, when no
+  /// change was made since it was asked and no later reading landed,
   /// whatever order the server's answers come in: what shows then is newer.
   Future<void> _readFile(TemplateKey key) async {
     final reading = ++_filesBegun;
@@ -306,7 +307,12 @@ class RolesView extends Notifier<RolesAndTeams?> {
       return;
     }
     final shown = state;
-    if (!ref.mounted || shown == null || shown.picked != key) return;
+    if (!ref.mounted ||
+        shown == null ||
+        shown.project?.id != project ||
+        shown.picked != key) {
+      return;
+    }
     if (_changes != changes || reading < _fileLanded) return;
     _fileLanded = reading;
     state = shown.copyWith(file: file);

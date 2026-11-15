@@ -164,17 +164,21 @@ abstract final class TemplatesPage {
 
   /// The page's backend: its chats, its roles and their instructions, and
   /// its team templates, herdr's with [herdrRoles] and [herdrTeams] after
-  /// its own, on the page's clock.
+  /// its own, Basalt upkeep's [serverpodRoles] and [bodies] for any of
+  /// them, on the page's clock.
   static FakeBackend backend({
     List<Role> herdrRoles = const [],
     List<TeamTemplate> herdrTeams = const [],
+    List<Role> serverpodRoles = const [],
+    Map<String, String> bodies = const {},
   }) => FakeBackend(
     chats: chats,
     roleFiles: yours,
     projectRoles: {
       Projects.herdr.id: [reviewer, ...herdrRoles],
+      if (serverpodRoles.isNotEmpty) Projects.serverpod.id: serverpodRoles,
     },
-    roleBodies: {reviewer.path!: reviewerBody},
+    roleBodies: {reviewer.path!: reviewerBody, ...bodies},
     teamFiles: [
       smallTeam.copyWith(
         place: TemplatePlace.yours,
