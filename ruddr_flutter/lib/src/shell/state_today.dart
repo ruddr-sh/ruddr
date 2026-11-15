@@ -1694,7 +1694,8 @@ class _NextHead extends StatelessWidget {
 }
 
 /// A member's Next (the page's `.lq`): its queue in its order, a block a
-/// unit, as many as fit in [width], and how many more. A block that comes
+/// unit, as many as fit in [width], and how many more, which a rest on
+/// lists, each by its marker and title (L136). A block that comes
 /// opens in at its place, and one that goes folds away as the rest glide
 /// to theirs.
 class _NextLane extends StatelessWidget {
@@ -1760,15 +1761,36 @@ class _NextLane extends StatelessWidget {
             Positioned(
               left: fit * _step,
               top: 0,
-              child: Text(
-                '+$more',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: _type,
-                  fontWeight: FontWeight.w500,
-                  height: 20 / _type,
-                  color: palette.ink3,
+              // A rest on it lists the units it stands for, in their order
+              // (L136), as a block's card shows: a click on one opens it.
+              child: Popover(
+                hover: true,
+                anchor: (context, _) => Text(
+                  '+$more',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: _type,
+                    fontWeight: FontWeight.w500,
+                    height: 20 / _type,
+                    color: palette.ink3,
+                  ),
+                ),
+                panel: (context, close) => MenuPanel(
+                  children: [
+                    for (final unit in units.skip(fit))
+                      MenuItem(
+                        key: ValueKey(unit.name),
+                        glyph: unit.kind == StateKind.feature
+                            ? Glyphs.feature
+                            : Glyphs.fix,
+                        label: unit.title,
+                        onTap: () {
+                          close();
+                          onOpen(unit);
+                        },
+                      ),
+                  ],
                 ),
               ),
             ),
