@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -801,6 +802,24 @@ void main() {
       expect(note.kind, DecisionEntryKind.note);
       expect(note.pin, 'q');
       expect(note.text, 'Why not tabs?');
+    });
+
+    testWidgets('when you write Why not tabs? and tap Send, '
+        'then its thread holds it, with no mark of the question.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      await tester.enterText(
+        onDecision(find.byType(EditableText)),
+        'Why not tabs?',
+      );
+      await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+
+      expect(
+        wordsIn(tester, onDecision(find.byType(DecisionThread))),
+        allOf(contains('Why not tabs?'), isNot(contains('on the question'))),
+      );
     });
 
     testWidgets('when you tap Send with nothing written, '

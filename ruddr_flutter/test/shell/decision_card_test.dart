@@ -188,6 +188,69 @@ void main() {
         );
       });
 
+      testWidgets("when P8's question on its card is clicked, "
+          'then P8 opens in the side panel.', (tester) async {
+        await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        await tester.tap(
+          find.descendant(
+            of: decisionCard,
+            matching: find.text(DecisionsPage.p8Question),
+          ),
+        );
+        await settle(tester);
+
+        expect(
+          wordsIn(tester, find.byType(DecisionPane)),
+          contains(DecisionsPage.p8Question),
+        );
+      });
+
+      testWidgets(
+        'when you open the run under its card and click P8 in its patch\'s line, '
+        'then P8 opens in the side panel.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          await tapLine(tester, 'Patched P8');
+          await tester.tapOnText(
+            find.textRange
+                .ofSubstring('P8', descendentOf: find.byType(DecisionLineView))
+                .last,
+          );
+          await settle(tester);
+
+          expect(
+            wordsIn(tester, find.byType(DecisionPane)),
+            contains(DecisionsPage.p8Question),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click P8 in the line its run rests on, the patch\'s, '
+        'then the run opens, and P8 stays closed.',
+        (tester) async {
+          await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          await tester.tapOnText(
+            find.textRange.ofSubstring(
+              'P8',
+              descendentOf: find.byType(DecisionLineView),
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            [
+              find.byType(DecisionPane).evaluate().length,
+              find.byType(DecisionLineView).evaluate().length,
+            ],
+            [0, 2],
+          );
+        },
+      );
+
       testWidgets(
         "when P8's agent settles it on A, its row naming A as chosen, "
         'then once it has shrunk, the card reads its question and Settled · A · Docked, with Expand.',
@@ -707,6 +770,65 @@ void main() {
     },
   );
 
+  group(
+    "Given the phone, Design pages' thread with P8's card, P8 waiting at v2, its agent's reply to your note in its thread,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Thread},
+          threads: {
+            DecisionsPage.designPages.id: DecisionsPage.designPagesThread,
+          },
+        ),
+      );
+
+      testWidgets("when you tap P8's question on its card, "
+          'then P8 opens on its own screen.', (tester) async {
+        await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        await tester.tap(
+          find.descendant(
+            of: decisionCard,
+            matching: find.text(DecisionsPage.p8Question),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          ProviderScope.containerOf(
+            tester.element(find.byType(PhoneChat)),
+          ).read(phoneDecisionProvider),
+          DecisionsPage.p8.id,
+        );
+      });
+
+      testWidgets(
+        'when you open the run under its card and tap P8 in its patch\'s line, '
+        'then P8 opens on its own screen.',
+        (tester) async {
+          await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
+
+          await tapLine(tester, 'Patched P8');
+          await tester.tapOnText(
+            find.textRange
+                .ofSubstring('P8', descendentOf: find.byType(DecisionLineView))
+                .last,
+          );
+          await tester.pump();
+
+          expect(
+            ProviderScope.containerOf(
+              tester.element(find.byType(PhoneChat)),
+            ).read(phoneDecisionProvider),
+            DecisionsPage.p8.id,
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     "Given Design pages' thread with P17's card, Design pages going on with A, "
     'when the chat shows, '
@@ -807,6 +929,24 @@ void main() {
             null,
           ],
         ],
+      );
+    });
+
+    testWidgets('when its question is clicked, '
+        'then the check opens in the side panel.', (tester) async {
+      await showChatOn(tester, backend, ChatState.observacoes.id);
+
+      await tester.tap(
+        find.descendant(
+          of: decisionCard,
+          matching: find.text('Observações list'),
+        ),
+      );
+      await settle(tester);
+
+      expect(
+        wordsIn(tester, find.byType(DecisionPane)),
+        contains('Observações list'),
       );
     });
 

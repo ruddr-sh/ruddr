@@ -21,7 +21,7 @@ import '../support/system.dart';
 
 // The card of what waits on you in a chat, beside its row of Needs you as
 // the mouse rests on it, in round 2 of design page 2 (round2.html, rlist 2
-// and 8): each entry, the oldest first, with its age, a page's as one, with
+// and 8): each entry, the newest first, with its age, a page's as one, with
 // Open page. It grows from the row and goes once the mouse leaves both
 // (motion.md, sheets, menus and popovers).
 
@@ -97,7 +97,7 @@ void main() {
       );
 
       testWidgets('when the mouse rests on its row in Needs you, '
-          'then the card lists the page, the oldest, and then P8.', (
+          'then the card lists P8, the newest, and then the page.', (
         tester,
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -106,11 +106,11 @@ void main() {
         await settle(tester);
 
         expect(
-          tester
-              .getTopLeft(inCard(find.text('Decisions page · 2 questions')))
-              .dy,
+          tester.getTopLeft(inCard(find.text(DecisionsPage.p8Question))).dy,
           lessThan(
-            tester.getTopLeft(inCard(find.text(DecisionsPage.p8Question))).dy,
+            tester
+                .getTopLeft(inCard(find.text('Decisions page · 2 questions')))
+                .dy,
           ),
         );
       });

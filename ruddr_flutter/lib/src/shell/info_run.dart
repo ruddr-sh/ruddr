@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -1013,6 +1014,8 @@ class InfoLineRow extends StatelessWidget {
     this.when,
     this.trailing,
     this.warn = false,
+    this.link,
+    this.onLink,
   });
 
   /// How tall a line is, as a multiple of its font's size.
@@ -1037,6 +1040,12 @@ class InfoLineRow extends StatelessWidget {
   /// Whether it is a line about something that needed you (app.css's
   /// `.info.warn`): its icon on the accent, and what happened darker.
   final bool warn;
+
+  /// The part of [what] that opens what it names, its first, on a click or
+  /// a tap ([onLink]), as a decision's code opens the decision; the rest of
+  /// the line stays as it is. None while [onLink] is null.
+  final String? link;
+  final VoidCallback? onLink;
 
   /// The style of quoted words: Literata, italic (app.css's `.info q`).
   static TextStyle quoted(BuildContext context) => TextStyle(
@@ -1087,8 +1096,10 @@ class InfoLineRow extends StatelessWidget {
                   constraints: BoxConstraints(
                     maxWidth: math.max(0, constraints.maxWidth - lead),
                   ),
-                  child: Text(
+                  child: _What(
                     what,
+                    link: link,
+                    onLink: onLink,
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
                       color: warn ? palette.ink2 : null,
@@ -1128,6 +1139,54 @@ class InfoLineRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What happened on an information line, [text], its [link] opening what
+/// it names on a click or a tap ([InfoLineRow.link]).
+class _What extends StatefulWidget {
+  const _What(this.text, {this.link, this.onLink, this.style});
+
+  final String text;
+  final String? link;
+  final VoidCallback? onLink;
+  final TextStyle? style;
+
+  @override
+  State<_What> createState() => _WhatState();
+}
+
+class _WhatState extends State<_What> {
+  final _tap = TapGestureRecognizer();
+
+  @override
+  void dispose() {
+    _tap.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    final link = widget.link;
+    final onLink = widget.onLink;
+    final at = link == null || link.isEmpty ? -1 : text.indexOf(link);
+    if (onLink == null || at < 0) return Text(text, style: widget.style);
+    _tap.onTap = onLink;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: text.substring(0, at)),
+          TextSpan(
+            text: link,
+            recognizer: _tap,
+            mouseCursor: SystemMouseCursors.click,
+          ),
+          TextSpan(text: text.substring(at + link!.length)),
+        ],
+      ),
+      style: widget.style,
     );
   }
 }

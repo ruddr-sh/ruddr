@@ -213,6 +213,19 @@ List<Need> _chatNeeds(
   ];
 }
 
+/// A chat's [entries] the newest first, as its card lists them, one whose
+/// time isn't known after those whose is (the owner, 2026-11-14: "Sort
+/// "Needs you" hover panel from recent to older").
+List<NeedEntry> _newestFirstEntries(List<NeedEntry> entries) => _sortedEntries(
+  entries,
+  (a, b) => switch ((a.since, b.since)) {
+    (final a?, final b?) => b.compareTo(a),
+    (null, null) => 0,
+    (null, _) => 1,
+    (_, null) => -1,
+  },
+);
+
 /// [entries] in [order], those it puts level keeping theirs.
 List<NeedEntry> _sortedEntries(
   List<NeedEntry> entries,
@@ -777,7 +790,7 @@ class NeedCount extends StatelessWidget {
 
 /// What waits on you in a chat, beside its row of Needs you as you rest on
 /// it (round 2 of design page 2, rlist 2 and 8; `.hq`): the chat and how
-/// many, then each entry, the oldest first, its age after its words: a
+/// many, then each entry, the newest first, its age after its words: a
 /// decision's code and question, or a page's name, how many of its
 /// questions wait and Open page. A click on one opens it in its chat's panel, a page at its first
 /// open question ([onOpen]).
@@ -851,7 +864,7 @@ class NeedCard extends HookConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 1,
                     children: [
-                      for (final entry in need.entries)
+                      for (final entry in _newestFirstEntries(need.entries))
                         _CardEntry(entry: entry, onOpen: () => onOpen(entry)),
                     ],
                   ),

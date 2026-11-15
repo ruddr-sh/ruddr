@@ -341,7 +341,9 @@ void main() {
       );
 
       testWidgets('when a note is sent, '
-          'then the thread holds it, on the question.', (tester) async {
+          'then the thread holds it, with no mark of the question.', (
+        tester,
+      ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await writeInDecision(tester, 'Which screen is primary?');
@@ -353,7 +355,6 @@ void main() {
           '· 1',
           'you',
           '14:40',
-          'on the question',
           'Which screen is primary?',
         ]);
       });

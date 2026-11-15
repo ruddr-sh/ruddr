@@ -254,7 +254,12 @@ class _EntryOf extends StatelessWidget {
         who: const YouDisc(),
         name: 'you',
         at: stampLabel(entry.at, now),
-        chip: PinChip(label: pinnedLabel(entry.pin ?? 'q'), pinned: true),
+        // In the question's own thread, a note on the question needs no
+        // mark; one on an option or a capture keeps its.
+        chip: switch (entry.pin ?? 'q') {
+          'q' => null,
+          final pin => PinChip(label: pinnedLabel(pin), pinned: true),
+        },
         saw: saw,
         // A page's question's note from its page says what you clicked
         // in the question's element, as a note's card does (A53).

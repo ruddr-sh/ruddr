@@ -55,7 +55,8 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// quiet.md's check): its kind, its topic and code, and when it opened or
 /// what its agent goes on with meanwhile; its question; a check's context;
 /// its options, each with how many captures it has; and Open decision, or,
-/// for a check, Done and Note. It is kept current from the decision, as its
+/// for a check, Done and Note. A click or a tap on its question opens it,
+/// as Open decision does, a check's too. It is kept current from the decision, as its
 /// patches come, and any height a patch gives or takes glides. Once its
 /// decision settles, it stays a card where it stood, shrunk to its question
 /// and a clear Settled with the option chosen ([_settledWords]), and a click
@@ -290,17 +291,26 @@ class DecisionCardView extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Fold(cutsOpen: false, child: settled ? null : head),
+              // Its question, its title, opens it as Open decision does,
+              // a check's too.
               GlideSize(
                 alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: MessageLine(
-                    view.question,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      height: 1.35,
-                      color: palette.ink,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: open,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                      child: MessageLine(
+                        view.question,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: palette.ink,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -489,6 +499,8 @@ class _CardOption extends StatelessWidget {
 /// behaves 5): your note, with what it is pinned to and its words; your
 /// answer, with what you picked; or a patch, with the version it made and
 /// its block. Never a copy of the talk, which the decision's thread holds.
+/// Its decision's code opens the decision on a click or a tap, as its
+/// card's Open decision does, but while it rests for its run.
 /// It is a line of its run, as the agent's words after it are (the owner,
 /// 2026-11-10: "a thread should not interrupt the folding of new events
 /// until my next message on the chat itself").
@@ -511,6 +523,11 @@ class DecisionLineView extends ConsumerWidget {
       ),
     );
     final code = decision?.codeLabel ?? 'the decision';
+    // Its code, the decision's name, opens it, as its card's Open decision
+    // does; resting, the line opens its run.
+    final VoidCallback? open = decision == null || resting
+        ? null
+        : () => openDecisionFromChat(context, ref, id);
     final entry = line.entry;
     switch (entry.kind) {
       case DecisionEntryKind.note:
@@ -519,12 +536,16 @@ class DecisionLineView extends ConsumerWidget {
         return InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.message,
           what: 'Your note on $code${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',
+          link: code,
+          onLink: open,
           detail: words.isEmpty ? null : InfoDetail.quote(words),
         );
       case DecisionEntryKind.answer:
         return InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.check,
           what: 'You answered $code',
+          link: code,
+          onLink: open,
           detail: InfoDetail.plain(
             _picked(
               decision,
@@ -537,6 +558,8 @@ class DecisionLineView extends ConsumerWidget {
         return InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.history,
           what: 'Patched $code',
+          link: code,
+          onLink: open,
           detail: InfoDetail.plain(
             'v${entry.version} · ${blockLabel(entry.block)}',
           ),
