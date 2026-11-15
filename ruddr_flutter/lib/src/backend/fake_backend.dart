@@ -10,6 +10,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/found.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -53,7 +54,9 @@ class FakeBackend implements Backend {
     this._machine = const Machine(),
     this.serverRuns,
     Clock? clock,
-  }) : _chats = List.unmodifiable(chats),
+    List<FoundRepository> found = const [],
+  }) : _found = List.unmodifiable(found),
+       _chats = List.unmodifiable(chats),
        _states = {...states},
        _decisions = List.unmodifiable(
          _decisionsGiven(decisions, decisionViews, pages),
@@ -1366,6 +1369,130 @@ class FakeBackend implements Backend {
     chats = [
       for (final each in _chats)
         if (!team.contains(each.id)) each,
+    ];
+  }
+
+  /// The sessions Bring in finds, by repository, as they were set: those
+  /// brought in since leave [found]'s answer, as no chat holds them then.
+  final List<FoundRepository> _found;
+
+  /// How many times Bring in's list was read.
+  var foundReads = 0;
+
+  /// Each session asked to come in, in order: its id, the name it was
+  /// given and the chat it was dropped onto.
+  final bringIns = <(String, String?, ChatId?)>[];
+
+  /// What the server answers every Bring in with, when set, rather than
+  /// bringing it in.
+  Object? bringInRefusal;
+
+  @override
+  Future<List<FoundRepository>> found() async {
+    foundReads++;
+    final held = {for (final (session, _, _) in bringIns) session};
+    return [
+      for (final repository in _found)
+        FoundRepository(
+          name: repository.name,
+          folder: repository.folder,
+          projectId: repository.projectId,
+          agents: [
+            for (final agent in repository.agents)
+              if (!held.contains(agent.session)) agent,
+          ],
+        ),
+    ];
+  }
+
+  /// Brings [agent] in as the server does: its chat stands at once, in its
+  /// repository's project, named [name] or after its title, with its face,
+  /// a member of [coordinator] when given, and its row says how it's
+  /// coming, as its place has it, until [comeIn] brings it in. One not
+  /// running loads at once.
+  @override
+  Future<BringInStart> bringIn(
+    FoundAgent agent, {
+    String? name,
+    ChatId? coordinator,
+  }) async {
+    bringIns.add((agent.session, name, coordinator));
+    if (bringInRefusal case final refusal?) throw refusal;
+    final repository = _found.firstWhere(
+      (each) => each.agents.any((found) => found.session == agent.session),
+    );
+    final project =
+        _projects
+            .where((each) => each.id == repository.projectId)
+            .firstOrNull ??
+        _projectFor(repository.folder);
+    final id = ChatId(
+      _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
+    );
+    final leading = coordinator == null
+        ? null
+        : _chats.where((chat) => chat.id == coordinator).firstOrNull;
+    final own = switch (agent.state) {
+      FoundState.idle => ComingIn.stopping,
+      FoundState.busy => ComingIn.afterTurn,
+      FoundState.open => ComingIn.onceClosed,
+      FoundState.notRunning => ComingIn.loading,
+    };
+    _waysIn[id] = own;
+    final coming = leading?.comingIn != null ? ComingIn.afterCoordinator : own;
+    final named = name ?? agent.shownName;
+    final memberName = leading == null ? null : named.toLowerCase();
+    chats = [
+      for (final chat in _chats)
+        if (chat.id == coordinator)
+          chat.copyWith(
+            members: [
+              ...chat.members,
+              Member(chat: id, name: memberName!),
+            ],
+          )
+        else
+          chat,
+      Chat(
+        id: id,
+        name: named,
+        titled: true,
+        project: project.name,
+        projectId: project.id,
+        palette: project.palette,
+        folder: agent.folder,
+        state: AgentState.idle,
+        latestAt: _clock.now(),
+        seed: agent.seed,
+        kind: agent.kind,
+        coordinator: coordinator,
+        memberName: memberName,
+        comingIn: coming,
+      ),
+    ];
+    return BringInStart(chat: id, coming: coming);
+  }
+
+  /// How each chat brought in comes in where it runs, whatever it waits
+  /// for first.
+  final _waysIn = <ChatId, ComingIn>{};
+
+  /// Brings [chat]'s session, coming in, in, as its agent loads it here:
+  /// its row says nothing more of its coming, and its agent is at its
+  /// terminal; its members that waited for it go on coming their own way.
+  void comeIn(ChatId chat) {
+    chats = [
+      for (final each in _chats)
+        if (each.id == chat)
+          each.copyWith(
+            comingIn: null,
+            agentId: each.agentId ?? 'in:${chat.value}',
+          )
+        else if (each.coordinator == chat &&
+            each.comingIn == ComingIn.afterCoordinator)
+          each.copyWith(comingIn: _waysIn[each.id] ?? ComingIn.loading)
+        else
+          each,
     ];
   }
 

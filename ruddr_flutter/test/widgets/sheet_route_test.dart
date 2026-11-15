@@ -47,7 +47,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
 
       final behind = readLabels(
@@ -103,7 +103,7 @@ void main() {
           backend: FakeBackend(chats: chats),
           seeds: () => 'as56',
         );
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
         await tester.tap(chip('Folder 0'));
         await settle(tester);
@@ -147,7 +147,7 @@ void main() {
             backend: FakeBackend(chats: chats),
             seeds: () => 'as56',
           );
-          await tester.tap(findGlyph(Glyphs.plus));
+          await chooseNewChat(tester);
           await settle(tester);
           await tester.tap(chip('Folder 0'));
           await settle(tester);
@@ -191,7 +191,7 @@ void main() {
             backend: FakeBackend(chats: chats),
             seeds: () => 'as56',
           );
-          await tester.tap(findGlyph(Glyphs.plus));
+          await chooseNewChat(tester);
           await settle(tester);
           await tester.tap(chip('Folder 0'));
           await settle(tester);
@@ -235,7 +235,7 @@ void main() {
             backend: FakeBackend(chats: chats),
             seeds: () => 'as56',
           );
-          await tester.tap(findGlyph(Glyphs.plus));
+          await chooseNewChat(tester);
           await settle(tester);
           await tester.tap(chip('Folder 0'));
           await settle(tester);
@@ -276,7 +276,7 @@ void main() {
             backend: FakeBackend(chats: chats),
             seeds: () => 'as56',
           );
-          await tester.tap(findGlyph(Glyphs.plus));
+          await chooseNewChat(tester);
           await settle(tester);
           await tester.tap(chip('Folder 0'));
           await settle(tester);
@@ -315,7 +315,7 @@ void main() {
           backend: FakeBackend(chats: ChatState.atRest),
           seeds: () => 'as56',
         );
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
         await tester.tap(chip('Coordinator'));
         await settle(tester);
@@ -345,7 +345,7 @@ void main() {
           backend: FakeBackend(chats: ChatState.atRest),
           seeds: () => 'as56',
         );
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
         await tester.tap(chip('Coordinator'));
         await settle(tester);
@@ -480,7 +480,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.tap(runsOnChip);
       await settle(tester);
@@ -507,7 +507,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       final screen = tester.element(find.byType(ChatScreen));
       final field = find.descendant(

@@ -1,6 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,7 +80,7 @@ void main() {
     await tester.enterText(composerOf('Message Search…'), 'Hello');
     await tester.pump();
 
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await tester.pump();
     await tester.pump(midMotion);
     final fading = composerOf('Message Search…').evaluate().length;

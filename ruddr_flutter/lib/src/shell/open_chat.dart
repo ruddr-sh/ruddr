@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import 'bring_in.dart';
 import 'new_chat.dart';
 import 'rail_state.dart';
 import 'window_frame.dart';
@@ -18,8 +19,8 @@ class OpenChat extends Notifier<ChatId?> {
   @override
   ChatId? build() => ref.read(startChatProvider);
 
-  /// Opens [chat] in the window, leaving a new chat, a screen and a
-  /// project's view. The chat opens before the new chat goes, so that a new
+  /// Opens [chat] in the window, leaving a new chat, a screen, a project's
+  /// view and Bring in. The chat opens before the new chat goes, so that a new
   /// chat's view carries on as its chat's, never for a moment shown by
   /// neither. [fromRail], as its row in the list or in Needs you opens it,
   /// puts you in its composer on the desktop, to type at once; on the phone
@@ -37,6 +38,7 @@ class OpenChat extends Notifier<ChatId?> {
     ref.read(newChatProvider.notifier).leave();
     ref.read(openScreenProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
+    ref.read(bringInProvider.notifier).leave();
   }
 
   /// Opens none, as a new chat takes the chat area.

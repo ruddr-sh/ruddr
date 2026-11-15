@@ -12,7 +12,6 @@ import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
 import '../shell/needs_you.dart';
-import '../shell/new_chat.dart';
 import '../shell/chat_menu.dart';
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
@@ -61,14 +60,9 @@ class Home extends HookConsumerWidget {
           PhoneAppBar(
             title: const ViewLinks(),
             actions: [
-              IconButtonGhost(
-                glyph: Glyphs.plus,
-                label: project == null
-                    ? 'New chat'
-                    : 'New chat in ${project.name}',
-                small: false,
-                onPressed: ref.read(newChatProvider.notifier).open,
-              ),
+              // +, its sheet holding New chat and Bring in… (design page
+              // 17's phone).
+              const PlusMenu(small: false),
               // ⋮, with What's new, the door to Changes (design page 13).
               Popover(
                 anchor: (context, toggle) => IconButtonGhost(

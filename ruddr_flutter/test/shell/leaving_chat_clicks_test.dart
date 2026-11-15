@@ -2,7 +2,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -60,7 +59,7 @@ void main() {
     await tester.enterText(leaving.composerOf('Message Search…'), 'Hello');
     await tester.pump();
 
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await tester.tap(sendOf('Message Search…'), warnIfMissed: false);
     await tester.pump();
     await tester.pump(motionLimit);

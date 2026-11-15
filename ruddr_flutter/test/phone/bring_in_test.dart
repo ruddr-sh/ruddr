@@ -1,0 +1,286 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/phone/bring_in_screen.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
+
+import '../support/app.dart';
+import '../support/bring_in.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/system.dart';
+
+void main() {
+  group(
+    "Given a first start on the phone, no chat and page 17's sessions found,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = BringInPage.backend());
+
+      testWidgets(
+        'when the app starts, '
+        'then Bring in shows on its own screen, its app bar saying 4 running in 3 repositories.',
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+
+          final title = tester.widget<PhoneBarTitle>(
+            find.descendant(
+              of: find.byType(BringInScreen),
+              matching: find.byType(PhoneBarTitle),
+            ),
+          );
+          expect(
+            (title: title.title, detail: title.detail),
+            (title: 'Bring in', detail: '4 running in 3 repositories'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the app starts, '
+        'then each row says its agent and where it runs, and busy where it is.',
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+
+          expect(
+            [
+              for (final name in [
+                'Design pages',
+                "Review the server's pages",
+                'Sync v2: conflict resolution',
+                'Why the pool test flakes',
+              ])
+                foundLineOf(tester, name),
+            ].join(' | '),
+            'Claude · herdr | Codex · Orca | Claude · Orca, busy | '
+            'Claude · a terminal',
+          );
+        },
+      );
+
+      testWidgets(
+        'when the app starts, '
+        'then its foot holds Bring in all 4, and none of the sessions not running shows.',
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+
+          expect(
+            (
+              all: bringInButton('Bring in all 4').evaluate().length,
+              rows: foundRows(tester).length,
+            ),
+            (all: 1, rows: 4),
+          );
+        },
+      );
+
+      testWidgets('when you tap Bring in on Design pages and it comes in, '
+          'then its row says In.', (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+        await tester.tap(inFoundRow('Design pages', find.text('Bring in')));
+        await letBringInCome(tester);
+
+        backend.comeIn(const ChatId(1));
+        await letBringInCome(tester);
+
+        expect(inFoundRow('Design pages', find.text('✓ In')), findsOneWidget);
+      });
+
+      testWidgets('when you tap Bring in on Design pages and it comes in, '
+          'then its app bar still says 4 running in 3 repositories.', (
+        tester,
+      ) async {
+        await showBringInPageOnPhone(tester, backend);
+        await tester.tap(inFoundRow('Design pages', find.text('Bring in')));
+        await letBringInCome(tester);
+
+        backend.comeIn(const ChatId(1));
+        await letBringInCome(tester);
+
+        final title = tester.widget<PhoneBarTitle>(
+          find.descendant(
+            of: find.byType(BringInScreen),
+            matching: find.byType(PhoneBarTitle),
+          ),
+        );
+        expect(title.detail, '4 running in 3 repositories');
+      });
+
+      testWidgets("when you tap Design pages' name, "
+          'then no field opens to rename it.', (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await tester.tap(inFoundRow('Design pages', find.text('Design pages')));
+        await letBringInCome(tester);
+
+        expect(
+          inFoundRow('Design pages', find.byType(TextField)),
+          findsNothing,
+        );
+      });
+
+      testWidgets('when you tap Back, '
+          'then Home shows, saying no chats yet.', (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BringInScreen),
+            matching: find.bySemanticsLabel('Back'),
+          ),
+        );
+        await letBringInCome(tester);
+
+        expect(
+          (
+            screens: find.byType(BringInScreen).evaluate().length,
+            empty: find
+                .descendant(
+                  of: find.byType(Home),
+                  matching: find.text(
+                    'No chats yet. The agents you bring in show here, each '
+                    'with the name and face you gave it.',
+                  ),
+                )
+                .evaluate()
+                .length,
+          ),
+          (screens: 0, empty: 1),
+        );
+      });
+    },
+  );
+
+  group("Given chats at rest on the phone and page 17's sessions found,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = BringInPage.backend(chats: ChatState.atRest));
+
+    testWidgets("when you choose Bring in… in +'s sheet, "
+        'then Bring in shows on its own screen.', (tester) async {
+      await showBringInPageOnPhone(tester, backend);
+
+      await chooseInPlus(tester, 'Bring in…');
+      await letBringInCome(tester);
+
+      expect(find.byType(BringInScreen), findsOneWidget);
+    });
+
+    testWidgets(
+      "when you choose Bring in… in +'s sheet and half a short motion passes, "
+      "then Bring in's screen is sliding in from the right.",
+      (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await chooseInPlus(tester, 'Bring in…');
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          tester.getTopLeft(find.byType(BringInScreen)).dx,
+          inExclusiveRange(0, phoneDrawing.width),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you choose Bring in… in +'s sheet and motion.md's limit passes, "
+      "then Bring in's screen stands in its place.",
+      (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await chooseInPlus(tester, 'Bring in…');
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(tester.getTopLeft(find.byType(BringInScreen)).dx, 0);
+      },
+    );
+
+    testWidgets(
+      "when you choose Bring in… in +'s sheet, tap its Back and half a short motion passes, "
+      "then Bring in's screen is sliding out to the right.",
+      (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+        await chooseInPlus(tester, 'Bring in…');
+        await letBringInCome(tester);
+
+        await tester.tap(bringInBack);
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          tester.getTopLeft(find.byType(BringInScreen)).dx,
+          inExclusiveRange(0, phoneDrawing.width),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you choose Bring in… in +'s sheet, tap its Back and motion.md's limit passes, "
+      "then Bring in's screen is gone.",
+      (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+        await chooseInPlus(tester, 'Bring in…');
+        await letBringInCome(tester);
+
+        await tester.tap(bringInBack);
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(find.byType(BringInScreen), findsNothing);
+      },
+    );
+  });
+
+  group(
+    "Given reduced motion, chats at rest on the phone and page 17's sessions found,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = BringInPage.backend(chats: ChatState.atRest));
+
+      testWidgets("when you choose Bring in… in +'s sheet and a frame passes, "
+          "then Bring in's screen stands in its place at once.", (
+        tester,
+      ) async {
+        setReducedMotion(tester);
+        await showBringInPageOnPhone(tester, backend);
+
+        await chooseInPlus(tester, 'Bring in…');
+        await tester.pump();
+        await tester.pump();
+
+        expect(tester.getTopLeft(find.byType(BringInScreen)).dx, 0);
+      });
+
+      testWidgets(
+        "when you choose Bring in… in +'s sheet, tap its Back and a frame passes, "
+        "then Bring in's screen is gone at once.",
+        (tester) async {
+          setReducedMotion(tester);
+          await showBringInPageOnPhone(tester, backend);
+          await chooseInPlus(tester, 'Bring in…');
+          await letBringInCome(tester);
+
+          await tester.tap(bringInBack);
+          await tester.pump();
+          await tester.pump();
+
+          expect(find.byType(BringInScreen), findsNothing);
+        },
+      );
+    },
+  );
+}
+
+/// Bring in's ← on the phone.
+Finder get bringInBack => find.descendant(
+  of: find.byType(BringInScreen),
+  matching: find.bySemanticsLabel('Back'),
+);

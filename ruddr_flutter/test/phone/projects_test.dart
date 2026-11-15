@@ -322,13 +322,14 @@ void main() {
         expect(find.widgetWithText(HeaderChip, 'Larch'), findsOneWidget);
       });
 
-      testWidgets('when you tap New chat in Larch in the app bar, '
+      testWidgets("when you choose New chat in the app bar's +, "
           'then a new chat opens in Larch.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
         await tapAndSettle(tester, viewLink('Projects'));
 
-        await tapAndSettle(tester, find.bySemanticsLabel('New chat in Larch'));
+        await chooseNewChat(tester);
+        await settle(tester);
 
         expect(find.widgetWithText(HeaderChip, 'Larch'), findsOneWidget);
       });

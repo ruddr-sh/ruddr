@@ -429,7 +429,7 @@ void main() {
           roleFiles: FakeBackend.shippedRoles,
         ),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.tap(fresh.chip('Coordinator'));
       await settle(tester);

@@ -248,6 +248,54 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-in` (design page 17): Bring in, an arrow into a door.
+  static const bringIn = GlyphData([
+    PathMark(
+      'M9.5 2.8h3.7v10.4H9.5M2 8h7.3M6.5 5l3 3-3 3',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-team` (design page 17): a team, two heads.
+  static const team = GlyphData([
+    CircleMark(6, 5.2, 2.3, stroke: 1.5),
+    PathMark(
+      'M1.8 13c.4-2.4 2.1-3.8 4.2-3.8s3.8 1.4 4.2 3.8',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+    CircleMark(11.4, 5.8, 1.8, stroke: 1.5),
+    PathMark(
+      'M11.6 9.3c1.5.1 2.5 1.2 2.8 3',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-plain` (design page 17): a plain session, a terminal's prompt.
+  static const session = GlyphData([
+    PathMark(
+      'M2.5 3.5h11v9h-11zM4.8 6.4l1.9 1.6-1.9 1.6M8.2 10h3',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-file` (design page 17): a file, its corner folded.
+  static const file = GlyphData([
+    PathMark(
+      'M4 1.8h5.5L12.6 5v9.2H4zM9.3 1.8V5h3.3',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

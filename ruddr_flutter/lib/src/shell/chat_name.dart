@@ -67,7 +67,6 @@ class ChatName extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final editing = useState(false);
     final field = useTextEditingController();
     final focus = useFocusNode(debugLabel: 'Chat name');
@@ -126,48 +125,12 @@ class ChatName extends HookConsumerWidget {
     }, [focus]);
 
     if (editing.value) {
-      return CallbackShortcuts(
-        bindings: {
-          // A keyboard's Enter, as well as the soft keyboard's Done.
-          const SingleActivator(LogicalKeyboardKey.enter): keep,
-          const SingleActivator(LogicalKeyboardKey.numpadEnter): keep,
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              editing.value = false,
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: palette.well,
-            borderRadius: BorderRadius.circular(Radii.control),
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.control),
-            border: PixelBorder.allOf(context, color: palette.line),
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: IntrinsicWidth(
-              child: TextField(
-                controller: field,
-                focusNode: focus,
-                autofocus: true,
-                maxLines: 1,
-                onSubmitted: (_) => keep(),
-                // A touch elsewhere keeps it, as a click does: a field
-                // keeps its focus through a touch outside it.
-                onTapOutside: (_) => focus.unfocus(),
-                cursorColor: palette.ink,
-                // The name's own type, not the field's from the theme.
-                style: style.copyWith(letterSpacing: 0, height: 1.2),
-                decoration: const InputDecoration(
-                  isCollapsed: true,
-                  contentPadding: EdgeInsets.zero,
-                  border: InputBorder.none,
-                ),
-              ),
-            ),
-          ),
-        ),
+      return NameField(
+        field: field,
+        focus: focus,
+        style: style,
+        onKeep: keep,
+        onLeave: () => editing.value = false,
       );
     }
 
@@ -192,5 +155,89 @@ class ChatName extends HookConsumerWidget {
     return FormFactor.of(context) == FormFactor.phone
         ? name
         : Tooltip(message: 'Rename', child: name);
+  }
+}
+
+/// The field a name turns into as you rename it, in its place, as wide as
+/// what is in it: a chat's in its header, on the well inside the line, and
+/// a session's in Bring in's list, [ringed], on the page inside the
+/// accent's ring (design page 17's `.nm.ed`). Enter keeps what you typed,
+/// and so does a touch elsewhere, as a click does; Esc leaves the name as
+/// it was. Its owner keeps what you typed as the focus leaves it.
+class NameField extends StatelessWidget {
+  const NameField({
+    super.key,
+    required this.field,
+    required this.focus,
+    required this.style,
+    required this.onKeep,
+    required this.onLeave,
+    this.ringed = false,
+  });
+
+  final TextEditingController field;
+  final FocusNode focus;
+
+  /// The name's own type, which the field keeps.
+  final TextStyle style;
+
+  /// Keeps what was typed.
+  final VoidCallback onKeep;
+
+  /// Leaves the name as it was.
+  final VoidCallback onLeave;
+
+  /// Whether it is drawn on the page inside the accent's ring.
+  final bool ringed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        // A keyboard's Enter, as well as the soft keyboard's Done.
+        const SingleActivator(LogicalKeyboardKey.enter): onKeep,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): onKeep,
+        const SingleActivator(LogicalKeyboardKey.escape): onLeave,
+      },
+      child: Container(
+        padding: ringed
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: ringed ? palette.page : palette.well,
+          borderRadius: BorderRadius.circular(Radii.control),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.control),
+          border: ringed
+              ? Border.all(color: palette.accent, width: 1.5)
+              : PixelBorder.allOf(context, color: palette.line),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: IntrinsicWidth(
+            child: TextField(
+              controller: field,
+              focusNode: focus,
+              autofocus: true,
+              maxLines: 1,
+              onSubmitted: (_) => onKeep(),
+              // A touch elsewhere keeps it, as a click does: a field keeps
+              // its focus through a touch outside it.
+              onTapOutside: (_) => focus.unfocus(),
+              cursorColor: palette.ink,
+              // The name's own type, not the field's from the theme.
+              style: style.copyWith(letterSpacing: 0, height: 1.2),
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

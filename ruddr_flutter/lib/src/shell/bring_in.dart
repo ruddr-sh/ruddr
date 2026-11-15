@@ -1,0 +1,362 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/found.dart';
+import 'chat_name.dart';
+import 'new_chat.dart';
+import 'open_chat.dart';
+import 'rail_state.dart';
+
+// Bring in (agents.md, *A first start shows your running agents*; design
+// page 17, A first start and Bringing in): your running agents by
+// repository, each brought in with its own Bring in or all at once, one
+// dropped onto another as its member, each saying how it's coming.
+
+/// What Bring in shows while it is open: the sessions it found, the names
+/// you gave them, which one each dropped one is a member of, and those you
+/// brought in, with how each started.
+@immutable
+class BringInState {
+  const BringInState({
+    this.found,
+    this.names = const {},
+    this.drops = const {},
+    this.bringing = const {},
+    this.brought = const {},
+    this.unfolded = const {},
+  });
+
+  /// What it found, by repository; null while it reads them.
+  final List<FoundRepository>? found;
+
+  /// The names you gave, by session.
+  final Map<String, String> names;
+
+  /// Each session dropped onto another, by its session: the one it is a
+  /// member of.
+  final Map<String, String> drops;
+
+  /// The sessions asked to come in that the server hasn't answered yet.
+  final Set<String> bringing;
+
+  /// The sessions brought in, each with its chat and how it started coming.
+  final Map<String, BringInStart> brought;
+
+  /// The repositories, by folder, whose sessions that aren't running show.
+  final Set<String> unfolded;
+
+  /// Whether you brought one in, or asked to: the screen reads Coming in,
+  /// and its Not now reads Done.
+  bool get began => bringing.isNotEmpty || brought.isNotEmpty;
+
+  /// The session [session] found, and its repository.
+  ({FoundAgent agent, FoundRepository repository})? agentOf(String session) {
+    for (final repository in found ?? const <FoundRepository>[]) {
+      for (final agent in repository.agents) {
+        if (agent.session == session) {
+          return (agent: agent, repository: repository);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The sessions dropped onto [session], in the order found.
+  List<String> membersOf(String session) => [
+    for (final MapEntry(:key, :value) in drops.entries)
+      if (value == session) key,
+  ];
+
+  /// The name [agent] shows: yours, else its title or its folder's.
+  String nameOf(FoundAgent agent) => names[agent.session] ?? agent.shownName;
+
+  BringInState copyWith({
+    List<FoundRepository>? found,
+    Map<String, String>? names,
+    Map<String, String>? drops,
+    Set<String>? bringing,
+    Map<String, BringInStart>? brought,
+    Set<String>? unfolded,
+  }) => BringInState(
+    found: found ?? this.found,
+    names: names ?? this.names,
+    drops: drops ?? this.drops,
+    bringing: bringing ?? this.bringing,
+    brought: brought ?? this.brought,
+    unfolded: unfolded ?? this.unfolded,
+  );
+}
+
+/// Bring in, while it is open; null while it isn't. It opens by itself at
+/// launch while the server holds no chat and finds one of yours running,
+/// once, and from + → Bring in… (agents.md, p1 A); Not now and Done leave
+/// it, as opening a chat, a new one or a project's view does.
+final bringInProvider = NotifierProvider<BringIn, BringInState?>(BringIn.new);
+
+class BringIn extends Notifier<BringInState?> {
+  /// Whether launch's list of chats was read, which opens it by itself
+  /// once, with none.
+  var _launched = false;
+
+  @override
+  BringInState? build() {
+    ref.listen(chatsProvider, (_, chats) {
+      if (_launched) return;
+      final listed = chats.value;
+      if (listed == null) return;
+      _launched = true;
+      if (listed.isEmpty) unawaited(_openAtLaunch());
+    }, fireImmediately: true);
+    return null;
+  }
+
+  /// Opens it as + → Bring in… does, in the chat area's place, leaving a
+  /// new chat, the open chat and a project's view, and reads what it finds
+  /// afresh.
+  void open() {
+    ref.read(newChatProvider.notifier).leave();
+    ref.read(openChatIdProvider.notifier).close();
+    ref.read(railProvider.notifier).leavePage();
+    state = const BringInState();
+    unawaited(_read());
+  }
+
+  /// Leaves it, as Not now, Done or Back do. What is coming in goes on.
+  void leave() => state = null;
+
+  /// Opens it at launch, with no chat, once it found one running, unless
+  /// something else opened meanwhile.
+  Future<void> _openAtLaunch() async {
+    final found = await _found();
+    if (!ref.mounted || found == null || state != null) return;
+    if (!found.any((each) => each.agents.any((agent) => agent.running))) {
+      return;
+    }
+    if (ref.read(newChatProvider) != null ||
+        ref.read(openChatIdProvider) != null ||
+        ref.read(openPageProvider) != null) {
+      return;
+    }
+    state = BringInState(found: found);
+  }
+
+  Future<void> _read() async {
+    final found = await _found();
+    final shown = state;
+    if (!ref.mounted || shown == null) return;
+    state = shown.copyWith(found: found ?? const []);
+  }
+
+  /// What the server finds, or null when it can't be asked, which is told.
+  Future<List<FoundRepository>?> _found() async {
+    try {
+      return await ref.read(backendProvider).found();
+    } catch (error, stack) {
+      _report(error, stack, 'reading what Bring in finds');
+      return null;
+    }
+  }
+
+  /// Names [session] [name], folded, or gives it back its title when blank.
+  void rename(String session, String name) {
+    final shown = state;
+    if (shown == null) return;
+    final folded = foldedName(name);
+    state = shown.copyWith(
+      names: {
+        for (final MapEntry(:key, :value) in shown.names.entries)
+          if (key != session) key: value,
+        if (folded.isNotEmpty) session: folded,
+      },
+    );
+  }
+
+  /// Unfolds [repository]'s sessions that aren't running, or folds them.
+  void toggle(String repository) {
+    final shown = state;
+    if (shown == null) return;
+    state = shown.copyWith(
+      unfolded: shown.unfolded.contains(repository)
+          ? {...shown.unfolded}.difference({repository})
+          : {...shown.unfolded, repository},
+    );
+  }
+
+  /// Whether [member] can be dropped onto [onto] (p6 A): another of its
+  /// repository's, which is no one's member, while [member] has no members
+  /// and hasn't been asked to come in.
+  bool canDrop(String member, String onto) {
+    final shown = state;
+    if (shown == null || member == onto) return false;
+    final from = shown.agentOf(member);
+    final to = shown.agentOf(onto);
+    return from != null &&
+        to != null &&
+        identical(from.repository, to.repository) &&
+        !shown.drops.containsKey(onto) &&
+        shown.membersOf(member).isEmpty &&
+        !shown.brought.containsKey(member) &&
+        !shown.bringing.contains(member);
+  }
+
+  /// Makes [member] [onto]'s member, under it; onto one brought in or
+  /// coming, it comes in as its member at once.
+  void drop(String member, String onto) {
+    final shown = state;
+    if (shown == null || !canDrop(member, onto)) return;
+    state = shown.copyWith(drops: {...shown.drops, member: onto});
+    if (shown.brought[onto]?.chat case final coordinator?) {
+      unawaited(_bring(member, coordinator: coordinator));
+    }
+  }
+
+  /// Takes [member], dragged back out, from its coordinator: it comes in
+  /// alone, until it was asked to come in.
+  void undrop(String member) {
+    final shown = state;
+    if (shown == null ||
+        !shown.drops.containsKey(member) ||
+        shown.brought.containsKey(member) ||
+        shown.bringing.contains(member)) {
+      return;
+    }
+    state = shown.copyWith(
+      drops: {
+        for (final MapEntry(:key, :value) in shown.drops.entries)
+          if (key != member) key: value,
+      },
+    );
+  }
+
+  /// Brings [session] in at once, as its Bring in does, then the ones
+  /// dropped onto it as its members; a member comes with its coordinator.
+  Future<void> bringIn(String session) async {
+    final shown = state;
+    if (shown == null) return;
+    if (shown.drops[session] case final coordinator?) {
+      final chat = shown.brought[coordinator]?.chat;
+      if (chat != null) {
+        await _bring(session, coordinator: chat);
+      } else {
+        await bringIn(coordinator);
+      }
+      return;
+    }
+    final members = shown.membersOf(session);
+    // One brought before still brings those of its members left out, as a
+    // refused one, again.
+    final start = shown.brought[session] ?? await _bring(session);
+    if (start == null) return;
+    // Those dropped onto it as it was coming too.
+    await Future.wait([
+      for (final member in {...members, ...?state?.membersOf(session)})
+        _bring(member, coordinator: start.chat),
+    ]);
+  }
+
+  /// Brings every running session in at once, as Bring in all does, each
+  /// member with its coordinator.
+  Future<void> bringInAll() async {
+    final shown = state;
+    if (shown == null) return;
+    final leading = <String>{};
+    for (final repository in shown.found ?? const <FoundRepository>[]) {
+      for (final agent in repository.agents) {
+        final session = agent.session;
+        if (!agent.running ||
+            shown.brought.containsKey(session) ||
+            shown.bringing.contains(session)) {
+          continue;
+        }
+        leading.add(shown.drops[session] ?? session);
+      }
+    }
+    await Future.wait([for (final session in leading) bringIn(session)]);
+  }
+
+  /// Asks the server to bring [session] in, named as its row names it, as
+  /// you named it or else by its title, which the server would otherwise
+  /// take from its first message, and as [coordinator]'s member when
+  /// given; answers how it started, or null when it was refused, which is
+  /// told and gives it its Bring in back.
+  Future<BringInStart?> _bring(String session, {ChatId? coordinator}) async {
+    final shown = state;
+    final found = shown?.agentOf(session);
+    if (shown == null ||
+        found == null ||
+        shown.brought.containsKey(session) ||
+        shown.bringing.contains(session)) {
+      return null;
+    }
+    final agent = found.agent;
+    state = shown.copyWith(bringing: {...shown.bringing, session});
+    try {
+      final start = await ref
+          .read(backendProvider)
+          .bringIn(agent, name: shown.nameOf(agent), coordinator: coordinator);
+      if (!ref.mounted) return start;
+      ref.read(broughtFromProvider.notifier)._keep(start.chat, agent);
+      final now = state;
+      if (now != null) {
+        state = now.copyWith(
+          bringing: {...now.bringing}..remove(session),
+          brought: {...now.brought, session: start},
+        );
+      }
+      return start;
+    } catch (error, stack) {
+      _report(error, stack, 'bringing $session in');
+      final now = state;
+      if (ref.mounted && now != null) {
+        state = now.copyWith(bringing: {...now.bringing}..remove(session));
+      }
+      return null;
+    }
+  }
+
+  void _report(Object error, StackTrace stack, String doing) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+  }
+}
+
+/// The sessions brought in while the window lasts, by their chats, so that
+/// a chat's row coming in names where it comes from (design page 17,
+/// Bringing in); a chat brought in before, as the window started, names
+/// none.
+final broughtFromProvider =
+    NotifierProvider<BroughtFrom, Map<ChatId, FoundAgent>>(BroughtFrom.new);
+
+class BroughtFrom extends Notifier<Map<ChatId, FoundAgent>> {
+  @override
+  Map<ChatId, FoundAgent> build() => const {};
+
+  void _keep(ChatId chat, FoundAgent agent) => state = {...state, chat: agent};
+}
+
+/// How a session brought in is coming, in its row's words (design page 17,
+/// Bringing in): from [place], when it's known, and as [coordinator]'s
+/// member, when it waits for that one.
+String comingLabel(
+  ComingIn coming, {
+  FoundPlace? place,
+  String? coordinator,
+}) => switch (coming) {
+  ComingIn.loading => 'Coming in…',
+  ComingIn.stopping => 'Stopping in ${place?.label ?? 'its place'}, then in',
+  ComingIn.afterTurn =>
+    'Busy in ${place?.label ?? 'its place'}: in after its turn',
+  ComingIn.onceClosed =>
+    'Close it in ${place?.label ?? 'its place'} and it comes in',
+  ComingIn.afterCoordinator => 'In with ${coordinator ?? 'its coordinator'}',
+};

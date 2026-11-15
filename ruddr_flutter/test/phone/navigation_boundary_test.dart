@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +33,7 @@ void main() {
       'then it closes the sheet before it discards the chat.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await settle(tester);
     tester.testTextInput.hide();
     await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
@@ -146,7 +145,7 @@ void main() {
         backend: FakeBackend(chats: chats),
         frame: FakeFrame(),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       final chip = find.widgetWithText(HeaderChip, 'Folder 0');
       final titleBar = tester.getRect(find.byType(TitleBar));

@@ -46,6 +46,25 @@ enum AgentKind {
   final String label;
 }
 
+/// How a session brought in is coming (S100; agents.md, *No form*): where it
+/// runs, it waits until it can come in, then resumes here.
+enum ComingIn {
+  /// Resuming here: in once its agent has loaded the session.
+  loading,
+
+  /// An idle Claude session, stopping where it runs, then resumed here.
+  stopping,
+
+  /// A busy Claude session: stopped where it runs once its turn there ends.
+  afterTurn,
+
+  /// A Codex session open elsewhere: resumed here once you close it there.
+  onceClosed,
+
+  /// Dropped onto a chat still coming in: in as its member once that one is.
+  afterCoordinator,
+}
+
 /// What an agent runs on (picker.md): one of its agent's models, and an
 /// effort.
 @immutable
@@ -317,6 +336,7 @@ class Chat {
     this.pick,
     this.newsThread,
     this.archivedAt,
+    this.comingIn,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -530,6 +550,10 @@ class Chat {
   /// Reopen; null for every chat not archived.
   final DateTime? archivedAt;
 
+  /// How its session, brought in, is coming (S100), until its agent is in;
+  /// null for every chat in.
+  final ComingIn? comingIn;
+
   /// Whether it is archived.
   bool get archived => archivedAt != null;
 
@@ -639,6 +663,8 @@ class Chat {
     Object? pick = _same,
     Object? newsThread = _same,
     Object? archivedAt = _same,
+    Object? comingIn = _same,
+    List<Member>? members,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -668,7 +694,7 @@ class Chat {
         : stopForward as String?,
     coordinator: coordinator,
     memberName: memberName,
-    members: members,
+    members: members ?? this.members,
     context: context ?? this.context,
     turnEndedAt: turnEndedAt ?? this.turnEndedAt,
     cacheWarmUntil: cacheWarmUntil ?? this.cacheWarmUntil,
@@ -699,6 +725,9 @@ class Chat {
     archivedAt: identical(archivedAt, _same)
         ? this.archivedAt
         : archivedAt as DateTime?,
+    comingIn: identical(comingIn, _same)
+        ? this.comingIn
+        : comingIn as ComingIn?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -741,6 +770,7 @@ class Chat {
     pick: pick,
     newsThread: newsThread,
     archivedAt: archivedAt,
+    comingIn: comingIn,
   );
 }
 

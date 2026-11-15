@@ -8,6 +8,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/found.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -530,6 +531,26 @@ final class ServerBackend implements Backend {
   /// Answered once it's forgotten: its row goes from the list.
   @override
   Future<void> deleteChat(ChatId chat) => _api.deleteChat(chat.value);
+
+  @override
+  Future<List<FoundRepository>> found() async =>
+      List.unmodifiable((await _api.found()).map(foundRepositoryOf));
+
+  /// Answered once its chat stands: its row tells the rest.
+  @override
+  Future<BringInStart> bringIn(
+    FoundAgent agent, {
+    String? name,
+    ChatId? coordinator,
+  }) async {
+    final start = await _api.bringInFound(
+      bringInRequestOf(agent, name: name, coordinator: coordinator),
+    );
+    return BringInStart(
+      chat: ChatId(start.chatId),
+      coming: comingInOf(start.coming),
+    );
+  }
 
   /// Answered once the pauses are under way: the rows say the rest, each
   /// held by it (S95); the server's refusal while an agent is blocked, as

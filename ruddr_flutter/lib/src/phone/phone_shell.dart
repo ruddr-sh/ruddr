@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../shell/agent_card.dart';
+import '../shell/bring_in.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
@@ -26,6 +27,7 @@ import '../theme/palette.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/zoom.dart';
+import 'bring_in_screen.dart';
 import 'chat_screen.dart';
 import 'decision_screen.dart';
 import 'emergency_screen.dart';
@@ -86,6 +88,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The agent's screen over its chat: one at most, as on the desktop.
   static const _screen = ValueKey(EmergencyScreen);
 
+  /// Bring in, over Home (design page 17's phone).
+  static const _bringIn = ValueKey(BringInScreen);
+
   /// A chat's pages, and a page full screen, over what opened them (L56);
   /// the pages from the chat's app bar's Pages.
   static const _pages = ValueKey(PagesScreen);
@@ -133,6 +138,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final screen = ref.watch(openScreenProvider);
     final decision = ref.watch(phoneDecisionProvider);
     final view = ref.watch(openPageProvider);
+    final bringing = ref.watch(
+      bringInProvider.select((shown) => shown != null),
+    );
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
@@ -222,6 +230,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         key: _home,
                         child: BetweenBars(child: Home()),
                       ),
+                      if (bringing)
+                        PhonePage(
+                          key: _bringIn,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a decision is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  ref.read(bringInProvider) != null,
+                              child: const BringInScreen(),
+                            ),
+                          ),
+                        ),
                       if (under != null)
                         PhonePage(
                           key: ValueKey<Object?>(keys[under.id] ?? under.id),
@@ -440,6 +463,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    if (page.key == _bringIn) {
+      ref.read(bringInProvider.notifier).leave();
+      return;
+    }
     if (page.key is _DecisionKey) {
       ref.read(phoneDecisionProvider.notifier).close();
       return;

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/found.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -16,6 +18,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
+import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
 import 'message_text.dart';
@@ -100,11 +103,25 @@ class ChatList extends ConsumerWidget {
   }
 }
 
-/// What a chat's row says under its name, on one line in [style]: why its
+/// What a chat's row says under its name, on one line in [style]: how its
+/// session is coming, while it comes in (S100), from [from], where it was
+/// found, and after [coordinator], the chat it waits for, else why its
 /// agent stopped, while it is stopped, else which thread has news for you
 /// until you read it (threads.md, *The list's dot*; the coordinator's p5),
-/// else its latest message, as its bubble reads it (A69).
-Widget latestOf(Chat chat, TextStyle style) => switch (chat) {
+/// else its latest message, as its bubble reads it (A69), and before its
+/// first, where it came in from, once in (page 17's Bringing in).
+Widget latestOf(
+  Chat chat,
+  TextStyle style, {
+  FoundAgent? from,
+  String? coordinator,
+}) => switch (chat) {
+  Chat(:final comingIn?) => Text(
+    comingLabel(comingIn, place: from?.place, coordinator: coordinator),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
   Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
     '${stopReason(stop, kind)}.',
     maxLines: 1,
@@ -114,6 +131,12 @@ Widget latestOf(Chat chat, TextStyle style) => switch (chat) {
   Chat(:final newsThread?, :final memberName) => Text(
     'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
     '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  Chat(latest: null || '') when from?.place != null => Text(
+    'Came in from ${from!.place!.label}',
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -222,6 +245,18 @@ class ChatRow extends HookConsumerWidget {
     final menuAsked = useState(0);
     final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
+    // Coming in, where it was found, and the chat it waits for (S100).
+    final from = ref.watch(broughtFromProvider.select((from) => from[chat.id]));
+    final coordinatorName = chat.comingIn == ComingIn.afterCoordinator
+        ? ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == chat.coordinator)
+                  .firstOrNull
+                  ?.name,
+            ),
+          )
+        : null;
     // While it carries its dot, whatever marks it, its name is bold beside
     // it, and both end together.
     final marked = rowMarkOf(ref, chat) != null;
@@ -381,6 +416,8 @@ class ChatRow extends HookConsumerWidget {
                                   child: latestOf(
                                     chat,
                                     muted.copyWith(fontSize: sizes.rowText),
+                                    from: from,
+                                    coordinator: coordinatorName,
                                   ),
                                 ),
                               ),

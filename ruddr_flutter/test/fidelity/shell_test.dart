@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +25,7 @@ Future<void> openNewChatsRoles(
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(findGlyph(Glyphs.plus));
+  await chooseNewChat(tester);
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);

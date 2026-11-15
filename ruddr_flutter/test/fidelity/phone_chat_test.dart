@@ -5,7 +5,6 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -426,7 +425,7 @@ void main() {
       backend: FakeBackend(chats: ChatState.chats),
       seeds: () => 'as56',
     );
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();
@@ -446,7 +445,7 @@ void main() {
       backend: FakeBackend(chats: ChatState.chats),
       seeds: () => 'as56',
     );
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();
@@ -468,7 +467,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.chats),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -495,7 +494,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.chats),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -546,7 +545,7 @@ void main() {
         ),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -597,7 +596,7 @@ void main() {
         ),
         seeds: () => 'as56',
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();

@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
@@ -21,8 +22,10 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -221,12 +224,37 @@ Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await ctrlEnter(tester);
 }
 
-/// Taps + above the list, and lets the frame after it come, in which the
-/// new chat's composer takes the focus.
+/// Chooses New chat in +'s menu above the list, or in its sheet on the
+/// phone, and lets the frame after it come, in which the new chat's
+/// composer takes the focus.
 Future<void> tapPlus(WidgetTester tester) async {
-  await tester.tap(findGlyph(Glyphs.plus));
+  await chooseNewChat(tester);
   await tester.pump();
   await tester.pump();
+}
+
+/// + above the list, or in the phone's app bar over Home.
+Finder get plusButton => find.descendant(
+  of: find.byType(PlusMenu),
+  matching: find.byType(IconButtonGhost),
+);
+
+/// Opens +'s menu, or its sheet on the phone, letting it open, and chooses
+/// New chat in it.
+Future<void> chooseNewChat(WidgetTester tester) =>
+    chooseInPlus(tester, 'New chat');
+
+/// Opens +'s menu, or its sheet on the phone, letting it open, and chooses
+/// [item] in it.
+Future<void> chooseInPlus(WidgetTester tester, String item) async {
+  await tester.tap(plusButton);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is MenuItem && widget.label == item,
+    ),
+  );
 }
 
 /// Finds where [data] is drawn.

@@ -26,6 +26,8 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart';
+import 'bring_in.dart';
+import 'bring_in_view.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
@@ -124,7 +126,13 @@ class ChatArea extends HookConsumerWidget {
     final rise = useRef(0.0);
     if (shown != last.value) rise.value = _riseOf(last.value, shown);
     last.value = shown;
+    final bringing = ref.watch(
+      bringInProvider.select((shown) => shown != null),
+    );
     final Widget view = switch ((draft, chat)) {
+      // Bring in, in place of a chat, a new one or a project's view, which
+      // it leaves as it opens (design page 17, A first start).
+      _ when bringing => const BringInView(key: ValueKey(BringInView)),
       // A new chat keeps its key once it starts, so its chat carries on in
       // place: the same key, of the same type.
       (final draft?, _) => _ChatOrScreen(

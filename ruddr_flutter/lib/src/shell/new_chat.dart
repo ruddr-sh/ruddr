@@ -9,6 +9,7 @@ import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
+import 'bring_in.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -258,6 +259,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = draft;
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
+    ref.read(bringInProvider.notifier).leave();
     ref.invalidate(agentModelsProvider);
     unawaited(_readRoles(draft.key));
   }

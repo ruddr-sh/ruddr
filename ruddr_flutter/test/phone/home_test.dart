@@ -1,11 +1,9 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
-import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/fold.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -90,25 +88,19 @@ void main() {
     );
   });
 
-  testWidgets('Given Home with its New chat button, '
+  testWidgets('Given Home with its + button, '
       'when you tap just outside its drawing within its touch area, '
-      'then a new chat is pushed.', (tester) async {
+      'then its sheet rises with New chat.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-    final button = tester.getRect(
-      find.ancestor(
-        of: findGlyph(Glyphs.plus),
-        matching: find.byType(IconButtonGhost),
-      ),
-    );
+    final button = tester.getRect(plusButton);
 
     await tester.tapAt(Offset(button.left - 4, button.center.dy));
     await settle(tester);
 
     expect(
-      find.descendant(
-        of: find.byType(ChatScreen),
-        matching: find.text('New chat'),
+      find.byWidgetPredicate(
+        (widget) => widget is MenuItem && widget.label == 'New chat',
       ),
       findsOneWidget,
     );

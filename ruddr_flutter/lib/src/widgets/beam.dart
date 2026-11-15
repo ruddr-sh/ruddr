@@ -52,6 +52,18 @@ abstract final class AvatarPalettes {
     Color(0xFF8DD5CB),
   ];
 
+  /// An agent's of a repository with no project yet, as Bring in lists it:
+  /// slate's five, #6B7280's as design page 17's round 2's `family()` makes
+  /// them (a tint, a dark, the colour, a lighter one and a light one), a
+  /// grey of its own, never a project's.
+  static const slate = [
+    Color(0xFFDADBDD),
+    Color(0xFF2F3237),
+    Color(0xFF6B7280),
+    Color(0xFF9096A2),
+    Color(0xFFB9BBC1),
+  ];
+
   /// The colours of the avatars of a project with [palette], the key the
   /// server gives it.
   static List<Color> of(ProjectPalette palette) => switch (palette) {

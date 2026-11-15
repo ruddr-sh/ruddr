@@ -77,7 +77,7 @@ void main() {
       'then the incoming chat keeps its own folder.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-    await tester.tap(findGlyph(Glyphs.plus));
+    await chooseNewChat(tester);
     await settle(tester);
     await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
     await settle(tester);

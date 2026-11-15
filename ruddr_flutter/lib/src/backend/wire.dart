@@ -7,6 +7,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/found.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -140,6 +141,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     pick: runsOnOf(row.pick),
     // Archived, at the list's foot until Reopen (S101).
     archivedAt: row.archivedAt,
+    // Brought in, how its session is coming until its agent is in (S100).
+    comingIn: comingInOf(row.comingIn),
     // The thread its line names while its agent's message there is one
     // you haven't read (S94; threads.md, *The list's dot*).
     newsThread: switch (row.newsThread) {
@@ -672,6 +675,77 @@ wire.AgentKind wireKindOf(AgentKind kind) => switch (kind) {
   AgentKind.claude => wire.AgentKind.claude,
   AgentKind.codex => wire.AgentKind.codex,
 };
+
+/// How a session brought in is coming, as the window tells it: one the
+/// server can't name yet loads.
+ComingIn? comingInOf(wire.ComingIn? coming) => switch (coming) {
+  null => null,
+  wire.ComingIn.stopping => ComingIn.stopping,
+  wire.ComingIn.afterTurn => ComingIn.afterTurn,
+  wire.ComingIn.onceClosed => ComingIn.onceClosed,
+  wire.ComingIn.afterCoordinator => ComingIn.afterCoordinator,
+  wire.ComingIn.loading || wire.ComingIn.unknown => ComingIn.loading,
+};
+
+/// [repository], one of Bring in's (S100), as the window lists it.
+FoundRepository foundRepositoryOf(wire.FoundRepository repository) =>
+    FoundRepository(
+      name: repository.name,
+      folder: repository.folder,
+      projectId: switch (repository.projectId) {
+        final id? => ProjectId(id),
+        null => null,
+      },
+      agents: List.unmodifiable(repository.agents.map(foundAgentOf)),
+    );
+
+/// [agent], a session Bring in found, as the window lists it: a place the
+/// server can't name is none, and a state it can't tell, not running.
+FoundAgent foundAgentOf(wire.FoundAgent agent) => FoundAgent(
+  kind: kindOf(agent.kind),
+  session: agent.session,
+  folder: agent.folder,
+  via: switch (agent.via) {
+    wire.FoundVia.worktree => FoundVia.worktree,
+    wire.FoundVia.clone => FoundVia.clone,
+    wire.FoundVia.folder => FoundVia.folder,
+    wire.FoundVia.main || wire.FoundVia.unknown => FoundVia.main,
+  },
+  title: agent.title,
+  lastActivityAt: agent.lastActivityAt,
+  state: switch (agent.state) {
+    wire.SessionState.runningIdle => FoundState.idle,
+    wire.SessionState.runningBusy => FoundState.busy,
+    wire.SessionState.open => FoundState.open,
+    wire.SessionState.notRunning ||
+    wire.SessionState.unknown => FoundState.notRunning,
+  },
+  place: switch (agent.place) {
+    wire.FoundPlace.herdr => FoundPlace.herdr,
+    wire.FoundPlace.orca => FoundPlace.orca,
+    wire.FoundPlace.codexDesktop => FoundPlace.codexDesktop,
+    wire.FoundPlace.terminal => FoundPlace.terminal,
+    wire.FoundPlace.unknown || null => null,
+  },
+  placeName: agent.placeName,
+  seed: agent.avatarSeed,
+);
+
+/// The request that brings [agent] in, the app's way (S100): in its folder,
+/// with the face it was listed with, named [name] when you gave it one, and
+/// with [coordinator] as that chat's member.
+wire.LaunchRequest bringInRequestOf(
+  FoundAgent agent, {
+  String? name,
+  ChatId? coordinator,
+}) => wire.LaunchRequest(
+  kind: wireKindOf(agent.kind),
+  cwd: agent.folder,
+  session: agent.session,
+  avatarSeed: agent.seed,
+  name: name,
+  coordinatorChatId: coordinator?.value,
+);
 
 /// [role] as New chat's role chip offers it: its name, and the agent its file
 /// names.

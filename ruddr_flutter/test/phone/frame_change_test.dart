@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -257,7 +256,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
       await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
@@ -286,7 +285,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
       await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
@@ -317,7 +316,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
       await settle(tester);
@@ -344,7 +343,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
       await settle(tester);

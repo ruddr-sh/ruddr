@@ -374,7 +374,7 @@ void main() {
       );
     });
 
-    testWidgets('when you tap +, '
+    testWidgets("when you choose New chat in +'s menu, "
         'then a new chat opens in field_notebook, among its chats.', (
       tester,
     ) async {
@@ -382,12 +382,7 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await showProject(tester, Projects.fieldNotebook.id);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(Rail),
-          matching: findGlyph(Glyphs.plus),
-        ),
-      );
+      await chooseNewChat(tester);
       await settle(tester);
 
       expect(find.widgetWithText(HeaderChip, 'field_notebook'), findsOneWidget);

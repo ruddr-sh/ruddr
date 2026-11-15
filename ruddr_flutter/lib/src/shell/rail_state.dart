@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/project.dart';
+import 'bring_in.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 
@@ -93,6 +94,7 @@ class RailViews extends Notifier<RailState> {
 
   void _open(ProjectId? project, {required bool overview}) {
     ref.read(newChatProvider.notifier).leave();
+    ref.read(bringInProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: project ?? state.project,
@@ -111,6 +113,7 @@ class RailViews extends Notifier<RailState> {
   /// nothing to goes away, as when you open another chat.
   void openPage(ProjectPage page) {
     ref.read(newChatProvider.notifier).leave();
+    ref.read(bringInProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: state.project,

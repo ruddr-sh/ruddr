@@ -8,6 +8,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/found.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -155,6 +156,23 @@ abstract interface class Backend {
   /// and decisions stay with the project, and its session is never
   /// deleted.
   Future<void> deleteChat(ChatId chat);
+
+  /// Bring in's list (S100; agents.md, *A first start shows your running
+  /// agents*): every Claude and Codex session of yours no chat holds, by
+  /// repository, each with where it runs, how it stands, its title and its
+  /// face.
+  Future<List<FoundRepository>> found();
+
+  /// Brings [agent] in (S100; agents.md, *No form*), named [name] when you
+  /// gave it one, else after its title, with its face; with [coordinator],
+  /// as that chat's member. Answered once its chat stands, with how its
+  /// session is coming, which its chat's row then tells until it's in
+  /// ([Chat.comingIn]).
+  Future<BringInStart> bringIn(
+    FoundAgent agent, {
+    String? name,
+    ChatId? coordinator,
+  });
 
   /// Pause all, the handbrake (S95; shell.md, *A handbrake, not a button*):
   /// every running agent pauses at once, each as [pause] pauses one, its

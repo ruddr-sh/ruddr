@@ -128,6 +128,28 @@ class FakeApi implements ServerApi {
   Future<void> deleteChat(int chatId) async =>
       calls.add(['deleteChat', chatId]);
 
+  /// What [found] answers: Bring in's list.
+  var foundRepositories = <wire.FoundRepository>[];
+
+  @override
+  Future<List<wire.FoundRepository>> found() async {
+    calls.add(['found']);
+    return foundRepositories;
+  }
+
+  /// What [bringInFound] answers.
+  var broughtIn = wire.BringInStart(
+    outcome: wire.BringInOutcome.broughtIn,
+    chatId: 21,
+    coming: wire.ComingIn.stopping,
+  );
+
+  @override
+  Future<wire.BringInStart> bringInFound(wire.LaunchRequest request) async {
+    calls.add(['bringInFound', request]);
+    return broughtIn;
+  }
+
   @override
   Future<wire.AgentView> resume(int chatId) async {
     calls.add(['resume', chatId]);

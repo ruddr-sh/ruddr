@@ -1,7 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +41,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
 
         expect(
@@ -59,7 +58,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
 
         expect(cutShort(tester, longName), isTrue);
@@ -69,7 +68,7 @@ void main() {
           'then its menu opens.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
 
         await tester.tap(chip('Coordinator'));
@@ -90,7 +89,7 @@ void main() {
         setWindowSize(tester, const Size(700, 800));
         await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
 
         expect(
@@ -107,7 +106,7 @@ void main() {
         setWindowSize(tester, const Size(700, 800));
         await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-        await tester.tap(findGlyph(Glyphs.plus));
+        await chooseNewChat(tester);
         await settle(tester);
 
         expect(cutShort(tester, longName), isTrue);
@@ -123,7 +122,7 @@ void main() {
       setWindowSize(tester, const Size(1000, 800));
       await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
 
       expect(cutShort(tester, 'named after your first message'), isTrue);

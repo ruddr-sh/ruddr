@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../shell/agent_card_test.dart'
     show agentAvatar, inCard, pick, ringOf, rowsOf;
@@ -143,7 +142,7 @@ void main() {
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
 
       await tester.tap(runsOnChip);
@@ -166,7 +165,7 @@ void main() {
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
 
       await tester.tap(runsOnChip);
@@ -186,7 +185,7 @@ void main() {
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tester.tap(findGlyph(Glyphs.plus));
+      await chooseNewChat(tester);
       await settle(tester);
       await openRunsOn(tester);
       final card = find.byType(NewChatCard);

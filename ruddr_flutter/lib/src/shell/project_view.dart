@@ -734,7 +734,7 @@ class TreeRowFrame extends HookWidget {
                 width: 12,
                 bottom: height / 2,
                 child: CustomPaint(
-                  painter: _Hang(
+                  painter: HangLine(
                     color: palette.line2,
                     ratio: lineRatioOf(context),
                   ),
@@ -775,10 +775,11 @@ class TreeRowFrame extends HookWidget {
 }
 
 /// The line a member's row hangs from: down from above it, then along to
-/// it, with a rounded corner. Where it has a [ratio], on whole pixels of the
-/// screen, as [PixelBorder] draws a box's sides and corners.
-class _Hang extends CustomPainter {
-  const _Hang({required this.color, required this.ratio});
+/// it, with a rounded corner, in the Overview's tree and in Bring in's list.
+/// Where it has a [ratio], on whole pixels of the screen, as [PixelBorder]
+/// draws a box's sides and corners.
+class HangLine extends CustomPainter {
+  const HangLine({required this.color, required this.ratio});
 
   final Color color;
 
@@ -854,7 +855,7 @@ class _Hang extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Hang oldDelegate) =>
+  bool shouldRepaint(HangLine oldDelegate) =>
       oldDelegate.color != color || oldDelegate.ratio != ratio;
 }
 

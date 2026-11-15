@@ -1393,11 +1393,14 @@ class SheetPanel extends StatelessWidget {
 /// longer than the menu holds end in …. One with a glyph and nothing to do
 /// is drawn off, dimmed, as a live page's Forward with nowhere to go
 /// (design page 19's `.mi.off`). One [negative], as Delete, is in the
-/// negative's ink, its glyph too (design page 17's `.menu-i.neg`).
+/// negative's ink, its glyph too (design page 17's `.menu-i.neg`). One with
+/// a [detail] says it under its words, as +'s items do (design page 17's
+/// `.menu.plus`), as tall as its two lines.
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
     required this.label,
+    this.detail,
     this.chosen = false,
     this.glyph,
     this.onTap,
@@ -1406,6 +1409,9 @@ class MenuItem extends StatefulWidget {
   });
 
   final String label;
+
+  /// What it does, in a line of its own under [label], muted.
+  final String? detail;
 
   /// Whether it does what can't be undone, in the negative's ink.
   final bool negative;
@@ -1433,6 +1439,21 @@ class _MenuItemState extends State<MenuItem> {
     final palette = Palette.of(context);
     final tappable = widget.onTap != null;
     final off = !tappable && widget.glyph != null;
+    final detail = widget.detail;
+    final label = Text(
+      widget.label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontWeight: widget.chosen ? FontWeight.w500 : null,
+        color: off
+            ? palette.ink4
+            : widget.negative
+            ? palette.negative
+            : null,
+      ),
+    );
     return TouchTarget(
       active: tappable,
       child: MouseRegion(
@@ -1445,8 +1466,10 @@ class _MenuItemState extends State<MenuItem> {
           child: StateFade(
             on: _hovered && tappable,
             builder: (context, t, row) => Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              height: detail == null ? 28 : null,
+              padding: detail == null
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
               decoration: BoxDecoration(
                 color: widget.chosen
                     ? palette.accentSoft
@@ -1458,26 +1481,33 @@ class _MenuItemState extends State<MenuItem> {
               child: row,
             ),
             child: Row(
+              crossAxisAlignment: detail == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
               children: [
-                SizedBox.square(
-                  dimension: 14,
-                  child: switch ((widget.chosen, widget.glyph)) {
-                    (true, _) => Glyph(
-                      Glyphs.check,
-                      size: 14,
-                      color: palette.ink,
-                    ),
-                    (false, final glyph?) => Glyph(
-                      glyph,
-                      size: 14,
-                      color: off
-                          ? palette.ink4
-                          : widget.negative
-                          ? palette.negative
-                          : palette.ink3,
-                    ),
-                    _ => null,
-                  },
+                Padding(
+                  // Beside its words' first line, with a detail under them.
+                  padding: EdgeInsets.only(top: detail == null ? 0 : 2),
+                  child: SizedBox.square(
+                    dimension: 14,
+                    child: switch ((widget.chosen, widget.glyph)) {
+                      (true, _) => Glyph(
+                        Glyphs.check,
+                        size: 14,
+                        color: palette.ink,
+                      ),
+                      (false, final glyph?) => Glyph(
+                        glyph,
+                        size: 14,
+                        color: off
+                            ? palette.ink4
+                            : widget.negative
+                            ? palette.negative
+                            : palette.ink3,
+                      ),
+                      _ => null,
+                    },
+                  ),
                 ),
                 const SizedBox(width: 8),
                 // The check, for a screen reader: the item reads as selected,
@@ -1485,20 +1515,26 @@ class _MenuItemState extends State<MenuItem> {
                 Expanded(
                   child: Semantics(
                     selected: widget.chosen ? true : null,
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: widget.chosen ? FontWeight.w500 : null,
-                        color: off
-                            ? palette.ink4
-                            : widget.negative
-                            ? palette.negative
-                            : null,
-                      ),
-                    ),
+                    child: detail == null
+                        ? label
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 1,
+                            children: [
+                              label,
+                              Text(
+                                detail,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: FontSizes.xs,
+                                  color: palette.ink3,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
                 ?widget.trailing,

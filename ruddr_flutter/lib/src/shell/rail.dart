@@ -13,9 +13,11 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'bring_in.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
 import 'decisions_state.dart';
@@ -41,11 +43,7 @@ class Rail extends ConsumerWidget {
     final palette = Palette.of(context);
     // A desktop's window has its bar in the rail's top row, which + ends.
     final bar = ref.watch(windowFrameProvider) != null;
-    final newChat = IconButtonGhost(
-      glyph: Glyphs.plus,
-      label: 'New chat',
-      onPressed: ref.read(newChatProvider.notifier).open,
-    );
+    const newChat = PlusMenu();
     // As wide as the window's body gives it ([WindowBody]): as drawn, or
     // as a drag on its line left it.
     return Container(
@@ -92,6 +90,53 @@ class Rail extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           const Expanded(child: _Views()),
+        ],
+      ),
+    );
+  }
+}
+
+/// + above the list, and in the phone's app bar over Home, at the form
+/// factor's size unless [small] (design page 17, +): its menu of what you
+/// can start, in plain words, each with what it does under it, New chat and
+/// Bring in…; New team… and Roles and teams come with their sheets (A90).
+/// On the phone, its sheet.
+class PlusMenu extends ConsumerWidget {
+  const PlusMenu({super.key, this.small = true});
+
+  /// Whether it is the small icon button, as above the rail's list.
+  final bool small;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Popover(
+      anchor: (context, toggle) => IconButtonGhost(
+        glyph: Glyphs.plus,
+        label: 'New',
+        small: small,
+        onPressed: toggle,
+      ),
+      panel: (context, close) => MenuPanel(
+        width: 300,
+        children: [
+          MenuItem(
+            glyph: Glyphs.plus,
+            label: 'New chat',
+            detail: 'A new session with or without a role',
+            onTap: () {
+              close();
+              ref.read(newChatProvider.notifier).open();
+            },
+          ),
+          MenuItem(
+            glyph: Glyphs.bringIn,
+            label: 'Bring in…',
+            detail: 'Import agents you run somewhere else',
+            onTap: () {
+              close();
+              ref.read(bringInProvider.notifier).open();
+            },
+          ),
         ],
       ),
     );

@@ -1,0 +1,997 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/found.dart';
+import '../model/project.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/whole_pixels.dart';
+import 'attention.dart';
+import 'bring_in.dart';
+import 'chat_name.dart';
+import 'project_view.dart';
+import 'time.dart';
+
+/// Bring in in the chat area's place (design page 17, A first start and
+/// Bringing in): what Ruddr found, by repository, beside the aside saying
+/// they stay Claude's and Codex's, over its foot, with Not now or Done and
+/// Bring in all. Your running agents, until you bring one in; then Coming
+/// in.
+class BringInView extends ConsumerWidget {
+  const BringInView({super.key});
+
+  /// How wide the aside is (`.ob`'s second column).
+  static const _aside = 300.0;
+
+  /// How wide the list is at least beside the aside, which leaves where
+  /// the window is narrower (A89b's round 2).
+  static const _least = 460.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final shown = ref.watch(bringInProvider);
+    if (shown == null) return const SizedBox.expand();
+    final count = FoundCount.of(ref, shown);
+    return ColoredBox(
+      color: palette.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(32, 28, 32, 0),
+              // The aside only where it leaves the list its room.
+              child: LayoutBuilder(
+                builder: (context, room) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            shown.began ? 'Coming in' : 'Your running agents',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -.22,
+                              color: palette.ink,
+                            ),
+                          ),
+                          if (shown.found != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              count.sub,
+                              style: TextStyle(
+                                fontSize: FontSizes.m,
+                                height: 1.5,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Glyph(Glyphs.team, size: 14, color: palette.ink3),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Drop one onto another to make it its '
+                                  'member; drag it back out and it comes in '
+                                  'alone.',
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    color: palette.ink3,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          const Expanded(
+                            child: SingleChildScrollView(child: FoundList()),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (room.maxWidth >= _least + 28 + _aside) ...[
+                      const SizedBox(width: 28),
+                      const SizedBox(width: _aside, child: _Theirs()),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            height: 60,
+            margin: const EdgeInsets.symmetric(horizontal: 32),
+            decoration: BoxDecoration(
+              border: PixelBorder.of(
+                context,
+                top: BorderSide(color: palette.line),
+              ),
+            ),
+            child: Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Text(
+                    count.foot,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+                if (shown.began)
+                  Button(
+                    label: 'Done',
+                    onPressed: ref.read(bringInProvider.notifier).leave,
+                  )
+                else
+                  Button(
+                    label: 'Not now',
+                    look: ButtonLook.ghost,
+                    onPressed: ref.read(bringInProvider.notifier).leave,
+                  ),
+                if (count.toBring > 0)
+                  Button(
+                    label: 'Bring in all ${count.toBring}',
+                    glyph: Glyphs.bringIn,
+                    look: ButtonLook.primary,
+                    onPressed: ref.read(bringInProvider.notifier).bringInAll,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The aside beside the list (`.yours`): that they stay Claude's and
+/// Codex's, the same sessions, with nothing global changed.
+class _Theirs extends StatelessWidget {
+  const _Theirs();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    Widget item(GlyphData glyph, String head, String line) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Glyph(glyph, size: 14, color: palette.ink2),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$head\n',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+                TextSpan(text: line),
+              ],
+            ),
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.5,
+              color: palette.ink3,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 56),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          Text(
+            "Still Claude's and Codex's".toUpperCase(),
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .06 * FontSizes.s,
+              color: palette.ink3,
+            ),
+          ),
+          item(
+            Glyphs.session,
+            'Plain sessions',
+            'The same sessions, in their folders: Claude and Codex resume '
+                'them anywhere, as before. Ruddr adds nothing to them.',
+          ),
+          item(
+            Glyphs.file,
+            'Nothing global changes',
+            "Ruddr's hooks come with each launch it makes, never in your "
+                'settings.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How many Bring in found and brought in, and what it says of them.
+@immutable
+class FoundCount {
+  const FoundCount._({
+    required this.running,
+    required this.repositories,
+    required this.resting,
+    required this.inNow,
+    required this.coming,
+    required this.toBring,
+  });
+
+  /// [shown]'s counts, its chats' rows telling which are in.
+  factory FoundCount.of(WidgetRef ref, BringInState shown) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    var running = 0, repositories = 0, resting = 0, toBring = 0;
+    for (final repository in shown.found ?? const <FoundRepository>[]) {
+      final runs = repository.agents.where((agent) => agent.running).length;
+      running += runs;
+      if (runs > 0) repositories++;
+      resting += repository.agents.length - runs;
+      toBring += repository.agents
+          .where(
+            (agent) =>
+                agent.running &&
+                !shown.brought.containsKey(agent.session) &&
+                !shown.bringing.contains(agent.session),
+          )
+          .length;
+    }
+    // One whose agent stopped is neither in nor coming.
+    var inNow = 0, ended = 0;
+    for (final start in shown.brought.values) {
+      if (endedOf(start, chats) != null) {
+        ended++;
+      } else if (comingOf(start, chats) == null) {
+        inNow++;
+      }
+    }
+    return FoundCount._(
+      running: running,
+      repositories: repositories,
+      resting: resting,
+      inNow: inNow,
+      coming: shown.brought.length - inNow - ended + shown.bringing.length,
+      toBring: toBring,
+    );
+  }
+
+  /// How many run, in how many repositories, and how many don't.
+  final int running, repositories, resting;
+
+  /// How many of those brought in are in, and how many are coming.
+  final int inNow, coming;
+
+  /// How many running ones Bring in all takes.
+  final int toBring;
+
+  /// The line under the heading: what was found, or how many are in.
+  String get sub {
+    if (inNow + coming > 0) {
+      final are = inNow == 1 ? 'is' : 'are';
+      final first = inNow == 0 ? '' : '${_upper(_words(inNow))} $are in. ';
+      if (coming == 0) return '${first}You can close this.';
+      final one = coming == 1;
+      return '${first}The ${_words(coming)} still '
+          'busy or open elsewhere ${one ? 'comes' : 'come'} in by '
+          '${one ? 'itself' : 'themselves'} once ${one ? "it's" : "they're"} '
+          'free; you can close this.';
+    }
+    final beside = switch (resting) {
+      0 => '',
+      1 => ", beside 1 session that isn't",
+      _ => ", beside $resting sessions that aren't",
+    };
+    return 'Ruddr found $running running in $repositories '
+        '${repositories == 1 ? 'repository' : 'repositories'}$beside. Bring '
+        'only a few or all at once. You can always bring the others later '
+        'if you need.';
+  }
+
+  /// The foot's line: how many wait under their repositories, or how many
+  /// are in and coming.
+  String get foot {
+    if (inNow + coming > 0) {
+      return [
+        if (inNow > 0) '$inNow in',
+        if (coming > 0) '$coming coming in',
+      ].join(' · ');
+    }
+    return resting == 0 ? '' : '$resting more under their repositories';
+  }
+
+  /// The phone's app bar's line: how many run where, as they were found,
+  /// whichever are in since (page 17's phone).
+  String get line =>
+      '$running running in $repositories '
+      '${repositories == 1 ? 'repository' : 'repositories'}';
+
+  static String _words(int count) => switch (count) {
+    1 => 'one',
+    2 => 'two',
+    3 => 'three',
+    4 => 'four',
+    5 => 'five',
+    6 => 'six',
+    7 => 'seven',
+    8 => 'eight',
+    9 => 'nine',
+    10 => 'ten',
+    _ => '$count',
+  };
+
+  static String _upper(String word) =>
+      word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
+}
+
+/// How the session [start] brought in is coming, as its chat's row tells it
+/// once it's listed, and as its start said until then; null once it's in.
+ComingIn? comingOf(BringInStart start, List<Chat> chats) {
+  final chat = chats.where((each) => each.id == start.chat).firstOrNull;
+  return chat == null ? start.coming : chat.comingIn;
+}
+
+/// The chat [start] brought in, while its agent is stopped: as when its
+/// launch ended with no agent before it came in (S100), or it stopped
+/// since. Its chat's row says why.
+Chat? endedOf(BringInStart start, List<Chat> chats) => chats
+    .where((each) => each.id == start.chat && each.state == AgentState.stopped)
+    .firstOrNull;
+
+/// Bring in's list (`.ob-list`): each repository's heading, then its running
+/// sessions, each followed by those dropped onto it as its members, then,
+/// once its count unfolds them, those not running, each moving to its
+/// place as it changes (motion.md). On the phone, the running alone.
+class FoundList extends ConsumerWidget {
+  const FoundList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(bringInProvider);
+    if (shown == null) return const SizedBox.shrink();
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+    final children = <Widget>[];
+    for (final repository in shown.found ?? const <FoundRepository>[]) {
+      final project = projects
+          .where((each) => each.id == repository.projectId)
+          .firstOrNull;
+      // A repository with no project yet takes a grey of its own (A89b).
+      final colors = project == null
+          ? AvatarPalettes.slate
+          : AvatarPalettes.of(project.palette);
+      final resting = repository.agents.where((agent) => !agent.running);
+      final open = shown.unfolded.contains(repository.folder);
+      if (phone && !repository.agents.any((agent) => agent.running)) continue;
+      children.add(
+        _RepositoryHeading(
+          key: ValueKey(('repository', repository.folder)),
+          repository: repository,
+          resting: phone ? 0 : resting.length,
+          open: open,
+        ),
+      );
+      for (final agent in repository.agents) {
+        if (shown.drops.containsKey(agent.session)) continue;
+        if (!agent.running && (phone || !open)) continue;
+        children.add(
+          FoundRow(
+            key: ValueKey(('session', agent.session)),
+            agent: agent,
+            colors: colors,
+          ),
+        );
+        for (final member in shown.membersOf(agent.session)) {
+          final found = shown.agentOf(member);
+          if (found == null) continue;
+          children.add(
+            FoundRow(
+              key: ValueKey(('session', member)),
+              agent: found.agent,
+              colors: colors,
+              coordinator: agent,
+            ),
+          );
+        }
+      }
+    }
+    return GlideColumn(children: children);
+  }
+}
+
+/// A repository's heading in the list (`.grp`): its name, its folder, and on
+/// the desktop how many of its sessions aren't running, which a click
+/// unfolds under its running ones and folds again.
+class _RepositoryHeading extends HookConsumerWidget {
+  const _RepositoryHeading({
+    super.key,
+    required this.repository,
+    required this.resting,
+    required this.open,
+  });
+
+  final FoundRepository repository;
+  final int resting;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final hovered = useState(false);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(phone ? 4 : 10, 12, phone ? 4 : 10, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: 10,
+        children: [
+          Text(
+            repository.name,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            ),
+          ),
+          if (!phone)
+            Expanded(
+              child: Text(
+                homeShortened(repository.folder),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: FontSizes.xs,
+                  height: 1.3,
+                  color: palette.ink3,
+                ),
+              ),
+            )
+          else
+            const Spacer(),
+          if (resting > 0)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => hovered.value = true,
+              onExit: (_) => hovered.value = false,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => ref
+                    .read(bringInProvider.notifier)
+                    .toggle(repository.folder),
+                child: StateFade(
+                  on: hovered.value,
+                  builder: (context, t, _) {
+                    final ink = Color.lerp(palette.ink3, palette.ink2, t)!;
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          '$resting more',
+                          style: TextStyle(
+                            fontSize: FontSizes.xs,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: ink,
+                          ),
+                        ),
+                        AnimatedRotation(
+                          turns: open ? .25 : 0,
+                          duration: Motion.of(context).short,
+                          curve: Motion.curve,
+                          child: Glyph(
+                            Glyphs.chevronRight,
+                            size: 12,
+                            color: ink,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A session in Bring in's list (`.fr`): the face its chat will have, its
+/// name, which a click turns into a field on the desktop, and under it its
+/// agent, where it runs and how it stands; at its end, Bring in, or how it
+/// is coming, or that it is in, each turning into the next in place. A
+/// [coordinator]'s member hangs under it. On the desktop one can be dragged
+/// onto another of its repository's, which takes it as its member, and back
+/// out (p6 A).
+class FoundRow extends HookConsumerWidget {
+  const FoundRow({
+    super.key,
+    required this.agent,
+    required this.colors,
+    this.coordinator,
+  });
+
+  final FoundAgent agent;
+
+  /// Its face's colours: its project's, or slate's.
+  final List<Color> colors;
+
+  /// The session it is a member of, under which it hangs.
+  final FoundAgent? coordinator;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final shown = ref.watch(bringInProvider);
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
+    final hovered = useState(false);
+    final editing = useState(false);
+    final field = useTextEditingController();
+    final focus = useFocusNode(debugLabel: 'Found name');
+    final bringIn = ref.read(bringInProvider.notifier);
+    final session = agent.session;
+    final name = shown?.nameOf(agent) ?? agent.shownName;
+    final start = shown?.brought[session];
+    final asked = shown?.bringing.contains(session) ?? false;
+    final member = coordinator != null;
+    final ended = start == null ? null : endedOf(start, chats);
+    final coming = start == null ? null : comingOf(start, chats);
+    final isIn = start != null && ended == null && coming == null;
+    // A member comes with its coordinator, but one left out, as when it was
+    // refused, once its coordinator is in, comes by its own Bring in.
+    final waitsForCoordinator =
+        member && shown?.brought[coordinator!.session] == null;
+    final settled = start != null || asked;
+
+    void keep() {
+      if (!editing.value) return;
+      editing.value = false;
+      bringIn.rename(session, field.text);
+    }
+
+    final keeping = useRef(keep)..value = keep;
+    useEffect(() {
+      void moved() {
+        if (!focus.hasFocus) keeping.value();
+      }
+
+      focus.addListener(moved);
+      return () => focus.removeListener(moved);
+    }, [focus]);
+
+    final nameStyle = TextStyle(
+      fontSize: FontSizes.m,
+      fontWeight: FontWeight.w500,
+      color: palette.ink,
+    );
+    final renames = !phone && !settled;
+    final Widget named = editing.value
+        ? Transform.translate(
+            // Its words stay where they stood (`.nm.ed > span`'s margin).
+            offset: const Offset(-7, 0),
+            child: NameField(
+              field: field,
+              focus: focus,
+              style: nameStyle,
+              ringed: true,
+              onKeep: keep,
+              onLeave: () => editing.value = false,
+            ),
+          )
+        : Row(
+            spacing: 6,
+            children: [
+              Flexible(
+                child: MouseRegion(
+                  cursor: renames ? SystemMouseCursors.text : MouseCursor.defer,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: renames
+                        ? () {
+                            // The caret at the name's end, as drawn.
+                            field.value = TextEditingValue(
+                              text: name,
+                              selection: TextSelection.collapsed(
+                                offset: name.length,
+                              ),
+                            );
+                            editing.value = true;
+                          }
+                        : null,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: nameStyle,
+                    ),
+                  ),
+                ),
+              ),
+              if (renames)
+                Opacity(
+                  opacity: hovered.value ? 1 : 0,
+                  child: Glyph(Glyphs.rename, size: 13, color: palette.ink3),
+                ),
+            ],
+          );
+
+    final meta = _metaOf(
+      agent,
+      phone: phone,
+      member: member,
+      isIn: isIn,
+      now: now,
+      palette: palette,
+    );
+
+    final Widget action = switch ((start, asked, coming)) {
+      (_, true, _) => _Said(
+        key: const ValueKey('asked'),
+        words: comingLabel(ComingIn.loading),
+        look: _SaidLook.waits,
+      ),
+      // Its agent stopped, before it came in or since: why, as its chat's
+      // row says it.
+      _ when ended != null => _Said(
+        key: const ValueKey('ended'),
+        words: switch (ended.stop) {
+          final stop? => stopReason(stop, ended.kind),
+          null => 'Stopped',
+        },
+        look: _SaidLook.waits,
+      ),
+      (final start?, _, null) => _Said(
+        key: const ValueKey('in'),
+        words: phone ? '✓ In' : '✓ In, chat ${start.chat.value}',
+        look: _SaidLook.ok,
+      ),
+      (_?, _, final coming?) => _Said(
+        key: ValueKey(coming),
+        words: comingLabel(
+          coming,
+          place: agent.place,
+          coordinator: coordinator == null ? null : shown?.nameOf(coordinator!),
+        ),
+        look: coming == ComingIn.onceClosed ? _SaidLook.yours : _SaidLook.waits,
+      ),
+      (null, false, _) when waitsForCoordinator => const SizedBox.shrink(
+        key: ValueKey('member'),
+      ),
+      (null, false, _) => Button(
+        key: const ValueKey('bring'),
+        label: 'Bring in',
+        glyph: Glyphs.bringIn,
+        small: true,
+        onPressed: () => bringIn.bringIn(session),
+      ),
+    };
+    final face = Avatar(seed: agent.seed, colors: colors, size: 32);
+    // A member stands in under its coordinator, gliding there and back out
+    // as it is dropped and dragged out (motion.md).
+    Widget row(bool target) => AnimatedPadding(
+      padding: EdgeInsets.only(left: member ? 40 : 0),
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      child: MouseRegion(
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: StateFade(
+          on: hovered.value || target,
+          builder: (context, t, child) => Container(
+            constraints: BoxConstraints(minHeight: phone ? 58 : 52),
+            padding: EdgeInsets.symmetric(
+              horizontal: phone ? 4 : 10,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: palette.hover.withValues(alpha: palette.hover.a * t),
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            foregroundDecoration: target
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(Radii.control),
+                    border: Border.all(color: palette.accent, width: 1.5),
+                  )
+                : null,
+            child: child,
+          ),
+          child: LayoutBuilder(
+            builder: (context, room) => Row(
+              spacing: phone ? 10 : 12,
+              children: [
+                face,
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [named, const SizedBox(height: 3), meta],
+                  ),
+                ),
+                // At its end, its words cut short where they would take
+                // more than half the row.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
+                  child: AnimatedSwitcher(
+                    duration: Motion.of(context).short,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    child: action,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // The same stack, a member's or not, so that its padding glides as it
+    // becomes one and back.
+    Widget hung(Widget row) => Stack(
+      clipBehavior: Clip.none,
+      children: [
+        row,
+        // The line from its coordinator's face down to it.
+        if (member)
+          Positioned(
+            left: 18,
+            top: -6,
+            width: 14,
+            height: 32,
+            child: CustomPaint(
+              painter: HangLine(
+                color: palette.line2,
+                ratio: lineRatioOf(context),
+              ),
+            ),
+          ),
+      ],
+    );
+    final drawn = hung(row(false));
+    if (phone || shown == null) return drawn;
+    // On the desktop, dragged onto another, it becomes its member; dropped
+    // anywhere else, a member comes in alone again.
+    final drags = !settled && shown.membersOf(session).isEmpty;
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) =>
+          bringIn.canDrop(details.data, session),
+      onAcceptWithDetails: (details) => bringIn.drop(details.data, session),
+      builder: (context, candidates, _) {
+        final target = candidates.isNotEmpty;
+        final over = target && !member ? hung(row(true)) : drawn;
+        return Draggable<String>(
+          data: session,
+          maxSimultaneousDrags: drags ? 1 : 0,
+          onDraggableCanceled: (_, _) => bringIn.undrop(session),
+          feedback: _Lifted(face: face, name: name),
+          // Faded while it is dragged, in the same tree as at rest, so that
+          // what glides as it is dropped glides on.
+          childWhenDragging: Opacity(opacity: .4, child: over),
+          child: Opacity(opacity: 1, child: over),
+        );
+      },
+    );
+  }
+
+  /// The line under its name (`.fr .mt`): its agent, then where it runs and
+  /// how it stands; a member's, that it is one, then how it stands where;
+  /// once in, where it came from and how; one not running, when it was last
+  /// written. On the phone, its agent and where it runs, and busy when it
+  /// is.
+  static Widget _metaOf(
+    FoundAgent agent, {
+    required bool phone,
+    required bool member,
+    required bool isIn,
+    required DateTime now,
+    required Palette palette,
+  }) {
+    final where = switch (agent.place) {
+      FoundPlace.herdr when agent.placeName != null =>
+        'herdr, ${agent.placeName}',
+      FoundPlace.orca when agent.placeName != null =>
+        'Orca, worktree ${agent.placeName}',
+      final place? => place.label,
+      null => null,
+    };
+    final via = switch (agent.via) {
+      FoundVia.clone => 'in a clone',
+      FoundVia.worktree when agent.place != FoundPlace.orca => 'in a worktree',
+      _ => null,
+    };
+    final at = [?where, ?via].join(', ');
+    final stands = switch (agent.state) {
+      FoundState.idle => 'idle',
+      FoundState.busy => 'busy',
+      FoundState.open => 'open',
+      FoundState.notRunning => null,
+    };
+    final how = switch (agent.state) {
+      FoundState.idle => 'stopped there once idle, resumed here',
+      FoundState.busy => 'resumed here after its turn',
+      FoundState.open => 'closed there, resumed here',
+      FoundState.notRunning => 'resumed here',
+    };
+    final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final parts = <InlineSpan>[
+      TextSpan(
+        text: agent.kind.label,
+        style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
+      ),
+    ];
+    void add(String text) => parts.add(TextSpan(text: ' · $text'));
+    if (phone) {
+      if (agent.place case final place?) {
+        add(
+          agent.state == FoundState.busy ? '${place.label}, busy' : place.label,
+        );
+      }
+    } else {
+      if (member) add('its member');
+      if (isIn) {
+        add(at.isEmpty ? how : 'came in from $at · $how');
+      } else if (stands == null) {
+        add([?via, archivedAgoLabel(agent.lastActivityAt, now)].join(' · '));
+      } else if (member) {
+        add(at.isEmpty ? stands : '$stands in $at');
+      } else {
+        if (at.isNotEmpty) add(at);
+        parts.add(const TextSpan(text: ' · '));
+        parts.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.positive,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 6),
+              ),
+            ),
+          ),
+        );
+        parts.add(TextSpan(text: stands));
+      }
+    }
+    return Text.rich(
+      TextSpan(children: parts),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: muted,
+    );
+  }
+}
+
+/// How a row's end says what it is doing.
+enum _SaidLook {
+  /// In, in the positive's ink.
+  ok,
+
+  /// Waiting where it runs, in the second ink.
+  waits,
+
+  /// Waiting for you, in the ink after the accent's dot.
+  yours,
+}
+
+/// What a row's end says once it was asked to come in (`.fr .ac`).
+class _Said extends StatelessWidget {
+  const _Said({super.key, required this.words, required this.look});
+
+  final String words;
+  final _SaidLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final text = Text(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        color: switch (look) {
+          _SaidLook.ok => palette.positive,
+          _SaidLook.waits => palette.ink2,
+          _SaidLook.yours => palette.ink,
+        },
+      ),
+    );
+    if (look != _SaidLook.yours) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.accent,
+            shape: BoxShape.circle,
+          ),
+          child: const SizedBox.square(dimension: 6),
+        ),
+        Flexible(child: text),
+      ],
+    );
+  }
+}
+
+/// What follows the pointer as a row is dragged: its face and its name, on
+/// the raised surface.
+class _Lifted extends StatelessWidget {
+  const _Lifted({required this.face, required this.name});
+
+  final Widget face;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(Radii.control),
+        border: PixelBorder.allOf(context, color: palette.line),
+        boxShadow: Shadows.float(Theme.of(context).brightness),
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(
+          fontFamily: Fonts.ui,
+          fontSize: FontSizes.m,
+          fontWeight: FontWeight.w500,
+          color: palette.ink,
+          decoration: TextDecoration.none,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [face, Text(name)],
+        ),
+      ),
+    );
+  }
+}
