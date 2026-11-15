@@ -50,7 +50,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await sheets.openMenu(tester, 'Coordinator');
+      await sheets.openMenu(tester, 'No role');
       await tester.tapAt(const Offset(200, 300));
       await tester.pump();
       final back = await tester.startGesture(

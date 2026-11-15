@@ -440,11 +440,7 @@ void main() {
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(
-      tester,
-      from: ChatState.search.id,
-      role: 'Coordinator',
-    );
+    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
 
     final size = await captureWindow(tester, 'new.light');
 
@@ -462,11 +458,7 @@ void main() {
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(
-      tester,
-      from: ChatState.search.id,
-      role: 'Coordinator',
-    );
+    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
 
     final size = await captureWindow(tester, 'new.dark');
 

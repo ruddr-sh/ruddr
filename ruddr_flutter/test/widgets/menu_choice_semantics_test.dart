@@ -92,7 +92,7 @@ void main() {
     );
 
     testWidgets('when a screen reader reads its role sheet, '
-        'then Coordinator reads as selected.', (tester) async {
+        'then No role reads as selected.', (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
       await pumpFrame(
@@ -111,9 +111,9 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
       await settle(tester);
-      final chosen = readItem(tester, 'Coordinator');
+      final chosen = readItem(tester, 'No role');
       final reachable = tester.semantics
           .simulatedAccessibilityTraversal()
           .map((node) => node.id)
@@ -123,7 +123,7 @@ void main() {
       expect(
         chosen,
         isSemantics(
-          label: 'Coordinator',
+          label: 'No role',
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,
@@ -269,7 +269,7 @@ void main() {
     );
 
     testWidgets('when a screen reader reads its role menu, '
-        'then Coordinator reads as selected.', (tester) async {
+        'then No role reads as selected.', (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
       await pumpFrame(
@@ -288,9 +288,9 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
       await settle(tester);
-      final chosen = readItem(tester, 'Coordinator');
+      final chosen = readItem(tester, 'No role');
       final reachable = tester.semantics
           .simulatedAccessibilityTraversal()
           .map((node) => node.id)
@@ -300,7 +300,7 @@ void main() {
       expect(
         chosen,
         isSemantics(
-          label: 'Coordinator',
+          label: 'No role',
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,

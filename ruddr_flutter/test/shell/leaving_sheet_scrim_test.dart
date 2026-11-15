@@ -29,7 +29,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await sheets.openMenu(tester, 'Coordinator');
+      await sheets.openMenu(tester, 'No role');
       final menu = find.byType(MenuPanel);
       final risen = tester.getRect(menu);
       final scrimPoint = Offset(risen.center.dx, risen.top / 2);
@@ -64,7 +64,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await sheets.openMenu(tester, 'Coordinator');
+      await sheets.openMenu(tester, 'No role');
       final menu = find.byType(MenuPanel);
       final risen = tester.getRect(menu);
       final press = await tester.startGesture(

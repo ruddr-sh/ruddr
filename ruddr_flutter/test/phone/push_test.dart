@@ -233,7 +233,7 @@ void main() {
     await settle(tester);
 
     final title = tester.getRect(onChat(find.text('New chat')));
-    for (final chip in ['pebble_sync', 'Coordinator']) {
+    for (final chip in ['pebble_sync', 'No role']) {
       final rect = tester.getRect(
         onChat(find.widgetWithText(HeaderChip, chip)),
       );
@@ -272,7 +272,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
       await settle(tester);
 
       final menu = find.byType(MenuPanel);
@@ -306,7 +306,7 @@ void main() {
       expect(message, findsOneWidget);
       expect(tester.element(find.byType(ChatScreen)), same(screen));
       expect(
-        onChat(find.text("Your first message starts this chat's coordinator.")),
+        onChat(find.text("Your first message starts this chat's agent.")),
         findsNothing,
       );
     });
@@ -330,7 +330,7 @@ void main() {
         await chooseNewChat(tester);
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
         await settle(tester);
 
         expect(
@@ -359,7 +359,7 @@ void main() {
         await chooseNewChat(tester);
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
         await settle(tester);
 
         expect(

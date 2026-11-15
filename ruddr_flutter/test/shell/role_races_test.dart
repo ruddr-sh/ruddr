@@ -10,6 +10,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'new_chat_roles_test.dart' show HeldRoles;
+import 'new_chat_roles_test.dart' show choose, openRoles;
 import 'new_chat_test.dart' as fresh;
 
 /// The first launch waits for an explicit result; later launches run normally.
@@ -64,7 +65,7 @@ class RolesReplies extends FakeBackend {
 
 void main() {
   testWidgets(
-    'Given a new chat starting before its coordinator role on Codex arrives, '
+    'Given a new chat chosen as its coordinator, starting before its coordinator role on Codex arrives, '
     'when the role arrives and that start fails before the message is retried, '
     'then the retry starts its coordinator on Codex.',
     (tester) async {
@@ -76,6 +77,8 @@ void main() {
       await fresh.showChat(tester, ChatState.search.id);
       await tapPlus(tester);
       await settle(tester);
+      await openRoles(tester, 'No role');
+      await choose(tester, 'Coordinator');
       await fresh.sendFromComposer(tester, 'Coordinate the change.');
       await deliver(tester);
 
@@ -97,7 +100,7 @@ void main() {
 
   testWidgets(
     'Given a new chat whose predecessor left with its roles request pending, '
-    'when this chat gets a Codex coordinator before the older request returns no roles, '
+    'when this chat gets a Codex coordinator, chosen in its role menu, before the older request returns no roles, '
     'then its first message still starts this chat as its Codex coordinator.',
     (tester) async {
       final backend = RolesReplies(chats: ChatState.atRest);
@@ -113,6 +116,8 @@ void main() {
         Role(name: 'coordinator', agent: AgentKind.codex),
       ]);
       await deliver(tester);
+      await openRoles(tester, 'No role');
+      await choose(tester, 'Coordinator');
       backend.requests.first.complete(const []);
       await deliver(tester);
       await fresh.sendFromComposer(tester, 'Coordinate this chat.');

@@ -179,7 +179,7 @@ void main() {
   group('Given Search open,', () {
     testWidgets(
       'when you tap +, '
-      'then a new chat opens in Search\'s project, as its coordinator, named after your first message.',
+      'then a new chat opens in Search\'s project, in no role, named after your first message.',
       (tester) async {
         await pumpApp(
           tester,
@@ -194,13 +194,13 @@ void main() {
 
         expect(inChatArea('New chat'), findsOneWidget);
         expect(chip('Larch'), findsOneWidget);
-        expect(chip('Coordinator'), findsOneWidget);
+        expect(chip('No role'), findsOneWidget);
         expect(inChatArea('named after your first message'), findsOneWidget);
       },
     );
 
     testWidgets('when you tap +, '
-        'then the chat area says your first message starts its coordinator.', (
+        'then the chat area says your first message starts its agent.', (
       tester,
     ) async {
       await pumpApp(
@@ -215,7 +215,7 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(
-        inChatArea("Your first message starts this chat's coordinator."),
+        inChatArea("Your first message starts this chat's agent."),
         findsOneWidget,
       );
     });
@@ -479,7 +479,7 @@ void main() {
           '~/code/herdr',
           'Next: the empty state for Search.',
           'as56',
-          'coordinator',
+          null,
         ),
       ]);
     });
@@ -785,7 +785,7 @@ void main() {
       await tester.pump(motionLimit);
 
       await tester.tap(
-        inChatArea("Your first message starts this chat's coordinator."),
+        inChatArea("Your first message starts this chat's agent."),
       );
       await tester.pump();
       await tester.pump(motionLimit);
@@ -796,7 +796,7 @@ void main() {
 
     testWidgets(
       'when you open its role chip, '
-      'then it offers Coordinator, checked, No role and the server\'s other roles.',
+      'then it offers Coordinator, No role, checked, and the server\'s other roles.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -805,7 +805,7 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
-        await tester.tap(chip('Coordinator'));
+        await tester.tap(chip('No role'));
         await tester.pump();
         await tester.pump(motionLimit);
 
@@ -817,7 +817,7 @@ void main() {
         );
         expect(
           find.descendant(
-            of: item('Coordinator'),
+            of: item('No role'),
             matching: findGlyph(Glyphs.check),
           ),
           findsOneWidget,
@@ -890,7 +890,7 @@ void main() {
 
     testWidgets(
       'when you send its first message, '
-      'then its coordinator starts on Claude in Larch with it as its task, under the avatar\'s seed.',
+      'then its agent starts on Claude in Larch in no role, with it as its task, under the avatar\'s seed.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -908,7 +908,7 @@ void main() {
             '~/code/Larch',
             'Next: the empty state for Search.',
             'as56',
-            'coordinator',
+            null,
           ),
         ]);
       },

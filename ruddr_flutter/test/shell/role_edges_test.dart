@@ -32,7 +32,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
 
       await tester.tap(fresh.item(Role.labelOf(name)));
@@ -50,17 +50,17 @@ void main() {
     },
   );
 
-  testWidgets('Given Coordinator in a new chat header with full motion, '
+  testWidgets('Given No role in a new chat header with full motion, '
       'when Reviewer is chosen, '
       'then the chip moves to its new width before settling.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await settle(tester);
-    await tester.tap(fresh.chip('Coordinator'));
+    await tester.tap(fresh.chip('No role'));
     await settle(tester);
 
-    final before = tester.getSize(fresh.chip('Coordinator')).width;
+    final before = tester.getSize(fresh.chip('No role')).width;
 
     await tester.tap(fresh.item('Reviewer'));
     await tester.pump();
@@ -69,20 +69,21 @@ void main() {
     final remaining = await settle(tester);
     final settled = tester.getSize(fresh.chip('Reviewer')).width;
 
-    expect(moving, inExclusiveRange(settled, before));
+    // No role is the narrower of the two: the chip grows to Reviewer's.
+    expect(moving, inExclusiveRange(before, settled));
     expect(midMotion + remaining, lessThanOrEqualTo(motionLimit));
     expect(fresh.chip('Reviewer'), findsOneWidget);
     expect(find.byType(MenuPanel), findsNothing);
   });
 
-  testWidgets('Given reduced motion and Coordinator in a new chat header, '
+  testWidgets('Given reduced motion and No role in a new chat header, '
       'when Reviewer is chosen, '
       'then its chip is at its final width on the next frame.', (tester) async {
     setReducedMotion(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
-    await tester.tap(fresh.chip('Coordinator'));
+    await tester.tap(fresh.chip('No role'));
     await settle(tester);
 
     await tester.tap(fresh.item('Reviewer'));
@@ -96,66 +97,62 @@ void main() {
     expect(find.byType(MenuPanel), findsNothing);
   });
 
-  testWidgets(
-    'Given a new chat whose first-message hint names its coordinator, '
-    'when Reviewer is chosen, '
-    'then the hint fades to naming its reviewer within the motion limit.',
-    (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tapPlus(tester);
-      await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
-      await settle(tester);
-      final reviewer = find.text(
-        "Your first message starts this chat's reviewer.",
-      );
+  testWidgets('Given a new chat whose first-message hint names its agent, '
+      'when Reviewer is chosen, '
+      'then the hint fades to naming its reviewer within the motion limit.', (
+    tester,
+  ) async {
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await tapPlus(tester);
+    await settle(tester);
+    await tester.tap(fresh.chip('No role'));
+    await settle(tester);
+    final reviewer = find.text(
+      "Your first message starts this chat's reviewer.",
+    );
 
-      await tester.tap(fresh.item('Reviewer'));
-      await tester.pump();
-      await tester.pump(midMotion);
-      final passing = opacityOf(tester, reviewer);
-      final remaining = await settle(tester);
-      final resting = opacityOf(tester, reviewer);
+    await tester.tap(fresh.item('Reviewer'));
+    await tester.pump();
+    await tester.pump(midMotion);
+    final passing = opacityOf(tester, reviewer);
+    final remaining = await settle(tester);
+    final resting = opacityOf(tester, reviewer);
 
-      expect(passing, inExclusiveRange(0, resting));
-      expect(resting, 1);
-      expect(midMotion + remaining, lessThanOrEqualTo(motionLimit));
-      expect(
-        find.text("Your first message starts this chat's coordinator."),
-        findsNothing,
-      );
-    },
-  );
+    expect(passing, inExclusiveRange(0, resting));
+    expect(resting, 1);
+    expect(midMotion + remaining, lessThanOrEqualTo(motionLimit));
+    expect(
+      find.text("Your first message starts this chat's agent."),
+      findsNothing,
+    );
+  });
 
-  testWidgets(
-    'Given reduced motion and a new chat whose hint names its coordinator, '
-    'when Reviewer is chosen, '
-    'then the next frame names its reviewer in full.',
-    (tester) async {
-      setReducedMotion(tester);
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await tapPlus(tester);
-      await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
-      await settle(tester);
+  testWidgets('Given reduced motion and a new chat whose hint names its agent, '
+      'when Reviewer is chosen, '
+      'then the next frame names its reviewer in full.', (tester) async {
+    setReducedMotion(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await tapPlus(tester);
+    await settle(tester);
+    await tester.tap(fresh.chip('No role'));
+    await settle(tester);
 
-      await tester.tap(fresh.item('Reviewer'));
-      await tester.pump();
+    await tester.tap(fresh.item('Reviewer'));
+    await tester.pump();
 
-      expect(
-        opacityOf(
-          tester,
-          find.text("Your first message starts this chat's reviewer."),
-        ),
-        1,
-      );
-      expect(
-        find.text("Your first message starts this chat's coordinator."),
-        findsNothing,
-      );
-      expect(tester.hasRunningAnimations, isFalse);
-    },
-  );
+    expect(
+      opacityOf(
+        tester,
+        find.text("Your first message starts this chat's reviewer."),
+      ),
+      1,
+    );
+    expect(
+      find.text("Your first message starts this chat's agent."),
+      findsNothing,
+    );
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 
   testWidgets(
     'Given a new chat with Implementer on Claude chosen and Runs on switched to Codex, '
@@ -166,7 +163,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tapPlus(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
       await tester.tap(fresh.item('Implementer'));
       await settle(tester);
@@ -206,7 +203,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
 
       backend.letThrough();

@@ -21,7 +21,7 @@ void main() {
   ) async {
     setPhoneDrawingSize(tester);
     await sheet.pumpNewChat(tester);
-    await sheet.openMenu(tester, 'Coordinator');
+    await sheet.openMenu(tester, 'No role');
     final open = tester.getRect(sheet.menu);
 
     final gesture = await tester.startGesture(open.center);

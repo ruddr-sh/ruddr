@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -144,7 +145,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'Reviewer');
 
@@ -162,7 +163,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'Reviewer');
 
@@ -182,7 +183,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           await choose(tester, 'Reviewer');
           await openRoles(tester, 'Reviewer');
@@ -205,7 +206,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           await choose(tester, 'Reviewer');
           await openRunsOn(tester);
@@ -227,7 +228,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'Reviewer');
 
@@ -250,7 +251,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           await choose(tester, 'Reviewer');
           await fresh.sendFromComposer(tester, 'Review the change below.');
@@ -279,7 +280,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           await choose(tester, 'Reviewer');
           await openRunsOn(tester);
@@ -315,7 +316,7 @@ void main() {
 
           await choose(tester, 'Codex');
           await closeMenu(tester);
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
           await choose(tester, 'Implementer');
           await openRunsOn(tester);
 
@@ -334,7 +335,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'Reviewer');
         await openRoles(tester, 'Reviewer');
@@ -355,7 +356,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'No role');
 
@@ -375,7 +376,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'No role');
 
@@ -398,7 +399,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           await choose(tester, 'No role');
           await fresh.sendFromComposer(tester, 'Next: the empty state.');
@@ -431,13 +432,55 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
 
       await tester.tap(fresh.item('Reviewer'));
       await settle(tester);
 
       expect(fresh.chip('Reviewer'), findsOneWidget);
+    },
+  );
+
+  group(
+    'Given the phone at Home, on a server with its shipped roles, the coordinator\'s among them,',
+    () {
+      testWidgets('when New chat is chosen from Home\'s +, '
+          'then its role chip reads No role.', (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(
+            chats: ChatState.atRest,
+            roleFiles: FakeBackend.shippedRoles,
+          ),
+        );
+
+        await chooseNewChat(tester);
+        await settle(tester);
+
+        expect(fresh.chip('No role'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when New chat is chosen from Home\'s + and its first message is sent, '
+        'then its agent starts in no role.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          final backend = FakeBackend(
+            chats: ChatState.atRest,
+            roleFiles: FakeBackend.shippedRoles,
+          );
+          await pumpApp(tester, backend: backend);
+
+          await chooseNewChat(tester);
+          await settle(tester);
+          await fresh.sendFromComposer(tester, 'Next: the empty state.');
+          await tester.pump();
+
+          expect([for (final launch in backend.launched) launch.$5], [null]);
+        },
+      );
     },
   );
 
@@ -513,25 +556,30 @@ void main() {
       Role(name: Role.coordinator, agent: AgentKind.codex),
     ];
 
-    testWidgets('when you open a new chat from Search and its third chip, '
-        'then Runs on has Codex chosen.', (tester) async {
-      final backend = FakeBackend(
-        chats: ChatState.atRest,
-        roleFiles: codexCoordinator,
-      );
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await fresh.showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
+    testWidgets(
+      'when you open a new chat from Search, choose Coordinator in its role menu and open its third chip, '
+      'then Runs on has Codex chosen.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: codexCoordinator,
+        );
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-      await openRunsOn(tester);
+        await openRoles(tester, 'No role');
+        await choose(tester, 'Coordinator');
+        await openRunsOn(tester);
 
-      expect(runsOn(tester), AgentKind.codex);
-    });
+        expect(runsOn(tester), AgentKind.codex);
+      },
+    );
 
     testWidgets(
-      'when you open a new chat from Search and send its first message, '
+      'when you open a new chat from Search, choose Coordinator in its role menu and send its first message, '
       'then its coordinator starts on Codex.',
       (tester) async {
         final backend = FakeBackend(
@@ -544,6 +592,8 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
+        await openRoles(tester, 'No role');
+        await choose(tester, 'Coordinator');
         await fresh.sendFromComposer(tester, 'Next: the empty state.');
         await tester.pump();
 
@@ -557,7 +607,7 @@ void main() {
 
   group('Given a server whose roles are yet to come,', () {
     testWidgets('when you open a new chat from Search, '
-        'then its role chip reads Coordinator.', (tester) async {
+        'then its role chip reads No role.', (tester) async {
       final backend = HeldRoles(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await fresh.showChat(tester, ChatState.search.id);
@@ -565,11 +615,11 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      expect(fresh.chip('Coordinator'), findsOneWidget);
+      expect(fresh.chip('No role'), findsOneWidget);
     });
 
     testWidgets('when you open a new chat from Search and its role chip, '
-        'then it offers Coordinator, checked, and No role.', (tester) async {
+        'then it offers Coordinator and No role, checked.', (tester) async {
       final backend = HeldRoles(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await fresh.showChat(tester, ChatState.search.id);
@@ -577,15 +627,15 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await openRoles(tester, 'Coordinator');
+      await openRoles(tester, 'No role');
 
       expect(menuItems(tester), ['Coordinator', 'No role']);
-      expect(checkOn('Coordinator'), findsOneWidget);
+      expect(checkOn('No role'), findsOneWidget);
     });
 
     testWidgets(
       'when you open a new chat from Search and send its first message, '
-      'then its coordinator starts on Claude.',
+      'then its agent starts on Claude in no role.',
       (tester) async {
         final backend = HeldRoles(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -599,7 +649,7 @@ void main() {
 
         expect(
           [for (final (kind, _, _, _, role) in backend.launched) (kind, role)],
-          [(AgentKind.claude, 'coordinator')],
+          [(AgentKind.claude, null)],
         );
       },
     );
@@ -621,7 +671,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         backend.letThrough();
         await deliver(tester);
@@ -632,7 +682,7 @@ void main() {
 
       testWidgets(
         'when they come, '
-        'then within motion.md\'s limit the menu offers Coordinator, checked, No role and the server\'s other roles.',
+        'then within motion.md\'s limit the menu offers Coordinator, No role, checked, and the server\'s other roles.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -643,7 +693,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           backend.letThrough();
           await deliver(tester);
@@ -656,7 +706,7 @@ void main() {
             'Implementer',
             'Reviewer',
           ]);
-          expect(checkOn('Coordinator'), findsOneWidget);
+          expect(checkOn('No role'), findsOneWidget);
         },
       );
     },
@@ -679,7 +729,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         backend.letThrough();
         await deliver(tester);
@@ -704,7 +754,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
 
           backend.letThrough();
           await deliver(tester);
@@ -730,7 +780,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         backend.letThrough();
         await deliver(tester);
@@ -756,7 +806,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'Coordinator');
+      await openRoles(tester, 'No role');
 
       backend.letThrough();
       await deliver(tester);
@@ -801,7 +851,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'Coordinator');
+        await openRoles(tester, 'No role');
 
         await choose(tester, 'No role');
         backend.letThrough();
@@ -828,7 +878,7 @@ void main() {
 
           await choose(tester, 'Codex');
           await closeMenu(tester);
-          await openRoles(tester, 'Coordinator');
+          await openRoles(tester, 'No role');
           await choose(tester, 'Coordinator');
           backend.letThrough();
           await deliver(tester);
@@ -840,73 +890,9 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given a new chat opened from Search whose first message failed to start it as its coordinator, its server\'s roles, with no coordinator\'s among them, yet to come, '
-    'when they come and you send it again, '
-    'then its agent starts in no role.',
-    (tester) async {
-      final backend = HeldRoles(
-        chats: ChatState.atRest,
-        roleFiles: const [
-          Role(name: 'implementer', agent: AgentKind.claude),
-          Role(name: 'reviewer', agent: AgentKind.codex),
-        ],
-      );
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await fresh.showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
-      await fresh.sendFromComposer(tester, 'Next: the empty state.');
-      await tester.pump();
-      final failure = tester.takeException();
-
-      backend.letThrough();
-      await deliver(tester);
-      await ctrlEnter(tester);
-      await tester.pump();
-
-      expect(failure, isA<StateError>());
-      expect([for (final launch in backend.launched) launch.$5], [null]);
-    },
-  );
-
-  testWidgets(
-    'Given a new chat opened from Search whose first message is starting it as its coordinator, its server\'s roles, with no coordinator\'s among them, yet to come, '
-    'when they come before the start fails and you send it again, '
-    'then its agent starts in no role.',
-    (tester) async {
-      final backend = HeldRolesAndStarts(
-        chats: ChatState.atRest,
-        roleFiles: const [
-          Role(name: 'implementer', agent: AgentKind.claude),
-          Role(name: 'reviewer', agent: AgentKind.codex),
-        ],
-      );
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await fresh.showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
-      await fresh.sendFromComposer(tester, 'Next: the empty state.');
-      await tester.pump();
-
-      backend.letThrough();
-      await deliver(tester);
-      backend.letStartsThrough();
-      await deliver(tester);
-      final failure = tester.takeException();
-      await ctrlEnter(tester);
-      await deliver(tester);
-
-      expect(failure, isA<StateError>());
-      expect([for (final launch in backend.launched) launch.$5], [null]);
-    },
-  );
-
   testWidgets('Given a server that can\'t be reached for its roles, '
       'when you open a new chat from Search and its role chip, '
-      'then it offers Coordinator, checked, and No role.', (tester) async {
+      'then it offers Coordinator and No role, checked.', (tester) async {
     final backend = UnreachableRoles(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend, seeds: () => 'as56');
     await fresh.showChat(tester, ChatState.search.id);
@@ -914,10 +900,10 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    await openRoles(tester, 'Coordinator');
+    await openRoles(tester, 'No role');
 
     expect(menuItems(tester), ['Coordinator', 'No role']);
-    expect(checkOn('Coordinator'), findsOneWidget);
+    expect(checkOn('No role'), findsOneWidget);
   });
 
   testWidgets(
@@ -934,7 +920,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'Coordinator');
+      await openRoles(tester, 'No role');
       await choose(tester, 'Reviewer');
       backend.roleFiles = [
         for (final role in FakeBackend.shippedRoles)
@@ -976,9 +962,77 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'Coordinator');
+      await openRoles(tester, 'No role');
 
       expect(fresh.item('Tester'), findsOneWidget);
     },
   );
+
+  group('Given a new chat on a server with its shipped roles, in no role,', () {
+    // Opened from Search on the desktop, light or dark.
+    Future<void> onDesktop(WidgetTester tester, Brightness theme) async {
+      setSystemBrightness(tester, theme);
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: FakeBackend.shippedRoles,
+        ),
+        frame: FakeFrame(),
+        seeds: () => 'as56',
+      );
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await settle(tester);
+    }
+
+    // Chosen from Home's + on the phone, light or dark, over its bars.
+    Future<void> onPhone(WidgetTester tester, Brightness theme) async {
+      setSystemBrightness(tester, theme);
+      const bars = FakeViewPadding(top: 30, bottom: 24);
+      tester.view.padding = bars;
+      tester.view.viewPadding = bars;
+      addTearDown(tester.view.reset);
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: FakeBackend.shippedRoles,
+        ),
+        seeds: () => 'as56',
+      );
+      await chooseNewChat(tester);
+      await settle(tester);
+    }
+
+    testWidgets('when it is captured on the desktop in the light theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      await onDesktop(tester, Brightness.light);
+
+      expect(await captureWindow(tester, 'l130/desktop.light'), desktopDrawing);
+    });
+
+    testWidgets('when it is captured on the desktop in the dark theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      await onDesktop(tester, Brightness.dark);
+
+      expect(await captureWindow(tester, 'l130/desktop.dark'), desktopDrawing);
+    });
+
+    testWidgets('when it is captured on the phone in the light theme, '
+        "then the capture is the phone's drawing's size.", (tester) async {
+      await onPhone(tester, Brightness.light);
+
+      expect(await captureWindow(tester, 'l130/phone.light'), phoneDrawing);
+    });
+
+    testWidgets('when it is captured on the phone in the dark theme, '
+        "then the capture is the phone's drawing's size.", (tester) async {
+      await onPhone(tester, Brightness.dark);
+
+      expect(await captureWindow(tester, 'l130/phone.dark'), phoneDrawing);
+    });
+  });
 }

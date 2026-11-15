@@ -36,7 +36,7 @@ void main() {
     await chooseNewChat(tester);
     await settle(tester);
     tester.testTextInput.hide();
-    await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+    await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
     await settle(tester);
 
     await tester.binding.handlePopRoute();

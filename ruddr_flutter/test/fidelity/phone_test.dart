@@ -94,7 +94,7 @@ Future<void> pumpSheet(WidgetTester tester) async {
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);
-  await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+  await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

@@ -18,8 +18,8 @@ import 'time.dart';
 /// A chat you opened with +, until its first message starts its agent (the
 /// shell page, new). There's no form: it opens at once in the project open
 /// in Projects, else the open chat's, or with none known it asks for a
-/// folder, as its coordinator unless you choose another role or none, and
-/// an empty one you leave goes away.
+/// folder, with no role unless you choose one (phone.md, *New chat*; L130),
+/// and an empty one you leave goes away.
 @immutable
 class NewChat {
   const NewChat({
@@ -29,7 +29,7 @@ class NewChat {
     required this.folder,
     required this.at,
     this.kind = AgentKind.claude,
-    this.role = Role.coordinator,
+    this.role,
     this.roles,
     this.roleChosen = false,
     this.kindChosen = false,
@@ -69,8 +69,8 @@ class NewChat {
   final AgentKind kind;
 
   /// The role its agent starts in, a role's name, or null for none, which the
-  /// role chip changes until you send: the coordinator's unless you choose,
-  /// while the server has it (the shell page, new, note 5).
+  /// role chip changes until you send: none unless you choose one, on both
+  /// devices (the owner, 2026-11-14, on design page 21; L130).
   final String? role;
 
   /// The server's roles, by name, as they were when it opened: null until
@@ -142,15 +142,10 @@ class NewChat {
     folder: folder,
   );
 
-  /// It with the server's [roles]: in the coordinator's role while they hold
-  /// it, else in none, unless you chose; and on the agent its role's file
-  /// names, unless you chose another since.
+  /// It with the server's [roles], in the role you chose or in none, and on
+  /// the agent its role's file names, unless you chose another since.
   NewChat withRoles(List<Role> roles) {
-    final role = roleChosen
-        ? this.role
-        : roles.any((file) => file.name == Role.coordinator)
-        ? Role.coordinator
-        : null;
+    final role = this.role;
     final file = roles.where((file) => file.name == role).firstOrNull;
     final kind = kindChosen ? this.kind : file?.agent ?? this.kind;
     return copyWith(
@@ -286,7 +281,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// Gives the new chat known by [key] the server's roles, unless it has
   /// gone meanwhile; a message that didn't start it goes again with what
   /// they settle. Without them, as while the server can't be reached, it
-  /// keeps the coordinator's role, and its menu offers that and No role.
+  /// keeps the role it has, and its menu offers Coordinator and No role.
   Future<void> _readRoles(Object key) async {
     final List<Role> roles;
     try {

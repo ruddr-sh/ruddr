@@ -52,7 +52,7 @@ void main() {
 
       final behind = readLabels(
         tester,
-      ).where((label) => label.isNotEmpty && label != 'Coordinator').toSet();
+      ).where((label) => label.isNotEmpty && label != 'No role').toSet();
       final composer = tester
           .widget<EditableText>(
             find.descendant(
@@ -63,7 +63,7 @@ void main() {
           .focusNode;
       final focusedBefore = composer.hasFocus;
 
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(chip('No role'));
       await settle(tester);
 
       final labels = readLabels(tester);
@@ -317,7 +317,7 @@ void main() {
         );
         await chooseNewChat(tester);
         await settle(tester);
-        await tester.tap(chip('Coordinator'));
+        await tester.tap(chip('No role'));
         await settle(tester);
         final risen = tester.getRect(menu);
         await tester.tapAt(const Offset(200, 300));
@@ -325,7 +325,7 @@ void main() {
         await tester.pump(midMotion);
         final going = tester.getRect(menu).top;
 
-        await tester.tap(chip('Coordinator'));
+        await tester.tap(chip('No role'));
         await tester.pump();
         await tester.pump(midMotion);
         final rising = tester.getRect(menu).top;
@@ -347,7 +347,7 @@ void main() {
         );
         await chooseNewChat(tester);
         await settle(tester);
-        await tester.tap(chip('Coordinator'));
+        await tester.tap(chip('No role'));
         await settle(tester);
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -515,7 +515,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       await tester.enterText(field, 'Review the empty state.');
-      await tester.tap(chip('Coordinator'));
+      await tester.tap(chip('No role'));
       await settle(tester);
 
       await ctrlEnter(tester);
@@ -530,7 +530,7 @@ void main() {
       expect(find.byType(AnimatedModalBarrier), findsNothing);
       expect(tester.element(find.byType(ChatScreen)), same(screen));
       expect(
-        find.text("Your first message starts this chat's coordinator."),
+        find.text("Your first message starts this chat's agent."),
         findsNothing,
       );
       expect(tester.takeException(), isNull);

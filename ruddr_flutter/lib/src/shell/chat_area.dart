@@ -1255,7 +1255,7 @@ class _RoleMenu extends ConsumerStatefulWidget {
 
 class _RoleMenuState extends ConsumerState<_RoleMenu> {
   // What it shows, which stays while the menu goes with a chat that started.
-  String? _role = Role.coordinator;
+  String? _role;
   List<Role>? _roles;
 
   @override

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
-import '../shell/new_chat_runs_on_test.dart' show chooseRole, tapInCard;
+import '../shell/new_chat_runs_on_test.dart' show tapInCard;
 import '../shell/own_default_test.dart' show serverLists;
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -27,7 +27,6 @@ Future<void> drawNoRole(
   await tapPlus(tester);
   await tester.pump(motionLimit);
   await tester.pump();
-  await chooseRole(tester, 'Coordinator', 'No role');
   await openRunsOn(tester);
 }
 

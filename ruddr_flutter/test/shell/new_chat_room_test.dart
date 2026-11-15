@@ -36,7 +36,7 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
 
       await tester.tap(fresh.item(Role.labelOf(wideRole)));
@@ -82,7 +82,7 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
 
       await tester.tap(fresh.item(Role.labelOf(wideRole)));
@@ -125,11 +125,11 @@ void main() {
     await tapPlus(tester);
     await settle(tester);
 
-    await tester.tap(fresh.chip('Coordinator'));
+    await tester.tap(fresh.chip('No role'));
     await settle(tester);
     final menu = tester.getRect(find.byType(MenuPanel));
 
-    expect(menu.left, tester.getRect(fresh.chip('Coordinator')).left);
+    expect(menu.left, tester.getRect(fresh.chip('No role')).left);
   });
 
   testWidgets(
@@ -150,7 +150,7 @@ void main() {
       await tapPlus(tester);
       await settle(tester);
 
-      await tester.tap(fresh.chip('Coordinator'));
+      await tester.tap(fresh.chip('No role'));
       await settle(tester);
       final overflow = tester.takeException();
 

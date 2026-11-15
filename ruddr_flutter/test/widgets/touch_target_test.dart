@@ -736,7 +736,7 @@ void main() {
 
       await tester.tapAt(
         tester
-                .getRect(find.widgetWithText(HeaderChip, 'Coordinator'))
+                .getRect(find.widgetWithText(HeaderChip, 'No role'))
                 .bottomCenter +
             const Offset(0, 10),
       );

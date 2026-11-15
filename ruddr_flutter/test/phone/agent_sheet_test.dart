@@ -11,7 +11,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/picker_fixtures.dart';
-import '../shell/new_chat_runs_on_test.dart' show inNewCard;
+import '../shell/new_chat_runs_on_test.dart' show chooseRole, inNewCard;
 import 'compaction_test.dart' show openOnPhone;
 
 // The agent's card on the phone (design page 12, the phone): a tap on the
@@ -179,13 +179,15 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat's sheet risen on the phone, its server's coordinator on Claude running Opus · max, "
+    "Given a new chat chosen as its coordinator, its sheet risen on the phone, its server's coordinator on Claude running Opus · max, "
     'when Codex is tapped in it, '
     "then midway the sheet's top stands between where it stood on Claude and where it comes to on Codex.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await chooseNewChat(tester);
+      await settle(tester);
+      await chooseRole(tester, 'No role', 'Coordinator');
       await settle(tester);
       await openRunsOn(tester);
       final card = find.byType(NewChatCard);

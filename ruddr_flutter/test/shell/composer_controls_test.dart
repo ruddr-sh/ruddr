@@ -112,7 +112,7 @@ void main() {
         '~/code/Larch',
         'Next: the empty state for Search.',
         'as56',
-        'coordinator',
+        null,
       ),
     ]);
     expect(backend.sent, [

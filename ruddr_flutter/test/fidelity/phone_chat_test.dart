@@ -471,7 +471,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -498,7 +498,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(find.widgetWithText(HeaderChip, 'Coordinator'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
