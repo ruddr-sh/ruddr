@@ -8,7 +8,6 @@ import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
 import '../shell/pause_all.dart';
 import '../shell/status_bar.dart';
-import '../shell/team.dart';
 import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -147,9 +146,10 @@ class _Figures extends ConsumerWidget {
 }
 
 /// Pause all at the machine's sheet's foot (design page 21's `.hold`):
-/// held for a second, it says the chats it pauses, and once paused Resume
-/// all takes its place, saying the chats it holds; nothing while it pauses
-/// or resumes. Once pulled, the sheet goes, and what Pause all opens rises
+/// held for a second, it says the agents it pauses, members and resting
+/// ones too, and those of them working, as `· 8 agents (3 working)`
+/// (L137); once paused Resume all takes its place, saying the agents it
+/// holds; nothing while it pauses or resumes. Once pulled, the sheet goes, and what Pause all opens rises
 /// from Home's foot in its place.
 class _MachineHold extends ConsumerWidget {
   const _MachineHold({required this.pulls, required this.close});
@@ -160,19 +160,22 @@ class _MachineHold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(pauseAllProvider);
-    String inChats(int chats) => '· $chats ${chats == 1 ? 'chat' : 'chats'}';
+    String agents(int count) => '· $count ${count == 1 ? 'agent' : 'agents'}';
+    final live = [
+      for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
+        if (pausable(chat)) chat,
+    ];
+    final working = live.where((chat) => chat.atWork).length;
     return switch (all.step) {
       PauseAllStep.none => HoldButton(
         label: 'Hold to pause all',
         hint: 'Hold to pause',
         tip: 'Hold for a second to pause every agent',
         glyph: Glyphs.pause,
-        detail: inChats(
-          listedChats([
-            for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
-              if (pausable(chat)) chat,
-          ]).length,
-        ),
+        detail: [
+          agents(live.length),
+          if (working > 0) '($working working)',
+        ].join(' '),
         large: true,
         onHeld: () {
           close();
@@ -184,7 +187,7 @@ class _MachineHold extends ConsumerWidget {
         hint: 'Hold to resume',
         tip: 'Hold for a second to resume every agent',
         look: ButtonLook.primary,
-        detail: inChats(all.chats),
+        detail: agents(all.held.length),
         large: true,
         onHeld: () {
           close();

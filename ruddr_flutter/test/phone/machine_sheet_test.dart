@@ -82,19 +82,39 @@ void main() {
       },
     );
 
-    testWidgets("when the machine's sheet opens, "
-        'then Hold to pause all says the chats it pauses after its words.', (
-      tester,
-    ) async {
-      await showPhonePauseAll(tester, PauseAllPage.atRest);
+    testWidgets(
+      "when the machine's sheet opens, "
+      'then Hold to pause all says the 16 agents it pauses, members included, and none working.',
+      (tester) async {
+        await showPhonePauseAll(tester, PauseAllPage.atRest);
 
-      await openMachineSheet(tester);
+        await openMachineSheet(tester);
 
-      expect(
-        detailOf(tester, sheetHold('Hold to pause all')),
-        '· ${PauseAllPage.chats} chats',
-      );
-    });
+        expect(detailOf(tester, sheetHold('Hold to pause all')), '· 16 agents');
+      },
+    );
+
+    testWidgets(
+      "when the machine's sheet opens and Retry fix's agent starts working, "
+      'then Hold to pause all says 1 of its 16 agents is working.',
+      (tester) async {
+        final backend = await showPhonePauseAll(tester, PauseAllPage.atRest);
+        await openMachineSheet(tester);
+
+        backend.chats = [
+          for (final chat in PauseAllPage.atRest)
+            chat.id == ChatState.retryFix.id
+                ? chat.copyWith(state: AgentState.working, word: 'working')
+                : chat,
+        ];
+        await deliver(tester);
+
+        expect(
+          detailOf(tester, sheetHold('Hold to pause all')),
+          '· 16 agents (1 working)',
+        );
+      },
+    );
 
     testWidgets("when the machine's sheet opens, "
         'then it is titled Machine, with no Close.', (tester) async {
@@ -116,6 +136,68 @@ void main() {
         (title: 1, close: 0),
       );
     });
+  });
+
+  group(
+    "Given the phone, Retry fix's agent working, every other agent at rest,",
+    () {
+      late List<Chat> chats;
+
+      setUp(
+        () => chats = [
+          for (final chat in PauseAllPage.atRest)
+            chat.id == ChatState.retryFix.id
+                ? chat.copyWith(state: AgentState.working, word: 'working')
+                : chat,
+        ],
+      );
+
+      testWidgets(
+        "when the machine's sheet opens and Retry fix's agent stops working, "
+        'then Hold to pause all says its 16 agents, none working.',
+        (tester) async {
+          final backend = await showPhonePauseAll(tester, chats);
+          await openMachineSheet(tester);
+
+          backend.chats = PauseAllPage.atRest;
+          await deliver(tester);
+
+          expect(
+            detailOf(tester, sheetHold('Hold to pause all')),
+            '· 16 agents',
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the phone, the team's 16 agents live, 5 of them working, "
+    "when the machine's sheet opens, "
+    'then Hold to pause all says the 16 agents it pauses, then the 5 working.',
+    (tester) async {
+      await showPhonePauseAll(tester, PauseAllPage.running);
+
+      await openMachineSheet(tester);
+
+      expect(
+        detailOf(tester, sheetHold('Hold to pause all')),
+        '· 16 agents (5 working)',
+      );
+    },
+  );
+
+  testWidgets("Given the phone, Retry fix's agent the only one live, at rest, "
+      "when the machine's sheet opens, "
+      'then Hold to pause all says 1 agent.', (tester) async {
+    await showPhonePauseAll(tester, [
+      for (final chat in PauseAllPage.atRest)
+        chat.id == ChatState.retryFix.id ? chat : chat.copyWith(agentId: null),
+    ]);
+
+    await openMachineSheet(tester);
+
+    expect(detailOf(tester, sheetHold('Hold to pause all')), '· 1 agent');
   });
 
   group(
@@ -151,7 +233,7 @@ void main() {
   testWidgets(
     'Given the phone, every agent paused by Pause all, '
     "when the machine's sheet opens, "
-    'then Hold to resume all stands at its foot, saying the chats it holds.',
+    'then Hold to resume all stands at its foot, saying the 16 agents it holds.',
     (tester) async {
       await showPhonePauseAll(tester, PauseAllPage.paused);
 
@@ -162,7 +244,7 @@ void main() {
           pause: sheetHold('Hold to pause all').evaluate().length,
           resume: detailOf(tester, sheetHold('Hold to resume all')),
         ),
-        (pause: 0, resume: '· ${PauseAllPage.chats} chats'),
+        (pause: 0, resume: '· 16 agents'),
       );
     },
   );
@@ -295,6 +377,36 @@ void main() {
 
         expect(
           await captureWindow(tester, 'l129/machine-paused.dark'),
+          phoneDrawing,
+        );
+      },
+    );
+
+    testWidgets(
+      "when the machine's sheet is captured with the team's 5 agents working in the light theme, "
+      "then the capture is the phone's drawing's size.",
+      (tester) async {
+        overBars(tester, Brightness.light);
+        await drawn(tester, PauseAllPage.running);
+        await openMachineSheet(tester);
+
+        expect(
+          await captureWindow(tester, 'l137/machine-working.light'),
+          phoneDrawing,
+        );
+      },
+    );
+
+    testWidgets(
+      "when the machine's sheet is captured with the team's 5 agents working in the dark theme, "
+      "then the capture is the phone's drawing's size.",
+      (tester) async {
+        overBars(tester, Brightness.dark);
+        await drawn(tester, PauseAllPage.running);
+        await openMachineSheet(tester);
+
+        expect(
+          await captureWindow(tester, 'l137/machine-working.dark'),
           phoneDrawing,
         );
       },
