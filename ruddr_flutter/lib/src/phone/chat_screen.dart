@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -12,11 +13,13 @@ import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
+import '../widgets/zoom.dart';
 import 'app_bar.dart';
 
 /// A chat pushed over Home (the shell page's phone, Chat): its app bar, with
@@ -34,9 +37,13 @@ import 'app_bar.dart';
 /// note 1), and Pages, Threads and Decisions at its end, each listing what
 /// it holds on a screen of its own (navigation.md, *The phone*), their
 /// words turning into icons with their counts where a long team leaves
-/// them too little room. A chat with neither has no such row. With the
-/// chat's state open over its thread, Back closes it, and the next Back
-/// leaves the chat.
+/// them too little room. A chat with neither has no such row. From
+/// [FormFactor.desktopFrom] wide, whatever its height, as on a phone
+/// turned sideways, they stand on the app bar's line instead, in the
+/// desktop head's order: its title over its project, then its doors, their
+/// words turning into icons before its title is cut short, then its team's
+/// faces, then ⋮ (the owner, 2026-11-15; L140). With the chat's state open
+/// over its thread, Back closes it, and the next Back leaves the chat.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -87,9 +94,34 @@ class ChatScreen extends ConsumerWidget {
     final doors = draft == null
         ? chatDoorsOf(ref, chat.id, phone: true)
         : const <Widget>[];
-    // A chat with neither a team nor a door has no doors row.
-    final doorsRow = draft == null && (members.isNotEmpty || doors.isNotEmpty);
+    // From the desktop's width its doors and team stand on its app bar's
+    // line, whatever its height; only the frame goes by its height too
+    // (L122). The width is the window's, as the frame's is, not the
+    // phone's zoomed screen's.
+    final oneLine =
+        MediaQuery.sizeOf(context).width * Zoom.factorOf(context) >=
+        FormFactor.desktopFrom - precisionErrorTolerance;
+    // The team's faces, which open its strip as a sheet.
+    final team = draft == null && members.isNotEmpty
+        ? Popover(
+            anchor: (context, toggle) =>
+                TeamButton(members: members, onTap: toggle, doors: true),
+            panel: (context, close) =>
+                _TeamSheet(coordinator: chat.id, onOpened: close),
+          )
+        : null;
+    // A chat with neither a team nor a door has no doors row, and one on a
+    // single line none either.
+    final doorsRow =
+        !oneLine && draft == null && (members.isNotEmpty || doors.isNotEmpty);
     final doorsHeight = doorsRow ? _doorsHeight : 0.0;
+    // On a single line, its title with its doors after it, their words
+    // turning into icons before it is cut short, and gliding there and
+    // back as the room its team's faces leave them moves; its title stands
+    // in it with none, so that it stays itself as its first door comes.
+    Widget onTheLine(Widget name) => oneLine
+        ? NameAndDoors(gap: 2, glides: true, name: name, doors: doors)
+        : name;
     // Over a keyboard that leaves it less room than its app bar, its doors
     // and the state's strip, as on a phone turned sideways (L122), it keeps
     // them standing on the keyboard, its top going out of sight, as the
@@ -104,6 +136,9 @@ class ChatScreen extends ConsumerWidget {
             PhoneAppBar(
               onBack: () => Navigator.of(context).maybePop(),
               actions: [
+                // On a single line, its team's faces before ⋮, as the
+                // desktop head has them.
+                if (oneLine && team != null) team,
                 // Its menu, Pause among its items, none beside it (page
                 // 21, phone/p1 A).
                 if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
@@ -124,48 +159,52 @@ class ChatScreen extends ConsumerWidget {
                     ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // The chat's name renames it; a member's name in its
-                        // team stays, and its title under it renames its
-                        // chat.
-                        if (draft == null && coordinator == null)
-                          ChatName(
-                            chat: chat,
-                            style: title.copyWith(color: palette.ink),
-                            // Muted until its agent titles it.
-                            untitled: palette.ink3,
-                          )
-                        else
-                          Text(
-                            switch (coordinator) {
-                              final coordinator? when draft == null =>
-                                teamNameOf(chat, coordinator),
-                              _ => 'New chat',
-                            },
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: title.copyWith(
-                              color: draft == null ? palette.ink : palette.ink3,
-                            ),
-                          ),
-                        // A new chat's chips take a row of their own
-                        // under it (design page 21, New chat).
-                        if (draft == null)
-                          if (coordinator != null)
-                            ChatName(chat: chat, style: under)
+                    child: onTheLine(
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // The chat's name renames it; a member's name in its
+                          // team stays, and its title under it renames its
+                          // chat.
+                          if (draft == null && coordinator == null)
+                            ChatName(
+                              chat: chat,
+                              style: title.copyWith(color: palette.ink),
+                              // Muted until its agent titles it.
+                              untitled: palette.ink3,
+                            )
                           else
                             Text(
-                              chat.project,
+                              switch (coordinator) {
+                                final coordinator? when draft == null =>
+                                  teamNameOf(chat, coordinator),
+                                _ => 'New chat',
+                              },
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
-                              style: under,
+                              style: title.copyWith(
+                                color: draft == null
+                                    ? palette.ink
+                                    : palette.ink3,
+                              ),
                             ),
-                      ],
+                          // A new chat's chips take a row of their own
+                          // under it (design page 21, New chat).
+                          if (draft == null)
+                            if (coordinator != null)
+                              ChatName(chat: chat, style: under)
+                            else
+                              Text(
+                                chat.project,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: under,
+                              ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -177,33 +216,24 @@ class ChatScreen extends ConsumerWidget {
             // the faces leave them too little room (page 21), and gliding
             // there and back. It opens as a chat gains its first door and
             // folds away as it loses its last, the thread gliding under it
-            // (motion.md).
-            Fold(
-              child: !doorsRow
-                  ? null
-                  : Container(
-                      height: doorsHeight,
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                      child: NameAndDoors(
-                        gap: 2,
-                        glides: true,
-                        name: members.isEmpty
-                            ? const SizedBox.shrink()
-                            : Popover(
-                                anchor: (context, toggle) => TeamButton(
-                                  members: members,
-                                  onTap: toggle,
-                                  doors: true,
-                                ),
-                                panel: (context, close) => _TeamSheet(
-                                  coordinator: chat.id,
-                                  onOpened: close,
-                                ),
-                              ),
-                        doors: doors,
+            // (motion.md). On a single line, as the phone turns sideways, it
+            // goes at once, as its doors move up onto the line, and comes
+            // back at once as it turns upright.
+            if (!oneLine)
+              Fold(
+                child: !doorsRow
+                    ? null
+                    : Container(
+                        height: doorsHeight,
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                        child: NameAndDoors(
+                          gap: 2,
+                          glides: true,
+                          name: team ?? const SizedBox.shrink(),
+                          doors: doors,
+                        ),
                       ),
-                    ),
-            ),
+              ),
             // The chat's state under the app bar, which draws the thread's top
             // border, or that border alone (the quiet page's phone, Chat).
             // While it's open, Back closes it, as Back closes what's over a
