@@ -1,0 +1,57 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/languages/languages.dart';
+
+/// The command that starts the tests' language server of sled
+/// (fake_language_server.dart), writing its lines to [log]; with
+/// [deafToShutdown], one that never answers `shutdown`; with [analyzes],
+/// one that analyzes each document it opens for that long, in the
+/// background, reporting its work.
+List<String> fakeServerCommand(
+  String log, {
+  bool deafToShutdown = false,
+  Duration? analyzes,
+}) => [
+  Platform.resolvedExecutable,
+  File('test/languages/support/fake_language_server.dart').absolute.path,
+  '--log',
+  log,
+  if (deafToShutdown) '--deaf-to-shutdown',
+  if (analyzes != null) ...['--analyzes', '${analyzes.inMilliseconds}'],
+];
+
+/// Sled, the tests' language: its `.sled` files served by the fake server,
+/// which writes its lines to [log]; with [deafToShutdown], one that never
+/// answers `shutdown`; with [analyzes], one that analyzes each document it
+/// opens for that long, in the background, reporting its work.
+Language sledLanguage(
+  String log, {
+  bool deafToShutdown = false,
+  Duration? analyzes,
+}) => Language(
+  id: 'sled',
+  extensions: const ['.sled'],
+  command: fakeServerCommand(
+    log,
+    deafToShutdown: deafToShutdown,
+    analyzes: analyzes,
+  ),
+);
+
+/// The lines the fake server wrote to [log], none before its first.
+List<String> serverLines(String log) =>
+    File(log).existsSync() ? File(log).readAsLinesSync() : const [];
+
+/// Whether process [pid] runs: it has a folder in /proc, and isn't a
+/// zombie.
+bool runs(int pid) {
+  final status = File('/proc/$pid/status');
+  if (!status.existsSync()) return false;
+  try {
+    return !status.readAsLinesSync().any(
+      (line) => line.startsWith('State:') && line.contains('Z'),
+    );
+  } on FileSystemException {
+    return false;
+  }
+}

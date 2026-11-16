@@ -82,8 +82,10 @@ fail() {
 
 # A unit file takes % as a specifier, in WorkingDirectory and in ExecStart,
 # whose program path is a word in double quotes; a Documentation URL is
-# percent-encoded, so it holds no spaces or quotes.
+# percent-encoded, so it holds no spaces or quotes. An Environment value in
+# double quotes takes a backslash and a quote escaped too.
 unit_path() { printf '%s' "$1" | sed 's/%/%%/g'; }
+unit_quoted() { printf '%s' "$1" | sed -e 's/%/%%/g' -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 doc_url() {
   printf 'file://'
   printf '%s' "$1" | od -An -v -tx1 | tr -s ' \n' '\n\n' | while read -r byte
@@ -174,6 +176,11 @@ printf '%s\n' "Building the agents' CLI, $cli, into $stage"
   fail "building $cli failed"
 [ -x "$stage/$cli" ] || fail "the build made no $cli"
 
+# The Dart that built the server runs a review's Dart language server (S116):
+# systemd's PATH holds no SDK's, so the unit names it as RUDDR_DART, as this
+# shell finds it, a link such as fvm's default followed at each start.
+dart_path=$(command -v "$dart") || fail "there's no $dart to name in the unit"
+
 cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
 # Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
 # removes it.
@@ -185,6 +192,7 @@ Documentation=$(doc_url "$source_dir/README.md")
 Type=simple
 WorkingDirectory=$(unit_path "$service_dir")
 ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --apply-migrations
+Environment="RUDDR_DART=$(unit_quoted "$dart_path")"
 Restart=on-failure
 RestartSec=2
 

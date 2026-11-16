@@ -9,10 +9,13 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../languages/language_server.dart';
+import '../languages/languages.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../reviews/review_diff.dart';
 import '../reviews/review_git.dart';
+import '../reviews/review_servers.dart';
 import '../units/review_worktrees.dart';
 import '../team/member_asks.dart';
 import 'owed_lines.dart';
@@ -77,6 +80,7 @@ final class DecisionService {
     this.git = 'git',
     this.environment,
     this.github,
+    this.languages = Languages.none,
     Duration? hold,
     Duration? grace,
     Duration? mainEvery,
@@ -157,6 +161,10 @@ final class DecisionService {
   /// How often an open PR review reads its PR for a new head (S115), with
   /// its ETag, so an unchanged read costs none of the rate limit.
   final Duration pullEvery;
+
+  /// The languages a review's code is read in, each by its server (S116);
+  /// with none, a review has no tokens, symbols, definitions or hovers.
+  final Languages languages;
 
   final DateTime Function() _now;
   final void Function(String message) _log;

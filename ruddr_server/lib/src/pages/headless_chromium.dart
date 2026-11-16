@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../process_end.dart';
+
 /// A headless Chromium the server starts for a page's pictures (S93), the
 /// engine of the app's WebView2: one tab, driven over DevTools, its window
 /// [width] by [height]. Its profile is a folder of its own under the home
@@ -158,27 +160,19 @@ final class HeadlessChromium {
   }
 
   /// Closes the browser as its window would, stops it by its pid, gently
-  /// then not, if it doesn't end within 5 s each, and removes its profile.
+  /// then not, if it doesn't end within 5 s each ([endProcess]), and
+  /// removes its profile.
   Future<void> stop() async {
     final socket = _socket;
-    var ended = false;
-    if (socket != null) {
-      try {
-        socket.add(jsonEncode({'id': ++_next, 'method': 'Browser.close'}));
-        ended = await _ended();
-      } on Object {
-        // Closed already.
-      }
-      await socket.close();
-    }
-    if (!ended) {
-      _process.kill();
-      ended = await _ended();
-    }
-    if (!ended) {
-      _process.kill(ProcessSignal.sigkill);
-      await _ended();
-    }
+    await endProcess(
+      _process,
+      ask: socket == null
+          ? null
+          : () async => socket.add(
+              jsonEncode({'id': ++_next, 'method': 'Browser.close'}),
+            ),
+    );
+    await socket?.close();
     // Its other processes may still write there for a moment as they end,
     // even make it again: removed until it stays gone, for up to 3 s.
     final until = DateTime.now().add(const Duration(seconds: 3));
@@ -192,11 +186,6 @@ final class HeadlessChromium {
       if (!await _profile.exists() || DateTime.now().isAfter(until)) return;
     }
   }
-
-  /// Whether the browser ends within 5 s.
-  Future<bool> _ended() => _process.exitCode
-      .then<bool>((_) => true)
-      .timeout(const Duration(seconds: 5), onTimeout: () => false);
 
   /// Connects to its DevTools once, and opens its tab at [width] by
   /// [height].

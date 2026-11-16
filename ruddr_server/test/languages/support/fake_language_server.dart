@@ -1,0 +1,413 @@
+// A language server for the tests (S116), of a toy language, "sled", run
+// as `dart fake_language_server.dart [--log <file>]`: LSP over its stdin
+// and stdout, framed as LSP's base protocol says, read and written here on
+// its own, apart from the server's client.
+//
+// Sled's lines: `fn <name> {` opens a function, `}` alone at its indent
+// ends it; `let`, `return`, `if` and `fn` are keywords, a word before `(`
+// a function's, any other word a variable, digits a number, `"…"` a
+// string, `//…` a comment.
+//
+// Beside LSP's calls, for the client's tests: `test/echo` answers its
+// params; `test/split` too, written in three parts with a pause between;
+// `test/wait` answers `{"waited": ms}` after its `ms`; `test/die` ends the
+// server, answering nothing. At `initialize` it asks the client for its
+// configuration and answers once the client did. Each answer goes in one
+// write with a log notification before it. With `--log`, it writes a line
+// to that file for each start, document opened or changed, shutdown and
+// exit: `start <pid> <root>`, `open <pid> <uri> <version>`,
+// `shutdown <pid>`, `exit <pid>`. With `--deaf-to-shutdown`, it never
+// answers `shutdown`, and ends only at `exit` or a signal. With
+// `--analyzes <ms>`, it analyzes each document it opens in the background,
+// as Dart's server does one of a project new to it: its work's begin
+// reported by `$/progress` a moment after the open, its end <ms> later,
+// and the document's tokens and definitions none until then.
+//
+// A definition is looked for in the workspace folder of the document
+// asked, as a real server resolves within its project: the document
+// itself first, then the others open there, then the `.sled` files there.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+late final String? _log;
+late final bool _deafToShutdown;
+late final int? _analyzes;
+final _documents = <String, String>{};
+
+/// The documents opened whose analysis hasn't ended yet.
+final _unanalyzed = <String>{};
+var _root = '';
+
+/// The workspace folders, each path ending with `/`: the root's alone
+/// when the client named none.
+var _folders = <String>[];
+Completer<Object?>? _configured;
+
+Future<void> main(List<String> args) async {
+  final at = args.indexOf('--log');
+  _log = at >= 0 && at + 1 < args.length ? args[at + 1] : null;
+  _deafToShutdown = args.contains('--deaf-to-shutdown');
+  final analyzes = args.indexOf('--analyzes');
+  _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
+  var bytes = Uint8List(0);
+  await for (final chunk in stdin) {
+    bytes =
+        (BytesBuilder(copy: false)
+              ..add(bytes)
+              ..add(chunk))
+            .takeBytes();
+    while (true) {
+      final text = latin1.decode(bytes);
+      final end = text.indexOf('\r\n\r\n');
+      if (end < 0) break;
+      final length = int.parse(
+        RegExp(
+          r'Content-Length: (\d+)',
+        ).firstMatch(text.substring(0, end))![1]!,
+      );
+      if (bytes.length < end + 4 + length) break;
+      final body = utf8.decode(bytes.sublist(end + 4, end + 4 + length));
+      bytes = Uint8List.fromList(bytes.sublist(end + 4 + length));
+      unawaited(_handle(jsonDecode(body) as Map<String, Object?>));
+    }
+  }
+  _logged('exit $pid');
+  exit(0);
+}
+
+void _logged(String line) {
+  final log = _log;
+  if (log != null) {
+    File(log).writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+  }
+}
+
+List<int> _framed(Map<String, Object?> message) {
+  final body = utf8.encode(jsonEncode(message));
+  return [...ascii.encode('Content-Length: ${body.length}\r\n\r\n'), ...body];
+}
+
+/// Answers call [id] with [result], a log notification in the same write.
+void _answer(Object? id, Object? result) {
+  stdout.add([
+    ..._framed({
+      'jsonrpc': '2.0',
+      'method': 'window/logMessage',
+      'params': {'type': 4, 'message': 'answering $id'},
+    }),
+    ..._framed({'jsonrpc': '2.0', 'id': id, 'result': result}),
+  ]);
+}
+
+Future<void> _handle(Map<String, Object?> message) async {
+  final id = message['id'];
+  final method = message['method'];
+  final params = message['params'] as Map<String, Object?>?;
+  if (method == null) {
+    // The client's answer to the configuration asked.
+    _configured?.complete(message['result']);
+    return;
+  }
+  switch (method) {
+    case 'initialize':
+      _root = Uri.parse(params!['rootUri'] as String).toFilePath();
+      _folders = [
+        for (final folder
+            in (params['workspaceFolders'] as List<Object?>? ?? const []))
+          Uri.parse(
+            (folder as Map<String, Object?>)['uri'] as String,
+          ).toFilePath(),
+      ];
+      if (_folders.isEmpty) _folders = [_root];
+      _configured = Completer<Object?>();
+      stdout.add(
+        _framed({
+          'jsonrpc': '2.0',
+          'id': 'c1',
+          'method': 'workspace/configuration',
+          'params': {
+            'items': [
+              {'section': 'sled'},
+            ],
+          },
+        }),
+      );
+      final configuration = await _configured!.future;
+      _logged('start $pid $_root configured ${jsonEncode(configuration)}');
+      _answer(id, {
+        'capabilities': {
+          'textDocumentSync': 1,
+          'semanticTokensProvider': {
+            'legend': {
+              'tokenTypes': [
+                'keyword',
+                'function',
+                'variable',
+                'number',
+                'string',
+                'comment',
+              ],
+              'tokenModifiers': ['declaration'],
+            },
+            'full': true,
+          },
+          'documentSymbolProvider': true,
+          'definitionProvider': true,
+          'hoverProvider': true,
+        },
+      });
+    case 'shutdown':
+      _logged('shutdown $pid');
+      if (!_deafToShutdown) _answer(id, null);
+    case 'exit':
+      _logged('exit $pid');
+      exit(0);
+    case 'textDocument/didOpen':
+      final document = params!['textDocument'] as Map<String, Object?>;
+      _documents[document['uri'] as String] = document['text'] as String;
+      _logged('open $pid ${document['uri']} ${document['version']}');
+      if (_analyzes case final ms?) {
+        unawaited(_analyze(document['uri'] as String, ms));
+      }
+    case 'textDocument/didChange':
+      final document = params!['textDocument'] as Map<String, Object?>;
+      final changes = params['contentChanges'] as List<Object?>;
+      _documents[document['uri'] as String] =
+          (changes.last as Map<String, Object?>)['text'] as String;
+      _logged('open $pid ${document['uri']} ${document['version']}');
+    case 'textDocument/didClose':
+      final document = params!['textDocument'] as Map<String, Object?>;
+      _documents.remove(document['uri']);
+    case 'textDocument/semanticTokens/full':
+      _answer(id, {
+        'data': _analyzed(params!) ? _tokensOf(_textOf(params)) : <int>[],
+      });
+    case 'textDocument/documentSymbol':
+      _answer(id, _symbolsOf(_textOf(params!)));
+    case 'textDocument/definition':
+      _answer(id, _analyzed(params!) ? _definitionOf(params) : const []);
+    case 'textDocument/hover':
+      final word = _wordAt(params!);
+      _answer(
+        id,
+        word == null ||
+                _definedIn(
+                  word,
+                  asked:
+                      (params['textDocument'] as Map<String, Object?>)['uri']
+                          as String,
+                ).isEmpty
+            ? null
+            : {
+                'contents': {
+                  'kind': 'markdown',
+                  'value': '```sled\nfn $word\n```',
+                },
+              },
+      );
+    case 'test/echo':
+      _answer(id, params);
+    case 'test/split':
+      final framed = _framed({'jsonrpc': '2.0', 'id': id, 'result': params});
+      final third = framed.length ~/ 3;
+      for (final part in [
+        framed.sublist(0, third),
+        framed.sublist(third, 2 * third),
+        framed.sublist(2 * third),
+      ]) {
+        stdout.add(part);
+        await stdout.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    case 'test/wait':
+      final ms = params!['ms'] as int;
+      await Future<void>.delayed(Duration(milliseconds: ms));
+      _answer(id, {'waited': ms});
+    case 'test/die':
+      _logged('died $pid');
+      exit(3);
+    default:
+      if (id != null) {
+        stdout.add(
+          _framed({
+            'jsonrpc': '2.0',
+            'id': id,
+            'error': {'code': -32601, 'message': 'no $method'},
+          }),
+        );
+      }
+  }
+}
+
+/// Analyzes the document at [uri] in the background, for [ms]: its work's
+/// begin and end reported by `$/progress`, its begin a moment after.
+Future<void> _analyze(String uri, int ms) async {
+  _unanalyzed.add(uri);
+  void report(String kind) => stdout.add(
+    _framed({
+      'jsonrpc': '2.0',
+      'method': r'$/progress',
+      'params': {
+        'token': 'analyzing $uri',
+        'value': {'kind': kind, if (kind == 'begin') 'title': 'Analyzing'},
+      },
+    }),
+  );
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+  report('begin');
+  await Future<void>.delayed(Duration(milliseconds: ms));
+  _unanalyzed.remove(uri);
+  report('end');
+}
+
+/// Whether the document [params] name was analyzed.
+bool _analyzed(Map<String, Object?> params) => !_unanalyzed.contains(
+  (params['textDocument'] as Map<String, Object?>)['uri'],
+);
+
+String _textOf(Map<String, Object?> params) =>
+    _documents[(params['textDocument'] as Map<String, Object?>)['uri']] ?? '';
+
+final _lexeme = RegExp(r'//.*|"[^"]*"|[0-9]+|[A-Za-z_][A-Za-z_0-9]*');
+const _keywords = {'fn', 'let', 'return', 'if'};
+
+/// [text]'s tokens, encoded as LSP's relative five numbers each.
+List<int> _tokensOf(String text) {
+  final data = <int>[];
+  var lastLine = 0;
+  var lastStart = 0;
+  for (final (number, line) in text.split('\n').indexed) {
+    for (final match in _lexeme.allMatches(line)) {
+      final word = match[0]!;
+      final type = word.startsWith('//')
+          ? 5
+          : word.startsWith('"')
+          ? 4
+          : RegExp(r'^[0-9]').hasMatch(word)
+          ? 3
+          : _keywords.contains(word)
+          ? 0
+          : line.substring(match.end).startsWith('(') ||
+                line.substring(0, match.start).endsWith('fn ')
+          ? 1
+          : 2;
+      data.addAll([
+        number - lastLine,
+        number == lastLine ? match.start - lastStart : match.start,
+        word.length,
+        type,
+        line.substring(0, match.start).endsWith('fn ') ? 1 : 0,
+      ]);
+      lastLine = number;
+      lastStart = match.start;
+    }
+  }
+  return data;
+}
+
+final _opens = RegExp(r'^(\s*)fn ([A-Za-z_][A-Za-z_0-9]*)');
+
+/// [text]'s functions, each with those it holds, as `DocumentSymbol`s.
+List<Map<String, Object?>> _symbolsOf(String text) {
+  final lines = text.split('\n');
+  List<Map<String, Object?>> within(int from, int to, String indent) {
+    final symbols = <Map<String, Object?>>[];
+    for (var at = from; at < to; at++) {
+      final match = _opens.firstMatch(lines[at]);
+      if (match == null || match[1] != indent) continue;
+      var end = at;
+      while (end < to && lines[end] != '$indent}') {
+        end++;
+      }
+      final name = match[2]!;
+      final start = lines[at].indexOf(name);
+      symbols.add({
+        'name': name,
+        'kind': 12,
+        'range': _range(at, 0, end, indent.length + 1),
+        'selectionRange': _range(at, start, at, start + name.length),
+        'children': within(at + 1, end, '$indent  '),
+      });
+      at = end;
+    }
+    return symbols;
+  }
+
+  return within(0, lines.length, '');
+}
+
+Map<String, Object?> _range(int line, int start, int endLine, int end) => {
+  'start': {'line': line, 'character': start},
+  'end': {'line': endLine, 'character': end},
+};
+
+String? _wordAt(Map<String, Object?> params) {
+  final position = params['position'] as Map<String, Object?>;
+  final lines = _textOf(params).split('\n');
+  final line = position['line'] as int;
+  if (line >= lines.length) return null;
+  final character = position['character'] as int;
+  for (final match in RegExp(
+    r'[A-Za-z_][A-Za-z_0-9]*',
+  ).allMatches(lines[line])) {
+    if (match.start <= character && character < match.end) return match[0];
+  }
+  return null;
+}
+
+/// Where `fn <word>` is, within the workspace folder of the document at
+/// [asked]: in that document when it's there, else in the others open in
+/// that folder, then in the `.sled` files there.
+List<Map<String, Object?>> _definedIn(String word, {required String asked}) {
+  final path = Uri.parse(asked).toFilePath();
+  var folder = '';
+  for (final each in _folders) {
+    if (path.startsWith(each) && each.length > folder.length) folder = each;
+  }
+  bool inFolder(String uri) =>
+      folder.isNotEmpty && Uri.parse(uri).toFilePath().startsWith(folder);
+  final places = <Map<String, Object?>>[];
+  void search(String uri, String text) {
+    for (final (number, line) in text.split('\n').indexed) {
+      final match = _opens.firstMatch(line);
+      if (match == null || match[2] != word) continue;
+      final start = line.indexOf(word);
+      places.add({
+        'uri': uri,
+        'range': _range(number, start, number, start + word.length),
+      });
+    }
+  }
+
+  if (_documents[asked] case final text?) {
+    search(asked, text);
+    if (places.isNotEmpty) return places;
+  }
+  for (final MapEntry(key: uri, value: text) in _documents.entries) {
+    if (uri != asked && inFolder(uri)) search(uri, text);
+  }
+  if (folder.isNotEmpty && Directory(folder).existsSync()) {
+    for (final entry in Directory(folder).listSync(recursive: true)) {
+      final uri = Uri.file(entry.path).toString();
+      if (entry is File &&
+          entry.path.endsWith('.sled') &&
+          !_documents.containsKey(uri)) {
+        search(uri, entry.readAsStringSync());
+      }
+    }
+  }
+  return places;
+}
+
+List<Map<String, Object?>> _definitionOf(Map<String, Object?> params) {
+  final word = _wordAt(params);
+  return word == null
+      ? const []
+      : _definedIn(
+          word,
+          asked:
+              (params['textDocument'] as Map<String, Object?>)['uri'] as String,
+        );
+}

@@ -78,6 +78,7 @@ Documentation=file://${scripts.source.replaceAll('%', '%%25').replaceAll(' ', '%
 Type=simple
 WorkingDirectory=${scripts.serviceDir.replaceAll('%', '%%')}
 ExecStart="${scripts.serviceDir.replaceAll('%', '%%')}/bundle/bin/main" --mode production --apply-migrations
+Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/bin/dart"
 Restart=on-failure
 RestartSec=2
 

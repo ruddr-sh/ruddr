@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -315,6 +316,43 @@ final class ReviewGit {
       );
     }
     return '${result.stdout}';
+  }
+
+  /// Writes [commit]'s files, as `git archive` gives them, into the folder
+  /// [into], made for them (S116): nothing is written in [folder]'s
+  /// repository.
+  ///
+  /// Throws [ReviewGitException] with what git or tar said.
+  Future<void> exportTo(String folder, String commit, String into) async {
+    await Directory(into).create(recursive: true);
+    final archive = await Process.start(
+      git,
+      ['-C', folder, 'archive', '--format=tar', commit],
+      environment: {
+        ...?environment,
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_OPTIONAL_LOCKS': '0',
+      },
+    );
+    final tar = await Process.start('tar', ['-x', '-C', into]);
+    final said = [
+      archive.stderr.transform(_text.decoder).join(),
+      tar.stderr.transform(_text.decoder).join(),
+    ];
+    unawaited(tar.stdout.drain<void>());
+    try {
+      await archive.stdout.pipe(tar.stdin);
+    } on Object {
+      // tar ended before the archive did: its exit says why.
+      archive.kill();
+    }
+    final (archived, extracted) = await (archive.exitCode, tar.exitCode).wait;
+    if (archived != 0 || extracted != 0) {
+      final words = (await Future.wait(said)).join(' ').trim();
+      throw ReviewGitException(
+        'git archive: ${words.isEmpty ? 'exit $archived, tar $extracted' : words}',
+      );
+    }
   }
 
   Future<ProcessResult> _run(String folder, List<String> args) => Process.run(

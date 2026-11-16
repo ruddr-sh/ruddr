@@ -24,6 +24,8 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
+import 'package:ruddr_server/src/generated/reviews/review_side.dart'
+    as _ikbun945;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
@@ -2720,6 +2722,92 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).seen(
                     session,
                     params['pageId'],
+                  ),
+        ),
+        'definition': _is.MethodConnector(
+          name: 'definition',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .definition(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['line'],
+                    params['start'],
+                  ),
+        ),
+        'hover': _is.MethodConnector(
+          name: 'hover',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).hover(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['line'],
+                    params['start'],
                   ),
         ),
         'get': _is.MethodStreamConnector(

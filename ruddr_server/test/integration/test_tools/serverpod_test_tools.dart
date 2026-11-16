@@ -78,6 +78,10 @@ import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_event.dart'
     as _ivwqees2;
+import 'package:ruddr_server/src/generated/reviews/review_place.dart'
+    as _ii08vbso;
+import 'package:ruddr_server/src/generated/reviews/review_side.dart'
+    as _ikbun945;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
@@ -4001,6 +4005,88 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ii08vbso.ReviewPlace>> definition(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    _ikbun945.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'definition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'definition',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'side': side,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String?> hover(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    _ikbun945.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'hover',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'hover',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'side': side,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

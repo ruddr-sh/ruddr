@@ -74,6 +74,10 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
+import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
+    as _icxckvz5;
+import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
+    as _i959two0;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
     as _i0b319y5;
@@ -1750,6 +1754,48 @@ class EndpointReviews extends _isc.EndpointRef {
     'reviews',
     'seen',
     {'pageId': pageId},
+  );
+
+  /// Where what's at [start] of line [line], from 1, of the file at [path]
+  /// is defined in review [pageId], at its [side], as its language's
+  /// server says (S116): none for a file of no language.
+  _ida.Future<List<_icxckvz5.ReviewPlace>> definition(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'reviews',
+    'definition',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// What the language server of the file at [path] says of what's at
+  /// [start] of its line [line], from 1, at review [pageId]'s [side], as
+  /// Markdown (S116); null for nothing.
+  _ida.Future<String?> hover(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<String?>(
+    'reviews',
+    'hover',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'line': line,
+      'start': start,
+    },
   );
 }
 

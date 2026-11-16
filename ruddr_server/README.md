@@ -1121,6 +1121,37 @@ its head and base branch fetched when it changed; a new head adds a
 comes into the chat, and a new head or base, as main taking some of the
 review's commits, has every device told the review read again.
 
+A review's code is read by its languages' servers over LSP (S116;
+`lib/src/languages/`): one `LanguageServer` the review asks, whichever the
+language, for a document's semantic tokens, its symbols, and a position's
+definition and hover, spoken to by `LspClient`, JSON-RPC over the server's
+stdin and stdout. `Languages` maps a file's extension to its server's
+command and initialization options: Dart's `dart language-server
+--protocol=lsp` first, analyzing only the packages of the files open;
+another language is one entry more, and a file of none gets nothing. Each
+review has its own server for each language (`ReviewServers`), started the
+first time it's needed, serving the review's head's folder (a PR's
+worktree, or the chat's folder) and its base's: the base's files as git
+has them, written by `git archive` into `reviews/bases/<page>/<base>` in the
+data directory, with what the language reads that git keeps none of, as
+Dart's `.dart_tool/package_config.json`, taken from the head's folder, its
+roots in the repository moved to the base's and every other named whole, so
+the base's imports resolve to the base's files and its dependencies stay
+where they are. Nothing is written in the
+review's repository. A server is stopped by its pid, its shutdown and exit
+asked first, as its chat pauses or ends, the app closes the review (its
+last `reviews.get` ends) or its agent drops it, whose base's folder goes
+then; at most three run at once, the least recently used stopped first and
+a new one started only once it ended, and a server that died starts again
+at the next need. While `reviews.get` follows a review, each file of a
+language has its `code` event at each base and head: the tokens of the
+lines its changes show, at both ends, as the app's highlight kinds, and each
+change's enclosing symbol, the innermost holding its changed lines.
+`reviews.definition` and `reviews.hover` ask a position of either end.
+The service's unit names the Dart its install built it with as
+`RUDDR_DART`, systemd's PATH having no SDK's; run from a shell, the server
+takes `dart` on its PATH.
+
 ## Approvals
 
 `lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending

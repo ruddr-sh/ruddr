@@ -10,4 +10,7 @@ values:
   - head
   ### Its marks, notes or Seen moved.
   - state
+  ### A file's code, as its language's server read it at the review's
+  ### head (S116): its tokens at both ends and its changes' symbols.
+  - code
   - unknown

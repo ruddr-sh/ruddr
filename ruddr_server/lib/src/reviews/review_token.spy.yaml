@@ -1,0 +1,11 @@
+### A token of a line of a review's change (S116), for its highlighting.
+class: ReviewToken
+fields:
+  ### Its line's number at its end, from 1, as [ReviewLine.oldLine] or
+  ### [ReviewLine.newLine] counts it.
+  line: int
+  ### Where it starts in its line's text and how long it is, in UTF-16
+  ### code units, as Dart's strings count them.
+  start: int
+  length: int
+  kind: ReviewTokenKind

@@ -1,0 +1,174 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_token.dart' as _i1rmwhk5;
+
+/// A file's code in a review (S116; review.md, Built in Ruddr), as its
+/// language's server reads it: the tokens of the lines its changes show,
+/// at both ends, and each change's enclosing symbol. `reviews.get` tells
+/// one for each file of a language, once the review's head was read.
+abstract class ReviewCode
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewCode._({
+    required this.base,
+    required this.head,
+    required this.path,
+    required this.oldTokens,
+    required this.newTokens,
+    required this.symbols,
+  });
+
+  factory ReviewCode({
+    required String base,
+    required String head,
+    required String path,
+    required List<_i1rmwhk5.ReviewToken> oldTokens,
+    required List<_i1rmwhk5.ReviewToken> newTokens,
+    required Map<String, String> symbols,
+  }) = _ReviewCodeImpl;
+
+  factory ReviewCode.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewCode(
+      base: jsonSerialization['base'] as String,
+      head: jsonSerialization['head'] as String,
+      path: jsonSerialization['path'] as String,
+      oldTokens: _i9eg9cwp.Protocol().deserialize<List<_i1rmwhk5.ReviewToken>>(
+        jsonSerialization['oldTokens'],
+      ),
+      newTokens: _i9eg9cwp.Protocol().deserialize<List<_i1rmwhk5.ReviewToken>>(
+        jsonSerialization['newTokens'],
+      ),
+      symbols: _i9eg9cwp.Protocol().deserialize<Map<String, String>>(
+        jsonSerialization['symbols'],
+      ),
+    );
+  }
+
+  /// The base and the head it was read at, as [ReviewView]'s: one of
+  /// another base's or head's is stale.
+  String base;
+
+  String head;
+
+  /// Its file, as [ReviewFile.path].
+  String path;
+
+  /// The tokens of the lines it shows at the base, by their numbers
+  /// there.
+  List<_i1rmwhk5.ReviewToken> oldTokens;
+
+  /// The tokens of the lines it shows at the head, by their numbers
+  /// there.
+  List<_i1rmwhk5.ReviewToken> newTokens;
+
+  /// Each change's enclosing symbol, by the change's id, as
+  /// `lockUserClock`: the innermost symbol holding its lines, at the head
+  /// for one that adds lines, else at the base. A change in none has
+  /// none.
+  Map<String, String> symbols;
+
+  /// Returns a shallow copy of this [ReviewCode]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewCode copyWith({
+    String? base,
+    String? head,
+    String? path,
+    List<_i1rmwhk5.ReviewToken>? oldTokens,
+    List<_i1rmwhk5.ReviewToken>? newTokens,
+    Map<String, String>? symbols,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewCode',
+      'base': base,
+      'head': head,
+      'path': path,
+      'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJson()),
+      'newTokens': newTokens.toJson(valueToJson: (v) => v.toJson()),
+      'symbols': symbols.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewCode',
+      'base': base,
+      'head': head,
+      'path': path,
+      'oldTokens': oldTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'newTokens': newTokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'symbols': symbols.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _ReviewCodeImpl extends ReviewCode {
+  _ReviewCodeImpl({
+    required String base,
+    required String head,
+    required String path,
+    required List<_i1rmwhk5.ReviewToken> oldTokens,
+    required List<_i1rmwhk5.ReviewToken> newTokens,
+    required Map<String, String> symbols,
+  }) : super._(
+         base: base,
+         head: head,
+         path: path,
+         oldTokens: oldTokens,
+         newTokens: newTokens,
+         symbols: symbols,
+       );
+
+  /// Returns a shallow copy of this [ReviewCode]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewCode copyWith({
+    String? base,
+    String? head,
+    String? path,
+    List<_i1rmwhk5.ReviewToken>? oldTokens,
+    List<_i1rmwhk5.ReviewToken>? newTokens,
+    Map<String, String>? symbols,
+  }) {
+    return ReviewCode(
+      base: base ?? this.base,
+      head: head ?? this.head,
+      path: path ?? this.path,
+      oldTokens:
+          oldTokens ?? this.oldTokens.map((e0) => e0.copyWith()).toList(),
+      newTokens:
+          newTokens ?? this.newTokens.map((e0) => e0.copyWith()).toList(),
+      symbols:
+          symbols ??
+          this.symbols.map(
+            (
+              key0,
+              value0,
+            ) => MapEntry(
+              key0,
+              value0,
+            ),
+          ),
+    );
+  }
+}

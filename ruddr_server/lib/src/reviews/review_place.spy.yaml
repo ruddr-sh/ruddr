@@ -1,0 +1,17 @@
+### Where something a review's code uses is defined (S116), as
+### `reviews.definition` gives it.
+class: ReviewPlace
+fields:
+  ### Its file: from the review's folder's top, as a review's files are,
+  ### when it's in it, else its full path, as one of the SDK's.
+  path: String
+  ### The end its text is at: the base's for a file's text there, else the
+  ### head's.
+  side: ReviewSide
+  ### Its line, from 1, and where its name starts in it and how long it
+  ### is, as a token's.
+  line: int
+  start: int
+  length: int
+  ### Its line's text.
+  text: String

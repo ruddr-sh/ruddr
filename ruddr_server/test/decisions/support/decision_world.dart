@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -36,6 +37,7 @@ final class DecisionWorld {
     this._mainEvery,
     this._github,
     this._pullEvery,
+    this._languages,
   );
 
   /// Starts the services; the decisions write their rows through
@@ -52,7 +54,8 @@ final class DecisionWorld {
   /// what [pictures] makes at each start (S93); with none, as by default,
   /// a page has no pictures. A PR's review reads [github] (S115), its PR
   /// read again every [pullEvery] when given; with none, there are no PR
-  /// reviews.
+  /// reviews. A review's code is read in [languages] (S116), none by
+  /// default.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -66,6 +69,7 @@ final class DecisionWorld {
     PagePictures Function()? pictures,
     GitHubClient? github,
     Duration? pullEvery,
+    Languages languages = Languages.none,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -99,6 +103,7 @@ final class DecisionWorld {
       mainEvery,
       github,
       pullEvery,
+      languages,
     ).._pictures = pictures;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -132,6 +137,7 @@ final class DecisionWorld {
   final Duration? _mainEvery;
   final GitHubClient? _github;
   final Duration? _pullEvery;
+  final Languages _languages;
 
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
@@ -157,6 +163,7 @@ final class DecisionWorld {
       mainEvery: _mainEvery,
       github: _github,
       pullEvery: _pullEvery,
+      languages: _languages,
       now: _now,
       log: logLines.add,
     );

@@ -25,6 +25,8 @@ import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
+    as _icxckvz5;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
@@ -133,6 +135,7 @@ import 'projects/project_folder.dart' as _iv2p20wl;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_view.dart' as _i9095ikn;
 import 'reviews/review_change.dart' as _ilnq2her;
+import 'reviews/review_code.dart' as _ioo9tun8;
 import 'reviews/review_commit.dart' as _i1gvg0tt;
 import 'reviews/review_event.dart' as _i0pv2k4n;
 import 'reviews/review_event_kind.dart' as _in0tt7w6;
@@ -141,9 +144,13 @@ import 'reviews/review_file_status.dart' as _iafrekxi;
 import 'reviews/review_group.dart' as _isoojfr7;
 import 'reviews/review_line.dart' as _inq9r5xv;
 import 'reviews/review_line_kind.dart' as _i62g39y0;
+import 'reviews/review_place.dart' as _iuio2prm;
 import 'reviews/review_row.dart' as _ihqrywpl;
+import 'reviews/review_side.dart' as _iwnzkj03;
 import 'reviews/review_source.dart' as _ighdrvox;
 import 'reviews/review_state.dart' as _ijvy3j7o;
+import 'reviews/review_token.dart' as _igzuigd5;
+import 'reviews/review_token_kind.dart' as _iqz0giyj;
 import 'reviews/review_view.dart' as _i5q8ky6w;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'roles/role_template.dart' as _iqirpgzr;
@@ -284,6 +291,7 @@ export 'projects/project_folder.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_view.dart';
 export 'reviews/review_change.dart';
+export 'reviews/review_code.dart';
 export 'reviews/review_commit.dart';
 export 'reviews/review_event.dart';
 export 'reviews/review_event_kind.dart';
@@ -292,9 +300,13 @@ export 'reviews/review_file_status.dart';
 export 'reviews/review_group.dart';
 export 'reviews/review_line.dart';
 export 'reviews/review_line_kind.dart';
+export 'reviews/review_place.dart';
 export 'reviews/review_row.dart';
+export 'reviews/review_side.dart';
 export 'reviews/review_source.dart';
 export 'reviews/review_state.dart';
+export 'reviews/review_token.dart';
+export 'reviews/review_token_kind.dart';
 export 'reviews/review_view.dart';
 export 'roles/agent_role.dart';
 export 'roles/role_template.dart';
@@ -450,6 +462,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette>,
           _isc.getType<_i9095ikn.ProjectView>,
           _isc.getType<_ilnq2her.ReviewChange>,
+          _isc.getType<_ioo9tun8.ReviewCode>,
           _isc.getType<_i1gvg0tt.ReviewCommit>,
           _isc.getType<_i0pv2k4n.ReviewEvent>,
           _isc.getType<_in0tt7w6.ReviewEventKind>,
@@ -458,9 +471,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isoojfr7.ReviewGroup>,
           _isc.getType<_inq9r5xv.ReviewLine>,
           _isc.getType<_i62g39y0.ReviewLineKind>,
+          _isc.getType<_iuio2prm.ReviewPlace>,
           _isc.getType<_ihqrywpl.ReviewRow>,
+          _isc.getType<_iwnzkj03.ReviewSide>,
           _isc.getType<_ighdrvox.ReviewSource>,
           _isc.getType<_ijvy3j7o.ReviewState>,
+          _isc.getType<_igzuigd5.ReviewToken>,
+          _isc.getType<_iqz0giyj.ReviewTokenKind>,
           _isc.getType<_i5q8ky6w.ReviewView>,
           _isc.getType<_i06nx1t9.AgentRole>,
           _isc.getType<_iqirpgzr.RoleTemplate>,
@@ -601,6 +618,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette?>,
           _isc.getType<_i9095ikn.ProjectView?>,
           _isc.getType<_ilnq2her.ReviewChange?>,
+          _isc.getType<_ioo9tun8.ReviewCode?>,
           _isc.getType<_i1gvg0tt.ReviewCommit?>,
           _isc.getType<_i0pv2k4n.ReviewEvent?>,
           _isc.getType<_in0tt7w6.ReviewEventKind?>,
@@ -609,9 +627,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isoojfr7.ReviewGroup?>,
           _isc.getType<_inq9r5xv.ReviewLine?>,
           _isc.getType<_i62g39y0.ReviewLineKind?>,
+          _isc.getType<_iuio2prm.ReviewPlace?>,
           _isc.getType<_ihqrywpl.ReviewRow?>,
+          _isc.getType<_iwnzkj03.ReviewSide?>,
           _isc.getType<_ighdrvox.ReviewSource?>,
           _isc.getType<_ijvy3j7o.ReviewState?>,
+          _isc.getType<_igzuigd5.ReviewToken?>,
+          _isc.getType<_iqz0giyj.ReviewTokenKind?>,
           _isc.getType<_i5q8ky6w.ReviewView?>,
           _isc.getType<_i06nx1t9.AgentRole?>,
           _isc.getType<_iqirpgzr.RoleTemplate?>,
@@ -688,6 +710,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i9095ikn.ProjectView>>,
           _isc.getType<List<_i9095ikn.ProjectView>?>,
           _isc.getType<List<_inq9r5xv.ReviewLine>>,
+          _isc.getType<List<_igzuigd5.ReviewToken>>,
+          _isc.getType<Map<String, String>>,
           _isc.getType<List<_ilnq2her.ReviewChange>>,
           _isc.getType<List<_ihqrywpl.ReviewRow>>,
           _isc.getType<List<_idwnjs5l.ReviewFile>>,
@@ -717,6 +741,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
           _isc.getType<List<_izorrmay.ProjectFolder>>,
+          _isc.getType<List<_icxckvz5.ReviewPlace>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
           _isc.getType<List<_iw9hxjwp.TeamTemplate>>,
           _isc.getType<List<String>?>,
@@ -824,6 +849,7 @@ class Protocol extends _isc.SerializationManager
           'ProjectPalette',
           'ProjectView',
           'ReviewChange',
+          'ReviewCode',
           'ReviewCommit',
           'ReviewEvent',
           'ReviewEventKind',
@@ -832,9 +858,13 @@ class Protocol extends _isc.SerializationManager
           'ReviewGroup',
           'ReviewLine',
           'ReviewLineKind',
+          'ReviewPlace',
           'ReviewRow',
+          'ReviewSide',
           'ReviewSource',
           'ReviewState',
+          'ReviewToken',
+          'ReviewTokenKind',
           'ReviewView',
           'AgentRole',
           'RoleTemplate',
@@ -1202,6 +1232,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _ilnq2her.ReviewChange) {
       return _ilnq2her.ReviewChange.fromJson(data) as T;
     }
+    if (t == _ioo9tun8.ReviewCode) {
+      return _ioo9tun8.ReviewCode.fromJson(data) as T;
+    }
     if (t == _i1gvg0tt.ReviewCommit) {
       return _i1gvg0tt.ReviewCommit.fromJson(data) as T;
     }
@@ -1226,14 +1259,26 @@ class Protocol extends _isc.SerializationManager
     if (t == _i62g39y0.ReviewLineKind) {
       return _i62g39y0.ReviewLineKind.fromJson(data) as T;
     }
+    if (t == _iuio2prm.ReviewPlace) {
+      return _iuio2prm.ReviewPlace.fromJson(data) as T;
+    }
     if (t == _ihqrywpl.ReviewRow) {
       return _ihqrywpl.ReviewRow.fromJson(data) as T;
+    }
+    if (t == _iwnzkj03.ReviewSide) {
+      return _iwnzkj03.ReviewSide.fromJson(data) as T;
     }
     if (t == _ighdrvox.ReviewSource) {
       return _ighdrvox.ReviewSource.fromJson(data) as T;
     }
     if (t == _ijvy3j7o.ReviewState) {
       return _ijvy3j7o.ReviewState.fromJson(data) as T;
+    }
+    if (t == _igzuigd5.ReviewToken) {
+      return _igzuigd5.ReviewToken.fromJson(data) as T;
+    }
+    if (t == _iqz0giyj.ReviewTokenKind) {
+      return _iqz0giyj.ReviewTokenKind.fromJson(data) as T;
     }
     if (t == _i5q8ky6w.ReviewView) {
       return _i5q8ky6w.ReviewView.fromJson(data) as T;
@@ -1696,6 +1741,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ilnq2her.ReviewChange?>()) {
       return (data != null ? _ilnq2her.ReviewChange.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ioo9tun8.ReviewCode?>()) {
+      return (data != null ? _ioo9tun8.ReviewCode.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i1gvg0tt.ReviewCommit?>()) {
       return (data != null ? _i1gvg0tt.ReviewCommit.fromJson(data) : null) as T;
     }
@@ -1723,14 +1771,27 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i62g39y0.ReviewLineKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iuio2prm.ReviewPlace?>()) {
+      return (data != null ? _iuio2prm.ReviewPlace.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_ihqrywpl.ReviewRow?>()) {
       return (data != null ? _ihqrywpl.ReviewRow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwnzkj03.ReviewSide?>()) {
+      return (data != null ? _iwnzkj03.ReviewSide.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ighdrvox.ReviewSource?>()) {
       return (data != null ? _ighdrvox.ReviewSource.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ijvy3j7o.ReviewState?>()) {
       return (data != null ? _ijvy3j7o.ReviewState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_igzuigd5.ReviewToken?>()) {
+      return (data != null ? _igzuigd5.ReviewToken.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iqz0giyj.ReviewTokenKind?>()) {
+      return (data != null ? _iqz0giyj.ReviewTokenKind.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_i5q8ky6w.ReviewView?>()) {
       return (data != null ? _i5q8ky6w.ReviewView.fromJson(data) : null) as T;
@@ -2103,6 +2164,18 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_igzuigd5.ReviewToken>) {
+      return (data as List)
+              .map((e) => deserialize<_igzuigd5.ReviewToken>(e))
+              .toList()
+          as T;
+    }
+    if (t == Map<String, String>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(deserialize<String>(k), deserialize<String>(v)),
+          )
+          as T;
+    }
     if (t == List<_ilnq2her.ReviewChange>) {
       return (data as List)
               .map((e) => deserialize<_ilnq2her.ReviewChange>(e))
@@ -2279,6 +2352,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_icxckvz5.ReviewPlace>) {
+      return (data as List)
+              .map((e) => deserialize<_icxckvz5.ReviewPlace>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ikkvequ9.AgentRole>) {
       return (data as List)
               .map((e) => deserialize<_ikkvequ9.AgentRole>(e))
@@ -2408,6 +2487,7 @@ class Protocol extends _isc.SerializationManager
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i9095ikn.ProjectView => 'ProjectView',
       _ilnq2her.ReviewChange => 'ReviewChange',
+      _ioo9tun8.ReviewCode => 'ReviewCode',
       _i1gvg0tt.ReviewCommit => 'ReviewCommit',
       _i0pv2k4n.ReviewEvent => 'ReviewEvent',
       _in0tt7w6.ReviewEventKind => 'ReviewEventKind',
@@ -2416,9 +2496,13 @@ class Protocol extends _isc.SerializationManager
       _isoojfr7.ReviewGroup => 'ReviewGroup',
       _inq9r5xv.ReviewLine => 'ReviewLine',
       _i62g39y0.ReviewLineKind => 'ReviewLineKind',
+      _iuio2prm.ReviewPlace => 'ReviewPlace',
       _ihqrywpl.ReviewRow => 'ReviewRow',
+      _iwnzkj03.ReviewSide => 'ReviewSide',
       _ighdrvox.ReviewSource => 'ReviewSource',
       _ijvy3j7o.ReviewState => 'ReviewState',
+      _igzuigd5.ReviewToken => 'ReviewToken',
+      _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
       _i5q8ky6w.ReviewView => 'ReviewView',
       _i06nx1t9.AgentRole => 'AgentRole',
       _iqirpgzr.RoleTemplate => 'RoleTemplate',
@@ -2673,6 +2757,8 @@ class Protocol extends _isc.SerializationManager
         return 'ProjectView';
       case _ilnq2her.ReviewChange():
         return 'ReviewChange';
+      case _ioo9tun8.ReviewCode():
+        return 'ReviewCode';
       case _i1gvg0tt.ReviewCommit():
         return 'ReviewCommit';
       case _i0pv2k4n.ReviewEvent():
@@ -2689,12 +2775,20 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewLine';
       case _i62g39y0.ReviewLineKind():
         return 'ReviewLineKind';
+      case _iuio2prm.ReviewPlace():
+        return 'ReviewPlace';
       case _ihqrywpl.ReviewRow():
         return 'ReviewRow';
+      case _iwnzkj03.ReviewSide():
+        return 'ReviewSide';
       case _ighdrvox.ReviewSource():
         return 'ReviewSource';
       case _ijvy3j7o.ReviewState():
         return 'ReviewState';
+      case _igzuigd5.ReviewToken():
+        return 'ReviewToken';
+      case _iqz0giyj.ReviewTokenKind():
+        return 'ReviewTokenKind';
       case _i5q8ky6w.ReviewView():
         return 'ReviewView';
       case _i06nx1t9.AgentRole():
@@ -3085,6 +3179,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewChange') {
       return deserialize<_ilnq2her.ReviewChange>(data['data']);
     }
+    if (dataClassName == 'ReviewCode') {
+      return deserialize<_ioo9tun8.ReviewCode>(data['data']);
+    }
     if (dataClassName == 'ReviewCommit') {
       return deserialize<_i1gvg0tt.ReviewCommit>(data['data']);
     }
@@ -3109,14 +3206,26 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewLineKind') {
       return deserialize<_i62g39y0.ReviewLineKind>(data['data']);
     }
+    if (dataClassName == 'ReviewPlace') {
+      return deserialize<_iuio2prm.ReviewPlace>(data['data']);
+    }
     if (dataClassName == 'ReviewRow') {
       return deserialize<_ihqrywpl.ReviewRow>(data['data']);
+    }
+    if (dataClassName == 'ReviewSide') {
+      return deserialize<_iwnzkj03.ReviewSide>(data['data']);
     }
     if (dataClassName == 'ReviewSource') {
       return deserialize<_ighdrvox.ReviewSource>(data['data']);
     }
     if (dataClassName == 'ReviewState') {
       return deserialize<_ijvy3j7o.ReviewState>(data['data']);
+    }
+    if (dataClassName == 'ReviewToken') {
+      return deserialize<_igzuigd5.ReviewToken>(data['data']);
+    }
+    if (dataClassName == 'ReviewTokenKind') {
+      return deserialize<_iqz0giyj.ReviewTokenKind>(data['data']);
     }
     if (dataClassName == 'ReviewView') {
       return deserialize<_i5q8ky6w.ReviewView>(data['data']);

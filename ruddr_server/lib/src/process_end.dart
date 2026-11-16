@@ -1,0 +1,30 @@
+import 'dart:async';
+import 'dart:io';
+
+/// Ends [process] by its own pid, as the server stops what it started: a
+/// page's Chromium (S93) and a review's language servers (S116). With
+/// [ask], which asks it to end its own way, it has [within] to end once
+/// that completes; then SIGTERM, and [within] again; then SIGKILL, and
+/// [within] once more. An [ask] that throws, as to one gone already, goes
+/// straight on to SIGTERM. Completes with whether it ended.
+Future<bool> endProcess(
+  Process process, {
+  Future<void> Function()? ask,
+  Duration within = const Duration(seconds: 5),
+}) async {
+  Future<bool> ended() => process.exitCode
+      .then<bool>((_) => true)
+      .timeout(within, onTimeout: () => false);
+  if (ask != null) {
+    try {
+      await ask();
+      if (await ended()) return true;
+    } on Object {
+      // Gone already, or deaf to it: the signals do.
+    }
+  }
+  process.kill();
+  if (await ended()) return true;
+  process.kill(ProcessSignal.sigkill);
+  return ended();
+}

@@ -1,0 +1,8 @@
+### An end of a review's diff (S116): the base, or the head.
+enum: ReviewSide
+serialized: byName
+default: unknown
+values:
+  - base
+  - head
+  - unknown

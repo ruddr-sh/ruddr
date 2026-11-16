@@ -23,6 +23,10 @@ enum ReviewEventKind implements _isc.SerializableModel {
 
   /// Its marks, notes or Seen moved.
   state,
+
+  /// A file's code, as its language's server read it at the review's
+  /// head (S116): its tokens at both ends and its changes' symbols.
+  code,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -33,6 +37,8 @@ enum ReviewEventKind implements _isc.SerializableModel {
         return ReviewEventKind.head;
       case 'state':
         return ReviewEventKind.state;
+      case 'code':
+        return ReviewEventKind.code;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

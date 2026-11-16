@@ -4,5 +4,7 @@ fields:
   kind: ReviewEventKind
   ### A snapshot's and a new head's.
   view: ReviewView?
-  ### Every event's.
+  ### A snapshot's, a new head's and a state's.
   state: ReviewState?
+  ### A file's code (S116).
+  code: ReviewCode?

@@ -113,6 +113,8 @@ reviews:
   - markFile:
   - markCommit:
   - seen:
+  - definition:
+  - hover:
 roles:
   - list:
   - role:

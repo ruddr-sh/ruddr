@@ -72,4 +72,28 @@ class ReviewsEndpoint extends Endpoint {
   /// commits since your review start after it.
   Future<void> seen(Session session, int pageId) =>
       RuddrServices.reviews.seen(pageId);
+
+  /// Where what's at [start] of line [line], from 1, of the file at [path]
+  /// is defined in review [pageId], at its [side], as its language's
+  /// server says (S116): none for a file of no language.
+  Future<List<ReviewPlace>> definition(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => RuddrServices.reviews.definition(pageId, path, side, line, start);
+
+  /// What the language server of the file at [path] says of what's at
+  /// [start] of its line [line], from 1, at review [pageId]'s [side], as
+  /// Markdown (S116); null for nothing.
+  Future<String?> hover(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int line,
+    int start,
+  ) => RuddrServices.reviews.hover(pageId, path, side, line, start);
 }
