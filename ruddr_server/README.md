@@ -755,26 +755,26 @@ files are looked at again. Tests give the server a scratch `HOME`.
 its agent's adapter (`lib/src/transcripts/chat_links.dart`): its artifacts,
 as Claude's publishes tell them (`toolUseResult`'s `url`, `title`, `path`
 and `seq`, its number among the address's publishes, the app's `v3`), or as
-its messages link one; then every link that went by, once each by its
-address, the newest first. A link goes by in your words, the agent's or an
-agent's to or from it, where the bubble links it (GitHub's flavour of
-Markdown, none in code), or as a local address the flavour doesn't link
-(`http://localhost:3000/`, a bare `localhost:5173`, read as http); in a
-call, as its line sums it up; or as an address a command printed, local or
-not, as a deploy's preview or a pull request it opened: Claude's Bash, read
-whole past the pages' 4 KB, and the file a command in the background prints
-to as a read of it shows; Codex's command's output. No other tool's output
-lists one, so the files it reads, the pages it fetches and its searches
-list nothing.
-Each carries its last time, the words of its latest Markdown link, the call
-it last went by in, and whether it's local: localhost and *.localhost,
-127.0.0.0/8, 0.0.0.0, ::1, 10/8, 172.16/12, 192.168/16, *.local and the
-tailnet's 100.64.0.0/10 and *.ts.net. Each transcript is read once, then
-only what was added to it, and what its chat's transcripts told is kept in
-`links/<chat>.json` in the server's folder, written whole and then put in
-place, so a restart reads on from where it was (a first read of a long
-record is slow: about 10 s for 1.4 GB); one that can't be read is read
-anew from the record. `chat.removeLink(chatId, url)`, in your voice
+its messages or its calls' lines link one; then every link that went by,
+once each by its address, the newest first. A link goes by only in a
+message its agent ends a turn with (L142): its last words before your next
+message or its turn's end (Claude's `turn_duration`, Codex's
+`task_complete`), where the bubble links it (GitHub's flavour of Markdown,
+none in code), or as a local address the flavour doesn't link
+(`http://localhost:3000/`, a bare `localhost:5173`, read as http). Its
+words between its calls, its calls, what they print or give back, words an
+interrupt stopped, another agent's messages and yours list none; words of a
+turn still under way list theirs once it ends.
+Each carries its last time, the words of its latest Markdown link, and
+whether it's local: localhost and *.localhost, 127.0.0.0/8, 0.0.0.0, ::1,
+10/8, 172.16/12, 192.168/16, *.local and the tailnet's 100.64.0.0/10 and
+*.ts.net (`from` stays null). Each transcript is read once, then only what
+was added to it, and what its chat's transcripts told is kept in
+`links/<chat>.json` in the server's folder, by its rule, written whole and
+then put in place, so a restart reads on from where it was (a first read of
+a long record is slow: about 10 s for 1.4 GB); one that can't be read, or
+was kept by an earlier rule, is read anew from the record, which the
+background read after a start does once for every chat. `chat.removeLink(chatId, url)`, in your voice
 alone, keeps the address on the chat's row (`removedLinks`) with the
 server's time, so neither app lists it, across restarts, until it goes by
 again after that.

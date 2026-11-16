@@ -12,7 +12,8 @@ import 'pager.dart' show lastLineEnd;
 
 // A chat's artifacts and links, as its Pages lists them (S103; live.md,
 // The chat's Pages; SPEC §11): read from its agent's record, each line
-// through its agent's adapter, as the chat's pages read them.
+// through its agent's adapter, as the chat's pages read them. Its links
+// come only from the messages its agent ends a turn with (L142).
 
 /// [address] as a chat's Pages keys a link (S103): a web address, http or
 /// https with a host, its scheme and host lowercased, an empty path as `/`,
@@ -64,10 +65,6 @@ final _artifact = RegExp(r'^https://claude\.ai/(?:code/)?artifact/[^/?#]+');
 bool tellsArtifact(ChatItem item) =>
     !item.queued && (_Told()..take(item)).artifacts.isNotEmpty;
 
-/// Where a Claude command run in the background prints, as its result
-/// names the file: `Output is being written to: <file>.output`.
-final _printsTo = RegExp(r'Output is being written to: (\S+\.output)');
-
 /// A link as it went by: its address, as [linkKey] has it, and the words
 /// its Markdown link gives it, when they aren't its address.
 typedef _Found = ({String url, String? words});
@@ -92,10 +89,9 @@ List<_Found> _linksInMessage(String text) {
   );
 }
 
-/// The links plain [text] holds, as a call's line sums it up or its output
-/// prints them (S103): its web addresses, and bare local addresses with
-/// their port. Not Markdown: a command quotes an address, which Markdown's
-/// links leave out.
+/// The links plain [text] holds, as a call's line sums it up (S103): its
+/// web addresses, and bare local addresses with their port. Not Markdown:
+/// a command quotes an address, which Markdown's links leave out.
 List<_Found> _linksInPlain(String text) => [
   for (final match in _plain.allMatches(text))
     if (_addressOf(match[0]!) case final url?) (url: url, words: null),
@@ -199,25 +195,34 @@ bool _namesItself(String words, String url) =>
     linkKey('http://$words') == url ||
     linkKey('https://$words') == url;
 
-/// A link as one transcript told it: when it last went by, the words of the
-/// latest Markdown link to it, and the call it last went by in.
+/// A link as one transcript told it: when it last went by, and the words
+/// of the latest Markdown link to it.
 final class _Went {
   _Went(this.at);
 
   DateTime at;
   String? title;
-  String? from;
 
-  /// Takes a later going by, at [at], in [from] or a message.
-  void again(DateTime at, String? words, String? from) {
+  /// Takes a later going by, at [at].
+  void again(DateTime at, String? words) {
     if (at.isBefore(this.at)) {
       title ??= words;
       return;
     }
     this.at = at;
     title = words ?? title;
-    this.from = from;
   }
+}
+
+/// The agent's latest words in a turn, which end it unless a call or more
+/// of its words come after them (L142): when they were written, the
+/// message they are of, and the links they hold, but an artifact's.
+final class _LastWords {
+  _LastWords(this.at, this.message);
+
+  final DateTime at;
+  final String? message;
+  final links = <_Found>[];
 }
 
 /// An artifact as one transcript told it.
@@ -243,27 +248,27 @@ final class _Published {
 final class _Told {
   _Told();
 
-  /// What [json], as [toJson] wrote it, tells; null for anything else.
+  /// The rule a kept reading was read by: one kept by an earlier rule, as
+  /// S103's took links from calls and what commands printed, is read anew
+  /// (L142).
+  static const rule = 2;
+
+  /// What [json], as [toJson] wrote it, tells; null for anything else, or
+  /// for a reading by another [rule].
   static _Told? fromJson(Object? json) {
     if (json case {
+      'rule': rule,
       'readTo': final int readTo,
       'links': final Map<String, Object?> links,
       'artifacts': final Map<String, Object?> artifacts,
-      'calls': final Map<String, Object?> calls,
-      'outputs': final Map<String, Object?> outputs,
+      'last': final Object? last,
     }) {
       final told = _Told()..readTo = readTo;
       for (final MapEntry(key: url, :value) in links.entries) {
-        if (value case {
-          'at': final String at,
-          'title': final String? title,
-          'from': final String? from,
-        }) {
+        if (value case {'at': final String at, 'title': final String? title}) {
           final time = DateTime.tryParse(at);
           if (time == null) return null;
-          told.links[url] = _Went(time)
-            ..title = title
-            ..from = from;
+          told.links[url] = _Went(time)..title = title;
         } else {
           return null;
         }
@@ -285,13 +290,26 @@ final class _Told {
           return null;
         }
       }
-      for (final MapEntry(key: id, :value) in calls.entries) {
-        if (value is! String?) return null;
-        told.calls[id] = value;
-      }
-      for (final MapEntry(key: file, :value) in outputs.entries) {
-        if (value is! String?) return null;
-        told.outputs[file] = value;
+      switch (last) {
+        case null:
+          break;
+        case {
+          'at': final String at,
+          'message': final String? message,
+          'links': final List<Object?> links,
+        }:
+          final time = DateTime.tryParse(at);
+          if (time == null) return null;
+          final words = told._last = _LastWords(time, message);
+          for (final link in links) {
+            if (link case {'url': final String url, 'words': final String? w}) {
+              words.links.add((url: url, words: w));
+            } else {
+              return null;
+            }
+          }
+        default:
+          return null;
       }
       return told;
     }
@@ -302,24 +320,16 @@ final class _Told {
   final links = <String, _Went>{};
   final artifacts = <String, _Published>{};
 
-  /// Its commands whose output hasn't come yet, by call id, each with the
-  /// call it went by in, as its line sums it up: a Claude command's, or,
-  /// for a read of one's output from the background, the command's.
-  final calls = <String, String?>{};
-
-  /// The files its Claude commands in the background print to, as a read
-  /// of one names it, each with the command's call, as its line sums it up.
-  final outputs = <String, String?>{};
+  /// The agent's latest words in the turn under way, which go into [links]
+  /// once they end it; null for none.
+  _LastWords? _last;
 
   Map<String, Object?> toJson() => {
+    'rule': rule,
     'readTo': readTo,
     'links': {
       for (final MapEntry(key: url, value: went) in links.entries)
-        url: {
-          'at': went.at.toUtc().toIso8601String(),
-          'title': went.title,
-          'from': went.from,
-        },
+        url: {'at': went.at.toUtc().toIso8601String(), 'title': went.title},
     },
     'artifacts': {
       for (final MapEntry(key: url, value: made) in artifacts.entries)
@@ -330,22 +340,36 @@ final class _Told {
           'version': made.version,
         },
     },
-    'calls': calls,
-    'outputs': outputs,
+    'last': switch (_last) {
+      final last? => {
+        'at': last.at.toUtc().toIso8601String(),
+        'message': last.message,
+        'links': [
+          for (final found in last.links)
+            {'url': found.url, 'words': found.words},
+        ],
+      },
+      null => null,
+    },
   };
 
-  void went(_Found found, DateTime at, String? from) {
+  void went(_Found found, DateTime at) {
     if (_artifact.hasMatch(found.url)) {
       published(found.url, at, title: found.words);
       return;
     }
     final kept = links[found.url];
     if (kept == null) {
-      links[found.url] = _Went(at)
-        ..title = found.words
-        ..from = from;
+      links[found.url] = _Went(at)..title = found.words;
     } else {
-      kept.again(at, found.words, from);
+      kept.again(at, found.words);
+    }
+  }
+
+  /// Takes [found], the links of words at [at], for their artifacts alone.
+  void _artifactsIn(List<_Found> found, DateTime at) {
+    for (final link in found) {
+      if (_artifact.hasMatch(link.url)) went(link, at);
     }
   }
 
@@ -367,53 +391,50 @@ final class _Told {
     }
   }
 
-  /// Takes the addresses a command printed, [output], at [at], from its
-  /// call [from]: each, local or not, as a deploy's preview or a pull
-  /// request it opened, but an artifact's, which its publish tells.
-  void printed(String output, DateTime at, String? from) {
-    for (final found in _linksInPlain(output)) {
-      if (!_artifact.hasMatch(found.url)) went(found, at, from);
-    }
-  }
-
-  /// Takes what [item] holds of links and artifacts: the links of a
-  /// message, of a call's line, and of what a command printed; none of
-  /// what another tool gave back, as a file read, a page fetched or a
-  /// search.
+  /// Takes what [item] holds of links and artifacts (L142): the links of
+  /// the agent's words, which go in once they end its turn; the artifacts
+  /// of every message and call's line, and those its publishes tell. None
+  /// of the links of your messages, another agent's, its words between
+  /// its calls, its calls or what they gave back.
   void take(ChatItem item) {
     switch (item.kind) {
-      case ChatItemKind.userText ||
-          ChatItemKind.assistantText ||
-          ChatItemKind.fromAgent ||
-          ChatItemKind.toAgent:
-        for (final found in _linksInMessage(item.text ?? '')) {
-          went(found, item.at, null);
-        }
+      case ChatItemKind.assistantText:
+        final found = _linksInMessage(item.text ?? '');
+        _artifactsIn(found, item.at);
+        // A message written in parts goes on; another takes its place.
+        final last = _last;
+        final words =
+            last != null &&
+                last.message != null &&
+                last.message == item.messageId
+            ? last
+            : _last = _LastWords(item.at, item.messageId);
+        words.links.addAll([
+          for (final link in found)
+            if (!_artifact.hasMatch(link.url)) link,
+        ]);
+      // Your next message ends the agent's words before it.
+      case ChatItemKind.userText:
+        turnEnded();
+        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+      // Claude's interrupt stops the turn short, which its words don't end.
+      case ChatItemKind.notice when isInterrupt(item):
+        turnAborted();
+      case ChatItemKind.fromAgent:
+        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+      // A message to a member is a call of the agent's.
+      case ChatItemKind.toAgent:
+        _last = null;
+        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+      case ChatItemKind.startedAgent ||
+          ChatItemKind.madeWorktree ||
+          ChatItemKind.stateUpdated ||
+          ChatItemKind.stateDropped:
+        _last = null;
       case ChatItemKind.toolCall:
-        final summary = item.toolSummary;
-        for (final found in _linksInPlain(summary ?? '')) {
-          went(found, item.at, summary);
-        }
-        switch ((item.toolName, item.toolCallId)) {
-          // Codex's command carries what it printed.
-          case ('command', _):
-            printed(item.text ?? '', item.at, summary);
-          // Claude's prints in its result, or, in the background, to a
-          // file its result names, as a read of that file shows.
-          case ('Bash', final id?):
-            calls[id] = summary;
-          case ('Read', final id?) when outputs.containsKey(summary):
-            calls[id] = outputs[summary];
-        }
+        _last = null;
+        _artifactsIn(_linksInPlain(item.toolSummary ?? ''), item.at);
       case ChatItemKind.toolResult:
-        if (item.toolCallId case final id? when calls.containsKey(id)) {
-          final from = calls.remove(id);
-          final text = item.text ?? '';
-          for (final match in _printsTo.allMatches(text)) {
-            outputs[oneLine(match[1]!)] = from;
-          }
-          printed(text, item.at, from);
-        }
         if (item.artifactUrl case final address?) {
           if (linkKey(address) case final url? when _artifact.hasMatch(url)) {
             published(
@@ -437,6 +458,19 @@ final class _Told {
       default:
     }
   }
+
+  /// Takes its turn's end: the links of the agent's last words go in.
+  void turnEnded() {
+    final last = _last;
+    _last = null;
+    if (last == null) return;
+    for (final found in last.links) {
+      went(found, last.at);
+    }
+  }
+
+  /// Takes a turn stopped short, which its agent's words don't end.
+  void turnAborted() => _last = null;
 }
 
 /// Every chat's artifacts and links, read from their agents' records
@@ -506,7 +540,7 @@ final class ChatLinkReader {
       final told = _told[path];
       if (told == null) continue;
       for (final MapEntry(key: url, value: went) in told.links.entries) {
-        all.went((url: url, words: went.title), went.at, went.from);
+        all.went((url: url, words: went.title), went.at);
       }
       for (final MapEntry(key: url, value: made) in told.artifacts.entries) {
         all.published(
@@ -537,7 +571,6 @@ final class ChatLinkReader {
             url: url,
             at: went.at,
             title: went.title,
-            from: went.from,
             local: isLocalAddress(Uri.parse(url)),
           ),
     ]..sort((a, b) => _newestFirst(a.at, a.url, b.at, b.url));
@@ -637,7 +670,8 @@ final class ChatLinkReader {
   ) => readApart(() => _readOn(path, kind, told, end));
 
   /// [told] once it has read on through [path], of a [kind] agent, from
-  /// where it was up to [end], each line through the agent's adapter.
+  /// where it was up to [end], each line through the agent's adapter, and
+  /// each turn's end.
   static Future<_Told> _readOn(
     String path,
     AgentKind kind,
@@ -653,9 +687,15 @@ final class ChatLinkReader {
     await for (final line in lines) {
       // One the pages show as too large to read tells nothing here either.
       if (line.length > _maxLine) continue;
-      if (adapter.parse(line) case ItemEntry(:final item, :final after)) {
-        told.take(item);
-        if (after != null) told.take(after);
+      switch (adapter.parse(line)) {
+        case ItemEntry(:final item, :final after):
+          told.take(item);
+          if (after != null) told.take(after);
+        case TurnFinished():
+          told.turnEnded();
+        case TurnAborted():
+          told.turnAborted();
+        default:
       }
     }
     told.readTo = end;
