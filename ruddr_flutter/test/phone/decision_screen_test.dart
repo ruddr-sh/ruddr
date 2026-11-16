@@ -199,7 +199,9 @@ void main() {
       });
 
       testWidgets('when you tap its row, choose A and tap Answer, '
-          "then the list check's screen shows in its place.", (tester) async {
+          "then its screen stays, as its list check opened before it.", (
+        tester,
+      ) async {
         await showHome(tester, backend);
 
         await tapAndSettle(tester, find.text('Goes on with A, and a check'));
@@ -211,7 +213,7 @@ void main() {
             screenOf(DecisionsPage.listCheck.id),
             screenOf(DecisionsPage.sortOrder.id),
           ].map((screen) => screen.evaluate().length),
-          [1, 0],
+          [0, 1],
         );
       });
     },

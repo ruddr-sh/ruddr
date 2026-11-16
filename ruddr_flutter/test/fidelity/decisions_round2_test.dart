@@ -45,6 +45,11 @@ final p10 = Decision(
   openedAt: DateTime(2026, 11, 6, 9, 40),
 );
 
+/// P8 as the round draws it, asked at 09:30, before P10 and Rail page's
+/// questions, so that answering it passes on to them: an answer in a chat
+/// passes on only to what the chat opened after it (L151).
+final p8 = DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 9, 30));
+
 /// Design pages with Rail page's card and P8's, P8, P10 and Rail page's
 /// three questions waiting on you there, and P3 in Brief, the server
 /// telling the time of what it takes as [answeredAt].
@@ -53,7 +58,7 @@ FakeBackend round2() => DecisionsPage.backend(
     DecisionsPage.sortOrder,
     DecisionsPage.listCheck,
     DecisionsPage.p3,
-    DecisionsPage.p8,
+    p8,
     p10,
     ...RailPage.questions,
   ],
@@ -196,8 +201,9 @@ Future<void> drawPageNext(WidgetTester tester, Brightness brightness) async {
   await letPageSettle(tester);
 }
 
-/// P13, P8 and P10 waiting on you in Design pages, P13 answered A on the
-/// phone, and its screen passed on to P8's.
+/// P13, and P8 and P10 opened after it at 14:40, waiting on you in Design
+/// pages, P13 answered A on the phone, and its screen passed on to P8's: an
+/// answer in a chat passes on only to what the chat opened after it (L151).
 Future<void> drawPhoneNext(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await showPhoneDecision(
@@ -205,8 +211,8 @@ Future<void> drawPhoneNext(WidgetTester tester, Brightness brightness) async {
     PhoneDecisionPage.backend(
       decisions: [
         ...PhoneDecisionPage.p13Alone,
-        DecisionsPage.p8,
-        DecisionsPage.p10,
+        DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+        DecisionsPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
       ],
       views: {DecisionsPage.p8.id: DecisionsPage.p8View},
     ),

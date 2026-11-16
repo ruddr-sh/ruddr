@@ -1997,26 +1997,37 @@ List<Decision> onYouOldestFirst(Iterable<Decision> decisions) => _oldestFirst([
 /// known after those whose is, and of two at once by id, the order the
 /// server opens them in.
 List<Decision> _oldestFirst(List<Decision> decisions) =>
-    decisions..sort((a, b) {
-      final opened = switch ((a.openedAt, b.openedAt)) {
-        (final a?, final b?) => a.compareTo(b),
-        (null, null) => 0,
-        (null, _) => 1,
-        (_, null) => -1,
-      };
-      return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
-    });
+    decisions..sort(_byOpening);
+
+/// Whether [a] opened before [b] (below 0), after it (above 0), or is it:
+/// by when each opened, one whose time isn't known after those whose is,
+/// and of two at once by id, the order the server opens them in.
+int _byOpening(Decision a, Decision b) {
+  final opened = switch ((a.openedAt, b.openedAt)) {
+    (final a?, final b?) => a.compareTo(b),
+    (null, null) => 0,
+    (null, _) => 1,
+    (_, null) => -1,
+  };
+  return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
+}
 
 /// The decisions of the place you answered [answered] in, which your answer
 /// passes on within (navigation.md, *Your answer passes on where you opened
 /// it*), as [read] reads what the chat area shows ([panelOwnerProvider]): a
-/// project's view, its project's; a chat, the chat's, as its Decisions
-/// lists them ([chatDecisionsProvider]); and elsewhere, as Home under the
-/// phone's screen, or where [answered] isn't among them, its own chat's.
+/// project's view, its project's, older ones included; a chat, [answered]
+/// and those the chat opened after it, as its Decisions lists them
+/// ([chatDecisionsProvider]); and elsewhere, as a notification's screen on
+/// the phone, or where [answered] isn't among them, its own chat's, from
+/// it on too (the owner, 2026-11-16, L151).
 List<Decision> placeOf(
   T Function<T>(ProviderListenable<T> provider) read,
   Decision answered,
 ) {
+  List<Decision> fromItOn(List<Decision> decisions) => [
+    for (final decision in decisions)
+      if (_byOpening(decision, answered) >= 0) decision,
+  ];
   switch (read(panelOwnerProvider)) {
     case (final ProjectId project, ProjectPage _)
         when answered.project == project:
@@ -2028,10 +2039,10 @@ List<Decision> placeOf(
     case final ChatId chat:
       final decisions = read(chatDecisionsProvider(chat));
       if (decisions.any((decision) => decision.id == answered.id)) {
-        return decisions;
+        return fromItOn(decisions);
       }
   }
-  return read(chatDecisionsProvider(answered.chat));
+  return fromItOn(read(chatDecisionsProvider(answered.chat)));
 }
 
 /// Where answering [answered] passes on to, of [place], the decisions of

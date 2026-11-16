@@ -1,13 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show decisionsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
+import '../support/calls.dart' show FakePush, containerOf;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show wordsIn;
 import '../support/motion.dart';
@@ -80,9 +84,31 @@ Future<void> answerP9InItsSheet(WidgetTester tester) async {
   await tapAndSettle(tester, inPageSheet(find.text('Answer A')));
 }
 
+/// Starts the phone on [backend], Home showing, and taps the notification
+/// of decision [id], Design pages', which opens its screen.
+Future<void> openFromNotification(
+  WidgetTester tester,
+  FakeBackend backend,
+  DecisionId id,
+) async {
+  final push = FakePush(first: 'fcm-1');
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(DecisionsPage.drawnAt),
+    overrides: [pushProvider.overrideWithValue(push)],
+  );
+  await readDecisions(tester);
+  push.tap(
+    CallItem(CallType.decision, DecisionsPage.designPages.id, decision: id),
+  );
+  await settle(tester);
+}
+
 void main() {
   group(
-    'Given P13, P8 and P10 waiting on you in Design pages, P13 on its screen over Home,',
+    'Given P13, and P8 and P10 opened after it at 14:40, waiting on you in Design pages, P13 on its screen over Home,',
     () {
       late FakeBackend backend;
 
@@ -90,8 +116,8 @@ void main() {
         () => backend = PhoneDecisionPage.backend(
           decisions: [
             ...PhoneDecisionPage.p13Alone,
-            DecisionsPage.p8,
-            DecisionsPage.p10,
+            DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+            DecisionsPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
           ],
         ),
       );
@@ -199,6 +225,61 @@ void main() {
         await tester.pump();
 
         expect(tester.getTopLeft(screenOf(DecisionsPage.p8.id)).dx, 0);
+      });
+    },
+  );
+
+  group(
+    "Given P8 and P13 waiting on you in Design pages, and P17, Not blocking, on you there too, opened in that order, P13's screen opened from its notification,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneDecisionPage.backend(
+          decisions: [
+            DecisionsPage.p8,
+            ...PhoneDecisionPage.p13Alone,
+            DecisionsPage.p17,
+          ],
+        ),
+      );
+
+      testWidgets('when you answer A, '
+          "then P17's screen shows in its place.", (tester) async {
+        await openFromNotification(tester, backend, PhoneDecisionPage.p13.id);
+
+        await answerP13(tester);
+
+        expect(
+          [
+            screenOf(DecisionsPage.p17.id),
+            screenOf(PhoneDecisionPage.p13.id),
+          ].map((screen) => screen.evaluate().length),
+          [1, 0],
+        );
+      });
+
+      testWidgets("when you answer A, and then P17's A, "
+          "then P17's screen stays, with P8 still waiting on you.", (
+        tester,
+      ) async {
+        await openFromNotification(tester, backend, PhoneDecisionPage.p13.id);
+        await answerP13(tester);
+
+        await chooseOn(tester, option: 'A', pages: 1);
+        await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+        expect(
+          (
+            p17: screenOf(DecisionsPage.p17.id).evaluate().length,
+            p8: containerOf(tester)
+                .read(decisionsProvider)
+                .value
+                ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
+                .onYou,
+          ),
+          (p17: 1, p8: true),
+        );
       });
     },
   );

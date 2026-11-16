@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show decisionsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -28,8 +29,8 @@ import '../support/system.dart';
 // (round2.html, p2), with a band for what you answered: to the next one on
 // you where you opened it, Not blocking ones included (navigation.md,
 // *Your answer passes on where you opened it*; A80): a page's next question
-// on the page, the chat's oldest in the chat, the project's in the
-// project; with none left there, it stays.
+// on the page, the next one the chat opened after it in the chat, older
+// ones too in the project; with none left there, it stays.
 
 /// The card state's backend with Observações's two decisions its agent goes
 /// on without and [waiting], the decisions that wait on you, telling the
@@ -125,6 +126,7 @@ Future<void> showInDecisionsView(
 
 const p8A = 'Docked, with Pop out';
 const p10A = "Windows' CPU and RAM, C:'s free space";
+const p17A = "What's new and needs your move";
 
 void main() {
   group(
@@ -397,6 +399,100 @@ void main() {
   );
 
   group(
+    'Given P8 and P10 waiting on you in Design pages, and P17, Not blocking, on you there too, opened in that order, P10 opened from the chat in its side panel,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = backendWaiting([
+          DecisionsPage.p8,
+          DecisionsPage.p10,
+          DecisionsPage.p17,
+        ]),
+      );
+
+      testWidgets('when you answer A, '
+          'then the panel shows P17.', (tester) async {
+        await showInChatAndPanel(tester, backend, DecisionsPage.p10);
+
+        await answerWith(tester, title: p10A, option: 'A');
+
+        expect(paneOf(DecisionsPage.p17.id), findsOneWidget);
+      });
+
+      testWidgets(
+        'when you answer A, '
+        'then a band over P17 says what you answered and that it is the one left here.',
+        (tester) async {
+          await showInChatAndPanel(tester, backend, DecisionsPage.p10);
+
+          await answerWith(tester, title: p10A, option: 'A');
+
+          expect(
+            inPanel(
+              find.text(
+                'P10 answered with A, and it waits on Design pages. Next, the '
+                'one left here.',
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you answer A, and then P17's A, "
+        'then the panel stays on P17, answered, with P8 still waiting on you.',
+        (tester) async {
+          await showInChatAndPanel(tester, backend, DecisionsPage.p10);
+          await answerWith(tester, title: p10A, option: 'A');
+
+          await answerWith(tester, title: p17A, option: 'A');
+
+          expect(
+            (
+              p17: find
+                  .descendant(
+                    of: paneOf(DecisionsPage.p17.id),
+                    matching: find.text('Answered · waits on Design pages'),
+                  )
+                  .evaluate()
+                  .length,
+              p8: containerOf(tester)
+                  .read(decisionsProvider)
+                  .value
+                  ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
+                  .onYou,
+            ),
+            (p17: 1, p8: true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given P8 and P10 waiting on you in herdr's Decisions view, opened in that order, P10 in its side panel,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = backendWaiting([DecisionsPage.p8, DecisionsPage.p10]),
+      );
+
+      testWidgets('when you answer A, '
+          "then P8 shows beside herdr's Decisions view.", (tester) async {
+        await showInDecisionsView(tester, backend, DecisionsPage.p10);
+
+        await answerWith(tester, title: p10A, option: 'A');
+
+        expect(find.byType(ProjectDecisions), findsOneWidget);
+        expect(paneOf(DecisionsPage.p8.id), findsOneWidget);
+      });
+    },
+  );
+
+  group(
     'Given P8 the one decision on you in Design pages, and P3 waiting on you in Brief, P8 in Design pages\' side panel,',
     () {
       late FakeBackend backend;
@@ -553,6 +649,35 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given P9 and P10 waiting on you on the decisions page, opened in that order, open at P10,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+          view: PagesPage.v2,
+          questions: [PagesPage.p10, PagesPage.p9],
+        ),
+      );
+
+      testWidgets('when you answer A, '
+          'then the page shows P9 beside it.', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        openDecision(tester, PagesPage.p10.id);
+        await letPageSettle(tester);
+
+        await answerWith(tester, title: 'Every built decision', option: 'A');
+
+        expect(
+          containerOf(tester).read(sidePanelProvider).pageShows,
+          PageQuestionShows(PagesPage.p9.id),
+        );
+      });
+    },
+  );
 
   group(
     'Given P9 waiting on you and P10, Not blocking, on you on the decisions page, open at P9,',
