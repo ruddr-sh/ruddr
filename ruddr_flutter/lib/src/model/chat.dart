@@ -216,16 +216,53 @@ enum AgentStop {
 }
 
 /// What you're writing in a chat, as the server keeps it for every device
-/// (SPEC §6): the last one written wins.
+/// (SPEC §6): the last one written wins. With it, the messages you staged
+/// in the chat (S118).
 @immutable
 class ChatDraft {
-  const ChatDraft({required this.text, required this.version});
+  const ChatDraft({
+    required this.text,
+    required this.version,
+    this.staged = const [],
+  });
 
   /// Its text, empty when there's none.
   final String text;
 
-  /// Its number, one more each write or clear, from any device.
+  /// Its number, one more each write or clear, and each stage, bring back
+  /// or discard, from any device.
   final int version;
+
+  /// The chat's staged messages at [version], the newest first (S118).
+  final List<StagedMessage> staged;
+}
+
+/// A message you staged in a chat (chat.md, *Stage a message, send
+/// another, bring it back*; S118): the box's words, set aside on the chat's
+/// staged list until you bring it back or discard it. Its images stay on
+/// the device that staged it, as a draft's do (A66).
+@immutable
+class StagedMessage {
+  const StagedMessage({required this.id, required this.text, required this.at});
+
+  /// Its number in its chat: that of the change that staged it.
+  final int id;
+
+  /// Its words, as the box held them.
+  final String text;
+
+  /// When the server staged it.
+  final DateTime at;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StagedMessage &&
+      other.id == id &&
+      other.text == text &&
+      other.at == at;
+
+  @override
+  int get hashCode => Object.hash(id, text, at);
 }
 
 /// An agent's terminal as text, as the screen view shows it (SPEC §12.3).

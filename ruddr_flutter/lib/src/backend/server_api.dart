@@ -154,6 +154,16 @@ abstract interface class ServerApi {
   /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
   Future<wire.ChatDraft> setDraft(int chatId, String text);
 
+  /// `chat.stage(chatId, text)` (S118): the draft stored, its staged
+  /// messages with it.
+  Future<wire.ChatDraft> stage(int chatId, String text);
+
+  /// `chat.bringBack(chatId, stagedId)` (S118).
+  Future<wire.ChatDraft> bringBack(int chatId, int stagedId);
+
+  /// `chat.discardStaged(chatId, stagedId)` (S118).
+  Future<wire.ChatDraft> discardStaged(int chatId, int stagedId);
+
   /// `chat.links(chatId)`: its artifacts and links.
   Future<wire.ChatLinks> chatLinks(int chatId);
 
@@ -600,6 +610,18 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatDraft> setDraft(int chatId, String text) =>
       client.chat.setDraft(chatId, text);
+
+  @override
+  Future<wire.ChatDraft> stage(int chatId, String text) =>
+      client.chat.stage(chatId, text);
+
+  @override
+  Future<wire.ChatDraft> bringBack(int chatId, int stagedId) =>
+      client.chat.bringBack(chatId, stagedId);
+
+  @override
+  Future<wire.ChatDraft> discardStaged(int chatId, int stagedId) =>
+      client.chat.discardStaged(chatId, stagedId);
 
   @override
   Future<wire.ChatLinks> chatLinks(int chatId) => client.chat.links(chatId);

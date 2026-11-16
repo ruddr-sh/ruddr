@@ -215,6 +215,75 @@ void main() {
       ]);
     });
 
+    test('when you stage what its box holds, '
+        "then its words go to Search's chat as a staged message.", () async {
+      await backend.stage(ChatState.search.id, 'Both widths, please.');
+
+      expect(api.calls, [
+        ['stage', 2, 'Both widths, please.'],
+      ]);
+    });
+
+    test(
+      'when you stage what its box holds, '
+      'then the draft the server stored comes with its staged messages, the newest first.',
+      () async {
+        api.stagedAnswer = wire.ChatDraft(
+          text: '',
+          at: DateTime.utc(2026, 11, 16, 16, 9),
+          version: 4,
+          staged: [
+            wire.StagedMessage(
+              id: 4,
+              text: 'Both widths, please.',
+              at: DateTime.utc(2026, 11, 16, 16, 9),
+            ),
+            wire.StagedMessage(
+              id: 2,
+              text: 'Keep the hint.',
+              at: DateTime.utc(2026, 11, 16, 15, 58),
+            ),
+          ],
+        );
+
+        final draft = await backend.stage(
+          ChatState.search.id,
+          'Both widths, please.',
+        );
+
+        expect(draft.staged, [
+          StagedMessage(
+            id: 4,
+            text: 'Both widths, please.',
+            at: DateTime.utc(2026, 11, 16, 16, 9),
+          ),
+          StagedMessage(
+            id: 2,
+            text: 'Keep the hint.',
+            at: DateTime.utc(2026, 11, 16, 15, 58),
+          ),
+        ]);
+      },
+    );
+
+    test('when you bring back its staged message 4, '
+        "then Search's chat brings back 4.", () async {
+      await backend.bringBack(ChatState.search.id, 4);
+
+      expect(api.calls, [
+        ['bringBack', 2, 4],
+      ]);
+    });
+
+    test('when you discard its staged message 4, '
+        "then Search's chat discards 4.", () async {
+      await backend.discardStaged(ChatState.search.id, 4);
+
+      expect(api.calls, [
+        ['discardStaged', 2, 4],
+      ]);
+    });
+
     test('when you interrupt it, '
         'then t8\'s stop key is pressed.', () async {
       await backend.interrupt(ChatState.search.id);

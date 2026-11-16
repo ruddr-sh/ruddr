@@ -715,6 +715,18 @@ final class ServerBackend implements Backend {
   Future<ChatDraft> setDraft(ChatId chat, String text) async =>
       draftOf(await _api.setDraft(chat.value, text));
 
+  @override
+  Future<ChatDraft> stage(ChatId chat, String text) async =>
+      draftOf(await _api.stage(chat.value, text));
+
+  @override
+  Future<ChatDraft> bringBack(ChatId chat, int staged) async =>
+      draftOf(await _api.bringBack(chat.value, staged));
+
+  @override
+  Future<ChatDraft> discardStaged(ChatId chat, int staged) async =>
+      draftOf(await _api.discardStaged(chat.value, staged));
+
   /// An artifact whose address isn't on the web is left out.
   @override
   Future<ChatLinks> links(ChatId chat) async {

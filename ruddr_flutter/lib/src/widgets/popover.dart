@@ -101,7 +101,9 @@ class Popover extends StatefulWidget {
   final double gap;
 
   /// How far left of the control's left edge what floats under it stands,
-  /// as the agent's card stands out from its avatar (design page 12).
+  /// as the agent's card stands out from its avatar (design page 12); or,
+  /// floating over it ([over]), how far right of the control's right edge,
+  /// as the staged list stands past its tab (design page 22).
   final double outdent;
 
   /// Whether it floats over the control instead, its right edge on the
@@ -502,6 +504,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
             gap: widget.gap,
             top: MediaQuery.paddingOf(context).top,
             left: widget.overLeft,
+            outdent: widget.outdent,
           ),
           child: _floating(
             context,
@@ -665,15 +668,17 @@ class _Within extends InheritedWidget {
 }
 
 /// Lays what floats over [control], its right edge on the control's, or
-/// its [left] edge, and its foot [gap] over it, given the room from there to
-/// [gap] under [top], the system's bar at the screen's top: what doesn't fit
-/// scrolls (PopPanel). It keeps inside the window either way.
+/// [outdent] past it, or its [left] edge on the control's, and its foot
+/// [gap] over it, given the room from there to [gap] under [top], the
+/// system's bar at the screen's top: what doesn't fit scrolls (PopPanel).
+/// It keeps inside the window either way.
 class _OverControl extends SingleChildLayoutDelegate {
   const _OverControl({
     required this.control,
     required this.gap,
     required this.top,
     required this.left,
+    this.outdent = 0,
   });
 
   /// Where the control is, in the window.
@@ -682,6 +687,7 @@ class _OverControl extends SingleChildLayoutDelegate {
   final double gap;
   final double top;
   final bool left;
+  final double outdent;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -694,7 +700,10 @@ class _OverControl extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     left
         ? math.max(0, math.min(control.left, size.width - childSize.width))
-        : math.max(0, control.right - childSize.width),
+        : math.max(
+            0,
+            math.min(control.right + outdent, size.width) - childSize.width,
+          ),
     control.top - gap - childSize.height,
   );
 
@@ -703,7 +712,8 @@ class _OverControl extends SingleChildLayoutDelegate {
       oldDelegate.control != control ||
       oldDelegate.gap != gap ||
       oldDelegate.top != top ||
-      oldDelegate.left != left;
+      oldDelegate.left != left ||
+      oldDelegate.outdent != outdent;
 }
 
 /// How a sheet on the phone follows a swipe, the popover's and a page's

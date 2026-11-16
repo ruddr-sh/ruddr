@@ -1441,9 +1441,16 @@ ThreadPage pageOf(wire.ChatPage page) {
   );
 }
 
-/// [draft] as the composer takes it: its text and its number.
-ChatDraft draftOf(wire.ChatDraft draft) =>
-    ChatDraft(text: draft.text, version: draft.version);
+/// [draft] as the composer takes it: its text and its number, with the
+/// chat's staged messages (S118).
+ChatDraft draftOf(wire.ChatDraft draft) => ChatDraft(
+  text: draft.text,
+  version: draft.version,
+  staged: [
+    for (final staged in draft.staged ?? const <wire.StagedMessage>[])
+      StagedMessage(id: staged.id, text: staged.text, at: staged.at),
+  ],
+);
 
 /// What the thread's last line says of [error], the server's answer that
 /// ended a chat's stream: what the server said, in the window's words where

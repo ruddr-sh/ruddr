@@ -1,0 +1,385 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../model/chat.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/section_label.dart';
+import '../widgets/state_fade.dart';
+import 'composer.dart';
+import 'message_text.dart';
+import 'staged.dart';
+import 'time.dart';
+
+/// What's staged in [chat] (design page 22's `.stk`; chat.md, *Stage a
+/// message, send another, bring it back*): a tab on the composer's top
+/// edge, at its right, in the box's own ground, its corners flowing into
+/// the box, showing the stack and how many from two. It rises from behind
+/// the box's edge with the first, and sinks back with the last (motion.md).
+/// A click or a tap brings the newest back. Resting on it on the desktop
+/// lists them over it (`.stg`); on the phone, a long press lists them as
+/// the phone's sheet. Drawn its [heightOf] tall over the box's top edge,
+/// across the composer's column, and [under] into the box, in the box's
+/// ground, so that no seam shows between them where the desktop's zoom
+/// puts the box's edge between two pixels.
+class StagedTab extends HookConsumerWidget {
+  const StagedTab({super.key, required this.chat});
+
+  final ChatId chat;
+
+  /// How tall it stands over the box, as the jump buttons stand over it
+  /// too (page 22's `.jumps.over`): taller on the phone, for the thumb.
+  static double heightOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone ? 30 : 26;
+
+  /// How far its ground reaches past its foot, under the box's top edge.
+  static const under = 1.0;
+
+  /// How far its end stands from the box's, a little nearer on the phone.
+  static double fromEndOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone ? 22 : _fromEnd;
+
+  static const _fromEnd = 24.0;
+
+  /// How round its top corners are, and its corners flowing into the box.
+  static const _round = 9.0;
+
+  /// How far past its end the list stands, to page 22's (`.stg`, 8 px from
+  /// the box's end).
+  static const _listPast = _fromEnd - 8;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final staged = ref.watch(
+      stagedProvider.select((all) => all[chat] ?? const <Staged>[]),
+    );
+    // While it sinks with the last one, it shows what it showed.
+    final shownCount = useRef(0);
+    if (staged.isNotEmpty) shownCount.value = staged.length;
+    final count = shownCount.value;
+    final height = heightOf(context);
+    final notifier = ref.read(stagedProvider.notifier);
+
+    Widget tab(VoidCallback toggle) => Semantics(
+      button: true,
+      label: 'Staged: $count',
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => notifier.bringBack(chat),
+          onLongPress: phone ? toggle : null,
+          child: CustomPaint(
+            painter: _TabGround(color: palette.well, round: _round),
+            child: Container(
+              height: height + under,
+              padding: EdgeInsets.fromLTRB(
+                phone ? 11 : 9,
+                0,
+                phone ? 11 : 9,
+                under,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Glyph(
+                    Glyphs.stack,
+                    size: 14,
+                    color: count > 1 ? palette.ink : palette.ink2,
+                  ),
+                  if (count > 1) ...[
+                    const SizedBox(width: 5),
+                    Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: palette.ink,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return SizedBox(
+      height: height + under,
+      // It rises from behind the box's top edge, which cuts it.
+      child: ClipRect(
+        child: ComposerColumn(
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: Padding(
+              padding: EdgeInsets.only(right: fromEndOf(context)),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: staged.isEmpty ? 0 : 1),
+                duration: Motion.of(context).medium,
+                curve: Motion.curve,
+                builder: (context, risen, child) => risen == 0
+                    ? const SizedBox.shrink()
+                    : FractionalTranslation(
+                        translation: Offset(0, 1 - risen),
+                        child: child,
+                      ),
+                child: Popover(
+                  hover: !phone,
+                  over: true,
+                  outdent: _listPast,
+                  anchor: (context, toggle) => tab(toggle),
+                  panel: (context, close) =>
+                      StagedList(chat: chat, close: close),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tab's ground (page 22's `.stk` and its `::before` and `::after`):
+/// round at its top, and flowing into the box at its foot, a quarter
+/// circle cut out past each side.
+class _TabGround extends CustomPainter {
+  const _TabGround({required this.color, required this.round});
+
+  final Color color;
+  final double round;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = round;
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(-r, h)
+      ..arcToPoint(
+        Offset(0, h - r),
+        radius: Radius.circular(r),
+        clockwise: false,
+      )
+      ..lineTo(0, r)
+      ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
+      ..lineTo(w - r, 0)
+      ..arcToPoint(Offset(w, r), radius: Radius.circular(r))
+      ..lineTo(w, h - r)
+      ..arcToPoint(
+        Offset(w + r, h),
+        radius: Radius.circular(r),
+        clockwise: false,
+      )
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_TabGround oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.round != round;
+}
+
+/// What's staged in [chat], as resting on the tab lists it (page 22's
+/// `.stg`), or as the phone's sheet does: newest first, two lines each. A
+/// click or a tap on a row brings it back; its icons bring it back or
+/// discard it, shown as you rest on it on the desktop and always on the
+/// phone. It closes with [close] once nothing is staged.
+class StagedList extends HookConsumerWidget {
+  const StagedList({super.key, required this.chat, required this.close});
+
+  final ChatId chat;
+  final VoidCallback close;
+
+  /// Its width on the desktop (`.stg`).
+  static const width = 380.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final staged = ref.watch(
+      stagedProvider.select((all) => all[chat] ?? const <Staged>[]),
+    );
+    useEffect(() {
+      if (staged.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => close());
+      }
+      return null;
+    }, [staged.isEmpty]);
+    final phone = Popover.inSheet(context);
+    final notifier = ref.read(stagedProvider.notifier);
+    return MenuPanel(
+      width: width,
+      children: [
+        SectionLabel(
+          'Staged · ${staged.length}',
+          padding: phone
+              ? const EdgeInsets.fromLTRB(6, 2, 6, 8)
+              : const EdgeInsets.fromLTRB(8, 4, 8, 6),
+        ),
+        // One discarded or brought back folds away in place as those
+        // below glide up, and one staged meanwhile opens in (motion.md).
+        GlideColumn(
+          children: [
+            for (final each in staged)
+              _StagedRow(
+                key: ValueKey(notifier.shownKey(each)),
+                chat: chat,
+                staged: each,
+                close: close,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One staged message in the list (`.stg-r`): its words, two lines at the
+/// most, and when it was staged, which its icons take the place of as you
+/// rest on it; on the phone, its icons always, larger.
+class _StagedRow extends HookConsumerWidget {
+  const _StagedRow({
+    super.key,
+    required this.chat,
+    required this.staged,
+    required this.close,
+  });
+
+  final ChatId chat;
+  final Staged staged;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
+    final hovered = useState(false);
+    final notifier = ref.read(stagedProvider.notifier);
+    void bringBack() {
+      notifier.bringBack(chat, staged);
+      close();
+    }
+
+    final acts = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: phone ? 4 : 2,
+      children: [
+        _Tipped(
+          tip: !phone,
+          child: IconButtonGhost(
+            glyph: Glyphs.bringBack,
+            label: 'Bring it back',
+            small: !phone,
+            onPressed: bringBack,
+          ),
+        ),
+        _Tipped(
+          tip: !phone,
+          child: IconButtonGhost(
+            glyph: Glyphs.trash,
+            label: 'Discard it',
+            small: !phone,
+            onPressed: () => notifier.discard(chat, staged),
+          ),
+        ),
+      ],
+    );
+    final time = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        stampLabel(staged.at, ref.read(clockProvider).now()),
+        style: TextStyle(
+          fontSize: FontSizes.xs,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: palette.ink3,
+        ),
+      ),
+    );
+    final placedActs = Transform.translate(
+      offset: const Offset(4, -3),
+      child: acts,
+    );
+    // Its words as its bubble's text reads them on a line (A69): their
+    // marks drawn, never written.
+    final words = MessageLine(
+      staged.text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: phone ? 14 : 13,
+        height: 1.45,
+        color: palette.ink2,
+      ),
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: bringBack,
+        // As you rest on it, its ground fades in and its icons take its
+        // time's place, fading in as the time fades out (motion.md).
+        child: StateFade(
+          on: hovered.value && !phone,
+          builder: (context, t, words) => Container(
+            padding: phone
+                ? const EdgeInsets.symmetric(horizontal: 6, vertical: 10)
+                : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            decoration: BoxDecoration(
+              color: palette.hoverRaised.withValues(
+                alpha: palette.hoverRaised.a * t,
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                Expanded(child: words!),
+                if (phone)
+                  placedActs
+                else
+                  Stack(
+                    alignment: AlignmentDirectional.topEnd,
+                    children: [
+                      if (t < 1) Opacity(opacity: 1 - t, child: time),
+                      // There to take a click as soon as you rest on it.
+                      if (t > 0 || hovered.value)
+                        Opacity(opacity: t, child: placedActs),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          child: words,
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] with its label as its tip, where [tip] asks.
+class _Tipped extends StatelessWidget {
+  const _Tipped({required this.tip, required this.child});
+
+  final bool tip;
+  final IconButtonGhost child;
+
+  @override
+  Widget build(BuildContext context) =>
+      tip ? Tooltip(message: child.label, child: child) : child;
+}

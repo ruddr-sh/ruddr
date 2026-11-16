@@ -11,6 +11,7 @@ import '../model/page.dart';
 import '../model/thread.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
+import 'staged.dart';
 import 'time.dart';
 
 /// A chat's thread as the window holds it: the items read so far, the oldest
@@ -564,6 +565,8 @@ class ThreadNotifier extends Notifier<Thread> {
     // What you're writing in the chat, which its composer may take.
     if (change.draft case final draft?) {
       ref.read(draftSyncProvider).heard(chat, draft);
+      // And what's staged in it, which its tab shows (S118).
+      ref.read(stagedProvider.notifier).heard(chat, draft);
     }
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);

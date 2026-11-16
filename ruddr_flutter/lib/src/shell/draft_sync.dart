@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,9 +71,66 @@ class DraftSync {
     bool keepsDraft = false,
   }) {
     final backend = _ref.read(backendProvider);
-    return _writesOf(_keyOf(chat)).send(
+    final writes = _writesOf(keyOf(chat));
+    // Nothing on its way before it puts back in the box what it sends.
+    writes.queued();
+    return writes.send(
       () => backend.send(chat, text, images: images, keepsDraft: keepsDraft),
     );
+  }
+
+  /// Changes [chat]'s box on the server with [go], a stage, a bring back or
+  /// a discard of a staged message (S118), once what this device wrote to
+  /// the chat before it has gone, and answers with the draft the server
+  /// stored. Its composer takes no draft the chat's stream brings while it
+  /// is on its way, nor that one's echo after it; once it answers, the
+  /// composer takes the newest the server holds, its answer or a draft the
+  /// stream brought meanwhile, as another device may have written it,
+  /// unless you typed since or something went to the chat after it
+  /// ([_settle]). One that [writesFirst], a bring back, first writes what
+  /// the box holds as it goes, even none, in the same turn as the change,
+  /// so that the server stages those words in its place, whether a write
+  /// before it went or failed; when that write fails, the change doesn't
+  /// go, and fails with it.
+  Future<ChatDraft> change(
+    ChatId chat,
+    Future<ChatDraft> Function() go, {
+    bool writesFirst = false,
+  }) {
+    final key = keyOf(chat);
+    final writes = _writesOf(key);
+    // Its words alone, as a write's: the images stay on this device (A66).
+    final first = writesFirst
+        ? withoutImageMarks(_ref.read(composerDraftsProvider)[key] ?? '')
+        : null;
+    if (first != null) {
+      writes.pause?.cancel();
+      writes.pause = null;
+      writes.typed = false;
+    }
+    writes.writing++;
+    final turn = writes.queued();
+    final backend = _ref.read(backendProvider);
+    return writes.write(() async {
+      try {
+        if (first != null) {
+          try {
+            writes.written = (await backend.setDraft(chat, first)).version;
+          } catch (_) {
+            // What you wrote stays yours, written again at your next
+            // keystroke or the next draft the chat's stream brings.
+            writes.typed = true;
+            rethrow;
+          }
+        }
+        final stored = await go();
+        writes.written = math.max(writes.written ?? -1, stored.version);
+        _settle(key, writes, turn, stored);
+        return stored;
+      } finally {
+        writes.writing--;
+      }
+    });
   }
 
   /// [chat]'s stream brought [draft]. Its composer takes it when it is past
@@ -83,7 +141,7 @@ class DraftSync {
   /// written now that the chat's stream answers, and nothing takes its
   /// place.
   void heard(ChatId chat, ChatDraft draft) {
-    final key = _keyOf(chat);
+    final key = keyOf(chat);
     final writes = _composers[key];
     if (writes != null &&
         writes.typed &&
@@ -92,13 +150,36 @@ class DraftSync {
       _write(key, writes);
       return;
     }
-    if (writes != null &&
-        (writes.writing > 0 ||
-            writes.typed ||
-            draft.version <= (writes.written ?? -1))) {
+    if (writes != null && draft.version <= (writes.written ?? -1)) return;
+    if (writes != null && writes.writing > 0) {
+      // Kept for when what's on its way answers, which may be older.
+      if (draft.version > (writes.missed?.version ?? -1)) {
+        writes.missed = draft;
+      }
       return;
     }
+    if (writes != null && writes.typed) return;
+    writes?.missed = null;
     _ref.read(composerDraftsProvider.notifier).take(key, draft.text);
+  }
+
+  /// Once this device's write or change [turn] has answered with [stored]:
+  /// its composer takes the newest the server holds, that answer or a
+  /// draft the chat's stream brought while it was on its way, unless you
+  /// typed since or something went to the chat after it, as a send whose
+  /// box emptied, whose own answer then tells.
+  void _settle(Object? key, _Writes writes, int turn, ChatDraft stored) {
+    final missed = writes.missed;
+    final newest = missed != null && missed.version > stored.version
+        ? missed
+        : stored;
+    if (!writes.isLast(turn) || writes.typed || writes.pause != null) return;
+    writes.missed = null;
+    writes.written = math.max(writes.written ?? -1, newest.version);
+    final held = _ref.read(composerDraftsProvider)[key] ?? '';
+    if (withoutImageMarks(held) != newest.text) {
+      _ref.read(composerDraftsProvider.notifier).take(key, newest.text);
+    }
   }
 
   /// Writes what the composer known by [key] holds now, after what went to
@@ -109,6 +190,7 @@ class DraftSync {
     if (chat == null) return;
     writes.typed = false;
     writes.writing++;
+    final turn = writes.queued();
     // Its words alone: the images it holds stay on this device (A66).
     final text = withoutImageMarks(
       _ref.read(composerDraftsProvider)[key] ?? '',
@@ -118,7 +200,8 @@ class DraftSync {
       writes.write(() async {
         try {
           final stored = await backend.setDraft(chat, text);
-          writes.written = stored.version;
+          writes.written = math.max(writes.written ?? -1, stored.version);
+          _settle(key, writes, turn, stored);
         } catch (error, stack) {
           // What you wrote stays yours, for no draft to take its place
           // until it is written again: at your next keystroke, or at the
@@ -154,8 +237,9 @@ class DraftSync {
           ?.key,
   };
 
-  /// What [chat]'s composer is known by.
-  Object? _keyOf(ChatId chat) => _ref.read(chatKeysProvider)[chat] ?? chat;
+  /// What [chat]'s composer is known by: the chat's id, or the key its new
+  /// chat had, once its agent started.
+  Object? keyOf(ChatId chat) => _ref.read(chatKeysProvider)[chat] ?? chat;
 
   void _dispose() {
     for (final writes in _composers.values) {
@@ -181,6 +265,21 @@ class _Writes {
   /// The pause after what you typed, at whose end it is written.
   Timer? pause;
 
+  /// The newest draft the chat's stream brought while a write or a change
+  /// of this device's was on its way, which the composer takes once that
+  /// answers, if it's newer than the answer.
+  ChatDraft? missed;
+
+  /// How many writes, changes and sends went to the chat: each knows its
+  /// turn by it.
+  var _turns = 0;
+
+  /// One more write, change or send goes to the chat: its turn.
+  int queued() => ++_turns;
+
+  /// Whether [turn] is the last that went to the chat.
+  bool isLast(int turn) => turn == _turns;
+
   /// Once everything that went to the chat so far, written or sent, has
   /// gone, whether it went through or not: the next write waits for it.
   Future<void> _gone = Future.value();
@@ -193,7 +292,7 @@ class _Writes {
 
   /// Writes with [go] once what went to the chat before it, written or
   /// sent, has gone: at once when nothing is on its way.
-  Future<void> write(Future<void> Function() go) {
+  Future<T> write<T>(Future<T> Function() go) {
     final done = _going == 0 ? Future.sync(go) : _gone.then((_) => go());
     _written = _track(done);
     return done;

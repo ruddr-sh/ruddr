@@ -52,6 +52,8 @@ import 'pause.dart';
 import 'queue_link.dart';
 import 'thread_landing.dart';
 import 'read_selection.dart';
+import 'staged.dart';
+import 'staged_tab.dart';
 import 'thread_state.dart';
 import 'warm_chat.dart';
 import 'time.dart';
@@ -739,11 +741,20 @@ class ThreadView extends HookConsumerWidget {
     // in a place of its own, which it keeps while the latest's fades, a
     // second one takes you back to your previous message once one of yours
     // is above the view. At the end, neither shows. Their shadows fall on
-    // the composer, as the chat draws the thread over it.
-    final jumps = Positioned(
+    // the composer, as the chat draws the thread over it. While a tab of
+    // staged messages stands on the composer, they stand above it, gliding
+    // up as it rises and down as it sinks (design page 22, 5).
+    final tabStands =
+        !chat.archived &&
+        ref.watch(
+          stagedProvider.select((all) => all[chat.id]?.isNotEmpty ?? false),
+        );
+    final jumps = AnimatedPositioned(
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
       left: 0,
       right: 0,
-      bottom: _overComposer,
+      bottom: _overComposer + (tabStands ? StagedTab.heightOf(context) : 0),
       child: ComposerColumn(
         child: Align(
           alignment: Alignment.bottomRight,

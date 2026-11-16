@@ -819,10 +819,101 @@ class FakeBackend implements Backend {
   /// What [chat]'s draft is now, as the server keeps it.
   ChatDraft? draftOf(ChatId chat) => _drafts[chat];
 
-  ChatDraft _storeDraft(ChatId chat, String text) {
+  /// The staging calls that reached it, in order: `stage` and the words,
+  /// or `bringBack` or `discard` and the staged message's id.
+  final staging = <(String, Object)>[];
+
+  /// Stages [text] as the server does (S118): on top of [chat]'s staged
+  /// messages, its id the number of the change, and the draft cleared.
+  @override
+  Future<ChatDraft> stage(ChatId chat, String text) async {
+    staging.add(('stage', text));
+    return stageElsewhere(chat, text);
+  }
+
+  /// Brings [chat]'s staged message [staged] back as the server does
+  /// (S118): its words the draft, the draft's words, when it holds any,
+  /// staged in its place.
+  @override
+  Future<ChatDraft> bringBack(ChatId chat, int staged) async {
+    staging.add(('bringBack', staged));
+    return bringBackElsewhere(chat, staged);
+  }
+
+  /// Discards [chat]'s staged message [staged] as the server does (S118).
+  @override
+  Future<ChatDraft> discardStaged(ChatId chat, int staged) async {
+    staging.add(('discard', staged));
+    return discardElsewhere(chat, staged);
+  }
+
+  /// Stages [text] in [chat] from another device, as the server takes it
+  /// from there.
+  ChatDraft stageElsewhere(ChatId chat, String text) {
+    if (text.trim().isEmpty) {
+      throw const Refused('nothing to stage: the box holds no words');
+    }
+    final version = (_drafts[chat]?.version ?? 0) + 1;
+    return _storeDraft(
+      chat,
+      '',
+      staged: [
+        StagedMessage(id: version, text: text, at: _clock.now()),
+        ...?_drafts[chat]?.staged,
+      ],
+    );
+  }
+
+  /// Brings [chat]'s staged message [staged] back on another device, as
+  /// the server takes it from there.
+  ChatDraft bringBackElsewhere(ChatId chat, int staged) {
+    final (taken, left) = _unstaged(chat, staged);
+    final draft = _drafts[chat]?.text ?? '';
+    final version = (_drafts[chat]?.version ?? 0) + 1;
+    return _storeDraft(
+      chat,
+      taken.text,
+      staged: [
+        if (draft.trim().isNotEmpty)
+          StagedMessage(id: version, text: draft, at: _clock.now()),
+        ...left,
+      ],
+    );
+  }
+
+  /// Discards [chat]'s staged message [staged] on another device, as the
+  /// server takes it from there.
+  ChatDraft discardElsewhere(ChatId chat, int staged) => _storeDraft(
+    chat,
+    _drafts[chat]?.text ?? '',
+    staged: _unstaged(chat, staged).$2,
+  );
+
+  /// [chat]'s staged message [staged], and the others in their order;
+  /// refused for one it no longer stages, as the server refuses it.
+  (StagedMessage, List<StagedMessage>) _unstaged(ChatId chat, int staged) {
+    final all = _drafts[chat]?.staged ?? const <StagedMessage>[];
+    for (final message in all) {
+      if (message.id == staged) {
+        return (message, [...all.where((other) => other.id != staged)]);
+      }
+    }
+    throw Refused('chat $chat stages no message $staged');
+  }
+
+  /// Stores [text] as [chat]'s draft, its staged messages [staged], or
+  /// those it has when null, numbered one more than the last change.
+  ChatDraft _storeDraft(
+    ChatId chat,
+    String text, {
+    List<StagedMessage>? staged,
+  }) {
     final draft = ChatDraft(
       text: text,
       version: (_drafts[chat]?.version ?? 0) + 1,
+      staged: List.unmodifiable(
+        staged ?? _drafts[chat]?.staged ?? const <StagedMessage>[],
+      ),
     );
     _drafts[chat] = draft;
     _writes.add((chat, ThreadChange(draft: draft)));

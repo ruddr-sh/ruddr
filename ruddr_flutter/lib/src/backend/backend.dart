@@ -259,6 +259,23 @@ abstract interface class Backend {
   /// §6).
   Future<ChatDraft> setDraft(ChatId chat, String text);
 
+  /// Stages [text], the words of [chat]'s box, on top of its staged
+  /// messages, and clears its draft, as a send does (S118; chat.md, *Stage
+  /// a message, send another, bring it back*): the staged message's id is
+  /// the number of the draft it answers with, its staged messages with it.
+  /// Each device watching the chat's thread gets that draft too.
+  Future<ChatDraft> stage(ChatId chat, String text);
+
+  /// Brings [chat]'s staged message [staged] back as its draft, the
+  /// draft's words, when it holds any, staged in its place in the same
+  /// change (S118), and answers as [stage] does. Throws for a message the
+  /// chat no longer stages, brought back or discarded on any device.
+  Future<ChatDraft> bringBack(ChatId chat, int staged);
+
+  /// Discards [chat]'s staged message [staged], its draft left as it is
+  /// (S118), and answers as [stage] does; throws as [bringBack] does.
+  Future<ChatDraft> discardStaged(ChatId chat, int staged);
+
   /// What [chat]'s Pages lists after its open pages (S103's chat.links;
   /// live.md, *The chat's Pages*): its artifacts, then every link that went
   /// by in it, each once, the newest first; none you removed, until it goes

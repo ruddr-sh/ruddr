@@ -18,6 +18,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart';
@@ -27,6 +28,7 @@ import 'image_marks.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
 import 'search_engine.dart';
+import 'staged.dart';
 import 'time.dart';
 import 'window_frame.dart';
 
@@ -91,7 +93,10 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 /// a new line. Ctrl+Enter sends too, or, with nothing written, interrupts
 /// and sends what you queued (chat.md, *Enter sends on the desktop,
 /// Shift+Enter writes*). On the desktop, Up with nothing written takes what
-/// you queued back to edit (shell.md, *Up takes the queue back*).
+/// you queued back to edit (shell.md, *Up takes the queue back*). A
+/// right-click on Send, a long press on it on the phone, or Ctrl+S stages
+/// what you wrote, and Ctrl+S with no words brings the newest staged back
+/// (chat.md, *Stage a message, send another, bring it back*).
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -102,6 +107,8 @@ class Composer extends StatelessWidget {
     this.interrupt,
     this.queued,
     this.pull,
+    this.stage,
+    this.bringBack,
     this.beside,
     this.over,
     this.autofocus = false,
@@ -138,6 +145,13 @@ class Composer extends StatelessWidget {
   /// when none came back, for Up with nothing written while [queued] says
   /// something waits: null where nothing can wait, as in a new chat.
   final Future<PulledBack?> Function()? pull;
+
+  /// Stages what you wrote on the chat's staged list (S118): null where
+  /// nothing stages, as in a new chat before its agent starts.
+  final VoidCallback? stage;
+
+  /// Brings the newest staged message back into the box.
+  final VoidCallback? bringBack;
 
   /// What sits before Send, as the context donut does (the shell page's
   /// compaction state).
@@ -178,6 +192,8 @@ class Composer extends StatelessWidget {
           interrupt: interrupt,
           queued: queued,
           pull: pull,
+          onStage: stage,
+          onBringBack: bringBack,
           beside: beside,
           over: over,
           autofocus: autofocus,
@@ -475,6 +491,8 @@ class MessageBox extends HookConsumerWidget {
     this.interrupt,
     this.queued,
     this.pull,
+    this.onStage,
+    this.onBringBack,
     this.beside,
     this.over,
     this.autofocus = false,
@@ -563,6 +581,16 @@ class MessageBox extends HookConsumerWidget {
   /// Pulls what you sent back out of the agent's queue, for Up with nothing
   /// written ([Composer.pull]).
   final Future<PulledBack?> Function()? pull;
+
+  /// Stages what you wrote, for a right-click on Send, a long press on it on
+  /// the phone, or Ctrl+S, while it holds words ([Composer.stage]); its
+  /// words then leave the box downward, as the staged tab rises (design
+  /// page 22; motion.md). Null where nothing stages.
+  final VoidCallback? onStage;
+
+  /// Brings the newest staged message back, for Ctrl+S with no words
+  /// ([Composer.bringBack]); brought back, its words rise into the box.
+  final VoidCallback? onBringBack;
 
   /// What sits before Send in the chat's row.
   final Widget? beside;
@@ -663,6 +691,32 @@ class MessageBox extends HookConsumerWidget {
     bool written() =>
         withoutImageMarks(controller.text).trim().isNotEmpty ||
         images.waiting(draft, controller.text).isNotEmpty;
+
+    // Stage (design page 22, 1): what the box holds goes onto the chat's
+    // staged list while it holds words, the box emptying and keeping its
+    // focus; Ctrl+S with no words brings the newest back (page 22, 2).
+    final onStage = this.onStage;
+    bool worded() => withoutImageMarks(controller.text).trim().isNotEmpty;
+
+    // The box's words move as they're staged or brought back (page 22;
+    // motion.md): down out of it, fading, as the tab rises, and up into it,
+    // fading in, as they come back. A move from before it was built stays
+    // still.
+    final move = ref.watch(boxMovesProvider.select((all) => all[draft]));
+    final motion = Motion.of(context);
+    final moves = useAnimationController(
+      duration: motion.medium,
+      initialValue: 1,
+    );
+    moves.duration = motion.medium;
+    final movedLast = useRef(move?.serial);
+    useEffect(() {
+      if (move != null && move.serial != movedLast.value) {
+        movedLast.value = move.serial;
+        moves.forward(from: 0);
+      }
+      return null;
+    }, [move?.serial]);
 
     // What you typed goes as you typed it, since its spaces and line breaks
     // can be its Markdown (shell.md, *Formatted messages*), each image's
@@ -926,6 +980,14 @@ class MessageBox extends HookConsumerWidget {
       return KeyEventResult.handled;
     }
 
+    final wordsStyle = TextStyle(
+      fontSize: look.fontSize,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+      height: look.lineHeight ?? Fonts.height,
+      leadingDistribution: TextLeadingDistribution.even,
+      color: look.muted ? palette.ink3 : palette.ink,
+    );
     final field = Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -934,6 +996,21 @@ class MessageBox extends HookConsumerWidget {
         if (picker.key(event) case final taken?) return taken;
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
           return up(event);
+        }
+        // Ctrl+S stages what you wrote, and with no words brings the newest
+        // staged back (page 22, 1 and 2).
+        final held = HardwareKeyboard.instance;
+        if (onStage != null &&
+            event.logicalKey == LogicalKeyboardKey.keyS &&
+            held.isControlPressed &&
+            !held.isShiftPressed &&
+            !held.isAltPressed &&
+            !controller.value.composing.isValid) {
+          if (event is KeyUpEvent) return KeyEventResult.ignored;
+          if (event is KeyDownEvent) {
+            worded() ? onStage() : onBringBack?.call();
+          }
+          return KeyEventResult.handled;
         }
         final enter =
             event.logicalKey == LogicalKeyboardKey.enter ||
@@ -1048,14 +1125,7 @@ class MessageBox extends HookConsumerWidget {
               mouseCursor: cursor,
               // Material's field starts from its own type, so the window's
               // is set again in full.
-              style: TextStyle(
-                fontSize: look.fontSize,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
-                height: look.lineHeight ?? Fonts.height,
-                leadingDistribution: TextLeadingDistribution.even,
-                color: look.muted ? palette.ink3 : palette.ink,
-              ),
+              style: wordsStyle,
               // No label, so nothing floats as it takes the focus, and the
               // hint goes as a page's placeholder does, at the first key.
               decoration: InputDecoration(
@@ -1079,6 +1149,50 @@ class MessageBox extends HookConsumerWidget {
     );
     final sends =
         send == BoxSend.always || (send == BoxSend.whileWritten && typing);
+    // The words staged leave from where they stood, down out of the field,
+    // and those brought back rise into it, cut at its edges while they
+    // move; the field itself stays where it is in the tree, so it keeps its
+    // focus.
+    final line = look.fontSize * (look.lineHeight ?? Fonts.height);
+    Widget moving(Widget field) => AnimatedBuilder(
+      animation: moves,
+      child: field,
+      builder: (context, field) {
+        final going = move != null && !moves.isCompleted;
+        final t = going ? Motion.curve.transform(moves.value) : 1.0;
+        final back = going && !move.staged;
+        return ClipRect(
+          clipBehavior: going ? Clip.hardEdge : Clip.none,
+          child: Stack(
+            children: [
+              Opacity(
+                opacity: back ? t : 1,
+                child: Transform.translate(
+                  offset: Offset(0, back ? line * (1 - t) : 0),
+                  child: field,
+                ),
+              ),
+              if (going && move.staged)
+                Positioned(
+                  left: look.words.left,
+                  right: look.words.right,
+                  bottom: look.words.bottom,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: 1 - t,
+                      child: Transform.translate(
+                        offset: Offset(0, line * t),
+                        child: Text(move.words, style: wordsStyle),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+
     // What you write grows the box a line at a time, its free edge gliding
     // there, the words still against the edge that stays (motion.md), with
     // [room] after them, inside the glide.
@@ -1087,24 +1201,46 @@ class MessageBox extends HookConsumerWidget {
         alignment: growsUp ? Alignment.bottomLeft : Alignment.topLeft,
         child: Padding(
           padding: EdgeInsets.only(right: room),
-          child: field,
+          child: moving(field),
         ),
       ),
     );
     // On a whole pixel of the screen, as the box is, under the desktop's
     // zoom too.
+    final sendControl = SendButton(
+      onPressed: sendPressed,
+      // A right-click stages on the desktop, a long press on the phone,
+      // with its short tick (page 22, 1 and 6).
+      onSecondaryTap: onStage != null && desktop
+          ? () {
+              if (worded()) onStage();
+            }
+          : null,
+      onLongPress: onStage != null && !desktop
+          ? () {
+              if (!worded()) return;
+              unawaited(HapticFeedback.selectionClick());
+              onStage();
+            }
+          : null,
+      size: look.send,
+      // Out to the box's edges beside and below it.
+      reach: EdgeInsets.only(
+        right: look.padding.right,
+        bottom: look.padding.bottom,
+      ),
+    );
     final sendButton = WholePixelAlign(
       widthFactor: 1,
       heightFactor: 1,
-      child: SendButton(
-        onPressed: sendPressed,
-        size: look.send,
-        // Out to the box's edges beside and below it.
-        reach: EdgeInsets.only(
-          right: look.padding.right,
-          bottom: look.padding.bottom,
-        ),
-      ),
+      // Its tip names how to stage (page 22, 1), where it stages.
+      child: onStage != null && desktop
+          ? Tip(
+              tip: 'Send · a right-click stages it',
+              keys: 'Ctrl+S',
+              child: sendControl,
+            )
+          : sendControl,
     );
     // The clip, which picks image files (the shell page's
     // `.btn.sm.icon.ghost`).
@@ -1342,11 +1478,18 @@ class SendButton extends HookWidget {
   const SendButton({
     super.key,
     required this.onPressed,
+    this.onSecondaryTap,
+    this.onLongPress,
     this.size = 28,
     this.reach = EdgeInsets.zero,
   });
 
   final VoidCallback onPressed;
+
+  /// What a right-click on it does, as staging what you wrote (design page
+  /// 22, 1); and a long press, on the phone (6).
+  final VoidCallback? onSecondaryTap;
+  final VoidCallback? onLongPress;
 
   /// Its width and height: 28 px with the small icon (`.ico.s`), or larger
   /// with the regular one (`.ico`), as where you type to an agent's screen
@@ -1381,6 +1524,8 @@ class SendButton extends HookWidget {
           onExit: (_) => hovered.value = false,
           child: GestureDetector(
             onTap: onPressed,
+            onSecondaryTap: onSecondaryTap,
+            onLongPress: onLongPress,
             child: StateFade(
               on: hovered.value,
               builder: (context, t, glyph) => Container(

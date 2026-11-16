@@ -47,6 +47,8 @@ import 'project_view.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'screen_view.dart';
+import 'staged.dart';
+import 'staged_tab.dart';
 import 'state_panel.dart';
 import 'state_strip.dart';
 import 'team.dart';
@@ -566,6 +568,16 @@ class ChatBody extends ConsumerWidget {
       pull: draft == null
           ? () => pullBackFrom(ref.read(backendProvider), chat.id)
           : null,
+      // What you wrote stages on the chat's list, and comes back from it
+      // (chat.md, *Stage a message, send another, bring it back*): a new
+      // chat's, kept on this device alone until its agent starts, stages
+      // nothing.
+      stage: draft == null
+          ? () => ref.read(stagedProvider.notifier).stage(chat.id)
+          : null,
+      bringBack: draft == null
+          ? () => ref.read(stagedProvider.notifier).bringBack(chat.id)
+          : null,
       // Its agent's context, once the server knows it (SPEC §22).
       beside: switch (chat.context) {
         final context? when draft == null => ContextDonut(
@@ -648,6 +660,12 @@ class ChatBody extends ConsumerWidget {
               ),
       ),
     );
+    // What's staged waits in its tab on the box's top edge, drawn over the
+    // thread, while the composer stands (design page 22, 2).
+    final tab =
+        draft == null && !archived && !fullStateIn(context, ref, chat.id)
+        ? StagedTab(chat: chat.id)
+        : null;
     return SeesChat(
       chat: draft == null ? chat.id : draft.started,
       child: CustomMultiChildLayout(
@@ -667,16 +685,33 @@ class ChatBody extends ConsumerWidget {
             ),
           ),
           LayoutId(id: _ChatPart.thread, child: thread),
+          if (tab != null)
+            LayoutId(
+              id: _ChatPart.staged,
+              // Dimmed in its preview with the composer, and taking nothing.
+              child: IgnorePointer(
+                ignoring: inert,
+                child: StateFade(
+                  on: inert,
+                  builder: (context, t, drawn) => Opacity(
+                    opacity: lerpDouble(1, PendingDim.dim, t)!,
+                    child: drawn,
+                  ),
+                  child: tab,
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-enum _ChatPart { thread, composer }
+enum _ChatPart { thread, composer, staged }
 
 /// The composer on the chat's foot, as tall as it needs up to all the room,
-/// and the thread in what it leaves.
+/// the thread in what it leaves, and what's staged standing on the
+/// composer's top edge, over the thread's foot.
 class _ComposerUnderThread extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
@@ -694,6 +729,20 @@ class _ComposerUnderThread extends MultiChildLayoutDelegate {
       BoxConstraints.tight(Size(size.width, thread)),
     );
     positionChild(_ChatPart.composer, Offset(0, thread));
+    if (hasChild(_ChatPart.staged)) {
+      final staged = layoutChild(
+        _ChatPart.staged,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: thread,
+        ),
+      );
+      positionChild(
+        _ChatPart.staged,
+        Offset(0, thread - staged.height + StagedTab.under),
+      );
+    }
   }
 
   @override

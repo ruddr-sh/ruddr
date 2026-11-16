@@ -11,6 +11,7 @@ import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_panel.dart';
@@ -296,43 +297,9 @@ class _Item extends HookWidget {
         label: tip,
         onTap: onTap,
         excludeSemantics: true,
-        child: Tooltip(
-          message: keys == null ? tip : null,
-          richMessage: keys == null
-              ? null
-              : TextSpan(
-                  children: [
-                    TextSpan(text: tip),
-                    const WidgetSpan(child: SizedBox(width: 8)),
-                    TextSpan(
-                      text: keys,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: palette.page.withValues(alpha: .66),
-                      ),
-                    ),
-                  ],
-                ),
-          textStyle: keys == null
-              ? null
-              : TextStyle(
-                  fontFamily: Fonts.ui,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  height: 1,
-                  color: palette.page,
-                ),
-          padding: keys == null
-              ? null
-              : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: keys == null
-              ? null
-              : BoxDecoration(
-                  color: palette.ink,
-                  borderRadius: BorderRadius.circular(Radii.control),
-                  boxShadow: palette.shadow2,
-                ),
+        child: Tip(
+          tip: tip,
+          keys: keys,
           excludeFromSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,

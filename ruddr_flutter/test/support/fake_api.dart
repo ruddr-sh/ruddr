@@ -399,6 +399,38 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// What each staging call answers with, the draft and its staged
+  /// messages, as the server stores it; an empty draft, none staged, when
+  /// unset.
+  wire.ChatDraft? stagedAnswer;
+
+  wire.ChatDraft _staged(int chatId) =>
+      stagedAnswer ??
+      wire.ChatDraft(
+        text: '',
+        at: DateTime.utc(2026, 11, 9, 14, 2),
+        version: draftVersions[chatId] = (draftVersions[chatId] ?? 0) + 1,
+        staged: const [],
+      );
+
+  @override
+  Future<wire.ChatDraft> stage(int chatId, String text) async {
+    calls.add(['stage', chatId, text]);
+    return _staged(chatId);
+  }
+
+  @override
+  Future<wire.ChatDraft> bringBack(int chatId, int stagedId) async {
+    calls.add(['bringBack', chatId, stagedId]);
+    return _staged(chatId);
+  }
+
+  @override
+  Future<wire.ChatDraft> discardStaged(int chatId, int stagedId) async {
+    calls.add(['discardStaged', chatId, stagedId]);
+    return _staged(chatId);
+  }
+
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
   /// where none is set.
   final chatLinksOf = <int, wire.ChatLinks>{};

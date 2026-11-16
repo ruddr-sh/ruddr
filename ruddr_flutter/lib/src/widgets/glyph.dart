@@ -218,6 +218,37 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-stack` (design page 22): what's staged, sheets one on another.
+  static const stack = GlyphData([
+    PathMark(
+      'M8 2.6l5.6 2.9L8 8.4 2.4 5.5z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+    PathMark(
+      'M2.4 8.2L8 11.1l5.6-2.9M2.4 10.9L8 13.8l5.6-2.9',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-restore` (design page 22): Bring it back, an arrow turning back
+  /// to the start of its line.
+  static const bringBack = GlyphData([
+    PathMark(
+      'M12.5 3.5v3.2a2.3 2.3 0 0 1-2.3 2.3H4',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+    ),
+    PathMark(
+      'M6.6 6.4L4 9l2.6 2.6',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-box` (design page 17): Archive, a box under its lid.
   static const archive = GlyphData([
     PathMark(
