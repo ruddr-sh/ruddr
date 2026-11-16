@@ -1186,7 +1186,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (phone)
-            _PhoneBar(
+            PagePhoneBar(
               page: page,
               shown: shown,
               threads: threads,
@@ -1314,7 +1314,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   );
                   // In the sheet, what it holds: a new note, as it's written,
                   // else the list, a note's thread or a question whole.
-                  final list = _PageList(
+                  final list = PageThreadList(
                     key: const ValueKey(PageList()),
                     page: widget.page,
                   );
@@ -1338,7 +1338,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                           ),
                           _ when !_listOpen => null,
                           PageList() => list,
-                          PageNoteShows(:final note) => _SheetThread(
+                          PageNoteShows(:final note) => SheetThread(
                             key: ValueKey(widget.shows),
                             page: widget.page,
                             note: note,
@@ -1389,7 +1389,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                       // On the phone, the sheet over the page's lower half
                       // (design page 9, *Its threads* and *A thread*; L55).
                       Positioned.fill(
-                        child: _PageSheet(
+                        child: PageSheet(
                           onClose: _putSheetAway,
                           line: (sheetAt, moving) => PageThreadLine(
                             card: sheetThread,
@@ -1401,7 +1401,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             sheet: sheetAt,
                             moving: moving,
                           ),
-                          child: switch (_heldInSheet(sheet)) {
+                          child: switch (heldInSheet(sheet)) {
                             final held? => ReadSelection(child: held),
                             null => null,
                           },
@@ -1854,15 +1854,19 @@ class _TitleLink extends StatelessWidget {
 /// bar, with ←, which goes Back; the page's title over the version it shows
 /// and its chat, muted; and Threads, its icon and how many of the page's
 /// questions and threads wait on you, as docked, which brings them up in
-/// the sheet and puts them away.
-class _PhoneBar extends ConsumerWidget {
-  const _PhoneBar({
+/// the sheet and puts them away. A review's (A103) is its own [title] over
+/// its [detail], its project and its chat.
+class PagePhoneBar extends ConsumerWidget {
+  const PagePhoneBar({
+    super.key,
     required this.page,
     required this.shown,
     required this.threads,
     required this.listOpen,
     required this.onList,
     required this.onTitle,
+    this.title,
+    this.detail,
   });
 
   final AgentPage? page;
@@ -1874,6 +1878,11 @@ class _PhoneBar extends ConsumerWidget {
   /// What its title does: go back to the chat, at the message that brought
   /// the page.
   final VoidCallback? onTitle;
+
+  /// What it says in the page's title's place, and under it in place of
+  /// its version and its chat.
+  final String? title;
+  final String? detail;
 
   /// The type size of the title (`.ab-t b`).
   static const _titleSize = 16.0;
@@ -1893,7 +1902,8 @@ class _PhoneBar extends ConsumerWidget {
                   ?.name,
             ),
           );
-    final under = [if (shown != null) 'v$shown', ?chatName].join(' · ');
+    final under =
+        detail ?? [if (shown != null) 'v$shown', ?chatName].join(' · ');
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
@@ -1909,7 +1919,7 @@ class _PhoneBar extends ConsumerWidget {
             _TitleLink(
               onPressed: onTitle,
               child: Text(
-                page?.titleLabel ?? '',
+                title ?? page?.titleLabel ?? '',
                 style: TextStyle(
                   fontSize: _titleSize,
                   fontWeight: FontWeight.w600,
@@ -2188,8 +2198,8 @@ String elementTitleOf(String text, String path) =>
 /// under Resolved while that is open. Picking one shows it in the sheet, a
 /// question whole (A78), and takes the page to it. With no threads, it says
 /// how to pin one.
-class _PageList extends HookConsumerWidget {
-  const _PageList({super.key, required this.page});
+class PageThreadList extends HookConsumerWidget {
+  const PageThreadList({super.key, required this.page});
 
   final PageId page;
 
@@ -2231,10 +2241,11 @@ class _PageList extends HookConsumerWidget {
       text: note.words,
       stands: standsOf(note, row),
       unread: note.unread,
-      on: onLineOf(
-        elementTitleOf(note.text, note.path),
-        reading.gone(note.id) ? 'Gone' : reading.nameOf(note.address),
-      ),
+      // What it's on as its card says it: a review's note its file and
+      // lines (A103).
+      on: switch (noteOnOf(ref, page, note)) {
+        (:final element, :final rest) => onLineOf(element, rest),
+      },
       faded: !note.open || reading.gone(note.id),
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
     );
@@ -2931,7 +2942,7 @@ double _sheetShareIn(BuildContext context, double room) =>
 /// foot's are a question's small grey margin round its ground (phone/p2
 /// B), and what else it holds stands [_heldSide] further in, its words at
 /// [SheetSizes.side] as its rows and its thread stand them in, and
-/// [SheetSizes.overBar] over its foot ([_heldInSheet]).
+/// [SheetSizes.overBar] over its foot ([heldInSheet]).
 const _sheetTop = 6.0;
 const _sheetEdge = 8.0;
 const _sheetInsets = EdgeInsets.fromLTRB(
@@ -2950,7 +2961,7 @@ const _sheetGap = 4.0;
 /// [_heldSide] further in, its words at [SheetSizes.side], and
 /// [SheetSizes.overBar] over its foot, keyed as what it holds, so that one
 /// still cross-fades into the next.
-Widget? _heldInSheet(Widget? held) => held == null || held is _SheetQuestion
+Widget? heldInSheet(Widget? held) => held == null || held is _SheetQuestion
     ? held
     : Padding(
         key: held.key,
@@ -3004,8 +3015,9 @@ const _sheetFirstLine =
 /// its list once that's at its top, to the room under the app bar, the
 /// page dimmed under it and the light line gone, and rests again pulled
 /// down, as the popover's sheet does ([SheetRests]; A96).
-class _PageSheet extends StatefulWidget {
-  const _PageSheet({
+class PageSheet extends StatefulWidget {
+  const PageSheet({
+    super.key,
     required this.child,
     required this.line,
     required this.onClose,
@@ -3016,10 +3028,10 @@ class _PageSheet extends StatefulWidget {
   final VoidCallback onClose;
 
   @override
-  State<_PageSheet> createState() => _PageSheetState();
+  State<PageSheet> createState() => _PageSheetState();
 }
 
-class _PageSheetState extends State<_PageSheet>
+class _PageSheetState extends State<PageSheet>
     with TickerProviderStateMixin
     implements SheetMoves {
   /// Where it is on its rise, from the room's foot at 0 to its place at 1:
@@ -3083,7 +3095,7 @@ class _PageSheetState extends State<_PageSheet>
   }
 
   @override
-  void didUpdateWidget(_PageSheet oldWidget) {
+  void didUpdateWidget(PageSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.child case final child?) {
       _held = child;
@@ -3433,8 +3445,8 @@ class _RenderLaidOut extends RenderProxyBox {
 /// head, then the thread on the sheet itself, as its card in the margin
 /// holds it but with no box of its own, and its field, the one box
 /// (decisions.md, *A note is its thread*). Showing, its replies are read.
-class _SheetThread extends HookConsumerWidget {
-  const _SheetThread({
+class SheetThread extends HookConsumerWidget {
+  const SheetThread({
     super.key,
     required this.page,
     required this.note,

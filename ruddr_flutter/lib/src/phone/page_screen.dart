@@ -7,8 +7,10 @@ import '../model/page.dart';
 import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
 import '../shell/page_pane.dart';
+import '../shell/pages_state.dart' show agentPageProvider;
 import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
+import '../shell/review_pane.dart';
 import '../theme/palette.dart';
 import 'app_bar.dart';
 
@@ -143,6 +145,21 @@ class PageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.watch(sidePanelProvider);
     final decision = ref.watch(phoneDecisionProvider);
+    // A review is a page of its chat on the phone too (A103), its list and
+    // its code in its own pane, its threads in the page's sheet.
+    if (ref.watch(
+      agentPageProvider(page).select((row) => row?.review ?? false),
+    )) {
+      return ReviewPane(
+        key: ValueKey(page),
+        page: page,
+        expanded: false,
+        threads: panel.pageThreads,
+        shows: panel.pageShows,
+        goes: panel.pageGoes,
+        active: decision == null,
+      );
+    }
     return PagePane(
       key: ValueKey(page),
       page: page,

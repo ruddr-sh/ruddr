@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -23,6 +24,11 @@ import 'state_panel.dart' show StateMarker;
 
 /// How wide the list stands beside the code, given the window (`.rv2`).
 const reviewListWidth = 252.0;
+
+/// The type of a row on the phone, and of a file's name there (round 2's
+/// `.phone .ct-r` and `.lrow .ln.mono`).
+const _phoneRow = 14.0;
+const _phoneFile = 13.5;
 
 /// A review's list (round 2's `.ct`): Files and Commits as its keys, then
 /// Waiting on you, To review and Reviewed, each under its heading with how
@@ -54,6 +60,8 @@ class ReviewList extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final reviewedOpen = useState(false);
+    // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final rows = keyed == ReviewKey.files
         ? review.state.files
         : review.state.commits;
@@ -87,6 +95,7 @@ class ReviewList extends HookWidget {
             name: file?.name ?? key,
             folder: file?.folder,
             ink: selected ? Palette.of(context).ink : null,
+            size: phone ? _phoneFile : null,
           ),
         );
       } else {
@@ -231,6 +240,7 @@ class _Row extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     return ListButton(
       hovered: hovered,
       label: label,
@@ -239,7 +249,7 @@ class _Row extends HookWidget {
       child: StateFade(
         on: hovered.value || selected,
         builder: (context, t, _) => Container(
-          height: 30,
+          height: phone ? 40 : 30,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: selected
@@ -264,7 +274,7 @@ class _Row extends HookWidget {
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: FontSizes.s,
+                    fontSize: phone ? _phoneRow : FontSizes.s,
                     color: selected ? palette.ink : palette.ink2,
                   ),
                   child: child,

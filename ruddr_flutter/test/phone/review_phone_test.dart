@@ -1,0 +1,816 @@
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
+
+import '../support/motion.dart';
+import '../support/pages.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import '../support/system.dart';
+
+// A review on the phone (A103; review.md, *Round 2: Ruddr's own*, The
+// phone; round 2's pcontents and pthread): a page of its chat, its list in
+// its groups, a file's code wrapped under its indent in a 66-point gutter,
+// a change's box taking a finger's touch, a reviewed change folding into
+// its divider, a thread's sheet from its ringed lines, a note by a long
+// press, Threads and Send notes in the page's sheet, and the system's Back
+// stepping down.
+
+/// The picker's lines 10, 11 and 13 at its head, and 42, the first of your
+/// note's.
+const line10 = '  Widget build(BuildContext context, WidgetRef ref) {';
+const line11 = '    final models = ref.watch(modelsProvider);';
+const line13 = '    return ModelList(models, picked: picked);';
+const line42 = '    if (model == state) return;';
+
+/// The change's box on the phone's line reading [text], its change's first.
+Finder phoneBoxOn(String text) => find.descendant(
+  of: phoneLine(text),
+  matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
+);
+
+/// The app bar's Threads, its count beside it.
+Finder get phoneThreads => inReview(
+  find.byWidgetPredicate(
+    (widget) =>
+        (widget is Tooltip && widget.message == 'Threads') ||
+        (widget is Text && widget.data == 'Threads'),
+  ),
+).first;
+
+/// The sheet's Send notes: the button whose icon is its arrow up.
+Finder get sheetSendNotes => inReviewSheet(
+  find.ancestor(
+    of: find.byWidgetPredicate(
+      (widget) => widget is Glyph && widget.data == Glyphs.send,
+    ),
+    matching: find.byType(TouchTarget),
+  ),
+);
+
+/// What the server was asked to mark, in order.
+List<String> marksOf(FakeBackend backend) => [
+  for (final mark in backend.reviewMarks)
+    [...mark.changes, if (!mark.marked) 'taken back'].join(' '),
+];
+
+/// The picker's line 41, the first of its second change, which stands
+/// below its first change and the 26 lines folded after it.
+const below = 'void pick(Model model) {';
+
+/// Where the line reading [text] stands down the window.
+double topOf(WidgetTester tester, String text) =>
+    tester.getTopLeft(phoneText(text)).dy;
+
+/// The divider of the 26 lines between the picker's changes.
+Finder get betweenDivider => inPhoneCode(find.byType(ReviewFoldRow));
+
+/// The picker's first change two lines long, two calls the first commit
+/// added, before its second change.
+const shortChange = ReviewChange(
+  id: 'c1',
+  newStart: 10,
+  newCount: 2,
+  commits: [ReviewPage.first],
+  lines: [
+    ReviewLine(
+      kind: ReviewLineKind.added,
+      newLine: 10,
+      text: 'one();',
+      commit: ReviewPage.first,
+    ),
+    ReviewLine(
+      kind: ReviewLineKind.added,
+      newLine: 11,
+      text: 'two();',
+      commit: ReviewPage.first,
+    ),
+  ],
+);
+
+/// Line [number] of a picker long enough to wrap on the phone.
+String wrapping(int number) =>
+    '    final value$number = combine(firstArgument, secondArgument, thirdArgument);';
+
+/// The picker added whole, its lines reading [texts], and your note on its
+/// line [noteOn], in [words].
+FakeBackend pickerNotedOn(
+  List<String> texts, {
+  required int noteOn,
+  required String words,
+}) => ReviewPage.backend(
+  review: ReviewPage.reviewOf(
+    files: [
+      ReviewFile(
+        path: ReviewPage.picker,
+        status: ReviewFileStatus.added,
+        changes: [
+          ReviewChange(
+            id: 'c1',
+            newStart: 1,
+            newCount: texts.length,
+            lines: [
+              for (final (at, text) in texts.indexed)
+                ReviewLine(
+                  kind: ReviewLineKind.added,
+                  newLine: at + 1,
+                  text: text,
+                  commit: ReviewPage.second,
+                ),
+            ],
+            commits: const [ReviewPage.second],
+          ),
+        ],
+      ),
+    ],
+  ),
+  view: ReviewPage.viewOf([
+    PageEntry(
+      kind: PageEntryKind.note,
+      at: DateTime(2026, 11, 6, 13, 50),
+      id: 'n6',
+      note: 'n6',
+      words: words,
+      path: '${ReviewPage.picker}:$noteOn',
+      text: texts[noteOn - 1],
+      address: ReviewPage.second,
+    ),
+  ]),
+);
+
+void main() {
+  group(
+    'Given Design pages open on the phone, the review of its branch in its chat, nothing marked yet,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets(
+        "when its card's Open review is tapped, "
+        'then the review opens full screen on its list: Files and Commits, and the picker and its test to review.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          expect(reviewListed(tester), [
+            'Files',
+            'Commits',
+            'TO REVIEW',
+            '2',
+            'picker.dart',
+            '2',
+            'picker_test.dart',
+            '1',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, "
+        "then its code opens in the list's place, under the picker's name and its 2 changes.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await openOnPhone(tester, 'picker.dart');
+
+          expect(
+            (
+              code: phoneCode.evaluate().length,
+              list: reviewList.evaluate().length,
+              head: inReview(
+                find.text('picker.dart  2 changes', findRichText: true),
+              ).evaluate().length,
+            ),
+            (code: 1, list: 0, head: 1),
+          );
+        },
+      );
+
+      testWidgets("when Open review and the picker's row are tapped, "
+          'then midway its code is fading in over the list fading out.', (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(inReviewList(find.text('picker.dart')));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(opacityOf(tester, reviewList), inExclusiveRange(0, 1));
+        expect(opacityOf(tester, phoneCode), inExclusiveRange(0, 1));
+      });
+
+      testWidgets("when Open review and the picker's row are tapped, "
+          "then within motion.md's limit its code stands alone.", (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(inReviewList(find.text('picker.dart')));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            list: reviewList.evaluate().length,
+            code: opacityOf(tester, phoneCode),
+          ),
+          (list: 0, code: 1.0),
+        );
+      });
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, "
+        'then line 13 wraps, its words under its indent as line 11’s stand, past line 10’s.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await openOnPhone(tester, 'picker.dart');
+
+          final starts = [
+            for (final line in [line10, line11, line13])
+              tester.getTopLeft(phoneText(line.trimLeft())).dx,
+          ];
+          expect(starts[1], starts[2]);
+          expect(starts[0], lessThan(starts[1]));
+          expect(
+            tester.getSize(phoneText(line13.trimLeft())).height,
+            greaterThan(tester.getSize(phoneText('_keep(model);')).height),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review, the picker's row and its first change's box are tapped, "
+        'then the server marks the change reviewed.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tap(phoneBoxOn(line10.trimLeft()));
+          await letPageSettle(tester);
+
+          expect(marksOf(backend), ['c1']);
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, and a finger lands 16 points under its first change's box, "
+        'then the server marks the change reviewed.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tapAt(
+            tester.getCenter(phoneBoxOn(line10.trimLeft())) +
+                const Offset(0, 16),
+          );
+          await letPageSettle(tester);
+
+          expect(marksOf(backend), ['c1']);
+        },
+      );
+
+      testWidgets(
+        "when Open review, the picker's row and its first change's box are tapped, "
+        'then the change folds into its divider, its 6 lines reviewed.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tap(phoneBoxOn(line10.trimLeft()));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              divider: inPhoneCode(
+                find.bySemanticsLabel('6 lines, reviewed'),
+              ).evaluate().length,
+              lines: phoneText(line10.trimLeft()).evaluate().length,
+            ),
+            (divider: 1, lines: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, and line 42 is long pressed, "
+        'then the sheet comes up with a new note on line 42.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.longPress(phoneText(line42.trimLeft()));
+          await letPageSettle(tester);
+
+          expect(
+            inReviewSheet(find.text('On “picker.dart 42”')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, line 42 is long pressed, and a note is written on it and sent, "
+        'then the server keeps it on line 42 at the review’s head.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.longPress(phoneText(line42.trimLeft()));
+          await letPageSettle(tester);
+          await tester.enterText(
+            inReviewSheet(find.byType(EditableText)),
+            'Why here?',
+          );
+          await tester.pump();
+          await tester.tap(inReviewSheet(find.bySemanticsLabel('Send')));
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final (page, entry) in backend.pageNotes)
+                '$page ${entry.path} ${entry.address} ${entry.words}',
+            ],
+            [
+              '${ReviewPage.id} ${ReviewPage.picker}:42 ${ReviewPage.second} Why here?',
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, and Android's Back is pressed, "
+        'then the list stands again in the code’s place.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.binding.handlePopRoute();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              list: reviewList.evaluate().length,
+              code: phoneCode.evaluate().length,
+            ),
+            (list: 1, code: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the review of its branch in its chat, nothing marked yet, and reduced motion, '
+    "when Open review and the picker's row are tapped, "
+    'then the next frame shows its code alone, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await openReviewOnPhone(tester, ReviewPage.backend());
+
+      await tester.tap(inReviewList(find.text('picker.dart')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (
+          list: reviewList.evaluate().length,
+          code: opacityOf(tester, phoneCode),
+          moving: moving(tester),
+        ),
+        (list: 0, code: 1.0, moving: false),
+      );
+    },
+  );
+
+  group(
+    'Given Design pages open on the phone, your note on the review’s lines 42 to 43 waiting for Send notes,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: ReviewPage.viewOf([ReviewPage.note]),
+        ),
+      );
+
+      testWidgets("when Open review and the picker's row are tapped, "
+          'then lines 42 and 43 are ringed in the gutter.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+
+        await openOnPhone(tester, 'picker.dart');
+
+        expect(
+          [
+            for (final line in tester.widgetList<ReviewPhoneLine>(
+              inPhoneCode(find.byType(ReviewPhoneLine)),
+            ))
+              if (line.thread != null) line.row.line.number,
+          ],
+          [42, 43],
+        );
+      });
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, and line 42 is tapped, "
+        'then the sheet comes up on your note’s thread, with its words, Resolve and its reply box.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tap(phoneText(line42.trimLeft()));
+          await letPageSettle(tester);
+
+          expect(
+            [
+              inReviewSheet(find.textContaining(ReviewPage.note.words!)),
+              inReviewSheet(find.bySemanticsLabel('Resolve')),
+              inReviewSheet(find.byType(EditableText)),
+            ].map((each) => each.evaluate().length),
+            [1, 1, 1],
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review and the picker's row are tapped, line 42 is tapped, and Android's Back is pressed, "
+        'then the sheet goes back to the threads, your note among them.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+          await tester.tap(phoneText(line42.trimLeft()));
+          await letPageSettle(tester);
+
+          await tester.binding.handlePopRoute();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              threads: inReviewSheet(
+                find.textContaining('Threads', findRichText: true),
+              ).evaluate().isNotEmpty,
+              reply: inReviewSheet(find.byType(EditableText)).evaluate().length,
+            ),
+            (threads: true, reply: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Open review and Threads are tapped, '
+        'then the sheet comes up on the threads, Send notes saying your note waits.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              find.descendant(of: sheetSendNotes, matching: find.text('1')),
+              find.descendant(
+                of: sheetSendNotes,
+                matching: find.text('Send notes'),
+              ),
+            ].map((each) => each.evaluate().length),
+            [1, 1],
+          );
+        },
+      );
+
+      testWidgets('when Open review, Threads and Send notes are tapped, '
+          'then the server gives the agent your note.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+        await tester.tap(phoneThreads);
+        await letPageSettle(tester);
+
+        await tester.tap(sheetSendNotes);
+        await letPageSettle(tester);
+
+        expect(backend.notesSent, [ReviewPage.id]);
+      });
+
+      testWidgets('when Open review and Threads are tapped, '
+          'then the sheet’s list says your note is on picker.dart 42–43.', (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(phoneThreads);
+        await letPageSettle(tester);
+
+        expect(
+          inReviewSheet(find.text('On “picker.dart 42–43”')),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  group(
+    'Given Design pages open on the phone, the review of its picker in its chat, nothing marked yet, its code open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets("when the first change's box is tapped, "
+          'then midway the code below is gliding up toward its rest.', (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+        await openOnPhone(tester, 'picker.dart');
+        final from = topOf(tester, below);
+
+        await tester.tap(phoneBoxOn(line10.trimLeft()));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = topOf(tester, below);
+        await letPageSettle(tester);
+        final to = topOf(tester, below);
+
+        expect(midway, inExclusiveRange(to, from));
+      });
+
+      testWidgets("when the first change's box is tapped, "
+          "then within motion.md's limit the change stands folded.", (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+        await openOnPhone(tester, 'picker.dart');
+
+        await tester.tap(phoneBoxOn(line10.trimLeft()));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(motionLimit);
+        final within = topOf(tester, below);
+        await letPageSettle(tester);
+
+        expect(within, topOf(tester, below));
+      });
+
+      testWidgets(
+        "when the divider of the 26 lines between the picker's changes is tapped, "
+        'then the code below opens downward from where it stood, never above it.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+          final from = topOf(tester, below);
+
+          await tester.tap(betweenDivider);
+          final tops = <double>[];
+          for (var frame = 0; frame < 20; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            tops.add(topOf(tester, below));
+          }
+
+          expect(tops.every((top) => top >= from), isTrue);
+          expect(tops.last, greaterThan(from));
+        },
+      );
+
+      testWidgets(
+        "when the divider of the 26 lines between the picker's changes is tapped, "
+        'then midway its lines are growing open, short of their height.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+          final from = topOf(tester, below);
+
+          await tester.tap(betweenDivider);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = topOf(tester, below);
+          await letPageSettle(tester);
+          final to = topOf(tester, below);
+
+          expect(midway, inExclusiveRange(from, to));
+        },
+      );
+
+      testWidgets(
+        "when the divider of the 26 lines between the picker's changes is tapped, "
+        "then within motion.md's limit its lines stand open.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tap(betweenDivider);
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(motionLimit);
+          final within = topOf(tester, below);
+          await letPageSettle(tester);
+
+          expect(within, topOf(tester, below));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the picker’s first change two lines long, its code open, '
+    "when the first change's box is tapped, "
+    'then the code below glides up to its rest, never past it.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            files: [
+              const ReviewFile(
+                path: ReviewPage.picker,
+                changes: [shortChange, ReviewPage.keepChange],
+              ),
+            ],
+          ),
+        ),
+      );
+      await openOnPhone(tester, 'picker.dart');
+      final from = topOf(tester, below);
+
+      await tester.tap(phoneBoxOn('one();'));
+      final tops = <double>[];
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        tops.add(topOf(tester, below));
+      }
+      final rest = tops.last;
+
+      expect(tops.every((top) => top >= rest && top <= from), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the review of its picker in its chat, nothing marked yet, its code open, and reduced motion, '
+    "when the first change's box is tapped, "
+    'then the next frame shows it folded into its divider, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await openReviewOnPhone(tester, ReviewPage.backend());
+      await openOnPhone(tester, 'picker.dart');
+
+      await tester.tap(phoneBoxOn(line10.trimLeft()));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (
+          divider: inPhoneCode(
+            find.bySemanticsLabel('6 lines, reviewed'),
+          ).evaluate().length,
+          moving: moving(tester),
+        ),
+        (divider: 1, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the review of its picker in its chat, its code open, and reduced motion, '
+    "when the divider of the 26 lines between the picker's changes is tapped, "
+    'then the next frame shows its lines open, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await openReviewOnPhone(tester, ReviewPage.backend());
+      await openOnPhone(tester, 'picker.dart');
+
+      await tester.tap(betweenDivider);
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (
+          line15: phoneText(
+            ReviewPage.pickerAtHead[14].trimLeft(),
+          ).evaluate().length,
+          moving: moving(tester),
+        ),
+        (line15: 1, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the picker 80 lines long with its lines wrapping, and your note on its line 40, '
+    'when Open review, Threads and your note’s row are tapped, and the sheet put away by Back, '
+    'then line 40 stands in the code’s sight.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        pickerNotedOn(
+          [
+            for (var number = 1; number <= 80; number++)
+              number == 40 ? 'lineForty();' : wrapping(number),
+          ],
+          noteOn: 40,
+          words: 'Why forty?',
+        ),
+      );
+
+      await tester.tap(phoneThreads);
+      await letPageSettle(tester);
+      await tester.tap(inReviewSheet(find.textContaining('Why forty?')));
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+
+      expect(
+        tester
+            .getRect(phoneCode)
+            .contains(tester.getCenter(phoneText('lineForty();'))),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the picker 200 lines long, its first 100 short and the rest wrapping, and your note on its line 150, '
+    'when Open review, Threads and your note’s row are tapped, and the sheet put away by Back, '
+    'then line 150 stands in the code’s sight.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        pickerNotedOn(
+          [
+            for (var number = 1; number <= 200; number++)
+              number == 150
+                  ? 'lineOneFifty();'
+                  : number <= 100
+                  ? 'step$number();'
+                  : wrapping(number),
+          ],
+          noteOn: 150,
+          words: 'Why one fifty?',
+        ),
+      );
+
+      await tester.tap(phoneThreads);
+      await letPageSettle(tester);
+      await tester.tap(inReviewSheet(find.textContaining('Why one fifty?')));
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+
+      expect(
+        tester
+            .getRect(phoneCode)
+            .contains(tester.getCenter(phoneText('lineOneFifty();'))),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the picker 200 lines long, its first 100 short and the rest wrapping, its code open at its top, and your note on its line 150, '
+    'when Threads and your note’s row are tapped, '
+    'then the code jumps near line 150 and glides no further than motion.md’s last stretch.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        pickerNotedOn(
+          [
+            for (var number = 1; number <= 200; number++)
+              number == 150
+                  ? 'lineOneFifty();'
+                  : number <= 100
+                  ? 'step$number();'
+                  : wrapping(number),
+          ],
+          noteOn: 150,
+          words: 'Why one fifty?',
+        ),
+      );
+      await openOnPhone(tester, 'picker.dart');
+      await tester.tap(phoneThreads);
+      await letPageSettle(tester);
+      double scrolled() =>
+          tester.widget<ReviewPhoneCode>(phoneCode).scroll.offset;
+      final from = scrolled();
+
+      await tester.tap(inReviewSheet(find.textContaining('Why one fifty?')));
+      final offsets = <double>[];
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        offsets.add(scrolled());
+      }
+      final jumped = offsets.firstWhere((offset) => offset != from);
+      final glided = offsets.last - jumped;
+
+      expect(glided, greaterThan(0.0));
+      expect(glided, lessThanOrEqualTo(Motion.landingGlide));
+    },
+  );
+}

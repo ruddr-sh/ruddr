@@ -6,10 +6,13 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart'
+    show ListController;
 
 import '../backend/backend.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -192,6 +195,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     super.didChangeDependencies();
     _marginIn.duration = Motion.of(context).medium;
     _foldIn.duration = Motion.of(context).medium;
+    if (!_listOpenSet) {
+      _listOpenSet = true;
+      _listOpen = _phone && widget.shows is! PageList;
+    }
     if (!_marginInSet) {
       _marginInSet = true;
       _marginIn.value = _marginShows ? 1 : 0;
@@ -204,13 +211,71 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void didUpdateWidget(ReviewPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.threads && !oldWidget.threads) _putAway = false;
+    // What's picked for it to show opens in the phone's sheet, as on a
+    // page.
+    if (widget.goes != oldWidget.goes) {
+      _listOpen = _phone && widget.shows is! PageList;
+    }
     _moveMargin();
+  }
+
+  // ---- On the phone (A103): the threads in the page's sheet.
+
+  /// Whether it shows on the phone, its threads in the sheet.
+  bool get _phone =>
+      !widget.expanded && FormFactor.of(context) == FormFactor.phone;
+
+  /// Whether the sheet holds the threads, or the one picked: once Threads
+  /// brings it, a thread is picked, or a tap on its lines opens it.
+  bool _listOpen = false;
+  bool _listOpenSet = false;
+
+  /// Threads, on the phone: brings the sheet with the threads, or puts it
+  /// away.
+  void _toggleList() {
+    if (_listOpen) return _putListAway();
+    setState(() => _listOpen = true);
+  }
+
+  /// Puts the sheet away: what it showed goes with it.
+  void _putListAway() {
+    setState(() => _listOpen = false);
+    if (widget.shows is! PageList) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+  }
+
+  /// Puts the sheet away whatever it holds, as a swipe down of it or a tap
+  /// above it does: a note being written, a thread or the list.
+  void _putSheetAway() {
+    _closeComposer();
+    _putListAway();
+  }
+
+  /// Opens the thread of note [note] in the sheet, as a tap on its lines
+  /// does.
+  void _openThread(String note) {
+    setState(() => _listOpen = true);
+    ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
+  }
+
+  /// The system's Back, on the phone, steps down before it leaves: the note
+  /// being written, the thread back to the list, the sheet away, then the
+  /// code back to the review's list.
+  void _phoneBack() {
+    if (_composing) return _closeComposer();
+    if (_listOpen && widget.shows is! PageList) {
+      return ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+    if (_listOpen) return _putListAway();
+    ref.read(reviewPlaceProvider(widget.page).notifier).back();
   }
 
   @override
   void dispose() {
     _leaveEscapes();
     _scroll.dispose();
+    _phoneList.dispose();
     for (final scroll in _scrolls) {
       scroll.dispose();
     }
@@ -330,7 +395,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Sends [words], the new note's, on the lines it takes at the commit it
   /// was written on, as the server keeps them; its card is focused once it
-  /// went.
+  /// went, and on the phone the sheet goes with it, as a page's does.
   Future<void> _send(String words) async {
     final lines = _new;
     final at = _newAt;
@@ -348,7 +413,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
     if (!mounted) return;
     _closeComposer();
-    if (entry.note case final note?) {
+    if (_phone) {
+      _putListAway();
+    } else if (entry.note case final note?) {
       ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
     }
   }
@@ -403,6 +470,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// rest, a third down, gliding there as the thread does (motion.md, *The
   /// thread*), at once under reduced motion; once it's laid out.
   void _goToRow(bool Function(CodeRow row) which) {
+    if (_phone) return unawaited(_goToPhoneRow(which));
     final at = _settled.indexWhere(which);
     if (!_scroll.hasClients || at < 0 || at >= _settledOffsets.length) return;
     final position = _scroll.position;
@@ -418,6 +486,56 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _scroll.animateTo(to, duration: motion.medium, curve: Motion.curve),
       );
     }
+  }
+
+  /// The phone's code's list, which goes to a row whether it's built or
+  /// not, its lines wrapping to any height, as the thread's goes to a
+  /// message (thread_view.dart).
+  final _phoneList = ListController();
+
+  /// Takes the phone's code to the first row [which] picks, its top a third
+  /// down, as [_goToRow] does the desktop's: from further than
+  /// [Motion.landingGlide], a jump to that far short of it, then a glide
+  /// the rest of the way (motion.md, *The review*: landing far down the
+  /// page jumps, then glides over the last 120 px), as the thread's way to
+  /// a message does; at once under reduced motion. Before the code is laid
+  /// out, once it is.
+  Future<void> _goToPhoneRow(bool Function(CodeRow row) which) async {
+    if (!mounted) return;
+    if (!_phoneList.isAttached) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _phoneList.isAttached) {
+          unawaited(_goToPhoneRow(which));
+        }
+      });
+      return;
+    }
+    final at = _rows.indexWhere(which);
+    if (at < 0) return;
+    const third = 1 / 3;
+    final glide = Motion.of(context).medium;
+    final position = _scroll.position;
+    // Where it lands, within the code: a row near its top or its foot
+    // lands short of a third down.
+    final landing = _phoneList
+        .estimateOffsetToReveal(at, third)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final from = position.pixels;
+    if (glide > Duration.zero && (landing - from).abs() > Motion.landingGlide) {
+      await _phoneList.jumpToIndex(
+        at,
+        alignment: third,
+        // Short of it on the side it's coming from.
+        offset: landing > from ? Motion.landingGlide : -Motion.landingGlide,
+      );
+      if (!mounted || !_phoneList.isAttached) return;
+    }
+    await _phoneList.scrollToIndex(
+      at,
+      alignment: third,
+      duration: glide,
+      curve: Motion.curve,
+    );
   }
 
   /// Marks the change in front of you and goes to the next one left: in
@@ -1002,6 +1120,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
       },
     );
+    if (_phone) {
+      return _phoneView(
+        page: page,
+        review: review,
+        notes: notes,
+        shows: shows,
+        sections: sections,
+        rows: rows,
+        marked: marked,
+        threads: standingOfPage.threads,
+        chatName: chatName,
+        agent: agent,
+        list: list,
+      );
+    }
     return MentionsFor(
       chat: page?.chat,
       child: ColoredBox(
@@ -1015,6 +1148,183 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               bar,
               Expanded(child: body),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The review on the phone (A103; round 2's pcontents and pthread): the
+  /// page's phone bar, the review's title over its project and its chat,
+  /// with Threads; its list, a pick cross-fading to the phone's code, which
+  /// Back brings back; and the page's sheet over them, holding the threads,
+  /// the one picked or a new note.
+  Widget _phoneView({
+    required AgentPage? page,
+    required Review? review,
+    required List<PageNote> notes,
+    required ReviewShows? shows,
+    required List<ReviewSection> sections,
+    required List<CodeRow> rows,
+    required Set<String> marked,
+    required int threads,
+    required String? chatName,
+    required String? agent,
+    required Widget list,
+  }) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final project = page?.project;
+    final projectName = project == null
+        ? null
+        : ref.watch(
+            projectsProvider.select(
+              (projects) => projects.value
+                  ?.where((each) => each.id == project)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    final bar = PagePhoneBar(
+      page: page,
+      shown: null,
+      threads: threads,
+      listOpen: _listOpen,
+      onList: _toggleList,
+      onTitle: null,
+      title: review == null ? null : reviewTitleOf(review),
+      detail: [?projectName, ?chatName].join(' · '),
+    );
+    // Your open threads' lines, ringed, a tap opening their thread.
+    final noted = [
+      for (final note in notes)
+        if (note.open)
+          if (codeLinesOf(note, review) case final lines?)
+            (note: note.id, lines: lines),
+    ];
+    final code = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CodeHead(
+          review: review,
+          shows: shows,
+          sections: sections,
+          marked: marked,
+          phone: true,
+          onBack: null,
+          onMarkFile: (_) {},
+          onMarkCommit: (_) {},
+        ),
+        Expanded(
+          child: ReviewPhoneCode(
+            rows: rows,
+            scroll: _scroll,
+            list: _phoneList,
+            marked: marked,
+            bright: review == null || shows == null
+                ? null
+                : brightOf(review, shows),
+            notes: noted,
+            taken: _composing ? _new : null,
+            onMark: (change, marked) => unawaited(_mark([change.id], marked)),
+            onNote: _startNote,
+            onThread: _openThread,
+            onOpen: (fold) => unawaited(_open(fold)),
+          ),
+        ),
+      ],
+    );
+    final newLines = _new;
+    final Widget? sheet = switch (widget.shows) {
+      _ when _composing && newLines != null => NewNoteCard(
+        key: const ValueKey('note'),
+        page: widget.page,
+        agent: agent,
+        element: reviewLinesLabel(
+          reviewPathOf(newLines.file, newLines.first, newLines.last),
+        ),
+        name: null,
+        focus: _focus,
+        refusal: _refusal,
+        ready: _canSend,
+        onSend: _send,
+        onNotSent: _notSent,
+        onClose: _closeComposer,
+        boxed: false,
+      ),
+      _ when !_listOpen => null,
+      PageList() => PageThreadList(
+        key: const ValueKey(PageList()),
+        page: widget.page,
+      ),
+      PageNoteShows(:final note) => SheetThread(
+        key: ValueKey(widget.shows),
+        page: widget.page,
+        note: note,
+        active: widget.active,
+        onShowVersion: () {},
+      ),
+      PageQuestionShows() => null,
+    };
+    return PopScope(
+      // Back steps down before it leaves ([_phoneBack]).
+      canPop: !_listOpen && !_composing && shows == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _phoneBack();
+      },
+      child: MentionsFor(
+        chat: page?.chat,
+        child: ColoredBox(
+          color: palette.page,
+          child: Semantics(
+            container: true,
+            label: 'The review',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bar,
+                Container(height: 1, color: palette.line),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    // The sheet runs under the system's bar, as a page's.
+                    clipBehavior: Clip.none,
+                    children: [
+                      // The list until a pick opens its code, the one
+                      // cross-fading into the other (motion.md, *Phone*).
+                      AnimatedSwitcher(
+                        duration: motion.medium,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        layoutBuilder: (current, previous) => Stack(
+                          fit: StackFit.expand,
+                          children: [...previous, ?current],
+                        ),
+                        child: shows == null
+                            ? KeyedSubtree(
+                                key: const ValueKey('list'),
+                                child: list,
+                              )
+                            : KeyedSubtree(
+                                key: const ValueKey('code'),
+                                child: code,
+                              ),
+                      ),
+                      Positioned.fill(
+                        child: PageSheet(
+                          onClose: _putSheetAway,
+                          line: (_, _) => const SizedBox.shrink(),
+                          child: switch (heldInSheet(sheet)) {
+                            final held? => ReadSelection(child: held),
+                            null => null,
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1122,7 +1432,9 @@ class _SinceLens extends StatelessWidget {
 /// back to the list first; a file's path, what happened to it and how many
 /// of its changes are left, with Mark file reviewed while any is; a
 /// commit's subject and sha, with Mark commit reviewed; Since your
-/// review's commits.
+/// review's commits. On the [phone] (A103; round 2's pcode head), 36 tall:
+/// the file's name alone, then how many changes it shows, with no button,
+/// a box marking each change.
 class _CodeHead extends StatelessWidget {
   const _CodeHead({
     required this.review,
@@ -1132,6 +1444,7 @@ class _CodeHead extends StatelessWidget {
     required this.onBack,
     required this.onMarkFile,
     required this.onMarkCommit,
+    this.phone = false,
   });
 
   final Review? review;
@@ -1141,6 +1454,7 @@ class _CodeHead extends StatelessWidget {
   final VoidCallback? onBack;
   final ValueChanged<String> onMarkFile;
   final ValueChanged<String> onMarkCommit;
+  final bool phone;
 
   @override
   Widget build(BuildContext context) {
@@ -1148,7 +1462,9 @@ class _CodeHead extends StatelessWidget {
     final review = this.review;
     final all = [for (final section in sections) ...section.changes];
     final left = all.where((change) => !marked.contains(change.id)).length;
-    final counts = '${changesLabel(all.length)}, $left left';
+    final counts = phone
+        ? changesLabel(all.length)
+        : '${changesLabel(all.length)}, $left left';
     final strong = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 12.5,
@@ -1162,7 +1478,7 @@ class _CodeHead extends StatelessWidget {
       case ReviewFileShows(:final path):
         final file = review?.fileAt(path);
         what = (
-          name: path,
+          name: phone ? file?.name ?? path : path,
           style: strong,
           rest: [
             if (file != null && file.status != ReviewFileStatus.changed)
@@ -1170,7 +1486,7 @@ class _CodeHead extends StatelessWidget {
             counts,
           ].join(' · '),
         );
-        if (left > 0) {
+        if (left > 0 && !phone) {
           action = (
             label: 'Mark file reviewed',
             onPressed: () => onMarkFile(path),
@@ -1183,7 +1499,7 @@ class _CodeHead extends StatelessWidget {
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: '${shortSha(sha)} · $counts',
         );
-        if (left > 0) {
+        if (left > 0 && !phone) {
           action = (
             label: 'Mark commit reviewed',
             onPressed: () => onMarkCommit(sha),
@@ -1201,8 +1517,10 @@ class _CodeHead extends StatelessWidget {
     }
     final onBack = this.onBack;
     return Container(
-      height: marginHead,
-      padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 6, 0, 12, 0),
+      height: phone ? _phoneHeight : marginHead,
+      padding: phone
+          ? const EdgeInsets.symmetric(horizontal: 14)
+          : EdgeInsets.fromLTRB(onBack == null ? 16 : 6, 0, 12, 0),
       decoration: BoxDecoration(
         border: PixelBorder.of(
           context,
@@ -1258,4 +1576,7 @@ class _CodeHead extends StatelessWidget {
 
   /// How wide the code's head is at the least for its button's words.
   static const _wordsFrom = 400.0;
+
+  /// How tall it stands on the phone (round 2's `.phone .cd-h`).
+  static const _phoneHeight = 36.0;
 }

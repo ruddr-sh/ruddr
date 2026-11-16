@@ -66,6 +66,11 @@ class Motion {
   /// again (avatars.md, *Light on the GPU*).
   static const loopStep = Duration(milliseconds: 50);
 
+  /// How far a landing glides once it has jumped from far (motion.md, *The
+  /// review*: landing far down the page jumps, then glides over the last
+  /// 120 px), as the way to a thread's latest does too.
+  static const landingGlide = 120.0;
+
   /// How long Pause all and Resume all are held before they pull (shell.md,
   /// *A handbrake, not a button*): a second, under reduced motion too, as
   /// the hold is no motion but what makes them hard to pull by accident.

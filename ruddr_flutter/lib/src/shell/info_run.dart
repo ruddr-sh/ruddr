@@ -871,13 +871,21 @@ class _File extends StatelessWidget {
 /// A file's [name], which keeps its width, then its [folder] 8 px after
 /// it, in the faintest ink, which gives way first, cut in its middle, as a
 /// file's line shows it, and a review's file in its list (A101); in [ink]
-/// when given, a line's second ink else.
+/// when given, a line's second ink else; at [size] when given, as the
+/// phone's list has it (A103).
 class FileName extends StatelessWidget {
-  const FileName({super.key, required this.name, this.folder, this.ink});
+  const FileName({
+    super.key,
+    required this.name,
+    this.folder,
+    this.ink,
+    this.size,
+  });
 
   final String name;
   final String? folder;
   final Color? ink;
+  final double? size;
 
   @override
   Widget build(BuildContext context) {
@@ -891,7 +899,7 @@ class FileName extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
             child: Text(
               name,
-              style: _code.copyWith(color: ink ?? palette.ink2),
+              style: _code.copyWith(fontSize: size, color: ink ?? palette.ink2),
             ),
           ),
           if (folder != null)
@@ -900,7 +908,7 @@ class FileName extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 8),
                 child: MiddleCut(
                   folder,
-                  style: _code.copyWith(color: palette.ink4),
+                  style: _code.copyWith(fontSize: size, color: palette.ink4),
                 ),
               ),
             ),

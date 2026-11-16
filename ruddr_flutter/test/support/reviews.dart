@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 
+import 'app.dart' show showChat;
 import 'captures.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
@@ -139,3 +140,39 @@ double lineOpacityOf(WidgetTester tester, String text) {
 /// The bar's Since your review, with how many commits came since.
 Finder get sinceLens =>
     inReview(find.bySemanticsLabel(RegExp('^Since your review')));
+
+// The review on the phone (A103).
+
+/// Opens Design pages on the phone, on [backend], and taps the review's
+/// card's Open review, which opens the review full screen on its list, and
+/// waits out what that moves.
+Future<void> openReviewOnPhone(WidgetTester tester, FakeBackend backend) async {
+  await startPhoneWithPage(tester, backend, FakePageWeb());
+  await showChat(tester, ReviewPage.chat.id);
+  await tester.tap(find.text('Open review'));
+  await letPageSettle(tester);
+}
+
+/// Taps the review's row reading [name] in its list on the phone, which
+/// opens its code there, and waits out what that moves.
+Future<void> openOnPhone(WidgetTester tester, String name) async {
+  await tester.tap(inReviewList(find.text(name)));
+  await letPageSettle(tester);
+}
+
+/// The review's code on the phone, and what [finder] finds in it.
+Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));
+Finder inPhoneCode(Finder finder) =>
+    find.descendant(of: phoneCode, matching: finder);
+
+/// The phone's line of the code reading [text], and its text.
+Finder phoneLine(String text) => inPhoneCode(
+  find.ancestor(of: find.text(text), matching: find.byType(ReviewPhoneLine)),
+);
+Finder phoneText(String text) => inPhoneCode(find.text(text));
+
+/// The sheet the review's threads and a new note come up in on the phone,
+/// and what [finder] finds in it.
+Finder get reviewSheet => inReview(find.bySemanticsLabel("The page's sheet"));
+Finder inReviewSheet(Finder finder) =>
+    find.descendant(of: reviewSheet, matching: finder);

@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../model/page.dart';
 import '../model/review.dart';
@@ -10,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show ChoiceMark;
@@ -905,6 +908,7 @@ Color removedGround(Palette palette) => palette.negative.withValues(alpha: .08);
 
 /// A change's box (`.cbox`): the decision's checkbox, filled with the
 /// positive's colour once marked; a click marks it or takes the mark back.
+/// On the phone, it takes a finger's touch around it (A103).
 class _MarkBox extends StatelessWidget {
   const _MarkBox({required this.marked, required this.onMark});
 
@@ -917,22 +921,453 @@ class _MarkBox extends StatelessWidget {
     checked: marked,
     label: marked ? 'Reviewed' : 'Mark reviewed',
     onTap: () => onMark(!marked),
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onMark(!marked),
-        child: SizedBox.square(
-          dimension: 13,
-          child: ChoiceMark(
-            several: true,
-            picked: marked,
-            color: Palette.of(context).positive,
+    child: TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onMark(!marked),
+          child: SizedBox.square(
+            dimension: 13,
+            child: ChoiceMark(
+              several: true,
+              picked: marked,
+              color: Palette.of(context).positive,
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// The phone's code (A103; page 4's and round 2's `.pcode`): each line under
+/// its 66-point gutter, its number and its sign, a change's box at the
+/// gutter's start on its first line, and its text wrapped under its own
+/// indent; a file's head in a lens, and the folds between changes, as the
+/// desktop's. A reviewed change fades and folds into its divider, which a
+/// tap opens again, and a lens fades the lines other commits wrote, as the
+/// desktop's do. The lines of your threads, [notes], are ringed in the
+/// gutter, and a tap on them opens their thread, [onThread]; a long press
+/// on a line starts a note on it, [onNote], at the head, or at the base
+/// for a line a change removed, its lines on the accent's soft ground while
+/// it's written, [taken].
+class ReviewPhoneCode extends StatelessWidget {
+  const ReviewPhoneCode({
+    super.key,
+    required this.rows,
+    required this.scroll,
+    required this.marked,
+    required this.notes,
+    required this.onMark,
+    required this.onNote,
+    required this.onThread,
+    required this.onOpen,
+    this.bright,
+    this.taken,
+    this.list,
+  });
+
+  final List<CodeRow> rows;
+  final ScrollController scroll;
+
+  /// What takes the code to a row, built or not.
+  final ListController? list;
+
+  final Set<String> marked;
+  final Set<String>? bright;
+  final List<({String note, CodeLines lines})> notes;
+  final CodeLines? taken;
+  final void Function(ReviewChange change, bool marked) onMark;
+  final ValueChanged<CodeLines> onNote;
+  final ValueChanged<String> onThread;
+  final ValueChanged<CodeRow> onOpen;
+
+  /// The gutter's width, and its sign's (`.pcode .cl`, `.g`).
+  static const gutter = 66.0;
+  static const _sign = 16.0;
+
+  /// The code's type and its line's height (`.pcode`).
+  static const _size = 12.5;
+  static const _lineHeight = 19.0;
+
+  /// The thread of yours on [row]'s line, the first of them; none for none.
+  String? _threadOn(CodeLine row) =>
+      notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
+
+  Widget _lineOf(CodeLine row, double indent) => ReviewPhoneLine(
+    row: row,
+    marked: row.change != null && marked.contains(row.change!.id),
+    faded:
+        bright != null &&
+        row.line.kind != ReviewLineKind.context &&
+        !bright!.contains(row.line.commit),
+    thread: _threadOn(row),
+    taken: isIn(row, taken),
+    indent: indent,
+    onMark: (marked) {
+      if (row.change case final change?) onMark(change, marked);
+    },
+    onThread: onThread,
+    onNote: onNote,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    // A space of the code's type, which the indent of a wrapped line is
+    // measured in (`1ch`).
+    final space = TextPainter(
+      text: const TextSpan(
+        text: ' ',
+        style: TextStyle(fontFamily: Fonts.code, fontSize: _size),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final indent = space.width;
+    space.dispose();
+    final places = {for (final (at, row) in rows.indexed) row.id: at};
+    return Semantics(
+      container: true,
+      label: "The review's code",
+      child: Unselected(
+        // positioned_sliver_list's list, as the thread's, so that the code
+        // goes to a row it hasn't built, whatever the heights above it.
+        child: SuperListView.builder(
+          controller: scroll,
+          listController: list,
+          padding: const EdgeInsets.only(top: 4, bottom: 24),
+          itemCount: rows.length,
+          // Each row's element follows it as rows above it come and go.
+          findChildIndexCallback: (key) =>
+              key is ValueKey<Object> ? places[key.value] : null,
+          itemBuilder: (context, index) => KeyedSubtree(
+            key: ValueKey<Object>(rows[index].id),
+            child: _drawnRow(rows[index], indent),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// [row] as the phone's code draws it, [indent] a space of its type.
+  Widget _drawnRow(CodeRow row, double indent) => switch (row) {
+    final CodeHead head => ReviewHeadRow(head),
+    final CodeFold fold => SizedBox(
+      height: codeFoldHeight,
+      child: ReviewFoldRow(fold, onOpen: () => onOpen(fold)),
+    ),
+    final CodeReviewed reviewed => SizedBox(
+      height: codeFoldHeight,
+      child: ReviewFoldRow(reviewed, onOpen: () => onOpen(reviewed)),
+    ),
+    // Growing open from its divider's height to its lines' whole height,
+    // its lines from its top, cut at its foot, as the desktop's grows.
+    final CodeOpening opening => _Toward(
+      height: codeFoldHeight,
+      toward: 1 - opening.grown,
+      child: Column(
+        children: [
+          for (final (at, line) in opening.lines.indexed)
+            _lineOf(
+              CodeLine(
+                opening.file,
+                opening.change,
+                line,
+                first: opening.change != null && at == 0,
+              ),
+              indent,
+            ),
+        ],
+      ),
+    ),
+    // A line stands in one way, folding or not, so that what it draws
+    // keeps its own fades as its change folds into its divider: its first
+    // line from its own height to the divider's as the divider fades in
+    // over it, the others down to none under it, each gliding between the
+    // two so that the code below glides up to its rest.
+    final CodeLine row => _Toward(
+      height: row.first ? codeFoldHeight : 0,
+      toward: row.folded,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          _lineOf(row, indent),
+          if (row case CodeLine(first: true, folded: > 0, :final change?))
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: codeFoldHeight,
+              child: Opacity(
+                opacity: row.folded,
+                child: ReviewFoldRow(
+                  CodeReviewed(row.file, change),
+                  onOpen: () {},
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  };
+}
+
+/// Its child laid out whole, from its top, as tall as it is at [toward] 0
+/// and [height] tall at 1, gliding between the two in between, and cut at
+/// its foot: how the phone's code, whose lines wrap to any height, grows
+/// a fold's lines open from its divider and folds a reviewed change's
+/// lines into theirs (motion.md, *The review*).
+class _Toward extends SingleChildRenderObjectWidget {
+  const _Toward({
+    required this.height,
+    required this.toward,
+    required Widget super.child,
+  });
+
+  final double height;
+  final double toward;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderToward(height, toward);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderToward renderObject) =>
+      renderObject
+        ..height = height
+        ..toward = toward;
+}
+
+class _RenderToward extends RenderProxyBox {
+  _RenderToward(this._height, this._toward);
+
+  double _height;
+  set height(double value) {
+    if (value == _height) return;
+    _height = value;
+    markNeedsLayout();
+  }
+
+  double _toward;
+  set toward(double value) {
+    if (value == _toward) return;
+    _toward = value;
+    markNeedsLayout();
+  }
+
+  /// How tall its child stands, laid out whole.
+  double _whole = 0;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.constrain(Size(constraints.maxWidth, _height));
+      return;
+    }
+    child.layout(
+      BoxConstraints.tightFor(width: constraints.maxWidth),
+      parentUsesSize: true,
+    );
+    _whole = child.size.height;
+    size = constraints.constrain(
+      Size(constraints.maxWidth, _whole + (_height - _whole) * _toward),
+    );
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    if (_toward == 0) {
+      _clip.layer = null;
+      return context.paintChild(child!, offset);
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      size.contains(position) &&
+      super.hitTestChildren(result, position: position);
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+}
+
+/// A line of the phone's code (`.pcode .cl`): its gutter, the change's box
+/// on its first line, its number and its sign, ringed while it's one of a
+/// thread's lines (`.rng`); its text wrapped under its indent ([indent] a
+/// space); on an added or a removed line's ground.
+class ReviewPhoneLine extends StatelessWidget {
+  const ReviewPhoneLine({
+    super.key,
+    required this.row,
+    required this.marked,
+    required this.faded,
+    required this.thread,
+    required this.taken,
+    required this.indent,
+    required this.onMark,
+    required this.onThread,
+    required this.onNote,
+  });
+
+  final CodeLine row;
+  final bool marked;
+  final bool faded;
+  final String? thread;
+  final bool taken;
+  final double indent;
+  final ValueChanged<bool> onMark;
+  final ValueChanged<String> onThread;
+  final ValueChanged<CodeLines> onNote;
+
+  /// A reviewed change's lines fade, but for its box, as it's marked and
+  /// back as the mark is taken back, as the desktop's do.
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: marked ? ReviewLineRow.reviewedLight : 1),
+    duration: Motion.of(context).short,
+    curve: Motion.curve,
+    builder: (context, done, _) => _drawn(context, done),
+  );
+
+  Widget _drawn(BuildContext context, double done) {
+    final palette = Palette.of(context);
+    final line = row.line;
+    final text = line.text.trimLeft();
+    final spaces = line.text.length - text.length;
+    final ground = switch (line.kind) {
+      _ when taken => palette.accentSoft,
+      ReviewLineKind.added => addedGround(palette),
+      ReviewLineKind.removed => removedGround(palette),
+      ReviewLineKind.context => null,
+    };
+    final sign = switch (line.kind) {
+      ReviewLineKind.added => ('+', palette.positive),
+      ReviewLineKind.removed => ('−', palette.negative),
+      ReviewLineKind.context => ('', palette.ink3),
+    };
+    final thread = this.thread;
+    final side = sideOf(line);
+    final number = numberAt(line, side);
+    final gutter = Container(
+      width: ReviewPhoneCode.gutter,
+      height: ReviewPhoneCode._lineHeight,
+      padding: const EdgeInsets.only(left: 4),
+      child: Row(
+        children: [
+          if (row.first)
+            _MarkBox(marked: marked, onMark: onMark)
+          else
+            const SizedBox(width: 13),
+          Expanded(
+            child: Opacity(
+              opacity: done,
+              child: Text(
+                '${line.number ?? ''}',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: Fonts.code,
+                  fontSize: 11.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: ReviewPhoneCode._sign,
+            child: Opacity(
+              opacity: done,
+              child: Text(
+                sign.$1,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: Fonts.code,
+                  fontSize: 11.5,
+                  color: sign.$2,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: thread == null ? null : () => onThread(thread),
+      onLongPress: number == null
+          ? null
+          : () => onNote((
+              file: pathAt(row.file, side),
+              first: number,
+              last: number,
+              side: side,
+            )),
+      child: Opacity(
+        // A lens's other lines (`.cl.fade`).
+        opacity: faded ? .3 : 1,
+        child: Container(
+          color: ground,
+          child: Stack(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  gutter,
+                  Expanded(
+                    child: Opacity(
+                      opacity: done,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: spaces * indent,
+                          right: 12,
+                        ),
+                        child: Text(
+                          text.isEmpty ? ' ' : text,
+                          style: TextStyle(
+                            fontFamily: Fonts.code,
+                            fontSize: ReviewPhoneCode._size,
+                            height:
+                                ReviewPhoneCode._lineHeight /
+                                ReviewPhoneCode._size,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // The lines of a thread of yours, down all their wrapped
+              // height (`.pcode .cl.rng > .g`).
+              if (thread != null)
+                Positioned(
+                  left: ReviewPhoneCode.gutter - 2,
+                  top: 0,
+                  bottom: 0,
+                  width: 2,
+                  child: ColoredBox(color: palette.ink3),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The pill at the code's foot (page 4's, round 2's `.pill`): ‹ and › to

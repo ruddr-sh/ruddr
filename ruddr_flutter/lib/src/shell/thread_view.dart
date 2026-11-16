@@ -71,7 +71,7 @@ const _roomAbove = 48.0;
 
 /// How far from the end the way to the latest glides, after it jumps there
 /// from further up (motion.md, *The review*).
-const _glide = 120.0;
+const _glide = Motion.landingGlide;
 
 /// How far above the composer the buttons that jump through the thread wait
 /// (the chat page's `.jumps`).
