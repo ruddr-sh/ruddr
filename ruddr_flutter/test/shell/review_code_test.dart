@@ -1,0 +1,614 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
+
+import '../support/motion.dart';
+import '../support/pages.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import '../support/system.dart';
+
+// A review given the window (A101; review.md, *Round 2: Ruddr's own*;
+// round 2's chain state, a file in place of a chain): its list at the
+// code's left, Files and Commits in their three groups; the code of what
+// it picked, a box to mark each change, a reviewed change folding into its
+// divider and open again from it, faded, folds between
+// changes, Mark file reviewed, and the pill at its foot; a commit, or the
+// commits since your review, as a lens.
+
+/// The picker's lines, as the code shows them: its first change, the 26
+/// lines folded before its second, and its second.
+const pickerShown = [
+  '10   Widget build(BuildContext context, WidgetRef ref) {',
+  '11     final models = ref.watch(modelsProvider);',
+  '12 −     return ModelList(models);',
+  '12 +     final picked = ref.watch(pickedProvider);',
+  '13 +     return ModelList(models, picked: picked);',
+  '14   }',
+  '26 lines',
+  '41   void pick(Model model) {',
+  '42 +     if (model == state) return;',
+  '43 +     state = model;',
+  '44     _keep(model);',
+  '45   }',
+];
+
+/// The first line of each of the picker's changes, and the test's; the
+/// line the first commit added, and the one the second added after it.
+const pickFirst = '  Widget build(BuildContext context, WidgetRef ref) {';
+const keepFirst = '  void pick(Model model) {';
+const testFirst = 'void main() {';
+const firstWrote = '    final picked = ref.watch(pickedProvider);';
+const secondWrote = '    return ModelList(models, picked: picked);';
+
+/// What the server was asked to mark, in order: the changes each asked
+/// for named, then the file or the commit it named, if any.
+List<String> marksAsked(FakeBackend backend) => [
+  for (final mark in backend.reviewMarks)
+    [
+      ...mark.changes,
+      if (mark.file case final file?) 'file $file',
+      if (mark.commit case final commit?) 'commit ${shortSha(commit)}',
+      if (!mark.marked) 'taken back',
+    ].join(' '),
+];
+
+/// The heads of the files a lens shows, in their order.
+List<String> lensHeads(WidgetTester tester) => [
+  for (final row in codeShown(tester))
+    if (row.startsWith('ruddr_flutter/')) row,
+];
+
+void main() {
+  group(
+    'Given the review given the window, the picker waiting on you for a thread on it, and its test and first commit reviewed,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(
+              marked: {'c1', 'c3'},
+              pickerGroup: ReviewGroup.waitingOnYou,
+            ),
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when it opens, '
+        'then Files lists the picker under Waiting on you, with its dot, and Reviewed folded.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          expect(reviewListed(tester), [
+            'Files',
+            'Commits',
+            'WAITING ON YOU',
+            '1',
+            'picker.dart',
+            'REVIEWED',
+            '1',
+          ]);
+          expect(inReviewList(find.byType(UnreadDot)), findsOneWidget);
+        },
+      );
+
+      testWidgets('when Reviewed is clicked, '
+          'then the test stands under it.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(inReviewList(find.text('REVIEWED')));
+        await letPageSettle(tester);
+
+        expect(reviewListed(tester).skip(5), [
+          'REVIEWED',
+          '1',
+          'picker_test.dart',
+        ]);
+      });
+
+      testWidgets(
+        'when Commits is clicked, '
+        'then the second commit stands under To review, with its change left, and Reviewed folded.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+
+          expect(reviewListed(tester), [
+            'Files',
+            'Commits',
+            'TO REVIEW',
+            '1',
+            'fix: Keep the picked model once',
+            '1',
+            'REVIEWED',
+            '1',
+          ]);
+        },
+      );
+    },
+  );
+
+  group('Given the review given the window, nothing marked yet,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = ReviewPage.backend());
+
+    testWidgets(
+      'when it opens, '
+      "then the code shows the picker's changes, each line's number and sign, the lines between them folded.",
+      (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        expect(codeShown(tester), pickerShown);
+      },
+    );
+
+    testWidgets('when it opens, '
+        'then the pill reads 1 of 2, its first change in front of you.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+
+      await openReviewExpanded(tester);
+
+      expect(
+        (pill: pillOf(tester), front: lineRowOf(tester, pickFirst).front),
+        (pill: '1 of 2', front: true),
+      );
+    });
+
+    testWidgets("when the first change's box is clicked, "
+        'then the server marks it reviewed.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(boxOn(pickFirst));
+      await letPageSettle(tester);
+
+      expect(marksAsked(backend), ['c1']);
+    });
+
+    testWidgets(
+      "when the first change's box is clicked, "
+      'then it folds into its divider, its 6 lines reviewed, the second change in front of you.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(boxOn(pickFirst));
+        await letPageSettle(tester);
+
+        expect(codeShown(tester), [
+          '6 lines, reviewed',
+          ...pickerShown.skip(6),
+        ]);
+        expect(
+          (
+            kept: lineOpacityOf(tester, keepFirst),
+            front: lineRowOf(tester, keepFirst).front,
+            pill: pillOf(tester),
+          ),
+          (kept: 1.0, front: true, pill: '1 of 1'),
+        );
+      },
+    );
+
+    testWidgets(
+      "when the first change's box is clicked, "
+      'then midway its lines are fading as it folds, the second change rising.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        final from = tester.getTopLeft(codeLine(keepFirst)).dy;
+
+        await tester.tap(boxOn(pickFirst));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final fading = lineOpacityOf(tester, pickFirst);
+        final rising = tester.getTopLeft(codeLine(keepFirst)).dy;
+        await letPageSettle(tester);
+        final to = tester.getTopLeft(codeLine(keepFirst)).dy;
+
+        expect(fading, inExclusiveRange(ReviewLineRow.reviewedLight, 1));
+        expect(rising, inExclusiveRange(to, from));
+      },
+    );
+
+    testWidgets(
+      "when the picker is picked, its first change's box clicked, and the second's midway through its fold, "
+      'then the first goes on folding from where it was, the lines between them still rising.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await tester.tap(inReviewList(find.text('picker.dart')));
+        await letPageSettle(tester);
+        final between = inReviewCode(find.bySemanticsLabel('26 lines'));
+
+        await tester.tap(boxOn(pickFirst));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = tester.getTopLeft(between).dy;
+        await tester.tap(boxOn(keepFirst));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final folding = codeLine(pickFirst).evaluate().length;
+        final going = tester.getTopLeft(between).dy;
+        await letPageSettle(tester);
+        final folded = tester.getTopLeft(between).dy;
+
+        expect(folding, 1);
+        expect(going, inExclusiveRange(folded, midway));
+      },
+    );
+
+    testWidgets("when the first change's box is clicked, "
+        "then within motion.md's limit it stands folded.", (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(boxOn(pickFirst));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final within = tester.getTopLeft(codeLine(keepFirst)).dy;
+      await letPageSettle(tester);
+
+      expect(within, tester.getTopLeft(codeLine(keepFirst)).dy);
+    });
+
+    testWidgets('when Mark file reviewed is clicked, '
+        "then midway the test's row is gliding up to the picker's place.", (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      final row = inReviewList(find.text('picker_test.dart'));
+      final from = tester.getTopLeft(row).dy;
+
+      await tester.tap(find.widgetWithText(Button, 'Mark file reviewed'));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final gliding = tester.getTopLeft(row).dy;
+      await letPageSettle(tester);
+      final to = tester.getTopLeft(row).dy;
+
+      expect(gliding, inExclusiveRange(to, from));
+    });
+
+    testWidgets('when Mark file reviewed is clicked, '
+        'then the server marks the picker whole.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(find.widgetWithText(Button, 'Mark file reviewed'));
+      await letPageSettle(tester);
+
+      expect(marksAsked(backend), ['c1 c2 file ${ReviewPage.picker}']);
+    });
+
+    testWidgets(
+      'when Mark file reviewed is clicked, '
+      'then the list moves the picker to Reviewed, and the test leads To review.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(find.widgetWithText(Button, 'Mark file reviewed'));
+        await letPageSettle(tester);
+
+        expect(reviewListed(tester), [
+          'Files',
+          'Commits',
+          'TO REVIEW',
+          '1',
+          'picker_test.dart',
+          '1',
+          'REVIEWED',
+          '1',
+        ]);
+      },
+    );
+
+    testWidgets("when the pill's › is clicked, "
+        'then it reads 2 of 2, the second change in front of you.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+      await letPageSettle(tester);
+
+      expect(
+        (pill: pillOf(tester), front: lineRowOf(tester, keepFirst).front),
+        (pill: '2 of 2', front: true),
+      );
+    });
+
+    testWidgets('when Mark and go to the next is clicked, '
+        'then the first change is marked, the second in front of you.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(find.widgetWithText(Button, 'Mark and go to the next'));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          marks: marksAsked(backend).join(', '),
+          front: lineRowOf(tester, keepFirst).front,
+          pill: pillOf(tester),
+        ),
+        (marks: 'c1', front: true, pill: '1 of 1'),
+      );
+    });
+
+    testWidgets('when Space is pressed after a click on the code, '
+        'then the change clicked is marked, the next in front of you.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await tester.tap(inReviewCode(find.text(pickFirst)));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          marks: marksAsked(backend).join(', '),
+          front: lineRowOf(tester, keepFirst).front,
+        ),
+        (marks: 'c1', front: true),
+      );
+    });
+  });
+
+  group(
+    "Given the review given the window, the picker's first change marked, its second in front of you,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(marked: {'c1'}),
+          ),
+        ),
+      );
+
+      testWidgets('when Mark and go to the next is clicked, '
+          "then the picker's test shows, its change in front of you.", (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(
+          find.widgetWithText(Button, 'Mark and go to the next'),
+        );
+        await letPageSettle(tester);
+
+        expect(
+          (
+            head: inReview(
+              find.textContaining(ReviewPage.pickerTest),
+            ).evaluate().length,
+            front: lineRowOf(tester, testFirst).front,
+          ),
+          (head: 1, front: true),
+        );
+      });
+
+      testWidgets(
+        'when it opens, '
+        'then the first change stands folded into its divider, its 6 lines reviewed.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          expect(codeShown(tester).first, '6 lines, reviewed');
+        },
+      );
+
+      testWidgets("when the first change's divider is clicked, "
+          'then its lines open again in its place, faded but for its box.', (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(
+          inReviewCode(find.bySemanticsLabel('6 lines, reviewed')),
+        );
+        await letPageSettle(tester);
+
+        expect(codeShown(tester), pickerShown);
+        expect(lineOpacityOf(tester, pickFirst), ReviewLineRow.reviewedLight);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given the review given the window, nothing marked yet, and reduced motion, '
+    "when the first change's box is clicked, "
+    'then the next frame shows it folded into its divider, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await startWithReview(tester, ReviewPage.backend());
+      await openReviewExpanded(tester);
+
+      await tester.tap(boxOn(pickFirst));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (shown: codeShown(tester).first, moving: moving(tester)),
+        (shown: '6 lines, reviewed', moving: false),
+      );
+    },
+  );
+
+  group('Given the review given the window, Commits picked,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = ReviewPage.backend());
+
+    testWidgets(
+      'when the first commit is clicked, '
+      'then the code shows its one change, the line the second commit wrote in it faded, the lines around it not.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await tester.tap(inReviewList(find.text('Commits')));
+        await letPageSettle(tester);
+
+        await tester.tap(
+          inReviewList(find.text('feat: Pick a model by its name')),
+        );
+        await letPageSettle(tester);
+
+        expect(lensHeads(tester), ['${ReviewPage.picker} 1 change']);
+        expect(
+          (
+            own: lineOpacityOf(tester, firstWrote),
+            around: lineOpacityOf(tester, pickFirst),
+            other: lineOpacityOf(tester, secondWrote) < 1,
+          ),
+          (own: 1.0, around: 1.0, other: true),
+        );
+      },
+    );
+  });
+
+  group(
+    'Given the review given the window, its first commit picked under Commits,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets('when Mark commit reviewed is clicked, '
+          "then the server marks the commit's change.", (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await tester.tap(inReviewList(find.text('Commits')));
+        await letPageSettle(tester);
+        await tester.tap(
+          inReviewList(find.text('feat: Pick a model by its name')),
+        );
+        await letPageSettle(tester);
+
+        await tester.tap(find.widgetWithText(Button, 'Mark commit reviewed'));
+        await letPageSettle(tester);
+
+        expect(marksAsked(backend), ['c1 commit a1a1a1a']);
+      });
+    },
+  );
+
+  group(
+    'Given the review given the window, its second commit landed since your review,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(
+              seenHead: ReviewPage.first,
+              since: [ReviewPage.second],
+            ),
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Since your review is clicked, '
+        "then the code shows the changes it touched, in both files, the first commit's lines faded.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(sinceLens);
+          await letPageSettle(tester);
+
+          expect(lensHeads(tester), [
+            '${ReviewPage.picker} 2 changes',
+            '${ReviewPage.pickerTest} 1 change',
+          ]);
+          expect(
+            (
+              first: lineOpacityOf(tester, firstWrote) < 1,
+              second: lineOpacityOf(tester, '    state = model;'),
+            ),
+            (first: true, second: 1.0),
+          );
+        },
+      );
+
+      testWidgets('when Seen is clicked, '
+          'then the server takes the commits since in, and the lens goes.', (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(inReview(find.text('Seen')));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            seen: backend.reviewsSeen.join(', '),
+            lens: sinceLens.evaluate().length,
+          ),
+          (seen: '${ReviewPage.id}', lens: 0),
+        );
+      });
+    },
+  );
+
+  group('Given a review you never looked at,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = ReviewPage.backend(
+        review: ReviewPage.reviewOf(state: ReviewPage.stateOf(seenHead: null)),
+      ),
+    );
+
+    testWidgets('when it opens, '
+        'then the server says it was seen at its head.', (tester) async {
+      await startWithReview(tester, backend);
+
+      await openReviewExpanded(tester);
+
+      expect(
+        (
+          seen: backend.reviewsSeen.join(', '),
+          head: backend.reviewOf(ReviewPage.id)?.state.seenHead,
+        ),
+        (seen: '${ReviewPage.id}', head: ReviewPage.second),
+      );
+    });
+  });
+}

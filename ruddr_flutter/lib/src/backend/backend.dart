@@ -15,6 +15,7 @@ import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -496,6 +497,44 @@ abstract interface class Backend {
   /// goes on every device, as the page's thread gains your read. The
   /// page's own mark stays for [seeAgentPage].
   Future<void> readPageNote(PageId id, String note);
+
+  /// Review, in [chat]'s ⋮ (S115's reviews.open): opens the review of its
+  /// branch against its repository's default branch on it, or brings back
+  /// the one open. Returns its page, which the pages' list gains too. One
+  /// the server refuses, as a branch with no commit beyond its base, is
+  /// [Refused], in the server's words.
+  Future<PageId> openReview(ChatId chat);
+
+  /// Review [page] as its page draws it (S115's reviews.get): its files,
+  /// changes and commits with where it stands, then again after each new
+  /// head and each move of its marks, notes or Seen.
+  Stream<Review> watchReview(PageId page);
+
+  /// Marks [changes] of review [page] reviewed, or with [marked] false
+  /// takes their marks back, for every device.
+  Future<void> markReview(PageId page, List<String> changes, bool marked);
+
+  /// Marks each change of review [page]'s file at [path], as [markReview].
+  Future<void> markReviewFile(PageId page, String path, bool marked);
+
+  /// Marks each change of review [page] that commit [sha] wrote lines in,
+  /// as [markReview].
+  Future<void> markReviewCommit(PageId page, String sha, bool marked);
+
+  /// Seen: review [page]'s head is the one you last looked at, so the
+  /// commits since your review start after it.
+  Future<void> seeReview(PageId page);
+
+  /// The lines [from] to [to] of review [page]'s file at [path], at its
+  /// [side] (S117's reviews.lines), as a fold between two changes opens:
+  /// none past the file's end.
+  Future<ReviewLinesRead> reviewLines(
+    PageId page,
+    String path,
+    CodeSide side,
+    int from,
+    int to,
+  );
 
   /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
   /// last looked, as they are now, then again after each change: a block

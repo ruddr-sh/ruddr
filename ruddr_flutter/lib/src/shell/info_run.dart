@@ -864,9 +864,25 @@ class _File extends StatelessWidget {
   final InfoDetail detail;
 
   @override
+  Widget build(BuildContext context) =>
+      FileName(name: detail.text, folder: detail.folder);
+}
+
+/// A file's [name], which keeps its width, then its [folder] 8 px after
+/// it, in the faintest ink, which gives way first, cut in its middle, as a
+/// file's line shows it, and a review's file in its list (A101); in [ink]
+/// when given, a line's second ink else.
+class FileName extends StatelessWidget {
+  const FileName({super.key, required this.name, this.folder, this.ink});
+
+  final String name;
+  final String? folder;
+  final Color? ink;
+
+  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final folder = detail.folder;
+    final folder = this.folder;
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         mainAxisSize: MainAxisSize.min,
@@ -874,8 +890,8 @@ class _File extends StatelessWidget {
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
             child: Text(
-              detail.text,
-              style: _code.copyWith(color: palette.ink2),
+              name,
+              style: _code.copyWith(color: ink ?? palette.ink2),
             ),
           ),
           if (folder != null)

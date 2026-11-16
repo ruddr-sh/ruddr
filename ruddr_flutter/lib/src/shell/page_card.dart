@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/page.dart';
+import '../model/review.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -18,6 +19,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'pages_state.dart';
+import 'review_state.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 
@@ -50,6 +52,10 @@ class PageCardView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final page = ref.watch(agentPageProvider(card.page));
     if (page == null) return const SizedBox.shrink();
+    // A review's card (A101) reads what it reviews from the review itself.
+    final review = page.review
+        ? ref.watch(reviewProvider(card.page)).value
+        : null;
     final palette = Palette.of(context);
     final waiting = [
       for (final question in ref.watch(pageQuestionsProvider(card.page)))
@@ -111,7 +117,7 @@ class PageCardView extends ConsumerWidget {
                 ),
         ),
         Button(
-          label: 'Open page',
+          label: page.review ? 'Open review' : 'Open page',
           look: ButtonLook.primary,
           small: true,
           onPressed: open,
@@ -146,11 +152,22 @@ class PageCardView extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      KindTag(label: 'Page', dot: palette.kind3),
+                      KindTag(
+                        label: page.review ? 'Review' : 'Page',
+                        dot: palette.kind3,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'topic: ${page.topicLabel} · v${page.latestVersion}',
+                          // A review's head and commits (A101), as its bar
+                          // says them given the window.
+                          switch (review) {
+                            final review? => reviewHeadOf(review),
+                            null when page.review => '',
+                            null =>
+                              'topic: ${page.topicLabel} · '
+                                  'v${page.latestVersion}',
+                          },
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: meta,
@@ -166,10 +183,22 @@ class PageCardView extends ConsumerWidget {
                   child: Row(
                     spacing: 8,
                     children: [
-                      Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                      Glyph(
+                        page.review ? Glyphs.branch : Glyphs.web,
+                        size: 14,
+                        color: palette.ink3,
+                      ),
                       Expanded(
                         child: Text(
-                          page.file,
+                          // A review's PR title, or its branch against its
+                          // base.
+                          switch (review) {
+                            Review(:final title?) => title,
+                            final review? =>
+                              '${review.branch} against ${review.baseBranch}',
+                            null when page.review => page.topicLabel,
+                            null => page.file,
+                          },
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -228,10 +257,14 @@ class PageLineView extends ConsumerWidget {
     final label = page?.topicLabel ?? 'the page';
     final entry = line.entry;
     final words = (entry.words ?? '').trim();
+    final review = page?.review ?? false;
     final row = switch (entry.kind) {
+      // A review's names its file and lines (S115; round 2's docked state).
       PageEntryKind.note => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.pin,
-        what: 'Your note on $label',
+        what: review
+            ? 'Your note on ${reviewLinesLabel(entry.path ?? '')}'
+            : 'Your note on $label',
         detail: words.isEmpty ? null : InfoDetail.quote(words),
       ),
       PageEntryKind.write => InfoLineRow(
@@ -273,6 +306,12 @@ class PageLineView extends ConsumerWidget {
         glyph: resting ? Glyphs.chevronRight : Glyphs.messageIn,
         what: '$label moved here from ${_chatNameOf(ref, entry.fromChat)}',
       ),
+      // A review's new head (S115), its commit and subject.
+      PageEntryKind.commit => InfoLineRow(
+        glyph: resting ? Glyphs.chevronRight : Glyphs.commit,
+        what: 'Commit ${shortSha(entry.address ?? '')}',
+        detail: words.isEmpty ? null : InfoDetail.plain(words),
+      ),
       PageEntryKind.reply ||
       PageEntryKind.resolve ||
       PageEntryKind.read ||
@@ -290,13 +329,22 @@ class PageLineView extends ConsumerWidget {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => panel.openPage(
-          page.id,
-          shows: switch (entry.note) {
-            final note? => PageNoteShows(note),
-            null => const PageList(),
-          },
-        ),
+        onTap: () {
+          // A commit's line opens its review on the commit's lens.
+          if (entry case PageEntry(
+            kind: PageEntryKind.commit,
+            :final address?,
+          ) when review) {
+            ref.read(reviewPlaceProvider(page.id).notifier).showCommit(address);
+          }
+          panel.openPage(
+            page.id,
+            shows: switch (entry.note) {
+              final note? => PageNoteShows(note),
+              null => const PageList(),
+            },
+          );
+        },
         child: row,
       ),
     );

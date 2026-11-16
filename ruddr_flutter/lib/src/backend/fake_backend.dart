@@ -16,6 +16,7 @@ import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -56,6 +57,9 @@ class FakeBackend implements Backend {
     List<AgentPage> pages = const [],
     Map<PageId, AgentPageView> pageViews = const {},
     Map<(PageId, int, String), Uint8List> pageFiles = const {},
+    Map<PageId, Review> reviews = const {},
+    Map<ChatId, AgentPage> reviewOpens = const {},
+    Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     this._machine = const Machine(),
     this.serverRuns,
     Clock? clock,
@@ -88,6 +92,9 @@ class FakeBackend implements Backend {
        _pages = List.unmodifiable(_pagesGiven(pages, pageViews)),
        _pageViews = {...pageViews},
        _pageFiles = {...pageFiles},
+       _reviews = {...reviews},
+       _reviewOpens = {...reviewOpens},
+       _reviewFiles = {...reviewFiles},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -3321,6 +3328,246 @@ class FakeBackend implements Backend {
           ),
         ),
       ),
+    );
+  }
+
+  /// Each review as the server reads it now, by its page (S115).
+  final Map<PageId, Review> _reviews;
+  final _reviewChanges = StreamController<Review>.broadcast();
+
+  /// The review each chat's Review opens, by its page's row: its first open
+  /// lists the page, as the server opens it; a chat with none is refused.
+  final Map<ChatId, AgentPage> _reviewOpens;
+
+  /// Each chat whose Review was asked for, in order.
+  final reviewsOpened = <ChatId>[];
+
+  /// Each review whose watch was opened, in order, as often as it was.
+  final watchedReviews = <PageId>[];
+
+  /// Each mark asked for, in order: its review, the changes it names, a
+  /// file's path or a commit's sha for one by either, and whether it marks.
+  final reviewMarks =
+      <
+        ({
+          PageId page,
+          List<String> changes,
+          String? file,
+          String? commit,
+          bool marked,
+        })
+      >[];
+
+  /// Each review you said Seen to, in order.
+  final reviewsSeen = <PageId>[];
+
+  @override
+  Future<PageId> openReview(ChatId chat) async {
+    reviewsOpened.add(chat);
+    final row =
+        _reviewOpens[chat] ??
+        (throw Refused(
+          'its branch has no commit beyond main yet: a review opens once it '
+          'has one',
+        ));
+    if (!_pages.any((page) => page.id == row.id)) {
+      _pageViews[row.id] ??= AgentPageView(page: row.id, version: 0, file: '');
+      agentPages = [..._pages, row];
+    }
+    return row.id;
+  }
+
+  /// A page this backend has no review of ends its watch with an error, as
+  /// the server's refusal does.
+  @override
+  Stream<Review> watchReview(PageId page) => Stream.multi((listener) {
+    watchedReviews.add(page);
+    StreamSubscription<Review>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (cancelled) return;
+      final review = _reviews[page];
+      if (review == null) {
+        listener
+          ..addError(StateError('no review ${page.value}'))
+          ..closeSync();
+        return;
+      }
+      listener.add(review);
+      changes = _reviewChanges.stream
+          .where((each) => each.page == page)
+          .listen(listener.add);
+    }
+
+    final held = reviewsHeld;
+    if (held == null) return start();
+    unawaited(held.then((_) => start()));
+  });
+
+  /// What every watch of a review waits for, while it's set, before the
+  /// server's snapshot of it comes.
+  Future<void>? reviewsHeld;
+
+  /// Review [page] as the server reads it now.
+  Review? reviewOf(PageId page) => _reviews[page];
+
+  /// Tells each watch of [review] as it is now, as the server tells a new
+  /// head or a move of its state.
+  void tellReview(Review review) {
+    _reviews[review.page] = review;
+    _reviewChanges.add(review);
+  }
+
+  @override
+  Future<void> markReview(PageId page, List<String> changes, bool marked) {
+    reviewMarks.add((
+      page: page,
+      changes: changes,
+      file: null,
+      commit: null,
+      marked: marked,
+    ));
+    return _marking(page, changes, marked);
+  }
+
+  @override
+  Future<void> markReviewFile(PageId page, String path, bool marked) {
+    final review = _reviews[page];
+    final file = review?.fileAt(path);
+    if (review == null || file == null) {
+      throw Refused('the review changes no file $path');
+    }
+    final changes = [for (final change in file.changes) change.id];
+    reviewMarks.add((
+      page: page,
+      changes: changes,
+      file: path,
+      commit: null,
+      marked: marked,
+    ));
+    return _marking(page, changes, marked);
+  }
+
+  @override
+  Future<void> markReviewCommit(PageId page, String sha, bool marked) {
+    final commit = _reviews[page]?.commitOf(sha);
+    if (commit == null) throw Refused('the review has no commit $sha');
+    reviewMarks.add((
+      page: page,
+      changes: commit.changes,
+      file: null,
+      commit: sha,
+      marked: marked,
+    ));
+    return _marking(page, commit.changes, marked);
+  }
+
+  /// Marks [changes] of review [page], or takes their marks back, as the
+  /// server does: each file's and commit's row counts its marks again, and
+  /// one with none left is reviewed, but while a thread on it waits on you.
+  Future<void> _marking(PageId page, List<String> changes, bool marked) async {
+    final review = _reviews[page];
+    if (review == null) throw Refused('no review ${page.value}');
+    final state = review.state;
+    final marks = {...state.marked};
+    marked ? marks.addAll(changes) : marks.removeAll(changes);
+    ReviewRow counted(ReviewRow row, Iterable<String> of) {
+      final all = of.toList();
+      final done = all.where(marks.contains).length;
+      return ReviewRow(
+        key: row.key,
+        group: row.group == ReviewGroup.waitingOnYou
+            ? row.group
+            : done == all.length
+            ? ReviewGroup.reviewed
+            : ReviewGroup.toReview,
+        changes: all.length,
+        marked: done,
+      );
+    }
+
+    tellReview(
+      review.standing(
+        ReviewState(
+          head: state.head,
+          seenHead: state.seenHead,
+          marked: Set.unmodifiable(marks),
+          since: state.since,
+          changed: state.changed,
+          files: [
+            for (final row in state.files)
+              counted(row, [
+                for (final change
+                    in review.fileAt(row.key)?.changes ??
+                        const <ReviewChange>[])
+                  change.id,
+              ]),
+          ],
+          commits: [
+            for (final row in state.commits)
+              counted(row, review.commitOf(row.key)?.changes ?? const []),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> seeReview(PageId page) async {
+    reviewsSeen.add(page);
+    final review = _reviews[page];
+    if (review == null) return;
+    final state = review.state;
+    tellReview(
+      review.standing(
+        ReviewState(
+          head: state.head,
+          seenHead: state.head,
+          marked: state.marked,
+          files: state.files,
+          commits: state.commits,
+          changed: state.changed,
+        ),
+      ),
+    );
+  }
+
+  /// Each review's files as their ends hold them, by the review, the path
+  /// and the end, from line 1 (S117).
+  final Map<(PageId, String, CodeSide), List<String>> _reviewFiles;
+
+  /// Each read of a file's lines, in order: its path, its end and its
+  /// lines, as `lib/a.dart head 15–40`.
+  final reviewLinesRead = <String>[];
+
+  /// The lines [from] to [to] of [path] at its [side], as the server's
+  /// `reviews.lines` reads them at the review's head: none past the file's
+  /// end; a file the review has no end of is refused, in its words.
+  @override
+  Future<ReviewLinesRead> reviewLines(
+    PageId page,
+    String path,
+    CodeSide side,
+    int from,
+    int to,
+  ) async {
+    reviewLinesRead.add('$path ${side.name} $from–$to');
+    final lines = _reviewFiles[(page, path, side)];
+    final review = _reviews[page];
+    if (lines == null || review == null) {
+      throw Refused('the review has no $path at its ${side.name}');
+    }
+    return (
+      first: from,
+      lines: lines.sublist(
+        (from - 1).clamp(0, lines.length),
+        to.clamp(0, lines.length),
+      ),
+      head: review.head,
     );
   }
 

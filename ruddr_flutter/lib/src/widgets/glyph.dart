@@ -752,6 +752,18 @@ abstract final class Glyphs {
     PathMark('M1.6 8h3.9M10.5 8h3.9', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
+  /// `#i-review` (round 2 of design page 4): a sheet with its corner cut
+  /// and a check on it, as a chat's Review.
+  static const review = GlyphData([
+    PathMark('M3.2 2.6h6.6l3 3v7.8H3.2z', stroke: 1.35, join: StrokeJoin.round),
+    PathMark(
+      'M5.6 8.6l1.6 1.6 3.2-3.4',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-thread` (design page 9's): a bubble of words, its corners round,
   /// as a page's Threads and a thread in its list.
   static const thread = GlyphData([

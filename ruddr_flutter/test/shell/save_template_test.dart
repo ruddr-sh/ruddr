@@ -82,7 +82,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'Rename, Save as a template…, Start fresh, —, Archive, Delete…',
+          'Rename, Save as a template…, Start fresh, Review, —, Archive, Delete…',
         );
       });
 
@@ -355,7 +355,10 @@ void main() {
 
         await openRowMenu(tester, 'Triage');
 
-        expect(menuOf(tester), 'Rename, Start fresh, —, Archive, Delete…');
+        expect(
+          menuOf(tester),
+          'Rename, Start fresh, Review, —, Archive, Delete…',
+        );
       });
 
       testWidgets(

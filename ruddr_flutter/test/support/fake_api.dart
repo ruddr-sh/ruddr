@@ -875,6 +875,95 @@ class FakeApi implements ServerApi {
   Future<void> readPage(int pageId, String note) async =>
       calls.add(['readPage', pageId, note]);
 
+  /// What [openReview] answers: the review's page row, or the server's
+  /// refusal when it's an error.
+  Object? reviewOpens;
+
+  @override
+  Future<wire.Page> openReview(int chatId) async {
+    calls.add(['openReview', chatId]);
+    return switch (reviewOpens) {
+      final wire.Page row => row,
+      final Object refusal => throw refusal,
+      null => throw wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'no review opens',
+      ),
+    };
+  }
+
+  /// Each opening of each review's stream, by its page's id, in order.
+  final reviewStreams = <int, List<StreamController<wire.ReviewEvent>>>{};
+
+  @override
+  Stream<wire.ReviewEvent> watchReview(int pageId) {
+    final stream = StreamController<wire.ReviewEvent>();
+    (reviewStreams[pageId] ??= []).add(stream);
+    final opened = _reviewOpened;
+    _reviewOpened = null;
+    opened?.complete();
+    return stream.stream;
+  }
+
+  /// The next opening of a review's stream, as the backend opens it again
+  /// after a drop.
+  Future<void> get reviewOpened => (_reviewOpened ??= Completer()).future;
+  Completer<void>? _reviewOpened;
+
+  /// What the server throws at a mark, when it refuses it.
+  Object? reviewRefusal;
+
+  @override
+  Future<void> markReview(int pageId, List<String> changes, bool marked) async {
+    calls.add(['markReview', pageId, changes, marked]);
+    if (reviewRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> markReviewFile(int pageId, String path, bool marked) async {
+    calls.add(['markReviewFile', pageId, path, marked]);
+    if (reviewRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> markReviewCommit(int pageId, String sha, bool marked) async {
+    calls.add(['markReviewCommit', pageId, sha, marked]);
+    if (reviewRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> seenReview(int pageId) async =>
+      calls.add(['seenReview', pageId]);
+
+  /// The lines each file's end gives, by its review, its path and its side:
+  /// those asked for, from 1; read at [reviewHead].
+  final reviewFiles = <(int, String, wire.ReviewSide), List<String>>{};
+  String reviewHead = 'head';
+
+  @override
+  Future<wire.ReviewLines> reviewLines(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int from,
+    int to,
+  ) async {
+    calls.add(['reviewLines', pageId, path, side, from, to]);
+    final lines = reviewFiles[(pageId, path, side)] ?? const <String>[];
+    return wire.ReviewLines(
+      base: 'base',
+      head: reviewHead,
+      path: path,
+      side: side,
+      first: from,
+      lines: lines.sublist(
+        (from - 1).clamp(0, lines.length),
+        to.clamp(0, lines.length),
+      ),
+      tokens: const [],
+    );
+  }
+
   /// Each opening of each chat's state's stream, by its chat's id, in
   /// order.
   final states = <int, List<StreamController<wire.StateEvent>>>{};
@@ -1128,6 +1217,7 @@ class FakeApi implements ServerApi {
       ...pageLists,
       for (final each in pageViews.values) ...each,
       for (final each in states.values) ...each,
+      for (final each in reviewStreams.values) ...each,
       ...machines,
       ...projectWatches,
       for (final watch in callWatches) watch.stream,

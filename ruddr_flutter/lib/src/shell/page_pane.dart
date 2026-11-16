@@ -20,6 +20,7 @@ import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/review.dart';
 import '../phone/app_bar.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -64,6 +65,7 @@ import 'open_item.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
+import 'review_state.dart';
 import 'side_panel.dart';
 import 'side_widths.dart';
 import 'thread_landing.dart';
@@ -1193,7 +1195,7 @@ class _PagePaneState extends ConsumerState<PagePane>
               onTitle: toItsCard,
             )
           else
-            _PageBar(
+            PageBar(
               page: page,
               chatName: chatName,
               shown: shown,
@@ -1319,9 +1321,9 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final Widget? sheet = !_sheeted
                       ? null
                       : switch (widget.shows) {
-                          _ when _composing && click != null => _NewNoteCard(
+                          _ when _composing && click != null => NewNoteCard(
                             key: const ValueKey('note'),
-                            click: click,
+                            element: elementTitleOf(click.text, click.path),
                             name: click.name ?? reading.nameOf(click.address),
                             onQuestion: _questionOf(click),
                             page: widget.page,
@@ -1435,7 +1437,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                               ),
                             ),
                             child: ReadSelection(
-                              child: _Margin(
+                              child: PageMargin(
                                 page: widget.page,
                                 shows: widget.shows,
                                 active: widget.active,
@@ -1455,8 +1457,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                                         child: Grow(
                                           open: _composing,
                                           onGone: _composerGone,
-                                          child: _NewNoteCard(
-                                            click: click,
+                                          child: NewNoteCard(
+                                            element: elementTitleOf(
+                                              click.text,
+                                              click.path,
+                                            ),
                                             name:
                                                 click.name ??
                                                 reading.nameOf(click.address),
@@ -1576,6 +1581,12 @@ const _noteKey = 'n:';
 const _questionKey = 'q:';
 const _composerKey = 'composer';
 
+/// The note whose card the margin's [key] names, as its `rested` tells it;
+/// none for a question's, the composer's or none (A101).
+String? noteOfCard(String? key) => key != null && key.startsWith(_noteKey)
+    ? key.substring(_noteKey.length)
+    : null;
+
 /// The light line's key for a question whole in the margin, as `whole:9`.
 const _wholeKey = 'whole:';
 
@@ -1590,8 +1601,9 @@ const _wholeKey = 'whole:';
 /// mode on and off. Before Threads, the notes' switch, and on Together Send
 /// notes with how many wait while any does, its words given the window
 /// (S81).
-class _PageBar extends StatelessWidget {
-  const _PageBar({
+class PageBar extends StatelessWidget {
+  const PageBar({
+    super.key,
     required this.page,
     required this.chatName,
     required this.shown,
@@ -1607,9 +1619,24 @@ class _PageBar extends StatelessWidget {
     required this.onBack,
     required this.onTitle,
     required this.toSend,
+    this.title,
+    this.detail,
+    this.lens,
   });
 
   final AgentPage? page;
+
+  /// What its title says, a review's (A101), in the topic's place; null
+  /// for the page's topic.
+  final String? title;
+
+  /// What it says given the window after the chat, in the file's place: a
+  /// review's head and commits; null for the page's file.
+  final String? detail;
+
+  /// What stands in the changes' place, before Seen: a review's Since your
+  /// review; null for the changes since you looked.
+  final Widget? lens;
 
   /// The name of the chat that holds it, after its title; null while the
   /// window doesn't list that chat.
@@ -1697,7 +1724,7 @@ class _PageBar extends StatelessWidget {
                       _TitleLink(
                         onPressed: onTitle,
                         child: Text(
-                          page.topicLabel,
+                          title ?? page.topicLabel,
                           style: TextStyle(
                             fontSize: FontSizes.m,
                             fontWeight: FontWeight.w600,
@@ -1713,7 +1740,7 @@ class _PageBar extends StatelessWidget {
                       if (expanded)
                         Flexible(
                           child: Text(
-                            page.file,
+                            detail ?? page.file,
                             style: const TextStyle(
                               fontFamily: Fonts.mono,
                               fontSize: 12.5,
@@ -1725,7 +1752,9 @@ class _PageBar extends StatelessWidget {
                   ],
                 ),
               ),
-              if (canSee && changes > 0)
+              if (lens case final lens?)
+                LayoutId(id: _BarPart.changes, child: lens)
+              else if (canSee && changes > 0)
                 LayoutId(
                   id: _BarPart.changes,
                   child: Row(
@@ -2118,6 +2147,34 @@ class _BarLayout extends MultiChildLayoutDelegate {
 /// [elementNameOf] says it, from its [text] and the tag its path ends on.
 String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
+
+/// What [note] on page [page] is on, as its card's `On “…”` says it, and
+/// what follows it: its element and its state, or Gone once the page lost
+/// it; a review's note its file and lines, then `changed since` its commit
+/// once a later head changed them, else nothing (A101; round 2's note
+/// state).
+({String element, String rest}) noteOnOf(
+  WidgetRef ref,
+  PageId page,
+  PageNote note,
+) {
+  if (ref.watch(agentPageProvider(page))?.review ?? false) {
+    final changed = ref.watch(
+      reviewProvider(page).select(
+        (review) => review.value?.state.changed.contains(note.id) ?? false,
+      ),
+    );
+    return (
+      element: reviewLinesLabel(note.path),
+      rest: changed ? 'changed since ${shortSha(note.address)}' : '',
+    );
+  }
+  final reading = ref.watch(pageReadingProvider(page));
+  return (
+    element: elementTitleOf(note.text, note.path),
+    rest: reading.gone(note.id) ? 'Gone' : reading.nameOf(note.address),
+  );
+}
 
 /// What's on the page, in the phone's sheet, as tall as it is up to the
 /// sheet's room (design page 9, *Its threads*): its open questions first,
@@ -2661,8 +2718,10 @@ Future<void> _readIn(WidgetRef ref, PageId page, String note) async {
 
 /// What a thread or a question is on, at [state], as its row and its card
 /// say it: `On “Mark all read” · Coming back`, or its state alone for an
-/// element with no name.
+/// element with no name, and its element alone with no state, as a
+/// review's note's lines (A101).
 String onLineOf(String? element, String state) => switch (element) {
+  final element? when element.isNotEmpty && state.isEmpty => 'On “$element”',
   final element? when element.isNotEmpty => 'On “$element” · $state',
   _ => state,
 };
@@ -3943,16 +4002,20 @@ class _FromNote extends StatelessWidget {
   }
 }
 
-/// How tall the margin's head is (design page 14's `.mh`).
-const _marginHead = 40.0;
+/// How tall the margin's head is (design page 14's `.mh`), which a
+/// review's code head matches.
+const marginHead = 40.0;
 
 /// The page's margin beside it, docked or given the window, while its
 /// threads stand there (design page 9's `.margin`; L47, L57; design page
 /// 14, v9's step 3; A78): its head, and under it the cards of the page's
 /// open questions and threads, or the question one of them opened, the one
-/// cross-fading into the other, the head with them.
-class _Margin extends StatelessWidget {
-  const _Margin({
+/// cross-fading into the other, the head with them. A review's is the same
+/// margin beside its code (A101), [places] telling where its notes' lines
+/// stand.
+class PageMargin extends StatelessWidget {
+  const PageMargin({
+    super.key,
     required this.page,
     required this.shows,
     required this.active,
@@ -4038,7 +4101,7 @@ class _Margin extends StatelessWidget {
                       // Under the head, the decision's own header without its ‹.
                       PageQuestionShows(:final question) => Padding(
                         key: ValueKey(shows),
-                        padding: const EdgeInsets.only(top: _marginHead),
+                        padding: const EdgeInsets.only(top: marginHead),
                         child: ColoredBox(
                           color: palette.page,
                           child: _PageQuestion(
@@ -4068,7 +4131,7 @@ class _Margin extends StatelessWidget {
                     left: 0,
                     top: 0,
                     right: 0,
-                    height: _marginHead,
+                    height: marginHead,
                     child: _MarginHead(
                       page: page,
                       shows: shows,
@@ -4642,7 +4705,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         };
 
     return MarginCards(
-      top: _marginHead + marginSide,
+      top: marginHead + marginSide,
       elementOf: elementOf,
       levels: (places, pageWidth),
       relayout: places,
@@ -4692,12 +4755,12 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                   focused: composer == null && note.id == focused,
                   raised: resting,
                   on: pinned.contains(key)
-                      ? onLineOf(
-                          elementTitleOf(note.text, note.path),
-                          reading.gone(note.id)
-                              ? 'Gone'
-                              : reading.nameOf(note.address),
-                        )
+                      ? switch (noteOnOf(ref, page, note)) {
+                          (:final element, :final rest) => onLineOf(
+                            element,
+                            rest,
+                          ),
+                        }
                       : null,
                   // One whose element shows is focused where the page is;
                   // one at the top takes the page to it.
@@ -4749,7 +4812,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       empty: resolved.isNotEmpty || settled.isNotEmpty
           ? null
           : Padding(
-              padding: const EdgeInsets.fromLTRB(20, _marginHead + 16, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, marginHead + 16, 20, 0),
               child: Text(
                 'Turn Note on and click anything on the page to pin a note '
                 'to it, or Ctrl+click it.',
@@ -4975,7 +5038,7 @@ class _NoteCard extends HookConsumerWidget {
           );
     return Semantics(
       container: true,
-      label: 'Your note on ${elementTitleOf(note.text, note.path)}',
+      label: 'Your note on ${noteOnOf(ref, page, note).element}',
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (_) => onFocus(),
@@ -5022,7 +5085,6 @@ class _CardThread extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.read(sidePanelProvider.notifier);
     final row = ref.watch(agentPageProvider(page));
-    final reading = ref.watch(pageReadingProvider(page));
     final entries = note.thread;
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
@@ -5058,16 +5120,15 @@ class _CardThread extends HookConsumerWidget {
           spacing: 6,
           children: [
             Expanded(
-              child: CardOn(
-                element: elementTitleOf(note.text, note.path),
-                rest: [
-                  if (reading.gone(note.id))
-                    'Gone'
-                  else
-                    reading.nameOf(note.address),
-                  stampLabel(note.first.at, now),
-                ].join(' · '),
-              ),
+              child: switch (noteOnOf(ref, page, note)) {
+                (:final element, :final rest) => CardOn(
+                  element: element,
+                  rest: [
+                    if (rest.isNotEmpty) rest,
+                    stampLabel(note.first.at, now),
+                  ].join(' · '),
+                ),
+              },
             ),
             // Its action, as an item's are: the thread shows only rested
             // on, clicked or tapped (shell.md, *An item's actions are
@@ -5103,11 +5164,13 @@ class _CardThread extends HookConsumerWidget {
               ),
               // Your reads join no thread, and its view's keeps no
               // delete and no send ([AgentPageView.gained]).
-              // A drop, a coming back or a move is the page's, no note's.
+              // A drop, a coming back, a move or a review's commit is the
+              // page's, no note's.
               PageEntryKind.read ||
               PageEntryKind.delete ||
               PageEntryKind.send ||
               PageEntryKind.drop ||
+              PageEntryKind.commit ||
               PageEntryKind.back ||
               PageEntryKind.move => const SizedBox.shrink(),
               PageEntryKind.version => _VersionEntry(
@@ -5138,14 +5201,14 @@ class _CardThread extends HookConsumerWidget {
 /// goes to, when it goes to a question, and why the last didn't go, when it
 /// didn't. Enter sends on the desktop, as the decision's field does, and
 /// Escape closes it.
-class _NewNoteCard extends StatelessWidget {
-  const _NewNoteCard({
+class NewNoteCard extends StatelessWidget {
+  const NewNoteCard({
     super.key,
     required this.page,
     required this.agent,
-    required this.click,
+    required this.element,
     required this.name,
-    required this.onQuestion,
+    this.onQuestion,
     required this.focus,
     required this.refusal,
     required this.ready,
@@ -5163,10 +5226,12 @@ class _NewNoteCard extends StatelessWidget {
   /// has the page.
   final String? agent;
 
-  final PageNoteClick click;
+  /// What it notes on, as `On “…”` says it: the element clicked, or a
+  /// review's file and lines (A101).
+  final String element;
 
-  /// The name of the state it notes at.
-  final String name;
+  /// The name of the state it notes at; none for a review's lines.
+  final String? name;
 
   /// The question its note goes to, its element holding the one clicked.
   final Decision? onQuestion;
@@ -5202,7 +5267,7 @@ class _NewNoteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        CardOn(element: elementTitleOf(click.text, click.path), rest: name),
+        CardOn(element: element, rest: name),
         // The one message box (A70), its words kept for the page.
         MessageBox(
           draft: newNoteDraft(page),
@@ -5639,7 +5704,7 @@ class _PageThreadLineState extends State<PageThreadLine>
     final from = card.startsWith(_wholeKey)
         ? Rect.fromLTWH(
             marginSide,
-            _marginHead + _questionHeader / 2 - _firstLine,
+            marginHead + _questionHeader / 2 - _firstLine,
             0,
             0,
           )

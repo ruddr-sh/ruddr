@@ -302,6 +302,34 @@ abstract interface class ServerApi {
   /// `pages.read(pageId, note)`.
   Future<void> readPage(int pageId, String note);
 
+  /// `reviews.open(chatId)`: its page's row.
+  Future<wire.Page> openReview(int chatId);
+
+  /// `reviews.get(pageId)`: a snapshot of the review, then each new head
+  /// and each move of its state.
+  Stream<wire.ReviewEvent> watchReview(int pageId);
+
+  /// `reviews.mark(pageId, changes, marked)`.
+  Future<void> markReview(int pageId, List<String> changes, bool marked);
+
+  /// `reviews.markFile(pageId, path, marked)`.
+  Future<void> markReviewFile(int pageId, String path, bool marked);
+
+  /// `reviews.markCommit(pageId, sha, marked)`.
+  Future<void> markReviewCommit(int pageId, String sha, bool marked);
+
+  /// `reviews.seen(pageId)`.
+  Future<void> seenReview(int pageId);
+
+  /// `reviews.lines(pageId, path, side, from, to)`.
+  Future<wire.ReviewLines> reviewLines(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int from,
+    int to,
+  );
+
   /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
@@ -727,6 +755,37 @@ class ClientApi implements ServerApi {
   @override
   Future<void> readPage(int pageId, String note) =>
       client.pages.read(pageId, note);
+
+  @override
+  Future<wire.Page> openReview(int chatId) => client.reviews.open(chatId);
+
+  @override
+  Stream<wire.ReviewEvent> watchReview(int pageId) =>
+      client.reviews.get(pageId);
+
+  @override
+  Future<void> markReview(int pageId, List<String> changes, bool marked) =>
+      client.reviews.mark(pageId, changes, marked);
+
+  @override
+  Future<void> markReviewFile(int pageId, String path, bool marked) =>
+      client.reviews.markFile(pageId, path, marked);
+
+  @override
+  Future<void> markReviewCommit(int pageId, String sha, bool marked) =>
+      client.reviews.markCommit(pageId, sha, marked);
+
+  @override
+  Future<void> seenReview(int pageId) => client.reviews.seen(pageId);
+
+  @override
+  Future<wire.ReviewLines> reviewLines(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int from,
+    int to,
+  ) => client.reviews.lines(pageId, path, side, from, to);
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);

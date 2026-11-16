@@ -12,6 +12,7 @@ import 'call_toast.dart';
 import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'note_toast.dart';
+import 'review_toast.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
@@ -144,6 +145,7 @@ class Calls extends HookConsumerWidget {
         const CallToastLayer(),
         const FreshToastLayer(),
         const NoteToastLayer(),
+        const ReviewToastLayer(),
       ],
     );
   }

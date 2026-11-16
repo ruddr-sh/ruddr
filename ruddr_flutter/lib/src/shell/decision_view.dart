@@ -1976,7 +1976,7 @@ class _OptionState extends State<_Option> {
             color: palette.positive,
           ),
           _ when locked => null,
-          _ => _Choice(
+          _ => ChoiceMark(
             several: decision.kind == DecisionKind.several,
             picked: picked,
           ),
@@ -2150,30 +2150,38 @@ class _OptionState extends State<_Option> {
 /// An option's radio button, or its checkbox with [several] (app.css's
 /// `input.ui`). Picked, its ring takes the accent and it fills, with the
 /// accent's dot, or with the tick on the accent (`:checked`), as a choice
-/// fills (motion.md, *A decision*).
-class _Choice extends StatelessWidget {
-  const _Choice({required this.several, required this.picked});
+/// fills (motion.md, *A decision*). A review's change marks its box with
+/// it too, on the positive's colour (A101; round 2's `.cbox`).
+class ChoiceMark extends StatelessWidget {
+  const ChoiceMark({
+    super.key,
+    required this.several,
+    required this.picked,
+    this.color,
+  });
 
   final bool several;
   final bool picked;
 
+  /// What it fills with, picked: the accent's, unless given.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final fill = color ?? palette.accent;
     return StateFade(
       on: picked,
       // On the screen's pixels, its ring as thick as the whole pixels it
       // covers, as a browser snaps the page's 1.5 px border.
       builder: (context, t, _) => WholePixelBox(
         decoration: BoxDecoration(
-          color: several
-              ? Color.lerp(palette.page, palette.accent, t)
-              : palette.page,
+          color: several ? Color.lerp(palette.page, fill, t) : palette.page,
           shape: several ? BoxShape.rectangle : BoxShape.circle,
           borderRadius: several ? BorderRadius.circular(4) : null,
           border: PixelBorder.allOf(
             context,
-            color: Color.lerp(palette.ink4, palette.accent, t)!,
+            color: Color.lerp(palette.ink4, fill, t)!,
             width: 1.5,
           ),
         ),
@@ -2187,7 +2195,7 @@ class _Choice extends StatelessWidget {
                   width: 7 * t,
                   height: 7 * t,
                   decoration: BoxDecoration(
-                    color: palette.accent,
+                    color: fill,
                     shape: BoxShape.circle,
                   ),
                 ),

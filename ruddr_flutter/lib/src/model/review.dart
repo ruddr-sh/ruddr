@@ -1,0 +1,448 @@
+import 'package:flutter/foundation.dart';
+
+import 'page.dart';
+
+// A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
+// *Built in Ruddr*): a page of its chat, of the review kind, its files and
+// commits read from git between its base and its head, and where it stands,
+// your marks and its list's groups, as they move.
+
+/// What a review reads: a chat's branch against its repository's default
+/// branch, or a pull request on GitHub.
+enum ReviewSource { branch, pr }
+
+/// What happened to a review's file.
+enum ReviewFileStatus {
+  added('Added file'),
+  changed('Changed'),
+  removed('Removed file'),
+  renamed('Renamed');
+
+  const ReviewFileStatus(this.label);
+
+  /// What the code's head says of it.
+  final String label;
+}
+
+/// What a line of a change is.
+enum ReviewLineKind { context, added, removed }
+
+/// An end of a review: its base, or its head.
+enum CodeSide { base, head }
+
+/// A file's lines at an end of a review, as S117's `reviews.lines` reads
+/// them: from line [first], read at the review's [head].
+typedef ReviewLinesRead = ({int first, List<String> lines, String head});
+
+/// Where a file or a commit of a review stands, its list's group (review.md,
+/// *Its list, a column at the code's left*): a thread on its lines whose last
+/// word is the agent's, unread; changes of it you haven't marked; none left.
+enum ReviewGroup {
+  waitingOnYou('Waiting on you'),
+  toReview('To review'),
+  reviewed('Reviewed');
+
+  const ReviewGroup(this.label);
+
+  /// Its heading's words.
+  final String label;
+}
+
+/// A line of a review's change: its numbers at the base and the head, as
+/// the gutter shows them, its text, and the commit that wrote it, an added
+/// line's, or removed it, a removed line's.
+@immutable
+class ReviewLine {
+  const ReviewLine({
+    required this.kind,
+    required this.text,
+    this.oldLine,
+    this.newLine,
+    this.commit,
+  });
+
+  final ReviewLineKind kind;
+
+  /// Its number at the base: null for an added line.
+  final int? oldLine;
+
+  /// Its number at the head: null for a removed line.
+  final int? newLine;
+
+  final String text;
+
+  /// The commit that wrote it or removed it; null for a line around the
+  /// change.
+  final String? commit;
+
+  /// The number its gutter shows: the head's, a removed line's the base's.
+  int? get number => newLine ?? oldLine;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewLine &&
+      other.kind == kind &&
+      other.oldLine == oldLine &&
+      other.newLine == newLine &&
+      other.text == text &&
+      other.commit == commit;
+
+  @override
+  int get hashCode => Object.hash(kind, oldLine, newLine, text, commit);
+}
+
+/// One change of a review's file: a hunk of its diff, three lines around
+/// it, by its id, which a mark names and a new head keeps while it doesn't
+/// touch it.
+@immutable
+class ReviewChange {
+  const ReviewChange({
+    required this.id,
+    required this.lines,
+    this.oldStart = 0,
+    this.oldCount = 0,
+    this.newStart = 0,
+    this.newCount = 0,
+    this.commits = const [],
+  });
+
+  final String id;
+  final int oldStart;
+  final int oldCount;
+  final int newStart;
+  final int newCount;
+  final List<ReviewLine> lines;
+
+  /// The commits that wrote its lines, oldest first.
+  final List<String> commits;
+
+  /// Its first line at the head, and the line after its last: where the
+  /// lines between it and the next start and end.
+  int get newEnd => newStart + newCount;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewChange &&
+      other.id == id &&
+      other.oldStart == oldStart &&
+      other.oldCount == oldCount &&
+      other.newStart == newStart &&
+      other.newCount == newCount &&
+      listEquals(other.lines, lines) &&
+      listEquals(other.commits, commits);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    oldStart,
+    oldCount,
+    newStart,
+    newCount,
+    Object.hashAll(lines),
+    Object.hashAll(commits),
+  );
+}
+
+/// A changed file of a review, its changes in order.
+@immutable
+class ReviewFile {
+  const ReviewFile({
+    required this.path,
+    required this.changes,
+    this.status = ReviewFileStatus.changed,
+    this.from,
+    this.generated = false,
+    this.binary = false,
+  });
+
+  /// Its path at the head; a removed file's at the base.
+  final String path;
+  final ReviewFileStatus status;
+
+  /// A renamed file's path at the base.
+  final String? from;
+
+  /// Whether it's generated code, as `*.g.dart`.
+  final bool generated;
+  final bool binary;
+  final List<ReviewChange> changes;
+
+  /// Its name, as its row leads with it: `sync_streams.dart`.
+  String get name => path.split('/').last;
+
+  /// Its folder, as its row says it after its name, in grey: `lib/src/`;
+  /// empty at the repository's top.
+  String get folder {
+    final at = path.lastIndexOf('/');
+    return at < 0 ? '' : path.substring(0, at + 1);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewFile &&
+      other.path == path &&
+      other.status == status &&
+      other.from == from &&
+      other.generated == generated &&
+      other.binary == binary &&
+      listEquals(other.changes, changes);
+
+  @override
+  int get hashCode => Object.hash(
+    path,
+    status,
+    from,
+    generated,
+    binary,
+    Object.hashAll(changes),
+  );
+}
+
+/// A commit of a review: its subject, author and time, the files of its
+/// changes, and the changes it wrote lines in, its lens.
+@immutable
+class ReviewCommit {
+  const ReviewCommit({
+    required this.sha,
+    required this.subject,
+    required this.author,
+    required this.at,
+    this.files = const [],
+    this.changes = const [],
+  });
+
+  final String sha;
+  final String subject;
+  final String author;
+  final DateTime at;
+  final List<String> files;
+  final List<String> changes;
+
+  /// Its first seven characters, as git shows it short.
+  String get short => shortSha(sha);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewCommit &&
+      other.sha == sha &&
+      other.subject == subject &&
+      other.author == author &&
+      other.at == at &&
+      listEquals(other.files, files) &&
+      listEquals(other.changes, changes);
+
+  @override
+  int get hashCode => Object.hash(
+    sha,
+    subject,
+    author,
+    at,
+    Object.hashAll(files),
+    Object.hashAll(changes),
+  );
+}
+
+/// [sha]'s first seven characters, as git shows a commit short.
+String shortSha(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
+
+/// A file or a commit in a review's list: its group, and how many of its
+/// changes you marked.
+@immutable
+class ReviewRow {
+  const ReviewRow({
+    required this.key,
+    required this.group,
+    this.changes = 0,
+    this.marked = 0,
+  });
+
+  /// The file's path, or the commit's sha.
+  final String key;
+  final ReviewGroup group;
+  final int changes;
+  final int marked;
+
+  /// How many of its changes are left to review.
+  int get left => changes - marked;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewRow &&
+      other.key == key &&
+      other.group == group &&
+      other.changes == changes &&
+      other.marked == marked;
+
+  @override
+  int get hashCode => Object.hash(key, group, changes, marked);
+}
+
+/// Where a review stands: the head it stands at, the head you last looked
+/// at, your marks, the commits since your review, its rows by file and by
+/// commit, and your notes whose lines a later head changed.
+@immutable
+class ReviewState {
+  const ReviewState({
+    required this.head,
+    this.seenHead,
+    this.marked = const {},
+    this.since = const [],
+    this.files = const [],
+    this.commits = const [],
+    this.changed = const {},
+  });
+
+  final String head;
+
+  /// The head you last looked at (Seen); null before your first.
+  final String? seenHead;
+
+  /// The ids of the changes you marked reviewed.
+  final Set<String> marked;
+
+  /// The commits since your review, oldest first.
+  final List<String> since;
+  final List<ReviewRow> files;
+  final List<ReviewRow> commits;
+
+  /// Your notes whose lines a later head changed, by id, as `n3`.
+  final Set<String> changed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewState &&
+      other.head == head &&
+      other.seenHead == seenHead &&
+      setEquals(other.marked, marked) &&
+      listEquals(other.since, since) &&
+      listEquals(other.files, files) &&
+      listEquals(other.commits, commits) &&
+      setEquals(other.changed, changed);
+
+  @override
+  int get hashCode => Object.hash(
+    head,
+    seenHead,
+    Object.hashAllUnordered(marked),
+    Object.hashAll(since),
+    Object.hashAll(files),
+    Object.hashAll(commits),
+    Object.hashAllUnordered(changed),
+  );
+}
+
+/// A review as its page draws it: what it reads, the commits its changes run
+/// between, its files and commits, and where it stands.
+@immutable
+class Review {
+  const Review({
+    required this.page,
+    required this.branch,
+    required this.baseBranch,
+    required this.base,
+    required this.head,
+    required this.state,
+    this.source = ReviewSource.branch,
+    this.url,
+    this.title,
+    this.files = const [],
+    this.commits = const [],
+  });
+
+  final PageId page;
+  final ReviewSource source;
+
+  /// A PR's URL and title; null for a chat's branch.
+  final String? url;
+  final String? title;
+
+  /// The branch it follows, and the one it's against.
+  final String branch;
+  final String baseBranch;
+
+  /// Where its changes start and the commit its branch is at.
+  final String base;
+  final String head;
+  final List<ReviewFile> files;
+
+  /// Its commits, oldest first.
+  final List<ReviewCommit> commits;
+  final ReviewState state;
+
+  /// It where [state] stands, as a move of its state tells.
+  Review standing(ReviewState state) => Review(
+    page: page,
+    source: source,
+    url: url,
+    title: title,
+    branch: branch,
+    baseBranch: baseBranch,
+    base: base,
+    head: head,
+    files: files,
+    commits: commits,
+    state: state,
+  );
+
+  /// Its file at [path]; null for one it doesn't change.
+  ReviewFile? fileAt(String path) =>
+      files.where((file) => file.path == path).firstOrNull;
+
+  /// Its commit [sha]; null for one it hasn't.
+  ReviewCommit? commitOf(String sha) =>
+      commits.where((commit) => commit.sha == sha).firstOrNull;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Review &&
+      other.page == page &&
+      other.source == source &&
+      other.url == url &&
+      other.title == title &&
+      other.branch == branch &&
+      other.baseBranch == baseBranch &&
+      other.base == base &&
+      other.head == head &&
+      listEquals(other.files, files) &&
+      listEquals(other.commits, commits) &&
+      other.state == state;
+
+  @override
+  int get hashCode => Object.hash(
+    page,
+    source,
+    url,
+    title,
+    branch,
+    baseBranch,
+    base,
+    head,
+    Object.hashAll(files),
+    Object.hashAll(commits),
+    state,
+  );
+}
+
+/// The file and the lines a review's note is on, by its [path], as
+/// `lib/src/sync_streams.dart:58-60` or `lib/picker.dart:12` for one line;
+/// null for a path that names none.
+({String file, int first, int last})? reviewLinesOf(String path) {
+  final match = RegExp(r'^(.+):(\d+)(?:-(\d+))?$').firstMatch(path);
+  if (match == null) return null;
+  final first = int.parse(match[2]!);
+  final last = int.tryParse(match[3] ?? '') ?? first;
+  return (file: match[1]!, first: first, last: last < first ? first : last);
+}
+
+/// The path a review's note on [file]'s lines [first] to [last] goes as, as
+/// the server keeps it.
+String reviewPathOf(String file, int first, int last) =>
+    first == last ? '$file:$first' : '$file:$first-$last';
+
+/// What a review's note is on, as its card and its line say it: its file's
+/// name and its lines, as `sync_streams.dart 58–60`.
+String reviewLinesLabel(String path) => switch (reviewLinesOf(path)) {
+  (:final file, :final first, :final last) =>
+    '${file.split('/').last} ${first == last ? '$first' : '$first–$last'}',
+  null => path,
+};

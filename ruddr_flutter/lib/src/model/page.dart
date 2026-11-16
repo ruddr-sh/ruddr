@@ -45,10 +45,16 @@ enum PagesStyle {
   PagesStyle get next => values[(index + 1) % values.length];
 }
 
+/// What a page is (S115): its agent's own file, or a review of its chat's
+/// branch or a PR, which has no file and no versions, its notes on lines
+/// (review.md, *A page of its chat*).
+enum PageKind { file, review }
+
 /// A page its agent draws (decisions.md, *The agent's pages live in the
 /// repo*): a file in its project's repository that `ruddr page open` put on
 /// its chat, with its versions and notes in the server's data directory
-/// (pages.md, *S52's rule* 1). A page is its project and topic.
+/// (pages.md, *S52's rule* 1). A page is its project and topic. A review is
+/// a page too, of its own [kind] (S115).
 @immutable
 class AgentPage {
   const AgentPage({
@@ -58,6 +64,7 @@ class AgentPage {
     required this.chat,
     required this.file,
     required this.latestVersion,
+    this.kind = PageKind.file,
     this.openedAt,
     this.seenVersion = 0,
     this.replyUnseen = false,
@@ -84,8 +91,15 @@ class AgentPage {
   /// `design/decisions/index.html`.
   final String file;
 
-  /// Its latest version's number: 1 as opened, one more each publish.
+  /// Its latest version's number: 1 as opened, one more each publish; 0
+  /// for a review, which has none.
   final int latestVersion;
+
+  /// A file's page, or a review (S115).
+  final PageKind kind;
+
+  /// Whether it is a review (S115).
+  bool get review => kind == PageKind.review;
 
   /// When its agent opened it; null for one opened before the server kept
   /// it.
@@ -166,6 +180,7 @@ class AgentPage {
     chat: chat ?? this.chat,
     file: file,
     latestVersion: latestVersion ?? this.latestVersion,
+    kind: kind,
     openedAt: openedAt,
     seenVersion: seenVersion ?? this.seenVersion,
     replyUnseen: replyUnseen ?? this.replyUnseen,
@@ -185,6 +200,7 @@ class AgentPage {
       other.chat == chat &&
       other.file == file &&
       other.latestVersion == latestVersion &&
+      other.kind == kind &&
       other.openedAt == openedAt &&
       other.seenVersion == seenVersion &&
       other.replyUnseen == replyUnseen &&
@@ -202,6 +218,7 @@ class AgentPage {
     chat,
     file,
     latestVersion,
+    kind,
     openedAt,
     seenVersion,
     replyUnseen,
@@ -263,6 +280,10 @@ enum PageEntryKind {
   /// (S114), from [PageEntry.fromChat] to [PageEntry.toChat]: its line in
   /// each says so, naming the other.
   move,
+
+  /// A review's new head (S115), its [PageEntry.address] the commit and its
+  /// [PageEntry.words] the subject: its line in the chat says so.
+  commit,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -671,12 +692,14 @@ List<PageNote> pageNotesOf(
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
       // A view's thread keeps neither ([AgentPageView.gained]), and a
-      // drop, a coming back or a move is the page's, no note's.
+      // drop, a coming back, a move or a review's commit is the page's, no
+      // note's.
       case PageEntryKind.delete ||
           PageEntryKind.send ||
           PageEntryKind.drop ||
           PageEntryKind.back ||
-          PageEntryKind.move:
+          PageEntryKind.move ||
+          PageEntryKind.commit:
         continue;
     }
   }

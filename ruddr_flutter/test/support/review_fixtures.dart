@@ -1,0 +1,399 @@
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+import 'decision_fixtures.dart';
+import 'fixtures.dart';
+import 'page_fixtures.dart';
+
+/// A review of Design pages' branch (A101; round 2 of design page 4): two
+/// files of the app's model picker, made up, the first with two changes
+/// 26 lines apart, the second added whole, and the two commits that wrote
+/// them. Nothing of any repository is read.
+abstract final class ReviewPage {
+  static const id = PageId(7);
+
+  /// Design pages, whose agent answers the review's notes.
+  static final chat = PagesPage.chat;
+
+  static const picker = 'ruddr_flutter/lib/src/shell/picker.dart';
+  static const pickerTest = 'ruddr_flutter/test/shell/picker_test.dart';
+
+  static const base = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0';
+  static const first = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
+  static const second = 'c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2';
+
+  /// A third commit, which lands on the branch as you review it.
+  static const third = 'd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3';
+
+  /// What the picker was called at the review's base, before the branch
+  /// renamed it.
+  static const oldPicker = 'ruddr_flutter/lib/src/shell/old_picker.dart';
+
+  /// The picker renamed from [oldPicker], with its two changes.
+  static const renamedPicker = ReviewFile(
+    path: picker,
+    from: oldPicker,
+    status: ReviewFileStatus.renamed,
+    changes: [pickChange, keepChange],
+  );
+
+  /// The review's row, beside its page: a review of the chat's branch,
+  /// its notes going together until Send notes.
+  static final row = AgentPage(
+    id: id,
+    project: PagesPage.page.project,
+    topic: 'review-picker',
+    chat: chat.id,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: DateTime(2026, 11, 6, 13, 40),
+    notes: PageNotes.together,
+  );
+
+  /// The picker's first change, around its build: a line the first commit
+  /// takes out and one it puts in, then one the second commit wrote.
+  static const pickChange = ReviewChange(
+    id: 'c1',
+    oldStart: 10,
+    oldCount: 4,
+    newStart: 10,
+    newCount: 5,
+    commits: [first, second],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 10,
+        newLine: 10,
+        text: '  Widget build(BuildContext context, WidgetRef ref) {',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 11,
+        newLine: 11,
+        text: '    final models = ref.watch(modelsProvider);',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.removed,
+        oldLine: 12,
+        text: '    return ModelList(models);',
+        commit: first,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 12,
+        text: '    final picked = ref.watch(pickedProvider);',
+        commit: first,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 13,
+        text: '    return ModelList(models, picked: picked);',
+        commit: second,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 13,
+        newLine: 14,
+        text: '  }',
+      ),
+    ],
+  );
+
+  /// The picker's second change, 26 lines after the first, which the
+  /// second commit wrote: two lines into its pick.
+  static const keepChange = ReviewChange(
+    id: 'c2',
+    oldStart: 40,
+    oldCount: 3,
+    newStart: 41,
+    newCount: 5,
+    commits: [second],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 40,
+        newLine: 41,
+        text: '  void pick(Model model) {',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 42,
+        text: '    if (model == state) return;',
+        commit: second,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 43,
+        text: '    state = model;',
+        commit: second,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 41,
+        newLine: 44,
+        text: '    _keep(model);',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 42,
+        newLine: 45,
+        text: '  }',
+      ),
+    ],
+  );
+
+  /// The picker's 45 lines at the review's head, as its two changes leave
+  /// them, the others made up, each saying its number.
+  static final pickerAtHead = [
+    for (var number = 1; number <= 45; number++)
+      switch (number) {
+        10 => '  Widget build(BuildContext context, WidgetRef ref) {',
+        11 => '    final models = ref.watch(modelsProvider);',
+        12 => '    final picked = ref.watch(pickedProvider);',
+        13 => '    return ModelList(models, picked: picked);',
+        14 || 45 => '  }',
+        41 => '  void pick(Model model) {',
+        42 => '    if (model == state) return;',
+        43 => '    state = model;',
+        44 => '    _keep(model);',
+        _ => "  // The picker's line $number.",
+      },
+  ];
+
+  /// The picker's test, added whole by the second commit.
+  static const testChange = ReviewChange(
+    id: 'c3',
+    newStart: 1,
+    newCount: 3,
+    commits: [second],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 1,
+        text: 'void main() {',
+        commit: second,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 2,
+        text: "  test('Given a model picked, …', () {});",
+        commit: second,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 3,
+        text: '}',
+        commit: second,
+      ),
+    ],
+  );
+
+  static final firstCommit = ReviewCommit(
+    sha: first,
+    subject: 'feat: Pick a model by its name',
+    author: 'app-implementer',
+    at: DateTime.utc(2026, 11, 6, 16, 10),
+    files: const [picker],
+    changes: const ['c1'],
+  );
+
+  static final secondCommit = ReviewCommit(
+    sha: second,
+    subject: 'fix: Keep the picked model once',
+    author: 'app-implementer',
+    at: DateTime.utc(2026, 11, 6, 16, 30),
+    files: const [picker, pickerTest],
+    changes: const ['c1', 'c2', 'c3'],
+  );
+
+  /// Where it stands with [marked] reviewed, the picker's row [pickerGroup]
+  /// and the commits since your review [since]: each file and commit to
+  /// review while a change of it is left, else reviewed.
+  static ReviewState stateOf({
+    Set<String> marked = const {},
+    ReviewGroup? pickerGroup,
+    List<String> since = const [],
+    String? seenHead = second,
+    Set<String> changed = const {},
+  }) {
+    ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
+        ? ReviewGroup.reviewed
+        : ReviewGroup.toReview;
+    ReviewRow rowOf(String key, List<String> changes, {ReviewGroup? group}) =>
+        ReviewRow(
+          key: key,
+          group: group ?? groupOf(changes),
+          changes: changes.length,
+          marked: changes.where(marked.contains).length,
+        );
+    return ReviewState(
+      head: second,
+      seenHead: seenHead,
+      marked: marked,
+      since: since,
+      changed: changed,
+      files: [
+        rowOf(picker, const ['c1', 'c2'], group: pickerGroup),
+        rowOf(pickerTest, const ['c3']),
+      ],
+      commits: [
+        rowOf(first, const ['c1']),
+        rowOf(second, const ['c1', 'c2', 'c3']),
+      ],
+    );
+  }
+
+  /// The review, standing at [state], as [stateOf] makes it when null;
+  /// with [files], those in place of the picker and its test.
+  static Review reviewOf({ReviewState? state, List<ReviewFile>? files}) =>
+      Review(
+        page: id,
+        branch: 'picker',
+        baseBranch: 'main',
+        base: base,
+        head: second,
+        files:
+            files ??
+            const [
+              ReviewFile(path: picker, changes: [pickChange, keepChange]),
+              ReviewFile(
+                path: pickerTest,
+                status: ReviewFileStatus.added,
+                changes: [testChange],
+              ),
+            ],
+        commits: [firstCommit, secondCommit],
+        state: state ?? stateOf(),
+      );
+
+  /// The review once the third commit landed, its head, as [files] say it
+  /// changed the branch, or with its files as they were.
+  static Review atThird({List<ReviewFile>? files}) {
+    final old = reviewOf();
+    return Review(
+      page: id,
+      branch: old.branch,
+      baseBranch: old.baseBranch,
+      base: base,
+      head: third,
+      files: files ?? old.files,
+      commits: old.commits,
+      state: ReviewState(
+        head: third,
+        seenHead: second,
+        files: old.state.files,
+        commits: old.state.commits,
+      ),
+    );
+  }
+
+  /// Your note on the picker's two new lines in its pick, written on the
+  /// second commit.
+  static final note = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 50),
+    id: 'n1',
+    note: 'n1',
+    words: 'Return before keeping it?',
+    path: '$picker:42-43',
+    text: '    if (model == state) return;\n    state = model;',
+    address: second,
+  );
+
+  /// Your note on the picker's line 20, among the lines folded between its
+  /// changes, written on the second commit.
+  static final foldedNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 56),
+    id: 'n3',
+    note: 'n3',
+    words: 'Is this still used?',
+    path: '$picker:20',
+    text: pickerAtHead[19],
+    address: second,
+  );
+
+  /// Your note on the line the first commit took out, line 12 at the
+  /// review's base.
+  static final removedNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 57),
+    id: 'n4',
+    note: 'n4',
+    words: 'Why not keep the list as it was?',
+    path: '$picker:12',
+    text: '    return ModelList(models);',
+    address: base,
+  );
+
+  /// The agent's reply in your note's thread, on lines 42 to 43.
+  static final reply = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 13, 55),
+    id: 'n2',
+    note: 'n1',
+    words: 'Yes: picking the model you have keeps nothing.',
+  );
+
+  /// The review's view with [thread] as its thread.
+  static AgentPageView viewOf([List<PageEntry> thread = const []]) =>
+      AgentPageView(page: id, version: 0, file: '', thread: thread);
+
+  /// Its card in Design pages' chat.
+  static final card = PageCard(
+    id: 'page:7',
+    at: DateTime(2026, 11, 6, 13, 40),
+    page: id,
+  );
+
+  /// The line of the second commit landing on the review's branch.
+  static final commitLine = PageLine(
+    id: 'page:7:commit',
+    at: DateTime(2026, 11, 6, 16, 30),
+    page: id,
+    entry: PageEntry(
+      kind: PageEntryKind.commit,
+      at: DateTime(2026, 11, 6, 16, 30),
+      address: second,
+      words: 'fix: Keep the picked model once',
+    ),
+  );
+
+  /// Your note's line, as Send notes gave it to the agent.
+  static final noteLine = PageLine(
+    id: 'page:7:n1',
+    at: DateTime(2026, 11, 6, 13, 52),
+    page: id,
+    entry: note,
+  );
+
+  /// A backend with Design pages' chats, the review's [row] on its chat
+  /// with [view] as its thread, [review] as the server reads it, the
+  /// picker as its head holds it, and the review's card in the chat with
+  /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
+  /// listing its page then, else the server refuses it.
+  static FakeBackend backend({
+    AgentPage? row,
+    AgentPageView? view,
+    Review? review,
+    List<ThreadItem> lines = const [],
+    bool listed = true,
+    bool opens = true,
+  }) => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      chat.id: [if (listed) card, ...lines],
+    },
+    decisions: DecisionsPage.decisions,
+    decisionViews: DecisionsPage.views,
+    pages: [if (listed) row ?? ReviewPage.row],
+    pageViews: {id: view ?? viewOf()},
+    reviews: {id: review ?? reviewOf()},
+    reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
+    reviewFiles: {(id, picker, CodeSide.head): pickerAtHead},
+  );
+}

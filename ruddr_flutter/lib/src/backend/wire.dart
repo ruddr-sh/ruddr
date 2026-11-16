@@ -12,6 +12,7 @@ import '../model/found.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -467,6 +468,8 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     chat: ChatId(row.chatId),
     file: row.file,
     latestVersion: row.latestVersion,
+    // A kind the app doesn't know yet is a file's, as before S115.
+    kind: row.kind == wire.PageKind.review ? PageKind.review : PageKind.file,
     openedAt: row.openedAt,
     seenVersion: row.seenVersion,
     replyUnseen: row.replyUnseen,
@@ -492,13 +495,38 @@ AgentPageView agentPageViewOf(
   wire.PageVersion version,
   List<wire.PageEntry> thread, {
   List<String> unread = const [],
-}) {
-  final view = AgentPageView(
+}) => _viewOf(
+  AgentPageView(
     page: PageId(version.pageId),
     version: version.version,
     file: version.file,
     missing: List.unmodifiable(version.missing),
-  ).gainedAll([for (final entry in thread) ?pageEntryOf(entry)]);
+  ),
+  thread,
+  unread: unread,
+);
+
+/// Review [page]'s view as its panel shows it (S115): no version and no
+/// file, its [thread] and [unread] as a version's ([agentPageViewOf]).
+AgentPageView reviewPageViewOf(
+  PageId page,
+  List<wire.PageEntry> thread, {
+  List<String> unread = const [],
+}) => _viewOf(
+  AgentPageView(page: page, version: 0, file: ''),
+  thread,
+  unread: unread,
+);
+
+/// [bare] with [thread]'s entries it knows and [unread].
+AgentPageView _viewOf(
+  AgentPageView bare,
+  List<wire.PageEntry> thread, {
+  required List<String> unread,
+}) {
+  final view = bare.gainedAll([
+    for (final entry in thread) ?pageEntryOf(entry),
+  ]);
   return AgentPageView(
     page: view.page,
     version: view.version,
@@ -525,6 +553,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.drop => PageEntryKind.drop,
     wire.PageEntryKind.back => PageEntryKind.back,
     wire.PageEntryKind.move => PageEntryKind.move,
+    wire.PageEntryKind.commit => PageEntryKind.commit,
     _ => null,
   };
   if (kind == null) return null;
@@ -551,6 +580,98 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
       final chat? => ChatId(chat),
       null => null,
     },
+  );
+}
+
+/// [view] of a review as its page draws it (S115), standing where [state]
+/// says ([reviewStateOf]). A file of a status, or a line of a kind, the app
+/// doesn't know yet reads as a changed file's, or as a line around a change.
+Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
+  page: PageId(view.pageId),
+  source: view.source == wire.ReviewSource.pr
+      ? ReviewSource.pr
+      : ReviewSource.branch,
+  url: view.url,
+  title: view.title,
+  branch: view.branch,
+  baseBranch: view.baseBranch,
+  base: view.base,
+  head: view.head,
+  files: List.unmodifiable([
+    for (final file in view.files)
+      ReviewFile(
+        path: file.path,
+        status: switch (file.status) {
+          wire.ReviewFileStatus.added => ReviewFileStatus.added,
+          wire.ReviewFileStatus.removed => ReviewFileStatus.removed,
+          wire.ReviewFileStatus.renamed => ReviewFileStatus.renamed,
+          _ => ReviewFileStatus.changed,
+        },
+        from: file.from,
+        generated: file.generated,
+        binary: file.binary,
+        changes: List.unmodifiable([
+          for (final change in file.changes)
+            ReviewChange(
+              id: change.id,
+              oldStart: change.oldStart,
+              oldCount: change.oldCount,
+              newStart: change.newStart,
+              newCount: change.newCount,
+              commits: List.unmodifiable(change.commits),
+              lines: List.unmodifiable([
+                for (final line in change.lines)
+                  ReviewLine(
+                    kind: switch (line.kind) {
+                      wire.ReviewLineKind.added => ReviewLineKind.added,
+                      wire.ReviewLineKind.removed => ReviewLineKind.removed,
+                      _ => ReviewLineKind.context,
+                    },
+                    oldLine: line.oldLine,
+                    newLine: line.newLine,
+                    text: line.text,
+                    commit: line.commit,
+                  ),
+              ]),
+            ),
+        ]),
+      ),
+  ]),
+  commits: List.unmodifiable([
+    for (final commit in view.commits)
+      ReviewCommit(
+        sha: commit.sha,
+        subject: commit.subject,
+        author: commit.author,
+        at: commit.at,
+        files: List.unmodifiable(commit.files),
+        changes: List.unmodifiable(commit.changes),
+      ),
+  ]),
+  state: reviewStateOf(state),
+);
+
+/// [state] of a review as its page draws it (S115): a row of a group the app
+/// doesn't know yet stands to review.
+ReviewState reviewStateOf(wire.ReviewState state) {
+  ReviewRow rowOf(wire.ReviewRow row) => ReviewRow(
+    key: row.key,
+    group: switch (row.group) {
+      wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
+      wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
+      _ => ReviewGroup.toReview,
+    },
+    changes: row.changes,
+    marked: row.marked,
+  );
+  return ReviewState(
+    head: state.head,
+    seenHead: state.seenHead,
+    marked: Set.unmodifiable(state.marked),
+    since: List.unmodifiable(state.since),
+    files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
+    commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),
+    changed: Set.unmodifiable(state.changed),
   );
 }
 
@@ -1113,7 +1234,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
                   PageEntryKind.version ||
                   PageEntryKind.drop ||
                   PageEntryKind.back ||
-                  PageEntryKind.move,
+                  PageEntryKind.move ||
+                  PageEntryKind.commit,
             ),
       ) =>
         PageLine(id: id, at: at, page: PageId(page), entry: entry),

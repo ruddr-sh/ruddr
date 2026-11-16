@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/page.dart' show AgentPage, PageId;
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
 import '../phone/phone_shell.dart';
@@ -24,8 +25,10 @@ import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
+import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
+import 'review_toast.dart';
 import 'roles_view.dart';
 import 'save_template.dart';
 import 'status_bar.dart';
@@ -111,6 +114,28 @@ class ChatActions {
   void delete(ChatId chat) =>
       _ask((backend) => backend.deleteChat(chat), 'while deleting a chat');
 
+  /// Review (A101; review.md, *A page of its chat*): opens the review of
+  /// [chat]'s branch in its Pages, given the window, the chat shown first;
+  /// one the server refuses, as a branch with no commit beyond its base,
+  /// says why in its toast, in the server's words.
+  void review(ChatId chat) {
+    _ref.read(openChatIdProvider.notifier).open(chat);
+    _ask((backend) async {
+      final PageId page;
+      try {
+        page = await backend.openReview(chat);
+      } on Refused catch (refusal) {
+        _ref.read(reviewToastProvider.notifier).show(chat, refusal.reason);
+        return;
+      }
+      // Its row, which says it's a review, comes with the pages' list.
+      await _listed(page);
+      _ref.read(sidePanelProvider.notifier)
+        ..openPage(page)
+        ..expand();
+    }, "while opening a chat's review");
+  }
+
   /// Writes coordinator [chat]'s team as team template [name] in [place];
   /// Roles and teams, while it shows, lists it once it's written, and New
   /// team's From as it opens.
@@ -119,6 +144,22 @@ class ChatActions {
     'while saving a team as a template',
     then: () => _ref.read(rolesViewProvider.notifier).reread(),
   );
+
+  /// Once the pages' list holds [page], at most 5 s on.
+  Future<void> _listed(PageId page) async {
+    bool holds(AsyncValue<List<AgentPage>> pages) =>
+        pages.value?.any((each) => each.id == page) ?? false;
+    if (holds(_ref.read(agentPagesProvider))) return;
+    final listed = Completer<void>();
+    final listening = _ref.listen(agentPagesProvider, (_, pages) {
+      if (holds(pages) && !listed.isCompleted) listed.complete();
+    });
+    try {
+      await listed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+    } finally {
+      listening.close();
+    }
+  }
 
   void _ask(
     Future<void> Function(Backend backend) call,
@@ -264,6 +305,13 @@ class ChatMenuPanel extends ConsumerWidget {
           label: 'Start fresh',
           onTap: then(() => actions.startFresh(chat.id)),
         ),
+        // Its branch's review, on the desktop (A101): the phone's is A103.
+        if (!sheet)
+          MenuItem(
+            glyph: Glyphs.review,
+            label: 'Review',
+            onTap: then(() => actions.review(chat.id)),
+          ),
         ?pause,
         if (!sheet) const MenuDivider(),
         MenuItem(

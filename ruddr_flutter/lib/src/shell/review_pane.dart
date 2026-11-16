@@ -1,0 +1,1261 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/page.dart';
+import '../model/review.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/escape_order.dart';
+import '../widgets/glyph.dart';
+import '../widgets/wheel_glide.dart';
+import '../widgets/whole_pixels.dart';
+import 'decision_view.dart' show BackButtonGhost;
+import 'decisions_state.dart';
+import 'margin.dart' show Grow;
+import 'mentions.dart';
+import 'page_pane.dart';
+import 'page_web.dart' show PagePlaces;
+import 'pages_state.dart';
+import 'read_selection.dart';
+import 'review_code.dart';
+import 'review_list.dart';
+import 'review_state.dart';
+import 'side_panel.dart' show sideWidthsProvider;
+import 'side_widths.dart';
+
+/// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
+/// of design page 4, A101), under the side panel's Pages: the page's bar,
+/// with what it reviews, Since your review, the notes' switch and Send
+/// notes, Threads and Note; then, given the window, its list in a column at
+/// the code's left, the code of what it picked, and the page's margin with
+/// its threads beside the code (`#d-chain`); docked at a panel's width, its
+/// list alone, a pick opening its code and its threads there, ‹ going back
+/// to the list (`#d-docked`).
+///
+/// A note on lines is a thread of the page, its card in the margin level
+/// with its lines as a page's notes are with their elements: Ctrl+click on
+/// a line, a drag down the gutter, or with Note on a click, starts one, its
+/// card opening level with them, the box focused (`#d-note`). The lines of
+/// the thread whose card is focused or rested on are ringed, and a click on
+/// them opens its card. Given the window the margin stands while the review
+/// has a thread, until you put it away; docked, while its threads do, as a
+/// page's. The review is seen as it first shows; after that, the commits
+/// that came since your review are a lens on the bar, and Seen takes them
+/// in.
+class ReviewPane extends ConsumerStatefulWidget {
+  const ReviewPane({
+    super.key,
+    required this.page,
+    required this.expanded,
+    this.threads = false,
+    required this.shows,
+    required this.goes,
+    this.active = true,
+    this.onBack,
+  });
+
+  final PageId page;
+  final bool expanded;
+
+  /// Whether its threads stand in the margin, as [SidePanel.pageThreads].
+  final bool threads;
+
+  /// What its margin shows, as a page's column does.
+  final PageShows shows;
+
+  /// How many times you picked where the page goes: each pick takes the
+  /// code to what [shows] names again.
+  final int goes;
+  final bool active;
+
+  /// Back to Pages, in its bar's first place; null for none.
+  final VoidCallback? onBack;
+
+  @override
+  ConsumerState<ReviewPane> createState() => _ReviewPaneState();
+}
+
+class _ReviewPaneState extends ConsumerState<ReviewPane>
+    with TickerProviderStateMixin {
+  /// How far down the code of what shows is. Each pick scrolls its own, as
+  /// the one before cross-fades out with its own; those are kept until
+  /// the next pick finds them gone.
+  late ScrollController _scroll = _scrollOf();
+  final _scrolls = <ScrollController>[];
+  ReviewShows? _scrolled;
+
+  ScrollController _scrollOf() =>
+      WheelGlideController()..addListener(_tellPlaces);
+
+  /// The code's scroll for [shows], a new one once the pick changed.
+  void _scrollFor(ReviewShows? shows) {
+    if (shows == _scrolled) return;
+    _scrolled = shows;
+    _scrolls.removeWhere((each) {
+      if (each.hasClients) return false;
+      each.dispose();
+      return true;
+    });
+    _scrolls.add(_scroll);
+    _scroll = _scrollOf();
+  }
+
+  /// Where each note's lines stand beside the code, as the margin reads
+  /// them, and which of them show.
+  final _places = ValueNotifier<PagePlaces?>(null);
+  Set<String> _showingNotes = const {};
+  final _cards = ValueNotifier<Map<String, Rect>>(const {});
+  final _rested = ValueNotifier<String?>(null);
+
+  /// How far in the margin stands as its threads come and go (motion.md,
+  /// *The page's margin*).
+  late final _marginIn = AnimationController(vsync: this);
+  late final _marginInCurved = Motion.curved(_marginIn);
+  bool _marginInSet = false;
+
+  /// The folds opened, their lines by their keys, and the head they were
+  /// read at; those being read; and the last opened, growing open (S117;
+  /// motion.md, as a fold opens).
+  final _opened = <String, ({List<String> lines, String head})>{};
+  final _reading = <String>{};
+  String? _growing;
+  late final _foldIn = AnimationController(vsync: this, value: 1)
+    ..addListener(() => setState(() {}))
+    ..addStatusListener(_grown);
+  late final _foldInCurved = Motion.curved(_foldIn);
+
+  /// The reviewed changes you opened again from their dividers; those just
+  /// marked, folding into theirs as the code below glides up (motion.md,
+  /// *The review*; page 4, rule 5), each from when it was marked on the
+  /// folds' clock, so that one marked while another folds leaves that one
+  /// folding where it was; and the clock, ticking while any folds.
+  final _unfolded = <String>{};
+  final _foldsFrom = <String, Duration>{};
+  late final Ticker _folds = createTicker(_foldsMoved);
+  Duration _foldsAt = Duration.zero;
+
+  /// Whether the note the panel shows waits for the fold over its lines to
+  /// open, to go to them.
+  bool _toNoteOnceOpen = false;
+
+  bool _noting = false;
+
+  /// The lines a new note takes, kept as its card folds away, whether it
+  /// is being written, and the commit it's written on: the head as it
+  /// started, or the base for lines a change removed.
+  CodeLines? _new;
+  String? _newAt;
+  bool _composing = false;
+  String? _refusal;
+  final _focus = FocusNode();
+
+  /// The code's, which hears Space once you clicked in it.
+  final _codeFocus = FocusNode();
+
+  /// Whether you put the margin away given the window, its threads there.
+  bool _putAway = false;
+
+  late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
+
+  /// Whether the first look said Seen.
+  bool _sawFirst = false;
+
+  /// The rows the code last laid out, where each starts, and how wide it
+  /// was; and the rows as they come to rest, where a pick scrolls to.
+  List<CodeRow> _rows = const [];
+  List<double> _offsets = const [codeTop + codeFoot];
+  List<CodeRow> _settled = const [];
+  List<double> _settledOffsets = const [codeTop + codeFoot];
+  double _codeWidth = 0;
+
+  /// The goes it went for last: the place's, and the panel's.
+  int _wentFor = -1;
+  int _pageWentFor = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _leaveEscapes;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _marginIn.duration = Motion.of(context).medium;
+    _foldIn.duration = Motion.of(context).medium;
+    if (!_marginInSet) {
+      _marginInSet = true;
+      _marginIn.value = _marginShows ? 1 : 0;
+    } else {
+      _moveMargin();
+    }
+  }
+
+  @override
+  void didUpdateWidget(ReviewPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.threads && !oldWidget.threads) _putAway = false;
+    _moveMargin();
+  }
+
+  @override
+  void dispose() {
+    _leaveEscapes();
+    _scroll.dispose();
+    for (final scroll in _scrolls) {
+      scroll.dispose();
+    }
+    _places.dispose();
+    _cards.dispose();
+    _rested.dispose();
+    _marginInCurved.dispose();
+    _marginIn.dispose();
+    _foldInCurved.dispose();
+    _foldIn.dispose();
+    _folds.dispose();
+    _focus.dispose();
+    _codeFocus.dispose();
+    super.dispose();
+  }
+
+  /// The review's notes, as its page's thread holds them.
+  List<PageNote> get _notes =>
+      ref.read(pageViewProvider(widget.page)).value?.notes ??
+      const <PageNote>[];
+
+  /// Whether the margin stands beside the code: while a note is written,
+  /// docked while its threads do, and given the window while the review
+  /// has a thread too, until you put it away.
+  bool get _marginShows =>
+      _composing ||
+      widget.threads ||
+      (widget.expanded && !_putAway && _notes.isNotEmpty);
+
+  void _moveMargin() {
+    if (_marginShows) {
+      if (_marginIn.status != AnimationStatus.forward &&
+          !_marginIn.isCompleted) {
+        unawaited(_marginIn.forward());
+      }
+    } else if (_marginIn.status != AnimationStatus.reverse &&
+        !_marginIn.isDismissed) {
+      unawaited(_marginIn.reverse());
+    }
+  }
+
+  /// Threads: stands the threads in the margin, or puts them away.
+  void _toggleThreads() {
+    final panel = ref.read(sidePanelProvider.notifier);
+    if (_marginShows) {
+      _putThreadsAway();
+    } else {
+      setState(() => _putAway = false);
+      panel.openPageThreads();
+      _moveMargin();
+    }
+  }
+
+  void _putThreadsAway() {
+    setState(() => _putAway = true);
+    _closeComposer();
+    ref.read(sidePanelProvider.notifier).closePageThreads();
+    _moveMargin();
+  }
+
+  /// Escape, a level of the review's own (A79): Since your review back to
+  /// what it lensed over, then, docked, the code back to the list; the
+  /// margin's levels and the page's are the panel's.
+  bool _escape() {
+    if (!mounted || !widget.active || _composing) return false;
+    if (pageUpOf(widget.shows, threads: widget.threads) != PageUp.toPages) {
+      return false;
+    }
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    if (place.shows is ReviewSinceShows ||
+        (!widget.expanded && place.shows != null)) {
+      ref.read(reviewPlaceProvider(widget.page).notifier).back();
+      return true;
+    }
+    return false;
+  }
+
+  /// Starts a note on [lines], its card opening level with them, the box
+  /// focused, the margin coming in for it.
+  void _startNote(CodeLines lines) {
+    if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (review == null) return;
+    setState(() {
+      _new = lines;
+      // What it's on stays as the draft began, whatever head comes while
+      // it's written.
+      _newAt = lines.side == CodeSide.base ? review.base : review.head;
+      _composing = true;
+      _refusal = null;
+    });
+    final panel = ref.read(sidePanelProvider.notifier);
+    if (widget.shows is! PageList) panel.focusOnPage(const PageList());
+    _moveMargin();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _composing) _focus.requestFocus();
+    });
+  }
+
+  void _closeComposer() {
+    if (!_composing) return;
+    setState(() {
+      _composing = false;
+      _refusal = null;
+    });
+    _moveMargin();
+  }
+
+  void _composerGone() {
+    if (mounted && !_composing) setState(() => _new = null);
+  }
+
+  bool _canSend() =>
+      _composing &&
+      _new != null &&
+      ref.read(reviewProvider(widget.page)).hasValue;
+
+  /// Sends [words], the new note's, on the lines it takes at the commit it
+  /// was written on, as the server keeps them; its card is focused once it
+  /// went.
+  Future<void> _send(String words) async {
+    final lines = _new;
+    final at = _newAt;
+    if (!_composing || lines == null || at == null) return;
+    setState(() => _refusal = null);
+    final entry = await ref
+        .read(backendProvider)
+        .noteOnPage(
+          widget.page,
+          version: 0,
+          path: reviewPathOf(lines.file, lines.first, lines.last),
+          text: '',
+          address: at,
+          words: words.trim(),
+        );
+    if (!mounted) return;
+    _closeComposer();
+    if (entry.note case final note?) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
+    }
+  }
+
+  void _notSent(String reason) {
+    if (mounted) setState(() => _refusal = reason);
+  }
+
+  void _toggleNoting() => setState(() => _noting = !_noting);
+
+  /// Where each note's lines stand beside the code, in the margin's points,
+  /// as the code scrolls: level with its first line that shows; none for a
+  /// note on lines the code doesn't show now.
+  void _tellPlaces() {
+    if (!mounted) return;
+    final scrolled = _scroll.hasClients ? _scroll.offset : 0.0;
+    final rects = <String, Rect?>{};
+    final review = ref.read(reviewProvider(widget.page)).value;
+    for (final note in _notes) {
+      final lines = codeLinesOf(note, review);
+      if (lines == null) continue;
+      final at = _rowOf(lines);
+      if (at == null) continue;
+      final count = math.max(1, lines.last - lines.first + 1);
+      rects[note.id] = Rect.fromLTWH(
+        0,
+        marginHead + _offsets[at] - scrolled,
+        _codeWidth,
+        count * codeLineHeight,
+      );
+    }
+    final showing = {for (final entry in rects.entries) entry.key};
+    // The cards follow the code in layout alone, but for one that comes or
+    // goes, as a page's do.
+    if (!setEquals(showing, _showingNotes)) {
+      setState(() => _showingNotes = showing);
+    }
+    _places.value = PagePlaces(
+      notes: rects,
+      viewport: Size(_codeWidth, 0),
+      y: scrolled,
+    );
+  }
+
+  /// The first row of [lines] the code shows now; null for none.
+  int? _rowOf(CodeLines lines) {
+    final at = _rows.indexWhere((row) => isIn(row, lines));
+    return at < 0 ? null : at;
+  }
+
+  /// Takes the code to the first row [which] picks, as the code comes to
+  /// rest, a third down, gliding there as the thread does (motion.md, *The
+  /// thread*), at once under reduced motion; once it's laid out.
+  void _goToRow(bool Function(CodeRow row) which) {
+    final at = _settled.indexWhere(which);
+    if (!_scroll.hasClients || at < 0 || at >= _settledOffsets.length) return;
+    final position = _scroll.position;
+    final room =
+        position.maxScrollExtent + _settledOffsets.last - _offsets.last;
+    final double to = (_settledOffsets[at] - position.viewportDimension / 3)
+        .clamp(0.0, math.max(0.0, room));
+    final motion = Motion.of(context);
+    if (motion.medium == Duration.zero) {
+      _scroll.jumpTo(to);
+    } else {
+      unawaited(
+        _scroll.animateTo(to, duration: motion.medium, curve: Motion.curve),
+      );
+    }
+  }
+
+  /// Marks the change in front of you and goes to the next one left: in
+  /// what the code shows, then the next file's, as the pill's button and
+  /// Space do (page 4, rules 5 and 6).
+  void _markAndGo(Review review, List<ReviewSection> sections) {
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    final front = standingIn(sections, review.state.marked, place.at).at;
+    if (front == null) return;
+    unawaited(_mark([front.id], true));
+    final marked = {...review.state.marked, front.id};
+    final all = [for (final section in sections) ...section.changes];
+    final after = all
+        .skip(all.indexOf(front) + 1)
+        .where((change) => !marked.contains(change.id))
+        .firstOrNull;
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    if (after != null) return places.go(after.id);
+    // A file's done: on to the next file with a change left.
+    final current = switch (place.shows) {
+      ReviewFileShows(:final path) => path,
+      null => sections.firstOrNull?.file.path,
+      _ => null,
+    };
+    if (current != null) {
+      if (nextFileLeft(review, current, marked) case final file?) {
+        places.showFile(file.path);
+        final first = file.changes
+            .where((change) => !marked.contains(change.id))
+            .firstOrNull;
+        if (first != null) places.go(first.id);
+        return;
+      }
+    }
+    final left = standingIn(sections, marked, front.id).at;
+    if (left != null) places.go(left.id);
+  }
+
+  Future<void> _mark(List<String> changes, bool marked) => _quietly(
+    ref.read(backendProvider).markReview(widget.page, changes, marked),
+    "while marking a review's changes",
+  );
+
+  /// Opens [row], a fold or a reviewed change's divider, growing its lines
+  /// open from it (motion.md, *The review*): a fold's read at its end
+  /// first, a reviewed change's its own. One being read, or open at this
+  /// head, stays as it is.
+  Future<void> _open(CodeRow row) async {
+    switch (row) {
+      case CodeFold():
+        return _openFold(row);
+      case CodeReviewed(:final change, :final key):
+        setState(() {
+          _unfolded.add(change.id);
+          _growing = key;
+        });
+        unawaited(_foldIn.forward(from: 0));
+      default:
+    }
+  }
+
+  Future<void> _openFold(CodeFold fold) async {
+    final key = fold.key;
+    final head = ref.read(reviewProvider(widget.page)).value?.head;
+    if (_reading.contains(key) || _opened[key]?.head == head) return;
+    setState(() => _reading.add(key));
+    try {
+      final read = await ref
+          .read(backendProvider)
+          .reviewLines(
+            widget.page,
+            fold.file.path,
+            fold.side,
+            fold.from,
+            fold.to,
+          );
+      if (!mounted) return;
+      setState(() {
+        // What was read at an older head no longer stands.
+        _opened.removeWhere((_, value) => value.head != read.head);
+        _opened[key] = (lines: read.lines, head: read.head);
+        _growing = key;
+      });
+      unawaited(_foldIn.forward(from: 0));
+    } catch (error, stack) {
+      _toNoteOnceOpen = false;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while opening a review's fold"),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reading.remove(key));
+    }
+  }
+
+  /// Once a fold has grown open, goes to the note that waited for it.
+  void _grown(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_toNoteOnceOpen) return;
+    _toNoteOnceOpen = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _goToShownNote();
+    });
+  }
+
+  /// Folds the changes just marked, [after] has and [before] hadn't, into
+  /// their dividers as the code below glides up, each from now, those
+  /// already folding going on as they were; those marked as the review came
+  /// stand folded, one marked again folds again, and one whose mark is
+  /// taken back stops folding. Under reduced motion they fold at once.
+  void _marksCame(Set<String>? before, Set<String>? after) {
+    if (before == null || after == null) return;
+    final added = after.difference(before);
+    final taken = before.difference(after);
+    if (added.isEmpty && taken.isEmpty) return;
+    final animates = Motion.of(context).medium > Duration.zero;
+    setState(() {
+      _unfolded.removeAll(added);
+      _foldsFrom.removeWhere((change, _) => taken.contains(change));
+      if (!animates) return;
+      if (!_folds.isActive) {
+        _foldsAt = Duration.zero;
+        unawaited(_folds.start());
+      }
+      for (final change in added) {
+        _foldsFrom[change] = _foldsAt;
+      }
+    });
+  }
+
+  /// The folds' clock ticked to [at]: those done stand folded, and the
+  /// clock stops once none folds.
+  void _foldsMoved(Duration at) {
+    final medium = Motion.of(context).medium;
+    setState(() {
+      _foldsAt = at;
+      _foldsFrom.removeWhere((_, from) => at - from >= medium);
+    });
+    if (_foldsFrom.isEmpty) _folds.stop();
+  }
+
+  /// How far each change folding has folded, on the app's curve.
+  Map<String, double> get _folding {
+    final medium = Motion.of(context).medium.inMicroseconds;
+    return {
+      for (final MapEntry(key: change, value: from) in _foldsFrom.entries)
+        change: medium == 0
+            ? 1
+            : Motion.curve.transform(
+                ((_foldsAt - from).inMicroseconds / medium).clamp(0.0, 1.0),
+              ),
+    };
+  }
+
+  Future<void> _quietly(Future<void> future, String doing) async {
+    try {
+      await future;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(doing),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final page = ref.watch(agentPageProvider(widget.page));
+    final review = ref.watch(reviewProvider(widget.page)).value;
+    final notes =
+        ref.watch(pageViewProvider(widget.page)).value?.notes ??
+        const <PageNote>[];
+    final place = ref.watch(reviewPlaceProvider(widget.page));
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    final expanded = widget.expanded;
+    // The margin follows the review's threads given the window.
+    ref.listen(
+      pageViewProvider(
+        widget.page,
+      ).select((view) => view.value?.notes.isNotEmpty ?? false),
+      (_, _) => _moveMargin(),
+    );
+    ref.listen<Set<String>?>(
+      reviewProvider(
+        widget.page,
+      ).select((review) => review.value?.state.marked),
+      _marksCame,
+    );
+    // The first look is seen as it shows (A101's answer 3).
+    if (review != null &&
+        review.state.seenHead == null &&
+        widget.active &&
+        !_sawFirst) {
+      _sawFirst = true;
+      unawaited(
+        _quietly(
+          ref.read(backendProvider).seeReview(widget.page),
+          'while saying a review was seen',
+        ),
+      );
+    }
+    final shows = review == null
+        ? null
+        : shownOf(review, place, whole: expanded);
+    _scrollFor(shows);
+    final sections = review == null || shows == null
+        ? const <ReviewSection>[]
+        : sectionsOf(review, shows);
+    final marked = review?.state.marked ?? const <String>{};
+    // The folds opened at this head, the last growing open; the changes
+    // reviewed folded but those you opened again, those just marked
+    // folding.
+    final opened = {
+      for (final MapEntry(:key, :value) in _opened.entries)
+        if (value.head == review?.head) key: value.lines,
+    };
+    final rows = codeRowsOf(
+      sections,
+      heads: shows is! ReviewFileShows,
+      marked: marked,
+      unfolded: _unfolded,
+      folding: _folding,
+      opened: opened,
+      growing: switch (_growing) {
+        final key? => (key, _foldInCurved.value),
+        null => null,
+      },
+    );
+    _rows = rows;
+    _offsets = codeOffsetsOf(rows);
+    _settled = codeRowsOf(
+      sections,
+      heads: shows is! ReviewFileShows,
+      marked: marked,
+      unfolded: _unfolded,
+      opened: opened,
+    );
+    _settledOffsets = codeOffsetsOf(_settled);
+    final standing = standingIn(sections, marked, place.at);
+    // A pick of the place takes the code to the change in front of you,
+    // and the panel's to the note it shows, once laid out, and once the
+    // review and its notes are here to go to.
+    final ready =
+        review != null && ref.watch(pageViewProvider(widget.page)).hasValue;
+    if (ready && (place.goes != _wentFor || widget.goes != _pageWentFor)) {
+      final byPlace = place.goes != _wentFor;
+      _wentFor = place.goes;
+      _pageWentFor = widget.goes;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (byPlace) {
+          final front = standing.at;
+          bool frontsIt(CodeRow row) =>
+              row is CodeLine && row.change?.id == front?.id;
+          if (front == null || !_settled.any(frontsIt)) {
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+          } else {
+            _goToRow(frontsIt);
+          }
+        }
+        _goToShownNote();
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tellPlaces());
+    // The lines of the thread focused or rested on, and those a new note
+    // takes.
+    CodeLines? linesOf(String? note) =>
+        switch (notes.where((each) => each.id == note).firstOrNull) {
+          final note? => codeLinesOf(note, review),
+          null => null,
+        };
+    final focused = switch (widget.shows) {
+      PageNoteShows(:final note) => note,
+      _ => null,
+    };
+    final standingOfPage = ref.watch(pageStandingProvider(widget.page));
+    final holder = page?.chat;
+    final chatName = holder == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == holder)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
+    final since = review?.state.since ?? const <String>[];
+    final bar = PageBar(
+      page: page,
+      chatName: chatName,
+      shown: null,
+      expanded: expanded,
+      changes: 0,
+      canSee: since.isNotEmpty,
+      noting: _noting,
+      threads: standingOfPage.threads,
+      listOpen: _marginShows,
+      onSeen: () => unawaited(
+        _quietly(
+          ref.read(backendProvider).seeReview(widget.page),
+          'while saying a review was seen',
+        ),
+      ),
+      onNoting: page?.dropped ?? false ? null : _toggleNoting,
+      onList: _toggleThreads,
+      onBack: widget.onBack,
+      onTitle: null,
+      toSend: ref.watch(pageNotesToSendProvider(widget.page)),
+      title: review == null ? null : reviewTitleOf(review),
+      detail: review == null ? '' : reviewHeadOf(review),
+      lens: since.isEmpty
+          ? null
+          : _SinceLens(
+              count: since.length,
+              on: shows is ReviewSinceShows,
+              onTap: places.since,
+            ),
+    );
+    Widget codeOf(double width) {
+      final head = _CodeHead(
+        review: review,
+        shows: shows,
+        sections: sections,
+        marked: marked,
+        onBack: expanded ? null : places.back,
+        onMarkFile: (path) => unawaited(
+          _quietly(
+            ref.read(backendProvider).markReviewFile(widget.page, path, true),
+            "while marking a review's file",
+          ),
+        ),
+        onMarkCommit: (sha) => unawaited(
+          _quietly(
+            ref.read(backendProvider).markReviewCommit(widget.page, sha, true),
+            "while marking a review's commit",
+          ),
+        ),
+      );
+      final code = Focus(
+        focusNode: _codeFocus,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.space &&
+              review != null) {
+            _markAndGo(review, sections);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: ValueListenableBuilder(
+          valueListenable: _rested,
+          builder: (context, rested, _) => ReviewCode(
+            rows: rows,
+            offsets: _offsets,
+            scroll: _scroll,
+            marked: marked,
+            bright: review == null || shows == null
+                ? null
+                : brightOf(review, shows),
+            front: standing.at?.id,
+            ringed: linesOf(noteOfCard(rested)) ?? linesOf(focused),
+            taken: _composing ? _new : null,
+            noting: _noting,
+            onMark: (change, marked) {
+              _codeFocus.requestFocus();
+              unawaited(_mark([change.id], marked));
+            },
+            onNote: (lines) {
+              _codeFocus.requestFocus();
+              _startNote(lines);
+            },
+            onStand: (change) {
+              _codeFocus.requestFocus();
+              places.stand(change.id);
+            },
+            onOpen: (fold) => unawaited(_open(fold)),
+            onRinged: () {
+              final note = linesOf(noteOfCard(rested)) != null
+                  ? noteOfCard(rested)
+                  : focused;
+              if (note != null) {
+                ref
+                    .read(sidePanelProvider.notifier)
+                    .focusOnPage(PageNoteShows(note));
+              }
+            },
+          ),
+        ),
+      );
+      return SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            head,
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Each pick cross-fades in as the one before goes
+                  // (motion.md, *Side panel*).
+                  AnimatedSwitcher(
+                    duration: Motion.of(context).medium,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: KeyedSubtree(key: ValueKey(shows), child: code),
+                  ),
+                  if (review != null && standing.left > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 14,
+                      child: Center(
+                        child: ReviewPill(
+                          compact: width < ReviewPill.wordsFrom,
+                          place: standing.place,
+                          left: standing.left,
+                          onStep: (by) {
+                            final to = stepIn(
+                              sections,
+                              marked,
+                              standing.at?.id,
+                              by,
+                            );
+                            if (to != null) places.go(to.id);
+                          },
+                          onMarkAndGo: () => _markAndGo(review, sections),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final marginWidth = ref.watch(
+      sideWidthsProvider.select((widths) => widths.margin),
+    );
+    Widget withMargin(double width) => ListenableBuilder(
+      listenable: _marginIn,
+      builder: (context, _) {
+        final grown = _marginInCurved.value;
+        final marginAtRest = SideWidths.marginWithin(marginWidth, room: width);
+        final beside = _marginShows || grown > 0;
+        // As the panel grows to the window, the code may have no room yet.
+        final codeWidth = beside ? math.max(0.0, width - marginAtRest) : width;
+        _codeWidth = codeWidth;
+        final newLines = _new;
+        final newAt = newLines == null ? null : _rowOf(newLines);
+        final scrolled = _scroll.hasClients ? _scroll.offset : 0.0;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: codeWidth,
+              child: codeOf(codeWidth),
+            ),
+            if (beside)
+              Positioned(
+                left: width - marginAtRest * grown,
+                top: 0,
+                bottom: 0,
+                width: marginAtRest,
+                child: ReadSelection(
+                  child: PageMargin(
+                    page: widget.page,
+                    shows: widget.shows,
+                    active: widget.active,
+                    places: _places,
+                    showingNotes: _showingNotes,
+                    showingQuestions: const {},
+                    pageWidth: codeWidth,
+                    laidWidth: marginAtRest,
+                    cards: _cards,
+                    rested: _rested,
+                    onShowVersion: () {},
+                    onClose: _putThreadsAway,
+                    composer: newLines == null || newAt == null
+                        ? null
+                        : (
+                            top: marginHead + _offsets[newAt] - scrolled,
+                            child: Grow(
+                              open: _composing,
+                              onGone: _composerGone,
+                              child: NewNoteCard(
+                                page: widget.page,
+                                agent: agent,
+                                element: reviewLinesLabel(
+                                  reviewPathOf(
+                                    newLines.file,
+                                    newLines.first,
+                                    newLines.last,
+                                  ),
+                                ),
+                                name: null,
+                                focus: _focus,
+                                refusal: _refusal,
+                                ready: _canSend,
+                                onSend: _send,
+                                onNotSent: _notSent,
+                                onClose: _closeComposer,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+
+    final list = review == null
+        ? const SizedBox.shrink()
+        : ReviewList(
+            review: review,
+            keyed: place.key,
+            shows: shows,
+            onKey: places.pick,
+            onFile: places.showFile,
+            onCommit: places.showCommit,
+          );
+    final Widget body = LayoutBuilder(
+      builder: (context, room) {
+        if (expanded) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: reviewListWidth,
+                decoration: BoxDecoration(
+                  color: palette.page,
+                  border: PixelBorder.of(
+                    context,
+                    right: BorderSide(color: palette.line),
+                  ),
+                ),
+                child: list,
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, room) => withMargin(room.maxWidth),
+                ),
+              ),
+            ],
+          );
+        }
+        // Docked, the list alone until a pick opens its code there, the one
+        // cross-fading into the other (motion.md, *Side panel*).
+        return AnimatedSwitcher(
+          duration: Motion.of(context).medium,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: shows == null
+              ? KeyedSubtree(key: const ValueKey('list'), child: list)
+              : KeyedSubtree(
+                  key: const ValueKey('code'),
+                  child: withMargin(room.maxWidth),
+                ),
+        );
+      },
+    );
+    return MentionsFor(
+      chat: page?.chat,
+      child: ColoredBox(
+        color: palette.page,
+        child: Semantics(
+          container: true,
+          label: 'The review',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bar,
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Takes the code to the note the panel shows: its file opening first,
+  /// once, then what folds its lines, a fold or a reviewed change; lines
+  /// outside what the file shows stay where they are.
+  void _goToShownNote() {
+    final note = switch (widget.shows) {
+      PageNoteShows(:final note) => note,
+      _ => null,
+    };
+    if (note == null) return;
+    final found = _notes.where((each) => each.id == note).firstOrNull;
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final lines = found == null ? null : codeLinesOf(found, review);
+    if (lines == null || review == null) return;
+    if (_settled.any((row) => isIn(row, lines))) {
+      return _goToRow((row) => isIn(row, lines));
+    }
+    if (_rows.any((row) => pathAt(row.file, lines.side) == lines.file)) {
+      final folded = _rows.where((row) => foldsIn(row, lines)).firstOrNull;
+      if (folded != null) {
+        _toNoteOnceOpen = true;
+        unawaited(_open(folded));
+      }
+      return;
+    }
+    final file = review.files
+        .where((file) => pathAt(file, lines.side) == lines.file)
+        .firstOrNull;
+    if (file == null) return;
+    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+  }
+}
+
+/// Since your review on the bar (round 2's `.lens`): how many commits came
+/// since you last looked; a click makes their changes the lens, its ground
+/// raised while it is, and again turns it off.
+class _SinceLens extends StatelessWidget {
+  const _SinceLens({
+    required this.count,
+    required this.on,
+    required this.onTap,
+  });
+
+  final int count;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      button: true,
+      toggled: on,
+      label: 'Since your review, $count',
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              color: on ? palette.hoverRaised : null,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: palette.line2),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                // Cut short while the panel grows to the window.
+                Flexible(
+                  child: Text(
+                    'Since your review',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink2,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: FontSizes.xs,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The code's head (round 2's `.cd-h`), as tall as the margin's: docked, ‹
+/// back to the list first; a file's path, what happened to it and how many
+/// of its changes are left, with Mark file reviewed while any is; a
+/// commit's subject and sha, with Mark commit reviewed; Since your
+/// review's commits.
+class _CodeHead extends StatelessWidget {
+  const _CodeHead({
+    required this.review,
+    required this.shows,
+    required this.sections,
+    required this.marked,
+    required this.onBack,
+    required this.onMarkFile,
+    required this.onMarkCommit,
+  });
+
+  final Review? review;
+  final ReviewShows? shows;
+  final List<ReviewSection> sections;
+  final Set<String> marked;
+  final VoidCallback? onBack;
+  final ValueChanged<String> onMarkFile;
+  final ValueChanged<String> onMarkCommit;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final review = this.review;
+    final all = [for (final section in sections) ...section.changes];
+    final left = all.where((change) => !marked.contains(change.id)).length;
+    final counts = '${changesLabel(all.length)}, $left left';
+    final strong = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w500,
+      color: palette.ink,
+    );
+    // What shows, strong, then what it holds, cut short together.
+    final ({String name, TextStyle style, String rest})? what;
+    ({String label, VoidCallback onPressed})? action;
+    switch (shows) {
+      case ReviewFileShows(:final path):
+        final file = review?.fileAt(path);
+        what = (
+          name: path,
+          style: strong,
+          rest: [
+            if (file != null && file.status != ReviewFileStatus.changed)
+              file.status.label,
+            counts,
+          ].join(' · '),
+        );
+        if (left > 0) {
+          action = (
+            label: 'Mark file reviewed',
+            onPressed: () => onMarkFile(path),
+          );
+        }
+      case ReviewCommitShows(:final sha):
+        final commit = review?.commitOf(sha);
+        what = (
+          name: commit?.subject ?? shortSha(sha),
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: '${shortSha(sha)} · $counts',
+        );
+        if (left > 0) {
+          action = (
+            label: 'Mark commit reviewed',
+            onPressed: () => onMarkCommit(sha),
+          );
+        }
+      case ReviewSinceShows():
+        final count = review?.state.since.length ?? 0;
+        what = (
+          name: 'Since your review',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
+        );
+      case null:
+        what = null;
+    }
+    final onBack = this.onBack;
+    return Container(
+      height: marginHead,
+      padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 6, 0, 12, 0),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, room) => Row(
+          spacing: 8,
+          children: [
+            if (onBack != null)
+              BackButtonGhost(label: 'Back to the list', onPressed: onBack),
+            Expanded(
+              child: what == null
+                  ? const SizedBox.shrink()
+                  : Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: what.name, style: what.style),
+                          TextSpan(text: '  ${what.rest}'),
+                        ],
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
+                      ),
+                    ),
+            ),
+            // Its button, its icon alone where the code is narrow, as
+            // docked beside its threads.
+            if (action != null)
+              room.maxWidth < _wordsFrom
+                  ? IconButtonGhost(
+                      glyph: Glyphs.check,
+                      label: action.label,
+                      small: true,
+                      onPressed: action.onPressed,
+                    )
+                  : Button(
+                      label: action.label,
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: action.onPressed,
+                    ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// How wide the code's head is at the least for its button's words.
+  static const _wordsFrom = 400.0;
+}

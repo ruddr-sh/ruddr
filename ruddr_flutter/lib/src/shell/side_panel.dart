@@ -35,6 +35,7 @@ import 'new_chat.dart';
 import 'news.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
+import 'review_pane.dart';
 import 'project_decisions.dart';
 import 'rail.dart';
 import 'reopen.dart';
@@ -1584,6 +1585,25 @@ class _PagesShows extends ConsumerWidget {
           key: const ValueKey(WebPagePane),
           child: WebPagePane(chat: shown.webFrom, expanded: shown.expanded),
         ),
+        // A review is a page of its own kind, its code drawn natively
+        // (A101).
+        (final page?, _)
+            when ref.watch(
+              agentPageProvider(page).select((row) => row?.review ?? false),
+            ) =>
+          KeyedSubtree(
+            key: const ValueKey(ReviewPane),
+            child: ReviewPane(
+              key: ValueKey(page),
+              page: page,
+              expanded: shown.expanded,
+              threads: shown.pageThreads,
+              shows: shown.pageShows,
+              goes: shown.pageGoes,
+              active: active,
+              onBack: pagesBack ? panel.leave : null,
+            ),
+          ),
         (final page?, _) => KeyedSubtree(
           key: const ValueKey(PagePane),
           child: PagePane(

@@ -340,6 +340,16 @@ class PagePicture extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final shown = (page.id, page.latestVersion, dark);
+    // A review has no version to picture (A101): its mark on a plain tile.
+    if (page.review) {
+      return _Picture(
+        shown: shown,
+        bytes: null,
+        plain: true,
+        glyph: Glyphs.review,
+        width: width,
+      );
+    }
     return _Picture(
       shown: shown,
       bytes: ref.watch(pagePictureProvider(shown)).value,
@@ -382,21 +392,23 @@ class ArtifactPicture extends ConsumerWidget {
 /// A picture of a page or an artifact (design page 15's `.th`): [bytes],
 /// known as [shown], [width] wide at 16 by 10, its corners rounded and its
 /// line inside its edge, on the surface until it comes, when it fades in;
-/// [plain], none to come, the web's mark on the well's ground in its place.
-/// It is decoded at about the size it's drawn, not at its own 1,280 by
-/// 800.
+/// [plain], none to come, the web's mark, or [glyph], on the well's ground
+/// in its place. It is decoded at about the size it's drawn, not at its own
+/// 1,280 by 800.
 class _Picture extends StatelessWidget {
   const _Picture({
     required this.shown,
     required this.bytes,
     required this.width,
     this.plain = false,
+    this.glyph = Glyphs.web,
   });
 
   final Object shown;
   final Uint8List? bytes;
   final double width;
   final bool plain;
+  final GlyphData glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -435,11 +447,7 @@ class _Picture extends StatelessWidget {
                           key: const ValueKey('plain'),
                           color: palette.well,
                           child: Center(
-                            child: Glyph(
-                              Glyphs.web,
-                              size: 20,
-                              color: palette.ink4,
-                            ),
+                            child: Glyph(glyph, size: 20, color: palette.ink4),
                           ),
                         )
                       : const SizedBox.expand(key: ValueKey('none'))
@@ -1143,7 +1151,8 @@ class _RowGround extends HookWidget {
 /// span`): its version, what stands it where it is ([standsLabel]), and,
 /// for another chat's, that chat.
 List<String> _metaOf(ListedPage listed, String? chat) => [
-  'v${listed.page.latestVersion}',
+  // A review has no version (A101).
+  if (listed.page.review) 'Review' else 'v${listed.page.latestVersion}',
   ...standsLabel(listed),
   ?chat,
 ];
@@ -1237,7 +1246,11 @@ class _PageRow extends StatelessWidget {
     final palette = Palette.of(context);
     final ListedPage(:page, :at) = listed;
     return ListedRow(
-      leading: Glyph(Glyphs.web, size: 14, color: palette.ink3),
+      leading: Glyph(
+        page.review ? Glyphs.review : Glyphs.web,
+        size: 14,
+        color: palette.ink3,
+      ),
       title: page.titleLabel,
       meta: _metaOf(listed, chat).join(' · '),
       end: at == null

@@ -14,6 +14,7 @@ import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -1062,13 +1063,19 @@ final class ServerBackend implements Backend {
       final shown = view;
       switch (event.kind) {
         case wire.PageViewEventKind.snapshot:
-          final version = event.version;
-          if (version == null) return const <AgentPageView>[];
-          view = agentPageViewOf(
-            version,
-            event.thread ?? const [],
-            unread: event.unread ?? const [],
-          );
+          view = switch (event.version) {
+            final version? => agentPageViewOf(
+              version,
+              event.thread ?? const [],
+              unread: event.unread ?? const [],
+            ),
+            // A review's has no version (S115), its code reviews.get's.
+            null => reviewPageViewOf(
+              id,
+              event.thread ?? const [],
+              unread: event.unread ?? const [],
+            ),
+          };
         case wire.PageViewEventKind.entry:
           final entry = switch (event.entry) {
             final entry? => pageEntryOf(entry),
@@ -1179,6 +1186,84 @@ final class ServerBackend implements Backend {
   @override
   Future<void> readPageNote(PageId id, String note) =>
       _api.readPage(id.value, note);
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageId> openReview(ChatId chat) async {
+    final wire.Page row;
+    try {
+      row = await _api.openReview(chat.value);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return PageId(
+      row.id ?? (throw StateError('the server opened a review with no id')),
+    );
+  }
+
+  /// After a drop, the server's snapshot gives the review again, whole; a
+  /// move of its state before it, or a kind the server adds later, changes
+  /// nothing. The server's answer that ends it, such as that it has no such
+  /// review, comes as its error.
+  @override
+  Stream<Review> watchReview(PageId page) {
+    Review? review;
+    return reconnecting(() => _api.watchReview(page.value), wait: wait).expand((
+      event,
+    ) {
+      final shown = review;
+      switch (event) {
+        case wire.ReviewEvent(
+          kind: wire.ReviewEventKind.snapshot || wire.ReviewEventKind.head,
+          :final view?,
+          :final state?,
+        ):
+          review = reviewOf(view, state);
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
+            when shown != null:
+          review = shown.standing(reviewStateOf(state));
+        default:
+          return const <Review>[];
+      }
+      return [review!];
+    });
+  }
+
+  @override
+  Future<void> markReview(PageId page, List<String> changes, bool marked) =>
+      _refusedIn(() => _api.markReview(page.value, changes, marked));
+
+  @override
+  Future<void> markReviewFile(PageId page, String path, bool marked) =>
+      _refusedIn(() => _api.markReviewFile(page.value, path, marked));
+
+  @override
+  Future<void> markReviewCommit(PageId page, String sha, bool marked) =>
+      _refusedIn(() => _api.markReviewCommit(page.value, sha, marked));
+
+  @override
+  Future<void> seeReview(PageId page) => _api.seenReview(page.value);
+
+  @override
+  Future<ReviewLinesRead> reviewLines(
+    PageId page,
+    String path,
+    CodeSide side,
+    int from,
+    int to,
+  ) async {
+    final read = await _api.reviewLines(
+      page.value,
+      path,
+      switch (side) {
+        CodeSide.base => wire.ReviewSide.base,
+        CodeSide.head => wire.ReviewSide.head,
+      },
+      from,
+      to,
+    );
+    return (first: read.first, lines: read.lines, head: read.head);
+  }
 
   /// After a drop, the server's snapshot gives the state again, whole. A
   /// kind the server adds later changes nothing.
