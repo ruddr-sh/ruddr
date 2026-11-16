@@ -32,7 +32,8 @@ part of 'decision_service.dart';
 /// together (S81): kept, with your notes on its questions, until you send
 /// them, and deleted if you like meanwhile. A page opened again from
 /// another chat of its project moves there, its questions with it, once
-/// what goes into the chat that held it went in. One opened by mistake
+/// what goes into the chat that held it went in, and says so in both
+/// (S114). One opened by mistake
 /// its agent drops (S83): it leaves its chat's pages, its open questions
 /// withdrawn, and its folder stays, until an open brings it back.
 final class PageService {
@@ -54,6 +55,11 @@ final class PageService {
   /// The latest of your notes and writes in each page's thread, by its
   /// row's id: as 3 for n3.
   final _lastYours = <int, int>{};
+
+  /// The pages an open by another chat's agent moved from each chat, by
+  /// their rows' ids, by that chat's id (S114): their moves' lines stand in
+  /// it ([_chatLinesOf]), as their threads' entries say.
+  final _left = <int, Set<int>>{};
 
   /// Whether the rows kept were read.
   var _isRead = false;
@@ -82,8 +88,14 @@ final class PageService {
   /// leaves it (S81).
   Future<void> _start(List<Page> rows) async {
     _rows.clear();
+    _left.clear();
     for (final row in rows) {
       final thread = await _threadOf(row);
+      for (final entry in thread) {
+        if (entry case {'kind': 'move', 'fromChatId': final int from}) {
+          (_left[from] ??= {}).add(row.id!);
+        }
+      }
       final sent = DecisionService._sendsIn(thread).lastOrNull?.upTo ?? 0;
       // A stop between a drop's or a coming back's entry and its row's
       // write leaves the row behind its thread (S83).
@@ -261,7 +273,10 @@ final class PageService {
   /// their notes, answers, replies and calls follow it, your notes' images
   /// into that chat's folder (S84). Its card stands in that chat from now
   /// on, and what it owes goes to that chat's agent as any note does:
-  /// through its watch, else typed in. Returns its row.
+  /// through its watch, else typed in. Its thread gets an entry of the
+  /// move at that moment, naming both chats, whose line comes into each
+  /// (S114): on the page's card in that chat, and in the one it left where
+  /// its card stood, at the time that chat took it. Returns its row.
   Future<Page> _moveTo(Page row, int chatId) async {
     final moved = await _update(
       row.copyWith(chatId: chatId, heldSince: _decisions._now().toUtc()),
@@ -283,6 +298,15 @@ final class PageService {
       }
     }
     _tellChat(moved, _cardOf(moved));
+    // Its entry keeps when the chat it left took it, where its line stands
+    // there (S114).
+    await _addToThread(moved, {
+      'kind': 'move',
+      'at': moved.heldSince.toIso8601String(),
+      'fromChatId': row.chatId,
+      'toChatId': chatId,
+      'heldSince': row.heldSince.toUtc().toIso8601String(),
+    });
     _decisions._noteCame(chatId);
     // Opened on that chat, it's news for it (S89).
     _decisions.agents?.news(chatId, moved.heldSince);
@@ -1391,16 +1415,20 @@ final class PageService {
   /// took it, then a line for each of your notes and writes, each version
   /// since then, and the drop, never a copy of the talk. A note
   /// or write that waited has its line at the time it was sent, and one
-  /// that waits, or that you deleted, none (S81).
+  /// that waits, or that you deleted, none (S81). Each move that took a
+  /// page from it, to another chat, has its line where the page's card
+  /// stood, and the move that brought one its line on its card (S114).
   Future<List<ChatItem>> _chatLinesOf(int chatId) async {
+    final left = _left[chatId] ?? const <int>{};
     final rows = [
       for (final row in _rows.values)
-        if (row.chatId == chatId) row,
+        if (row.chatId == chatId || left.contains(row.id)) row,
     ];
     final threads = await _eachRead(rows, _threadOf);
     final lines = <ChatItem>[];
     for (final (index, row) in rows.indexed) {
-      lines.add(_cardOf(row));
+      final holds = row.chatId == chatId;
+      if (holds) lines.add(_cardOf(row));
       final thread = threads[index];
       final gone = _deletedIn(thread);
       final sends = DecisionService._sendsIn(thread);
@@ -1409,6 +1437,13 @@ final class PageService {
         if (gone.contains(line['id'])) continue;
         final entry = _entryOf(line);
         told.update(entry.kind, (count) => count + 1, ifAbsent: () => 1);
+        if (entry.fromChatId == chatId) {
+          if (_leftLineOf(row, line, nth: told[entry.kind]!) case final item?) {
+            lines.add(item);
+          }
+          continue;
+        }
+        if (!holds) continue;
         DateTime? sentAt;
         if (entry.kind == PageEntryKind.note ||
             entry.kind == PageEntryKind.write) {
@@ -1438,9 +1473,10 @@ final class PageService {
 
   /// [entry]'s line in the chat that holds [row], at its time, or [at], the
   /// time it was sent, for a note or write that waited (S81): your note's,
-  /// your write's, a version's, or its drop's or its coming back's (S83),
-  /// the [nth] of its kind in the thread, since the chat took it; none for
-  /// a reply, a resolve, or what came before.
+  /// your write's, a version's, its drop's or its coming back's (S83), or
+  /// the move's that brought it there, on its card (S114), the [nth] of its
+  /// kind in the thread, since the chat took it; none for a reply, a
+  /// resolve, or what came before.
   static ChatItem? _lineOf(
     Page row,
     PageEntry entry, {
@@ -1450,28 +1486,55 @@ final class PageService {
     final key = switch (entry.kind) {
       PageEntryKind.note || PageEntryKind.write => entry.id,
       PageEntryKind.version => 'v${entry.version}',
-      PageEntryKind.drop || PageEntryKind.back =>
+      PageEntryKind.drop || PageEntryKind.back || PageEntryKind.move =>
         nth == 1 ? entry.kind.name : '${entry.kind.name}$nth',
       _ => null,
     };
     final time = at ?? entry.at;
     if (key == null || time.isBefore(row.heldSince)) return null;
-    return ChatItem(
-      id: 'page:${row.id}:$key',
-      kind: ChatItemKind.pageLine,
-      truncated: false,
-      running: false,
-      queued: false,
-      pageId: row.id,
-      pageEntry: entry,
-      at: time,
-    );
+    return _pageLineOf(row, entry, key: key, at: time);
   }
 
-  /// Tells the chats' streams [line], of the chat that holds [row].
-  void _tellChat(Page row, ChatItem line) {
+  /// The line of a move, [line] of [row]'s thread and the [nth] move in
+  /// it, in the chat it left (S114): where the page's card stood there, at
+  /// the time that chat took it; null for any other entry.
+  static ChatItem? _leftLineOf(
+    Page row,
+    Map<String, Object?> line, {
+    required int nth,
+  }) => switch (line) {
+    {'kind': 'move', 'fromChatId': int _, 'heldSince': final String since} =>
+      _pageLineOf(
+        row,
+        _entryOf(line),
+        key: nth == 1 ? 'move' : 'move$nth',
+        at: DateTime.parse(since),
+      ),
+    _ => null,
+  };
+
+  /// [entry]'s line of [row] in a chat, as [key] among the page's, at [at].
+  static ChatItem _pageLineOf(
+    Page row,
+    PageEntry entry, {
+    required String key,
+    required DateTime at,
+  }) => ChatItem(
+    id: 'page:${row.id}:$key',
+    kind: ChatItemKind.pageLine,
+    truncated: false,
+    running: false,
+    queued: false,
+    pageId: row.id,
+    pageEntry: entry,
+    at: at,
+  );
+
+  /// Tells the chats' streams [line], of the chat that holds [row], or of
+  /// chat [into] when given.
+  void _tellChat(Page row, ChatItem line, {int? into}) {
     if (!_decisions._chatLines.isClosed) {
-      _decisions._chatLines.add((chatId: row.chatId, line: line));
+      _decisions._chatLines.add((chatId: into ?? row.chatId, line: line));
     }
   }
 
@@ -1487,7 +1550,8 @@ final class PageService {
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
   /// written whole, then tells [get]'s streams, and for your note or write
   /// the chat and its agent, through a watch that waits, else typed in:
-  /// none of them while it waits to be sent (S81). Returns the entry.
+  /// none of them while it waits to be sent (S81). A move's line goes to
+  /// the chat it left too (S114). Returns the entry.
   Future<PageEntry> _addToThread(Page row, Map<String, Object?> entry) async {
     final stamped = await ThreadFile(
       '$_directory/${row.folder}/thread.jsonl',
@@ -1498,14 +1562,20 @@ final class PageService {
         added.kind == PageEntryKind.note || added.kind == PageEntryKind.write;
     final waits = yours && _waits(row, _numberOf(added.id));
     if (!waits) {
-      // A drop's or a coming back's line is the nth of its kind.
+      // A drop's, a coming back's or a move's line is the nth of its kind.
       final nth = switch (added.kind) {
-        PageEntryKind.drop || PageEntryKind.back => (await _threadOf(
+        PageEntryKind.drop ||
+        PageEntryKind.back ||
+        PageEntryKind.move => (await _threadOf(
           row,
         )).where((e) => e['kind'] == entry['kind']).length,
         _ => 1,
       };
       if (_lineOf(row, added, nth: nth) case final line?) _tellChat(row, line);
+      if (_leftLineOf(row, stamped, nth: nth) case final line?) {
+        (_left[added.fromChatId!] ??= {}).add(row.id!);
+        _tellChat(row, line, into: added.fromChatId);
+      }
     }
     if (yours) {
       _decisions._took('page:${row.id}:${added.id}');
@@ -1533,6 +1603,8 @@ final class PageService {
     missing: (line['missing'] as List?)?.cast<String>(),
     upTo: line['upTo'] as int?,
     yours: line['yours'] as bool?,
+    fromChatId: line['fromChatId'] as int?,
+    toChatId: line['toChatId'] as int?,
   );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.

@@ -1064,7 +1064,7 @@ void main() {
                 );
                 clock = DateTime.utc(2026, 11, 12, 9, 20);
                 line = await openAgain(other);
-                await until(() => chatItems().length >= 2);
+                await until(() => chatItems().length >= 3);
                 page = await watchedPage(world, pageId);
               });
 
@@ -1076,7 +1076,7 @@ void main() {
               );
 
               test(
-                'then that chat is told the page\'s card and the line saying it is back, at 09:20.',
+                'then that chat is told the page\'s card, the line saying it moved there, and the line saying it is back, at 09:20.',
                 () {
                   expect(
                     [for (final item in chatItems()) lineOf(item)],
@@ -1084,6 +1084,12 @@ void main() {
                       [
                         'page:$pageId',
                         null,
+                        DateTime.utc(2026, 11, 12, 9, 20),
+                        null,
+                      ],
+                      [
+                        'page:$pageId:move',
+                        PageEntryKind.move,
                         DateTime.utc(2026, 11, 12, 9, 20),
                         null,
                       ],

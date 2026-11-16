@@ -35,6 +35,8 @@ abstract class PageEntry
     this.missing,
     this.upTo,
     this.yours,
+    this.fromChatId,
+    this.toChatId,
   });
 
   factory PageEntry({
@@ -54,6 +56,8 @@ abstract class PageEntry
     List<String>? missing,
     int? upTo,
     bool? yours,
+    int? fromChatId,
+    int? toChatId,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -94,6 +98,8 @@ abstract class PageEntry
       yours: jsonSerialization['yours'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['yours']),
+      fromChatId: jsonSerialization['fromChatId'] as int?,
+      toChatId: jsonSerialization['toChatId'] as int?,
     );
   }
 
@@ -159,6 +165,14 @@ abstract class PageEntry
   /// (`ruddr note resolve`).
   bool? yours;
 
+  /// A move's (S114): the chat it left, whose line there says to which
+  /// chat it went.
+  int? fromChatId;
+
+  /// A move's (S114): the chat it came to, whose line there, on the page's
+  /// card, says from which chat it came.
+  int? toChatId;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -179,6 +193,8 @@ abstract class PageEntry
     List<String>? missing = const _is.$UndefinedList<String>(),
     int? upTo,
     bool? yours,
+    int? fromChatId,
+    int? toChatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -200,6 +216,8 @@ abstract class PageEntry
       if (missing != null) 'missing': missing?.toJson(),
       if (upTo != null) 'upTo': upTo,
       if (yours != null) 'yours': yours,
+      if (fromChatId != null) 'fromChatId': fromChatId,
+      if (toChatId != null) 'toChatId': toChatId,
     };
   }
 
@@ -223,6 +241,8 @@ abstract class PageEntry
       if (missing != null) 'missing': missing?.toJson(),
       if (upTo != null) 'upTo': upTo,
       if (yours != null) 'yours': yours,
+      if (fromChatId != null) 'fromChatId': fromChatId,
+      if (toChatId != null) 'toChatId': toChatId,
     };
   }
 
@@ -252,6 +272,8 @@ class _PageEntryImpl extends PageEntry {
     List<String>? missing,
     int? upTo,
     bool? yours,
+    int? fromChatId,
+    int? toChatId,
   }) : super._(
          id: id,
          kind: kind,
@@ -269,6 +291,8 @@ class _PageEntryImpl extends PageEntry {
          missing: missing,
          upTo: upTo,
          yours: yours,
+         fromChatId: fromChatId,
+         toChatId: toChatId,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -292,6 +316,8 @@ class _PageEntryImpl extends PageEntry {
     List<String>? missing = const _is.$UndefinedList<String>(),
     Object? upTo = _Undefined,
     Object? yours = _Undefined,
+    Object? fromChatId = _Undefined,
+    Object? toChatId = _Undefined,
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -318,6 +344,8 @@ class _PageEntryImpl extends PageEntry {
           : missing,
       upTo: upTo is int? ? upTo : this.upTo,
       yours: yours is bool? ? yours : this.yours,
+      fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
+      toChatId: toChatId is int? ? toChatId : this.toChatId,
     );
   }
 }

@@ -1047,6 +1047,16 @@ draws of it (`lib/src/pages/markdown_page.dart`), which the app opens:
 the chat's Markdown look (GitHub's flavour, as flutter_markdown_plus
 parses it) in both themes, at a reading width, its first heading its title.
 
+One chat holds a page (navigation/p6 A). An open of it by another chat's
+agent moves it there, and says so in both (S114): its thread gets a `move`
+entry at the open's moment, naming the chat it left (`fromChatId`) and the
+one it came to (`toChatId`), and keeping when the chat it left took it.
+Its line comes into the chat it came to with the page's card, at the same
+moment, and into the chat it left where its card stood there, at that
+time, both chats' streams told; the card itself stands in that chat no
+longer.
+An open by the chat that holds it moves nothing and writes nothing.
+
 Each version is pictured as it's opened or published, light and dark, its
 top at 1,280 by 800, kept as `picture-light.webp` and `picture-dark.webp`
 beside its `files/` (`lib/src/pages/page_pictures.dart`), and

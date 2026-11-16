@@ -48,3 +48,9 @@ fields:
   ### which closes every word of yours in its thread; null for its agent's
   ### (`ruddr note resolve`).
   yours: bool?
+  ### A move's (S114): the chat it left, whose line there says to which
+  ### chat it went.
+  fromChatId: int?
+  ### A move's (S114): the chat it came to, whose line there, on the page's
+  ### card, says from which chat it came.
+  toChatId: int?

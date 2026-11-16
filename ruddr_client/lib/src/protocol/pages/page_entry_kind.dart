@@ -55,6 +55,12 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// open does, its withdrawn questions still withdrawn; its line comes
   /// into the chat at its time.
   back,
+
+  /// An open of the page by another chat's agent, which moved it there
+  /// (S114), naming the chat it left and the one it came to: its line
+  /// comes into both, in the one it came to on the page's card, in the one
+  /// it left where its card stood.
+  move,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -79,6 +85,8 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.drop;
       case 'back':
         return PageEntryKind.back;
+      case 'move':
+        return PageEntryKind.move;
       case 'unknown':
         return PageEntryKind.unknown;
       default:
