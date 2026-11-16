@@ -76,7 +76,9 @@ class ChatList extends ConsumerWidget {
                 final chat? => listedChatOf(chat, chats),
                 null => null,
               };
-    return GlideColumn(
+    // Leaving the list brings your chat back, even with Ctrl held, which
+    // holds a preview between its rows (L141).
+    final list = GlideColumn(
       gap: Sizes.of(context).rowsGap,
       selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
@@ -99,6 +101,10 @@ class ChatList extends ConsumerWidget {
             ],
           ),
       ],
+    );
+    return MouseRegion(
+      onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
+      child: list,
     );
   }
 }
@@ -192,10 +198,11 @@ Color rowRing(BuildContext context, {required bool ground}) {
 ///
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
 /// it, warms its chat out of sight, and leaving it lets the chat go
-/// (chat/p1, B; A65). While a chat's preview shows in place of yours, the
-/// other rows dim, but its and yours (chat/p2, A). A right-click opens its
-/// menu under the pointer ([RowMenu]). An archived chat's says when it was
-/// archived in place of its latest's time.
+/// (chat/p1, B; A65), which shows as its preview only while Ctrl is held,
+/// held as the pointer goes on (L141). While a chat's preview shows in
+/// place of yours, the other rows dim, but its and yours (chat/p2, A). A
+/// right-click opens its menu under the pointer ([RowMenu]). An archived
+/// chat's says when it was archived in place of its latest's time.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,

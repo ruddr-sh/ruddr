@@ -280,18 +280,53 @@ class WindowBody extends HookConsumerWidget {
     ]);
     final previewGone = _useStatus(previewing).isDismissed;
     final previewed = useRef<Warm?>(null);
+    // With Ctrl held, the preview on screen cross-fades to the next once
+    // that one stands still, yours staying out between them (L141): the
+    // one it leaves fades out where it stood as the next fades in, as yours
+    // and a preview do.
+    final swapping = useAnimationController(duration: motion.medium);
+    swapping.duration = motion.medium;
+    _useStatus(swapping);
+    final outgoing = useRef<Warm?>(null);
+    useEffect(() {
+      void swapped(AnimationStatus status) {
+        if (!status.isCompleted) return;
+        outgoing.value = null;
+        swapping.value = 0;
+      }
+
+      swapping.addStatusListener(swapped);
+      return () => swapping.removeStatusListener(swapped);
+    }, [swapping]);
     if (preview != null) {
+      if (previewed.value case final was? when was != preview && !previewGone) {
+        outgoing.value = was;
+      }
       previewed.value = preview;
     } else if (previewGone || warmth.opened == previewed.value) {
       previewed.value = null;
+      outgoing.value = null;
     }
+    useEffect(() {
+      if (outgoing.value != null) unawaited(swapping.forward(from: 0));
+      return null;
+    }, [preview]);
+    final previewSwaps = useMemoized(() => AnimationMin(previewIn, swapping), [
+      previewIn,
+      swapping,
+    ]);
+    final previewLeaves = useMemoized(
+      () => AnimationMin(previewIn, ReverseAnimation(swapping)),
+      [previewIn, swapping],
+    );
     final shownPreview = previewed.value;
+    final leftPreview = outgoing.value;
     // A key brings yours back, the key going on into what has the focus,
-    // as your composer.
+    // as your composer; but Ctrl, which shows it.
     useEffect(() {
       if (shownPreview == null) return null;
       bool key(KeyEvent event) {
-        if (event is KeyDownEvent) {
+        if (event is KeyDownEvent && !_isCtrl(event.logicalKey)) {
           ref.read(warmChatProvider.notifier).drop();
         }
         return false;
@@ -455,7 +490,9 @@ class WindowBody extends HookConsumerWidget {
             child: _WarmLayer(
               warm: warmth.warm,
               preview: shownPreview,
-              shown: previewIn,
+              shown: leftPreview == null ? previewIn : previewSwaps,
+              left: leftPreview,
+              leaving: previewLeaves,
               yours: yours,
               beside: beside,
               rail: railWidth,
@@ -708,18 +745,28 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.dockedWidth != dockedWidth;
 }
 
+/// Whether [key] is a Ctrl key, which shows a chat's preview (L141).
+bool _isCtrl(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.controlLeft ||
+    key == LogicalKeyboardKey.controlRight ||
+    key == LogicalKeyboardKey.control;
+
 /// What warms as the pointer rests on a chat's row (chat/p1, B; A65), over
 /// the window's body: [warm], out of sight, its view and its panel at the
 /// places and sizes they open at, and [preview], the one shown in place of
 /// yours once what it loaded stands still, [shown] of the way in, as it
-/// fades in or out (design page 6, *A chat on hover*, A). Neither takes a
-/// pointer, a key or the focus, nothing in either is seen, and both tick, so
-/// that a chat at work stays live.
+/// fades in or out (design page 6, *A chat on hover*, A), over [left], the
+/// preview it takes the place of, [leaving] of the way still in, as one
+/// cross-fades to the next (L141). None takes a pointer, a key or the
+/// focus, nothing in any is seen, and all tick, so that a chat at work
+/// stays live.
 class _WarmLayer extends StatelessWidget {
   const _WarmLayer({
     required this.warm,
     required this.preview,
     required this.shown,
+    required this.left,
+    required this.leaving,
     required this.yours,
     required this.beside,
     required this.rail,
@@ -733,6 +780,8 @@ class _WarmLayer extends StatelessWidget {
   final Warm? warm;
   final Warm? preview;
   final Animation<double> shown;
+  final Warm? left;
+  final Animation<double> leaving;
 
   /// Whether yours has its panel docked, which a preview's panel cross-fades
   /// with, and slides in over or out from under otherwise.
@@ -748,27 +797,32 @@ class _WarmLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget placeOf(Warm warm, {required bool previews}) => _WarmPlace(
-      key: ObjectKey(warm),
-      warm: warm,
-      shown: previews ? shown : null,
-      yours: yours,
-      beside: beside,
-      rail: rail,
-      panel: panel,
-      ratio: ratio,
-      frame: frame,
-      reopen: reopen,
-      reopenWidth: reopenWidth,
-    );
+    Widget placeOf(Warm warm, {Animation<double>? shown, Warm? against}) =>
+        _WarmPlace(
+          key: ObjectKey(warm),
+          warm: warm,
+          shown: shown,
+          yours: yours,
+          against: against,
+          beside: beside,
+          rail: rail,
+          panel: panel,
+          ratio: ratio,
+          frame: frame,
+          reopen: reopen,
+          reopenWidth: reopenWidth,
+        );
     final warm = this.warm;
     final preview = this.preview;
+    final left = this.left;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (preview != null) placeOf(preview, previews: true),
-          if (warm != null && warm != preview) placeOf(warm, previews: false),
+          if (left != null && left != preview)
+            placeOf(left, shown: leaving, against: preview),
+          if (preview != null) placeOf(preview, shown: shown, against: left),
+          if (warm != null && warm != preview && warm != left) placeOf(warm),
         ],
       ),
     );
@@ -777,13 +831,15 @@ class _WarmLayer extends StatelessWidget {
 
 /// [warm]'s view and its panel, laid out as the body would lay them out
 /// once it opens: out of sight while [shown] is null, else in place of
-/// yours, [shown] of the way in.
+/// yours, or of [against], the preview it cross-fades with (L141), [shown]
+/// of the way in.
 class _WarmPlace extends HookConsumerWidget {
   const _WarmPlace({
     super.key,
     required this.warm,
     required this.shown,
     required this.yours,
+    required this.against,
     required this.beside,
     required this.rail,
     required this.panel,
@@ -796,6 +852,7 @@ class _WarmPlace extends HookConsumerWidget {
   final Warm warm;
   final Animation<double>? shown;
   final bool yours;
+  final Warm? against;
   final bool beside;
   final Animation<double> rail;
   final Animation<double> panel;
@@ -819,6 +876,19 @@ class _WarmPlace extends HookConsumerWidget {
       sidePanelsProvider.select((panels) => panels[warm.owner]),
     );
     final level = ref.watch(stateViewProvider(warm.chat).select(stateShows));
+    // What it fades with has its panel docked: yours, or the preview it
+    // cross-fades with.
+    final against = this.against;
+    final yours = against == null
+        ? this.yours
+        : ref.watch(
+            sidePanelsProvider.select(
+              (panels) => switch (panels[against.owner]) {
+                final panel? => !panel.expanded,
+                null => false,
+              },
+            ),
+          );
     final wholeWidth = useValueNotifier(0.0);
     final dockedWidth = useValueNotifier(0.0);
     final overhang = useValueNotifier(0.0);

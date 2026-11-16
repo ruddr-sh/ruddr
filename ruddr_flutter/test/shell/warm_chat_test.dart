@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -38,6 +40,11 @@ Finder rowOf(ChatId chat) => find.byWidgetPredicate(
 Finder threadOf(ChatId chat) => find.byWidgetPredicate(
   (widget) => widget is ThreadView && widget.chat.id == chat,
   skipOffstage: false,
+);
+
+/// [chat]'s thread, in sight.
+Finder threadInSight(ChatId chat) => find.byWidgetPredicate(
+  (widget) => widget is ThreadView && widget.chat.id == chat,
 );
 
 /// [chat]'s composer's field, in sight or out of it.
@@ -227,12 +234,13 @@ void main() {
       );
 
       group(
-        "when the pointer rests on Design pages' row until its preview shows and clicks it,",
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and clicks it,",
         () {
           testWidgets(
             'then its page shows in the web view the rest loaded it in.',
             (tester) async {
               final mouse = await searchOverDesignPages(tester, backend, web);
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
               await previewOf(tester, mouse, _designPages);
               final warm = web.shown;
 
@@ -251,6 +259,7 @@ void main() {
             'then its thread is the one drawn as the pointer rested.',
             (tester) async {
               final mouse = await searchOverDesignPages(tester, backend, web);
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
               await previewOf(tester, mouse, _designPages);
               final warm = tester.element(threadOf(_designPages));
 
@@ -266,6 +275,7 @@ void main() {
             tester,
           ) async {
             final mouse = await searchOverDesignPages(tester, backend, web);
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
             await previewOf(tester, mouse, _designPages);
 
             await mouse.down(tester.getCenter(rowOf(_designPages)));
@@ -285,6 +295,7 @@ void main() {
             'then nothing in the window fades in, its preview kept as it showed.',
             (tester) async {
               final mouse = await searchOverDesignPages(tester, backend, web);
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
               await previewOf(tester, mouse, _designPages);
 
               await mouse.down(tester.getCenter(rowOf(_designPages)));
@@ -318,11 +329,12 @@ void main() {
       });
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, "
         "then Search's composer's field keeps the keys.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           expect(
@@ -333,11 +345,12 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, "
         'then Preview stands by its name.',
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           expect(
@@ -351,11 +364,12 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, "
         "then the rail's other rows dim, but its and Search's.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           bool dims(ChatId chat) => tester
@@ -378,10 +392,11 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows and then leaves the row, into the preview, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and then leaves the row, into the preview, "
         "then by motion.md's limit Search shows whole again, the preview gone.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           await mouse.moveTo(tester.getCenter(find.byType(ChatArea)));
@@ -402,10 +417,11 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows and then leaves the row, into the preview, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and then leaves the row, into the preview, "
         "then halfway out its view and Search's both show, each in part.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           await mouse.moveTo(tester.getCenter(find.byType(ChatArea)));
@@ -421,11 +437,12 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row and its preview starts to show, "
+        "when Ctrl is held and the pointer rests on Design pages' row and its preview starts to show, "
         "then halfway in its view and Search's both show, each in part.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewStarts(tester, mouse, _designPages);
           await tester.pump(midMotion);
 
@@ -443,12 +460,13 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row and its preview starts to show, "
+        "when Ctrl is held and the pointer rests on Design pages' row and its preview starts to show, "
         "then by motion.md's limit its view and its docked panel stand whole in Search's place.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
           final end = tester.getTopRight(find.byType(WindowBody)).dx;
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewStarts(tester, mouse, _designPages);
           final moved = await settle(tester);
 
@@ -467,7 +485,7 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, "
         'then the server hears nothing of its page seen.',
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
@@ -476,6 +494,7 @@ void main() {
             ..pagesSeen.clear();
           await tester.pump();
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           expect(backend.pagesSeen, isEmpty);
@@ -483,12 +502,13 @@ void main() {
       );
 
       testWidgets(
-        "when the pointer rests on Design pages' row and its preview starts to show, "
+        "when Ctrl is held and the pointer rests on Design pages' row and its preview starts to show, "
         "then halfway in its panel stands part of the way in from the window's end.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
           final end = tester.getTopRight(find.byType(WindowBody)).dx;
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewStarts(tester, mouse, _designPages);
           final docked = end - tester.getRect(panelOf(_designPages)).width;
           await tester.pump(midMotion);
@@ -501,12 +521,13 @@ void main() {
       );
 
       testWidgets(
-        "when the system turns animations off and the pointer rests on Design pages' row until its preview starts to show, a frame passing before it is clicked, "
+        "when the system turns animations off, Ctrl is held and the pointer rests on Design pages' row until its preview starts to show, a frame passing before it is clicked, "
         'then its panel stood in that frame where it stands once open.',
         (tester) async {
           setReducedMotion(tester);
           final mouse = await searchOverDesignPages(tester, backend, web);
 
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewStarts(tester, mouse, _designPages);
           await tester.pump();
           final atOnce = tester.getRect(panelOf(_designPages));
@@ -517,6 +538,214 @@ void main() {
           expect(atOnce, tester.getRect(panelOf(_designPages)));
         },
       );
+
+      testWidgets(
+        "when the pointer rests on Design pages' row, Ctrl not held, "
+        "then its thread is drawn out of sight, Search's view staying whole.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+
+          await restOn(tester, mouse, _designPages);
+          await settle(tester);
+
+          expect(
+            (
+              warm: threadOf(_designPages).evaluate().length,
+              preview: find.text('Preview').evaluate().length,
+              search: opacityOf(tester, threadOf(_search)),
+            ),
+            (warm: 1, preview: 0, search: 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on Design pages' row and Ctrl is then pressed, "
+        "then its preview stands whole in Search's place.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+          await restOn(tester, mouse, _designPages);
+          await settle(tester);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await settle(tester);
+
+          expect(
+            (
+              preview: find.text('Preview').evaluate().length,
+              view: opacityOf(tester, threadOf(_designPages)),
+              search: opacityOf(tester, threadOf(_search)),
+            ),
+            (preview: 1, view: 1.0, search: 0.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Ctrl is held and the pointer rests on Design pages' row, "
+        "then its preview stands whole in Search's place.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await restOn(tester, mouse, _designPages);
+          await settle(tester);
+
+          expect(
+            (
+              preview: find.text('Preview').evaluate().length,
+              view: opacityOf(tester, threadOf(_designPages)),
+              search: opacityOf(tester, threadOf(_search)),
+            ),
+            (preview: 1, view: 1.0, search: 0.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, and Ctrl is let go, "
+        "then Search shows whole again, the preview gone.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await previewOf(tester, mouse, _designPages);
+
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await settle(tester);
+
+          expect(
+            (
+              search: opacityOf(tester, threadOf(_search)),
+              preview: find.text('Preview').evaluate().length,
+            ),
+            (search: 1.0, preview: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows, then stands between its row and the next, "
+        "then Design pages' preview stays whole in Search's place.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await previewOf(tester, mouse, _designPages);
+          final row = tester.getRect(rowOf(_designPages));
+
+          await mouse.moveTo(Offset(row.center.dx, row.bottom + 1));
+          await settle(tester);
+
+          expect(
+            (
+              preview: find.text('Preview').evaluate().length,
+              view: opacityOf(tester, threadOf(_designPages)),
+              search: opacityOf(tester, threadOf(_search)),
+            ),
+            (preview: 1, view: 1.0, search: 0.0),
+          );
+        },
+      );
+
+      group(
+        "when Ctrl is held, the pointer rests on Design pages' row until its preview shows, then on Observações's while its thread is still read,",
+        () {
+          /// Rests [mouse] on Observações's row, Ctrl held, from Design
+          /// pages' preview, for [warmRest] and a few frames after, its
+          /// thread still read until what it returns completes, which the
+          /// test's own clock runs.
+          Future<Completer<void>> onObservacoes(
+            WidgetTester tester,
+            TestGesture mouse,
+          ) async {
+            final read = Completer<void>();
+            backend.threadReadsWait[_observacoes] = read.future;
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+            await previewOf(tester, mouse, _designPages);
+            await mouse.moveTo(tester.getCenter(rowOf(_observacoes)));
+            await tester.pump(warmRest);
+            await settle(tester);
+            return read;
+          }
+
+          testWidgets(
+            "then Design pages' preview stays whole in Search's place.",
+            (tester) async {
+              final mouse = await searchOverDesignPages(tester, backend, web);
+
+              await onObservacoes(tester, mouse);
+
+              expect(
+                (
+                  preview: find.text('Preview').evaluate().length,
+                  view: opacityOf(tester, threadOf(_designPages)),
+                  search: opacityOf(tester, threadOf(_search)),
+                ),
+                (preview: 1, view: 1.0, search: 0.0),
+              );
+            },
+          );
+
+          testWidgets(
+            "and its thread is then read, "
+            "then halfway through Design pages' preview and Observações's both show, each in part.",
+            (tester) async {
+              final mouse = await searchOverDesignPages(tester, backend, web);
+              final read = await onObservacoes(tester, mouse);
+
+              read.complete();
+              await pumpUntil(tester, threadInSight(_observacoes));
+              await tester.pump(midMotion);
+
+              expect([
+                opacityOf(tester, threadOf(_designPages)),
+                opacityOf(tester, threadOf(_observacoes)),
+              ], everyElement(inExclusiveRange(0, 1)));
+            },
+          );
+
+          testWidgets(
+            "and its thread is then read, "
+            "then by motion.md's limit Observações's preview stands whole in Search's place, Search showing at no frame on the way.",
+            (tester) async {
+              final mouse = await searchOverDesignPages(tester, backend, web);
+              final read = await onObservacoes(tester, mouse);
+
+              read.complete();
+              // Search's view at each frame, as Observações's comes in sight
+              // and then for as long as anything moves.
+              final search = <double>[];
+              Future<void> frame() async {
+                await tester.pump(const Duration(milliseconds: 16));
+                search.add(opacityOf(tester, threadOf(_search)));
+              }
+
+              for (
+                var frames = 0;
+                frames < 60 && threadInSight(_observacoes).evaluate().isEmpty;
+                frames++
+              ) {
+                await frame();
+              }
+              var moved = Duration.zero;
+              while (moving(tester) && moved < const Duration(seconds: 10)) {
+                await frame();
+                moved += const Duration(milliseconds: 16);
+              }
+              await settle(tester);
+
+              expect(
+                (
+                  inTime: moved <= motionLimit,
+                  view: opacityOf(tester, threadOf(_observacoes)),
+                  designPages: threadOf(_designPages).evaluate().length,
+                  searchShown: search.any((opacity) => opacity > 0),
+                ),
+                (inTime: true, view: 1.0, designPages: 0, searchShown: false),
+              );
+            },
+          );
+        },
+      );
     },
   );
 
@@ -524,7 +753,7 @@ void main() {
     'Given Search open from its row, its state open under its header, and Design pages with its decisions page docked in its panel,',
     () {
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows and Escape is pressed, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and Escape is pressed, "
         "then Search's state closes, the preview gone.",
         (tester) async {
           final backend = PagesPage.backend();
@@ -536,6 +765,7 @@ void main() {
           backend.tellState(_search, QuietPage.atRest);
           appIn(tester).read(openStateProvider.notifier).toggle(_search);
           await settle(tester);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -556,39 +786,43 @@ void main() {
   group(
     "Given Search open from its row, and Design pages with its decisions page docked in its panel, its thread sixty turns of yours and their answers, more than its first page holds, no page of it saying the turn it begins in,",
     () {
-      testWidgets("when the pointer rests on Design pages' row, "
-          'then its preview shows.', (tester) async {
-        final from = DateTime(2026, 11, 6, 14);
-        final backend = PagesPage.backend(
-          lines: [
-            for (var turn = 0; turn < 60; turn++) ...[
-              YourMessage(
-                id: 'yours:$turn',
-                at: from.add(Duration(minutes: 2 * turn)),
-                text: 'Is step $turn of the margin done?',
-              ),
-              AgentMessage(
-                id: 'answer:$turn',
-                at: from.add(Duration(minutes: 2 * turn + 1)),
-                text:
-                    'Step $turn is done.\n'
-                    'Its line is drawn in every state.\n'
-                    'The page shows it.',
-              ),
+      testWidgets(
+        "when Ctrl is held and the pointer rests on Design pages' row, "
+        'then its preview shows.',
+        (tester) async {
+          final from = DateTime(2026, 11, 6, 14);
+          final backend = PagesPage.backend(
+            lines: [
+              for (var turn = 0; turn < 60; turn++) ...[
+                YourMessage(
+                  id: 'yours:$turn',
+                  at: from.add(Duration(minutes: 2 * turn)),
+                  text: 'Is step $turn of the margin done?',
+                ),
+                AgentMessage(
+                  id: 'answer:$turn',
+                  at: from.add(Duration(minutes: 2 * turn + 1)),
+                  text:
+                      'Step $turn is done.\n'
+                      'Its line is drawn in every state.\n'
+                      'The page shows it.',
+                ),
+              ],
             ],
-          ],
-        );
-        final mouse = await searchOverDesignPages(
-          tester,
-          backend,
-          FakePageWeb(),
-        );
+          );
+          final mouse = await searchOverDesignPages(
+            tester,
+            backend,
+            FakePageWeb(),
+          );
 
-        await restOn(tester, mouse, _designPages);
-        await settle(tester);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await restOn(tester, mouse, _designPages);
+          await settle(tester);
 
-        expect(find.text('Preview'), findsOneWidget);
-      });
+          expect(find.text('Preview'), findsOneWidget);
+        },
+      );
     },
   );
 
@@ -596,7 +830,7 @@ void main() {
     "Given Design pages opened with its decisions page docked in its panel, and Projects in the rail after it, its project's Overview in the chat area,",
     () {
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows and clicks it, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and clicks it, "
         'then its chat opens once, in the web view the rest loaded its page in.',
         (tester) async {
           final web = FakePageWeb();
@@ -616,6 +850,7 @@ void main() {
             location: tester.getCenter(rowOf(_designPages)),
           );
           addTearDown(mouse.removePointer);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await tester.pump(warmRest);
           await pumpUntil(tester, find.text('Preview'));
           await settle(tester);
@@ -644,7 +879,7 @@ void main() {
     'Given the system turns animations off, and Search open from its row with Design pages, its decisions page docked in its panel, the two alone in the rail,',
     () {
       testWidgets(
-        "when the pointer rests on Design pages' row until its preview shows and Design pages leaves the rail, the pointer where its row was, "
+        "when Ctrl is held and the pointer rests on Design pages' row until its preview shows and Design pages leaves the rail, the pointer where its row was, "
         'then Search shows whole again, the preview gone.',
         (tester) async {
           setReducedMotion(tester);
@@ -658,6 +893,7 @@ void main() {
             backend,
             FakePageWeb(),
           );
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await previewOf(tester, mouse, _designPages);
 
           backend.chats = [

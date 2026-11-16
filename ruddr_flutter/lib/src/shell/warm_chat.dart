@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -40,6 +41,8 @@ class Warmth {
     this.page = false,
     this.opened,
     this.kept = false,
+    this.peeking = false,
+    this.held,
   });
 
   /// The chat that warms, or null while none does.
@@ -58,7 +61,31 @@ class Warmth {
   /// nothing in the window moves as it opens.
   final bool kept;
 
-  Warmth _warming(Warm? warm) => Warmth(warm: warm, opened: opened, kept: kept);
+  /// Whether Ctrl is held, which alone shows [warm] as its preview (L141).
+  final bool peeking;
+
+  /// While Ctrl is held, the chat whose preview showed last, which stays on
+  /// screen as the pointer goes on between rows or to another, until that
+  /// one's stands still (L141); null otherwise.
+  final Warm? held;
+
+  Warmth _warming(Warm? warm, {Warm? held}) => Warmth(
+    warm: warm,
+    opened: opened,
+    kept: kept,
+    peeking: peeking,
+    held: held,
+  );
+
+  Warmth _holding(Warm? held) => Warmth(
+    warm: warm,
+    thread: thread,
+    page: page,
+    opened: opened,
+    kept: kept,
+    peeking: peeking,
+    held: held,
+  );
 }
 
 /// The chat warmed as the pointer rests on its row, and the one that opened
@@ -76,60 +103,132 @@ class WarmChat extends Notifier<Warmth> {
       ..listen(openChatIdProvider, (_, _) => _shows())
       ..listen(railProvider, (_, _) => _shows())
       ..listen(newChatProvider, (_, _) => _shows());
-    return const Warmth();
+    // Ctrl, held or let go, as the keyboard has it after each key (L141).
+    final keyboard = HardwareKeyboard.instance..addHandler(_key);
+    ref.onDispose(() => keyboard.removeHandler(_key));
+    return Warmth(peeking: keyboard.isControlPressed);
+  }
+
+  /// Shows the warm chat while Ctrl is held, and brings yours back as it's
+  /// let go, the preview it held with it; the key goes on to what has the
+  /// focus.
+  bool _key(KeyEvent event) {
+    final peeking = HardwareKeyboard.instance.isControlPressed;
+    if (peeking != state.peeking) {
+      state = Warmth(
+        warm: state.warm,
+        thread: state.thread,
+        page: state.page,
+        opened: state.opened,
+        kept: state.kept,
+        peeking: peeking,
+      );
+    }
+    return false;
   }
 
   /// Warms [chat], in place of the one that warms, as the pointer rests on
-  /// its row, or presses it; not the chat the chat area shows.
+  /// its row, or presses it; not the chat the chat area shows, which comes
+  /// back in place of a preview held. With Ctrl held, the preview on screen
+  /// stays until [chat]'s stands still, and the one held shows again at
+  /// once.
   void rest(ChatId chat) {
     final Object? owner = chat;
-    if (state.warm?.chat == chat || ref.read(panelOwnerProvider) == owner) {
+    if (state.warm?.chat == chat) return;
+    if (ref.read(panelOwnerProvider) == owner) {
+      if (state.held != null) drop();
       return;
     }
-    state = state._warming(Warm(chat));
+    if (state.held case final held? when held.chat == chat) {
+      state = Warmth(
+        warm: held,
+        thread: true,
+        page: true,
+        opened: state.opened,
+        kept: state.kept,
+        peeking: state.peeking,
+      );
+      return;
+    }
+    state = state._warming(Warm(chat), held: _shown());
   }
 
   /// Lets [chat] go, as the pointer leaves its row: its view, its reads
-  /// and its page's web view.
+  /// and its page's web view; with Ctrl held, its preview, once on screen,
+  /// stays, held.
   void leave(ChatId chat) {
-    if (state.warm?.chat == chat) drop();
+    if (state.warm?.chat != chat) return;
+    if (!state.peeking) return drop();
+    state = state._warming(null, held: _shown());
   }
 
   /// Lets [chat] go once its row has left the rail, as a chat that leaves
-  /// the list does, which no pointer can leave any more; out of the frame
-  /// that took the row away, in which nothing it shows may change.
+  /// the list does, which no pointer can leave any more, its preview held
+  /// too; out of the frame that took the row away, in which nothing it
+  /// shows may change.
   void rowGone(ChatId chat) => scheduleMicrotask(() {
-    if (ref.mounted) leave(chat);
+    if (!ref.mounted) return;
+    if (state.held?.chat == chat) state = state._holding(null);
+    if (state.warm?.chat == chat) {
+      state = state._warming(null, held: state.held);
+    }
   });
 
-  /// Lets the chat that warms go, as a key brings yours back.
+  /// Lets the chat that warms go, and the preview held, as a key brings
+  /// yours back, or the pointer leaves the list.
   void drop() {
-    if (state.warm != null) state = state._warming(null);
+    if (state.warm != null || state.held != null) {
+      state = state._warming(null);
+    }
   }
 
   /// Tells that [warm]'s thread stands still, read and drawn.
   void threadStands(Warm warm) {
     if (state.warm != warm || state.thread) return;
-    state = Warmth(
-      warm: warm,
-      thread: true,
-      page: state.page,
-      opened: state.opened,
-      kept: state.kept,
+    _stands(
+      Warmth(
+        warm: warm,
+        thread: true,
+        page: state.page,
+        opened: state.opened,
+        kept: state.kept,
+        peeking: state.peeking,
+        held: state.held,
+      ),
     );
   }
 
   /// Tells that [warm]'s page shows in its panel.
   void pageShows(Warm warm) {
     if (state.warm != warm || state.page) return;
-    state = Warmth(
-      warm: warm,
-      thread: state.thread,
-      page: true,
-      opened: state.opened,
-      kept: state.kept,
+    _stands(
+      Warmth(
+        warm: warm,
+        thread: state.thread,
+        page: true,
+        opened: state.opened,
+        kept: state.kept,
+        peeking: state.peeking,
+        held: state.held,
+      ),
     );
   }
+
+  /// [warmth], the preview held let go once its warm chat's shows in its
+  /// place.
+  void _stands(Warmth warmth) {
+    final warm = warmth.warm!;
+    final panel = ref.read(sidePanelsProvider)[warm.owner];
+    state = warmth.held != null && _previewOf(warmth, panel) == warm
+        ? warmth._holding(null)
+        : warmth;
+  }
+
+  /// The chat whose preview shows, as [previewProvider] has it.
+  Warm? _shown() => _shownOf(state, switch (state.warm) {
+    final warm? => ref.read(sidePanelsProvider)[warm.owner],
+    null => null,
+  });
 
   /// As the chat area comes to show the warm chat, it opens as it stood,
   /// kept as its preview showed it; anything else it shows lets the one
@@ -139,9 +238,19 @@ class WarmChat extends Notifier<Warmth> {
     final warm = state.warm;
     if (warm != null && warm.chat == shows) {
       final panel = ref.read(sidePanelsProvider)[warm.owner];
-      state = Warmth(opened: warm, kept: _previewOf(state, panel) == warm);
+      state = Warmth(
+        opened: warm,
+        kept: _shownOf(state, panel) == warm,
+        peeking: state.peeking,
+      );
     } else if (state.opened case final opened? when opened.chat != shows) {
-      state = Warmth(warm: warm, thread: state.thread, page: state.page);
+      state = Warmth(
+        warm: warm,
+        thread: state.thread,
+        page: state.page,
+        peeking: state.peeking,
+        held: state.held,
+      );
     }
   }
 
@@ -158,19 +267,29 @@ class WarmChat extends Notifier<Warmth> {
 }
 
 /// The warm chat the window shows in place of yours, as its preview (design
-/// page 6, *A chat on hover*, A): once what loaded stands still, its thread
-/// and, while its panel shows a page, the page; null while none shows. A
+/// page 6, *A chat on hover*, A), while Ctrl is held (L141): once what
+/// loaded stands still, its thread and, while its panel shows a page, the
+/// page, and until then the preview held, if any; null while none shows. A
 /// chat whose panel has the whole window warms but shows none, as it would
 /// cover the row you rest on.
 final previewProvider = Provider<Warm?>((ref) {
   final warmth = ref.watch(warmChatProvider);
   final warm = warmth.warm;
-  if (warm == null) return null;
-  return _previewOf(
+  return _shownOf(
     warmth,
-    ref.watch(sidePanelsProvider.select((panels) => panels[warm.owner])),
+    warm == null
+        ? null
+        : ref.watch(sidePanelsProvider.select((panels) => panels[warm.owner])),
   );
 });
+
+/// The chat whose preview shows, [warmth]'s warm chat's panel [panel]: none
+/// but while Ctrl is held, and then the warm chat once it shows, else the
+/// one held.
+Warm? _shownOf(Warmth warmth, SidePanel? panel) {
+  if (!warmth.peeking) return null;
+  return _previewOf(warmth, panel) ?? warmth.held;
+}
 
 /// [warmth]'s warm chat once it shows as its preview, its panel [panel].
 Warm? _previewOf(Warmth warmth, SidePanel? panel) {

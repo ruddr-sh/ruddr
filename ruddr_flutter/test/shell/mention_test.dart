@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -320,7 +321,7 @@ void main() {
 
   testWidgets(
     "Given Search open, and Design pages' thread ending with its coordinator's reply naming its app-reviewer bare, "
-    "when the pointer rests on Design pages' row, "
+    "when Ctrl is held and the pointer rests on Design pages' row, "
     "then its preview draws @app-reviewer as Design pages' app-reviewer's chip.",
     (tester) async {
       await pumpApp(
@@ -342,6 +343,7 @@ void main() {
       );
       addTearDown(mouse.removePointer);
 
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await previewOf(tester, mouse, MentionsPage.designPages.id);
 
       expect(

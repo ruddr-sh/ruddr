@@ -574,7 +574,7 @@ void main() {
 
   testWidgets(
     "Given Search open and Design pages' saved words ending in @app-r, "
-    "when the pointer rests on Design pages' row, "
+    "when Ctrl is held and the pointer rests on Design pages' row, "
     "then its preview's composer shows no list to click.",
     (tester) async {
       final backend = MentionsPage.backend();
@@ -587,6 +587,7 @@ void main() {
       );
       addTearDown(mouse.removePointer);
 
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await previewOf(tester, mouse, MentionsPage.designPages.id);
 
       expect(mentionList.hitTestable(), findsNothing);
