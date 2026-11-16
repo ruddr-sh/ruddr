@@ -544,6 +544,12 @@ class ThreadNotifier extends Notifier<Thread> {
   static Iterable<ThreadItem> _once(List<ThreadItem> items) =>
       {for (final item in items) item.id: item}.values;
 
+  /// What [item] is known by where a page meets what the thread holds: its
+  /// id and its time, as a page's card come back to the chat keeps its id at
+  /// a later time (S114, L146).
+  static (String, int) _taken(ThreadItem item) =>
+      (item.id, item.at.microsecondsSinceEpoch);
+
   void _arrive(ThreadChange change) {
     // A stream that dropped says so until it opens again, with its start or
     // its `resync` (L100); it brings nothing else, and says nothing of the
@@ -597,7 +603,7 @@ class ThreadNotifier extends Notifier<Thread> {
     unawaited(
       _readNewest(
         ref.read(backendProvider),
-        known: [for (final item in state.items) item.id],
+        known: state.items,
         sent: {
           for (final item in state.items)
             if (_onItsWay(item)) item.id,
@@ -908,9 +914,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// was on its way. What came while the window couldn't hear opens in, each
   /// item where its time puts it. All the thread read stays when the page
   /// reaches what the thread held as the page was asked for, the [known]
-  /// ids in their order, and what it held before the first of them the page
-  /// holds stays before the page, though the stream took that one away
-  /// since. Else the thread starts again from the page, so that scrolling up
+  /// items in their order, where one of its items is one of them by its id
+  /// and its time, and what it held before the first of them the page holds
+  /// stays before the page, though the stream took that one away since: a
+  /// page's card come back to the chat keeps its id at a later time, a new
+  /// item there (L146). Else the thread starts again from the page, so that scrolling up
   /// reads what lies between, keeping only what no page holds and what the
   /// stream brought meanwhile. Each call, the page's and the thread's, takes
   /// what its result answered it, as the page's results or those the
@@ -925,7 +933,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// anything, until one comes: the first of a run is reported.
   Future<void> _readNewest(
     Backend backend, {
-    required List<String> known,
+    required List<ThreadItem> known,
     required Set<String> sent,
   }) async {
     final read = _newest = _PageRead();
@@ -954,7 +962,8 @@ class ThreadNotifier extends Notifier<Thread> {
     _older = null;
     _answers.addAll(page.answers);
     final heard = read.heard;
-    final held = {for (final item in page.items) item.id};
+    final held = {for (final item in page.items) _taken(item)};
+    bool holds(ThreadItem item) => held.contains(_taken(item));
     final had = {for (final item in state.items) item.id: item};
     // A page that moved from this chat since the chat took it leaves its
     // card, whichever of the page and the stream brought its move's line;
@@ -976,12 +985,15 @@ class ThreadNotifier extends Notifier<Thread> {
           ?had[item.id],
     ];
     final loaded = state.loaded;
-    final reaches = page.before == null || held.any(known.contains);
+    final reaches = page.before == null || known.any(holds);
     final restarts = loaded && !reaches;
     // What the thread read before the first item of it the page holds stays
     // before the page, in its order.
-    final anchor = loaded && reaches ? known.indexWhere(held.contains) : -1;
-    final before = <String>{if (anchor > 0) ...known.take(anchor)};
+    final anchor = loaded && reaches ? known.indexWhere(holds) : -1;
+    final before = <String>{
+      if (anchor > 0)
+        for (final item in known.take(anchor)) item.id,
+    };
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
     for (final item in state.items) {
