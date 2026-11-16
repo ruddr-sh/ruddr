@@ -70,6 +70,7 @@ abstract class ChatListRow
     this.newsThread,
     this.comingIn,
     this.archivedAt,
+    this.hasArtifacts,
   });
 
   factory ChatListRow({
@@ -117,6 +118,7 @@ abstract class ChatListRow
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
+    bool? hasArtifacts,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -260,6 +262,9 @@ abstract class ChatListRow
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['archivedAt'],
             ),
+      hasArtifacts: jsonSerialization['hasArtifacts'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['hasArtifacts']),
     );
   }
 
@@ -442,6 +447,15 @@ abstract class ChatListRow
   /// foot, the latest archived first; null for every chat not archived.
   DateTime? archivedAt;
 
+  /// Whether its agent's record holds an artifact (S113; pages.md, its
+  /// Pages door with no page): as the server keeps what it read of it for
+  /// its Pages (S103, ChatLinks), each chat's record read once after a
+  /// start, only what was added since it was last read, then true as its
+  /// first artifact goes by in its tail; never false again once true. A
+  /// listing reads no record. Null until the server has read it since it
+  /// started, and from a server before it.
+  bool? hasArtifacts;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -491,6 +505,7 @@ abstract class ChatListRow
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
+    bool? hasArtifacts,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -543,6 +558,7 @@ abstract class ChatListRow
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
     };
   }
 
@@ -597,6 +613,7 @@ abstract class ChatListRow
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
     };
   }
 
@@ -669,6 +686,7 @@ class _ChatListRowImpl extends ChatListRow {
     _i9mwe651.ChatThread? newsThread,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
+    bool? hasArtifacts,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -714,6 +732,7 @@ class _ChatListRowImpl extends ChatListRow {
          newsThread: newsThread,
          comingIn: comingIn,
          archivedAt: archivedAt,
+         hasArtifacts: hasArtifacts,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -766,6 +785,7 @@ class _ChatListRowImpl extends ChatListRow {
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     Object? comingIn = _Undefined,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
+    Object? hasArtifacts = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -850,6 +870,7 @@ class _ChatListRowImpl extends ChatListRow {
       archivedAt: archivedAt is _isc.UndefinedSentinel
           ? this.archivedAt
           : archivedAt,
+      hasArtifacts: hasArtifacts is bool? ? hasArtifacts : this.hasArtifacts,
     );
   }
 }

@@ -137,3 +137,11 @@ fields:
   ### When you archived it (S101; Chat.archivedAt): it waits at the list's
   ### foot, the latest archived first; null for every chat not archived.
   archivedAt: DateTime?
+  ### Whether its agent's record holds an artifact (S113; pages.md, its
+  ### Pages door with no page): as the server keeps what it read of it for
+  ### its Pages (S103, ChatLinks), each chat's record read once after a
+  ### start, only what was added since it was last read, then true as its
+  ### first artifact goes by in its tail; never false again once true. A
+  ### listing reads no record. Null until the server has read it since it
+  ### started, and from a server before it.
+  hasArtifacts: bool?

@@ -15,7 +15,8 @@ import 'headless_chromium.dart';
 /// the app shows: one browser for both of a version's pictures, started
 /// for them and stopped once they're taken, so nothing stays running
 /// between them. The version's kept files are served to it on 127.0.0.1
-/// at a free port, as the app serves them. One version is pictured at a
+/// at a free port, as the app serves them; an artifact's version is its
+/// file's, served from its own folder (S113). One version is pictured at a
 /// time, the rest waiting in turn, and each within [deadline].
 ///
 /// A version that can't be pictured, as on a machine with no Chromium or
@@ -89,15 +90,18 @@ final class PagePictures {
   void take(String folder, String page) => unawaited(_taken(folder, page));
 
   /// [folder]'s picture in its [dark] or light theme, its page at
-  /// `files/[page]`: the one kept, else taken now, in its turn; null for a
-  /// version that can't be pictured.
+  /// `files/[page]`, or at [page] under [root] when it's given, as an
+  /// artifact's file is pictured from its own folder (S113): the one kept,
+  /// else taken now, in its turn; null for a version that can't be
+  /// pictured.
   Future<Uint8List?> of(
     String folder,
     String page, {
     required bool dark,
+    String? root,
   }) async {
     final file = File(fileOf(folder, dark: dark));
-    if (!await file.exists()) await _taken(folder, page);
+    if (!await file.exists()) await _taken(folder, page, root: root);
     return await file.exists() ? file.readAsBytes() : null;
   }
 
@@ -107,14 +111,16 @@ final class PagePictures {
     await _last;
   }
 
-  Future<void> _taken(String folder, String page) {
+  Future<void> _taken(String folder, String page, {String? root}) {
     if (_has(folder) || _failed.contains(folder) || _closed) {
       return Future.value();
     }
     if (_taking[folder] case final taking?) return taking;
     final taking = _last.then((_) async {
       try {
-        if (!_has(folder) && !_closed) await _picture(folder, page);
+        if (!_has(folder) && !_closed) {
+          await _picture(folder, page, root ?? '$folder/files');
+        }
       } finally {
         _taking.removeWhere((taken, _) => taken == folder);
       }
@@ -127,7 +133,8 @@ final class PagePictures {
       File(fileOf(folder, dark: false)).existsSync() &&
       File(fileOf(folder, dark: true)).existsSync();
 
-  Future<void> _picture(String folder, String page) async {
+  /// Pictures [page], served from [root], into [folder].
+  Future<void> _picture(String folder, String page, String root) async {
     final program = chromium;
     if (program == null) {
       _failed.add(folder);
@@ -142,7 +149,7 @@ final class PagePictures {
     HttpServer? server;
     HeadlessChromium? browser;
     try {
-      server = await _serve('$folder/files');
+      server = await _serve(root);
       final url = Uri(
         scheme: 'http',
         host: '127.0.0.1',

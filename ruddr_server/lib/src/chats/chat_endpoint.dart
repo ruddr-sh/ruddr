@@ -20,6 +20,19 @@ class ChatEndpoint extends Endpoint {
   Future<ChatLinks> links(Session session, int chatId) =>
       RuddrServices.chats.links(chatId);
 
+  /// The chat's artifact at [url] pictured in the app's [dark] or light
+  /// theme (S113): the file it was last published from, its top at 1,280
+  /// by 800 as WebP, as a page's version is pictured; kept per artifact and
+  /// version, taken the first time it's asked for, so it may take some
+  /// seconds. Null when the chat lists no such artifact, its file has gone,
+  /// or it can't be pictured.
+  Future<ByteData?> artifactPicture(
+    Session session,
+    int chatId,
+    String url,
+    bool dark,
+  ) => RuddrServices.chats.artifactPicture(chatId, url, dark: dark);
+
   /// Removes the link to [url] from the chat's Pages (S103), on every
   /// device, until it goes by in the chat again. An agent's process is
   /// refused (§20, Only the app speaks for you).

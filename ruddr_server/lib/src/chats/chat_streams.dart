@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../pages/page_pictures.dart';
 import '../threads/thread_service.dart';
+import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
@@ -24,11 +28,22 @@ final class ChatStreams {
     this.decisions,
     this.threads,
     this.approvalLines,
+    this.pictures,
+    this.artifactPictures,
     this.screenWait = const Duration(seconds: 2),
   });
 
   final AgentService agents;
   final TranscriptService transcripts;
+
+  /// What pictures a page's versions (S93), which pictures an artifact's
+  /// too (S113); without it, or without [artifactPictures], an artifact
+  /// has none.
+  final PagePictures? pictures;
+
+  /// The folder an artifact's pictures are kept in (S113), each version's
+  /// in `<its address's path>/v<N>/` under it.
+  final String? artifactPictures;
 
   /// The decisions, whose cards and lines a stream brings as each comes
   /// (§25); without it, a stream brings none.
@@ -83,6 +98,76 @@ final class ChatStreams {
     if (!agents.isLoaded) await agents.loaded;
     _chat(chatId);
     return transcripts.links(chatId);
+  }
+
+  /// The artifact at [url] of chat [chatId] pictured in the app's [dark] or
+  /// light theme (S113; pages.md, A page's picture): the file it was last
+  /// published from, as [links] lists it, its top at 1,280 by 800 as WebP,
+  /// as a page's version is pictured, its file's folder served to the
+  /// browser as the artifact's own files are. Kept per artifact and
+  /// version, taken the first time either theme is asked for, so it may
+  /// take some seconds. Null for one the chat doesn't list, one with no
+  /// file or whose file has gone, and one that can't be pictured.
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't
+  /// have. While the server starts, it waits for the chat rows.
+  Future<ByteData?> artifactPicture(
+    int chatId,
+    String url, {
+    required bool dark,
+  }) async {
+    if (!agents.isLoaded) await agents.loaded;
+    final chat = _chat(chatId);
+    final pictures = this.pictures;
+    final kept = artifactPictures;
+    if (pictures == null || kept == null) return null;
+    final key = linkKey(url);
+    final artifact = (await transcripts.links(
+      chatId,
+    )).artifacts.where((artifact) => artifact.url == key).firstOrNull;
+    final path = artifact?.path;
+    final address = _artifactPath.firstMatch(key ?? '');
+    if (artifact == null || path == null || address == null) return null;
+    // A path the record names from the chat's folder.
+    final file = File(path.startsWith('/') ? path : '${chat.cwd}/$path');
+    if (!await file.exists()) return null;
+    final folder =
+        '$kept/${address[1]}/${address[2]}/v${artifact.version ?? 0}';
+    await Directory(folder).create(recursive: true);
+    final bytes = await pictures.of(
+      folder,
+      file.uri.pathSegments.last,
+      dark: dark,
+      root: file.parent.path,
+    );
+    return bytes == null ? null : ByteData.sublistView(bytes);
+  }
+
+  /// An artifact's address's path, `artifact/<id>` or
+  /// `code/artifact/<id>`, its id as a folder's name can hold it.
+  static final _artifactPath = RegExp(
+    r'^https://claude\.ai/((?:code/)?artifact)/([A-Za-z0-9_-]+)(?=$|[/?#])',
+  );
+
+  /// Project [projectId]'s artifacts (S113; pages.md, The rows keep their
+  /// groups): every one of its chats' as [links] lists them, each naming
+  /// its chat, the newest first, for the project's Pages and for the fold
+  /// of the project's others under a chat's Pages. An artifact two chats
+  /// tell comes once for each. None for a project with no chat here.
+  ///
+  /// While the server starts, it waits for the chat rows.
+  Future<List<ArtifactLink>> projectArtifacts(int projectId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    final listed = await Future.wait([
+      for (final chat in agents.chats.values)
+        if (chat.projectId == projectId) transcripts.links(chat.id!),
+    ]);
+    return [for (final links in listed) ...links.artifacts]..sort((a, b) {
+      final byTime = b.at.compareTo(a.at);
+      if (byTime != 0) return byTime;
+      final byUrl = a.url.compareTo(b.url);
+      return byUrl != 0 ? byUrl : (a.chatId ?? 0).compareTo(b.chatId ?? 0);
+    });
   }
 
   /// [chatId]'s live stream. Its `resync` holds the agent's status, its

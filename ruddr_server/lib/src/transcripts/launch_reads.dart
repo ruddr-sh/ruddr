@@ -134,8 +134,8 @@ typedef BackgroundCommand = ({String command, DateTime since});
 ///
 /// The first read of a chat's transcript reads it whole, which the owner's
 /// hold up to 1.3 GiB of (S91): a stretch longer than [inlineBytes] is read
-/// in an isolate of its own, so the server's loop answers meanwhile, and
-/// only the lines whose bytes hold what the reader looks for are decoded.
+/// apart ([readApart]), so the server's loop answers meanwhile, and only
+/// the lines whose bytes hold what the reader looks for are decoded.
 sealed class BackgroundReader {
   BackgroundReader(this.path, this._scan);
 
@@ -146,9 +146,6 @@ sealed class BackgroundReader {
     AgentKind.codex => CodexCommands(path),
     AgentKind.unknown => null,
   };
-
-  /// The longest stretch read on the server's own loop: about 6 ms of it.
-  static const inlineBytes = 1024 * 1024;
 
   final String path;
 
@@ -185,31 +182,43 @@ sealed class BackgroundReader {
     }
   }
 
-  /// The reads [_readApart] makes at once, at most: each holds a core while
-  /// it lasts, and more would take those the server's loop and the agents
-  /// need (S91's probe: twelve at once on four cores held a page 2.4 s).
-  static const readsApart = 2;
-  static var _apart = 0;
-  static final _waiting = Queue<Completer<void>>();
+  /// [scan] once it has read [path] up to [end], apart: a copy goes there,
+  /// and comes back.
+  static Future<_Scan> _readApart(_Scan scan, String path, int end) =>
+      readApart(() => scan.readTo(path, end));
+}
 
-  /// [scan] once it has read [path] up to [end], in an isolate of its own,
-  /// after the reads before it: a copy goes there, and comes back.
-  static Future<_Scan> _readApart(_Scan scan, String path, int end) async {
-    if (_apart < readsApart) {
-      _apart++;
+/// The longest stretch of a transcript read on the server's own loop
+/// (S91): about 6 ms of it. A longer one is read apart ([readApart]).
+const inlineBytes = 1024 * 1024;
+
+/// The reads [readApart] makes at once, at most, whoever reads: each holds
+/// a core while it lasts, and more would take those the server's loop and
+/// the agents need (S91's probe: twelve at once on four cores held a page
+/// 2.4 s).
+const readsApart = 2;
+var _apart = 0;
+final _waiting = Queue<Completer<void>>();
+
+/// What [read] gives, run in an isolate of its own after the reads apart
+/// before it, [readsApart] at once at most (S91): what it reads with goes
+/// there as a copy, and what it gives comes back. A transcript's background
+/// commands read so (S58), and its links and artifacts (S103, S113).
+Future<T> readApart<T>(FutureOr<T> Function() read) async {
+  if (_apart < readsApart) {
+    _apart++;
+  } else {
+    final turn = Completer<void>();
+    _waiting.add(turn);
+    await turn.future;
+  }
+  try {
+    return await Isolate.run(read);
+  } finally {
+    if (_waiting.isEmpty) {
+      _apart--;
     } else {
-      final turn = Completer<void>();
-      _waiting.add(turn);
-      await turn.future;
-    }
-    try {
-      return await Isolate.run(() => scan.readTo(path, end));
-    } finally {
-      if (_waiting.isEmpty) {
-        _apart--;
-      } else {
-        _waiting.removeFirst().complete();
-      }
+      _waiting.removeFirst().complete();
     }
   }
 }

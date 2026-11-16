@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as img;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:test/test.dart';
 
@@ -10,50 +9,7 @@ import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
-
-/// A page whose whole window is [light] in the light, and [dark] in the
-/// dark, as `prefers-color-scheme` says.
-String pageIn({required String light, required String dark}) =>
-    '''<!doctype html>
-<title>Pictured</title>
-<style>
-  html { background: $light; }
-  @media (prefers-color-scheme: dark) { html { background: $dark; } }
-</style>
-''';
-
-/// The bytes [data] holds.
-Uint8List bytesOf(ByteData data) =>
-    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-
-/// [webp]'s width and height.
-(int, int) sizeOf(Uint8List webp) {
-  final image = img.decodeWebP(webp)!;
-  return (image.width, image.height);
-}
-
-/// The colour [webp] shows at its middle: the nearest of white, black,
-/// yellow and blue.
-String colourOf(Uint8List webp) {
-  final image = img.decodeWebP(webp)!;
-  final pixel = image.getPixel(image.width ~/ 2, image.height ~/ 2);
-  const named = {
-    'white': (255, 255, 255),
-    'black': (0, 0, 0),
-    'yellow': (255, 255, 0),
-    'blue': (0, 0, 255),
-  };
-  int distance((int, int, int) colour) {
-    final (r, g, b) = colour;
-    return (pixel.r - r).abs().toInt() +
-        (pixel.g - g).abs().toInt() +
-        (pixel.b - b).abs().toInt();
-  }
-
-  return named.entries
-      .reduce((a, b) => distance(a.value) <= distance(b.value) ? a : b)
-      .key;
-}
+import 'support/picture_colours.dart';
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
 /// pictured as it's opened or published, light and dark, its top at 1,280

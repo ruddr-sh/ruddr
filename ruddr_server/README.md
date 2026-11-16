@@ -779,6 +779,26 @@ alone, keeps the address on the chat's row (`removedLinks`) with the
 server's time, so neither app lists it, across restarts, until it goes by
 again after that.
 
+A chat's Pages door shows for its artifacts alone too (S113; pages/p2 A):
+its rail row's `hasArtifacts` says whether its record holds one, from that
+same reading. After a start, the rail reads every chat's record once in the
+background, the most recently active first, one chat at a time, and each
+chat made or brought in after it, and again as a chat's tail starts or
+moves to another transcript, whose earlier lines a tail never tells
+(`ChatList.readArtifacts`), so a kept reading reads only what was added;
+then a row turns true, told as a `changed`, as its first artifact goes by
+in its tail, read by the same rules (`tellsArtifact`), a queued message
+not until it goes in. A listing reads no record. A stretch over 1 MiB is
+read in an isolate, two at once at most with the background commands'
+reads (S91's `readApart`). `chat.artifactPicture(chatId, url, dark)` is the
+artifact's file, as the chat's listing names it last published, pictured by
+the pages' Chromium (`PagePictures`), its folder served as the artifact's
+own files are, light and dark at 1,280 by 800; kept in
+`artifacts/<its address's path>/v<N>/` in the server's folder, taken the
+first time it's asked for; null once its file has gone, and for one that
+can't be pictured. `projects.artifacts(projectId)` is every artifact the
+project's chats list, each with its `chatId`, the newest first.
+
 The server keeps no queue for a live agent with nothing waiting (§9.6):
 `agents.send` types the message at once with `terminal.send`, and with
 `interrupt` presses the stop key first, with no wait. Claude Code queues

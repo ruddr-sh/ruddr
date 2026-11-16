@@ -7,6 +7,7 @@ import 'package:markdown/markdown.dart' as md;
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'launch_reads.dart' show inlineBytes, readApart;
 import 'pager.dart' show lastLineEnd;
 
 // A chat's artifacts and links, as its Pages lists them (S103; live.md,
@@ -55,6 +56,13 @@ bool isLocalAddress(Uri url) {
 /// An artifact's address (SPEC §11): `https://claude.ai/artifact/<id>` or
 /// `https://claude.ai/code/artifact/<id>`.
 final _artifact = RegExp(r'^https://claude\.ai/(?:code/)?artifact/[^/?#]+');
+
+/// Whether [item] tells its chat has an artifact (S113), as its Pages reads
+/// the record (S103): a publish's result, Claude's link of one, or a
+/// message's link to one. A queued message tells nothing until it goes in,
+/// as the record's queue tells its Pages nothing.
+bool tellsArtifact(ChatItem item) =>
+    !item.queued && (_Told()..take(item)).artifacts.isNotEmpty;
 
 /// Where a Claude command run in the background prints, as its result
 /// names the file: `Output is being written to: <file>.output`.
@@ -487,11 +495,9 @@ final class ChatLinkReader {
     Map<String, DateTime>? removed,
   ) async {
     if (_loaded.add(chatId)) await _load(chatId);
-    // Every address a command printed, past the pages' cut too.
-    final adapter = adapterFor(kind, wholeToolText: true);
     var read = false;
     for (final path in paths.toSet()) {
-      if (await _readNew(path, adapter)) read = true;
+      if (await _readNew(path, kind)) read = true;
     }
     if (read) await _keep(chatId, paths.toSet());
     // The chat's transcripts together, each link and artifact once.
@@ -520,6 +526,7 @@ final class ChatLinkReader {
           at: made.at,
           path: made.path,
           version: made.version,
+          chatId: chatId,
         ),
     ]..sort((a, b) => _newestFirst(a.at, a.url, b.at, b.url));
     final links = [
@@ -595,11 +602,13 @@ final class ChatLinkReader {
   /// page's `tooLarge` stub.
   static const _maxLine = 32 * 1024 * 1024;
 
-  /// Reads what was added to the transcript at [path] since it was last
-  /// read, its whole lines alone; all of it again when it was written anew,
-  /// shorter than what was read. One that went keeps what it told. Whether
-  /// it read any line.
-  Future<bool> _readNew(String path, TranscriptAdapter adapter) async {
+  /// Reads what was added to the transcript at [path], of a [kind] agent,
+  /// since it was last read, its whole lines alone; all of it again when it
+  /// was written anew, shorter than what was read. One that went keeps what
+  /// it told. A stretch longer than [inlineBytes] is read apart, as a
+  /// record read back whole is (S91, S113), so the server's loop answers
+  /// meanwhile. Whether it read any line.
+  Future<bool> _readNew(String path, AgentKind kind) async {
     final file = File(path);
     if (!await file.exists()) return false;
     final int end;
@@ -612,7 +621,32 @@ final class ChatLinkReader {
     var told = _told[path] ??= _Told();
     if (end < told.readTo) told = _told[path] = _Told();
     if (end == told.readTo) return false;
-    final lines = file
+    _told[path] = end - told.readTo > inlineBytes
+        ? await _readApart(path, kind, told, end)
+        : await _readOn(path, kind, told, end);
+    return true;
+  }
+
+  /// [told] once it has read on through [path] up to [end], apart: a copy
+  /// goes there, and comes back.
+  static Future<_Told> _readApart(
+    String path,
+    AgentKind kind,
+    _Told told,
+    int end,
+  ) => readApart(() => _readOn(path, kind, told, end));
+
+  /// [told] once it has read on through [path], of a [kind] agent, from
+  /// where it was up to [end], each line through the agent's adapter.
+  static Future<_Told> _readOn(
+    String path,
+    AgentKind kind,
+    _Told told,
+    int end,
+  ) async {
+    // Every address a command printed, past the pages' cut too.
+    final adapter = adapterFor(kind, wholeToolText: true);
+    final lines = File(path)
         .openRead(told.readTo, end)
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter());
@@ -625,6 +659,6 @@ final class ChatLinkReader {
       }
     }
     told.readTo = end;
-    return true;
+    return told;
   }
 }

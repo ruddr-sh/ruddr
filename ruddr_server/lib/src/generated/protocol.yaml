@@ -36,6 +36,7 @@ changes:
 chat:
   - page:
   - links:
+  - artifactPicture:
   - removeLink:
   - watch:
   - setDraft:
@@ -98,6 +99,7 @@ notes:
   - image:
 projects:
   - list:
+  - artifacts:
   - watch:
   - make:
   - setColor:

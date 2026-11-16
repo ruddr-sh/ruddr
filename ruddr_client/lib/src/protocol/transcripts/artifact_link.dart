@@ -22,6 +22,7 @@ abstract class ArtifactLink
     required this.at,
     this.path,
     this.version,
+    this.chatId,
   });
 
   factory ArtifactLink({
@@ -30,6 +31,7 @@ abstract class ArtifactLink
     required DateTime at,
     String? path,
     int? version,
+    int? chatId,
   }) = _ArtifactLinkImpl;
 
   factory ArtifactLink.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -39,6 +41,7 @@ abstract class ArtifactLink
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       path: jsonSerialization['path'] as String?,
       version: jsonSerialization['version'] as int?,
+      chatId: jsonSerialization['chatId'] as int?,
     );
   }
 
@@ -59,6 +62,11 @@ abstract class ArtifactLink
   /// when none here tells it.
   int? version;
 
+  /// The chat whose record tells it (S113): in a project's artifacts
+  /// (`projects.artifacts`), the chat each is listed under, an artifact
+  /// two chats tell once in each; null from a server before it.
+  int? chatId;
+
   /// Returns a shallow copy of this [ArtifactLink]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -68,6 +76,7 @@ abstract class ArtifactLink
     DateTime? at,
     String? path,
     int? version,
+    int? chatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -78,6 +87,7 @@ abstract class ArtifactLink
       'at': at.toJson(),
       if (path != null) 'path': path,
       if (version != null) 'version': version,
+      if (chatId != null) 'chatId': chatId,
     };
   }
 
@@ -90,6 +100,7 @@ abstract class ArtifactLink
       'at': at.toJson(),
       if (path != null) 'path': path,
       if (version != null) 'version': version,
+      if (chatId != null) 'chatId': chatId,
     };
   }
 
@@ -108,12 +119,14 @@ class _ArtifactLinkImpl extends ArtifactLink {
     required DateTime at,
     String? path,
     int? version,
+    int? chatId,
   }) : super._(
          url: url,
          title: title,
          at: at,
          path: path,
          version: version,
+         chatId: chatId,
        );
 
   /// Returns a shallow copy of this [ArtifactLink]
@@ -126,6 +139,7 @@ class _ArtifactLinkImpl extends ArtifactLink {
     DateTime? at,
     Object? path = _Undefined,
     Object? version = _Undefined,
+    Object? chatId = _Undefined,
   }) {
     return ArtifactLink(
       url: url ?? this.url,
@@ -133,6 +147,7 @@ class _ArtifactLinkImpl extends ArtifactLink {
       at: at ?? this.at,
       path: path is String? ? path : this.path,
       version: version is int? ? version : this.version,
+      chatId: chatId is int? ? chatId : this.chatId,
     );
   }
 }

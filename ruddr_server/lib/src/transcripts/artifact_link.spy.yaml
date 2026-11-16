@@ -14,3 +14,7 @@ fields:
   ### Its latest publish's number among its own, as `v3` counts it; null
   ### when none here tells it.
   version: int?
+  ### The chat whose record tells it (S113): in a project's artifacts
+  ### (`projects.artifacts`), the chat each is listed under, an artifact
+  ### two chats tell once in each; null from a server before it.
+  chatId: int?

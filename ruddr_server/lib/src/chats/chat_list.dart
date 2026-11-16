@@ -7,6 +7,7 @@ import '../generated/protocol.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
@@ -17,9 +18,11 @@ import 'claude_windows.dart';
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
 /// transcript last changed, the command it runs, when its agent last
-/// answered you and when you last saw it (S82), and when it last had
-/// something for you (S89). Read from the transcripts' end, then kept up
-/// by a live tail per live agent, in memory only (§6).
+/// answered you and when you last saw it (S82), when it last had
+/// something for you (S89), and whether its record holds an artifact
+/// (S113). Read from the transcripts' end, then kept up by a live tail per
+/// live agent, in memory only (§6); its artifacts from what its Pages keeps
+/// of the record ([readArtifacts]).
 ///
 /// A row is read from its transcripts once, then kept current by its tail.
 /// A snapshot reads again only the chats whose transcripts changed since
@@ -99,6 +102,13 @@ final class ChatList {
   /// The chats whose session's start is being read now (S95).
   final _sessionReads = <int>{};
 
+  /// Whether each chat's record is read for its artifacts ([readArtifacts]).
+  var _readsArtifacts = false;
+
+  /// The reads of the chats' records for their artifacts (S113), one chat
+  /// at a time, the next after the last.
+  var _artifactReads = Future<void>.value();
+
   final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
@@ -134,9 +144,53 @@ final class ChatList {
     _asked = asks?.changes.listen(_onAsk);
   }
 
+  /// Reads every chat's record once for its artifacts (S113;
+  /// ChatListRow.hasArtifacts), and each chat made or brought in from then
+  /// on, and again as a chat's tail starts or moves to another transcript,
+  /// whose earlier lines it never tells: in the background, after hc's
+  /// first snapshot, the most
+  /// recently active first, one chat at a time, as its Pages reads it
+  /// (S103), so a chat whose reading is kept reads only what was added
+  /// since. Call it once, after [start].
+  void readArtifacts() {
+    _readsArtifacts = true;
+    _artifactReads = _artifactReads.then((_) => _ready.future).then((
+      _,
+    ) async {
+      for (final row in rows) {
+        await _readArtifacts(row.chatId);
+      }
+    });
+  }
+
+  /// Reads [chatId]'s record for its artifacts after those before it, once
+  /// [readArtifacts] reads them.
+  void _readArtifactsOf(int chatId) {
+    if (!_readsArtifacts) return;
+    _artifactReads = _artifactReads.then((_) => _readArtifacts(chatId));
+  }
+
+  Future<void> _readArtifacts(int chatId) async {
+    if (_closed || !_rows.containsKey(chatId)) return;
+    try {
+      final links = await transcripts.links(chatId);
+      final row = _rows[chatId];
+      // Never false again once true: its tail may have told one meanwhile.
+      if (row == null || row.hasArtifacts == true) return;
+      _update(
+        chatId,
+        row.copyWith(hasArtifacts: links.artifacts.isNotEmpty),
+      );
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s artifacts: $error');
+    }
+  }
+
   Future<void> close() async {
     _closed = true;
     if (!_ready.isCompleted) _ready.complete();
+    // A record being read for its artifacts keeps what it read first.
+    await _artifactReads;
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     await _headlines?.cancel();
@@ -257,6 +311,7 @@ final class ChatList {
           _agentNews(chat.id!, made);
           _setMembers(chat.coordinatorChatId);
           unawaited(_summarize(chat));
+          _readArtifactsOf(chat.id!);
         } else {
           _setAgent(chat.id!, agent);
         }
@@ -523,6 +578,9 @@ final class ChatList {
         );
         // What it left running before, a restart's included.
         _readBackground(chatId);
+        // Its record's artifacts up to where the tail starts, which a tail
+        // of a chat brought in or adopted late reads past (S113).
+        _readArtifactsOf(chatId);
         // What was written after the row was read and before the tail
         // started, which only the transcript's end tells (S96).
         if (agents.chat(chatId) case final chat?) {
@@ -590,6 +648,10 @@ final class ChatList {
           }
         }
         removedIds.forEach(running.remove);
+        // Its first artifact, as its Pages reads the record (S113).
+        if (next.hasArtifacts != true && items.any(tellsArtifact)) {
+          next = next.copyWith(hasArtifacts: true);
+        }
         _update(chatId, next);
         _setRunning(chatId);
         // A session whose start was unread, as a new one before its first
@@ -619,8 +681,11 @@ final class ChatList {
         _background.remove(chatId);
         _setRunning(chatId);
         _readBackground(chatId);
-        // Another session: its own start (S95).
+        // Another session: its own start (S95), and what its record held
+        // of artifacts before the tail took it, as a session brought in
+        // holds them (S113).
         unawaited(_readSessionSince(chatId));
+        _readArtifactsOf(chatId);
       case TailContext(:final reading):
         (_context[chatId] ??= _Context()).take(
           tokens: reading.tokens,
@@ -948,6 +1013,7 @@ final class ChatList {
     _emit(ChatListEventKind.added, _rows[chat.id]!);
     _setMembers(chat.coordinatorChatId);
     unawaited(_summarize(chat));
+    _readArtifactsOf(chat.id!);
   }
 
   /// [coordinatorId]'s members, the oldest first (§19).

@@ -867,6 +867,37 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
               ),
         ),
+        'artifactPicture': _is.MethodConnector(
+          name: 'artifactPicture',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'url': _is.ParameterDescription(
+              name: 'url',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'dark': _is.ParameterDescription(
+              name: 'dark',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chat'] as _islzekqx.ChatEndpoint).artifactPicture(
+                    session,
+                    params['chatId'],
+                    params['url'],
+                    params['dark'],
+                  ),
+        ),
         'removeLink': _is.MethodConnector(
           name: 'removeLink',
           params: {
@@ -2403,6 +2434,25 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
                   .list(session),
+        ),
+        'artifacts': _is.MethodConnector(
+          name: 'artifacts',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .artifacts(
+                    session,
+                    params['projectId'],
+                  ),
         ),
         'make': _is.MethodConnector(
           name: 'make',

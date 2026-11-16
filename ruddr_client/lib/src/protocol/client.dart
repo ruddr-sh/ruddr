@@ -88,6 +88,8 @@ import 'package:ruddr_client/src/protocol/threads/chat_thread.dart'
     as _imjp6pcz;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
+import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
+    as _i5uuxpii;
 import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
     as _ih1mcj77;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
@@ -586,6 +588,26 @@ class EndpointChat extends _isc.EndpointRef {
         'links',
         {'chatId': chatId},
       );
+
+  /// The chat's artifact at [url] pictured in the app's [dark] or light
+  /// theme (S113): the file it was last published from, its top at 1,280
+  /// by 800 as WebP, as a page's version is pictured; kept per artifact and
+  /// version, taken the first time it's asked for, so it may take some
+  /// seconds. Null when the chat lists no such artifact, its file has gone,
+  /// or it can't be pictured.
+  _ida.Future<_idt.ByteData?> artifactPicture(
+    int chatId,
+    String url,
+    bool dark,
+  ) => caller.callServerEndpoint<_idt.ByteData?>(
+    'chat',
+    'artifactPicture',
+    {
+      'chatId': chatId,
+      'url': url,
+      'dark': dark,
+    },
+  );
 
   /// Removes the link to [url] from the chat's Pages (S103), on every
   /// device, until it goes by in the chat again. An agent's process is
@@ -1536,6 +1558,18 @@ class EndpointProjects extends _isc.EndpointRef {
         'projects',
         'list',
         {},
+      );
+
+  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
+  /// chats' records tell, as each chat's Pages lists them, each naming its
+  /// chat, the newest first, for the project's Pages and for the fold of
+  /// the project's others under a chat's Pages. None for a project with no
+  /// chat.
+  _ida.Future<List<_i5uuxpii.ArtifactLink>> artifacts(int projectId) =>
+      caller.callServerEndpoint<List<_i5uuxpii.ArtifactLink>>(
+        'projects',
+        'artifacts',
+        {'projectId': projectId},
       );
 
   /// Every project, in the order they were made, then each one made and

@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
+import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/member_asks.dart';
@@ -36,9 +37,16 @@ final class ChatWorld {
     this.agents,
     this.transcripts,
     this.team,
-    this._withSession,
-  ) : streams = ChatStreams(agents: agents, transcripts: transcripts),
-      asks = MemberAsks(withSession: _withSession, agents: agents) {
+    this._withSession, {
+    PagePictures? pictures,
+    String? artifactPictures,
+  }) : streams = ChatStreams(
+         agents: agents,
+         transcripts: transcripts,
+         pictures: pictures,
+         artifactPictures: artifactPictures,
+       ),
+       asks = MemberAsks(withSession: _withSession, agents: agents) {
     list = ChatList(agents: agents, transcripts: transcripts, asks: asks);
   }
 
@@ -53,7 +61,11 @@ final class ChatWorld {
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
   /// pages are read as it reads them; with [links], what its transcripts
-  /// told of links is kept as it keeps it (S103). [hcTerminals] are the
+  /// told of links is kept as it keeps it (S103). With [readsArtifacts],
+  /// the rail reads each chat's record for its artifacts once its rows
+  /// start, as `run` has it (S113); with [pictures] and
+  /// [artifactPictures], an artifact is pictured by them and kept in that
+  /// folder. [hcTerminals] are the
   /// terminals hc holds as the server starts, as hc sends their records.
   /// [beforeRows]
   /// runs once the agents start, before the rail's rows and their tails, as
@@ -78,6 +90,9 @@ final class ChatWorld {
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     ChatLinkReader? links,
+    bool readsArtifacts = false,
+    PagePictures? pictures,
+    String? artifactPictures,
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
   }) async {
@@ -136,6 +151,8 @@ final class ChatWorld {
       transcripts,
       team,
       withSession,
+      pictures: pictures,
+      artifactPictures: artifactPictures,
     );
     transcripts.start();
     await projects?.start();
@@ -143,6 +160,7 @@ final class ChatWorld {
     await world.asks.start();
     await beforeRows?.call(world);
     world.list.start();
+    if (readsArtifacts) world.list.readArtifacts();
     addTearDown(world.close);
     await until(() => gateway.connected);
     return world;
@@ -186,16 +204,21 @@ final class ChatWorld {
     await agents.close();
   }
 
-  /// Launches [kind] in a scratch folder, its avatar drawn from
+  /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from
   /// [avatarSeed], and waits for it in the fleet.
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? avatarSeed,
+    String? cwd,
   }) async {
-    final folder = await Directory.systemTemp.createTemp('work.');
-    addTearDown(() => folder.delete(recursive: true));
+    var folder = cwd;
+    if (folder == null) {
+      final scratch = await Directory.systemTemp.createTemp('work.');
+      addTearDown(() => scratch.delete(recursive: true));
+      folder = scratch.path;
+    }
     final agent = await agents.launch(
-      LaunchRequest(kind: kind, cwd: folder.path, avatarSeed: avatarSeed),
+      LaunchRequest(kind: kind, cwd: folder, avatarSeed: avatarSeed),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

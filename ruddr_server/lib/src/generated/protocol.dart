@@ -31,6 +31,8 @@ import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
+import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
+    as _im1p91kr;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'agents/agent_error_kind.dart' as _itog65rr;
@@ -675,6 +677,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i5ci4m4n.DecisionMatch>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
+          _is.getType<List<_im1p91kr.ArtifactLink>>,
           _is.getType<List<_ig2k17o8.ProjectFolder>>,
           _is.getType<List<_inchexlm.AgentRole>>,
           _is.getType<List<_izi3j5yl.TeamTemplate>>,
@@ -4657,6 +4660,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_i5opgst2.ProjectView>) {
       return (data as List)
               .map((e) => deserialize<_i5opgst2.ProjectView>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_im1p91kr.ArtifactLink>) {
+      return (data as List)
+              .map((e) => deserialize<_im1p91kr.ArtifactLink>(e))
               .toList()
           as T;
     }

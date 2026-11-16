@@ -12,6 +12,14 @@ class ProjectsEndpoint extends Endpoint {
   Future<List<ProjectView>> list(Session session) =>
       RuddrServices.projects.list();
 
+  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
+  /// chats' records tell, as each chat's Pages lists them, each naming its
+  /// chat, the newest first, for the project's Pages and for the fold of
+  /// the project's others under a chat's Pages. None for a project with no
+  /// chat.
+  Future<List<ArtifactLink>> artifacts(Session session, int projectId) =>
+      RuddrServices.chats.projectArtifacts(projectId);
+
   /// Every project, in the order they were made, then each one made and
   /// each colour picked, on every device at once (S106).
   Stream<ProjectEvent> watch(Session session) => RuddrServices.projects.watch();

@@ -364,6 +364,10 @@ Future<Serverpod> run(List<String> args) async {
     decisions: decisions,
     threads: threads,
     approvalLines: approvalLines,
+    // An artifact pictured as a page's version is, by the same browser,
+    // kept beside the pages (S113).
+    pictures: decisions.pictures,
+    artifactPictures: '${pod.serverDirectory.path}/artifacts',
   );
   final compactor = RuddrServices.compactor = Compactor(
     agents: agents,
@@ -465,6 +469,9 @@ Future<Serverpod> run(List<String> args) async {
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
   chatList.start();
+  // Each chat's record, read for its artifacts in the background (S113),
+  // as its Pages reads and keeps it.
+  chatList.readArtifacts();
   compactor.start();
   // After the chats and the decisions, whose changes it follows.
   await calls.start();

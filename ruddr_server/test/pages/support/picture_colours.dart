@@ -1,0 +1,47 @@
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+
+/// A page whose whole window is [light] in the light, and [dark] in the
+/// dark, as `prefers-color-scheme` says.
+String pageIn({required String light, required String dark}) =>
+    '''<!doctype html>
+<title>Pictured</title>
+<style>
+  html { background: $light; }
+  @media (prefers-color-scheme: dark) { html { background: $dark; } }
+</style>
+''';
+
+/// The bytes [data] holds.
+Uint8List bytesOf(ByteData data) =>
+    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+
+/// [webp]'s width and height.
+(int, int) sizeOf(Uint8List webp) {
+  final image = img.decodeWebP(webp)!;
+  return (image.width, image.height);
+}
+
+/// The colour [webp] shows at its middle: the nearest of white, black,
+/// yellow and blue.
+String colourOf(Uint8List webp) {
+  final image = img.decodeWebP(webp)!;
+  final pixel = image.getPixel(image.width ~/ 2, image.height ~/ 2);
+  const named = {
+    'white': (255, 255, 255),
+    'black': (0, 0, 0),
+    'yellow': (255, 255, 0),
+    'blue': (0, 0, 255),
+  };
+  int distance((int, int, int) colour) {
+    final (r, g, b) = colour;
+    return (pixel.r - r).abs().toInt() +
+        (pixel.g - g).abs().toInt() +
+        (pixel.b - b).abs().toInt();
+  }
+
+  return named.entries
+      .reduce((a, b) => distance(a.value) <= distance(b.value) ? a : b)
+      .key;
+}
