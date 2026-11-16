@@ -28,6 +28,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_links.dart';
 import 'decisions_state.dart';
+import 'find_field.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
 import 'message_text.dart' show openWebPage;
@@ -584,6 +585,179 @@ class _Look {
       : 2;
 }
 
+/// What a list of pages holds, a chat's or a project's ([pagesIn]): the
+/// chat's open live pages, its own pages by where each stands, its
+/// artifacts and its links, and its project's other pages and artifacts;
+/// a project's, every chat's pages and artifacts. Find narrows it
+/// ([found]).
+@immutable
+class PagesInList {
+  const PagesInList({
+    this.open = const [],
+    this.own = const {},
+    this.others = const [],
+    this.artifacts = const [],
+    this.projectArtifacts = const [],
+    this.links = const [],
+  });
+
+  final List<LivePage> open;
+  final Map<Standing, List<ListedPage>> own;
+  final List<ListedPage> others;
+
+  /// The chat's own artifacts; none in a project's.
+  final List<ArtifactLink> artifacts;
+
+  /// The project's artifacts: a chat's other chats', or a project's every
+  /// chat's.
+  final List<ArtifactLink> projectArtifacts;
+  final List<ChatLink> links;
+
+  /// How many it holds.
+  int get count =>
+      open.length +
+      own.values.fold<int>(0, (count, pages) => count + pages.length) +
+      others.length +
+      artifacts.length +
+      projectArtifacts.length +
+      links.length;
+
+  /// What of it [find] finds (shell.md, *One Find*; pages.md, *Find a
+  /// page*; L155): each page whose title, file or why line holds it, as its
+  /// row says them, the chat [chatOf] gives in its why line in a project's;
+  /// each artifact by its title, its file or address and its version; each
+  /// live page and link by its title and address. Each stays in its group,
+  /// and a group left with none goes.
+  PagesInList found(
+    String find, {
+    required String? Function(AgentPage) chatOf,
+  }) {
+    bool holds(List<String> texts) => findsIn(find, texts);
+    bool page(ListedPage listed) => holds([
+      listed.page.titleLabel,
+      listed.page.file,
+      _metaOf(listed, chatOf(listed.page)).join(' · '),
+    ]);
+    bool artifact(ArtifactLink artifact) => holds([
+      artifact.title ?? addressShownOf(artifact.url),
+      artifact.path ?? addressShownOf(artifact.url),
+      [?_versionOf(artifact), 'claude.ai'].join(' · '),
+    ]);
+    return PagesInList(
+      open: [
+        for (final live in open)
+          if (holds([live.title, live.url.toString()])) live,
+      ],
+      own: {
+        for (final MapEntry(key: standing, value: pages) in own.entries)
+          if (pages.where(page).toList() case final found when found.isNotEmpty)
+            standing: found,
+      },
+      others: others.where(page).toList(),
+      artifacts: artifacts.where(artifact).toList(),
+      projectArtifacts: projectArtifacts.where(artifact).toList(),
+      links: [
+        for (final link in links)
+          if (holds([?link.title, link.url])) link,
+      ],
+    );
+  }
+}
+
+/// What the list of pages of [chat], or of [project], holds as it shows
+/// ([PagesInList]), read for its build.
+PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
+  final ChatPages(:own, :others) = ref.watch(switch (project) {
+    final project? => projectPagesProvider(project),
+    null => chatPagesProvider(chat!),
+  });
+  // A chat's artifacts and links after its pages; none in a project's.
+  final ChatLinks(:artifacts, :links) = chat == null
+      ? const ChatLinks()
+      : ref.watch(chatLinksProvider(chat));
+  final ofChat = ref.watch(
+    chatsProvider.select(
+      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+    ),
+  );
+  final ProjectId? projectId =
+      project ??
+      ofChat?.projectId ??
+      own.values.firstOrNull?.firstOrNull?.page.project;
+  return PagesInList(
+    open: chat == null
+        ? const []
+        : ref.watch(livePagesProvider.select((live) => live.of(chat))),
+    own: own,
+    others: others,
+    artifacts: artifacts,
+    projectArtifacts: projectId == null
+        ? const []
+        : [
+            for (final artifact in ref.watch(
+              projectArtifactsProvider(projectId),
+            ))
+              if (chat == null || artifact.chat != chat) artifact,
+          ],
+    links: links,
+  );
+}
+
+/// What the Find of the list of pages of a chat, or of a project, looks
+/// for, while it shows, by the chat or the project.
+final pagesFindProvider = NotifierProvider.autoDispose
+    .family<FindText, String, (ChatId?, ProjectId?)>((_) => FindText());
+
+/// The Find of the list of pages of [chat], or of [project] (pages.md, *Find
+/// a page*; L155): "Find a page", and how many of its pages, artifacts,
+/// live pages and links it finds while it looks. Where Pages has a header,
+/// at its right, before the style button, as Decisions' and Notes' are;
+/// in the side panel, the list's first row ([PanelPages]), as wide
+/// as the list.
+class PagesFind extends ConsumerWidget {
+  const PagesFind({super.key, this.chat, this.project, this.wide = false});
+
+  final ChatId? chat;
+  final ProjectId? project;
+
+  /// Whether it is as wide as its place, not Find's own width.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = (chat, project);
+    final find = ref.watch(pagesFindProvider(key));
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final found = find.trim().isEmpty
+        ? null
+        : pagesIn(ref, chat: chat, project: project)
+              .found(
+                find,
+                chatOf: (page) =>
+                    chat == null ? _nameOf(chats, page.chat) : null,
+              )
+              .count;
+    return FindField(
+      hint: 'Find a page',
+      text: find,
+      onChanged: ref.read(pagesFindProvider(key).notifier).look,
+      found: found,
+      maxWidth: wide ? double.infinity : FindField.width,
+    );
+  }
+}
+
+/// The name of [chats]' chat [id], as a page's row names the chat that
+/// holds it.
+String? _nameOf(List<Chat> chats, ChatId id) =>
+    chats.where((each) => each.id == id).firstOrNull?.name;
+
+/// [artifact]'s version, as its row says it.
+String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
+  final version? => 'v$version',
+  null => null,
+};
+
 /// Chat [chat]'s list of pages under the side panel's Pages (design page
 /// 14's `.plist`; navigation.md, *Every list in three groups*): its own in
 /// Waiting on you, Answered and Settled, each while it holds any, then its
@@ -615,7 +789,11 @@ class _Look {
 /// ([ChatPagesList.ofProject]; L121), is the same list with the project
 /// as its scope: every page of its chats in the three groups, each naming
 /// its chat, then every chat's artifacts under its name, as the fold has
-/// them; none open, no link, and none folded after them.
+/// them; none open, no link, and none folded after them. While its Find
+/// looks ([PagesFind]; L155), it shows what Find finds
+/// ([PagesInList.found]), each in its group, every group unfolded and the
+/// project's other pages open, a group left with none folding away; as it
+/// was once Find is cleared.
 class ChatPagesList extends HookConsumerWidget {
   const ChatPagesList({super.key, required ChatId this.chat, this.wide = false})
     : project = null;
@@ -644,33 +822,33 @@ class ChatPagesList extends HookConsumerWidget {
     // frame's.
     final style = ref.watch(pagesStyleProvider(ref.watch(onPhoneProvider)));
     final chat = this.chat;
-    final ChatPages(:own, :others) = ref.watch(switch (this.project) {
-      final project? => projectPagesProvider(project),
-      null => chatPagesProvider(chat!),
-    });
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final ofChat = chats.where((each) => each.id == chat).firstOrNull;
     final project = ofChat?.project;
-    final listed = [for (final group in own.values) ...group, ...others];
-    // A chat's artifacts and links after its pages; none in a project's.
-    final ChatLinks(:artifacts, :links) = chat == null
-        ? const ChatLinks()
-        : ref.watch(chatLinksProvider(chat));
-    // The project's artifacts: a chat's other chats', which fold with its
-    // others' pages, or a project's every chat's.
-    final ProjectId? projectId =
-        this.project ??
-        ofChat?.projectId ??
-        own.values.firstOrNull?.firstOrNull?.page.project;
-    final projectArtifacts = projectId == null
-        ? const <ArtifactLink>[]
-        : [
-            for (final artifact in ref.watch(
-              projectArtifactsProvider(projectId),
-            ))
-              if (chat == null || artifact.chat != chat) artifact,
-          ];
+    String? chatOf(AgentPage page) => _nameOf(chats, page.chat);
+    // While Find looks, what it finds, each in its group, and every group
+    // and fold open on it; as it was once Find is cleared.
+    final all = pagesIn(ref, chat: chat, project: this.project);
+    final looking = ref.watch(pagesFindProvider((chat, this.project)));
+    final finding = looking.trim().isNotEmpty;
+    final PagesInList(
+      :open,
+      :own,
+      :others,
+      :artifacts,
+      :projectArtifacts,
+      :links,
+    ) = finding
+        ? all.found(
+            looking,
+            chatOf: (page) => chat == null ? chatOf(page) : null,
+          )
+        : all;
+    final listed = [
+      for (final group in all.own.values) ...group,
+      ...all.others,
+    ];
     // The others, and a project's artifacts, under each chat's name.
     final othersByChat = _byChat(
       chat == null ? const [] : others,
@@ -685,9 +863,9 @@ class ChatPagesList extends HookConsumerWidget {
       DateTime? soonest;
       for (final at in [
         for (final each in listed) each.at,
-        for (final each in artifacts) each.at,
-        for (final each in projectArtifacts) each.at,
-        for (final each in links) each.at,
+        for (final each in all.artifacts) each.at,
+        for (final each in all.projectArtifacts) each.at,
+        for (final each in all.links) each.at,
       ]) {
         final next = at == null ? null : stampLabelChanges(at, now);
         if (next != null && (soonest == null || next.isBefore(soonest))) {
@@ -696,12 +874,7 @@ class ChatPagesList extends HookConsumerWidget {
       }
       return soonest;
     });
-    String? chatOf(AgentPage page) =>
-        chats.where((each) => each.id == page.chat).firstOrNull?.name;
     final panel = ref.read(sidePanelProvider.notifier);
-    final open = chat == null
-        ? const <LivePage>[]
-        : ref.watch(livePagesProvider.select((live) => live.of(chat)));
     final live = ref.read(livePagesProvider.notifier);
     void remove(String url) =>
         ref.read(chatLinksProvider(chat!).notifier).remove(url);
@@ -800,10 +973,6 @@ class ChatPagesList extends HookConsumerWidget {
           openWebPage(ref, artifact.url, from: of);
       String titleOf(ArtifactLink artifact) =>
           artifact.title ?? addressShownOf(artifact.url);
-      String? versionOf(ArtifactLink artifact) => switch (artifact.version) {
-        final version? => 'v$version',
-        null => null,
-      };
       switch (look.style) {
         case PagesStyle.list:
           return [
@@ -827,7 +996,7 @@ class ChatPagesList extends HookConsumerWidget {
                   width: look.picture,
                 ),
                 title: titleOf(artifact),
-                meta: versionOf(artifact),
+                meta: _versionOf(artifact),
                 at: artifact.at,
                 file: artifact.path ?? addressShownOf(artifact.url),
                 now: now,
@@ -853,7 +1022,7 @@ class ChatPagesList extends HookConsumerWidget {
                   ),
                   title: titleOf(artifact),
                   at: artifact.at,
-                  why: [?versionOf(artifact), 'claude.ai'].join(' · '),
+                  why: [?_versionOf(artifact), 'claude.ai'].join(' · '),
                   now: now,
                   phone: phone,
                   onTap: () => open(artifact),
@@ -879,13 +1048,13 @@ class ChatPagesList extends HookConsumerWidget {
 
     // [items], group [group]'s, as it shows them through [rows]: its first
     // five, then "N more", which a click opens, the rest under it, and
-    // folds again (design page 19's rule 15).
+    // folds again (design page 19's rule 15); all of them while Find looks.
     List<Widget> foldedIn<T>(
       Object group,
       List<T> items,
       List<Widget> Function(List<T> items) rows,
     ) {
-      if (items.length <= _shownInGroup) return rows(items);
+      if (finding || items.length <= _shownInGroup) return rows(items);
       final isOpen = unfolded.value.contains(group);
       return [
         ...rows(items.take(_shownInGroup).toList()),
@@ -1041,10 +1210,11 @@ class ChatPagesList extends HookConsumerWidget {
                           "$project's other pages and artifacts",
                       },
                       info: '${others.length + projectArtifacts.length}',
-                      open: othersOpen.value,
+                      open: othersOpen.value || finding,
                       onTap: () => othersOpen.value = !othersOpen.value,
                     ),
-                  if (othersOpen.value) ...byChatIn(othersByChat, look, width),
+                  if (othersOpen.value || finding)
+                    ...byChatIn(othersByChat, look, width),
                 ],
               ),
             ),
@@ -1075,6 +1245,40 @@ class ChatPagesList extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Chat [chat]'s list of pages in the side panel ([ChatPagesList]), its
+/// Find its first row, as wide as the list, since the panel's head holds
+/// its doors and the style button (L155): Find stays as the list scrolls.
+class PanelPages extends StatelessWidget {
+  const PanelPages({super.key, required this.chat, this.wide = false});
+
+  final ChatId chat;
+
+  /// Whether it has the window.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Palette.of(context).page,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // In the list's room.
+        Padding(
+          padding: _Look(
+            style: PagesStyle.list,
+            wide: wide,
+            phone: FormFactor.of(context) == FormFactor.phone,
+          ).padding.copyWith(bottom: 0),
+          child: PagesFind(chat: chat, wide: true),
+        ),
+        Expanded(
+          child: ChatPagesList(chat: chat, wide: wide),
+        ),
+      ],
+    ),
+  );
 }
 
 /// A page's row's ground (design page 14's `.pl-r`, page 15's `.pr`): none

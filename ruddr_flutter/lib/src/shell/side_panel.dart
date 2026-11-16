@@ -1620,7 +1620,7 @@ class _PagesShows extends ConsumerWidget {
             spot: shown.spot,
           ),
         ),
-        (null, final chat?) => ChatPagesList(
+        (null, final chat?) => PanelPages(
           key: ValueKey((ChatPagesList, chat)),
           chat: chat,
           wide: shown.expanded,

@@ -68,8 +68,8 @@ String overviewSummary({
 ].join(' · ');
 
 /// One of [project]'s views, [page], with its header: its Overview, its
-/// Decisions, its Pages, with the style button, or its Notes. It takes the keyboard, clicks and taps only while
-/// the chat area shows it.
+/// Decisions, its Pages, with Find and the style button, or its Notes. It
+/// takes the keyboard, clicks and taps only while the chat area shows it.
 class ProjectPageView extends ConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
 
@@ -113,29 +113,20 @@ class ProjectPageView extends ConsumerWidget {
                         ProjectPage.decisions => _DecisionsHeader(
                           project: project,
                         ),
-                        ProjectPage.pages => Row(
-                          children: [
-                            Expanded(
-                              child: _Heading(
-                                title: 'Pages',
-                                detail: project.name,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            const PagesStyleButton(),
-                          ],
+                        ProjectPage.pages => _WithFind(
+                          heading: _Heading(
+                            title: 'Pages',
+                            detail: project.name,
+                          ),
+                          find: PagesFind(project: project.id),
+                          action: const PagesStyleButton(),
                         ),
-                        ProjectPage.notes => Row(
-                          children: [
-                            Expanded(
-                              child: _Heading(
-                                title: 'Notes',
-                                detail: project.name,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            NotesFind(project: project),
-                          ],
+                        ProjectPage.notes => _WithFind(
+                          heading: _Heading(
+                            title: 'Notes',
+                            detail: project.name,
+                          ),
+                          find: NotesFind(project: project),
                         ),
                       },
                     ),
@@ -161,8 +152,46 @@ class ProjectPageView extends ConsumerWidget {
   }
 }
 
+/// A view's header with its Find, Decisions', Pages' and Notes': its
+/// [heading], then Find, then its [action] when it has one. Find takes its
+/// own width while the heading keeps half of their room, and half of it in
+/// a narrower window, as in the phone's app bar ([FindField.besideTitle]),
+/// so that nothing runs past the header's end (L155).
+class _WithFind extends StatelessWidget {
+  const _WithFind({required this.heading, required this.find, this.action});
+
+  final Widget heading;
+  final Widget find;
+  final Widget? action;
+
+  /// The room between the heading and Find.
+  static const _gap = 10.0;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, room) => Row(
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: _gap),
+              SizedBox(
+                width: FindField.besideTitle(room.maxWidth - _gap),
+                child: find,
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (action case final action?) ...[const SizedBox(width: 8), action],
+    ],
+  );
+}
+
 /// A view's name and, muted after it, what it is of (app.css's `.ch-name`):
-/// the name takes the room it needs, and the rest gives way first.
+/// the name takes the room it needs, and the rest gives way first; in less
+/// room than the name needs, it ends in … too.
 class _Heading extends StatelessWidget {
   const _Heading({required this.title, required this.detail});
 
@@ -172,30 +201,39 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Text(
-          title,
-          maxLines: 1,
-          style: TextStyle(
-            fontSize: FontSizes.l,
-            fontWeight: FontWeight.w600,
-            color: palette.ink,
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room.maxWidth),
+            child: Text(
+              title,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.l,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            detail,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                detail,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -218,14 +256,9 @@ class _DecisionsHeader extends ConsumerWidget {
         ]),
       ),
     );
-    return Row(
-      children: [
-        Expanded(
-          child: _Heading(title: 'Decisions', detail: summary),
-        ),
-        const SizedBox(width: 10),
-        DecisionsFind(project: project),
-      ],
+    return _WithFind(
+      heading: _Heading(title: 'Decisions', detail: summary),
+      find: DecisionsFind(project: project),
     );
   }
 }

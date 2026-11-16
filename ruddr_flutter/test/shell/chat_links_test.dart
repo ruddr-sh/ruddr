@@ -54,6 +54,18 @@ Finder linkRow(String address) => find.descendant(
   ),
 );
 
+/// Clicks Links' "2 more", the list's last, once it's scrolled into sight
+/// under Find, and waits out what it opens.
+Future<void> clickLinksMore(WidgetTester tester) async {
+  final more = find
+      .descendant(of: pagesList, matching: find.text('2 more'))
+      .last;
+  await tester.ensureVisible(more);
+  await letPageSettle(tester);
+  await tester.tap(more);
+  await letPageSettle(tester);
+}
+
 /// Design pages' artifacts, seven, the newest first, as Claude's publishes
 /// left them; the titles and files made up.
 final artifacts = [
@@ -222,10 +234,7 @@ void main() {
         'and an untitled link its address whole.', (tester) async {
       await startWithPage(tester, backend, web);
       await openPages(tester);
-      await tester.tap(
-        find.descendant(of: pagesList, matching: find.text('2 more')).last,
-      );
-      await letPageSettle(tester);
+      await clickLinksMore(tester);
 
       expect(
         (
@@ -255,10 +264,7 @@ void main() {
       await startWithPage(tester, backend, web);
       await openPages(tester);
 
-      await tester.tap(
-        find.descendant(of: pagesList, matching: find.text('2 more')).last,
-      );
-      await letPageSettle(tester);
+      await clickLinksMore(tester);
 
       expect(linksShown(tester), [
         'localhost:5173 · local',

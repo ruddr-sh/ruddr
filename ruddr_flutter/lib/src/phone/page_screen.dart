@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -6,11 +10,13 @@ import '../model/chat.dart';
 import '../model/page.dart';
 import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
+import '../shell/find_field.dart';
 import '../shell/page_pane.dart';
 import '../shell/pages_state.dart' show agentPageProvider;
 import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
 import '../shell/review_pane.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'app_bar.dart';
 
@@ -36,8 +42,9 @@ ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
 
 /// A chat's pages on the phone, over its chat ([ListScreen]): the desktop's
 /// list, the chat's own and then its project's others, in the phone's own
-/// style, which the style button in its bar turns (design page 15); a pick
-/// opens the page full screen over it, which ← brings back here.
+/// style, which the style button in its bar turns (design page 15), Find
+/// before it (L155); a pick opens the page full screen over it, which ←
+/// brings back here.
 class PagesScreen extends ConsumerWidget {
   const PagesScreen({super.key, required this.chat});
 
@@ -47,6 +54,7 @@ class PagesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ListScreen(
     title: PanelKind.pages.label,
     detail: _nameOf(ref, chat),
+    find: PagesFind(chat: chat),
     actions: const [PagesStyleButton()],
     child: ChatPagesList(chat: chat),
   );
@@ -77,16 +85,17 @@ String? _nameOf(WidgetRef ref, ChatId chat) => ref.watch(
 
 /// A list on the phone, over what opened it: one of a chat's, behind its
 /// door in the chat's app bar, or one of a project's views, from Projects.
-/// The app bar, with ← and [title] over [detail], what it is of, muted, and
-/// [actions] at its end; then [child], the list, which ends at the
-/// keyboard's top while it is up, as a chat's screen and a decision's do,
-/// so that what you write there scrolls into sight.
-class ListScreen extends StatelessWidget {
+/// The app bar, with ← and [title] over [detail], what it is of, muted, its
+/// [find] and [actions] at its end; then [child], the list, which ends at
+/// the keyboard's top while it is up, as a chat's screen and a decision's
+/// do, so that what you write there scrolls into sight.
+class ListScreen extends HookWidget {
   const ListScreen({
     super.key,
     required this.title,
     required this.detail,
     this.leading,
+    this.find,
     this.actions = const [],
     required this.child,
   });
@@ -99,13 +108,40 @@ class ListScreen extends StatelessWidget {
   /// What stands before its title, as the Overview's dot (A94).
   final Widget? leading;
 
+  /// Its Find, before [actions]: half the room the title has at the most,
+  /// and all of it while it holds words or has the keyboard, the title going
+  /// as it widens and coming back as it narrows (L155).
+  final Widget? find;
+
   final List<Widget> actions;
   final Widget child;
+
+  /// What stands between the title and [find].
+  static const _gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final title = PhoneBarTitle(title: this.title, detail: detail);
+    final motion = Motion.of(context);
+    final written = useState(false);
+    final focused = useState(false);
+    final holds = useCallback((bool now) {
+      if (context.mounted) written.value = now;
+    }, const []);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final widens = written.value || (focused.value && keyboard);
+    final words = PhoneBarTitle(title: this.title, detail: detail);
+    final title = switch (leading) {
+      final leading? => Row(
+        children: [
+          leading,
+          const SizedBox(width: 8),
+          Expanded(child: words),
+        ],
+      ),
+      null => words,
+    };
+    final find = this.find;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -113,15 +149,46 @@ class ListScreen extends StatelessWidget {
         children: [
           PhoneAppBar(
             onBack: () => Navigator.of(context).maybePop(),
-            title: switch (leading) {
-              final leading? => Row(
-                children: [
-                  leading,
-                  const SizedBox(width: 8),
-                  Expanded(child: title),
-                ],
-              ),
+            title: switch (find) {
               null => title,
+              final find => LayoutBuilder(
+                builder: (context, room) {
+                  final whole = room.maxWidth;
+                  final resting = FindField.besideTitle(whole - _gap);
+                  return TweenAnimationBuilder<double>(
+                    tween: Tween(end: widens ? 1 : 0),
+                    duration: motion.medium,
+                    curve: Motion.curve,
+                    builder: (context, t, find) {
+                      final findWidth = lerpDouble(resting, whole, t)!;
+                      final gap = _gap * (1 - t);
+                      return Row(
+                        children: [
+                          SizedBox(
+                            width: math.max(0, whole - findWidth - gap),
+                            child: ClipRect(
+                              child: Opacity(opacity: 1 - t, child: title),
+                            ),
+                          ),
+                          SizedBox(width: gap),
+                          SizedBox(width: findWidth, child: find),
+                        ],
+                      );
+                    },
+                    child: FindHolder(
+                      holds: holds,
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onFocusChange: (now) {
+                          if (context.mounted) focused.value = now;
+                        },
+                        child: find,
+                      ),
+                    ),
+                  );
+                },
+              ),
             },
             actions: actions,
           ),

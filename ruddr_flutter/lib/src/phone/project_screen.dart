@@ -12,9 +12,8 @@ import 'page_screen.dart';
 /// from its row in Projects (the shell page's phone, note 2): a list's
 /// screen ([ListScreen]), with ← and the view's name over the project's,
 /// and the desktop header's action in its app bar, the Overview's New chat,
-/// Decisions' and Notes' Find or Pages' style button; then the desktop's
-/// view. ←
-/// brings Projects back.
+/// Decisions' and Notes' Find, or Pages' Find and style button; then the
+/// desktop's view. ← brings Projects back.
 class ProjectScreen extends StatelessWidget {
   const ProjectScreen({super.key, required this.project, required this.page});
 
@@ -29,14 +28,16 @@ class ProjectScreen extends StatelessWidget {
     leading: page == ProjectPage.overview
         ? ProjectColourDot(project: project)
         : null,
+    find: switch (page) {
+      ProjectPage.overview => null,
+      ProjectPage.decisions => DecisionsFind(project: project),
+      ProjectPage.pages => PagesFind(project: project.id),
+      ProjectPage.notes => NotesFind(project: project),
+    },
     actions: switch (page) {
       ProjectPage.overview => const [OverviewNewChat()],
-      // Find narrows to the room the app bar leaves it.
-      ProjectPage.decisions => [
-        Flexible(child: DecisionsFind(project: project)),
-      ],
       ProjectPage.pages => const [PagesStyleButton()],
-      ProjectPage.notes => [Flexible(child: NotesFind(project: project))],
+      ProjectPage.decisions || ProjectPage.notes => const [],
     },
     child: switch (page) {
       ProjectPage.overview => ProjectOverview(project: project),

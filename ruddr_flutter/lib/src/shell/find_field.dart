@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -16,8 +18,11 @@ import '../widgets/glyph.dart';
 /// Find (the decisions page's `.dv-find`, and its find state, How it
 /// behaves 1): the glass and [hint] on the well, what you type looked for
 /// as you type it ([onChanged]), how many it [found] at its end while it
-/// looks, and × after them, which clears it, as Escape does. In the phone's
-/// app bar it narrows to the room the bar leaves it.
+/// looks, and × after them, which clears it, as Escape does. As it narrows,
+/// its count gives way first, then its glass, then its ×, so that nothing
+/// runs past its end and your words keep what room there is. In the phone's
+/// app bar it takes what room its [FindHolder] gives it, and tells it
+/// whether it holds words.
 class FindField extends HookWidget {
   const FindField({
     super.key,
@@ -25,6 +30,7 @@ class FindField extends HookWidget {
     required this.text,
     required this.onChanged,
     this.found,
+    this.maxWidth = width,
   });
 
   /// What it says while empty, as "Find a decision".
@@ -39,8 +45,25 @@ class FindField extends HookWidget {
   /// How many it found, while it looks; nothing shows at null.
   final int? found;
 
+  /// How wide it is at the most: [width], or as wide as its place, as
+  /// the first row of the side panel's Pages.
+  final double maxWidth;
+
   /// Its width, at most (`.dv-find`).
   static const width = 280.0;
+
+  /// Its width beside a title in [room], the two of them together, as in a
+  /// view's header or the phone's app bar: its own, or half of [room] when
+  /// that's less, so that the title keeps the other half (L155).
+  static double besideTitle(double room) => math.min(width, room / 2);
+
+  /// How wide it is at the least to show its count, its ×, and its glass
+  /// with × and without, each with room for a few of your words: its
+  /// room's start, the glass, the words, the count, × and its room's end.
+  static const _countFrom = 160.0;
+  static const _clearFrom = 62.0;
+  static const _glassClearsFrom = 84.0;
+  static const _glassFrom = 62.0;
 
   /// The tip, and what screen readers say, of its ×.
   static const clearLabel = 'Clear';
@@ -58,6 +81,14 @@ class FindField extends HookWidget {
       controller,
       () => controller.text.isNotEmpty,
     );
+    final holder = FindHolder.of(context);
+    useEffect(() {
+      if (holder == null) return null;
+      // The bar over it can't lay out again while the field builds, so it
+      // hears once this frame is drawn.
+      WidgetsBinding.instance.addPostFrameCallback((_) => holder(written));
+      return null;
+    }, [holder, written]);
     void clear() {
       controller.clear();
       onChanged('');
@@ -83,69 +114,114 @@ class FindField extends HookWidget {
       },
       child: Container(
         height: 30,
-        constraints: const BoxConstraints(maxWidth: width),
-        // × stands as far from the end as from the top and the foot.
-        padding: EdgeInsetsDirectional.only(start: 10, end: written ? 3 : 10),
+        constraints: BoxConstraints(
+          maxWidth: holder == null ? maxWidth : double.infinity,
+        ),
         decoration: BoxDecoration(
           color: palette.well,
           borderRadius: BorderRadius.circular(Radii.control),
         ),
-        child: Row(
-          children: [
-            Glyph(Glyphs.search, size: 14, color: palette.ink3),
-            const SizedBox(width: 8),
-            Expanded(
-              // Material's field asks for a Material over it; the well is
-              // the field's ground.
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: controller,
-                  onChanged: onChanged,
-                  maxLines: 1,
-                  cursorColor: palette.ink,
-                  cursorWidth: 1.5,
-                  // Material's field starts from its own type, so the
-                  // window's is set again in full.
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
-                    height: Fonts.height,
-                    leadingDistribution: TextLeadingDistribution.even,
-                    color: palette.ink,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hintText: hint,
-                    hintStyle: TextStyle(color: palette.ink3),
-                    hintFadeDuration: Duration.zero,
-                  ),
-                ),
-              ),
-            ),
-            if (found case final found?) ...[
-              const SizedBox(width: 8),
-              Text(
-                '$found found',
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11,
-                  color: palette.ink3,
-                ),
-              ),
-            ],
-            if (written) ...[
-              const SizedBox(width: 4),
-              desktop ? Tooltip(message: clearLabel, child: x) : x,
-            ],
-          ],
+        child: LayoutBuilder(
+          builder: (context, room) => _parts(
+            room.maxWidth,
+            palette: palette,
+            controller: controller,
+            written: written,
+            clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+          ),
         ),
       ),
     );
   }
+
+  /// What it holds, [width] wide: as many of its parts as fit.
+  Widget _parts(
+    double width, {
+    required Palette palette,
+    required TextEditingController controller,
+    required bool written,
+    required Widget clear,
+  }) {
+    final counts = found != null && width >= _countFrom;
+    final clears = written && width >= _clearFrom;
+    return Padding(
+      // × stands as far from the end as from the top and the foot.
+      padding: EdgeInsetsDirectional.only(start: 10, end: clears ? 3 : 10),
+      child: Row(
+        children: [
+          if (width >= (clears ? _glassClearsFrom : _glassFrom)) ...[
+            Glyph(Glyphs.search, size: 14, color: palette.ink3),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            // Keyed, so that the field keeps its state, and with it the
+            // keys, as its glass comes or goes before it.
+            key: const ValueKey('words'),
+            // Material's field asks for a Material over it; the well is
+            // the field's ground.
+            child: Material(
+              type: MaterialType.transparency,
+              child: TextField(
+                controller: controller,
+                onChanged: onChanged,
+                maxLines: 1,
+                cursorColor: palette.ink,
+                cursorWidth: 1.5,
+                // Material's field starts from its own type, so the
+                // window's is set again in full.
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: 0,
+                  height: Fonts.height,
+                  leadingDistribution: TextLeadingDistribution.even,
+                  color: palette.ink,
+                ),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  hintText: hint,
+                  hintStyle: TextStyle(color: palette.ink3),
+                  hintFadeDuration: Duration.zero,
+                ),
+              ),
+            ),
+          ),
+          if (found case final found? when counts) ...[
+            const SizedBox(width: 8),
+            Text(
+              '$found found',
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11,
+                color: palette.ink3,
+              ),
+            ),
+          ],
+          if (clears) ...[const SizedBox(width: 4), clear],
+        ],
+      ),
+    );
+  }
+}
+
+/// A bar that sizes its Find, and gives it its title's room while it holds
+/// words (the phone's app bar, L155): told by its [FindField], a frame after
+/// it changes, whether the field holds words.
+class FindHolder extends InheritedWidget {
+  const FindHolder({super.key, required this.holds, required super.child});
+
+  /// Told whether its Find holds words.
+  final ValueChanged<bool> holds;
+
+  /// What [context]'s Find tells whether it holds words; none outside a
+  /// [FindHolder].
+  static ValueChanged<bool>? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FindHolder>()?.holds;
+
+  @override
+  bool updateShouldNotify(FindHolder oldWidget) => holds != oldWidget.holds;
 }
 
 /// Whether one of [texts] holds what [find] looks for, its case aside, as
