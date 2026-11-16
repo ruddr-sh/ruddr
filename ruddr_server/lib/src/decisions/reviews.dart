@@ -70,12 +70,19 @@ final class ReviewService {
   final _clones = <String, Future<void>>{};
 
   /// Whether each note's lines changed since its commit, by its page's id,
-  /// then by `<note>@<head>`.
+  /// then by `<note>@<head>`, or for a note at an older base, by
+  /// `<note>@<base>`.
   final _changedSince = <int, Map<String, bool>>{};
 
   /// The commits each note is on ([_commitsOfNote]), by its page's id,
-  /// then by `<note>@<base>..<its commit>`.
+  /// then by `<note>@<base>..<its commit>`, or for a note at an older base,
+  /// `<note>@<base>:<its commit>..<head>`.
   final _noteCommits = <int, Map<String, Set<String>>>{};
+
+  /// Whether each note's commit is one an older base of its review was at
+  /// ([_atOlderBase]), by the review's page's id, then by
+  /// `<its commit>@<base>`.
+  final _olderBases = <int, Map<String, bool>>{};
 
   /// The language servers the reviews ask (S116), each review's its own.
   late final _servers = ReviewServers(languages: _decisions.languages);
@@ -1565,6 +1572,7 @@ final class ReviewService {
         ],
       ),
       pathOf: pathOf,
+      childOf: childOf,
     );
   }
 
@@ -1720,7 +1728,10 @@ final class ReviewService {
   /// The commits of [shas], review [pageId]'s, that [note] is on: those
   /// that wrote its lines, as they were at its commit, by blame over the
   /// review's commits to it; for a note at the base, on lines the review
-  /// removed, the commits that removed them ([_compute]).
+  /// removed, the commits that removed them ([_compute]). A note at an
+  /// older base, which the base holds since it moved, is on lines the
+  /// review removed too: the commits that removed them are found from its
+  /// own commit, by blame in reverse from it to the head (L147).
   Future<Set<String>> _commitsOfNote(
     int pageId,
     Review row,
@@ -1742,6 +1753,19 @@ final class ReviewService {
       };
     }
     final known = _noteCommits[pageId] ??= {};
+    if (await _atOlderBase(pageId, row, note)) {
+      return known['${note.id}@${row.base}:${note.address}..${row.head}'] ??= {
+        for (final last in (await _git.blame(
+          row.folder,
+          '${note.address}..${row.head}',
+          note.file,
+          reverse: true,
+          lines: (first: note.first, last: note.last),
+        )).values)
+          if (read.childOf[last] case final child? when shas.contains(child))
+            child,
+      };
+    }
     return known['${note.id}@${row.base}..${note.address}'] ??= {
       for (final sha in (await _git.blame(
         row.folder,
@@ -1751,6 +1775,20 @@ final class ReviewService {
       )).values)
         if (shas.contains(sha)) sha,
     };
+  }
+
+  /// Whether [note] was written at an older base of review [pageId], [row]:
+  /// a commit before the base, which the base holds since it moved past it,
+  /// as main taking the review's first commits moves it. Such a note is on
+  /// lines at the base's side, as one at the base itself is (L147).
+  Future<bool> _atOlderBase(int pageId, Review row, _LinesNote note) async {
+    if (note.address == row.base) return false;
+    final known = _olderBases[pageId] ??= {};
+    return known['${note.address}@${row.base}'] ??= (await _git.notIn(
+      row.folder,
+      row.base,
+      [note.address],
+    )).isEmpty;
   }
 
   /// Whether the last word in [note]'s thread, its note, your writes and
@@ -1772,7 +1810,9 @@ final class ReviewService {
   /// The ids of [notes] whose lines [row]'s head changed since the commit
   /// each was written on: a change of the diff from it to the head, of the
   /// note's file, touches them, its removal or a move too. A note written
-  /// on the head, or on the base, whose lines don't move, has none.
+  /// on the head, or on the base, whose lines don't move, has none. One at
+  /// an older base, on the base's side as one at the base is, has its lines
+  /// changed only where the base changed them since its commit (L147).
   Future<List<String>> _changedIn(
     int pageId,
     Review row,
@@ -1782,21 +1822,25 @@ final class ReviewService {
     final changed = <String>[];
     for (final note in notes) {
       if (note.address == row.head || note.address == row.base) continue;
-      final key = '${note.id}@${row.head}';
-      final touched = known[key] ??= await _touches(row, note);
+      final to = await _atOlderBase(pageId, row, note) ? row.base : row.head;
+      final touched = known['${note.id}@$to'] ??= await _touches(
+        row,
+        note,
+        to,
+      );
       if (touched) changed.add(note.id);
     }
     return changed;
   }
 
-  /// Whether the diff from [note]'s commit to [row]'s head touches its
-  /// lines; true for one git can't read.
-  Future<bool> _touches(Review row, _LinesNote note) async {
+  /// Whether the diff from [note]'s commit to [to], [row]'s head or its
+  /// base, touches its lines; true for one git can't read.
+  Future<bool> _touches(Review row, _LinesNote note, String to) async {
     try {
       final files = await _git.diff(
         row.folder,
         note.address,
-        row.head,
+        to,
         paths: [note.file],
         context: 0,
       );
@@ -2068,12 +2112,20 @@ final class ReviewService {
 /// A review as last read from git: what the app draws, and what its state
 /// reads from it.
 final class _ReadReview {
-  _ReadReview({required this.view, required this.pathOf});
+  _ReadReview({
+    required this.view,
+    required this.pathOf,
+    required this.childOf,
+  });
 
   final ReviewView view;
 
   /// Each change's file, by the change's id.
   final Map<String, String> pathOf;
+
+  /// The review's first commit after each of its commits' parents: the one
+  /// that removed a line, after the last commit the line was in.
+  final Map<String, String> childOf;
 }
 
 /// A review's code as read at [range], its base and head (S116): its

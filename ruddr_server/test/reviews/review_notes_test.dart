@@ -355,6 +355,292 @@ void main() {
     );
 
     group(
+      'Given the review of the branch "trim", whose first commit "feat: Draw the list" adds lib/list.dart and second "refactor: Drop line 2" removes line 2 of main\'s three in lib/picker.dart, read by the app, '
+      'your note at main on that line, and its agent\'s reply in the note\'s thread,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late String list;
+        late String drop;
+        late int pageId;
+        late List<ReviewEvent> events;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          repository = await gitRepository(name: 'app');
+          final main = await commitChanges(
+            repository,
+            'chore: Lay the picker out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          list = await commitChanges(
+            repository,
+            'feat: Draw the list',
+            branch: 'trim',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/list.dart': numberedLines(2)},
+          );
+          drop = await commitChanges(
+            repository,
+            'refactor: Drop line 2',
+            branch: 'trim',
+            at: '2026-11-15T09:30:00Z',
+            files: {'lib/picker.dart': 'line 1\nline 3\n'},
+          );
+          final first = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          events = await world.reviewViewing(pageId);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'lib/picker.dart:2',
+            element: '',
+            address: main,
+            text: 'Why drop it?',
+          );
+          await world.pages.reply(
+            first.token,
+            'review-trim/n1',
+            'Nothing reads it.',
+          );
+        });
+
+        test(
+          'when main takes the first commit, the branch\'s head staying, '
+          'then the app is told lib/picker.dart and the commit that removed the line wait on you.',
+          () async {
+            await gitIn(repository, ['branch', '-f', 'main', list]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == list,
+              ),
+            );
+            final state = events
+                .lastWhere((event) => event.kind == ReviewEventKind.head)
+                .state!;
+
+            expect(
+              [
+                for (final row in [...state.files, ...state.commits])
+                  (row.key, row.group),
+              ],
+              [
+                ('lib/picker.dart', ReviewGroup.waitingOnYou),
+                (drop, ReviewGroup.waitingOnYou),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when main takes the first commit, the branch\'s head staying, '
+          'then the app is told no note\'s lines changed since its commit.',
+          () async {
+            await gitIn(repository, ['branch', '-f', 'main', list]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == list,
+              ),
+            );
+            final state = events
+                .lastWhere((event) => event.kind == ReviewEventKind.head)
+                .state!;
+
+            expect(state.changed, isEmpty);
+          },
+        );
+
+        test(
+          'when main takes the first commit, the branch\'s head staying, and the app reads the review again, '
+          'then lib/picker.dart and the commit that removed the line wait on you.',
+          () async {
+            await gitIn(repository, ['branch', '-f', 'main', list]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == list,
+              ),
+            );
+            final state = (await world.reviewViewing(pageId)).first.state!;
+
+            expect(
+              [
+                for (final row in [...state.files, ...state.commits])
+                  (row.key, row.group),
+              ],
+              [
+                ('lib/picker.dart', ReviewGroup.waitingOnYou),
+                (drop, ReviewGroup.waitingOnYou),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of the branch "trim", whose first commit "refactor: Word line 2" writes line 2 of main\'s three in lib/picker.dart out as "line two" and second "feat: Draw the list" adds lib/list.dart, read by the app, '
+      'and your note at main on that line,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late String word;
+        late List<ReviewEvent> events;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          repository = await gitRepository(name: 'app');
+          final main = await commitChanges(
+            repository,
+            'chore: Lay the picker out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          word = await commitChanges(
+            repository,
+            'refactor: Word line 2',
+            branch: 'trim',
+            at: '2026-11-15T09:00:00Z',
+            files: {
+              'lib/picker.dart': numberedLines(3, replaced: {2: 'line two'}),
+            },
+          );
+          await commitChanges(
+            repository,
+            'feat: Draw the list',
+            branch: 'trim',
+            at: '2026-11-15T09:30:00Z',
+            files: {'lib/list.dart': numberedLines(2)},
+          );
+          final first = await world.coordinatorInRepository(repository);
+          final pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          events = await world.reviewViewing(pageId);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'lib/picker.dart:2',
+            element: '',
+            address: main,
+            text: 'Why reword it?',
+          );
+        });
+
+        test(
+          'when main takes the first commit, the branch\'s head staying, '
+          'then the app is told the note\'s line changed since its commit.',
+          () async {
+            await gitIn(repository, ['branch', '-f', 'main', word]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == word,
+              ),
+            );
+            final state = events
+                .lastWhere((event) => event.kind == ReviewEventKind.head)
+                .state!;
+
+            expect(state.changed, ['n1']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of the branch "picker", whose first commit "feat: Draw the picker" adds lib/picker.dart and second "feat: Draw the list" adds lib/list.dart\'s two lines, read by the app, '
+      'your note at the second commit on lib/list.dart\'s line 2, and its agent\'s reply in the note\'s thread,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late String draw;
+        late String list;
+        late List<ReviewEvent> events;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            hold: Duration.zero,
+          );
+          repository = await gitRepository(name: 'app');
+          draw = await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          list = await commitChanges(
+            repository,
+            'feat: Draw the list',
+            branch: 'picker',
+            at: '2026-11-15T09:30:00Z',
+            files: {'lib/list.dart': numberedLines(2)},
+          );
+          final first = await world.coordinatorInRepository(repository);
+          final pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          events = await world.reviewViewing(pageId);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'lib/list.dart:2',
+            element: '',
+            address: list,
+            text: 'Why line 2?',
+          );
+          await world.pages.reply(
+            first.token,
+            'review-picker/n1',
+            'It ends the list.',
+          );
+        });
+
+        test(
+          'when main takes the first commit, the branch\'s head staying, '
+          'then the app is told lib/list.dart and the commit that wrote the line wait on you.',
+          () async {
+            await gitIn(repository, ['branch', '-f', 'main', draw]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == draw,
+              ),
+            );
+            final state = events
+                .lastWhere((event) => event.kind == ReviewEventKind.head)
+                .state!;
+
+            expect(
+              [
+                for (final row in [...state.files, ...state.commits])
+                  (row.key, row.group),
+              ],
+              [
+                ('lib/list.dart', ReviewGroup.waitingOnYou),
+                (list, ReviewGroup.waitingOnYou),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given the review of the branch "picker", whose commit "feat: Draw the picker" adds lib/picker.dart\'s three lines, read by the app, your note at that commit on its line 2, and a second commit "feat: Head the picker" adding five lines above it,',
       () {
         late DecisionWorld world;
