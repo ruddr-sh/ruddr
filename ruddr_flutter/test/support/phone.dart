@@ -22,6 +22,9 @@ import 'app.dart';
 /// Android phone's screen.
 const phoneDrawing = Size(412, 915);
 
+/// The phone's drawing turned sideways (design page 8's round 2, side).
+const phoneSideways = Size(915, 412);
+
 /// Sizes the test's window as the phone's drawing, at one pixel per point,
 /// until the test ends.
 void setPhoneDrawingSize(WidgetTester tester) =>

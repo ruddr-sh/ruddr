@@ -11,6 +11,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
@@ -150,7 +151,9 @@ class StateOverThread extends HookConsumerWidget {
 }
 
 /// The state open (design page 8, A; state.md): how many items are new
-/// since you read it, with Mark all read; then the work as one list, with
+/// since you read it, with Mark all read, and on a phone turned sideways
+/// the button that puts it full screen; for a chat with units, Today and
+/// Next, on both devices; then the work as one list, with
 /// no headings but Done's and Flags' folds, each row's marker saying what
 /// it is and where it stands: the features under way over two lines, the
 /// fixes under way on one each, then what's up next; Done folded to its
@@ -208,10 +211,15 @@ class StatePanel extends HookConsumerWidget {
     final doneOpen = useState(false);
     final flagsOpen = useState(false);
     final unread = unreadOf(state, reads);
-    // A chat with units draws Today and Next on the desktop (state.md), and
-    // its units' items aren't rows of the list under it: a click on a unit
-    // opens its item's row there, with its history.
-    final today = !phone && state.units.isNotEmpty;
+    // In the phone's frame from the desktop's width, as a phone turned
+    // sideways, a button at Mark all read's right puts it full screen.
+    final sideways = phone && FormFactor.wideOf(context);
+    final full = sideways && ref.watch(fullStateProvider) == chat.id;
+    // A chat with units draws Today and Next (state.md), and its units'
+    // items aren't rows of the list under it: on the desktop a click on a
+    // unit opens its item's row there, with its history, and on the phone
+    // a tap opens its unit as a sheet.
+    final today = state.units.isNotEmpty;
     final unitItems = today
         ? {for (final unit in state.units) ?unit.item}
         : const <String>{};
@@ -253,13 +261,16 @@ class StatePanel extends HookConsumerWidget {
             : const EdgeInsets.fromLTRB(12, 4, 12, 8),
         child: GlideColumn(
           children: [
-            if (unread.isNotEmpty)
+            if (unread.isNotEmpty || sideways)
               _NewSince(
                 key: const ValueKey(_NewSince),
                 count: unread.length,
                 since: state.seenAt,
                 now: now,
                 onReadAll: () => reader.readAll(state),
+                full: sideways ? full : null,
+                onFull: () =>
+                    ref.read(fullStateProvider.notifier).toggle(chat.id),
               ),
             if (today)
               TodayAndNext(
@@ -272,7 +283,10 @@ class StatePanel extends HookConsumerWidget {
                     null => null,
                   };
                   if (block == null) return;
-                  opened.value = opened.value == block.id ? null : block.id;
+                  // On the phone its sheet shows it, and the tap reads it.
+                  if (!phone) {
+                    opened.value = opened.value == block.id ? null : block.id;
+                  }
                   reader.read(block);
                 },
               ),
@@ -337,7 +351,10 @@ class StatePanel extends HookConsumerWidget {
 
 /// How many items are new to you since you last read it all, and Mark all
 /// read (the page's `.ws-top`): the accent's dot, `4 new since you read it
-/// at 16:30`, as `4 new since 16:30` on the phone.
+/// at 16:30`, as `4 new since 16:30` on the phone. With [full] given, as on
+/// a phone turned sideways, the button that puts the state full screen, or
+/// back while it is ([full]), stands at its right, alone while nothing is
+/// new ([count] 0).
 class _NewSince extends StatelessWidget {
   const _NewSince({
     super.key,
@@ -345,6 +362,8 @@ class _NewSince extends StatelessWidget {
     required this.since,
     required this.now,
     required this.onReadAll,
+    this.full,
+    this.onFull,
   });
 
   final int count;
@@ -353,6 +372,11 @@ class _NewSince extends StatelessWidget {
   final DateTime? since;
   final DateTime now;
   final VoidCallback onReadAll;
+
+  /// Whether the state shows full screen, where its button shows; null
+  /// where none does.
+  final bool? full;
+  final VoidCallback? onFull;
 
   @override
   Widget build(BuildContext context) {
@@ -368,40 +392,59 @@ class _NewSince extends StatelessWidget {
         '$count new since you read it at ${lineTimeLabel(since, now)}',
       _ => '$count new since you read it on ${lineTimeLabel(since, now)}',
     };
+    final full = this.full;
     return Container(
       height: 34,
       padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 10),
       child: Row(
         children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: palette.accent,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              words,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: phone ? 13.5 : FontSizes.s,
-                color: palette.ink2,
+          if (count > 0) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: palette.accent,
+                shape: BoxShape.circle,
               ),
             ),
-          ),
-          QueueLink(
-            label: 'Mark all read',
-            style: TextStyle(
-              fontSize: phone ? 13.5 : FontSizes.s,
-              fontWeight: FontWeight.w500,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                words,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: phone ? 13.5 : FontSizes.s,
+                  color: palette.ink2,
+                ),
+              ),
             ),
-            onTap: onReadAll,
-          ),
+            QueueLink(
+              label: 'Mark all read',
+              style: TextStyle(
+                fontSize: phone ? 13.5 : FontSizes.s,
+                fontWeight: FontWeight.w500,
+              ),
+              onTap: onReadAll,
+            ),
+          ] else
+            const Spacer(),
+          // The page's `.xp`, its ink the third, a little into the row's
+          // room at its end.
+          if (full != null) ...[
+            const SizedBox(width: 8),
+            Transform.translate(
+              offset: const Offset(6, 0),
+              child: IconButtonGhost(
+                glyph: full ? Glyphs.collapse : Glyphs.expand,
+                label: full ? 'Collapse' : 'Expand',
+                small: false,
+                color: palette.ink3,
+                onPressed: onFull,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1110,23 +1153,35 @@ class _Members extends ConsumerWidget {
 /// `.hist2`): a thin timeline in place, the latest first, a hairline down
 /// its left with a dot a step, then each step's time and its words, small,
 /// with room between them, the latest in ink. A step that comes opens in at
-/// its place, and one that goes folds away.
+/// its place, and one that goes folds away. Its hairline stands just before
+/// where its item's title does, [titleAt] from its left, and its steps just
+/// after: under a row of the list, or a unit's words in its sheet.
 class StateHistory extends StatelessWidget {
-  const StateHistory({super.key, required this.lines, required this.now});
+  const StateHistory({
+    super.key,
+    required this.lines,
+    required this.now,
+    this.titleAt = _rowTitle,
+  });
 
   /// The steps it shows, the latest first.
   final List<StateLine> lines;
   final DateTime now;
 
+  /// Where its item's title starts, from its left.
+  final double titleAt;
+
   /// Where its words start, from the list's left: the thread and the field
   /// under it start there too.
-  static const wordsAt = _left + _Step.time + _Step.gap;
+  static const wordsAt = _rowTitle + _after + _Step.time + _Step.gap;
 
-  /// Where its steps start, from the list's left.
-  static const _left = 42.0;
+  /// Where a row's title starts, from the list's left (the page's `.r`).
+  static const _rowTitle = 36.0;
 
-  /// Where its hairline stands, from the list's left.
-  static const _rail = 31.0;
+  /// How far before the title its hairline stands, and how far after it its
+  /// steps start (the page's `.hist2`, at 31 and 42 under a row).
+  static const _before = 5.0;
+  static const _after = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1135,14 +1190,14 @@ class StateHistory extends StatelessWidget {
       children: [
         // From its first dot to its last, as the page's `.hist2::before`.
         Positioned(
-          left: _rail,
+          left: titleAt - _before,
           top: 8,
           bottom: 15,
           width: 1,
           child: ColoredBox(color: palette.line2),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(_left, 2, 10, 10),
+          padding: EdgeInsets.fromLTRB(titleAt + _after, 2, 10, 10),
           child: GlideColumn(
             gap: 6,
             children: [
@@ -1213,7 +1268,7 @@ class _Step extends StatelessWidget {
           ),
           // The page's `.hist2 > div::before`, on the hairline.
           Positioned(
-            left: StateHistory._rail - StateHistory._left - 2,
+            left: -StateHistory._before - StateHistory._after - 2,
             top: 7,
             child: Container(
               width: _dot,

@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -65,15 +67,16 @@ Future<void> showStatePage(
   await letMotionEnd(tester);
 }
 
-/// Starts the app on [backend] at the phone drawing's size, at the time
-/// design page 8 was drawn, and pushes [chat] over Home, letting it slide in
-/// with its state.
+/// Starts the app on [backend] at the phone drawing's size, or [window]
+/// when given, as [phoneSideways], at the time design page 8 was drawn, and
+/// pushes [chat] over Home, letting it slide in with its state.
 Future<void> showStatePageOnPhone(
   WidgetTester tester,
   FakeBackend backend,
-  ChatId chat,
-) async {
-  setPhoneDrawingSize(tester);
+  ChatId chat, {
+  Size window = phoneDrawing,
+}) async {
+  setWindowSize(tester, window);
   await pumpApp(
     tester,
     backend: backend,
@@ -240,11 +243,32 @@ Finder nextBlockOf(String title) => find.byWidgetPredicate(
 );
 
 /// The blocks of a member's Next on the lane headed [lane], in their order.
-List<String> nextOn(WidgetTester tester, String lane) {
+List<String> nextOn(WidgetTester tester, String lane) =>
+    nextBeside(tester, inToday(find.text(lane)));
+
+/// Whether what [finder] finds stands on the lane headed [lane].
+bool onLane(WidgetTester tester, Finder finder, String lane) =>
+    onLaneHeaded(tester, finder, inToday(find.text(lane)));
+
+/// Whether what [finder] finds stands on the lane [head] heads, as its name
+/// or its face.
+bool onLaneHeaded(WidgetTester tester, Finder finder, Finder head) =>
+    (tester.getCenter(finder).dy - tester.getCenter(head).dy).abs() <
+    TodayAndNext.lane / 2;
+
+/// The face heading the lane of [chat]'s agent in Today and Next.
+Finder laneFaceOf(ChatId chat) => inToday(
+  find.byWidgetPredicate(
+    (widget) => widget is ChatAvatar && widget.chat.id == chat,
+  ),
+);
+
+/// The blocks of a member's Next on the lane [head] heads, in their order.
+List<String> nextBeside(WidgetTester tester, Finder head) {
   final blocks =
       tester
           .widgetList<NextBlock>(find.byType(NextBlock))
-          .where((block) => onLane(tester, find.byWidget(block), lane))
+          .where((block) => onLaneHeaded(tester, find.byWidget(block), head))
           .toList()
         ..sort(
           (a, b) => tester
@@ -255,12 +279,28 @@ List<String> nextOn(WidgetTester tester, String lane) {
   return [for (final block in blocks) block.unit.title];
 }
 
-/// Whether what [finder] finds stands on the lane headed [lane].
-bool onLane(WidgetTester tester, Finder finder, String lane) =>
-    (tester.getCenter(finder).dy -
-            tester.getCenter(inToday(find.text(lane))).dy)
-        .abs() <
-    TodayAndNext.lane / 2;
+/// Every block of Next, in reading order: line by line, each from the
+/// left.
+List<String> nextInOrder(WidgetTester tester) {
+  final blocks = tester.widgetList<NextBlock>(find.byType(NextBlock)).toList()
+    ..sort((a, b) {
+      final at = tester.getTopLeft(find.byWidget(a));
+      final other = tester.getTopLeft(find.byWidget(b));
+      return at.dy != other.dy
+          ? at.dy.compareTo(other.dy)
+          : at.dx.compareTo(other.dx);
+    });
+  return [for (final block in blocks) block.unit.title];
+}
+
+/// The selector's choice labelled [label] over Today and Next: 1 h, 4 h,
+/// Today or Next.
+Finder zoomTab(String label) => inToday(
+  find.descendant(
+    of: find.byWidgetPredicate((widget) => widget is Tabs),
+    matching: find.text(label),
+  ),
+);
 
 /// Where [at] stands across the day, as its axis reads, from the hours
 /// [early] and [late] it names, as `17:00` and `18:00`.

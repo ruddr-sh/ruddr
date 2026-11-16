@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/zoom.dart';
+
 /// Whether the app runs on the phone, Android, rather than on the desktop,
 /// whatever size its window has: what the phone keeps apart from the
 /// desktop, as its style of the lists of pages (pages.md, *One style
@@ -46,6 +48,15 @@ enum FormFactor {
         final size? => ofSize(size),
         null => desktop,
       };
+
+  /// Whether [context]'s window is [desktopFrom] wide, whatever its height,
+  /// as a phone turned sideways is: where the phone's frame draws what the
+  /// desktop's width holds, as a chat's doors on its title's line (L140).
+  /// The width is the window's, as the frame's is, not the phone's zoomed
+  /// screen's.
+  static bool wideOf(BuildContext context) =>
+      MediaQuery.sizeOf(context).width * Zoom.factorOf(context) >=
+      desktopFrom - precisionErrorTolerance;
 }
 
 /// Holds the form factor the app's root decided for everything under it.

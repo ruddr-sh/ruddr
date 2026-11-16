@@ -192,9 +192,10 @@ class Tabs<T> extends StatelessWidget {
   /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet.
   final double height;
 
-  /// Whether they are small and outlined, as page 8's `.seg`: 18 tall, the
-  /// timeline's type, a line around them for their well, and the chosen one
-  /// on the surface with a line of its own.
+  /// Whether they are small, as page 8's `.seg` since its round 2: 18 tall,
+  /// the timeline's type, no line around them, and the chosen one on the
+  /// raised hover's ground (the owner, 2026-11-15: "Remove the border … to
+  /// make it cleaner").
   final bool compact;
 
   /// The room between them, and around them in their well.
@@ -205,16 +206,9 @@ class Tabs<T> extends StatelessWidget {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     if (compact) {
-      return Container(
-        padding: const EdgeInsets.all(1),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: palette.line2),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [for (final value in values) _compactTab(context, value)],
-        ),
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [for (final value in values) _compactTab(context, value)],
       );
     }
     return Container(
@@ -269,40 +263,42 @@ class Tabs<T> extends StatelessWidget {
     );
   }
 
-  /// [value]'s tab, [compact]: its label, and the surface and its line
-  /// fading in under it while it is chosen.
+  /// [value]'s tab, [compact]: its label, and the raised hover's ground
+  /// fading in under it while it is chosen. On the phone it takes a
+  /// finger's touch around it.
   Widget _compactTab(BuildContext context, T value) {
     final palette = Palette.of(context);
     return Semantics(
       button: true,
       selected: value == chosen,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onChosen(value),
-          child: StateFade(
-            on: value == chosen,
-            builder: (context, t, _) => Container(
-              height: 18,
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: palette.surface.withValues(alpha: palette.surface.a * t),
-                borderRadius: BorderRadius.circular(Radii.control),
-                border: Border.all(
-                  color: palette.line2.withValues(alpha: palette.line2.a * t),
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChosen(value),
+            child: StateFade(
+              on: value == chosen,
+              builder: (context, t, _) => Container(
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: BorderRadius.circular(Radii.control),
                 ),
-              ),
-              child: Text(
-                labelOf(value),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1,
-                  color: Color.lerp(palette.ink3, palette.ink, t),
+                child: Text(
+                  labelOf(value),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1,
+                    color: Color.lerp(palette.ink3, palette.ink, t),
+                  ),
                 ),
               ),
             ),

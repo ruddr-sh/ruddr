@@ -103,6 +103,31 @@ class OpenState extends Notifier<ChatId?> {
   void close() => state = null;
 }
 
+/// The chat whose state shows full screen, if any (state.md, *Today and Next
+/// on the phone*): in the phone's frame from [FormFactor.desktopFrom] wide,
+/// as a phone turned sideways, its button at Mark all read's right puts the
+/// state open over the thread full screen, its app bar gone and its strip
+/// heading it. Its button again, Back, a tap on the strip or the window
+/// narrowing brings it back, and it ends as the state closes or another
+/// opens in its place.
+final fullStateProvider = NotifierProvider<FullState, ChatId?>(FullState.new);
+
+class FullState extends Notifier<ChatId?> {
+  @override
+  ChatId? build() {
+    ref.listen(openStateProvider, (_, open) {
+      if (open != state) state = null;
+    });
+    return null;
+  }
+
+  /// Puts [chat]'s state full screen, or back while it is.
+  void toggle(ChatId chat) => state = state == chat ? null : chat;
+
+  /// Comes back from full screen, as Back or a narrowing window does.
+  void leave() => state = null;
+}
+
 /// The item a chat's state opened at, its history showing ([OpenState.openAt]):
 /// the chat and the item's id, until the state opens from its strip again.
 final stateOpensAtProvider =
@@ -260,7 +285,8 @@ List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
 /// stay as you came, words and order: what changes while the chat shows
 /// only adds to the count. Coming back to the chat, as from a member's chat
 /// over it on the phone, reads them afresh. A tap opens the state over the
-/// thread, and closes it again.
+/// thread, and closes it again; with the state full screen, it brings it
+/// back under the app bar first, still open.
 ///
 /// A chat with no state shows none (*No state, no strip*), and none shows
 /// while [folded], as while the team's strip takes its place. On the phone,
@@ -322,7 +348,11 @@ class StateStrip extends HookConsumerWidget {
         since: since,
         count: unread.length,
         open: open,
-        onTap: () => ref.read(openStateProvider.notifier).toggle(chat),
+        // Full screen, it comes back first, the state staying open, as Back
+        // does (design page 8's round 2, full, rule 1).
+        onTap: () => ref.read(fullStateProvider) == chat
+            ? ref.read(fullStateProvider.notifier).leave()
+            : ref.read(openStateProvider.notifier).toggle(chat),
       );
     } else {
       line = null;

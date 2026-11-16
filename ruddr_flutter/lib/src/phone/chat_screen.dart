@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -19,7 +18,6 @@ import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
-import '../widgets/zoom.dart';
 import 'app_bar.dart';
 
 /// A chat pushed over Home (the shell page's phone, Chat): its app bar, with
@@ -43,7 +41,11 @@ import 'app_bar.dart';
 /// desktop head's order: its title over its project, then its doors, their
 /// words turning into icons before its title is cut short, then its team's
 /// faces, then ⋮ (the owner, 2026-11-15; L140). With the chat's state open
-/// over its thread, Back closes it, and the next Back leaves the chat.
+/// over its thread, Back closes it, and the next Back leaves the chat. Put
+/// full screen from that width, the state takes the app bar's place too,
+/// its strip heading the screen, until its button again, Back, or the
+/// window narrowing brings it back (state.md, *Today and Next on the
+/// phone*).
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -96,11 +98,17 @@ class ChatScreen extends ConsumerWidget {
         : const <Widget>[];
     // From the desktop's width its doors and team stand on its app bar's
     // line, whatever its height; only the frame goes by its height too
-    // (L122). The width is the window's, as the frame's is, not the
-    // phone's zoomed screen's.
-    final oneLine =
-        MediaQuery.sizeOf(context).width * Zoom.factorOf(context) >=
-        FormFactor.desktopFrom - precisionErrorTolerance;
+    // (L122).
+    final oneLine = FormFactor.wideOf(context);
+    // Its state full screen, from the desktop's width alone: narrower, it
+    // comes back, and stays back as the window widens again.
+    final fullState = ref.watch(fullStateProvider) == chat.id;
+    final full = oneLine && fullState;
+    if (fullState && !oneLine) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(fullStateProvider.notifier).leave();
+      });
+    }
     // The team's faces, which open its strip as a sheet.
     final team = draft == null && members.isNotEmpty
         ? Popover(
@@ -122,94 +130,98 @@ class ChatScreen extends ConsumerWidget {
     Widget onTheLine(Widget name) => oneLine
         ? NameAndDoors(gap: 2, glides: true, name: name, doors: doors)
         : name;
+    final appBar = PhoneAppBar(
+      onBack: () => Navigator.of(context).maybePop(),
+      actions: [
+        // On a single line, its team's faces before ⋮, as the
+        // desktop head has them.
+        if (oneLine && team != null) team,
+        // Its menu, Pause among its items, none beside it (page
+        // 21, phone/p1 A).
+        if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
+      ],
+      title: Row(
+        children: [
+          // Its agent's, which opens its card as a sheet (design page
+          // 12, the phone); a new chat's chip does before its first
+          // message.
+          if (draft == null)
+            AgentAvatar(chat: chat, ring: palette.page)
+          else
+            ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+          const SizedBox(width: 10),
+          Expanded(
+            child: onTheLine(
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // The chat's name renames it; a member's name in its
+                  // team stays, and its title under it renames its
+                  // chat.
+                  if (draft == null && coordinator == null)
+                    ChatName(
+                      chat: chat,
+                      style: title.copyWith(color: palette.ink),
+                      // Muted until its agent titles it.
+                      untitled: palette.ink3,
+                    )
+                  else
+                    Text(
+                      switch (coordinator) {
+                        final coordinator? when draft == null => teamNameOf(
+                          chat,
+                          coordinator,
+                        ),
+                        _ => 'New chat',
+                      },
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: title.copyWith(
+                        color: draft == null ? palette.ink : palette.ink3,
+                      ),
+                    ),
+                  // A new chat's chips take a row of their own
+                  // under it (design page 21, New chat).
+                  if (draft == null)
+                    if (coordinator != null)
+                      ChatName(chat: chat, style: under)
+                    else
+                      Text(
+                        chat.project,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: under,
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     // Over a keyboard that leaves it less room than its app bar, its doors
     // and the state's strip, as on a phone turned sideways (L122), it keeps
     // them standing on the keyboard, its top going out of sight, as the
     // agent's screen does, and its body gives way under them.
     return LeastHeight(
-      least: PhoneAppBar.height + doorsHeight + StateStrip.height + keyboard,
+      least:
+          (full ? 0 : PhoneAppBar.height) +
+          doorsHeight +
+          StateStrip.height +
+          keyboard,
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PhoneAppBar(
-              onBack: () => Navigator.of(context).maybePop(),
-              actions: [
-                // On a single line, its team's faces before ⋮, as the
-                // desktop head has them.
-                if (oneLine && team != null) team,
-                // Its menu, Pause among its items, none beside it (page
-                // 21, phone/p1 A).
-                if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
-              ],
-              title: Row(
-                children: [
-                  // Its agent's, which opens its card as a sheet (design page
-                  // 12, the phone); a new chat's chip does before its first
-                  // message.
-                  if (draft == null)
-                    AgentAvatar(chat: chat, ring: palette.page)
-                  else
-                    ChatAvatar(
-                      chat: chat,
-                      size: 24,
-                      dot: false,
-                      ring: palette.page,
-                    ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: onTheLine(
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // The chat's name renames it; a member's name in its
-                          // team stays, and its title under it renames its
-                          // chat.
-                          if (draft == null && coordinator == null)
-                            ChatName(
-                              chat: chat,
-                              style: title.copyWith(color: palette.ink),
-                              // Muted until its agent titles it.
-                              untitled: palette.ink3,
-                            )
-                          else
-                            Text(
-                              switch (coordinator) {
-                                final coordinator? when draft == null =>
-                                  teamNameOf(chat, coordinator),
-                                _ => 'New chat',
-                              },
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: title.copyWith(
-                                color: draft == null
-                                    ? palette.ink
-                                    : palette.ink3,
-                              ),
-                            ),
-                          // A new chat's chips take a row of their own
-                          // under it (design page 21, New chat).
-                          if (draft == null)
-                            if (coordinator != null)
-                              ChatName(chat: chat, style: under)
-                            else
-                              Text(
-                                chat.project,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: under,
-                              ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // Its state full screen, the app bar slides up out of sight and
+            // the strip heads the screen, the state gliding up under it; it
+            // slides back down as the state comes back (motion.md, *The
+            // state and the team strip*).
+            Fold(slides: true, child: full ? null : appBar),
             // Its doors in a row of their own: the team's faces at its
             // start, which open its team as a sheet, and Pages, Threads and
             // Decisions at its end, their words turning into icons where
@@ -237,12 +249,18 @@ class ChatScreen extends ConsumerWidget {
             // The chat's state under the app bar, which draws the thread's top
             // border, or that border alone (the quiet page's phone, Chat).
             // While it's open, Back closes it, as Back closes what's over a
-            // screen, and the next Back leaves the chat.
+            // screen, and the next Back leaves the chat; full screen, Back
+            // first brings it back under the app bar.
             if (draft == null)
               PopScope(
                 canPop: !stateOpen,
                 onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop) ref.read(openStateProvider.notifier).close();
+                  if (didPop) return;
+                  if (full) {
+                    ref.read(fullStateProvider.notifier).leave();
+                  } else {
+                    ref.read(openStateProvider.notifier).close();
+                  }
                 },
                 child: StateStrip(chat: chat.id, rule: true),
               )

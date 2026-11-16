@@ -41,6 +41,48 @@ bool near(double a, double b) => (a - b).abs() < 1;
 final five = StatePage.at(17, 0);
 final six = StatePage.at(18, 0);
 
+/// How much of the day shows as it cross-fades with Next alone: the fade
+/// over its lanes, nearest Batch uploads' wait.
+double dayShown(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find
+          .ancestor(
+            of: barOf('Batch uploads', TodayWork.wait),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    )
+    .opacity
+    .value;
+
+/// How much of Next alone shows as it cross-fades with the day: the fade
+/// over its lanes, nearest Export to CSV's block, which Next beside the day
+/// has no room for.
+double nextAloneShown(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find
+          .ancestor(
+            of: nextBlockOf('Export to CSV'),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    )
+    .opacity
+    .value;
+
+/// Batch retries as the implementer starts it at 18:40, out of its queue.
+final batchRetriesStarted = StatePage.unit(
+  'A5',
+  'Batch retries',
+  status: UnitStatus.working,
+  place: 5,
+  item: StatePage.batchRetries.id,
+  steps: [
+    StatePage.step(UnitStepKind.added, 9, 20, 'coordinator'),
+    StatePage.step(UnitStepKind.started, 18, 40, 'implementer'),
+  ],
+);
+
 void main() {
   group("Given Sync v2 coming back with its team's units, its state open,", () {
     late FakeBackend backend;
@@ -200,24 +242,179 @@ void main() {
       },
     );
 
+    testWidgets('when it shows, '
+        'then no legend says what the hatch, a block or the dashed line is.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      expect(
+        [
+          for (final words in [
+            'waiting on you',
+            "next, in its member's order",
+            'where you last read it',
+          ])
+            inToday(find.text(words)).evaluate().length,
+        ],
+        [0, 0, 0],
+      );
+    });
+
+    testWidgets('when it shows, '
+        'then the selector stands in a row of its own over the axis.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      expect(
+        tester.getRect(zoomTab('1 h')).bottom,
+        lessThanOrEqualTo(tester.getRect(inToday(find.text('read 16:30'))).top),
+      );
+    });
+
+    testWidgets('when you choose Next, '
+        "then the implementer's four blocks show in its order, the day gone.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(tester, zoomTab('Next'));
+
+      expect(
+        (
+          blocks: nextInOrder(tester).join(', '),
+          bars: find.byType(TodayBar).evaluate().length,
+        ),
+        (
+          blocks:
+              'Batch retries, Schema export, Offline banner wraps, '
+              'Export to CSV',
+          bars: 0,
+        ),
+      );
+    });
+
     testWidgets(
-      'when it shows, '
-      'then the legend names Conflict resolution, Batch uploads, Crash on an empty table and Retry backoff, in the order they first came.',
+      'when you choose Next, '
+      "then only the implementer's lane shows, the coordinator's gone with the day.",
       (tester) async {
         await openToday(tester, backend);
 
-        // The legend comes after the lanes, so its words are the last.
-        final lefts = [
-          for (final title in [
-            'Conflict resolution',
-            'Batch uploads',
-            'Crash on an empty table',
-            'Retry backoff',
-          ])
-            tester.getTopLeft(inToday(find.text(title)).last).dx,
-        ];
+        await tapAndLetEnd(tester, zoomTab('Next'));
 
-        expect(lefts, orderedEquals([...lefts]..sort()));
+        expect(
+          [
+            for (final lane in ['coordinator', 'reviewer', 'implementer'])
+              inToday(find.text(lane)).evaluate().length,
+          ],
+          [0, 0, 1],
+        );
+      },
+    );
+
+    testWidgets('when you choose Next and 4 h after it, '
+        "then the day's lanes and bars are back.", (tester) async {
+      await openToday(tester, backend);
+
+      await tapAndLetEnd(tester, zoomTab('Next'));
+      await tapAndLetEnd(tester, zoomTab('4 h'));
+
+      expect(
+        (
+          coordinator: inToday(find.text('coordinator')).evaluate().length,
+          wait: barOf('Batch uploads', TodayWork.wait).evaluate().length,
+        ),
+        (coordinator: 1, wait: 1),
+      );
+    });
+
+    testWidgets('when you choose Next and half a short motion passes, '
+        'then the day is on its way out, half faded.', (tester) async {
+      await openToday(tester, backend);
+
+      await tester.tap(zoomTab('Next'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(dayShown(tester), inExclusiveRange(0, 1));
+    });
+
+    testWidgets("when you choose Next and motion.md's limit passes, "
+        'then the day is gone.', (tester) async {
+      await openToday(tester, backend);
+
+      await tester.tap(zoomTab('Next'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(find.byType(TodayBar), findsNothing);
+    });
+
+    testWidgets('when you choose Next and half a short motion passes, '
+        "then the panel's height is on its way from the day's to Next's.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+      final day = stateHeight(tester);
+
+      await tester.tap(zoomTab('Next'));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = stateHeight(tester);
+      await tester.pump(motionLimit);
+      final next = stateHeight(tester);
+
+      expect(midway, inExclusiveRange(next, day));
+    });
+
+    testWidgets(
+      "when you choose Next and motion.md's limit passes, "
+      "then the panel's height has come to rest at Next's, shorter than the day's.",
+      (tester) async {
+        await openToday(tester, backend);
+        final day = stateHeight(tester);
+
+        await tester.tap(zoomTab('Next'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        final atLimit = stateHeight(tester);
+        await letMotionEnd(tester);
+
+        expect(
+          (shorter: atLimit < day, rested: atLimit == stateHeight(tester)),
+          (shorter: true, rested: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you choose Next, 4 h after it and half a short motion passes, '
+      'then Next alone is on its way out, half faded.',
+      (tester) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        await tester.tap(zoomTab('4 h'));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(nextAloneShown(tester), inExclusiveRange(0, 1));
+      },
+    );
+
+    testWidgets(
+      "when you choose Next, 4 h after it and motion.md's limit passes, "
+      'then Next alone is gone.',
+      (tester) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        await tester.tap(zoomTab('4 h'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(nextBlockOf('Export to CSV'), findsNothing);
       },
     );
 
@@ -582,6 +779,240 @@ void main() {
 
         expect(tester.getRect(review).left, moreOrLessEquals(at1, epsilon: 1));
       });
+
+      testWidgets('when you choose Next and a frame passes, '
+          'then the day is gone at once.', (tester) async {
+        setReducedMotion(tester);
+        await openToday(tester, backend);
+
+        await tester.tap(zoomTab('Next'));
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byType(TodayBar), findsNothing);
+      });
+
+      testWidgets(
+        'when you choose Next and a frame passes, '
+        "then the panel's height is Next's at once, shorter than the day's.",
+        (tester) async {
+          setReducedMotion(tester);
+          await openToday(tester, backend);
+          final day = stateHeight(tester);
+
+          await tester.tap(zoomTab('Next'));
+          await tester.pump();
+          await tester.pump();
+          final frame = stateHeight(tester);
+          await letMotionEnd(tester);
+
+          expect(
+            (shorter: frame < day, rested: frame == stateHeight(tester)),
+            (shorter: true, rested: true),
+          );
+        },
+      );
+
+      testWidgets('when you choose Next, 4 h after it and a frame passes, '
+          'then Next alone is gone at once.', (tester) async {
+        setReducedMotion(tester);
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        await tester.tap(zoomTab('4 h'));
+        await tester.pump();
+        await tester.pump();
+
+        expect(nextBlockOf('Export to CSV'), findsNothing);
+      });
+    },
+  );
+
+  group(
+    "Given Sync v2 with Batch retries the implementer's only queued unit, its state open on Next,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(units: [StatePage.batchRetriesUnit]),
+        ),
+      );
+
+      testWidgets('when Batch retries starts and half a short motion passes, '
+          "then its block is folding away with the implementer's lane.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        backend.tellState(
+          StatePage.syncV2.id,
+          StatePage.today.copyWith(units: [batchRetriesStarted]),
+        );
+        await deliver(tester);
+        await tester.pump(midMotion);
+
+        expect(
+          openedOf(tester, nextBlockOf('Batch retries')),
+          inExclusiveRange(0, 1),
+        );
+      });
+
+      testWidgets("when Batch retries starts and motion.md's limit passes, "
+          "then the implementer's lane is gone with its block.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        backend.tellState(
+          StatePage.syncV2.id,
+          StatePage.today.copyWith(units: [batchRetriesStarted]),
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            lane: inToday(find.text('implementer')).evaluate().length,
+            block: nextBlockOf('Batch retries').evaluate().length,
+          ),
+          (lane: 0, block: 0),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given reduced motion and Sync v2 with Batch retries the implementer's only queued unit, its state open on Next, "
+    'when Batch retries starts and a frame passes, '
+    "then the implementer's lane is gone with its block at once.",
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(units: [StatePage.batchRetriesUnit]),
+      );
+      await openToday(tester, backend);
+      await tapAndLetEnd(tester, zoomTab('Next'));
+
+      backend.tellState(
+        StatePage.syncV2.id,
+        StatePage.today.copyWith(units: [batchRetriesStarted]),
+      );
+      await deliver(tester);
+      await tester.pump();
+
+      expect(
+        (
+          lane: inToday(find.text('implementer')).evaluate().length,
+          block: nextBlockOf('Batch retries').evaluate().length,
+        ),
+        (lane: 0, block: 0),
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 with nothing in the implementer's queue as it builds Batch uploads, its state open on Next,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(units: [StatePage.batchesUnit]),
+        ),
+      );
+
+      testWidgets(
+        'when Batch retries comes to its queue and half a short motion passes, '
+        "then the implementer's lane is opening in with its block.",
+        (tester) async {
+          await openToday(tester, backend);
+          await tapAndLetEnd(tester, zoomTab('Next'));
+
+          backend.tellState(
+            StatePage.syncV2.id,
+            StatePage.today.copyWith(
+              units: [StatePage.batchesUnit, StatePage.batchRetriesUnit],
+            ),
+          );
+          await deliver(tester);
+          await tester.pump(midMotion);
+
+          expect(
+            openedOf(tester, nextBlockOf('Batch retries')),
+            inExclusiveRange(0, 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Batch retries comes to its queue and motion.md's limit passes, "
+        "then the implementer's lane stands open with its block.",
+        (tester) async {
+          await openToday(tester, backend);
+          await tapAndLetEnd(tester, zoomTab('Next'));
+
+          backend.tellState(
+            StatePage.syncV2.id,
+            StatePage.today.copyWith(
+              units: [StatePage.batchesUnit, StatePage.batchRetriesUnit],
+            ),
+          );
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(openedOf(tester, nextBlockOf('Batch retries')), 1);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given reduced motion and Sync v2 with nothing in the implementer's queue as it builds Batch uploads, its state open on Next, "
+    'when Batch retries comes to its queue and a frame passes, '
+    "then the implementer's lane stands open with its block at once.",
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(units: [StatePage.batchesUnit]),
+      );
+      await openToday(tester, backend);
+      await tapAndLetEnd(tester, zoomTab('Next'));
+
+      backend.tellState(
+        StatePage.syncV2.id,
+        StatePage.today.copyWith(
+          units: [StatePage.batchesUnit, StatePage.batchRetriesUnit],
+        ),
+      );
+      await deliver(tester);
+      await tester.pump();
+
+      expect(openedOf(tester, nextBlockOf('Batch retries')), 1);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, in a window 800 wide, its state open, "
+    'when you choose Next, '
+    "then the implementer's blocks wrap onto a second line.",
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        window: const Size(800, 800),
+      );
+
+      await tapAndLetEnd(tester, zoomTab('Next'));
+
+      expect(
+        tester.getRect(nextBlockOf('Export to CSV')).top,
+        greaterThanOrEqualTo(
+          tester.getRect(nextBlockOf('Batch retries')).bottom,
+        ),
+      );
     },
   );
 
@@ -1449,29 +1880,6 @@ void main() {
           (blocks: 0, builds: 1),
         );
       });
-    },
-  );
-
-  testWidgets(
-    "Given Sync v2 coming back with its team's units, on the phone, "
-    'when its state opens, '
-    "then it shows the one list, its units' items as rows, and no Today and Next.",
-    (tester) async {
-      await showStatePageOnPhone(
-        tester,
-        StatePage.backend(state: StatePage.today),
-        StatePage.syncV2.id,
-      );
-
-      await openState(tester);
-
-      expect(
-        (
-          today: find.byType(TodayAndNext).evaluate().length,
-          conflicts: blockRow('Conflict resolution').evaluate().length,
-        ),
-        (today: 0, conflicts: 1),
-      );
     },
   );
 

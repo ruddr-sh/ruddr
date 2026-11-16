@@ -10,16 +10,19 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/state.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
-import 'state_panel.dart' show StateMarker;
+import 'state_panel.dart' show StateHistory, StateMarker;
 import 'time.dart';
 
 /// The timeline's type (design page 8's `.tg2`), and its words under a bar
@@ -31,16 +34,29 @@ const _small = 10.0;
 const _coordinator = 'coordinator';
 
 /// Today and Next, for a chat with units (state.md, *Today and Next*; design
-/// page 8, G): a lane an agent, the coordinator's first with its marks, then
-/// each member's; each unit a bar in its colour while it was built, reviewed
-/// or fixed, on the lane of whoever did it, a wait on you hatched in the
-/// accent, a line at now and a dashed one where you last read it; right of
-/// now, Next, each member's queue in its order, a block a unit, and how
-/// many more than fit. The wheel scrolls the day back through the units'
-/// days, Ctrl with it zooms at the pointer, and 1 h, 4 h and Today set it,
-/// the lanes' heads and Next staying as it moves. A rest on a bar, a block
-/// or a unit's mark shows its unit's card, and a click opens it ([onOpen]).
-/// A legend names the units by colour.
+/// page 8, G, and its round 2): the selector over a lane an agent, the
+/// coordinator's first with its marks, then each member's; each unit a bar
+/// in its colour while it was built, reviewed or fixed, on the lane of
+/// whoever did it, a wait on you hatched in the accent, a line at now and a
+/// dashed one where you last read it; right of now, Next, each member's
+/// queue in its order, a block a unit, and how many more than fit. No
+/// legend: each bar and block shows its unit. The wheel scrolls the day
+/// back through the units' days, Ctrl with it zooms at the pointer, and on
+/// the phone a swipe moves it back and a pinch zooms it, following the
+/// fingers; 1 h, 4 h and Today set it, the lanes' heads and Next staying as
+/// it moves. Next on the selector shows the queues alone: each member with
+/// work queued keeps its head, then every block in its order, wrapping as
+/// they run past the width, the day and the coordinator's lane gone; the
+/// two cross-fade as the selector changes.
+///
+/// A rest on a bar, a block or a unit's mark shows its unit's card, and a
+/// click opens it ([onOpen]); on the phone a tap opens its unit as the
+/// phone's sheet, its card's words then its item's history, and tells
+/// [onOpen] too. Upright on the phone (design page 8's round 2, B), each
+/// lane is headed by its member's face, and the day narrows so that Next
+/// keeps its place at its right with one block a member and how many more
+/// under it; from [FormFactor.desktopFrom] wide, as a phone turned
+/// sideways, it is the desktop's.
 class TodayAndNext extends HookConsumerWidget {
   const TodayAndNext({
     super.key,
@@ -53,23 +69,17 @@ class TodayAndNext extends HookConsumerWidget {
   final Chat chat;
   final StateView state;
 
-  /// Opens a unit as the state's item.
+  /// Opens a unit as the state's item, or on the phone reads it as its
+  /// sheet opens.
   final ValueChanged<StateUnit> onOpen;
 
-  /// The lanes' heads' width, the day's at most and at least, and the
-  /// room Next keeps at least: its inset, a block and how many more.
-  static const _heads = 112.0;
+  /// The day's width at most beside Next, on the desktop and a phone turned
+  /// sideways.
   static const _dayMost = 480.0;
-  static const _dayLeast = 200.0;
-  static const _nextLeast = 12 + NextBlock.width + 6 + 24;
 
-  /// The axis's height, a lane's, and the scrollbar's under them.
-  static const _axis = 26.0;
+  /// A lane's height, and the scrollbar's under the lanes.
   static const lane = 44.0;
   static const _bar = 12.0;
-
-  /// Room around the lanes (the page's `.tg2`).
-  static const _padding = EdgeInsets.fromLTRB(26, 2, 10, 0);
 
   /// The least and the most the day shows, in minutes, and how far back the
   /// wheel goes at the most: the watch's week.
@@ -88,6 +98,12 @@ class TodayAndNext extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final look = switch (FormFactor.wideOf(context)) {
+      _ when !phone => _Look.desktop,
+      true => _Look.sideways,
+      false => _Look.upright,
+    };
     // The day's right edge is now, which moves on each minute.
     final now = useTime(
       ref.watch(clockProvider),
@@ -115,6 +131,8 @@ class TodayAndNext extends HookConsumerWidget {
     );
     final target = useState(_opens);
     final daily = useState(false);
+    // Whether Next on the selector shows the queues alone.
+    final alone = useState(false);
     final aim = daily.value ? _Window(today, 0) : target.value;
     final from = useRef(_opens);
     final glide = useAnimationController(initialValue: 1);
@@ -136,7 +154,12 @@ class TodayAndNext extends HookConsumerWidget {
       glide.forward(from: 0);
     }
 
+    // Where a swipe or a pinch on the phone started: the day as it stood,
+    // and its fingers' middle across it.
+    final pinched = useRef<({_Window window, double x})?>(null);
+
     final chosen = switch (aim) {
+      _ when alone.value => _Zoom.next,
       _ when daily.value => _Zoom.today,
       _Window(:final span) when span == _spanLeast => _Zoom.hour,
       _Window(:final span) when span == 240 => _Zoom.four,
@@ -150,13 +173,55 @@ class TodayAndNext extends HookConsumerWidget {
           chat: chats.where((each) => each.id == member.chat).firstOrNull,
         ),
     ];
-    Widget card(StateUnit unit) =>
-        UnitCard(unit: unit, place: team.placeOf(unit), now: now);
+    // On the phone, a unit's card is its sheet, its item's history under
+    // its words.
+    Widget card(StateUnit unit) => UnitCard(
+      unit: unit,
+      place: team.placeOf(unit),
+      now: now,
+      history: !phone
+          ? null
+          : switch (unit.item) {
+              final id? => state.blockOf(id)?.lines,
+              null => null,
+            },
+    );
+    // The selector takes a row of its own over the axis: with Next among
+    // them, its choices no longer fit the lanes' heads' column, the
+    // desktop's 112 px as the phone's 30 (design page 8's round 2, side).
+    final selector = SizedBox(
+      height: look.selector,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Tabs<_Zoom>(
+          compact: true,
+          values: const [_Zoom.hour, _Zoom.four, _Zoom.today, _Zoom.next],
+          chosen: chosen,
+          labelOf: (zoom) => zoom.label,
+          onChosen: (zoom) {
+            alone.value = zoom == _Zoom.next;
+            if (zoom == _Zoom.next) return;
+            moveTo(
+              switch (zoom) {
+                _Zoom.hour => _Window(60, aim.back),
+                _Zoom.four => _Window(240, aim.back),
+                _ => _Window(today, 0),
+              },
+              motion.medium,
+              isToday: zoom == _Zoom.today,
+            );
+          },
+        ),
+      ),
+    );
 
     return LayoutBuilder(
       builder: (context, room) {
-        final rest = room.maxWidth - _padding.horizontal - _heads;
-        final dayWidth = (rest - _nextLeast).clamp(_dayLeast, _dayMost);
+        final rest = room.maxWidth - look.padding.horizontal - look.heads;
+        final dayWidth = switch (look.next) {
+          final next? => math.max(0.0, rest - next),
+          null => (rest - look.nextLeast).clamp(look.dayLeast, _dayMost),
+        };
         final nextWidth = math.max(0.0, rest - dayWidth);
         final end = now.subtract(_minutes(shown.back));
         final start = end.subtract(_minutes(shown.span));
@@ -192,6 +257,30 @@ class TodayAndNext extends HookConsumerWidget {
           );
         }
 
+        // A swipe or a pinch on the phone: the moment under the fingers'
+        // middle as they came stays under it as they move, the day as many
+        // times shorter as they spread, at once, as a drag follows the
+        // finger.
+        void pinch(ScaleUpdateDetails details) {
+          final began = pinched.value;
+          if (began == null || dayWidth <= 0) return;
+          double after(double x) =>
+              (dayWidth - x.clamp(0, dayWidth)) / dayWidth;
+          final span = (began.window.span / details.scale).clamp(
+            _spanLeast,
+            _spanMost,
+          );
+          moveTo(
+            _Window(
+              span,
+              began.window.back +
+                  after(began.x) * began.window.span -
+                  after(details.localFocalPoint.dx) * span,
+            ),
+            Duration.zero,
+          );
+        }
+
         // The pieces of each lane's spans that show, those begun later
         // covering those before.
         final pieces = {
@@ -204,14 +293,22 @@ class TodayAndNext extends HookConsumerWidget {
                 if (piece.to.isAfter(start) && piece.from.isBefore(end)) piece,
             ],
         };
-        final shownUnits = {
-          for (final lanePieces in pieces.values)
-            for (final piece in lanePieces) piece.span.unit.name,
-        };
-        final waits = pieces.values.any(
-          (lanePieces) =>
-              lanePieces.any((piece) => piece.span.work == TodayWork.wait),
-        );
+        // Upright, of the marks in sight only the latest says its words, for
+        // the room.
+        final marks = [
+          for (final mark in team.marks)
+            if (!mark.at.isBefore(start) && !mark.at.isAfter(end)) mark,
+        ];
+        final worded = look.allWords
+            ? marks
+            : [
+                ?marks.fold<TodayMark?>(
+                  null,
+                  (latest, mark) => latest == null || mark.at.isAfter(latest.at)
+                      ? mark
+                      : latest,
+                ),
+              ];
         final seen = state.seenAt;
 
         Widget day(double? readMs) {
@@ -224,7 +321,7 @@ class TodayAndNext extends HookConsumerWidget {
               Column(
                 children: [
                   SizedBox(
-                    height: _axis,
+                    height: look.axis,
                     child: _Axis(
                       ticks: [
                         for (final tick in ticks)
@@ -237,6 +334,7 @@ class TodayAndNext extends HookConsumerWidget {
                             )
                           : null,
                       width: dayWidth,
+                      look: look,
                     ),
                   ),
                   for (final (index, lane) in lanes.indexed)
@@ -252,21 +350,21 @@ class TodayAndNext extends HookConsumerWidget {
                             xOf: xOf,
                             width: dayWidth,
                             colour: team.colourOf(piece.span.unit, palette),
+                            allWords: look.allWords,
                             card: card,
                             onOpen: onOpen,
                           ),
                         if (lane.name == _coordinator)
-                          for (final mark in team.marks)
-                            if (!mark.at.isBefore(start) &&
-                                !mark.at.isAfter(end))
-                              ..._markViews(
-                                context,
-                                mark,
-                                x: xOf(mark.at),
-                                width: dayWidth,
-                                card: card,
-                                onOpen: onOpen,
-                              ),
+                          for (final mark in marks)
+                            ..._markViews(
+                              context,
+                              mark,
+                              x: xOf(mark.at),
+                              width: dayWidth,
+                              words: worded.contains(mark),
+                              card: card,
+                              onOpen: onOpen,
+                            ),
                       ],
                     ),
                   SizedBox(
@@ -282,7 +380,7 @@ class TodayAndNext extends HookConsumerWidget {
               if (readShows)
                 Positioned(
                   left: readX - .5,
-                  top: _axis,
+                  top: look.axis,
                   height: lane * lanes.length,
                   child: const IgnorePointer(child: ReadLine()),
                 ),
@@ -290,106 +388,308 @@ class TodayAndNext extends HookConsumerWidget {
           );
         }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        Widget days = Listener(
+          onPointerSignal: wheel,
+          child: seen == null
+              ? day(null)
+              : TweenAnimationBuilder<double>(
+                  // Mark all read glides it to the time it reads up to.
+                  tween: Tween(end: seen.millisecondsSinceEpoch.toDouble()),
+                  duration: motion.medium,
+                  curve: Motion.curve,
+                  builder: (context, readMs, _) => day(readMs),
+                ),
+        );
+        if (phone) {
+          days = GestureDetector(
+            onScaleStart: (details) => pinched.value = (
+              window: clamped(aim, daily.value ? _spanTiny : _spanLeast),
+              x: details.localFocalPoint.dx,
+            ),
+            onScaleUpdate: pinch,
+            onScaleEnd: (_) => pinched.value = null,
+            child: days,
+          );
+        }
+
+        final withDay = Row(
+          key: const ValueKey(_Zoom.today),
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: _padding,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            SizedBox(
+              width: look.heads,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: _heads,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          height: _axis,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Tabs<_Zoom>(
-                              compact: true,
-                              values: const [
-                                _Zoom.hour,
-                                _Zoom.four,
-                                _Zoom.today,
-                              ],
-                              chosen: chosen,
-                              labelOf: (zoom) => zoom.label,
-                              onChosen: (zoom) => moveTo(
-                                switch (zoom) {
-                                  _Zoom.hour => _Window(60, aim.back),
-                                  _Zoom.four => _Window(240, aim.back),
-                                  _ => _Window(today, 0),
-                                },
-                                motion.medium,
-                                isToday: zoom == _Zoom.today,
-                              ),
-                            ),
-                          ),
-                        ),
-                        for (final (index, lane) in lanes.indexed)
-                          _LaneHead(
-                            name: lane.name,
-                            chat: lane.chat,
-                            last: index == lanes.length - 1,
-                          ),
-                      ],
+                  SizedBox(height: look.axis),
+                  for (final (index, lane) in lanes.indexed)
+                    _LaneHead(
+                      name: lane.name,
+                      chat: lane.chat,
+                      named: look.named,
+                      last: index == lanes.length - 1,
                     ),
-                  ),
-                  SizedBox(
-                    width: dayWidth,
-                    child: Listener(
-                      onPointerSignal: wheel,
-                      child: seen == null
-                          ? day(null)
-                          : TweenAnimationBuilder<double>(
-                              // Mark all read glides it to the time it reads
-                              // up to.
-                              tween: Tween(
-                                end: seen.millisecondsSinceEpoch.toDouble(),
-                              ),
-                              duration: motion.medium,
-                              curve: Motion.curve,
-                              builder: (context, readMs, _) => day(readMs),
-                            ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: nextWidth,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _NextHead(now: now),
-                        for (final (index, lane) in lanes.indexed)
-                          _NextLane(
-                            units: team.next[lane.name] ?? const [],
-                            width: nextWidth,
-                            last: index == lanes.length - 1,
-                            card: card,
-                            onOpen: onOpen,
-                          ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
-            _Legend(
-              units: [
-                for (final unit in team.coloured)
-                  if (shownUnits.contains(unit.name))
-                    (title: unit.title, colour: team.colourOf(unit, palette)),
-              ],
-              waits: waits,
-              next: team.next.values.any((units) => units.isNotEmpty),
-              read: seen != null,
+            SizedBox(width: dayWidth, child: days),
+            SizedBox(
+              width: nextWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _NextHead(now: now, look: look),
+                  for (final (index, lane) in lanes.indexed)
+                    _NextLane(
+                      units: team.next[lane.name] ?? const [],
+                      width: nextWidth,
+                      last: index == lanes.length - 1,
+                      look: look.beside,
+                      card: card,
+                      onOpen: onOpen,
+                    ),
+                ],
+              ),
             ),
           ],
+        );
+        // Next alone: each member with work queued, its head then its
+        // blocks, the coordinator's lane, which holds only marks, gone with
+        // the day. A member's lane opens in as work comes to its queue, and
+        // folds away with its last block as that starts (motion.md,
+        // *Lists*).
+        final queued = [
+          for (final lane in lanes)
+            if (lane.name != _coordinator &&
+                (team.next[lane.name] ?? const []).isNotEmpty)
+              lane,
+        ];
+        final nextAlone = GlideColumn(
+          key: const ValueKey(_Zoom.next),
+          children: [
+            for (final (index, lane) in queued.indexed)
+              Container(
+                key: ValueKey((_Zoom.next, lane.name)),
+                constraints: const BoxConstraints(minHeight: TodayAndNext.lane),
+                decoration: _laneEdges(
+                  palette,
+                  last: index == queued.length - 1,
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: look.heads,
+                      child: _LaneFace(
+                        name: lane.name,
+                        chat: lane.chat,
+                        named: look.named,
+                      ),
+                    ),
+                    _NextLane(
+                      units: team.next[lane.name]!,
+                      width: rest,
+                      last: index == queued.length - 1,
+                      look: look.alone,
+                      card: card,
+                      onOpen: onOpen,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+
+        return Padding(
+          padding: look.padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              selector,
+              // The day and Next alone cross-fade as the selector changes,
+              // the panel's height gliding between theirs.
+              GlideSize(
+                alignment: Alignment.topLeft,
+                glidesOn: alone.value,
+                child: AnimatedSwitcher(
+                  duration: motion.short,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final going in previous)
+                        Positioned(left: 0, top: 0, right: 0, child: going),
+                      ?current,
+                    ],
+                  ),
+                  child: alone.value ? nextAlone : withDay,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
   }
+}
+
+/// How Today and Next lays its parts out: the desktop's (design page 8's
+/// `.tg2`), a phone turned sideways (its round 2's side, as the desktop's
+/// with two blocks a member in Next), or upright on the phone (its round 2's
+/// `.tgp.b`).
+@immutable
+class _Look {
+  const _Look({
+    required this.padding,
+    required this.selector,
+    required this.heads,
+    required this.named,
+    required this.axis,
+    required this.type,
+    required this.axisTop,
+    this.next,
+    this.nextLeast = 0,
+    this.dayLeast = 0,
+    required this.nextInset,
+    required this.nextGap,
+    required this.allWords,
+    required this.beside,
+    required this.alone,
+  });
+
+  /// The room around it, the selector's row's height over it, the lanes'
+  /// heads' width, and whether they name their agents beside their faces.
+  final EdgeInsets padding;
+  final double selector;
+  final double heads;
+  final bool named;
+
+  /// The axis's height, its type and its words' top.
+  final double axis;
+  final double type;
+  final double axisTop;
+
+  /// Next's width beside the day, which then takes the rest; null for the
+  /// rest the day leaves, once Next has [nextLeast]: its inset, its blocks
+  /// and how many more, unless the day would be narrower than [dayLeast].
+  /// Its head's inset and the room in it.
+  final double? next;
+  final double nextLeast;
+  final double dayLeast;
+  final double nextInset;
+  final double nextGap;
+
+  /// Whether every mark and every bar says its words, or only the latest
+  /// mark and the bars at now, for the room.
+  final bool allWords;
+
+  /// How a member's Next draws its blocks beside the day, and alone.
+  final _NextLook beside;
+  final _NextLook alone;
+
+  static const desktop = _Look(
+    padding: EdgeInsets.fromLTRB(26, 2, 10, 0),
+    selector: 26,
+    heads: 112,
+    named: true,
+    axis: 26,
+    type: _type,
+    axisTop: 7,
+    nextLeast: 12 + NextBlock.desktopWidth + 6 + 24,
+    dayLeast: 200,
+    nextInset: 8,
+    nextGap: 10,
+    allWords: true,
+    beside: _NextLook.beside,
+    alone: _NextLook.alone,
+  );
+
+  static const sideways = _Look(
+    padding: EdgeInsets.fromLTRB(14, 2, 6, 0),
+    selector: 26,
+    heads: 118,
+    named: true,
+    axis: 26,
+    type: _type,
+    axisTop: 7,
+    // The line at now, its inset, two blocks and how many more, from 600
+    // px wide: the day gives way first (the page's side, rule 1).
+    nextLeast: 1.5 + 12 + 2 * (NextBlock.desktopWidth + 6) + 24,
+    nextInset: 8,
+    nextGap: 10,
+    allWords: true,
+    beside: _NextLook.beside,
+    alone: _NextLook.alone,
+  );
+
+  static const upright = _Look(
+    padding: EdgeInsets.fromLTRB(4, 0, 6, 0),
+    selector: 30,
+    heads: 30,
+    named: false,
+    axis: 22,
+    type: _small,
+    axisTop: 5,
+    next: 100,
+    nextInset: 7,
+    nextGap: 8,
+    allWords: false,
+    beside: _NextLook.under,
+    alone: _NextLook.alone,
+  );
+}
+
+/// How a member's Next draws its blocks: beside the day, as many as fit
+/// and how many more after them (the page's `.lq`); upright, one block and
+/// how many more under it (round 2's `.tgp .lq`); or alone, every block,
+/// wrapping as they run past the width (round 2's `.lnq`).
+@immutable
+class _NextLook {
+  const _NextLook({
+    required this.block,
+    required this.blockHeight,
+    required this.blockType,
+    required this.inset,
+    this.one = false,
+    this.wraps = false,
+  });
+
+  /// Its blocks' width, height and type.
+  final double block;
+  final double blockHeight;
+  final double blockType;
+
+  /// The room before its first block, after the line at now.
+  final double inset;
+
+  /// Whether it holds one block, how many more under it.
+  final bool one;
+
+  /// Whether it holds every block, in lines.
+  final bool wraps;
+
+  static const beside = _NextLook(
+    block: NextBlock.desktopWidth,
+    blockHeight: NextBlock.desktopHeight,
+    blockType: _type,
+    inset: 12,
+  );
+
+  static const under = _NextLook(
+    block: 86,
+    blockHeight: NextBlock.desktopHeight,
+    blockType: _type,
+    inset: 7,
+    one: true,
+  );
+
+  static const alone = _NextLook(
+    block: 108,
+    blockHeight: 22,
+    blockType: 11,
+    inset: 4,
+    wraps: true,
+  );
 }
 
 Duration _minutes(double minutes) =>
@@ -427,11 +727,12 @@ class _Window {
 }
 
 /// What 1 h, 4 h and Today set, and none of them, as Ctrl's wheel leaves
-/// it.
+/// it; and Next, the queues alone.
 enum _Zoom {
   hour('1 h'),
   four('4 h'),
   today('Today'),
+  next('Next'),
   other('');
 
   const _Zoom(this.label);
@@ -1095,13 +1396,16 @@ String unitStatusWords(StateUnit unit, DateTime now) {
 
 /// A unit's card, as a rest on its bar, its block or its mark shows it
 /// (design page 8's `.qcard`): its marker, its title and its kind, where it
-/// stands, and its place in its member's order while it waits there.
+/// stands, and its place in its member's order while it waits there. As
+/// the phone's sheet, its words are at the phone's sizes, and its item's
+/// [history] follows them, as a click opens it on the desktop.
 class UnitCard extends StatelessWidget {
   const UnitCard({
     super.key,
     required this.unit,
     required this.place,
     required this.now,
+    this.history,
   });
 
   final StateUnit unit;
@@ -1110,18 +1414,26 @@ class UnitCard extends StatelessWidget {
   final String? place;
   final DateTime now;
 
+  /// Its item's history, the latest first, where it shows.
+  final List<StateLine>? history;
+
   /// Its width, as the page draws it.
   static const width = 244.0;
+
+  /// The room between its marker and its title.
+  static const _gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
     final stands = unitStatusWords(unit, now);
+    final history = this.history;
     return PopPanel(
       width: width,
       children: [
         Row(
-          spacing: 8,
+          spacing: _gap,
           children: [
             StateMarker(kind: unit.kind, stand: _standOf(unit)),
             Expanded(
@@ -1131,27 +1443,42 @@ class UnitCard extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w500,
+                  fontSize: sheet ? SheetSizes.words : FontSizes.s,
+                  fontWeight: sheet ? FontWeight.w600 : FontWeight.w500,
                   color: palette.ink,
                 ),
               ),
             ),
             Text(
               unit.kind == StateKind.feature ? 'a feature' : 'a fix',
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+              style: TextStyle(
+                fontSize: sheet ? 13 : FontSizes.xs,
+                color: palette.ink3,
+              ),
             ),
           ],
         ),
         if (stands.isNotEmpty)
           Text(
             stands,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            style: TextStyle(
+              fontSize: sheet ? 13.5 : FontSizes.s,
+              color: palette.ink3,
+            ),
           ),
         if (place case final place?)
           Text(
             place,
-            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            style: TextStyle(
+              fontSize: sheet ? 13 : FontSizes.xs,
+              color: palette.ink3,
+            ),
+          ),
+        if (history != null && history.isNotEmpty)
+          StateHistory(
+            lines: history,
+            now: now,
+            titleAt: StateMarker.size + _gap,
           ),
       ],
     );
@@ -1159,7 +1486,9 @@ class UnitCard extends StatelessWidget {
 }
 
 /// [child], something of [unit]'s on Today and Next: a rest on it shows
-/// its [card], and a click opens it ([onOpen]).
+/// its [card], and a click opens it ([onOpen]). On the phone a tap opens
+/// its card as the phone's sheet, and tells [onOpen] too, taking a
+/// finger's touch around it.
 Widget _ofUnit({
   required StateUnit unit,
   required Widget Function(StateUnit unit) card,
@@ -1167,18 +1496,27 @@ Widget _ofUnit({
   required Widget child,
 }) => Popover(
   hover: true,
-  anchor: (context, _) => MouseRegion(
-    cursor: SystemMouseCursors.click,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onOpen(unit),
-      child: child,
-    ),
-  ),
+  anchor: (context, toggle) {
+    final sheet = FormFactor.of(context) == FormFactor.phone;
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (sheet) toggle();
+            onOpen(unit);
+          },
+          child: child,
+        ),
+      ),
+    );
+  },
   panel: (context, _) => card(unit),
 );
 
-/// The bar and its words under it for [piece], in a lane [width] wide.
+/// The bar and its words under it for [piece], in a lane [width] wide: a
+/// bar that ended says its words only with [allWords], for the room.
 List<Widget> _pieceViews(
   BuildContext context,
   TodayPiece piece, {
@@ -1186,6 +1524,7 @@ List<Widget> _pieceViews(
   required double Function(DateTime at) xOf,
   required double width,
   required Color colour,
+  required bool allWords,
   required Widget Function(StateUnit unit) card,
   required ValueChanged<StateUnit> onOpen,
 }) {
@@ -1204,7 +1543,7 @@ List<Widget> _pieceViews(
           TodayWork.wait when open => 'waits on you',
           TodayWork.review when open =>
             span.round >= 2 ? 're-review' : 'review',
-          TodayWork.review when span.askedFixes => 'asked fixes',
+          TodayWork.review when span.askedFixes && allWords => 'asked fixes',
           _ => null,
         };
   final style = TextStyle(
@@ -1341,14 +1680,15 @@ class _Hatch extends CustomPainter {
     required this.ring,
     required this.radius,
     required this.gap,
-    this.ringWidth = 1.5,
   });
 
   final Color stripe;
   final Color ring;
   final BorderRadius radius;
   final double gap;
-  final double ringWidth;
+
+  /// How thick its ring is.
+  static const ringWidth = 1.5;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1387,13 +1727,14 @@ class _Hatch extends CustomPainter {
 }
 
 /// A mark on the coordinator's lane (the page's `.mark`), at [x] in a lane
-/// [width] wide: a ring on the page, its glyph in it, and its words under
-/// it, at its right end near the day's.
+/// [width] wide: a ring on the page, its glyph in it, and with [words] its
+/// words under it, at its right end near the day's.
 List<Widget> _markViews(
   BuildContext context,
   TodayMark mark, {
   required double x,
   required double width,
+  required bool words,
   required Widget Function(StateUnit unit) card,
   required ValueChanged<StateUnit> onOpen,
 }) {
@@ -1419,17 +1760,18 @@ List<Widget> _markViews(
         null => ring,
       },
     ),
-    Positioned(
-      left: labelLeft,
-      top: 25,
-      child: IgnorePointer(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          color: palette.page,
-          child: Text(mark.label, maxLines: 1, softWrap: false, style: style),
+    if (words)
+      Positioned(
+        left: labelLeft,
+        top: 25,
+        child: IgnorePointer(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            color: palette.page,
+            child: Text(mark.label, maxLines: 1, softWrap: false, style: style),
+          ),
         ),
       ),
-    ),
   ];
 }
 
@@ -1502,23 +1844,31 @@ class _Dashes extends CustomPainter {
 /// gridline, and where you last read it, in ink; an hour's too near those
 /// words, or the day's edges, goes unsaid.
 class _Axis extends StatelessWidget {
-  const _Axis({required this.ticks, required this.read, required this.width});
+  const _Axis({
+    required this.ticks,
+    required this.read,
+    required this.width,
+    required this.look,
+  });
 
   final List<({double x, String label})> ticks;
   final ({double x, String label})? read;
   final double width;
 
+  /// Its type and where its words stand, as Today and Next lays it out.
+  final _Look look;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final style = TextStyle(
-      fontSize: _type,
+      fontSize: look.type,
       color: palette.ink3,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     Widget at(double x, String label, TextStyle style) => Positioned(
       left: x,
-      top: 7,
+      top: look.axisTop,
       child: FractionalTranslation(
         translation: const Offset(-.5, 0),
         child: Text(label, maxLines: 1, softWrap: false, style: style),
@@ -1544,28 +1894,54 @@ class _Axis extends StatelessWidget {
   }
 }
 
-/// A lane's head (the page's `.lh`): its agent's avatar and its name.
+/// A lane's head (the page's `.lh`): its [_LaneFace], between its lines.
 class _LaneHead extends StatelessWidget {
-  const _LaneHead({required this.name, required this.chat, required this.last});
+  const _LaneHead({
+    required this.name,
+    required this.chat,
+    required this.named,
+    required this.last,
+  });
+
+  final String name;
+  final Chat? chat;
+  final bool named;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: TodayAndNext.lane,
+    decoration: _laneEdges(Palette.of(context), last: last),
+    child: _LaneFace(name: name, chat: chat, named: named),
+  );
+}
+
+/// Whose a lane is: its agent's avatar, and its name beside it where the
+/// lanes are [named]; upright on the phone, its face alone (design page 8's
+/// round 2, `.tgp .lh`).
+class _LaneFace extends StatelessWidget {
+  const _LaneFace({
+    required this.name,
+    required this.chat,
+    required this.named,
+  });
 
   final String name;
 
   /// Its agent's chat; null for one the window doesn't have.
   final Chat? chat;
-  final bool last;
+  final bool named;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final chat = this.chat;
-    return Container(
-      height: TodayAndNext.lane,
-      decoration: _laneEdges(palette, last: last),
-      child: Row(
-        spacing: 7,
-        children: [
-          if (chat != null)
-            ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+    return Row(
+      spacing: 7,
+      children: [
+        if (chat != null)
+          ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+        if (named)
           Flexible(
             child: Text(
               name,
@@ -1579,8 +1955,7 @@ class _LaneHead extends StatelessWidget {
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1702,22 +2077,25 @@ class _Scrollbar extends StatelessWidget {
 /// Next's head (the page's `.nx`): now's time, in the accent, on the line
 /// at now, and Next.
 class _NextHead extends StatelessWidget {
-  const _NextHead({required this.now});
+  const _NextHead({required this.now, required this.look});
 
   final DateTime now;
+
+  /// Its height, type and room, as the axis beside it has them.
+  final _Look look;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final style = TextStyle(fontSize: _type, fontWeight: FontWeight.w600);
+    final style = TextStyle(fontSize: look.type, fontWeight: FontWeight.w600);
     return Container(
-      height: TodayAndNext._axis,
-      padding: const EdgeInsets.only(left: 8),
+      height: look.axis,
+      padding: EdgeInsets.only(left: look.nextInset),
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: palette.accent, width: 1.5)),
       ),
       child: Row(
-        spacing: 10,
+        spacing: look.nextGap,
         children: [
           Text(
             'now ${stampLabel(now, now)}',
@@ -1742,14 +2120,16 @@ class _NextHead extends StatelessWidget {
 
 /// A member's Next (the page's `.lq`): its queue in its order, a block a
 /// unit, as many as fit in [width], and how many more, which a rest on
-/// lists, each by its marker and title (L136). A block that comes
-/// opens in at its place, and one that goes folds away as the rest glide
-/// to theirs.
+/// lists, each by its marker and title (L136); upright on the phone, one
+/// block and how many more under it; alone, every block, in as many lines
+/// as they take ([_NextLook]). A block that comes opens in at its place,
+/// and one that goes folds away as the rest glide to theirs.
 class _NextLane extends StatelessWidget {
   const _NextLane({
     required this.units,
     required this.width,
     required this.last,
+    required this.look,
     required this.card,
     required this.onOpen,
   });
@@ -1757,60 +2137,87 @@ class _NextLane extends StatelessWidget {
   final List<StateUnit> units;
   final double width;
   final bool last;
+  final _NextLook look;
   final Widget Function(StateUnit unit) card;
   final ValueChanged<StateUnit> onOpen;
 
-  /// The room a block takes, with the gap after it, and how many more's.
-  static const _step = NextBlock.width + 6;
+  /// The room between blocks, and how many more's.
+  static const _gap = 6.0;
   static const _more = 24.0;
+
+  /// How many more's line under a block, upright.
+  static const _moreUnder = 14.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final room = width - 1.5 - 12;
+    final step = look.block + _gap;
+    // Alone it stands in its lane's row, which draws its lines; beside the
+    // day, after the line at now.
+    final room = width - (look.wraps ? 0 : 1.5) - look.inset;
     // As many places as the lane has room for, whatever comes and goes, so
     // that a block keeps its size and place as it folds away, the last one
     // too.
-    final places = (room + 6) ~/ _step;
-    final fit = units.length * _step - 6 <= room
-        ? units.length
-        : math.max(0, (room - _more) ~/ _step);
+    final places = look.one
+        ? 1
+        : math.max(look.wraps ? 1 : 0, (room + _gap) ~/ step);
+    final fit = switch (look) {
+      _NextLook(wraps: true) => units.length,
+      _NextLook(one: true) => math.min(1, units.length),
+      _ when units.length * step - _gap <= room => units.length,
+      _ => math.max(0, (room - _more) ~/ step),
+    };
     final more = units.length - fit;
+    final blocks = SizedBox(
+      width: places * step - _gap,
+      child: GlideColumn(
+        children: [
+          for (final unit in units.take(fit))
+            GlideTile(
+              key: ValueKey(unit.name),
+              columns: places,
+              across: _gap,
+              down: _gap,
+              child: _ofUnit(
+                unit: unit,
+                card: card,
+                onOpen: onOpen,
+                child: NextBlock(
+                  unit: unit,
+                  width: look.block,
+                  height: look.blockHeight,
+                  fontSize: look.blockType,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (look.wraps) {
+      return Container(
+        width: width,
+        padding: EdgeInsets.fromLTRB(look.inset, 11, 0, 10),
+        alignment: Alignment.topLeft,
+        child: blocks,
+      );
+    }
     return Container(
       height: TodayAndNext.lane,
-      padding: const EdgeInsets.fromLTRB(12, 6, 0, 0),
+      padding: EdgeInsets.fromLTRB(look.inset, 6, 0, 0),
       decoration: _laneEdges(palette, last: last, left: palette.accent),
       alignment: Alignment.topLeft,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (places > 0)
-            SizedBox(
-              width: places * _step - 6,
-              child: GlideColumn(
-                children: [
-                  for (final unit in units.take(fit))
-                    GlideTile(
-                      key: ValueKey(unit.name),
-                      columns: places,
-                      across: 6,
-                      child: _ofUnit(
-                        unit: unit,
-                        card: card,
-                        onOpen: onOpen,
-                        child: NextBlock(unit: unit),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          if (places > 0) blocks,
           if (more > 0)
             Positioned(
-              left: fit * _step,
-              top: 0,
+              left: look.one ? 0 : fit * step,
+              top: look.one ? look.blockHeight + 1 : 0,
               child: _MoreUnits(
                 units: units.skip(fit).toList(),
-                height: 20,
+                height: look.one ? _moreUnder : look.blockHeight,
+                fontSize: look.one ? _small : _type,
                 onOpen: onOpen,
               ),
             ),
@@ -1828,11 +2235,13 @@ class _MoreUnits extends StatelessWidget {
   const _MoreUnits({
     required this.units,
     required this.height,
+    this.fontSize = _type,
     required this.onOpen,
   });
 
   final List<StateUnit> units;
   final double height;
+  final double fontSize;
   final ValueChanged<StateUnit> onOpen;
 
   @override
@@ -1845,9 +2254,9 @@ class _MoreUnits extends StatelessWidget {
         maxLines: 1,
         softWrap: false,
         style: TextStyle(
-          fontSize: _type,
+          fontSize: fontSize,
           fontWeight: FontWeight.w500,
-          height: height / _type,
+          height: height / fontSize,
           color: palette.ink3,
         ),
       ),
@@ -1873,13 +2282,25 @@ class _MoreUnits extends StatelessWidget {
 
 /// A unit in a member's Next (the page's `.qb`): its marker, empty, and its
 /// title, all the same size, with no estimate; raised in ink under the
-/// pointer.
+/// pointer. Its size is the desktop's unless given, as upright on the
+/// phone and in Next alone there (design page 8's round 2).
 class NextBlock extends HookWidget {
-  const NextBlock({super.key, required this.unit});
+  const NextBlock({
+    super.key,
+    required this.unit,
+    this.width = NextBlock.desktopWidth,
+    this.height = NextBlock.desktopHeight,
+    this.fontSize = _type,
+  });
 
   final StateUnit unit;
+  final double width;
+  final double height;
+  final double fontSize;
 
-  static const width = 96.0;
+  /// Its size on the desktop.
+  static const desktopWidth = 96.0;
+  static const desktopHeight = 20.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1892,7 +2313,7 @@ class NextBlock extends HookWidget {
         on: hovered.value,
         builder: (context, t, child) => Container(
           width: width,
-          height: 20,
+          height: height,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
             color: palette.page,
@@ -1924,7 +2345,7 @@ class NextBlock extends HookWidget {
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: _type,
+                    fontSize: fontSize,
                     fontWeight: FontWeight.w500,
                     color: Color.lerp(palette.ink2, palette.ink, t),
                   ),
@@ -2132,101 +2553,6 @@ class UnitDot extends HookWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The legend under the lanes (the page's `.tleg.g2`): each unit with a
-/// bar in sight by its colour, then a wait on you, a block of Next and the
-/// line where you last read it, each while it shows.
-class _Legend extends StatelessWidget {
-  const _Legend({
-    required this.units,
-    required this.waits,
-    required this.next,
-    required this.read,
-  });
-
-  final List<({String title, Color colour})> units;
-  final bool waits;
-  final bool next;
-  final bool read;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    Widget item(Widget swatch, String words) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        swatch,
-        const SizedBox(width: 6),
-        Text(
-          words,
-          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-        ),
-      ],
-    );
-    Widget swatch(BoxDecoration decoration) =>
-        Container(width: 14, height: 9, decoration: decoration);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        TodayAndNext._padding.left + TodayAndNext._heads,
-        10,
-        TodayAndNext._padding.right,
-        0,
-      ),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 6,
-        children: [
-          for (final unit in units)
-            item(
-              swatch(
-                BoxDecoration(
-                  color: unit.colour,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              unit.title,
-            ),
-          if (waits)
-            item(
-              CustomPaint(
-                painter: _Hatch(
-                  stripe: palette.accentSoft,
-                  ring: palette.accent,
-                  radius: BorderRadius.circular(3),
-                  gap: 6,
-                  ringWidth: 1,
-                ),
-                child: const SizedBox(width: 14, height: 9),
-              ),
-              'waiting on you',
-            ),
-          if (next)
-            item(
-              swatch(
-                BoxDecoration(
-                  color: palette.page,
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: palette.line2),
-                ),
-              ),
-              "next, in its member's order",
-            ),
-          if (read)
-            item(
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: CustomPaint(
-                  painter: _Dashes(palette.ink4),
-                  child: const SizedBox(width: 1, height: 11),
-                ),
-              ),
-              'where you last read it',
-            ),
-        ],
       ),
     );
   }
