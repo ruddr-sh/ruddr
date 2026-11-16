@@ -40,11 +40,14 @@ abstract interface class Backend {
   /// takes it at its next step (shell.md, *Send as in the TUI*). Its
   /// [images] go with it: the server keeps each in the chat's folder, and
   /// the agent gets their paths after the words (S72). One the server
-  /// refuses, over 20 MB or not an image by its bytes, refuses it all.
+  /// refuses, over 20 MB or not an image by its bytes, refuses it all. It
+  /// clears the chat's draft, unless it [keepsDraft], as a note sent from
+  /// Notes does (L153, L156).
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   });
 
   /// The bytes of [chat]'s image [id], one a message of yours carried, as

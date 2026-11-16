@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
 import 'composer_images.dart';
+import 'draft_sync.dart';
 import 'image_marks.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
@@ -86,10 +88,24 @@ class NotesNotifier extends Notifier<Notes> {
   /// one you emptied.
   final _saved = <String, Note>{};
 
-  /// The notes deleted whose toast still shows, by id: each as Undo brings
-  /// it back, and whether it waited to be saved. The server forgets each
-  /// once its toast goes.
+  /// The notes deleted whose toast still shows, or sent whose message isn't
+  /// taken yet, by id: each as Undo brings it back, and whether it waited
+  /// to be saved. The server forgets each once its toast goes, and its
+  /// message, if it has one, is taken.
   final _deleted = <String, ({Note note, bool unsaved})>{};
+
+  /// The send under way that took each note out, by the note's id: the
+  /// server forgets none of them before its message is taken, and one whose
+  /// message is refused comes back. A note Undo brought back has none, its
+  /// send's answer no longer its own.
+  final _sending = <String, Object>{};
+
+  /// The notes whose toast went while their send was under way, by id: the
+  /// server forgets each once its message is taken.
+  final _goneWhileSending = <String>{};
+
+  /// The sends that wait for their note's images to be read again.
+  final _reading = <Object>{};
 
   /// The save each note waits for, after you stop writing in it, by id.
   final _waits = <String, Timer>{};
@@ -179,25 +195,28 @@ class NotesNotifier extends Notifier<Notes> {
     return note.copyWith(
       images: await Future.wait([
         for (final image in note.images)
-          switch (image) {
-            NoteImage(:final id?, image: null) =>
-              _backend
-                  .noteImage(note.id, id)
-                  .then(
-                    (bytes) => NoteImage.kept(
-                      id,
-                      image: YourImage(name: imageNameOf(id), bytes: bytes),
-                    ),
-                    onError: (Object error, StackTrace stack) {
-                      _report(error, stack, 'while reading a note\'s image');
-                      return image;
-                    },
-                  ),
-            _ => Future.value(image),
-          },
+          _bytesOf(note.id, image).catchError((Object error, StackTrace stack) {
+            _report(error, stack, 'while reading a note\'s image');
+            return image;
+          }),
       ]),
     );
   }
+
+  /// The note [note]'s [image] with its bytes: read from the server when it
+  /// has none yet.
+  Future<NoteImage> _bytesOf(String note, NoteImage image) => switch (image) {
+    NoteImage(:final id?, image: null) =>
+      _backend
+          .noteImage(note, id)
+          .then(
+            (bytes) => NoteImage.kept(
+              id,
+              image: YourImage(name: imageNameOf(id), bytes: bytes),
+            ),
+          ),
+    _ => Future.value(image),
+  };
 
   /// Puts the note [id]'s images in its box, each that has its bytes marked
   /// once, and its text there as the box holds it, each token the mark of
@@ -361,10 +380,91 @@ class NotesNotifier extends Notifier<Notes> {
     _takeOut(id, back: note);
   }
 
+  /// Sends the note [id] to [chat], [name] in the list, as your message
+  /// (shell.md, *A note goes to an agent*; L153): its title and text as Copy
+  /// puts them ([noteWordsOf]), with its images, the way any message of
+  /// yours goes ([DraftSync.send]), leaving the words you write in that
+  /// chat as they are. The note goes at once, as a delete takes it, its
+  /// toast naming where it went, and Undo brings it back, the message
+  /// staying sent. An image whose bytes didn't come when Notes read it is
+  /// read again first: the message goes with every image, or, one still
+  /// unread, the note stays as it is and that is reported. A send that
+  /// fails brings the note back, its toast gone or not, unless Undo did,
+  /// and is reported.
+  void sendTo(String id, {required ChatId chat, required String name}) {
+    final note = _noteOf(id);
+    if (note == null || note.isEmpty) return;
+    if (note.images.every((image) => image.image != null)) {
+      return _send(note, chat: chat, name: name);
+    }
+    // Notes stay while the images are read, so a send you chose goes even
+    // once you've left them.
+    final reading = Object();
+    _reading.add(reading);
+    _keep();
+    unawaited(
+      Future.wait([for (final image in note.images) _bytesOf(id, image)]).then(
+        (read) {
+          _reading.remove(reading);
+          if (!ref.mounted) return;
+          final now = _noteOf(id);
+          if (now == null || now.isEmpty) return _keep();
+          final byId = {for (final image in read) image.id: image};
+          _send(
+            now.copyWith(
+              images: [
+                for (final image in now.images)
+                  image.image == null ? byId[image.id] ?? image : image,
+              ],
+            ),
+            chat: chat,
+            name: name,
+          );
+        },
+        onError: (Object error, StackTrace stack) {
+          _reading.remove(reading);
+          _report(error, stack, 'while reading a note\'s image');
+          _keep();
+        },
+      ),
+    );
+  }
+
+  /// Sends [note], its images' bytes read, as [sendTo] says.
+  void _send(Note note, {required ChatId chat, required String name}) {
+    final id = note.id;
+    final images = [for (final image in note.images) ?image.image];
+    final send = Object();
+    _sending[id] = send;
+    _goneWhileSending.remove(id);
+    _takeOut(id, back: note, sentTo: name);
+    unawaited(
+      ref
+          .read(draftSyncProvider)
+          .send(chat, noteWordsOf(note), images: images, keepsDraft: true)
+          .then(
+            (_) {
+              if (!ref.mounted || _sending[id] != send) return;
+              _sending.remove(id);
+              if (_goneWhileSending.remove(id)) forgetDeleted(id);
+              _keep();
+            },
+            onError: (Object error, StackTrace stack) {
+              _report(error, stack, 'while sending a note');
+              if (!ref.mounted || _sending[id] != send) return;
+              _sending.remove(id);
+              _goneWhileSending.remove(id);
+              undoDelete(id);
+            },
+          ),
+    );
+  }
+
   /// Takes the note [id] out of the notes, and, when there is something to
-  /// bring [back], keeps it until its toast goes, the toast showing; the
-  /// server forgets one it kept then.
-  void _takeOut(String id, {required Note? back}) {
+  /// bring [back], keeps it until its toast goes, the toast showing, which
+  /// names the chat it was [sentTo], if it was; the server forgets one it
+  /// kept then.
+  void _takeOut(String id, {required Note? back, String? sentTo}) {
     _waits.remove(id)?.cancel();
     final unsaved = _unsaved.remove(id);
     _words.remove(id);
@@ -385,7 +485,9 @@ class NotesNotifier extends Notifier<Notes> {
         note: back,
         unsaved: unsaved && !identical(back, _saved[id]),
       );
-      ref.read(noteToastProvider.notifier).show(project, id, lineOf: back);
+      ref
+          .read(noteToastProvider.notifier)
+          .show(project, id, lineOf: back, sentTo: sentTo);
     }
     _keep();
   }
@@ -396,6 +498,8 @@ class NotesNotifier extends Notifier<Notes> {
   void undoDelete(String id) {
     final deleted = _deleted.remove(id);
     if (deleted == null) return;
+    _sending.remove(id);
+    _goneWhileSending.remove(id);
     ref.read(noteToastProvider.notifier).hide(id);
     _notes = [deleted.note, ..._notes];
     _bind(id);
@@ -407,8 +511,13 @@ class NotesNotifier extends Notifier<Notes> {
     _keep();
   }
 
-  /// The toast of the note [id] deleted went: the server forgets it.
+  /// The toast of the note [id] deleted went: the server forgets it, once
+  /// its message is taken if it is on its way to an agent.
   void forgetDeleted(String id) {
+    if (_sending.containsKey(id)) {
+      if (_deleted.containsKey(id)) _goneWhileSending.add(id);
+      return;
+    }
     if (_deleted.remove(id) == null) return;
     _forget(id);
     _keep();
@@ -540,11 +649,16 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// Keeps the notes while one of them waits to be saved, or is being
-  /// saved, or a deleted one waits on its toast, and lets them go with
-  /// Notes once none is.
+  /// saved, or a deleted one waits on its toast, or a sent one on its
+  /// images or its message's answer, and lets them go with Notes once none
+  /// is.
   void _keep() {
     if (!ref.mounted) return;
-    if (_unsaved.isNotEmpty || _writes.isNotEmpty || _deleted.isNotEmpty) {
+    if (_unsaved.isNotEmpty ||
+        _writes.isNotEmpty ||
+        _deleted.isNotEmpty ||
+        _sending.isNotEmpty ||
+        _reading.isNotEmpty) {
       _kept ??= ref.keepAlive();
     } else {
       _kept?.close();
@@ -605,12 +719,14 @@ class NotesNotifier extends Notifier<Notes> {
 }
 
 /// The note deleted whose toast shows, while it does (L133): its project,
-/// its id, the line the toast reads, and how many times one has shown, so
-/// that another delete shows its own.
+/// its id, the line the toast reads, the chat's name it was sent to, if it
+/// was (L153), and how many times one has shown, so that another delete
+/// shows its own.
 typedef NoteToastShown = ({
   ProjectId project,
   String note,
   String line,
+  String? sentTo,
   int shown,
 });
 
@@ -625,14 +741,21 @@ class NoteToast extends Notifier<NoteToastShown?> {
   NoteToastShown? build() => null;
 
   /// Shows the toast of [project]'s note [note], deleted as [lineOf] was:
-  /// its title, or its words' first line when it has none. One that showed
-  /// goes, the server forgetting its note.
-  void show(ProjectId project, String note, {required Note lineOf}) {
+  /// its title, or its words' first line when it has none, and the chat's
+  /// name it was [sentTo], if it was. One that showed goes, the server
+  /// forgetting its note.
+  void show(
+    ProjectId project,
+    String note, {
+    required Note lineOf,
+    String? sentTo,
+  }) {
     final before = state;
     state = (
       project: project,
       note: note,
       line: _lineOf(lineOf),
+      sentTo: sentTo,
       shown: ++_shown,
     );
     if (before != null && before.note != note) {
@@ -672,6 +795,13 @@ class NoteToast extends Notifier<NoteToastShown?> {
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
   }
 }
+
+/// [note]'s words as Copy puts them, and as it goes to an agent (L153): its
+/// title, then its text, a blank line between, each left out when empty.
+String noteWordsOf(Note note) => [
+  for (final part in [note.title, note.text])
+    if (part.trim().isNotEmpty) part,
+].join('\n\n');
 
 /// What the note [id]'s box is known by among the message boxes, which
 /// keeps its images ([composerImagesProvider]).

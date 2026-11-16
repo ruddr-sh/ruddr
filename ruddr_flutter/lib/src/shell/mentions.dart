@@ -17,6 +17,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/floating.dart';
 import '../widgets/pointer_gate.dart';
+import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_text.dart';
@@ -730,7 +731,7 @@ class MentionList extends StatelessWidget {
                 ListSection("This chat's team", null, padding: heading),
               if (index == others)
                 ListSection('Every chat', null, padding: heading),
-              _MentionRow(
+              MentionRow(
                 found: each,
                 selected: index == selected,
                 onTap: () => onPick(index),
@@ -744,10 +745,12 @@ class MentionList extends StatelessWidget {
   }
 }
 
-/// An agent's row in the list @ opens (design page 16's `.ml-r`). The keys'
-/// row stays in sight as they move through the list.
-class _MentionRow extends StatelessWidget {
-  const _MentionRow({
+/// An agent's row in the list @ opens (design page 16's `.ml-r`), and in
+/// the list a note is sent to an agent from (L153). The keys' row stays in
+/// sight as they move through the list.
+class MentionRow extends StatelessWidget {
+  const MentionRow({
+    super.key,
     required this.found,
     required this.selected,
     required this.onTap,
@@ -766,6 +769,8 @@ class _MentionRow extends StatelessWidget {
   Widget _row(BuildContext context) {
     final palette = Palette.of(context);
     final (:row, :inName, :inAbout) = found;
+    // In the phone's sheet, at its sizes (L128), as Send to an agent's.
+    final sheet = Popover.inSheet(context);
     TextSpan marked(String text, TextRange found, TextStyle style) => TextSpan(
       style: style,
       children: found.isCollapsed || !found.isValid
@@ -796,6 +801,7 @@ class _MentionRow extends StatelessWidget {
           ].where((part) => part.isNotEmpty).join(', '),
           excludeSemantics: true,
           child: Container(
+            constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: selected ? palette.hover : null,
@@ -820,7 +826,7 @@ class _MentionRow extends StatelessWidget {
                           row.mention.name,
                           inName,
                           TextStyle(
-                            fontSize: FontSizes.s,
+                            fontSize: sheet ? SheetSizes.words : FontSizes.s,
                             fontWeight: FontWeight.w500,
                             color: palette.ink,
                           ),

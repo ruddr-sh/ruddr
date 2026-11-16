@@ -7,9 +7,10 @@ import '../widgets/toast.dart';
 import 'chat_menu.dart';
 import 'notes_state.dart';
 
-/// The toast of a note you deleted, or emptied and left (L133): that it was
-/// deleted, its title or its words' first line, and Undo, which brings it
-/// back whole, where it stood. Where Start fresh's stands, as that one
+/// The toast of a note you deleted, or emptied and left (L133), or sent to
+/// an agent (L153): that it was deleted, or the chat it was sent to, its
+/// title or its words' first line, and Undo, which brings it back whole,
+/// where it stood, a message sent staying sent. Where Start fresh's stands, as that one
 /// rises in and fades out, after as long; the server forgets the note once
 /// it goes.
 class NoteToastLayer extends ConsumerWidget {
@@ -32,7 +33,10 @@ class NoteToastLayer extends ConsumerWidget {
           child: ToastFrame(
             child: ToastBody(
               head: Text(
-                'Note deleted',
+                switch (deleted.sentTo) {
+                  final chat? => 'Sent to $chat',
+                  null => 'Note deleted',
+                },
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

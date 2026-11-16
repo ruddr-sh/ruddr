@@ -828,17 +828,19 @@ class FakeBackend implements Backend {
   /// (SPEC §21): one paused or pausing, which it resumes, one still
   /// starting, until [ready], or one an @ in it names among a coordinator's
   /// paused members; and what comes after a message it keeps waits behind
-  /// it. Either way, it clears the chat's draft (SPEC §6). Its [images] are
-  /// kept as the server keeps them, and its message carries their ids (S72).
+  /// it. Either way, it clears the chat's draft (SPEC §6), unless it
+  /// [keepsDraft] (L156). Its [images] are kept as the server keeps them,
+  /// and its message carries their ids (S72).
   @override
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) async {
     sent.add((chat, text));
     final kept = _keepImages(chat, images);
-    _storeDraft(chat, '');
+    if (!keepsDraft) _storeDraft(chat, '');
     // Yours is news, typed, queued or held, as the server tells it (L101).
     final sentAt = _clock.now();
     if (_chats.any(

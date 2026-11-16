@@ -16,6 +16,7 @@ class FailingApi extends FakeApi {
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   }) async => throw failure;
 
   @override

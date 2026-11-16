@@ -28,9 +28,10 @@ class HeldDrafts extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) {
     reached.add(('send', text));
-    return super.send(chat, text, images: images);
+    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
   }
 
   /// Lets the draft writes through.
@@ -75,10 +76,11 @@ class HeldSends extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) async {
     await _gate.future;
     reached.add(('send', text));
-    return super.send(chat, text, images: images);
+    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
   }
 
   /// Lets the messages through.

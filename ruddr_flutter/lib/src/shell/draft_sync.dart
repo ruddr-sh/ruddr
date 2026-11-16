@@ -60,16 +60,19 @@ class DraftSync {
 
   /// Sends [text] to [chat]'s agent, with [images], once what this device
   /// wrote to it before has gone, so that the clear the send makes lands
-  /// after the write before it, and the next write after the clear.
+  /// after the write before it, and the next write after the clear. One
+  /// that [keepsDraft], as a note sent from Notes (L153), leaves the chat's
+  /// draft as it is.
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) {
     final backend = _ref.read(backendProvider);
-    return _writesOf(
-      _keyOf(chat),
-    ).send(() => backend.send(chat, text, images: images));
+    return _writesOf(_keyOf(chat)).send(
+      () => backend.send(chat, text, images: images, keepsDraft: keepsDraft),
+    );
   }
 
   /// [chat]'s stream brought [draft]. Its composer takes it when it is past

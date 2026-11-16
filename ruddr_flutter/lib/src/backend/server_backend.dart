@@ -547,8 +547,14 @@ final class ServerBackend implements Backend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) async {
-    await _api.sendToChat(chat.value, text, images: wireImagesOf(images));
+    await _api.sendToChat(
+      chat.value,
+      text,
+      images: wireImagesOf(images),
+      keepsDraft: keepsDraft,
+    );
   }
 
   @override

@@ -34,6 +34,7 @@ class Unwritten extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) async {
     sent.add((chat, text));
     if (refusal case final refusal?) throw refusal;
@@ -52,6 +53,7 @@ class SlowToAnswer extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) {
     sent.add((chat, text));
     final answer = Completer<void>();

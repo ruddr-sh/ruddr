@@ -75,6 +75,7 @@ class FakeApi implements ServerApi {
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   }) async {
     calls.add([
       'sendToChat',
@@ -86,6 +87,8 @@ class FakeApi implements ServerApi {
           for (final image in images)
             [image.name, Uint8List.sublistView(image.bytes)],
         ],
+      // That it leaves the chat's draft, when it does (L156).
+      if (keepsDraft) 'keepsDraft',
     ]);
     return false;
   }

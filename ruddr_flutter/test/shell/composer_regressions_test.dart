@@ -22,6 +22,7 @@ class HeldSend extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) {
     sent.add((chat, text));
     return result.future;

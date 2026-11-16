@@ -14,12 +14,13 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `agents.sendToChat(chatId, text, images:)`: whether it waits for the
-  /// agent.
+  /// `agents.sendToChat(chatId, text, images:, keepsDraft:)`: whether it
+  /// waits for the agent.
   Future<bool> sendToChat(
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   });
 
   /// `chat.image(chatId, imageId)`.
@@ -425,11 +426,14 @@ class ClientApi implements ServerApi {
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   }) => client.agents.sendToChat(
     chatId,
     text,
-    // A message without images goes as one did before them.
+    // A message without images goes as one did before them, and one that
+    // clears the draft too.
     images: images.isEmpty ? null : images,
+    keepsDraft: keepsDraft ? true : null,
   );
 
   @override

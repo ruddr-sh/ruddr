@@ -1,0 +1,826 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/mentions.dart';
+import 'package:ruddr_flutter/src/shell/send_note.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/toast.dart';
+
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/fixtures.dart';
+import '../support/images.dart';
+import '../support/motion.dart';
+import '../support/system.dart';
+import 'copy_test.dart' show aMouse, click;
+import 'note_images_test.dart' show notesWithPicture, openNotes, picture;
+import 'note_undo_test.dart' show deleteNote, openHerdrsNotes, toastWords, undo;
+import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
+
+// A note goes to an agent (shell.md, *A note goes to an agent*; L153): Send
+// to an agent, at the right of a note's Copy and Delete, opens the
+// project's chats, its coordinators and the chats on their own; a click on
+// one sends the note there as your message, with its images, and the note
+// goes as Delete takes it, its toast naming where it went.
+
+/// herdr's member of Design pages' team, writing the Notes view.
+final implementer = TeamState.member(
+  id: 40,
+  name: 'app-implementer',
+  title: 'Notes view',
+  of: ChatState.designPages,
+  kind: AgentKind.claude,
+  seed: 'a3k1',
+);
+
+/// herdr's Design pages, the coordinator of [implementer], at rest.
+final designPages = TeamState.teamOf(ChatState.designPages, [implementer]);
+
+/// herdr's chat on its own, last heard from at 14:10.
+final releaseNotes = Chat(
+  id: const ChatId(41),
+  name: 'Release notes',
+  project: Projects.herdr.name,
+  projectId: Projects.herdr.id,
+  palette: Projects.herdr.palette,
+  folder: '~/code/herdr',
+  latest: 'The entries for 0.4 are in.',
+  latestAt: DateTime(2026, 11, 6, 14, 10),
+  seed: 'a5r2',
+);
+
+/// herdr's chat archived the day before.
+final oldSpike = Chat(
+  id: const ChatId(42),
+  name: 'Old spike',
+  project: Projects.herdr.name,
+  projectId: Projects.herdr.id,
+  palette: Projects.herdr.palette,
+  folder: '~/code/herdr',
+  latest: 'The spike is done.',
+  latestAt: DateTime(2026, 11, 6, 14, 25),
+  archivedAt: DateTime(2026, 11, 5, 18),
+  seed: 'a7s4',
+);
+
+/// herdr's three notes, with herdr's chats [chats], Design pages holding
+/// [drafts] in its box.
+FakeBackend herdrsNotesWith(
+  List<Chat> chats, {
+  Map<ChatId, ChatDraft> drafts = const {},
+}) => FakeBackend(
+  chats: chats,
+  projects: ProjectState.projects,
+  notes: {Projects.herdr.id: NotesState.notes},
+  drafts: drafts,
+);
+
+/// The first of herdr's notes.
+final emulator = noteCard('Native fidelity through the emulator');
+
+/// The Send to an agent, then the Delete, of the note [card] finds.
+Finder sendIn(Finder card) => find.descendant(
+  of: card,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == 'Send to an agent',
+  ),
+);
+Finder deleteIn(Finder card) => find.descendant(
+  of: card,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == 'Delete',
+  ),
+);
+
+/// Send to an agent's sheet.
+Finder get sheet => find.byType(SendNoteSheet);
+
+/// The chats the sheet lists, top to bottom.
+List<String> listed(WidgetTester tester) => [
+  for (final row in tester.widgetList<MentionRow>(
+    find.descendant(of: sheet, matching: find.byType(MentionRow)),
+  ))
+    row.found.row.mention.name,
+];
+
+/// The sheet's row of the chat named [name].
+Finder rowOf(String name) => find.descendant(
+  of: sheet,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is MentionRow && widget.found.row.mention.name == name,
+  ),
+);
+
+/// A backend with every chat at rest and herdr's three notes, whose
+/// messages each wait for the test's answer, as a slow connection's do.
+class AnswersLater extends FakeBackend {
+  AnswersLater()
+    : super(
+        chats: ChatState.atRest,
+        projects: ProjectState.projects,
+        notes: {Projects.herdr.id: NotesState.notes},
+      );
+
+  final _answers = <Completer<void>>[];
+
+  @override
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+    bool keepsDraft = false,
+  }) async {
+    final answer = Completer<void>();
+    _answers.add(answer);
+    await answer.future;
+    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
+  }
+
+  /// The server takes the message, the [nth] sent, the first by default.
+  void take([int nth = 0]) => _answers[nth].complete();
+
+  /// The server refuses the message, the [nth] sent, with [error].
+  void refuse(Object error, [int nth = 0]) =>
+      _answers[nth].completeError(error);
+}
+
+/// The picture before, and the one after, of [comparing].
+final before = searchScreen();
+final after = searchScreen(dark: true);
+
+/// The ids the server keeps [before] and [after] by.
+const beforeId = '20261106T143200.000Z-pasted-before.png';
+const afterId = '20261106T143300.000Z-pasted-after.png';
+
+/// herdr's note comparing [before] with [after], each by its token.
+final comparing = Note(
+  id: 'c0a1b2c3-4d5e-4f60-8a7b-9c0d1e2f3a40',
+  project: Projects.herdr.id,
+  title: 'Search before and after',
+  text: 'Compare before [image 1] with after [image 2].',
+  images: const [NoteImage.kept(beforeId), NoteImage.kept(afterId)],
+  updatedAt: DateTime(2026, 11, 6, 14, 50),
+);
+
+/// A backend with every chat at rest and herdr's note [comparing], which
+/// gives [before] only once it has refused it [times] times, as a
+/// connection that drops does.
+class RefusesBefore extends FakeBackend {
+  RefusesBefore({required this.times})
+    : super(
+        chats: ChatState.atRest,
+        projects: ProjectState.projects,
+        notes: {
+          Projects.herdr.id: [comparing],
+        },
+        noteImages: {
+          (comparing.id, beforeId): before,
+          (comparing.id, afterId): after,
+        },
+      );
+
+  /// How many times it refuses [before] yet.
+  int times;
+
+  /// What it refuses [before] with.
+  final refused = StateError('The picture did not come.');
+
+  @override
+  Future<Uint8List> noteImage(String note, String id) async {
+    if (id == beforeId && times > 0) {
+      times--;
+      throw refused;
+    }
+    return super.noteImage(note, id);
+  }
+}
+
+/// [RefusesBefore] refusing [before] once, which then waits to give it
+/// until the test lets it [arrive], as a slow connection does.
+class HoldsBefore extends RefusesBefore {
+  HoldsBefore() : super(times: 1);
+
+  final _arrives = Completer<void>();
+
+  @override
+  Future<Uint8List> noteImage(String note, String id) async {
+    if (id == beforeId && times == 0) await _arrives.future;
+    return super.noteImage(note, id);
+  }
+
+  /// Lets [before] come.
+  void arrive() => _arrives.complete();
+}
+
+/// Sends the first of herdr's notes to Design pages, on [backend], which
+/// holds its answer.
+Future<void> sendHeld(WidgetTester tester, AnswersLater backend) async {
+  await openHerdrsNotes(tester, backend);
+  await openSendTo(tester, emulator);
+  await tester.tap(rowOf('Design pages'));
+  await settle(tester);
+}
+
+/// Opens the note [card] finds and clicks its Send to an agent, with a
+/// mouse.
+Future<void> openSendTo(WidgetTester tester, Finder card) async {
+  final mouse = await aMouse(tester);
+  await click(tester, mouse, textField(card));
+  await settle(tester);
+  await click(tester, mouse, sendIn(card));
+  await settle(tester);
+}
+
+void main() {
+  group(
+    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
+    'its three notes open on its Notes,',
+    () {
+      testWidgets('when the pointer rests on the first note, '
+          'then Send to an agent shows at the right of Delete, with its tip.', (
+        tester,
+      ) async {
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+        final mouse = await aMouse(tester);
+
+        await mouse.moveTo(tester.getCenter(emulator));
+        await settle(tester);
+
+        expect(
+          find.descendant(
+            of: emulator,
+            matching: find.byTooltip('Send to an agent'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(sendIn(emulator)).left,
+          greaterThanOrEqualTo(tester.getRect(deleteIn(emulator)).right),
+        );
+      });
+
+      testWidgets(
+        'when you click the first note\'s Send to an agent, '
+        'then its sheet lists Design pages and Release notes as the rail does, with neither the member nor the archived chat.',
+        (tester) async {
+          await openHerdrsNotes(
+            tester,
+            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          );
+
+          await openSendTo(tester, emulator);
+
+          expect(listed(tester), ['Design pages', 'Release notes']);
+        },
+      );
+
+      testWidgets('when you send the first note to Release notes, '
+          'then Release notes gets its title and its text as your message.', (
+        tester,
+      ) async {
+        final backend = herdrsNotesWith([
+          designPages,
+          implementer,
+          releaseNotes,
+          oldSpike,
+        ]);
+        await openHerdrsNotes(tester, backend);
+
+        await openSendTo(tester, emulator);
+        await tester.tap(rowOf('Release notes'));
+        await settle(tester);
+
+        expect(backend.sent, [
+          (
+            releaseNotes.id,
+            'Native fidelity through the emulator\n\n'
+                'If Flutter web falls short on a real Larch screen, show the '
+                "Android emulator's own screen stream instead. It needs "
+                'gigabytes of RAM.',
+          ),
+        ]);
+      });
+
+      testWidgets('when you send the first note to Release notes, '
+          'then the note goes from Notes.', (tester) async {
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+
+        await openSendTo(tester, emulator);
+        await tester.tap(rowOf('Release notes'));
+        await settle(tester);
+
+        expect(titles(tester), [
+          'Where the reviews page goes',
+          'Threads that fork and fold back',
+        ]);
+      });
+
+      testWidgets('when you send the first note to Release notes, '
+          'then the sheet closes.', (tester) async {
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+
+        await openSendTo(tester, emulator);
+        await tester.tap(rowOf('Release notes'));
+        await settle(tester);
+
+        expect(sheet, findsNothing);
+      });
+
+      testWidgets('when you send the first note to Release notes, '
+          'then its toast reads Sent to Release notes, its title and Undo.', (
+        tester,
+      ) async {
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+
+        await openSendTo(tester, emulator);
+        await tester.tap(rowOf('Release notes'));
+        await settle(tester);
+
+        expect(toastWords(tester), [
+          'Sent to Release notes',
+          'Native fidelity through the emulator',
+          'Undo',
+        ]);
+      });
+
+      testWidgets(
+        'when you send the first note to Release notes and click Undo, '
+        'then the note shows again where it stood.',
+        (tester) async {
+          await openHerdrsNotes(
+            tester,
+            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          );
+
+          await openSendTo(tester, emulator);
+          await tester.tap(rowOf('Release notes'));
+          await settle(tester);
+          await tester.tap(undo);
+          await settle(tester);
+
+          expect(titles(tester), [
+            'Native fidelity through the emulator',
+            'Where the reviews page goes',
+            'Threads that fork and fold back',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when you send the first note to Release notes and click Undo, '
+        'then its message stays sent.',
+        (tester) async {
+          final backend = herdrsNotesWith([
+            designPages,
+            implementer,
+            releaseNotes,
+            oldSpike,
+          ]);
+          await openHerdrsNotes(tester, backend);
+
+          await openSendTo(tester, emulator);
+          await tester.tap(rowOf('Release notes'));
+          await settle(tester);
+          await tester.tap(undo);
+          await settle(tester);
+
+          expect(
+            [for (final (chat, _) in backend.sent) chat],
+            [releaseNotes.id],
+          );
+        },
+      );
+
+      testWidgets('when you open the first note\'s sheet and press Escape, '
+          'then the sheet closes, sending nothing.', (tester) async {
+        final backend = herdrsNotesWith([
+          designPages,
+          implementer,
+          releaseNotes,
+          oldSpike,
+        ]);
+        await openHerdrsNotes(tester, backend);
+
+        await openSendTo(tester, emulator);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+
+        expect(sheet, findsNothing);
+        expect(backend.sent, isEmpty);
+      });
+
+      testWidgets('when you open the first note\'s sheet and click outside it, '
+          'then the sheet closes, sending nothing.', (tester) async {
+        final backend = herdrsNotesWith([
+          designPages,
+          implementer,
+          releaseNotes,
+          oldSpike,
+        ]);
+        await openHerdrsNotes(tester, backend);
+
+        await openSendTo(tester, emulator);
+        await tester.tapAt(const Offset(640, 40));
+        await settle(tester);
+
+        expect(sheet, findsNothing);
+        expect(backend.sent, isEmpty);
+      });
+    },
+  );
+
+  testWidgets("Given herdr's three notes, open on its Notes, "
+      'Design pages holding Half a thought in its box, '
+      'when you send the first note to Design pages, '
+      "then Design pages' box still holds Half a thought.", (tester) async {
+    final backend = herdrsNotesWith(
+      [designPages, implementer],
+      drafts: {
+        designPages.id: const ChatDraft(text: 'Half a thought', version: 3),
+      },
+    );
+    await openHerdrsNotes(tester, backend);
+
+    await openSendTo(tester, emulator);
+    await tester.tap(rowOf('Design pages'));
+    await settle(tester);
+
+    expect(backend.draftOf(designPages.id)?.text, 'Half a thought');
+  });
+
+  testWidgets(
+    "Given herdr's notes with Search's empty state, whose text names its picture, "
+    'open on its Notes, '
+    "when you send Search's empty state to Design pages, "
+    'then its picture goes with the message, its token in the words.',
+    (tester) async {
+      final backend = notesWithPicture();
+      await openNotes(tester, backend);
+      final card = noteCard("Search's empty state");
+
+      await openSendTo(tester, card);
+      await tester.tap(rowOf('Design pages'));
+      await settle(tester);
+
+      expect(backend.sent.single.$2, contains('Its empty state [image 1]'));
+      expect(backend.sentImages.single.$1, ChatState.designPages.id);
+      expect(backend.sentImages.single.$2.bytes, picture);
+    },
+  );
+
+  testWidgets("Given herdr's three notes, open on its Notes, "
+      'herdr with no chat, '
+      "when you click the first note's Send to an agent, "
+      'then its sheet says there is no chat in herdr to send it to.', (
+    tester,
+  ) async {
+    await openHerdrsNotes(tester, herdrsNotesWith([ChatState.search]));
+
+    await openSendTo(tester, emulator);
+
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.text('No chat in herdr to send it to.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  group("Given herdr's three notes, open on its Notes, "
+      'the first sent to Design pages, the server holding its answer,', () {
+    testWidgets('when the server refuses it, '
+        'then the note shows again, and the refusal is reported.', (
+      tester,
+    ) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+      final refusal = StateError('The agent refused it.');
+
+      final reported = await reportedWhile(() async {
+        backend.refuse(refusal);
+        await settle(tester);
+      });
+
+      expect(titles(tester), contains(NotesState.emulator.title));
+      expect(reported, [refusal]);
+    });
+
+    testWidgets('when its toast goes and the server then refuses it, '
+        'then the note shows again, and the refusal is reported.', (
+      tester,
+    ) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+      await tester.pump(toastStays);
+      await settle(tester);
+      final refusal = StateError('The agent refused it.');
+
+      final reported = await reportedWhile(() async {
+        backend.refuse(refusal);
+        await settle(tester);
+      });
+
+      expect(titles(tester), contains(NotesState.emulator.title));
+      expect(reported, [refusal]);
+    });
+
+    testWidgets('when its toast goes and the server then refuses it, '
+        'then the server still keeps the note.', (tester) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+      await tester.pump(toastStays);
+      await settle(tester);
+
+      await reportedWhile(() async {
+        backend.refuse(StateError('The agent refused it.'));
+        await settle(tester);
+      });
+
+      expect(backend.deletedNotes, isEmpty);
+    });
+
+    testWidgets('when another note is deleted and the server then refuses it, '
+        'then the note shows again, and the server still keeps it.', (
+      tester,
+    ) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+      await deleteNote(tester, noteCard(NotesState.reviews.title));
+      await settle(tester);
+
+      await reportedWhile(() async {
+        backend.refuse(StateError('The agent refused it.'));
+        await settle(tester);
+      });
+
+      expect(titles(tester), contains(NotesState.emulator.title));
+      expect(backend.deletedNotes, isNot(contains(NotesState.emulator.id)));
+    });
+
+    testWidgets('when its toast goes, '
+        'then the server keeps the note while its message waits.', (
+      tester,
+    ) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+
+      await tester.pump(toastStays);
+      await settle(tester);
+
+      expect(backend.deletedNotes, isEmpty);
+    });
+
+    testWidgets(
+      'when you click Undo, revise its text and send it again, '
+      "the server taking the first message, the second's toast going, and the server then refusing the second, "
+      'then the revised note shows again, and the server still keeps it.',
+      (tester) async {
+        final backend = AnswersLater();
+        await sendHeld(tester, backend);
+        await tester.tap(undo);
+        await settle(tester);
+        await tester.enterText(
+          textField(emulator),
+          'Send the corrected instructions instead.',
+        );
+        await tester.tap(sendIn(emulator));
+        await settle(tester);
+        await tester.tap(rowOf('Design pages'));
+        await settle(tester);
+
+        backend.take();
+        await settle(tester);
+        await tester.pump(toastStays);
+        await settle(tester);
+        await reportedWhile(() async {
+          backend.refuse(StateError('The agent refused it.'), 1);
+          await settle(tester);
+        });
+
+        expect(
+          find.descendant(
+            of: emulator,
+            matching: find.text('Send the corrected instructions instead.'),
+          ),
+          findsOneWidget,
+        );
+        expect(backend.deletedNotes, isEmpty);
+      },
+    );
+
+    testWidgets('when its toast goes and the server then takes it, '
+        'then the server forgets the note.', (tester) async {
+      final backend = AnswersLater();
+      await sendHeld(tester, backend);
+      await tester.pump(toastStays);
+      await settle(tester);
+
+      backend.take();
+      await settle(tester);
+
+      expect(backend.deletedNotes, [NotesState.emulator.id]);
+    });
+  });
+
+  testWidgets("Given herdr's note comparing two pictures, open on its Notes, "
+      'the picture before refused once as Notes read it, '
+      'when you send the note to Design pages, '
+      'then both pictures go with the message, before then after.', (
+    tester,
+  ) async {
+    final backend = RefusesBefore(times: 1);
+    await reportedWhile(() => openHerdrsNotes(tester, backend));
+
+    await openSendTo(tester, noteCard(comparing.title));
+    await tester.tap(rowOf('Design pages'));
+    await settle(tester);
+
+    expect(
+      [for (final (_, image) in backend.sentImages) image.bytes],
+      [before, after],
+    );
+  });
+
+  testWidgets(
+    "Given herdr's note comparing two pictures, open on its Notes, "
+    'the picture before refused once as Notes read it, then slow to come, '
+    'when you send the note to Design pages and open Design pages before the picture comes, '
+    'then the message still reaches Design pages with both pictures.',
+    (tester) async {
+      final backend = HoldsBefore();
+      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await openSendTo(tester, noteCard(comparing.title));
+      await tester.tap(rowOf('Design pages'));
+      await settle(tester);
+
+      await showChat(tester, ChatState.designPages.id);
+      backend.arrive();
+      await settle(tester);
+
+      expect(
+        [for (final (chat, image) in backend.sentImages) (chat, image.bytes)],
+        [(ChatState.designPages.id, before), (ChatState.designPages.id, after)],
+      );
+    },
+  );
+
+  group("Given herdr's note comparing two pictures, open on its Notes, "
+      'the picture before refused every time,', () {
+    testWidgets('when you send the note to Design pages, '
+        'then no message goes, and the refusal is reported.', (tester) async {
+      final backend = RefusesBefore(times: 100);
+      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await openSendTo(tester, noteCard(comparing.title));
+
+      final reported = await reportedWhile(() async {
+        await tester.tap(rowOf('Design pages'));
+        await settle(tester);
+      });
+
+      expect(backend.sent, isEmpty);
+      expect(reported, [backend.refused]);
+    });
+
+    testWidgets('when you send the note to Design pages, '
+        'then the note stays in Notes.', (tester) async {
+      final backend = RefusesBefore(times: 100);
+      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await openSendTo(tester, noteCard(comparing.title));
+
+      await reportedWhile(() async {
+        await tester.tap(rowOf('Design pages'));
+        await settle(tester);
+      });
+
+      expect(titles(tester), [comparing.title]);
+    });
+  });
+
+  group(
+    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
+    'its three notes open on its Notes, '
+    "the pointer resting on the first note's Send to an agent,",
+    () {
+      testWidgets('when it is captured in the light theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.light);
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+        final mouse = await aMouse(tester);
+        await mouse.moveTo(tester.getCenter(emulator));
+        await settle(tester);
+        await mouse.moveTo(tester.getCenter(sendIn(emulator)));
+        await tester.pump(const Duration(seconds: 1));
+        await settle(tester);
+
+        expect(
+          await captureWindow(tester, 'l153/actions.light'),
+          desktopDrawing,
+        );
+      });
+
+      testWidgets('when it is captured in the dark theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+        final mouse = await aMouse(tester);
+        await mouse.moveTo(tester.getCenter(emulator));
+        await settle(tester);
+        await mouse.moveTo(tester.getCenter(sendIn(emulator)));
+        await tester.pump(const Duration(seconds: 1));
+        await settle(tester);
+
+        expect(
+          await captureWindow(tester, 'l153/actions.dark'),
+          desktopDrawing,
+        );
+      });
+    },
+  );
+
+  group(
+    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
+    'its three notes open on its Notes, '
+    "the first note's sheet open,",
+    () {
+      testWidgets('when it is captured in the light theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.light);
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+        await openSendTo(tester, emulator);
+
+        expect(await captureWindow(tester, 'l153/sheet.light'), desktopDrawing);
+      });
+
+      testWidgets('when it is captured in the dark theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        await openHerdrsNotes(
+          tester,
+          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+        );
+        await openSendTo(tester, emulator);
+
+        expect(await captureWindow(tester, 'l153/sheet.dark'), desktopDrawing);
+      });
+    },
+  );
+
+  group("Given herdr's chats Design pages and its member, "
+      'its three notes open on its Notes, '
+      'the first sent to Design pages,', () {
+    testWidgets('when it is captured in the light theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openHerdrsNotes(
+        tester,
+        herdrsNotesWith([designPages, implementer]),
+      );
+      await openSendTo(tester, emulator);
+      await tester.tap(rowOf('Design pages'));
+      await settle(tester);
+
+      expect(await captureWindow(tester, 'l153/sent.light'), desktopDrawing);
+    });
+
+    testWidgets('when it is captured in the dark theme, '
+        'then the capture is the size of a desktop drawing.', (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openHerdrsNotes(
+        tester,
+        herdrsNotesWith([designPages, implementer]),
+      );
+      await openSendTo(tester, emulator);
+      await tester.tap(rowOf('Design pages'));
+      await settle(tester);
+
+      expect(await captureWindow(tester, 'l153/sent.dark'), desktopDrawing);
+    });
+  });
+}

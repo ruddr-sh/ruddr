@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -21,6 +20,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
+import 'find_field.dart';
 import 'list_groups.dart';
 import 'message_text.dart';
 import 'open_item.dart';
@@ -108,96 +108,26 @@ List<(Decision, DecisionMatch)>? _useFound(
 }
 
 /// Find, at the right of a project's Decisions view's header (the decisions
-/// page's `.dv-find`, and its find state, How it behaves 1): it looks as you
-/// type, among the project's decisions or every project's, says how many it
-/// found, and Escape clears it (decisions-app.md, A38's answer 8). In the
-/// phone's app bar it narrows to the room the bar leaves it.
+/// page's `.dv-find`, and its find state, How it behaves 1): the one Find
+/// (shell.md, *One Find*), which looks as you type, among the project's
+/// decisions or every project's, says how many it found, and × or Escape
+/// clears it (decisions-app.md, A38's answer 8). In the phone's app bar it
+/// narrows to the room the bar leaves it.
 class DecisionsFind extends HookConsumerWidget {
   const DecisionsFind({super.key, required this.project});
 
   final Project project;
 
-  /// Its width, at most (`.dv-find`).
-  static const width = 280.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final shown = ref.watch(decisionsShownProvider(project.id));
     final views = ref.read(decisionsShownProvider(project.id).notifier);
-    final controller = useTextEditingController(text: shown.find);
     final found = _useFound(ref, project.id, shown);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (event is KeyUpEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape ||
-            controller.text.isEmpty) {
-          return KeyEventResult.ignored;
-        }
-        controller.clear();
-        views.look('');
-        return KeyEventResult.handled;
-      },
-      child: Container(
-        height: 30,
-        constraints: const BoxConstraints(maxWidth: width),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: palette.well,
-          borderRadius: BorderRadius.circular(Radii.control),
-        ),
-        child: Row(
-          children: [
-            Glyph(Glyphs.search, size: 14, color: palette.ink3),
-            const SizedBox(width: 8),
-            Expanded(
-              // Material's field asks for a Material over it; the well is
-              // the field's ground.
-              child: Material(
-                type: MaterialType.transparency,
-                child: TextField(
-                  controller: controller,
-                  onChanged: views.look,
-                  maxLines: 1,
-                  cursorColor: palette.ink,
-                  cursorWidth: 1.5,
-                  // Material's field starts from its own type, so the
-                  // window's is set again in full.
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
-                    height: Fonts.height,
-                    leadingDistribution: TextLeadingDistribution.even,
-                    color: palette.ink,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hintText: 'Find a decision',
-                    hintStyle: TextStyle(color: palette.ink3),
-                    hintFadeDuration: Duration.zero,
-                  ),
-                ),
-              ),
-            ),
-            if (found != null) ...[
-              const SizedBox(width: 8),
-              Text(
-                '${found.length} found',
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11,
-                  color: palette.ink3,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return FindField(
+      hint: 'Find a decision',
+      text: shown.find,
+      onChanged: views.look,
+      found: found?.length,
     );
   }
 }

@@ -16,8 +16,14 @@ class StillStarting extends FakeApi {
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   }) async {
-    await super.sendToChat(chatId, text, images: images);
+    await super.sendToChat(
+      chatId,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+    );
     throw wire.AgentException(
       kind: wire.AgentErrorKind.failed,
       message: 'still starting… nothing was typed',
@@ -35,8 +41,14 @@ class PendingSend extends FakeApi {
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
+    bool keepsDraft = false,
   }) async {
-    await super.sendToChat(chatId, text, images: images);
+    await super.sendToChat(
+      chatId,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+    );
     if (sends++ == 0) await first.future;
     return false;
   }

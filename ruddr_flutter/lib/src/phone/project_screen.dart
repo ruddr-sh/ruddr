@@ -11,8 +11,9 @@ import 'page_screen.dart';
 /// One of the open project's views on the phone, as a screen over Home,
 /// from its row in Projects (the shell page's phone, note 2): a list's
 /// screen ([ListScreen]), with ← and the view's name over the project's,
-/// and the desktop header's action in its app bar, the Overview's New chat
-/// Decisions' Find or Pages' style button; then the desktop's view. ←
+/// and the desktop header's action in its app bar, the Overview's New chat,
+/// Decisions' and Notes' Find or Pages' style button; then the desktop's
+/// view. ←
 /// brings Projects back.
 class ProjectScreen extends StatelessWidget {
   const ProjectScreen({super.key, required this.project, required this.page});
@@ -35,7 +36,7 @@ class ProjectScreen extends StatelessWidget {
         Flexible(child: DecisionsFind(project: project)),
       ],
       ProjectPage.pages => const [PagesStyleButton()],
-      ProjectPage.notes => const [],
+      ProjectPage.notes => [Flexible(child: NotesFind(project: project))],
     },
     child: switch (page) {
       ProjectPage.overview => ProjectOverview(project: project),

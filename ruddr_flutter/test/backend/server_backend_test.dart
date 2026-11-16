@@ -202,6 +202,19 @@ void main() {
       ]);
     });
 
+    test('when you send a note to it, which keeps its draft, '
+        "then it goes to Search's chat, saying it keeps the draft.", () async {
+      await backend.send(
+        ChatState.search.id,
+        'Both widths, please.',
+        keepsDraft: true,
+      );
+
+      expect(api.calls, [
+        ['sendToChat', 2, 'Both widths, please.', 'keepsDraft'],
+      ]);
+    });
+
     test('when you interrupt it, '
         'then t8\'s stop key is pressed.', () async {
       await backend.interrupt(ChatState.search.id);

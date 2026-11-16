@@ -18,6 +18,7 @@ import '../theme/form_factor.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
@@ -31,6 +32,7 @@ import 'chat_pages.dart';
 import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
+import 'find_field.dart';
 import 'input_while_shown.dart';
 import 'message_images.dart';
 import 'message_text.dart';
@@ -40,6 +42,7 @@ import 'open_chat.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'rail_state.dart';
+import 'send_note.dart';
 import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
@@ -122,9 +125,17 @@ class ProjectPageView extends ConsumerWidget {
                             const PagesStyleButton(),
                           ],
                         ),
-                        ProjectPage.notes => _Heading(
-                          title: 'Notes',
-                          detail: project.name,
+                        ProjectPage.notes => Row(
+                          children: [
+                            Expanded(
+                              child: _Heading(
+                                title: 'Notes',
+                                detail: project.name,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            NotesFind(project: project),
+                          ],
                         ),
                       },
                     ),
@@ -864,12 +875,46 @@ class HangLine extends CustomPainter {
       oldDelegate.color != color || oldDelegate.ratio != ratio;
 }
 
+/// The notes [notes] shows while its Find looks for [find] (shell.md, *One
+/// Find*; L153): those whose title or text hold it, and the one open,
+/// which keeps its place while you write in it, as a new one's.
+List<Note> notesFound(Notes notes, String find) => [
+  for (final note in notes.notes)
+    if (note.id == notes.open || findsIn(find, [note.title, note.text])) note,
+];
+
+/// Notes' Find, at the right of its header, as Decisions' is, and in the
+/// phone's app bar (L153): "Find a note", and how many it shows while it
+/// looks ([notesFound]).
+class NotesFind extends ConsumerWidget {
+  const NotesFind({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(notesFindProvider(project.id));
+    final found = ref.watch(
+      notesProvider(project.id).select(
+        (notes) => find.trim().isEmpty ? null : notesFound(notes, find).length,
+      ),
+    );
+    return FindField(
+      hint: 'Find a note',
+      text: find,
+      onChanged: ref.read(notesFindProvider(project.id).notifier).look,
+      found: found,
+    );
+  }
+}
+
 /// A project's Notes (the shell page, notes): the last updated first, each
 /// a title and some text with the day it was last updated, and + Note,
 /// which opens a new one at the top. A note opens where it sits as you tap
 /// it, its title and text written in place; it is saved a moment after you
-/// stop writing, and as you leave it. A new note opens in at its place, and
-/// one that goes folds away (motion.md).
+/// stop writing, and as you leave it. While Find looks, only the notes it
+/// finds show ([notesFound]). A new note opens in at its place, and one
+/// that goes folds away, as one Find leaves out does (motion.md).
 class ProjectNotes extends ConsumerWidget {
   const ProjectNotes({super.key, required this.project});
 
@@ -880,6 +925,7 @@ class ProjectNotes extends ConsumerWidget {
     final palette = Palette.of(context);
     final notes = ref.watch(notesProvider(project.id));
     final notifier = ref.read(notesProvider(project.id).notifier);
+    final shown = notesFound(notes, ref.watch(notesFindProvider(project.id)));
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: GlideScrollView(
@@ -930,7 +976,7 @@ class ProjectNotes extends ConsumerWidget {
                       ),
                     ),
                     children: [
-                      for (final note in notes.notes)
+                      for (final note in shown)
                         NoteCard(
                           key: ValueKey(note.id),
                           note: note,
@@ -951,10 +997,11 @@ class ProjectNotes extends ConsumerWidget {
 /// A note (app.css's `.note`): its title and the day it was last updated,
 /// then its text, muted. Tapping it opens it, on the surface, its title and
 /// text written where they are; Escape, or a tap anywhere else, leaves it.
-/// Under the pointer, and while it is open, Copy and Delete show in its
-/// day's place, as icons with their tips (shell.md, *An item's actions are
-/// icons*), the day fading out as they fade in; a click on either does that
-/// alone, opening nothing.
+/// Under the pointer, and while it is open, Copy, Delete and Send to an
+/// agent show in its day's place, as icons with their tips (shell.md, *An
+/// item's actions are icons*, *A note goes to an agent*), the day fading
+/// out as they fade in; a click on any does that alone, opening nothing.
+/// Send to an agent's sheet keeps them while it's open.
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
@@ -976,6 +1023,8 @@ class NoteCard extends HookConsumerWidget {
     final palette = Palette.of(context);
     final notifier = ref.read(notesProvider(note.project).notifier);
     final hovered = useState(false);
+    // Whether Send to an agent's sheet is open.
+    final sending = useState(false);
     final title = useTextEditingController(text: note.title);
     final titleFocus = useFocusNode(debugLabel: 'Note title');
     final textFocus = useFocusNode(debugLabel: 'Note text');
@@ -1049,9 +1098,10 @@ class NoteCard extends HookConsumerWidget {
       leadingDistribution: TextLeadingDistribution.even,
       color: palette.ink,
     );
-    // Copy and Delete, in the day's place: they float there, centred on the
-    // title's first line, so that nothing moves as they come.
-    final acting = hovered.value || open;
+    // Copy, Delete and Send to an agent, in the day's place: they float
+    // there, centred on the title's first line, so that nothing moves as
+    // they come.
+    final acting = hovered.value || open || sending.value;
     final desktop = FormFactor.of(context) != FormFactor.phone;
     Widget tipped(String tip, Widget button) =>
         desktop ? Tooltip(message: tip, child: button) : button;
@@ -1067,14 +1117,7 @@ class NoteCard extends HookConsumerWidget {
           children: [
             tipped(
               'Copy',
-              CopyButton(
-                text: [
-                  for (final part in [note.title, note.text])
-                    if (part.trim().isNotEmpty) part,
-                ].join('\n\n'),
-                label: 'Copy',
-                ghost: true,
-              ),
+              CopyButton(text: noteWordsOf(note), label: 'Copy', ghost: true),
             ),
             const SizedBox(width: _actionsGap),
             tipped(
@@ -1084,6 +1127,21 @@ class NoteCard extends HookConsumerWidget {
                 label: 'Delete',
                 onPressed: () => notifier.delete(note.id),
               ),
+            ),
+            const SizedBox(width: _actionsGap),
+            Popover(
+              sheetWidth: SendNoteSheet.width,
+              onOpen: (shown) => sending.value = shown,
+              anchor: (context, toggle) => tipped(
+                SendNoteSheet.title,
+                IconButtonGhost(
+                  glyph: Glyphs.message,
+                  label: SendNoteSheet.title,
+                  onPressed: toggle,
+                ),
+              ),
+              panel: (context, close) =>
+                  SendNoteSheet(note: note, close: close),
             ),
           ],
         ),
@@ -1101,9 +1159,11 @@ class NoteCard extends HookConsumerWidget {
             }
           : null,
       child: CallbackShortcuts(
+        // While Send to an agent's sheet is open, Escape is the sheet's.
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              FocusManager.instance.primaryFocus?.unfocus(),
+          if (!sending.value)
+            const SingleActivator(LogicalKeyboardKey.escape): () =>
+                FocusManager.instance.primaryFocus?.unfocus(),
         },
         child: Focus(
           canRequestFocus: false,
@@ -1158,11 +1218,11 @@ class NoteCard extends HookConsumerWidget {
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              // The day's place keeps the room Copy and Delete
+                              // The day's place keeps the room its actions
                               // take there, the day at its end.
                               Container(
                                 constraints: const BoxConstraints(
-                                  minWidth: 2 * _action + _actionsGap,
+                                  minWidth: 3 * _action + 2 * _actionsGap,
                                 ),
                                 alignment: AlignmentDirectional.centerEnd,
                                 child: ShownFade(
@@ -1258,7 +1318,7 @@ class NoteCard extends HookConsumerWidget {
     vertical: 10,
   );
 
-  /// How wide and tall Copy and Delete are (`.btn.sm.icon`), and the gap
+  /// How wide and tall its actions are (`.btn.sm.icon`), and the gap
   /// between them (`.rail-h`'s).
   static const _action = 24.0;
   static const _actionsGap = 2.0;

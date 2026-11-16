@@ -61,6 +61,7 @@ class FailingSends extends FakeBackend {
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
+    bool keepsDraft = false,
   }) async => throw StateError('The server is down.');
 }
 
