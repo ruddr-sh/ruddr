@@ -340,6 +340,42 @@ class RefusesStage extends FakeBackend {
       throw const Refused('the server is out of reach');
 }
 
+/// A backend that holds each discard until [letGo], then refuses it, as a
+/// server that drops out does.
+class HoldsDiscardsThenRefuses extends FakeBackend {
+  HoldsDiscardsThenRefuses() : super(chats: ChatState.atRest);
+
+  final _held = Completer<void>();
+
+  void letGo() => _held.complete();
+
+  @override
+  Future<ChatDraft> discardStaged(ChatId chat, int staged) async {
+    await _held.future;
+    throw const Refused('the server is out of reach');
+  }
+}
+
+/// A backend that holds the first draft written until [letGo], then fails
+/// it, and takes every draft after it, as a server that drops out and
+/// comes back does.
+class FailsTheFirstDraft extends FakeBackend {
+  FailsTheFirstDraft() : super(chats: ChatState.atRest);
+
+  final _held = Completer<void>();
+  var _first = true;
+
+  void letGo() => _held.complete();
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+    if (!_first) return super.setDraft(chat, text);
+    _first = false;
+    await _held.future;
+    throw const Refused('the server is out of reach');
+  }
+}
+
 void main() {
   group(
     "Given Search open on the desktop, its box holding On the picker's card, keep the efforts on one row.,",
@@ -927,6 +963,142 @@ void main() {
       await settle(tester);
 
       expect(written(tester), 'Written on the phone');
+    },
+  );
+
+  group(
+    'Given Search open on the desktop, its box empty, Keep this staged staged, its discard on its way,',
+    () {
+      testWidgets(
+        'when another device writes Newer from the phone, then the server refuses the discard, '
+        'then the box holds Newer from the phone, as the server does.',
+        (tester) async {
+          final backend = HoldsDiscardsThenRefuses()
+            ..stageElsewhere(ChatState.search.id, 'Keep this staged');
+          await openSearch(tester, backend);
+          final mouse = await aMouse(tester);
+          await mouse.moveTo(tester.getCenter(stack));
+          await settle(tester);
+          await mouse.moveTo(tester.getCenter(rowOf('Keep this staged')));
+          await tester.pump();
+          await click(tester, mouse, listIcon('Discard it'));
+          await deliver(tester);
+
+          await reportedWhile(() async {
+            backend.writeDraftElsewhere(
+              ChatState.search.id,
+              'Newer from the phone',
+            );
+            await deliver(tester);
+            backend.letGo();
+            await deliver(tester);
+            await settle(tester);
+          });
+
+          expect(
+            [written(tester), backend.draftOf(ChatState.search.id)!.text],
+            ['Newer from the phone', 'Newer from the phone'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when another device writes Newer from the phone, then the server refuses the discard, '
+        'then Keep this staged stays staged, and the refusal is reported.',
+        (tester) async {
+          final backend = HoldsDiscardsThenRefuses()
+            ..stageElsewhere(ChatState.search.id, 'Keep this staged');
+          await openSearch(tester, backend);
+          final mouse = await aMouse(tester);
+          await mouse.moveTo(tester.getCenter(stack));
+          await settle(tester);
+          await mouse.moveTo(tester.getCenter(rowOf('Keep this staged')));
+          await tester.pump();
+          await click(tester, mouse, listIcon('Discard it'));
+          await deliver(tester);
+
+          final reported = await reportedWhile(() async {
+            backend.writeDraftElsewhere(
+              ChatState.search.id,
+              'Newer from the phone',
+            );
+            await deliver(tester);
+            backend.letGo();
+            await deliver(tester);
+            await settle(tester);
+          });
+
+          expect(serverStages(backend), ['Keep this staged']);
+          expect(reported.map((error) => '$error'), [
+            'Refused: the server is out of reach',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Search open on the desktop, Bring this back staged, its box holding Words to stage, whose draft write is on its way,',
+    () {
+      testWidgets(
+        'when you click the tab, then that write fails and the bring back goes through, '
+        'then the box holds Bring this back, and Words to stage is staged.',
+        (tester) async {
+          final backend = FailsTheFirstDraft()
+            ..stageElsewhere(ChatState.search.id, 'Bring this back');
+          await openSearch(tester, backend, words: 'Words to stage');
+          await tester.pump(draftPause);
+          await deliver(tester);
+
+          await reportedWhile(() async {
+            await tester.tap(stack);
+            await tester.pump();
+            backend.letGo();
+            await deliver(tester);
+            await settle(tester);
+          });
+
+          expect(
+            [written(tester), serverStages(backend)],
+            [
+              'Bring this back',
+              ['Words to stage'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click the tab, then that write fails and the bring back goes through, '
+        'and another device then writes Newer from the phone, '
+        'then the box holds Newer from the phone, as the server does.',
+        (tester) async {
+          final backend = FailsTheFirstDraft()
+            ..stageElsewhere(ChatState.search.id, 'Bring this back');
+          await openSearch(tester, backend, words: 'Words to stage');
+          await tester.pump(draftPause);
+          await deliver(tester);
+          await reportedWhile(() async {
+            await tester.tap(stack);
+            await tester.pump();
+            backend.letGo();
+            await deliver(tester);
+            await settle(tester);
+          });
+
+          backend.writeDraftElsewhere(
+            ChatState.search.id,
+            'Newer from the phone',
+          );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(
+            [written(tester), backend.draftOf(ChatState.search.id)!.text],
+            ['Newer from the phone', 'Newer from the phone'],
+          );
+        },
+      );
     },
   );
 

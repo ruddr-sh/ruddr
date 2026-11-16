@@ -87,11 +87,14 @@ class DraftSync {
   /// composer takes the newest the server holds, its answer or a draft the
   /// stream brought meanwhile, as another device may have written it,
   /// unless you typed since or something went to the chat after it
-  /// ([_settle]). One that [writesFirst], a bring back, first writes what
-  /// the box holds as it goes, even none, in the same turn as the change,
-  /// so that the server stages those words in its place, whether a write
-  /// before it went or failed; when that write fails, the change doesn't
-  /// go, and fails with it.
+  /// ([_settle]). One the server refuses settles the same way with no
+  /// answer of its own: the composer takes the newest draft the stream
+  /// brought meanwhile, if any (L157). One that [writesFirst], a bring
+  /// back, first writes what the box holds as it goes, even none, in the
+  /// same turn as the change, so that the server stages those words in its
+  /// place, whether a write before it went or failed; when that write
+  /// fails, the change doesn't go, and fails with it, and the box keeps
+  /// what you wrote.
   Future<ChatDraft> change(
     ChatId chat,
     Future<ChatDraft> Function() go, {
@@ -123,7 +126,13 @@ class DraftSync {
             rethrow;
           }
         }
-        final stored = await go();
+        final ChatDraft stored;
+        try {
+          stored = await go();
+        } catch (_) {
+          _settle(key, writes, turn, null);
+          rethrow;
+        }
         writes.written = math.max(writes.written ?? -1, stored.version);
         _settle(key, writes, turn, stored);
         return stored;
@@ -163,16 +172,21 @@ class DraftSync {
     _ref.read(composerDraftsProvider.notifier).take(key, draft.text);
   }
 
-  /// Once this device's write or change [turn] has answered with [stored]:
-  /// its composer takes the newest the server holds, that answer or a
-  /// draft the chat's stream brought while it was on its way, unless you
-  /// typed since or something went to the chat after it, as a send whose
-  /// box emptied, whose own answer then tells.
-  void _settle(Object? key, _Writes writes, int turn, ChatDraft stored) {
+  /// Once this device's write or change [turn] has answered with [stored],
+  /// or with none, refused: its composer takes the newest the server
+  /// holds, that answer or a draft the chat's stream brought while it was
+  /// on its way and past this device's last write, unless you typed since
+  /// or something went to the chat after it, as a send whose box emptied,
+  /// whose own answer then tells. Refused, with no such draft, it keeps
+  /// what it holds.
+  void _settle(Object? key, _Writes writes, int turn, ChatDraft? stored) {
     final missed = writes.missed;
-    final newest = missed != null && missed.version > stored.version
-        ? missed
-        : stored;
+    final newest = stored == null
+        ? (missed != null && missed.version > (writes.written ?? -1)
+              ? missed
+              : null)
+        : (missed != null && missed.version > stored.version ? missed : stored);
+    if (newest == null) return;
     if (!writes.isLast(turn) || writes.typed || writes.pause != null) return;
     writes.missed = null;
     writes.written = math.max(writes.written ?? -1, newest.version);
