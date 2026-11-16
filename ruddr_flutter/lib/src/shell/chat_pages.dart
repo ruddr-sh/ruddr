@@ -878,8 +878,6 @@ class ChatPagesList extends HookConsumerWidget {
     final live = ref.read(livePagesProvider.notifier);
     void remove(String url) =>
         ref.read(chatLinksProvider(chat!).notifier).remove(url);
-    // The panel draws no scrollbar, for calm, as the decisions' list does.
-    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
 
     // How many pictures a line of the gallery holds in [look]'s room,
     // [width] wide, and how wide each is.
@@ -1227,20 +1225,15 @@ class ChatPagesList extends HookConsumerWidget {
       color: palette.page,
       child: ReadSelection(
         chat: chat,
-        child: ScrollConfiguration(
-          behavior: calm,
-          // A change of style cross-fades the list in place (pages.md,
-          // *Motion*); nothing shows until the server says which.
-          child: AnimatedSwitcher(
-            duration: motion.medium,
-            switchInCurve: Motion.curve,
-            switchOutCurve: Motion.reverseCurve,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: style == null
-                ? const SizedBox.expand(key: ValueKey('none'))
-                : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
-          ),
+        child: AnimatedSwitcher(
+          duration: motion.medium,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: style == null
+              ? const SizedBox.expand(key: ValueKey('none'))
+              : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
         ),
       ),
     );

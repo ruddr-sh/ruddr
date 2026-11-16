@@ -474,26 +474,20 @@ class _Screen extends HookWidget {
               color: palette.screenBg,
               borderRadius: BorderRadius.circular(Radii.card),
             ),
-            child: Scrollbar(
+            child: GlideScrollView(
               controller: down,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: GlideScrollView(
-                controller: down,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: GlideScrollView(
-                  controller: across,
-                  scrollDirection: Axis.horizontal,
-                  child: Text.rich(
-                    screenSpan(text, palette),
-                    softWrap: false,
-                    style: TextStyle(
-                      fontFamily: Fonts.mono,
-                      fontSize: 12.5,
-                      height: 1.45,
-                      color: palette.screenInk,
-                    ),
+                controller: across,
+                scrollDirection: Axis.horizontal,
+                child: Text.rich(
+                  screenSpan(text, palette),
+                  softWrap: false,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 12.5,
+                    height: 1.45,
+                    color: palette.screenInk,
                   ),
                 ),
               ),

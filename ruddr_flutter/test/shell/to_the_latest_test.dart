@@ -137,6 +137,8 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       await tester.drag(find.byType(ThreadView), const Offset(0, 900));
+      // The frame that draws the scroll is where what it shows starts.
+      await tester.pump();
       final moved = await settle(tester);
 
       expect(moved, lessThanOrEqualTo(motionLimit));

@@ -133,11 +133,7 @@ class _ProjectsFoot extends StatelessWidget {
       ),
     ),
     constraints: BoxConstraints(maxHeight: most),
-    child: ScrollConfiguration(
-      // The page draws no scrollbar, for calm.
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: const GlideScrollView(child: ProjectList()),
-    ),
+    child: const GlideScrollView(child: ProjectList()),
   );
 }
 
@@ -230,60 +226,54 @@ class _HomeList extends HookWidget {
             colors: const [Color(0x00000000), Color(0xFF000000)],
             stops: [0, math.min(1, _fade / bounds.height)],
           ).createShader(bounds),
-          // The page draws no scrollbar, for calm.
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
-            child: GlideScrollView(
-              controller: scroll,
-              padding: const EdgeInsets.only(top: 4, bottom: _fade),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Fold(
-                    slides: true,
-                    fades: true,
-                    child: projects
-                        ? null
-                        : switch ((
-                            needsOf(chats, decisions, pages),
-                            notBlockingOf(chats, decisions, pages),
-                          )) {
-                            ([], []) => EmptyStates.needsYou(context),
-                            (final needs, final notBlocking) => NeedsYou(
-                              needs: needs,
-                              notBlocking: notBlocking,
-                            ),
-                          },
-                  ),
-                  // The project's views open as screens over Home, so none
-                  // is selected here.
-                  Fold(
-                    fades: true,
-                    child: project == null
-                        ? null
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ProjectViews(project: project, page: null),
-                              PixelLine(
-                                margin: Sizes.of(context).divider,
-                                color: palette.line,
-                              ),
-                            ],
+          child: GlideScrollView(
+            controller: scroll,
+            padding: const EdgeInsets.only(top: 4, bottom: _fade),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Fold(
+                  slides: true,
+                  fades: true,
+                  child: projects
+                      ? null
+                      : switch ((
+                          needsOf(chats, decisions, pages),
+                          notBlockingOf(chats, decisions, pages),
+                        )) {
+                          ([], []) => EmptyStates.needsYou(context),
+                          (final needs, final notBlocking) => NeedsYou(
+                            needs: needs,
+                            notBlocking: notBlocking,
                           ),
-                  ),
-                  ChatList(chats: listed, project: project?.id),
-                  // The list ends in the archived, as the rail's does (A89a's
-                  // answers); in Projects, the open project's (the owner,
-                  // 2026-11-15, L143), folded again in each.
-                  ArchivedChats(
-                    chats: listed,
-                    project: projects ? project?.id : null,
-                  ),
-                ],
-              ),
+                        },
+                ),
+                // The project's views open as screens over Home, so none
+                // is selected here.
+                Fold(
+                  fades: true,
+                  child: project == null
+                      ? null
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ProjectViews(project: project, page: null),
+                            PixelLine(
+                              margin: Sizes.of(context).divider,
+                              color: palette.line,
+                            ),
+                          ],
+                        ),
+                ),
+                ChatList(chats: listed, project: project?.id),
+                // The list ends in the archived, as the rail's does (A89a's
+                // answers); in Projects, the open project's (the owner,
+                // 2026-11-15, L143), folded again in each.
+                ArchivedChats(
+                  chats: listed,
+                  project: projects ? project?.id : null,
+                ),
+              ],
             ),
           ),
         ),

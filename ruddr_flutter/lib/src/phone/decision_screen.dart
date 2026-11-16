@@ -99,33 +99,27 @@ class DecisionScreen extends HookConsumerWidget {
           Expanded(
             child: decision == null || view == null
                 ? const SizedBox.shrink()
-                // The page draws no scrollbar, for calm.
-                : ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(scrollbars: false),
-                    child: ReadSelection(
-                      chat: decision.chat,
-                      child: AnimatedSwitcher(
-                        duration: motion.medium,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          fit: StackFit.expand,
-                          children: [...previous, ?current],
-                        ),
-                        child: settled
-                            ? _Answered(
-                                key: const ValueKey('answered'),
-                                decision: decision,
-                                view: view,
-                              )
-                            : _Pages(
-                                key: const ValueKey('pages'),
-                                decision: decision,
-                                view: view,
-                              ),
+                : ReadSelection(
+                    chat: decision.chat,
+                    child: AnimatedSwitcher(
+                      duration: motion.medium,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        fit: StackFit.expand,
+                        children: [...previous, ?current],
                       ),
+                      child: settled
+                          ? _Answered(
+                              key: const ValueKey('answered'),
+                              decision: decision,
+                              view: view,
+                            )
+                          : _Pages(
+                              key: const ValueKey('pages'),
+                              decision: decision,
+                              view: view,
+                            ),
                     ),
                   ),
           ),

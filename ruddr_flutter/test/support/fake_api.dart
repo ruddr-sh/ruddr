@@ -431,6 +431,14 @@ class FakeApi implements ServerApi {
     return _staged(chatId);
   }
 
+  /// Each chat's map, by chat, which [chatMap] gives; an empty one where
+  /// none is set.
+  final chatMapOf = <int, wire.ChatMap>{};
+
+  @override
+  Future<wire.ChatMap> chatMap(int chatId) async =>
+      chatMapOf[chatId] ?? wire.ChatMap(first: 0, stretches: [], days: []);
+
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
   /// where none is set.
   final chatLinksOf = <int, wire.ChatLinks>{};

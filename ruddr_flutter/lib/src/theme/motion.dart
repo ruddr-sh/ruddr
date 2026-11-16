@@ -40,11 +40,19 @@ class Motion {
 
   final bool _instant;
 
+  /// The quickest change of state: a day on the thread's line of days
+  /// going darker as you reach it (scroll.md, *Motion*).
+  Duration get quick => _of(120);
+
   /// A small change of state: a hover, a fill, a colour.
   Duration get short => _of(160);
 
   /// The step between [short] and [long].
   Duration get medium => _of(220);
+
+  /// A scrollbar's thumb or line going where it belongs, once what it
+  /// measures was taller or shorter than estimated (scroll.md, *Motion*).
+  Duration get correction => _of(240);
 
   /// What travels across the window.
   Duration get long => _of(280);

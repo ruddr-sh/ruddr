@@ -6,6 +6,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/found.dart';
@@ -1440,6 +1441,30 @@ ThreadPage pageOf(wire.ChatPage page) {
     },
   );
 }
+
+/// [map] as the thread's scrollbar measures the chat by it (S119).
+ChatMap chatMapOf(wire.ChatMap map) => ChatMap(
+  stretches: List.unmodifiable([
+    for (final stretch in map.stretches)
+      MapStretch(
+        cursor: stretch.cursor,
+        from: stretch.from,
+        to: stretch.to,
+        messages: stretch.messages,
+        runs: stretch.runs,
+        lines: stretch.lines,
+      ),
+  ]),
+  days: List.unmodifiable([
+    for (final day in map.days)
+      MapDay(
+        day: day.day,
+        stretch: day.stretch,
+        itemId: day.itemId,
+        at: day.at,
+      ),
+  ]),
+);
 
 /// [draft] as the composer takes it: its text and its number, with the
 /// chat's staged messages (S118).

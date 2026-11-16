@@ -45,6 +45,7 @@ import '../widgets/popover.dart'
         SheetSizes,
         SheetSwipe,
         SheetTitle;
+import '../widgets/quiet_scrollbar.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -4458,8 +4459,9 @@ class _PageScrollState extends State<_PageScroll> {
               behavior: ScrollConfiguration.of(
                 context,
               ).copyWith(scrollbars: false, overscroll: false),
-              child: RawScrollbar(
+              child: QuietScrollbar(
                 controller: _bar,
+                follows: true,
                 child: SingleChildScrollView(
                   controller: _bar,
                   physics: const ClampingScrollPhysics(),
@@ -4476,9 +4478,9 @@ class _PageScrollState extends State<_PageScroll> {
     );
   }
 
-  /// How wide the bar's room is at the margin's end: as wide as the app's
-  /// bars are drawn, inside the cards' own inset.
-  static const _reach = 6.0;
+  /// How wide the bar's room is at the margin's end: the app's one
+  /// scrollbar's band, which it widens in as you reach for it.
+  static const _reach = QuietScrollbar.band;
 }
 
 /// The scrollbar's scroll beside the margin, whose wheel scrolls the page

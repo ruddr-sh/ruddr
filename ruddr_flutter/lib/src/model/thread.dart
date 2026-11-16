@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'chat_map.dart';
 import 'chat_thread.dart';
 import 'decision.dart';
 import 'page.dart';
@@ -630,6 +631,7 @@ class ThreadChange {
     this.ended,
     this.expiry,
     this.draft,
+    this.map,
     this.dropped = false,
     this.threaded = const {},
   });
@@ -695,6 +697,10 @@ class ThreadChange {
   /// stream's start, and again each time a device writes it or a send of
   /// yours clears it; null when this change doesn't say.
   final ChatDraft? draft;
+
+  /// What changed in the chat's map (S119), as the chat grows; null when
+  /// this change doesn't say.
+  final ChatMapChange? map;
 }
 
 /// When Claude starts deleting a chat's history (SPEC §9.1): the soonest day

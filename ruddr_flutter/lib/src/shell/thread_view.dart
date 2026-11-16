@@ -27,16 +27,19 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/quiet_scrollbar.dart';
 import '../widgets/room_above.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'chat_map_state.dart';
 import 'chat_threads.dart';
 import 'decisions_state.dart' show sidePanelProvider;
 import 'compaction_marker.dart';
 import 'composer.dart';
+import 'day_line.dart';
 import 'decision_card.dart';
 import 'history_wait.dart';
 import 'page_card.dart';
@@ -56,6 +59,7 @@ import 'staged.dart';
 import 'staged_tab.dart';
 import 'thread_state.dart';
 import 'warm_chat.dart';
+import 'whole_chat.dart';
 import 'time.dart';
 
 /// How near the top of what's read the page before it is read.
@@ -486,6 +490,9 @@ class ThreadView extends HookConsumerWidget {
     // moves, again after each frame that comes, until it rests. Once a
     // frame, and whether the thread built in it.
     final measuring = useRef(false);
+    // And the way back to a day, once the frame has laid out what the fill
+    // read (below).
+    final goingOn = useRef<VoidCallback?>(null);
     final buildsIn = useRef(false);
     void afterFrame({bool build = false}) {
       if (build) buildsIn.value = true;
@@ -499,6 +506,7 @@ class ThreadView extends HookConsumerWidget {
         final rests = measure(built: fresh);
         if (!rests) afterFrame();
         readOlder();
+        goingOn.value?.call();
         // Warm, out of sight, it tells once what it read stands still:
         // drawn and resting, reading nothing more (chat/p3, A; A65), even
         // while K2 waits for a turn's start the fill no longer reads toward,
@@ -641,6 +649,118 @@ class ThreadView extends HookConsumerWidget {
         duration: glide,
         curve: Motion.curve,
       );
+    }
+
+    // The chat's map, which its scrollbar measures the whole chat by, and
+    // places its days with (S119; scroll.md).
+    final map = ref.watch(chatMapProvider(chat.id));
+    final whole = map == null
+        ? null
+        : WholeChat(
+            map: map,
+            oldest: thread.items.firstOrNull?.at,
+            atStart: thread.atStart,
+          );
+
+    // Where each of the chat's days starts in the whole chat: as laid out,
+    // in what's read, from the first piece of the day; above it, as the
+    // map estimates it.
+    List<LineDay> lineDays(WholeChat whole) {
+      if (!laidOut() || !list.isAttached) return const [];
+      final position = scroll.position;
+      final read = ScrollPlace.of(position).whole;
+      final above = whole.unread(read);
+      final pieces = laid.value;
+      return [
+        for (final day in whole.map.days)
+          LineDay(
+            date: day.date,
+            at: day.at,
+            y: switch (whole.atStart ||
+                (whole.oldest != null && !day.at.isBefore(whole.oldest!))) {
+              // The list holds the newest of them from its foot, a page that
+              // came in above them laid out in the frame after.
+              true => switch (pieces.length -
+                  1 -
+                  pieces.indexWhere(
+                    (piece) => piece.$2.items.any(
+                      (item) =>
+                          item.id == day.itemId || !item.at.isBefore(day.at),
+                    ),
+                  )) {
+                final place
+                    when place >= pieces.length ||
+                        place >= list.numberOfItems =>
+                  above,
+                final place =>
+                  above +
+                      position.maxScrollExtent -
+                      list.estimateOffsetToReveal(place, 1),
+              },
+              false => whole.unreadAt(day.at, read),
+            },
+          ),
+      ];
+    }
+
+    // When the message at [at] in the whole chat came: in what's read,
+    // where a drag along the line scrolls the view, the piece at the view's
+    // top, as it shows; above it, by the map.
+    DateTime? timeAt(WholeChat whole, double at) {
+      if (!laidOut()) return null;
+      final position = scroll.position;
+      final read = ScrollPlace.of(position);
+      final above = whole.unread(read.whole);
+      if (at >= above && list.isAttached) {
+        final top = position.pixels + position.viewportDimension;
+        final pieces = laid.value;
+        if (list.indexForScrollOffset(top) case final place?
+            when place < pieces.length) {
+          return pieces[pieces.length - 1 - place].$2.items.firstOrNull?.at;
+        }
+      }
+      return whole.timeAt(at, read.whole);
+    }
+
+    // Going to what came at a time, as a click on a day does, or letting
+    // go of the line further up than what's read (scroll.md): once the
+    // thread holds it, it lands on its first piece as on your previous
+    // message; until then it reads the pages back to it, at what's read's
+    // top, where the history's line stands while they come (L100).
+    final goingTo = useRef<DateTime?>(null);
+    void goOn() {
+      final to = goingTo.value;
+      if (to == null || !context.mounted || !laidOut() || !list.isAttached) {
+        return;
+      }
+      final now = ref.read(threadProvider(chat.id));
+      final oldest = now.items.firstOrNull?.at;
+      if (now.atStart || (oldest != null && !oldest.isAfter(to))) {
+        goingTo.value = null;
+        final pieces = laid.value;
+        final at = pieces.indexWhere(
+          (piece) => piece.$2.items.any((item) => !item.at.isBefore(to)),
+        );
+        if (at < 0) return;
+        unawaited(
+          landOn(
+            pieces.length - 1 - at,
+            () => context.mounted && goingTo.value == null,
+          ),
+        );
+        return;
+      }
+      final position = scroll.position;
+      if (position.pixels < position.maxScrollExtent - .5) {
+        scroll.jumpTo(position.maxScrollExtent);
+      }
+      readOlder();
+    }
+
+    goingOn.value = goOn;
+    void goTo(DateTime at) {
+      goingTo.value = at;
+      goOn();
     }
 
     Future<void> toYourPrevious() async {
@@ -850,6 +970,11 @@ class ThreadView extends HookConsumerWidget {
               return CustomScrollView(
                 controller: scroll,
                 reverse: true,
+                // Its bar is the thread's own, around it, which measures
+                // the whole chat (scroll.md).
+                scrollBehavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
                 slivers: [
                   // What you drag over selected where it's drawn, as the
                   // window draws it bigger.
@@ -991,8 +1116,42 @@ class ThreadView extends HookConsumerWidget {
         // Its text selectable throughout, as a page's is (chat.md, *Hover and
         // copy*), Search beside Copy finding the words as a live page of
         // this chat.
-        ReadSelection(chat: chat.id, child: view),
-        jumps,
+        // Its one scrollbar measures the whole chat, its map's estimate of
+        // what isn't read above what is (scroll.md, *It measures the whole
+        // chat*), and draws the chat's line of days in place of its thumb
+        // (scroll/p3 A).
+        QuietScrollbar(
+          controller: scroll,
+          measure: whole?.measure,
+          toPixels: whole?.toPixels,
+          line: whole == null || whole.map.days.isEmpty
+              ? null
+              : (context, edge) => DayLine(
+                  edge: edge,
+                  days: () => lineDays(whole),
+                  now: now,
+                  timeAt: (at) => timeAt(whole, at),
+                  onDay: (day) => goTo(day.at),
+                  onDrag: edge.scrollTo,
+                  onLetGo: (at) {
+                    if (!laidOut()) return;
+                    final read = ScrollPlace.of(scroll.position).whole;
+                    if (at >= whole.unread(read)) return;
+                    if (timeAt(whole, at) case final time?) goTo(time);
+                  },
+                  phone: FormFactor.of(context) == FormFactor.phone,
+                ),
+          // The jumps over the thread, under its line, which you look at
+          // as you drag it.
+          child: Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              ReadSelection(chat: chat.id, child: view),
+              jumps,
+            ],
+          ),
+        ),
       ],
     );
   }

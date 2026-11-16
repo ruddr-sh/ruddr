@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/found.dart';
+import '../model/chat_map.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -258,6 +259,12 @@ abstract interface class Backend {
   /// its number. Each device watching the chat's thread gets it too (SPEC
   /// §6).
   Future<ChatDraft> setDraft(ChatId chat, String text);
+
+  /// [chat]'s map (S119's chat.map; scroll.md): its history in stretches,
+  /// the oldest first, and where each of its days starts, by which its
+  /// thread's scrollbar measures the whole chat; empty from a server that
+  /// has none for it. The chat's stream brings what changes in it.
+  Future<ChatMap> chatMap(ChatId chat);
 
   /// Stages [text], the words of [chat]'s box, on top of its staged
   /// messages, and clears its draft, as a send does (S118; chat.md, *Stage

@@ -7,6 +7,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/found.dart';
@@ -479,6 +480,15 @@ final class ServerBackend implements Backend {
         return null;
       case wire.ChatEventKind.transcriptSwitched:
         return const ThreadChange(reread: true);
+      // What changed in the chat's map, from its first stretch that changed
+      // on (S119).
+      case wire.ChatEventKind.map:
+        return switch (event.map) {
+          final map? => ThreadChange(
+            map: ChatMapChange(first: map.first, map: chatMapOf(map)),
+          ),
+          null => null,
+        };
       // Its status and Allow?s come with the rail's rows; a turn's end and a
       // kind the app doesn't know yet change nothing in it.
       default:
@@ -714,6 +724,10 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatDraft> setDraft(ChatId chat, String text) async =>
       draftOf(await _api.setDraft(chat.value, text));
+
+  @override
+  Future<ChatMap> chatMap(ChatId chat) async =>
+      chatMapOf(await _api.chatMap(chat.value));
 
   @override
   Future<ChatDraft> stage(ChatId chat, String text) async =>

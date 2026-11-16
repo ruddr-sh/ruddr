@@ -370,8 +370,6 @@ class _Views extends HookConsumerWidget {
     final notBlocking = notBlockingOf(chats, decisions, pages);
     final divider = PixelLine(margin: sizes.divider, color: palette.line);
     const gap = SizedBox(height: 2);
-    // The page draws no scrollbar, for calm.
-    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return LayoutBuilder(
       builder: (context, room) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,15 +415,12 @@ class _Views extends HookConsumerWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        ScrollConfiguration(
-                          behavior: calm,
-                          child: GlideScrollView(
-                            controller: scroll,
-                            child: ChatList(
-                              chats: listed,
-                              project: projects ? project?.id : null,
-                              selecting: !projects || rail.page == null,
-                            ),
+                        GlideScrollView(
+                          controller: scroll,
+                          child: ChatList(
+                            chats: listed,
+                            project: projects ? project?.id : null,
+                            selecting: !projects || rail.page == null,
                           ),
                         ),
                         AnimatedSwitcher(
@@ -449,13 +444,10 @@ class _Views extends HookConsumerWidget {
                   // 2026-11-15, L143), folded again in each.
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: below.maxHeight / 2),
-                    child: ScrollConfiguration(
-                      behavior: calm,
-                      child: GlideScrollView(
-                        child: ArchivedChats(
-                          chats: listed,
-                          project: projects ? project?.id : null,
-                        ),
+                    child: GlideScrollView(
+                      child: ArchivedChats(
+                        chats: listed,
+                        project: projects ? project?.id : null,
                       ),
                     ),
                   ),
@@ -472,11 +464,8 @@ class _Views extends HookConsumerWidget {
                                 constraints: BoxConstraints(
                                   maxHeight: below.maxHeight / 2,
                                 ),
-                                child: ScrollConfiguration(
-                                  behavior: calm,
-                                  child: const GlideScrollView(
-                                    child: ProjectList(),
-                                  ),
+                                child: const GlideScrollView(
+                                  child: ProjectList(),
                                 ),
                               ),
                             ],

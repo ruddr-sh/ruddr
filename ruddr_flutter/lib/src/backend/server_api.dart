@@ -164,6 +164,9 @@ abstract interface class ServerApi {
   /// `chat.discardStaged(chatId, stagedId)` (S118).
   Future<wire.ChatDraft> discardStaged(int chatId, int stagedId);
 
+  /// `chat.map(chatId)`: its stretches and its days (S119).
+  Future<wire.ChatMap> chatMap(int chatId);
+
   /// `chat.links(chatId)`: its artifacts and links.
   Future<wire.ChatLinks> chatLinks(int chatId);
 
@@ -622,6 +625,9 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatDraft> discardStaged(int chatId, int stagedId) =>
       client.chat.discardStaged(chatId, stagedId);
+
+  @override
+  Future<wire.ChatMap> chatMap(int chatId) => client.chat.map(chatId);
 
   @override
   Future<wire.ChatLinks> chatLinks(int chatId) => client.chat.links(chatId);

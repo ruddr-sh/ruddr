@@ -1,8 +1,7 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/app.dart';
 import '../support/long_turn.dart';
@@ -12,8 +11,8 @@ import '../support/motion.dart';
 // chat has history older than what's drawn, even when what's drawn fits the
 // window, and nothing at the chat's start (L104; the owner, 2026-11-13: "my
 // message and your first answer fit on the chat; then I can't scroll back
-// because there is not scrollbar"). Each test runs on Windows, whose
-// scrollbar the app's theme draws from its first build in this file.
+// because there is not scrollbar"). Each test runs on Windows, a desktop,
+// and the chat keeps no map, so the thread draws the app's thumb (A105).
 
 /// The desktop the scrollbar shows on.
 final desktop = TargetPlatformVariant.only(TargetPlatform.windows);
@@ -21,29 +20,17 @@ final desktop = TargetPlatformVariant.only(TargetPlatform.windows);
 /// How much of its edge the thread's scrollbar's thumb covers, from 0 when
 /// it shows none to 1 when it covers all of it.
 double thumbShare(WidgetTester tester) {
-  final bar = find.descendant(
+  final band = find.descendant(
     of: find.byType(ThreadView),
     matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is CustomPaint && widget.foregroundPainter is ScrollbarPainter,
+      (widget) => widget is CustomPaint && widget.painter is ScrollThumbPainter,
     ),
   );
-  final paint = tester.renderObject<RenderCustomPaint>(bar);
-  final painter = paint.foregroundPainter! as ScrollbarPainter;
-  const steps = 100;
-  var covered = 0;
-  for (var step = 0; step <= steps; step++) {
-    final y = paint.size.height * step / steps;
-    final across = [
-      for (var x = 0.5; x < 16; x++) Offset(paint.size.width - x, y),
-    ];
-    if (across.any(
-      (at) => painter.hitTestOnlyThumbInteractive(at, PointerDeviceKind.mouse),
-    )) {
-      covered++;
-    }
-  }
-  return covered / (steps + 1);
+  final painter =
+      tester.widget<CustomPaint>(band).painter! as ScrollThumbPainter;
+  if (painter.shown == 0 || !painter.scrolls) return 0;
+  final size = tester.getSize(band);
+  return painter.thumbIn(size).height / size.height;
 }
 
 void main() {

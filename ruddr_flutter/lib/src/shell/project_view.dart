@@ -354,49 +354,46 @@ class ProjectOverview extends ConsumerWidget {
         if (chat.archivedAt != null) chat,
     ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
     final palette = Palette.of(context);
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: GlideScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: GlideColumn(
-              children: [
-                for (final (index, chat) in listed.indexed) ...[
-                  if (index > 0)
-                    PixelLine(
-                      key: ValueKey(('line', chat.id)),
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 7,
-                      ),
-                      color: palette.line,
+    return GlideScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: GlideColumn(
+            children: [
+              for (final (index, chat) in listed.indexed) ...[
+                if (index > 0)
+                  PixelLine(
+                    key: ValueKey(('line', chat.id)),
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 7,
                     ),
-                  TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
-                  for (final member in membersOf(chat, chats))
-                    TreeRow(
-                      key: ValueKey(('member', member.id)),
-                      chat: member,
-                      coordinator: chat,
-                    ),
-                ],
-                // Its archived chats under the rest (design page 17,
-                // parchived), the latest archived first.
-                if (archived.isNotEmpty)
-                  _ArchivedHeading(
-                    key: const ValueKey('archived'),
-                    count: archived.length,
+                    color: palette.line,
                   ),
-                for (final chat in archived)
-                  _ArchivedRow(
-                    key: ValueKey(('archived', chat.id)),
-                    chat: chat,
-                    members: membersOf(chat, chats).length,
+                TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
+                for (final member in membersOf(chat, chats))
+                  TreeRow(
+                    key: ValueKey(('member', member.id)),
+                    chat: member,
+                    coordinator: chat,
                   ),
               ],
-            ),
+              // Its archived chats under the rest (design page 17,
+              // parchived), the latest archived first.
+              if (archived.isNotEmpty)
+                _ArchivedHeading(
+                  key: const ValueKey('archived'),
+                  count: archived.length,
+                ),
+              for (final chat in archived)
+                _ArchivedRow(
+                  key: ValueKey(('archived', chat.id)),
+                  chat: chat,
+                  members: membersOf(chat, chats).length,
+                ),
+            ],
           ),
         ),
       ),
@@ -959,67 +956,64 @@ class ProjectNotes extends ConsumerWidget {
     final notes = ref.watch(notesProvider(project.id));
     final notifier = ref.read(notesProvider(project.id).notifier);
     final shown = notesFound(notes, ref.watch(notesFindProvider(project.id)));
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: GlideScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  // Its margin, and the gap between the notes.
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Recently updated',
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            color: palette.ink3,
-                          ),
+    return GlideScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                // Its margin, and the gap between the notes.
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Recently updated',
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
                         ),
-                      ),
-                      Button(
-                        label: 'Note',
-                        glyph: Glyphs.plus,
-                        small: true,
-                        onPressed: notifier.add,
-                      ),
-                    ],
-                  ),
-                ),
-                // The notes read show at once; only what changes after
-                // them moves.
-                if (notes.read || notes.notes.isNotEmpty)
-                  GlideColumn(
-                    gap: 2,
-                    selected: switch (notes.open) {
-                      final open? => ValueKey(open),
-                      null => null,
-                    },
-                    selection: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(Radii.card),
                       ),
                     ),
-                    children: [
-                      for (final note in shown)
-                        NoteCard(
-                          key: ValueKey(note.id),
-                          note: note,
-                          open: note.id == notes.open,
-                          focused: note.id == notes.added,
-                        ),
-                    ],
+                    Button(
+                      label: 'Note',
+                      glyph: Glyphs.plus,
+                      small: true,
+                      onPressed: notifier.add,
+                    ),
+                  ],
+                ),
+              ),
+              // The notes read show at once; only what changes after
+              // them moves.
+              if (notes.read || notes.notes.isNotEmpty)
+                GlideColumn(
+                  gap: 2,
+                  selected: switch (notes.open) {
+                    final open? => ValueKey(open),
+                    null => null,
+                  },
+                  selection: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(Radii.card),
+                    ),
                   ),
-              ],
-            ),
+                  children: [
+                    for (final note in shown)
+                      NoteCard(
+                        key: ValueKey(note.id),
+                        note: note,
+                        open: note.id == notes.open,
+                        focused: note.id == notes.added,
+                      ),
+                  ],
+                ),
+            ],
           ),
         ),
       ),

@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart' show Scrollbar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -21,17 +21,25 @@ import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 /// on.
 final windows = TargetPlatformVariant.only(TargetPlatform.windows);
 
-/// P9's scrollbar in the margin, as Windows draws a scroll's: the first in
-/// it, around its thread, before its answer's field's.
+/// P9's scrollbar in the margin, the app's one scrollbar: the first in it,
+/// around its thread, before its answer's field's.
 Finder get p9Bar => inPage(
   find.descendant(
     of: find.byType(DecisionPane),
-    matching: find.byType(Scrollbar),
+    matching: find.byType(QuietScrollbar),
   ),
 ).first;
 
-/// The page's scrollbar, the app's own.
-Finder get pageBar => inPage(find.byType(RawScrollbar));
+/// The page's scrollbar, the app's own, beside the margin: the one that
+/// isn't in it.
+Finder get pageBar => inPage(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is QuietScrollbar &&
+        widget.child is SingleChildScrollView &&
+        (widget.child as SingleChildScrollView).child is SizedBox,
+  ),
+);
 
 /// Shows v1 given the window, three windows tall, with [shows] in the
 /// margin, or none with the list.

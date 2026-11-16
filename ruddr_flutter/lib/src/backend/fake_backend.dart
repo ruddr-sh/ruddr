@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/found.dart';
@@ -726,6 +727,41 @@ class FakeBackend implements Backend {
   Future<ChatDraft> setDraft(ChatId chat, String text) async {
     draftsWritten.add((chat, text));
     return _storeDraft(chat, text);
+  }
+
+  /// Each chat's map, as the server keeps it now, which [chatMap] gives: an
+  /// empty one where none is set, as from a server before S119.
+  final chatMaps = <ChatId, ChatMap>{};
+
+  /// How many times each chat's map was asked for.
+  final chatMapsRead = <ChatId, int>{};
+
+  /// What the next read of a chat's map waits for before it answers, with
+  /// the map as it stood when asked: what its stream told meanwhile is
+  /// newer than the answer.
+  final chatMapWaits = <ChatId, Future<void>>{};
+
+  @override
+  Future<ChatMap> chatMap(ChatId chat) async {
+    chatMapsRead[chat] = (chatMapsRead[chat] ?? 0) + 1;
+    final map = chatMaps[chat] ?? const ChatMap();
+    if (chatMapWaits.remove(chat) case final wait?) await wait;
+    return map;
+  }
+
+  /// [chat]'s map changes from its stretch [first] on to [change]'s, as the
+  /// server cuts what the chat gained, and its stream tells of it.
+  void mapGrows(ChatId chat, int first, ChatMap change) {
+    chatMaps[chat] = (chatMaps[chat] ?? const ChatMap()).changedFrom(
+      first,
+      change,
+    );
+    _writes.add((
+      chat,
+      ThreadChange(
+        map: ChatMapChange(first: first, map: change),
+      ),
+    ));
   }
 
   /// Each chat's artifacts and links, as the server lists them now, which

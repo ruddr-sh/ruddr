@@ -9,6 +9,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import 'chat_map_state.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'staged.dart';
@@ -570,6 +571,14 @@ class ThreadNotifier extends Notifier<Thread> {
     }
     if (change.expiry case final expiry?) {
       state = state.copyWith(expiry: expiry);
+    }
+    // What changed in the chat's map, which its thread's scrollbar measures
+    // the chat by (S119), while its thread is open; read again as the
+    // stream starts anew, which may have missed some.
+    if (thread == null && ref.read(chatMapProvider(chat).exists)) {
+      final map = ref.read(chatMapProvider(chat).notifier);
+      if (change.resync) map.readAgain();
+      if (change.map case final changed?) map.heard(changed);
     }
     // What the stream's start brings is what the chat holds as the thread
     // opens, not news: it takes its place at once, whether it comes before

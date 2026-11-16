@@ -405,6 +405,10 @@ void main() {
         find.byType(ThreadView),
         const Offset(0, -(threadFade + 60)),
       );
+      // The list tells where its pieces are after the frame that moves
+      // them, and the button answers at the next.
+      await tester.pump();
+      await tester.pump();
       final moved = await settle(tester);
 
       expect(moved, lessThanOrEqualTo(motionLimit));

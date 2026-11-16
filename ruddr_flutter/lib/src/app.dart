@@ -12,6 +12,7 @@ import 'theme/motion.dart';
 import 'theme/sizes.dart';
 import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
+import 'widgets/quiet_scrollbar.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/touch_target.dart';
 import 'widgets/window_focus.dart';
@@ -35,6 +36,8 @@ class RuddrApp extends StatelessWidget {
       // MaterialApp's own cross-fade is set above the MediaQuery that says
       // whether to animate; the root's reads it, so it carries the turn.
       themeAnimationDuration: Duration.zero,
+      // Every scroll view takes the app's one scrollbar (scroll.md).
+      scrollBehavior: const AppScrollBehavior(),
       builder: (context, child) => AppRoot(child: child!),
       home: const _Frame(),
     );

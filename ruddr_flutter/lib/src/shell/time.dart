@@ -107,6 +107,42 @@ String dayLabel(DateTime at, DateTime now) {
   return day.year == now.toLocal().year ? date : '$date, ${day.year}';
 }
 
+/// The day [at] was, as a chat's line of days names it (scroll.md): Today,
+/// Yesterday, and the date before that, as [dayLabel] gives it.
+String dayNameLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  if (_sameDay(day, today)) return 'Today';
+  if (_sameDay(day, DateTime(today.year, today.month, today.day - 1))) {
+    return 'Yesterday';
+  }
+  return dayLabel(at, now);
+}
+
+/// The month [at] was in, as a chat's line of days names the older ones
+/// it folds by month (scroll.md): its name, with its year once it isn't
+/// this year's.
+String monthLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final month = _monthNames[day.month - 1];
+  return day.year == now.toLocal().year ? month : '$month ${day.year}';
+}
+
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 /// When [dayLabel] of [at] next changes after [now]: on New Year's Day, when
 /// its date takes the year, and never after that.
 DateTime? dayLabelChanges(DateTime at, DateTime now) {

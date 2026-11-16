@@ -359,26 +359,20 @@ class NeedsYou extends StatelessWidget {
           ],
         ),
         Flexible(
-          // The page draws no scrollbar, for calm.
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
-            child: GlideScrollView(
-              child: GlideColumn(
-                gap: sizes.rowsGap,
-                children: [
-                  for (final need in needs)
-                    NeedRow(key: ValueKey(need.id), need: need),
-                  if (notBlocking.isNotEmpty)
-                    const SectionLabel(
-                      'Not blocking',
-                      key: ValueKey('not blocking'),
-                    ),
-                  for (final need in notBlocking)
-                    NeedRow(key: ValueKey(need.id), need: need),
-                ],
-              ),
+          child: GlideScrollView(
+            child: GlideColumn(
+              gap: sizes.rowsGap,
+              children: [
+                for (final need in needs)
+                  NeedRow(key: ValueKey(need.id), need: need),
+                if (notBlocking.isNotEmpty)
+                  const SectionLabel(
+                    'Not blocking',
+                    key: ValueKey('not blocking'),
+                  ),
+                for (final need in notBlocking)
+                  NeedRow(key: ValueKey(need.id), need: need),
+              ],
             ),
           ),
         ),
@@ -855,20 +849,15 @@ class NeedCard extends HookConsumerWidget {
             // Past the window's height, what waits scrolls under the
             // heading, with no scrollbar, as Needs you's rows do.
             Flexible(
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                child: GlideScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 1,
-                    children: [
-                      for (final entry in _newestFirstEntries(need.entries))
-                        _CardEntry(entry: entry, onOpen: () => onOpen(entry)),
-                    ],
-                  ),
+              child: GlideScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 1,
+                  children: [
+                    for (final entry in _newestFirstEntries(need.entries))
+                      _CardEntry(entry: entry, onOpen: () => onOpen(entry)),
+                  ],
                 ),
               ),
             ),

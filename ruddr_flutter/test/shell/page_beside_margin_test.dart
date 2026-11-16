@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/app.dart';
 import '../support/motion.dart';
@@ -74,7 +75,7 @@ Matcher besideItsPage(double pane) => moreOrLessEquals(
 );
 
 /// The page's scrollbar beside its margin.
-Finder get marginBar => inPage(find.byType(RawScrollbar));
+Finder get marginBar => inPage(find.byType(QuietScrollbar));
 
 /// Turns a mouse's wheel at [at] by [by], as Flutter's embedder makes a
 /// notch of it.
@@ -314,7 +315,7 @@ void main() {
       web.shown.scrollBy(web.shown.sizes.last.height);
       await letPageSettle(tester);
 
-      final bar = tester.widget<RawScrollbar>(marginBar).controller!;
+      final bar = tester.widget<QuietScrollbar>(marginBar).controller;
       expect(bar.position.pixels, moreOrLessEquals(web.shown.y));
       expect(bar.position.maxScrollExtent, greaterThan(bar.position.pixels));
     });

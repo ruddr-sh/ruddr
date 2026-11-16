@@ -194,8 +194,6 @@ class ProjectDecisions extends HookConsumerWidget {
             shown: shown,
             views: views,
           );
-    // The page draws no scrollbar, for calm.
-    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -249,14 +247,13 @@ class ProjectDecisions extends HookConsumerWidget {
                   fit: StackFit.expand,
                   children: [...previous, ?current],
                 ),
-                child: ScrollConfiguration(
+                child: KeyedSubtree(
                   key: ValueKey((
                     shown.tab,
                     shown.topic,
                     shown.finding,
                     shown.everywhere,
                   )),
-                  behavior: calm,
                   child: GlideScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
                     child: shown.finding
@@ -340,27 +337,22 @@ class ChatDecisions extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
-    // The panel draws no scrollbar, for calm, as the view does.
-    final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
     return ColoredBox(
       color: palette.page,
       child: LayoutBuilder(
-        builder: (context, room) => ScrollConfiguration(
-          behavior: calm,
-          child: GlideScrollView(
-            padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-            child: _DecisionList(
-              decisions: decisions,
-              shown: shown,
-              views: views,
-              look: _RowLook(
-                narrow: room.maxWidth < ProjectDecisions.narrowBelow,
-                now: now,
-                selected: selected,
-                find: '',
-                home: home,
-                projects: projects,
-              ),
+        builder: (context, room) => GlideScrollView(
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+          child: _DecisionList(
+            decisions: decisions,
+            shown: shown,
+            views: views,
+            look: _RowLook(
+              narrow: room.maxWidth < ProjectDecisions.narrowBelow,
+              now: now,
+              selected: selected,
+              find: '',
+              home: home,
+              projects: projects,
             ),
           ),
         ),
