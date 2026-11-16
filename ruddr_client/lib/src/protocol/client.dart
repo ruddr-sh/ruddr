@@ -74,6 +74,8 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
+import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
+    as _iysc3k2w;
 import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
@@ -1795,6 +1797,29 @@ class EndpointReviews extends _isc.EndpointRef {
       'side': side,
       'line': line,
       'start': start,
+    },
+  );
+
+  /// The lines [from] to [to], from 1, of the file at [path], from review
+  /// [pageId]'s repository's top, at its [side], as git holds it there
+  /// (S117): those folded between two changes, or around a definition.
+  /// A range past the file's end is cut there. With their tokens when its
+  /// language has a server, and the base and head they were read at.
+  _ida.Future<_iysc3k2w.ReviewLines> lines(
+    int pageId,
+    String path,
+    _i959two0.ReviewSide side,
+    int from,
+    int to,
+  ) => caller.callServerEndpoint<_iysc3k2w.ReviewLines>(
+    'reviews',
+    'lines',
+    {
+      'pageId': pageId,
+      'path': path,
+      'side': side,
+      'from': from,
+      'to': to,
     },
   );
 }

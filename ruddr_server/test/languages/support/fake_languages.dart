@@ -6,11 +6,13 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// (fake_language_server.dart), writing its lines to [log]; with
 /// [deafToShutdown], one that never answers `shutdown`; with [analyzes],
 /// one that analyzes each document it opens for that long, in the
-/// background, reporting its work.
+/// background, reporting its work, and with [analysisGate] too, on until
+/// that file is there.
 List<String> fakeServerCommand(
   String log, {
   bool deafToShutdown = false,
   Duration? analyzes,
+  String? analysisGate,
 }) => [
   Platform.resolvedExecutable,
   File('test/languages/support/fake_language_server.dart').absolute.path,
@@ -18,16 +20,19 @@ List<String> fakeServerCommand(
   log,
   if (deafToShutdown) '--deaf-to-shutdown',
   if (analyzes != null) ...['--analyzes', '${analyzes.inMilliseconds}'],
+  if (analysisGate != null) ...['--analysis-gate', analysisGate],
 ];
 
 /// Sled, the tests' language: its `.sled` files served by the fake server,
 /// which writes its lines to [log]; with [deafToShutdown], one that never
 /// answers `shutdown`; with [analyzes], one that analyzes each document it
-/// opens for that long, in the background, reporting its work.
+/// opens for that long, in the background, reporting its work, and with
+/// [analysisGate] too, on until that file is there.
 Language sledLanguage(
   String log, {
   bool deafToShutdown = false,
   Duration? analyzes,
+  String? analysisGate,
 }) => Language(
   id: 'sled',
   extensions: const ['.sled'],
@@ -35,6 +40,7 @@ Language sledLanguage(
     log,
     deafToShutdown: deafToShutdown,
     analyzes: analyzes,
+    analysisGate: analysisGate,
   ),
 );
 

@@ -58,17 +58,45 @@ final class CodeSymbol {
 /// and hover. A review asks this, never a language's own.
 ///
 /// A document is opened with its text before it's asked of; a call fails
-/// with [LspException] when the server can't answer it.
+/// with [LspException] when the server can't answer it. A document holds
+/// one text at a time, and the server reads every other document through
+/// the texts open, so who reads one at a text of their own reads it in
+/// [reading], and says what it holds after.
 abstract interface class LanguageServer {
   /// The pid of its process while one runs: null before its first need,
   /// and once it ended.
   int? get pid;
 
+  /// The URIs of the documents open in it.
+  List<String> get opened;
+
   /// Opens the document at [uri] holding [text], or gives an open one
-  /// [text] in its place; a server is started for it when none runs.
+  /// [text] in its place; a server is started for it when none runs. It
+  /// waits for the document's readings before it ([reading]).
   Future<void> open(String uri, String text);
 
-  /// Closes the document at [uri]; nothing for one not open.
+  /// Runs [read] once the document at [uri] holds [text], opened as
+  /// [open] opens it, and puts no other text there until [read] ends: so
+  /// what [read] asks of the document is of [text], and never of a text
+  /// opened meanwhile, as a review's later head. Then, before any other
+  /// turn, the document holds what [leaving] gives, or is closed for
+  /// null, when given: so a reader of a text no longer current, as an
+  /// older head's, leaves the current one, for the documents that read
+  /// it. A document's opens, readings, keeps and close take their turns
+  /// in the order they came.
+  Future<T> reading<T>(
+    String uri,
+    String text,
+    Future<T> Function() read, {
+    Future<String?> Function()? leaving,
+  });
+
+  /// In its turn, gives the document at [uri] the text [text] gives then,
+  /// or closes it for null; nothing for one not open.
+  Future<void> keep(String uri, Future<String?> Function() text);
+
+  /// Closes the document at [uri], once its readings before it ended;
+  /// nothing for one not open.
   Future<void> close(String uri);
 
   /// The tokens of the document at [uri], by their names in its server's
@@ -131,8 +159,63 @@ final class LspLanguageServer implements LanguageServer {
     return client == null || client.ended ? null : client.pid;
   }
 
+  /// Each document's last turn, by URI: its opens, readings and close take
+  /// theirs one after another, in the order they came ([reading]).
+  final _turns = <String, Future<void>>{};
+
   @override
-  Future<void> open(String uri, String text) async {
+  Future<void> open(String uri, String text) =>
+      _inTurn(uri, () => _open(uri, text));
+
+  @override
+  List<String> get opened => [..._documents.keys];
+
+  @override
+  Future<T> reading<T>(
+    String uri,
+    String text,
+    Future<T> Function() read, {
+    Future<String?> Function()? leaving,
+  }) => _inTurn(uri, () async {
+    try {
+      await _open(uri, text);
+      return await read();
+    } finally {
+      if (leaving != null) await _leave(uri, leaving);
+    }
+  });
+
+  @override
+  Future<void> keep(String uri, Future<String?> Function() text) =>
+      _inTurn(uri, () => _leave(uri, text));
+
+  /// Gives the document at [uri], when open, the text [text] gives, or
+  /// closes it for null.
+  Future<void> _leave(String uri, Future<String?> Function() text) async {
+    if (!_documents.containsKey(uri)) return;
+    final now = await text();
+    if (now == null) {
+      _close(uri);
+    } else {
+      await _open(uri, now);
+    }
+  }
+
+  /// Runs [work] once the document at [uri]'s turns before it ended, its
+  /// own failing it alone.
+  Future<T> _inTurn<T>(String uri, Future<T> Function() work) {
+    final done = (_turns[uri] ?? Future<void>.value()).then((_) => work());
+    final ended = done.then<void>((_) {}, onError: (Object _) {});
+    _turns[uri] = ended;
+    unawaited(
+      ended.then((_) {
+        if (_turns[uri] == ended) _turns.remove(uri);
+      }),
+    );
+    return done;
+  }
+
+  Future<void> _open(String uri, String text) async {
     final client = await _running();
     final had = _documents[uri];
     if (had?.text == text) return _ready[uri];
@@ -155,7 +238,9 @@ final class LspLanguageServer implements LanguageServer {
   }
 
   @override
-  Future<void> close(String uri) async {
+  Future<void> close(String uri) => _inTurn(uri, () async => _close(uri));
+
+  void _close(String uri) {
     _ready.remove(uri)?.ignore();
     if (_documents.remove(uri) == null) return;
     final client = _client;

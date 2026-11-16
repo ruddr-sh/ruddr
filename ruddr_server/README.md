@@ -1148,7 +1148,22 @@ language has its `code` event at each base and head: the tokens of the
 lines its changes show, at both ends, as the app's highlight kinds, and each
 change's enclosing symbol, the innermost holding its changed lines.
 `reviews.definition` and `reviews.hover` ask a position of either end.
-The service's unit names the Dart its install built it with as
+`reviews.lines` gives a file's lines at either end, as git holds them
+there and never the working tree, a range past its end cut at it (S117):
+the lines folded between two changes, or those around a definition, with
+their tokens when its language has a server, and the base and head they
+were read at. A path outside the repository, absolute or through `..`, or
+a file that end doesn't hold, is refused, so a definition in the SDK keeps
+its one line. A server's document holds one text at a time, so each read
+of it, a file's code, lines, definition or hover, has it hold its own text
+until it ends, one after another (`LanguageServer.reading`): a read at an
+older head never gives a later one's its tokens. And since a server reads
+every other file through the documents open, those in the head's folder
+hold the head's text: a read at a base or head no longer the review's
+never reaches its servers, one whose head moved as it read leaves the
+head's text now, and a new head gives each document open its text, or
+closes one it lacks (`LanguageServer.keep`), before the next read, so a
+file's imports resolve to the head's. The service's unit names the Dart its install built it with as
 `RUDDR_DART`, systemd's PATH having no SDK's; run from a shell, the server
 takes `dart` on its PATH.
 

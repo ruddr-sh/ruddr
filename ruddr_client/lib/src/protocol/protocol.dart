@@ -144,6 +144,7 @@ import 'reviews/review_file_status.dart' as _iafrekxi;
 import 'reviews/review_group.dart' as _isoojfr7;
 import 'reviews/review_line.dart' as _inq9r5xv;
 import 'reviews/review_line_kind.dart' as _i62g39y0;
+import 'reviews/review_lines.dart' as _iigtmeow;
 import 'reviews/review_place.dart' as _iuio2prm;
 import 'reviews/review_row.dart' as _ihqrywpl;
 import 'reviews/review_side.dart' as _iwnzkj03;
@@ -300,6 +301,7 @@ export 'reviews/review_file_status.dart';
 export 'reviews/review_group.dart';
 export 'reviews/review_line.dart';
 export 'reviews/review_line_kind.dart';
+export 'reviews/review_lines.dart';
 export 'reviews/review_place.dart';
 export 'reviews/review_row.dart';
 export 'reviews/review_side.dart';
@@ -471,6 +473,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isoojfr7.ReviewGroup>,
           _isc.getType<_inq9r5xv.ReviewLine>,
           _isc.getType<_i62g39y0.ReviewLineKind>,
+          _isc.getType<_iigtmeow.ReviewLines>,
           _isc.getType<_iuio2prm.ReviewPlace>,
           _isc.getType<_ihqrywpl.ReviewRow>,
           _isc.getType<_iwnzkj03.ReviewSide>,
@@ -627,6 +630,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isoojfr7.ReviewGroup?>,
           _isc.getType<_inq9r5xv.ReviewLine?>,
           _isc.getType<_i62g39y0.ReviewLineKind?>,
+          _isc.getType<_iigtmeow.ReviewLines?>,
           _isc.getType<_iuio2prm.ReviewPlace?>,
           _isc.getType<_ihqrywpl.ReviewRow?>,
           _isc.getType<_iwnzkj03.ReviewSide?>,
@@ -858,6 +862,7 @@ class Protocol extends _isc.SerializationManager
           'ReviewGroup',
           'ReviewLine',
           'ReviewLineKind',
+          'ReviewLines',
           'ReviewPlace',
           'ReviewRow',
           'ReviewSide',
@@ -1258,6 +1263,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i62g39y0.ReviewLineKind) {
       return _i62g39y0.ReviewLineKind.fromJson(data) as T;
+    }
+    if (t == _iigtmeow.ReviewLines) {
+      return _iigtmeow.ReviewLines.fromJson(data) as T;
     }
     if (t == _iuio2prm.ReviewPlace) {
       return _iuio2prm.ReviewPlace.fromJson(data) as T;
@@ -1770,6 +1778,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i62g39y0.ReviewLineKind?>()) {
       return (data != null ? _i62g39y0.ReviewLineKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iigtmeow.ReviewLines?>()) {
+      return (data != null ? _iigtmeow.ReviewLines.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iuio2prm.ReviewPlace?>()) {
       return (data != null ? _iuio2prm.ReviewPlace.fromJson(data) : null) as T;
@@ -2496,6 +2507,7 @@ class Protocol extends _isc.SerializationManager
       _isoojfr7.ReviewGroup => 'ReviewGroup',
       _inq9r5xv.ReviewLine => 'ReviewLine',
       _i62g39y0.ReviewLineKind => 'ReviewLineKind',
+      _iigtmeow.ReviewLines => 'ReviewLines',
       _iuio2prm.ReviewPlace => 'ReviewPlace',
       _ihqrywpl.ReviewRow => 'ReviewRow',
       _iwnzkj03.ReviewSide => 'ReviewSide',
@@ -2775,6 +2787,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewLine';
       case _i62g39y0.ReviewLineKind():
         return 'ReviewLineKind';
+      case _iigtmeow.ReviewLines():
+        return 'ReviewLines';
       case _iuio2prm.ReviewPlace():
         return 'ReviewPlace';
       case _ihqrywpl.ReviewRow():
@@ -3205,6 +3219,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewLineKind') {
       return deserialize<_i62g39y0.ReviewLineKind>(data['data']);
+    }
+    if (dataClassName == 'ReviewLines') {
+      return deserialize<_iigtmeow.ReviewLines>(data['data']);
     }
     if (dataClassName == 'ReviewPlace') {
       return deserialize<_iuio2prm.ReviewPlace>(data['data']);

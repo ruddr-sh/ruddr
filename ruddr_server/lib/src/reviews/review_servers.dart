@@ -89,6 +89,12 @@ final class ReviewServers {
     return _closed ? null : held.server;
   }
 
+  /// The servers review [review] holds now, none made for it.
+  List<LanguageServer> heldOf(int review) => [
+    for (final MapEntry(key: (held, _), :value) in _held.entries)
+      if (held == review) value.server,
+  ];
+
   /// Stops review [review]'s servers.
   Future<void> stop(int review) async {
     final keys = [

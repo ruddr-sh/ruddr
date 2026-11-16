@@ -38,6 +38,8 @@ final class DecisionWorld {
     this._github,
     this._pullEvery,
     this._languages,
+    this._git,
+    this._gitEnvironment,
   );
 
   /// Starts the services; the decisions write their rows through
@@ -55,7 +57,8 @@ final class DecisionWorld {
   /// a page has no pictures. A PR's review reads [github] (S115), its PR
   /// read again every [pullEvery] when given; with none, there are no PR
   /// reviews. A review's code is read in [languages] (S116), none by
-  /// default.
+  /// default. The decisions run [git], with [gitEnvironment] beside the
+  /// scratch git's, as a test's that holds a read (S117).
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -70,6 +73,8 @@ final class DecisionWorld {
     GitHubClient? github,
     Duration? pullEvery,
     Languages languages = Languages.none,
+    String git = 'git',
+    Map<String, String> gitEnvironment = const {},
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -104,6 +109,8 @@ final class DecisionWorld {
       github,
       pullEvery,
       languages,
+      git,
+      gitEnvironment,
     ).._pictures = pictures;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -138,6 +145,8 @@ final class DecisionWorld {
   final GitHubClient? _github;
   final Duration? _pullEvery;
   final Languages _languages;
+  final String _git;
+  final Map<String, String> _gitEnvironment;
 
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
@@ -158,7 +167,8 @@ final class DecisionWorld {
       asks: chats.asks,
       images: images,
       pictures: _pictures?.call(),
-      environment: scratchGit,
+      git: _git,
+      environment: {...scratchGit, ..._gitEnvironment},
       hold: _hold,
       mainEvery: _mainEvery,
       github: _github,

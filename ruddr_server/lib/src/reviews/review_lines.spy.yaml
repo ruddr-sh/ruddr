@@ -1,0 +1,20 @@
+### A file's lines at an end of a review (S117; review.md, Built in
+### Ruddr), as `reviews.lines` gives them: those folded between two changes
+### as they open, or those around a definition for its peek.
+class: ReviewLines
+fields:
+  ### The base and the head it was read at, as [ReviewView]'s: one of
+  ### another base's or head's is stale.
+  base: String
+  head: String
+  ### Its file, from the review's repository's top, and the end its text is
+  ### at.
+  path: String
+  side: ReviewSide
+  ### The number of its first line there, from 1, and its lines from it,
+  ### none past the file's end.
+  first: int
+  lines: List<String>
+  ### Their tokens, as [ReviewCode]'s, by their numbers there: none for a
+  ### file of no language, or one its server can't read.
+  tokens: List<ReviewToken>

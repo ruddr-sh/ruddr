@@ -104,6 +104,10 @@ final class ReviewService {
   /// ([_baseFolder]).
   final _bases = <int, Future<void>>{};
 
+  /// Each review's last keep of its head's documents, as its head moved
+  /// ([_keepHead]): its readers wait for it.
+  final _keeping = <int, Future<void>>{};
+
   /// The chats' moves, as their agents tell them: a review's language
   /// servers stop as its chat rests (S116).
   StreamSubscription<Chat>? _chatMoves;
@@ -488,15 +492,17 @@ final class ReviewService {
     int line,
     int start,
   ) async {
-    final asked = await _askingAt(pageId, path, side);
-    if (asked == null) return const [];
     try {
-      final places = await asked.server.definitionAt(asked.uri, (
-        line: line - 1,
-        character: start,
-      ));
+      final asked = await _askingAt(
+        pageId,
+        path,
+        side,
+        (server, uri) =>
+            server.definitionAt(uri, (line: line - 1, character: start)),
+      );
+      if (asked == null) return const [];
       return [
-        for (final place in places)
+        for (final place in asked.answer)
           ?await _placeOf(asked.row, asked.folders, place),
       ];
     } on LspException catch (error) {
@@ -519,13 +525,15 @@ final class ReviewService {
     int line,
     int start,
   ) async {
-    final asked = await _askingAt(pageId, path, side);
-    if (asked == null) return null;
     try {
-      return await asked.server.hoverAt(asked.uri, (
-        line: line - 1,
-        character: start,
-      ));
+      final asked = await _askingAt(
+        pageId,
+        path,
+        side,
+        (server, uri) =>
+            server.hoverAt(uri, (line: line - 1, character: start)),
+      );
+      return asked?.answer;
     } on LspException catch (error) {
       _decisions._log('review $pageId: no hover in $path: ${error.message}');
       return null;
@@ -887,6 +895,7 @@ final class ReviewService {
       ),
       (t) => [t.head, t.base, t.baseBranch],
     );
+    if (head != row.head) _keepHead(pageId);
     final read = _read[pageId] = await _compute(moved);
     await _decisions.withSession(
       (session) => ReviewMark.db.deleteWhere(
@@ -970,6 +979,7 @@ final class ReviewService {
     _Codes codes,
     _CodeRead reading,
   ) async {
+    await _keeping[pageId];
     final row = _rows[pageId];
     if (row == null) return;
     final files = [
@@ -1007,6 +1017,7 @@ final class ReviewService {
       if (server == null) continue;
       try {
         final code = await _codeOf(
+          pageId,
           row.folder,
           view,
           file,
@@ -1028,10 +1039,14 @@ final class ReviewService {
   }
 
   /// [file]'s code at both ends of [view], read in [folder] and by
-  /// [server], each end's text opened at its path in that end's folder of
-  /// [folders]: the tokens of the lines its changes show, by their numbers
-  /// at each end, and each change's enclosing symbol.
+  /// [server] for review [pageId], each end's text read at its path in
+  /// that end's folder of [folders] ([LanguageServer.reading]), so a read
+  /// at another base or head meanwhile leaves it its own, and it leaves
+  /// that end's text now ([_leftAt]): the tokens of the lines its changes
+  /// show, by their numbers at each end, and each change's enclosing
+  /// symbol.
   Future<ReviewCode> _codeOf(
+    int pageId,
     String folder,
     ReviewView view,
     ReviewFile file,
@@ -1045,24 +1060,52 @@ final class ReviewService {
     final atHead = file.status == ReviewFileStatus.removed
         ? null
         : await _git.show(folder, view.head, file.path);
-    final baseUri = Uri.file('${folders.base}/$basePath').toString();
-    final headUri = Uri.file('${folders.head}/${file.path}').toString();
-    if (atBase != null) await server.open(baseUri, atBase);
-    if (atHead != null) await server.open(headUri, atHead);
-    final oldTokens = atBase == null
-        ? const <CodeToken>[]
-        : await server.tokensOf(baseUri);
-    final newTokens = atHead == null
-        ? const <CodeToken>[]
-        : await server.tokensOf(headUri);
     bool adds(ReviewChange change) =>
         change.lines.any((line) => line.kind == ReviewLineKind.added);
-    final oldSymbols = atBase != null && !file.changes.every(adds)
-        ? await server.symbolsOf(baseUri)
-        : const <CodeSymbol>[];
-    final newSymbols = atHead != null && file.changes.any(adds)
-        ? await server.symbolsOf(headUri)
-        : const <CodeSymbol>[];
+    const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
+    Future<({List<CodeToken> tokens, List<CodeSymbol> symbols})> read(
+      ReviewSide side,
+      String path,
+      String text, {
+      required bool symbols,
+    }) {
+      final atBase = side == ReviewSide.base;
+      final uri = Uri.file(
+        '${atBase ? folders.base : folders.head}/$path',
+      ).toString();
+      return server.reading(
+        uri,
+        text,
+        () async => (
+          tokens: await server.tokensOf(uri),
+          symbols: symbols ? await server.symbolsOf(uri) : const <CodeSymbol>[],
+        ),
+        leaving: () => _leftAt(
+          pageId,
+          side,
+          path,
+          atBase ? view.base : view.head,
+          text,
+        ),
+      );
+    }
+
+    final (tokens: oldTokens, symbols: oldSymbols) = atBase == null
+        ? none
+        : await read(
+            ReviewSide.base,
+            basePath,
+            atBase,
+            symbols: !file.changes.every(adds),
+          );
+    final (tokens: newTokens, symbols: newSymbols) = atHead == null
+        ? none
+        : await read(
+            ReviewSide.head,
+            file.path,
+            atHead,
+            symbols: file.changes.any(adds),
+          );
     final oldComments = _commentLines(oldTokens);
     final newComments = _commentLines(newTokens);
     final symbols = <String, String>{};
@@ -1092,12 +1135,100 @@ final class ReviewService {
     );
   }
 
-  /// The server, the URI, the row and the folders [definition] and
-  /// [hover] ask of the file at [path] at [side]: its text there opened in
-  /// it, at its path in that end's folder, a renamed file's base by its old
-  /// path; null for a file of no language, or one that end doesn't have.
-  Future<({Review row, LanguageServer server, String uri, _Folders folders})?>
-  _askingAt(int pageId, String path, ReviewSide side) async {
+  /// The lines [from] to [to], from 1, of the file at [path] in review
+  /// [pageId]'s repository, from its top, at its [side] (S117): its text
+  /// there as git holds it, never the working tree's, a range past its end
+  /// cut there; a renamed file's base by its path there, as
+  /// [ReviewFile.from]. Their tokens are [ReviewCode]'s, from its
+  /// language's server, started for it when none runs; none for a file of
+  /// no language, or one its server can't read. It names the base and head
+  /// it was read at. A definition outside the repository, as the SDK's,
+  /// has none: its [ReviewPlace.text] is its one line.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a path outside the repository, absolute or through `..`, a file that
+  /// end doesn't hold, or lines that aren't a range.
+  Future<ReviewLines> lines(
+    int pageId,
+    String path,
+    ReviewSide side,
+    int from,
+    int to,
+  ) async {
+    final row = await _reviewOf(pageId);
+    if (side == ReviewSide.unknown) {
+      throw DecisionService._invalid('a review\'s end is its base or its head');
+    }
+    if (from < 1 || to < from) {
+      throw DecisionService._invalid(
+        'lines $from to $to aren\'t a file\'s: its first is 1, and a range '
+        'ends no sooner than it starts',
+      );
+    }
+    final parts = path.split('/');
+    if (path.startsWith('/') ||
+        parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
+      throw DecisionService._invalid(
+        '"$path" isn\'t a path in the review\'s repository: a file is named '
+        'from its top, as lib/main.dart, never absolute or through ..',
+      );
+    }
+    final atBase = side == ReviewSide.base;
+    final commit = atBase ? row.base : row.head;
+    final text = await _git.show(row.folder, commit, path);
+    if (text == null) {
+      throw DecisionService._invalid(
+        '$path isn\'t a file at the review\'s ${side.name}, ${_short(commit)}',
+      );
+    }
+    // An empty file has no line, not one empty line.
+    final all = text.isEmpty ? const <String>[] : _linesIn(text);
+    final last = to < all.length ? to : all.length;
+    final shown = from <= last ? all.sublist(from - 1, last) : <String>[];
+    var tokens = const <ReviewToken>[];
+    if (shown.isNotEmpty && _decisions.languages.of(path) != null) {
+      try {
+        final read = await _readingAt(
+          pageId,
+          row,
+          path,
+          side,
+          text,
+          (server, uri) => server.tokensOf(uri),
+        );
+        if (read != null) {
+          tokens = _tokensIn(read.answer, {
+            for (var line = from; line <= last; line++) line,
+          });
+        }
+      } on LspException catch (error) {
+        _decisions._log('review $pageId: no tokens in $path: ${error.message}');
+      }
+    }
+    return ReviewLines(
+      base: row.base,
+      head: row.head,
+      path: path,
+      side: side,
+      first: from,
+      lines: shown,
+      tokens: tokens,
+    );
+  }
+
+  /// What [ask] asks, for [definition] and [hover], of the file at [path]
+  /// at [side], its text there read in its server at its path in that
+  /// end's folder ([_readingAt]), a renamed file's base by its old path;
+  /// with the row and the folders it was read in. Null for a file of no
+  /// language, or one that end doesn't have.
+  ///
+  /// Throws [LspException] when its server can't answer.
+  Future<({Review row, _Folders folders, T answer})?> _askingAt<T>(
+    int pageId,
+    String path,
+    ReviewSide side,
+    Future<T> Function(LanguageServer server, String uri) ask,
+  ) async {
     final row = await _reviewOf(pageId);
     final atBase = side == ReviewSide.base;
     final named = atBase
@@ -1115,11 +1246,37 @@ final class ReviewService {
       return null;
     }
     if (text == null) return null;
+    final read = await _readingAt(pageId, row, named, side, text, ask);
+    if (read == null) return null;
+    return (row: row, folders: read.folders, answer: read.answer);
+  }
+
+  /// What [ask] asks of [text], the file at [path] at [row]'s [side], in
+  /// review [pageId]'s server of its language, started for it when none
+  /// runs: the document at its path in that end's folder holds [text]
+  /// while it asks ([LanguageServer.reading]), so a read at another head
+  /// meanwhile, as the code's, keeps its own, and it leaves that end's
+  /// text now ([_leftAt]); with the folders. Null for a file of no
+  /// language, a base git can't write, or a [row] no longer the review's,
+  /// its base or head moved since: what's read at it is never put in its
+  /// servers, whose documents the current one's resolve through.
+  ///
+  /// Throws [LspException] when its server can't read it or answer.
+  Future<({_Folders folders, T answer})?> _readingAt<T>(
+    int pageId,
+    Review row,
+    String path,
+    ReviewSide side,
+    String text,
+    Future<T> Function(LanguageServer server, String uri) ask,
+  ) async {
+    await _keeping[pageId];
+    if (!_isNow(pageId, row)) return null;
     final _Folders folders;
     try {
       folders = (
         head: row.worktree ?? row.folder,
-        base: await _baseFolder(pageId, row, row.base, [named]),
+        base: await _baseFolder(pageId, row, row.base, [path]),
       );
     } on Exception catch (error) {
       _decisions._log('review $pageId: its base can\'t be read: $error');
@@ -1127,23 +1284,92 @@ final class ReviewService {
     }
     final server = await _servers.of(
       pageId,
-      named,
+      path,
       root: folders.head,
       also: [folders.base],
     );
     if (server == null) return null;
     final uri = Uri.file(
-      '${atBase ? folders.base : folders.head}/$named',
+      '${side == ReviewSide.base ? folders.base : folders.head}/$path',
     ).toString();
+    final commit = side == ReviewSide.base ? row.base : row.head;
+    return (
+      folders: folders,
+      answer: await server.reading(
+        uri,
+        text,
+        () => ask(server, uri),
+        leaving: () => _leftAt(pageId, side, path, commit, text),
+      ),
+    );
+  }
+
+  /// Whether [row] is review [pageId]'s now: its base and head are.
+  bool _isNow(int pageId, Review row) {
+    final now = _rows[pageId];
+    return now != null && now.base == row.base && now.head == row.head;
+  }
+
+  /// What the document of [path] at [side], read at [commit] holding
+  /// [text], holds once its read ends: [text] while [commit] is that
+  /// end's still; else the head's text now, or none, closed, for a file
+  /// the head lacks, or at a base no longer the review's, whose folder
+  /// goes.
+  Future<String?> _leftAt(
+    int pageId,
+    ReviewSide side,
+    String path,
+    String commit,
+    String text,
+  ) async {
+    final now = _rows[pageId];
+    if (now == null) return null;
+    if (side == ReviewSide.base) return now.base == commit ? text : null;
+    if (now.head == commit) return text;
+    return _headTextNow(pageId, path);
+  }
+
+  /// The text of [path] at review [pageId]'s head now; null for a file
+  /// it lacks.
+  Future<String?> _headTextNow(int pageId, String path) async {
+    final row = _rows[pageId];
+    if (row == null) return null;
     try {
-      await server.open(uri, text);
-    } on LspException catch (error) {
-      _decisions._log(
-        'review $pageId: $named can\'t be read: ${error.message}',
-      );
+      return await _git.show(row.folder, row.head, path);
+    } on ReviewGitException {
       return null;
     }
-    return (row: row, server: server, uri: uri, folders: folders);
+  }
+
+  /// Review [pageId]'s head moved: each document its servers hold in its
+  /// head's folder is given the head's text now, or closed for a file it
+  /// lacks ([LanguageServer.keep]), once the reads of it before ended, so
+  /// the documents of the new head resolve through it, never through an
+  /// older head's. Its readers wait for it.
+  void _keepHead(int pageId) {
+    Future<void> keep() async {
+      final row = _rows[pageId];
+      if (row == null) return;
+      final root = row.worktree ?? row.folder;
+      for (final server in _servers.heldOf(pageId)) {
+        for (final uri in server.opened) {
+          final file = Uri.parse(uri).toFilePath();
+          if (!file.startsWith('$root/')) continue;
+          final path = file.substring(root.length + 1);
+          try {
+            await server.keep(uri, () => _headTextNow(pageId, path));
+          } on Exception catch (error) {
+            _decisions._log(
+              'review $pageId: $path not kept at its head: $error',
+            );
+          }
+        }
+      }
+    }
+
+    _keeping[pageId] = (_keeping[pageId] ?? Future<void>.value()).then(
+      (_) => keep(),
+    );
   }
 
   /// [place] as the app shows it: one in [folders]' base as its file at

@@ -115,6 +115,7 @@ reviews:
   - seen:
   - definition:
   - hover:
+  - lines:
 roles:
   - list:
   - role:

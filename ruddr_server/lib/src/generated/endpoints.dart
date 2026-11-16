@@ -2810,6 +2810,49 @@ class Endpoints extends _is.EndpointDispatch {
                     params['start'],
                   ),
         ),
+        'lines': _is.MethodConnector(
+          name: 'lines',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'side': _is.ParameterDescription(
+              name: 'side',
+              type: _is.getType<_ikbun945.ReviewSide>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).lines(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['side'],
+                    params['from'],
+                    params['to'],
+                  ),
+        ),
         'get': _is.MethodStreamConnector(
           name: 'get',
           params: {

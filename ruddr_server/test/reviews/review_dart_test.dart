@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../languages/support/dart_here.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 
@@ -15,7 +16,7 @@ import 'support/review_repos.dart';
 /// `dart` on PATH runs it, on a small scratch package: skipped where Dart
 /// isn't installed.
 void main() {
-  final noDart = _noDart();
+  final noDartHere = noDart();
 
   withServerpod('A review\'s Dart code', (sessionBuilder, _) {
     /// The package's lib/recorder_context.dart, its `lockUserClock`
@@ -178,7 +179,7 @@ void main() {
           },
         );
       },
-      skip: noDart,
+      skip: noDartHere,
     );
 
     group(
@@ -285,7 +286,7 @@ void main() {
           },
         );
       },
-      skip: noDart,
+      skip: noDartHere,
     );
 
     group(
@@ -400,19 +401,7 @@ void main() {
           },
         );
       },
-      skip: noDart,
+      skip: noDartHere,
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
-}
-
-/// Why Dart's server can't run here: no `dart` on PATH, or one that
-/// fails; null where it can.
-String? _noDart() {
-  try {
-    return Process.runSync('dart', ['--version']).exitCode == 0
-        ? null
-        : '`dart --version` fails here';
-  } on ProcessException {
-    return 'no dart on PATH';
-  }
 }

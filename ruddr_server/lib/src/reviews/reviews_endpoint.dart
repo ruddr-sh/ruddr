@@ -96,4 +96,18 @@ class ReviewsEndpoint extends Endpoint {
     int line,
     int start,
   ) => RuddrServices.reviews.hover(pageId, path, side, line, start);
+
+  /// The lines [from] to [to], from 1, of the file at [path], from review
+  /// [pageId]'s repository's top, at its [side], as git holds it there
+  /// (S117): those folded between two changes, or around a definition.
+  /// A range past the file's end is cut there. With their tokens when its
+  /// language has a server, and the base and head they were read at.
+  Future<ReviewLines> lines(
+    Session session,
+    int pageId,
+    String path,
+    ReviewSide side,
+    int from,
+    int to,
+  ) => RuddrServices.reviews.lines(pageId, path, side, from, to);
 }

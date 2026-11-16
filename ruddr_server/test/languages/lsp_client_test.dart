@@ -367,4 +367,53 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given a language server of sled whose server analyzes each document it opens in the background until the file "analyzed" is there, reporting its work, '
+    'when one reader reads the tokens of lib/sled.sled holding "let speed = 1234", and a second, while the first\'s analysis is held, those of it holding "let speed = \\"old\\"", '
+    'then each gets its own text\'s: a number, then a string.',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('lsp.');
+      addTearDown(() => folder.delete(recursive: true));
+      final log = '${folder.path}/server.log';
+      final analyzed = File('${folder.path}/analyzed');
+      final server = LspLanguageServer(
+        sledLanguage(log, analyzes: Duration.zero, analysisGate: analyzed.path),
+        root: folder.path,
+      );
+      addTearDown(server.stop);
+      final uri = Uri.file('${folder.path}/lib/sled.sled').toString();
+      List<String> typesIn(List<CodeToken> tokens) => [
+        for (final token in tokens) token.type,
+      ];
+
+      final first = server.reading(
+        uri,
+        'let speed = 1234\n',
+        () => server.tokensOf(uri),
+      );
+      await until(
+        () => serverLines(log).any((line) => line.startsWith('open ')),
+      );
+      final second = server.reading(
+        uri,
+        'let speed = "old"\n',
+        () => server.tokensOf(uri),
+      );
+      // A call the server answers after the second reader began, the first's
+      // analysis still held: whatever the second could send has reached it.
+      await server.tokensOf(
+        Uri.file('${folder.path}/lib/other.sled').toString(),
+      );
+      await analyzed.writeAsString('');
+
+      expect(
+        [typesIn(await first), typesIn(await second)],
+        [
+          ['keyword', 'variable', 'number'],
+          ['keyword', 'variable', 'string'],
+        ],
+      );
+    },
+  );
 }

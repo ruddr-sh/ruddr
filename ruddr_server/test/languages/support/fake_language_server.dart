@@ -21,7 +21,9 @@
 // `--analyzes <ms>`, it analyzes each document it opens in the background,
 // as Dart's server does one of a project new to it: its work's begin
 // reported by `$/progress` a moment after the open, its end <ms> later,
-// and the document's tokens and definitions none until then.
+// and the document's tokens and definitions none until then. With
+// `--analysis-gate <file>` too, an analysis ends only once that file is
+// there, so a test holds it for as long as it needs.
 //
 // A definition is looked for in the workspace folder of the document
 // asked, as a real server resolves within its project: the document
@@ -34,6 +36,7 @@ import 'dart:typed_data';
 late final String? _log;
 late final bool _deafToShutdown;
 late final int? _analyzes;
+late final String? _analysisGate;
 final _documents = <String, String>{};
 
 /// The documents opened whose analysis hasn't ended yet.
@@ -51,6 +54,8 @@ Future<void> main(List<String> args) async {
   _deafToShutdown = args.contains('--deaf-to-shutdown');
   final analyzes = args.indexOf('--analyzes');
   _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
+  final gate = args.indexOf('--analysis-gate');
+  _analysisGate = gate >= 0 ? args[gate + 1] : null;
   var bytes = Uint8List(0);
   await for (final chunk in stdin) {
     bytes =
@@ -241,8 +246,9 @@ Future<void> _handle(Map<String, Object?> message) async {
   }
 }
 
-/// Analyzes the document at [uri] in the background, for [ms]: its work's
-/// begin and end reported by `$/progress`, its begin a moment after.
+/// Analyzes the document at [uri] in the background, for [ms], and on
+/// until the analysis gate is there when it has one: its work's begin and
+/// end reported by `$/progress`, its begin a moment after.
 Future<void> _analyze(String uri, int ms) async {
   _unanalyzed.add(uri);
   void report(String kind) => stdout.add(
@@ -258,6 +264,10 @@ Future<void> _analyze(String uri, int ms) async {
   await Future<void>.delayed(const Duration(milliseconds: 20));
   report('begin');
   await Future<void>.delayed(Duration(milliseconds: ms));
+  final gate = _analysisGate;
+  while (gate != null && !File(gate).existsSync()) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
   _unanalyzed.remove(uri);
   report('end');
 }

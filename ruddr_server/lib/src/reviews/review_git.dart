@@ -242,9 +242,10 @@ final class ReviewGit {
 
   static final _blameHead = RegExp(r'^([0-9a-f]{40}) \d+ (\d+)(?: \d+)?$');
 
-  /// [path]'s text at [commit]; null for a commit or file it lacks.
+  /// [path]'s text at [commit]; null for a commit or file it lacks, and
+  /// for a folder's path, whose listing `git show` would print.
   Future<String?> show(String folder, String commit, String path) async {
-    final result = await _run(folder, ['show', '$commit:$path']);
+    final result = await _run(folder, ['cat-file', 'blob', '$commit:$path']);
     return result.exitCode == 0 ? '${result.stdout}' : null;
   }
 

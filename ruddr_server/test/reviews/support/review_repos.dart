@@ -81,6 +81,65 @@ String numberedLines(int count, {Map<int, String> replaced = const {}}) => [
     '${replaced[line] ?? 'line $line'}\n',
 ].join();
 
+/// A git for a test that holds one read of a file's text (S117): [git], a
+/// script in a scratch folder gone after the test, run with
+/// [environment], is git's own, except that the first
+/// `git cat-file blob <commit>:<path>` naming what [hold] names waits
+/// until [release], [held] once it does.
+final class HeldGit {
+  HeldGit._(this._folder);
+
+  final String _folder;
+
+  /// Makes one, released and gone after the test or group that made it.
+  static Future<HeldGit> make() async {
+    final folder = await Directory('/dev/shm').createTemp('held-git.');
+    final held = HeldGit._(folder.path);
+    addTearDown(() async {
+      await held.release();
+      await folder.delete(recursive: true);
+    });
+    final script = File('${folder.path}/git');
+    await script.writeAsString(
+      '#!/bin/sh\n'
+      '# git, but the first read of the blob "armed" names waits for "go".\n'
+      'for last; do :; done\n'
+      'held=\$(cat "\$RUDDR_HOLD/armed" 2>/dev/null)\n'
+      'if [ -n "\$held" ] && [ "\$last" = "\$held" ] &&\n'
+      '    mv "\$RUDDR_HOLD/armed" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
+      '  : > "\$RUDDR_HOLD/held"\n'
+      '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
+      '    sleep 0.01\n'
+      '  done\n'
+      'fi\n'
+      'exec git "\$@"\n',
+    );
+    final made = await Process.run('chmod', ['+x', script.path]);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+    return held;
+  }
+
+  /// The script to run as git.
+  String get git => '$_folder/git';
+
+  /// What it runs with, beside git's own.
+  Map<String, String> get environment => {'RUDDR_HOLD': _folder};
+
+  /// Holds the next read of [path]'s text at [commit].
+  Future<void> hold(String commit, String path) =>
+      File('$_folder/armed').writeAsString('$commit:$path');
+
+  /// Whether the read held waits.
+  bool get held => File('$_folder/held').existsSync();
+
+  /// Lets the read held go on.
+  Future<void> release() async {
+    if (await Directory(_folder).exists()) {
+      await File('$_folder/go').writeAsString('');
+    }
+  }
+}
+
 /// A bare repository of its own, as GitHub keeps a PR's repository, gone
 /// after the test or group that made it. Returns its path.
 Future<String> bareRepository() async {
