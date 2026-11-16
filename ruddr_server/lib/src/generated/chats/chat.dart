@@ -16,6 +16,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
+import '../chats/staged_message.dart' as _ib7n3y56;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -66,6 +67,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.freshFrom,
     this.deletedAt,
     this.archivedAt,
+    this.staged,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -122,6 +124,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? freshFrom,
     DateTime? deletedAt,
     DateTime? archivedAt,
+    List<_ib7n3y56.StagedMessage>? staged,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -225,6 +228,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       archivedAt: jsonSerialization['archivedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
+      staged: jsonSerialization['staged'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
+              jsonSerialization['staged'],
+            ),
     );
   }
 
@@ -334,11 +342,13 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// ChatDraft.
   String? draft;
 
-  /// When the server stored the last write or clear of [draft], by its own
-  /// clock; null for a chat never written to.
+  /// When the server stored the last write or clear of [draft], or the
+  /// last change of [staged], by its own clock; null for a chat never
+  /// written to.
   DateTime? draftAt;
 
-  /// How many times [draft] was written or cleared: the last one's number.
+  /// How many times [draft] was written or cleared, or [staged] changed:
+  /// the last one's number.
   int draftVersion;
 
   /// The model its agent runs on (SPEC §8.5): what its launch passed,
@@ -454,6 +464,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// chat.
   DateTime? archivedAt;
 
+  /// The messages you staged in it (S118), the newest first, each set
+  /// aside from its composer until you bring it back or discard it; null
+  /// for none. Written with [draft], in the same row write. Last, as a
+  /// migration adds its column.
+  List<_ib7n3y56.StagedMessage>? staged;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -508,6 +524,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? freshFrom,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    List<_ib7n3y56.StagedMessage>? staged =
+        const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -560,6 +578,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (freshFrom != null) 'freshFrom': freshFrom,
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (staged != null)
+        'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -601,6 +621,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       'freshing': freshing,
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (staged != null)
+        'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -681,6 +703,7 @@ class _ChatImpl extends Chat {
     String? freshFrom,
     DateTime? deletedAt,
     DateTime? archivedAt,
+    List<_ib7n3y56.StagedMessage>? staged,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -727,6 +750,7 @@ class _ChatImpl extends Chat {
          freshFrom: freshFrom,
          deletedAt: deletedAt,
          archivedAt: archivedAt,
+         staged: staged,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -781,6 +805,8 @@ class _ChatImpl extends Chat {
     Object? freshFrom = _Undefined,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    List<_ib7n3y56.StagedMessage>? staged =
+        const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -852,6 +878,9 @@ class _ChatImpl extends Chat {
       archivedAt: archivedAt is _is.UndefinedSentinel
           ? this.archivedAt
           : archivedAt,
+      staged: staged is _is.UndefinedSentinel
+          ? this.staged?.map((e0) => e0.copyWith()).toList()
+          : staged,
     );
   }
 }
@@ -1096,6 +1125,12 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.archivedAt,
         value,
       );
+
+  _is.ColumnValue<List<_ib7n3y56.StagedMessage>, List<_ib7n3y56.StagedMessage>>
+  staged(List<_ib7n3y56.StagedMessage>? value) => _is.ColumnValue(
+    table.staged,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1288,6 +1323,10 @@ class ChatTable extends _is.Table<int?> {
       'archivedAt',
       this,
     );
+    staged = _is.ColumnSerializable<List<_ib7n3y56.StagedMessage>>(
+      'staged',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -1391,11 +1430,13 @@ class ChatTable extends _is.Table<int?> {
   /// ChatDraft.
   late final _is.ColumnString draft;
 
-  /// When the server stored the last write or clear of [draft], by its own
-  /// clock; null for a chat never written to.
+  /// When the server stored the last write or clear of [draft], or the
+  /// last change of [staged], by its own clock; null for a chat never
+  /// written to.
   late final _is.ColumnDateTime draftAt;
 
-  /// How many times [draft] was written or cleared: the last one's number.
+  /// How many times [draft] was written or cleared, or [staged] changed:
+  /// the last one's number.
   late final _is.ColumnInt draftVersion;
 
   /// The model its agent runs on (SPEC §8.5): what its launch passed,
@@ -1511,6 +1552,12 @@ class ChatTable extends _is.Table<int?> {
   /// chat.
   late final _is.ColumnDateTime archivedAt;
 
+  /// The messages you staged in it (S118), the newest first, each set
+  /// aside from its composer until you bring it back or discard it; null
+  /// for none. Written with [draft], in the same row write. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnSerializable<List<_ib7n3y56.StagedMessage>> staged;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1558,6 +1605,7 @@ class ChatTable extends _is.Table<int?> {
     freshFrom,
     deletedAt,
     archivedAt,
+    staged,
   ];
 }
 

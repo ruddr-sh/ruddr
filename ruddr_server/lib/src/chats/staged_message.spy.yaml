@@ -1,0 +1,13 @@
+### A message you staged in a chat (S118; chat.md, Stage a message, send
+### another, bring it back): the box's words, set aside on the chat's
+### staged list until you bring it back or discard it. Its images stay on
+### the device that staged it, as the draft's do (A66).
+class: StagedMessage
+fields:
+  ### Its number in its chat: the chat's draftVersion the change that
+  ### staged it took, so never another staged message's there.
+  id: int
+  ### Its words, as the box held them.
+  text: String
+  ### When the server staged it, by its own clock.
+  at: DateTime

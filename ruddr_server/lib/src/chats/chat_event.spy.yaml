@@ -51,5 +51,5 @@ fields:
   lastTurnEndedAt: DateTime?
   cacheWarmUntil: DateTime?
   ### resync and draft: the chat's draft (SPEC §6), its text empty when
-  ### there's none, always numbered.
+  ### there's none, always numbered, with its staged messages (S118).
   draft: ChatDraft?

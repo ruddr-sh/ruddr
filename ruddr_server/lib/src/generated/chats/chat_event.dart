@@ -197,7 +197,7 @@ abstract class ChatEvent
   DateTime? cacheWarmUntil;
 
   /// resync and draft: the chat's draft (SPEC §6), its text empty when
-  /// there's none, always numbered.
+  /// there's none, always numbered, with its staged messages (S118).
   _io2m7w68.ChatDraft? draft;
 
   /// Returns a shallow copy of this [ChatEvent]

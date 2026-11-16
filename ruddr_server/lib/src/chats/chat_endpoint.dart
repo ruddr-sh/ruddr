@@ -52,6 +52,30 @@ class ChatEndpoint extends Endpoint {
   Future<ChatDraft> setDraft(Session session, int chatId, String text) =>
       RuddrServices.agents.setDraft(chatId, text);
 
+  /// Stages [text], the words of chat [chatId]'s box, on top of its staged
+  /// messages, and clears its draft as a send does (S118; chat.md, Stage a
+  /// message, send another, bring it back): one change, numbered as a
+  /// draft's write is, whose number is the staged message's id. Answers
+  /// with the draft stored, its staged messages with it, which the chat's
+  /// watchers get as a `draft` event. `invalid` for text with no words.
+  Future<ChatDraft> stage(Session session, int chatId, String text) =>
+      RuddrServices.agents.stage(chatId, text);
+
+  /// Brings chat [chatId]'s staged message [stagedId] back as its draft
+  /// (S118), the draft's words, when it holds any, staged in its place in
+  /// the same change. Answers as [stage] does; `notFound` for a message the
+  /// chat no longer stages, brought back or discarded on any device.
+  Future<ChatDraft> bringBack(Session session, int chatId, int stagedId) =>
+      RuddrServices.agents.bringBack(chatId, stagedId);
+
+  /// Discards chat [chatId]'s staged message [stagedId] (S118), the draft
+  /// left as it is. Answers as [stage] does; `notFound` as [bringBack].
+  Future<ChatDraft> discardStaged(
+    Session session,
+    int chatId,
+    int stagedId,
+  ) => RuddrServices.agents.discardStaged(chatId, stagedId);
+
   /// The bytes of chat [chatId]'s image [imageId], one a message of yours
   /// carried (S72), as its item's `images` names it: from the chat's own
   /// folder, never any other path; `notFound` for one that isn't there.

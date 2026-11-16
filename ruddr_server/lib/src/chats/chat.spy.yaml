@@ -79,10 +79,12 @@ fields:
   ### any device, null once it is cleared. A chat's stream sends it as a
   ### ChatDraft.
   draft: String?
-  ### When the server stored the last write or clear of [draft], by its own
-  ### clock; null for a chat never written to.
+  ### When the server stored the last write or clear of [draft], or the
+  ### last change of [staged], by its own clock; null for a chat never
+  ### written to.
   draftAt: DateTime?
-  ### How many times [draft] was written or cleared: the last one's number.
+  ### How many times [draft] was written or cleared, or [staged] changed:
+  ### the last one's number.
   draftVersion: int, default=0
   ### The model its agent runs on (SPEC §8.5): what its launch passed,
   ### Claude's `--model` or Codex's `-m`, then what its session last ran
@@ -178,3 +180,8 @@ fields:
   ### chat at the list's foot; null once reopened, and for every other
   ### chat.
   archivedAt: DateTime?
+  ### The messages you staged in it (S118), the newest first, each set
+  ### aside from its composer until you bring it back or discard it; null
+  ### for none. Written with [draft], in the same row write. Last, as a
+  ### migration adds its column.
+  staged: List<StagedMessage>?

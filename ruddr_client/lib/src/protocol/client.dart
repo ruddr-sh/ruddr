@@ -664,6 +664,54 @@ class EndpointChat extends _isc.EndpointRef {
     },
   );
 
+  /// Stages [text], the words of chat [chatId]'s box, on top of its staged
+  /// messages, and clears its draft as a send does (S118; chat.md, Stage a
+  /// message, send another, bring it back): one change, numbered as a
+  /// draft's write is, whose number is the staged message's id. Answers
+  /// with the draft stored, its staged messages with it, which the chat's
+  /// watchers get as a `draft` event. `invalid` for text with no words.
+  _ida.Future<_igtg7tjd.ChatDraft> stage(
+    int chatId,
+    String text,
+  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'chat',
+    'stage',
+    {
+      'chatId': chatId,
+      'text': text,
+    },
+  );
+
+  /// Brings chat [chatId]'s staged message [stagedId] back as its draft
+  /// (S118), the draft's words, when it holds any, staged in its place in
+  /// the same change. Answers as [stage] does; `notFound` for a message the
+  /// chat no longer stages, brought back or discarded on any device.
+  _ida.Future<_igtg7tjd.ChatDraft> bringBack(
+    int chatId,
+    int stagedId,
+  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'chat',
+    'bringBack',
+    {
+      'chatId': chatId,
+      'stagedId': stagedId,
+    },
+  );
+
+  /// Discards chat [chatId]'s staged message [stagedId] (S118), the draft
+  /// left as it is. Answers as [stage] does; `notFound` as [bringBack].
+  _ida.Future<_igtg7tjd.ChatDraft> discardStaged(
+    int chatId,
+    int stagedId,
+  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'chat',
+    'discardStaged',
+    {
+      'chatId': chatId,
+      'stagedId': stagedId,
+    },
+  );
+
   /// The bytes of chat [chatId]'s image [imageId], one a message of yours
   /// carried (S72), as its item's `images` names it: from the chat's own
   /// folder, never any other path; `notFound` for one that isn't there.

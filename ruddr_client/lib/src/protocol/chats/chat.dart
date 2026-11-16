@@ -10,9 +10,11 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
+import '../chats/staged_message.dart' as _ib7n3y56;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -53,6 +55,7 @@ abstract class Chat
     this.comingIn,
     bool? freshing,
     this.archivedAt,
+    this.staged,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -98,6 +101,7 @@ abstract class Chat
     _i9s76aw9.ComingIn? comingIn,
     bool? freshing,
     DateTime? archivedAt,
+    List<_ib7n3y56.StagedMessage>? staged,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -173,6 +177,11 @@ abstract class Chat
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['archivedAt'],
+            ),
+      staged: jsonSerialization['staged'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
+              jsonSerialization['staged'],
             ),
     );
   }
@@ -257,11 +266,13 @@ abstract class Chat
   /// ChatDraft.
   String? draft;
 
-  /// When the server stored the last write or clear of [draft], by its own
-  /// clock; null for a chat never written to.
+  /// When the server stored the last write or clear of [draft], or the
+  /// last change of [staged], by its own clock; null for a chat never
+  /// written to.
   DateTime? draftAt;
 
-  /// How many times [draft] was written or cleared: the last one's number.
+  /// How many times [draft] was written or cleared, or [staged] changed:
+  /// the last one's number.
   int draftVersion;
 
   /// The model its agent runs on (SPEC §8.5): what its launch passed,
@@ -345,6 +356,12 @@ abstract class Chat
   /// chat.
   DateTime? archivedAt;
 
+  /// The messages you staged in it (S118), the newest first, each set
+  /// aside from its composer until you bring it back or discard it; null
+  /// for none. Written with [draft], in the same row write. Last, as a
+  /// migration adds its column.
+  List<_ib7n3y56.StagedMessage>? staged;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -383,6 +400,8 @@ abstract class Chat
     _i9s76aw9.ComingIn? comingIn,
     bool? freshing,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
+    List<_ib7n3y56.StagedMessage>? staged =
+        const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -422,6 +441,8 @@ abstract class Chat
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       'freshing': freshing,
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (staged != null)
+        'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -463,6 +484,8 @@ abstract class Chat
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       'freshing': freshing,
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (staged != null)
+        'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -510,6 +533,7 @@ class _ChatImpl extends Chat {
     _i9s76aw9.ComingIn? comingIn,
     bool? freshing,
     DateTime? archivedAt,
+    List<_ib7n3y56.StagedMessage>? staged,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -545,6 +569,7 @@ class _ChatImpl extends Chat {
          comingIn: comingIn,
          freshing: freshing,
          archivedAt: archivedAt,
+         staged: staged,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -586,6 +611,8 @@ class _ChatImpl extends Chat {
     Object? comingIn = _Undefined,
     bool? freshing,
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
+    List<_ib7n3y56.StagedMessage>? staged =
+        const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -628,6 +655,9 @@ class _ChatImpl extends Chat {
       archivedAt: archivedAt is _isc.UndefinedSentinel
           ? this.archivedAt
           : archivedAt,
+      staged: staged is _isc.UndefinedSentinel
+          ? this.staged?.map((e0) => e0.copyWith()).toList()
+          : staged,
     );
   }
 }

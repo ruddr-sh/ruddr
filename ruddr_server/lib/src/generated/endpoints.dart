@@ -962,6 +962,80 @@ class Endpoints extends _is.EndpointDispatch {
                 params['text'],
               ),
         ),
+        'stage': _is.MethodConnector(
+          name: 'stage',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).stage(
+                session,
+                params['chatId'],
+                params['text'],
+              ),
+        ),
+        'bringBack': _is.MethodConnector(
+          name: 'bringBack',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'stagedId': _is.ParameterDescription(
+              name: 'stagedId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chat'] as _islzekqx.ChatEndpoint).bringBack(
+                    session,
+                    params['chatId'],
+                    params['stagedId'],
+                  ),
+        ),
+        'discardStaged': _is.MethodConnector(
+          name: 'discardStaged',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'stagedId': _is.ParameterDescription(
+              name: 'stagedId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chat'] as _islzekqx.ChatEndpoint).discardStaged(
+                    session,
+                    params['chatId'],
+                    params['stagedId'],
+                  ),
+        ),
         'image': _is.MethodConnector(
           name: 'image',
           params: {

@@ -40,6 +40,9 @@ chat:
   - removeLink:
   - watch:
   - setDraft:
+  - stage:
+  - bringBack:
+  - discardStaged:
   - image:
 chats:
   - watchList:

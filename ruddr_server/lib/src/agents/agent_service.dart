@@ -388,11 +388,11 @@ final class AgentService {
   /// they came.
   final _autoCompacts = <int, Future<void>>{};
 
-  /// Each chat's draft writes and clears, stored one at a time in the
-  /// order they came (§6).
+  /// Each chat's draft writes and clears, and its stages, bring backs and
+  /// discards (S118), stored one at a time in the order they came (§6).
   final _draftWrites = <int, Future<void>>{};
 
-  /// Each draft a write or clear stored, with its chat (§6).
+  /// Each draft a change of a chat's box stored, with its chat (§6).
   final _draftChanges =
       StreamController<({int chatId, ChatDraft draft})>.broadcast(sync: true);
 
@@ -1341,9 +1341,10 @@ final class AgentService {
     return written;
   }
 
-  /// Chat [chatId]'s draft as the server last stored it (SPEC §6): empty
-  /// and numbered 0, at the chat's creation, when nothing was ever written
-  /// to it. Null for a chat that isn't this server's.
+  /// Chat [chatId]'s draft as the server last stored it (SPEC §6), with its
+  /// staged messages (S118): empty and numbered 0, at the chat's creation,
+  /// when nothing was ever written to it. Null for a chat that isn't this
+  /// server's.
   ChatDraft? draftOf(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return null;
@@ -1351,6 +1352,7 @@ final class AgentService {
       text: chat.draft ?? '',
       at: _toMillis(chat.draftAt ?? chat.createdAt),
       version: chat.draftVersion,
+      staged: [...?chat.staged],
     );
   }
 
@@ -1361,8 +1363,8 @@ final class AgentService {
     isUtc: true,
   );
 
-  /// Each draft a write or clear stores (§6), with its chat, once it is
-  /// on disk.
+  /// Each draft a write or clear stores (§6), or a stage, bring back or
+  /// discard (S118), with its chat, once it is on disk.
   Stream<({int chatId, ChatDraft draft})> get draftChanges =>
       _draftChanges.stream;
 
@@ -1370,13 +1372,91 @@ final class AgentService {
   /// (SPEC §6): the last write wins, from any device. A chat's writes are
   /// stored one at a time, in the order they came, each numbered one more
   /// than the last and dated by the server's clock, its text and number on
-  /// disk together; empty text clears it, numbered as any write is.
-  /// Returns the draft stored, which [draftChanges] tells the chat's
-  /// watchers. A write the database refuses changes nothing, and fails.
+  /// disk together; empty text clears it, numbered as any write is. Its
+  /// staged messages stay as they are. Returns the draft stored, which
+  /// [draftChanges] tells the chat's watchers. A write the database refuses
+  /// changes nothing, and fails.
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
   Future<ChatDraft> setDraft(int chatId, String text) async {
+    await _hasChat(chatId);
+    return _writeDraft(chatId, text);
+  }
+
+  /// Stages [text], the words chat [chatId]'s box holds, on top of its
+  /// staged messages (S118; chat.md, Stage a message, send another, bring
+  /// it back), and clears its draft as a send of yours does: one change of
+  /// the chat's box, numbered, stored and told as a draft's write is (§6),
+  /// whose number is the staged message's id. Returns the draft stored,
+  /// its staged messages with it.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `invalid` for [text] with no words.
+  Future<ChatDraft> stage(int chatId, String text) async {
+    await _hasChat(chatId);
+    if (text.trim().isEmpty) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'nothing to stage: the box holds no words',
+      );
+    }
+    return _changeBox(
+      chatId,
+      (chat, at, version) => (
+        text: '',
+        staged: [
+          StagedMessage(id: version, text: text, at: at),
+          ...?chat.staged,
+        ],
+      ),
+    );
+  }
+
+  /// Brings chat [chatId]'s staged message [stagedId] back (S118): it
+  /// leaves the staged list, and its words become the draft. A draft that
+  /// holds words is staged in its place, on top, in the same change, so
+  /// nothing is lost between devices. One change of the chat's box, as
+  /// [stage] says; returns the draft stored.
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's, or a message it doesn't stage: never staged, or brought back
+  /// or discarded already, from any device, when nothing changes.
+  Future<ChatDraft> bringBack(int chatId, int stagedId) async {
+    await _hasChat(chatId);
+    return _changeBox(chatId, (chat, at, version) {
+      final (taken, left) = _unstaged(chat, stagedId);
+      final draft = chat.draft ?? '';
+      return (
+        text: taken.text,
+        staged: [
+          if (draft.trim().isNotEmpty)
+            StagedMessage(id: version, text: draft, at: at),
+          ...left,
+        ],
+      );
+    });
+  }
+
+  /// Discards chat [chatId]'s staged message [stagedId] (S118): it leaves
+  /// the staged list, and the draft stays. One change of the chat's box, as
+  /// [stage] says; returns the draft stored.
+  ///
+  /// Throws [AgentException] `notFound` as [bringBack] does.
+  Future<ChatDraft> discardStaged(int chatId, int stagedId) async {
+    await _hasChat(chatId);
+    return _changeBox(
+      chatId,
+      (chat, at, version) =>
+          (text: chat.draft ?? '', staged: _unstaged(chat, stagedId).$2),
+    );
+  }
+
+  /// Waits for the chats to be read, then refuses [chatId] when it isn't
+  /// this server's.
+  ///
+  /// Throws [AgentException] `notFound`.
+  Future<void> _hasChat(int chatId) async {
     if (!_isLoaded) await loaded;
     if (!_chats.containsKey(chatId)) {
       throw AgentException(
@@ -1384,12 +1464,49 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    return _writeDraft(chatId, text);
+  }
+
+  /// [chat]'s staged message [stagedId], and the others, in their order.
+  ///
+  /// Throws [AgentException] `notFound` for one [chat] doesn't stage.
+  (StagedMessage, List<StagedMessage>) _unstaged(Chat chat, int stagedId) {
+    final staged = chat.staged ?? const <StagedMessage>[];
+    for (final message in staged) {
+      if (message.id == stagedId) {
+        return (message, [...staged.where((other) => other.id != stagedId)]);
+      }
+    }
+    throw AgentException(
+      kind: AgentErrorKind.notFound,
+      message:
+          'chat ${chat.id} stages no message $stagedId: '
+          'brought back or discarded already',
+    );
   }
 
   /// Stores [text] as [chatId]'s draft once the chat's writes before it
   /// are done, as [setDraft] says.
-  Future<ChatDraft> _writeDraft(int chatId, String text) {
+  Future<ChatDraft> _writeDraft(int chatId, String text) => _changeBox(
+    chatId,
+    (chat, _, _) => (text: text, staged: chat.staged),
+  );
+
+  /// Changes chat [chatId]'s box, its draft and its staged messages (§6;
+  /// S118), once the chat's changes before it are stored: [change] gives
+  /// both from the chat as it stands, the change's time by the server's
+  /// clock and its number, one more than the last. Both are stored in one
+  /// row write, with the time and number, then told to [draftChanges]. A
+  /// change [change] refuses, or the database does, changes nothing, and
+  /// fails.
+  Future<ChatDraft> _changeBox(
+    int chatId,
+    ({String text, List<StagedMessage>? staged}) Function(
+      Chat chat,
+      DateTime at,
+      int version,
+    )
+    change,
+  ) {
     final previous = _draftWrites[chatId] ?? Future<void>.value();
     final written = previous.then((_) async {
       final chat = _chats[chatId];
@@ -1401,10 +1518,14 @@ final class AgentService {
       }
       // The answer is what the database stores.
       final at = _toMillis(_now());
+      final version = chat.draftVersion + 1;
+      final (:text, :staged) = change(chat, at, version);
+      final kept = staged == null || staged.isEmpty ? null : staged;
       final draft = ChatDraft(
         text: text,
         at: at,
-        version: chat.draftVersion + 1,
+        version: version,
+        staged: [...?kept],
       );
       final stored = text.isEmpty ? null : text;
       await withSession(
@@ -1413,17 +1534,19 @@ final class AgentService {
           chat.copyWith(
             draft: stored,
             draftAt: at,
-            draftVersion: draft.version,
+            draftVersion: version,
+            staged: kept,
           ),
-          columns: (t) => [t.draft, t.draftAt, t.draftVersion],
+          columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
         ),
       );
-      // Only the draft: any other write may have changed the row meanwhile.
+      // Only the box: any other write may have changed the row meanwhile.
       if (_chats[chatId] case final current?) {
         _chats[chatId] = current.copyWith(
           draft: stored,
           draftAt: at,
-          draftVersion: draft.version,
+          draftVersion: version,
+          staged: kept,
         );
       }
       if (!_draftChanges.isClosed) {

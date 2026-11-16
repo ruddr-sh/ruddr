@@ -1,12 +1,17 @@
 ### A chat's draft (SPEC §6, §12.2): what you're writing in its composer,
-### as the server last stored it, from any device.
+### as the server last stored it, from any device, with the messages you
+### staged beside it (S118).
 class: ChatDraft
 fields:
   ### Its text; empty when there's none.
   text: String
-  ### When the server stored it (the chat's draftAt), by its own clock; for
-  ### a chat never written to, when the chat was created.
+  ### When the server stored it or its staged messages (the chat's
+  ### draftAt), by its own clock; for a chat never written to, when the
+  ### chat was created.
   at: DateTime
   ### Its number (the chat's draftVersion): one more each write or clear,
-  ### 0 for a chat never written to.
+  ### and each stage, bring back or discard, 0 for a chat never written to.
   version: int
+  ### The chat's staged messages at [version], the newest first (S118):
+  ### the server always sends them, empty for none.
+  staged: List<StagedMessage>?
