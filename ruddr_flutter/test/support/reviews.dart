@@ -1,3 +1,6 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -136,6 +139,100 @@ double lineOpacityOf(WidgetTester tester, String text) {
   });
   return opacity;
 }
+
+/// The text of the code's line reading [text], on either device.
+Finder codeTextOf(String text) => inReview(
+  find.byWidgetPredicate(
+    (widget) => widget is RichText && widget.text.toPlainText() == text,
+  ),
+);
+
+/// The colour [word], its first, is drawn in, in the text [line] finds: its
+/// own span's, else the nearest around it that has one.
+Color? colourOf(WidgetTester tester, Finder line, String word) {
+  final root = tester.widget<RichText>(line).text;
+  final at = root.toPlainText().indexOf(word);
+  Color? found;
+  var offset = 0;
+  void walk(InlineSpan span, Color? around) {
+    if (found != null || span is! TextSpan) return;
+    final colour = span.style?.color ?? around;
+    if (span.text case final text?) {
+      if (at >= offset && at < offset + text.length) {
+        found = colour;
+        return;
+      }
+      offset += text.length;
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      walk(child, colour);
+    }
+  }
+
+  walk(root, null);
+  return found;
+}
+
+/// The middle of [word], its first, in the text [line] finds, on the
+/// screen.
+Offset wordIn(WidgetTester tester, Finder line, String word) {
+  final paragraph = tester.renderObject<RenderParagraph>(line);
+  final start = paragraph.text.toPlainText().indexOf(word);
+  final box = paragraph
+      .getBoxesForSelection(
+        TextSelection(baseOffset: start, extentOffset: start + word.length),
+      )
+      .first
+      .toRect();
+  return paragraph.localToGlobal(box.center);
+}
+
+/// Clicks [word] of the code's line reading [text] with Ctrl held, and
+/// waits out what it moves.
+Future<void> ctrlClickWord(
+  WidgetTester tester,
+  String text,
+  String word,
+) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.tapAt(wordIn(tester, codeTextOf(text), word));
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await letPageSettle(tester);
+}
+
+/// A mouse resting on [word] of the code's line reading [text], from
+/// nowhere.
+Future<TestGesture> restOnWord(
+  WidgetTester tester,
+  String text,
+  String word,
+) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(wordIn(tester, codeTextOf(text), word));
+  return mouse;
+}
+
+/// The definition's peek under its line, and its lines, each its number
+/// and its text, the definition's own marked `@`.
+Finder get theDefinition => inReviewCode(find.byType(ReviewPeek));
+List<String> definitionLines(WidgetTester tester) => [
+  for (final line in tester.widgetList<ReviewPeekLine>(
+    find.descendant(of: theDefinition, matching: find.byType(ReviewPeekLine)),
+  ))
+    '${line.defined ? '@' : ''}${line.number} ${line.text.trim()}',
+];
+
+/// What a name's language says of it, floating under it.
+Finder get theHover => find.byType(ReviewHover);
+
+/// How far the hover has grown in: 0 gone, 1 whole.
+double hoverOpacityOf(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find.ancestor(of: theHover, matching: find.byType(FadeTransition)).first,
+    )
+    .opacity
+    .value;
 
 /// The bar's Since your review, with how many commits came since.
 Finder get sinceLens =>

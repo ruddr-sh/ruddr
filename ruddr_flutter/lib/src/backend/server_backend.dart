@@ -1207,10 +1207,12 @@ final class ServerBackend implements Backend {
     );
   }
 
-  /// After a drop, the server's snapshot gives the review again, whole; a
+  /// After a drop, the server's snapshot gives the review again, whole,
+  /// with the code its files had while its base and head are the same; a
   /// move of its state before it, or a kind the server adds later, changes
-  /// nothing. The server's answer that ends it, such as that it has no such
-  /// review, comes as its error.
+  /// nothing. A file's code (S116) comes as its language's server reads it,
+  /// one read at another base or head left out. The server's answer that
+  /// ends it, such as that it has no such review, comes as its error.
   @override
   Stream<Review> watchReview(PageId page) {
     Review? review;
@@ -1224,10 +1226,15 @@ final class ServerBackend implements Backend {
           :final view?,
           :final state?,
         ):
-          review = reviewOf(view, state);
+          review = reviewOf(view, state).keepingCodeOf(shown);
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?)
+            when shown != null &&
+                code.base == shown.base &&
+                code.head == shown.head:
+          review = shown.withCode(code.path, reviewCodeOf(code));
         default:
           return const <Review>[];
       }
@@ -1261,15 +1268,44 @@ final class ServerBackend implements Backend {
     final read = await _api.reviewLines(
       page.value,
       path,
-      switch (side) {
-        CodeSide.base => wire.ReviewSide.base,
-        CodeSide.head => wire.ReviewSide.head,
-      },
+      wireSideOf(side),
       from,
       to,
     );
-    return (first: read.first, lines: read.lines, head: read.head);
+    return (
+      first: read.first,
+      lines: read.lines,
+      head: read.head,
+      tokens: codeTokensOf(read.tokens),
+    );
   }
+
+  @override
+  Future<List<ReviewDefinition>> reviewDefinition(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async => [
+    for (final place in await _api.reviewDefinition(
+      page.value,
+      path,
+      wireSideOf(side),
+      line,
+      start,
+    ))
+      reviewPlaceOf(place),
+  ];
+
+  @override
+  Future<String?> reviewHover(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => _api.reviewHover(page.value, path, wireSideOf(side), line, start);
 
   /// After a drop, the server's snapshot gives the state again, whole. A
   /// kind the server adds later changes nothing.

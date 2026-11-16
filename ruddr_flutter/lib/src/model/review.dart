@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'highlight.dart';
 import 'page.dart';
 
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
@@ -31,8 +32,86 @@ enum ReviewLineKind { context, added, removed }
 enum CodeSide { base, head }
 
 /// A file's lines at an end of a review, as S117's `reviews.lines` reads
-/// them: from line [first], read at the review's [head].
-typedef ReviewLinesRead = ({int first, List<String> lines, String head});
+/// them: from line [first], read at the review's [head], and their tokens
+/// by their numbers there, none for a file of no language (A102).
+typedef ReviewLinesRead = ({
+  int first,
+  List<String> lines,
+  String head,
+  CodeTokens tokens,
+});
+
+/// A file's tokens at an end of a review, by their lines' numbers there.
+typedef CodeTokens = Map<int, List<CodeToken>>;
+
+/// Where a name a review's code uses is defined, as S116's
+/// `reviews.definition` says: its file, from the review's repository's top
+/// when it's in it, else its full path, as one of the SDK's; the end its
+/// text is at; its line, from 1; where its name starts in it and how long
+/// it is; and its line's text.
+typedef ReviewDefinition = ({
+  String path,
+  CodeSide side,
+  int line,
+  int start,
+  int length,
+  String text,
+});
+
+/// A position in a review's code, as a definition or a hover asks it: its
+/// review, its file at an end, its line, from 1, and where its name starts
+/// in it.
+typedef ReviewPosition = ({
+  PageId page,
+  String path,
+  CodeSide side,
+  int line,
+  int start,
+});
+
+/// Whether [place] is in the review's repository, rather than outside it,
+/// as the SDK's files are.
+bool placeInRepository(ReviewDefinition place) => !place.path.startsWith('/');
+
+/// A file's code as its language's server read it at a review's base and
+/// head (S116; A102): its tokens at both ends, by their lines' numbers
+/// there, and each change's enclosing symbol, by the change's id, as
+/// `lockUserClock`.
+@immutable
+class ReviewFileCode {
+  const ReviewFileCode({
+    this.base = const {},
+    this.head = const {},
+    this.symbols = const {},
+  });
+
+  final CodeTokens base;
+  final CodeTokens head;
+  final Map<String, String> symbols;
+
+  /// The tokens of line [number] at [side]; none for one it hasn't read.
+  List<CodeToken>? at(CodeSide side, int number) =>
+      (side == CodeSide.base ? base : head)[number];
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewFileCode &&
+      tokensEqual(other.base, base) &&
+      tokensEqual(other.head, head) &&
+      mapEquals(other.symbols, symbols);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(base.keys),
+    Object.hashAllUnordered(head.keys),
+    Object.hashAllUnordered(symbols.entries.map((e) => (e.key, e.value))),
+  );
+}
+
+/// Whether [a] and [b] hold the same tokens on the same lines.
+bool tokensEqual(CodeTokens a, CodeTokens b) =>
+    a.length == b.length &&
+    a.entries.every((entry) => listEquals(b[entry.key], entry.value));
 
 /// Where a file or a commit of a review stands, its list's group (review.md,
 /// *Its list, a column at the code's left*): a thread on its lines whose last
@@ -347,6 +426,7 @@ class Review {
     this.title,
     this.files = const [],
     this.commits = const [],
+    this.code = const {},
   });
 
   final PageId page;
@@ -369,6 +449,11 @@ class Review {
   final List<ReviewCommit> commits;
   final ReviewState state;
 
+  /// Its files' code as their languages' servers read it at its base and
+  /// head, by their paths, as each comes (A102); a file of no language, or
+  /// one not read yet, has none.
+  final Map<String, ReviewFileCode> code;
+
   /// It where [state] stands, as a move of its state tells.
   Review standing(ReviewState state) => Review(
     page: page,
@@ -382,7 +467,47 @@ class Review {
     files: files,
     commits: commits,
     state: state,
+    code: code,
   );
+
+  /// It with its file at [path]'s [read] code, as a `code` event tells.
+  Review withCode(String path, ReviewFileCode read) => Review(
+    page: page,
+    source: source,
+    url: url,
+    title: title,
+    branch: branch,
+    baseBranch: baseBranch,
+    base: base,
+    head: head,
+    files: files,
+    commits: commits,
+    state: state,
+    code: Map.unmodifiable({...code, path: read}),
+  );
+
+  /// It, read again, with the code [before] had while its base and head
+  /// are the same, as a snapshot after a drop gives it.
+  Review keepingCodeOf(Review? before) =>
+      before == null ||
+          before.code.isEmpty ||
+          before.base != base ||
+          before.head != head
+      ? this
+      : Review(
+          page: page,
+          source: source,
+          url: url,
+          title: title,
+          branch: branch,
+          baseBranch: baseBranch,
+          base: base,
+          head: head,
+          files: files,
+          commits: commits,
+          state: state,
+          code: before.code,
+        );
 
   /// Its file at [path]; null for one it doesn't change.
   ReviewFile? fileAt(String path) =>
@@ -405,7 +530,8 @@ class Review {
       other.head == head &&
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
-      other.state == state;
+      other.state == state &&
+      mapEquals(other.code, code);
 
   @override
   int get hashCode => Object.hash(
@@ -420,6 +546,7 @@ class Review {
     Object.hashAll(files),
     Object.hashAll(commits),
     state,
+    Object.hashAllUnordered(code.keys),
   );
 }
 

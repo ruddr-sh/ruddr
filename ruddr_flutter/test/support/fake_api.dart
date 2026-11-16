@@ -939,9 +939,45 @@ class FakeApi implements ServerApi {
       calls.add(['seenReview', pageId]);
 
   /// The lines each file's end gives, by its review, its path and its side:
-  /// those asked for, from 1; read at [reviewHead].
+  /// those asked for, from 1; read at [reviewHead], with the tokens
+  /// [reviewTokens] gives them.
   final reviewFiles = <(int, String, wire.ReviewSide), List<String>>{};
   String reviewHead = 'head';
+  final reviewTokens =
+      <(int, String, wire.ReviewSide), List<wire.ReviewToken>>{};
+
+  /// Where each position's name is defined, by its review, path, side, line
+  /// and start; none for one it hasn't.
+  final reviewPlaces =
+      <(int, String, wire.ReviewSide, int, int), List<wire.ReviewPlace>>{};
+
+  /// What each position's language says, by the same; nothing for one it
+  /// hasn't.
+  final reviewHovers = <(int, String, wire.ReviewSide, int, int), String>{};
+
+  @override
+  Future<List<wire.ReviewPlace>> reviewDefinition(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    calls.add(['reviewDefinition', pageId, path, side, line, start]);
+    return reviewPlaces[(pageId, path, side, line, start)] ?? const [];
+  }
+
+  @override
+  Future<String?> reviewHover(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) async {
+    calls.add(['reviewHover', pageId, path, side, line, start]);
+    return reviewHovers[(pageId, path, side, line, start)];
+  }
 
   @override
   Future<wire.ReviewLines> reviewLines(
@@ -963,7 +999,7 @@ class FakeApi implements ServerApi {
         (from - 1).clamp(0, lines.length),
         to.clamp(0, lines.length),
       ),
-      tokens: const [],
+      tokens: reviewTokens[(pageId, path, side)] ?? const [],
     );
   }
 

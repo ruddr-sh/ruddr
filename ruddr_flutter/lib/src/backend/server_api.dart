@@ -331,6 +331,24 @@ abstract interface class ServerApi {
     int to,
   );
 
+  /// `reviews.definition(pageId, path, side, line, start)`.
+  Future<List<wire.ReviewPlace>> reviewDefinition(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  );
+
+  /// `reviews.hover(pageId, path, side, line, start)`.
+  Future<String?> reviewHover(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  );
+
   /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
@@ -790,6 +808,24 @@ class ClientApi implements ServerApi {
     int from,
     int to,
   ) => client.reviews.lines(pageId, path, side, from, to);
+
+  @override
+  Future<List<wire.ReviewPlace>> reviewDefinition(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) => client.reviews.definition(pageId, path, side, line, start);
+
+  @override
+  Future<String?> reviewHover(
+    int pageId,
+    String path,
+    wire.ReviewSide side,
+    int line,
+    int start,
+  ) => client.reviews.hover(pageId, path, side, line, start);
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);

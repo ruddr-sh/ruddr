@@ -12,7 +12,8 @@ import '../support/system.dart';
 // Captures of the review beside round 2's states (A101): its chain state,
 // given the window, a file in place of a chain; its note state, a new note
 // written on lines while another waits to be sent; and its docked state,
-// beside the chat and its lines.
+// beside the chat and its lines. Beside page 4's peek (A102): a name's
+// definition open under its line, the code highlighted.
 
 /// The review as the chain state draws it: the picker's first change
 /// reviewed, the second commit since your review, your note on lines 42 to
@@ -47,6 +48,23 @@ Future<void> showNote(WidgetTester tester) async {
   await tester.tap(inReviewCode(find.text('    _keep(model);')));
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await letPageSettle(tester);
+}
+
+/// The review given the window, the picker's code read by its language,
+/// the definition of model, on line 42, open under the line, as page 4's
+/// peek draws a definition (A102).
+Future<void> showPeek(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf().withCode(
+        ReviewPage.picker,
+        ReviewPage.pickerCode,
+      ),
+    ),
+  );
+  await openReviewExpanded(tester);
+  await ctrlClickWord(tester, '    if (model == state) return;', 'model');
 }
 
 /// The review docked beside Design pages' chat, its card, a commit's line
@@ -142,6 +160,34 @@ void main() {
       await showDocked(tester);
 
       final size = await captureWindow(tester, 'review-docked.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a definition open under the line that names it, its code highlighted, as page 4’s peek draws it, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPeek(tester);
+
+      final size = await captureWindow(tester, 'review-peek.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a definition open under the line that names it, its code highlighted, as page 4’s peek draws it, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPeek(tester);
+
+      final size = await captureWindow(tester, 'review-peek.dark');
 
       expect(size, desktopDrawing);
     },

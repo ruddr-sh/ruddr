@@ -71,6 +71,11 @@ class Motion {
   /// 120 px), as the way to a thread's latest does too.
   static const landingGlide = 120.0;
 
+  /// How long the pointer rests on a review's name before what its
+  /// language says of it shows (A102): a wait, not a motion, so under
+  /// reduced motion too, long enough that crossing the code shows none.
+  static const hoverDelay = Duration(milliseconds: 500);
+
   /// How long Pause all and Resume all are held before they pull (shell.md,
   /// *A handbrake, not a button*): a second, under reduced motion too, as
   /// the hold is no motion but what makes them hard to pull by accident.

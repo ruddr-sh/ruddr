@@ -60,6 +60,9 @@ class FakeBackend implements Backend {
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
+    Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
+    Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
+    Map<ReviewPosition, String> reviewHovers = const {},
     this._machine = const Machine(),
     this.serverRuns,
     Clock? clock,
@@ -95,6 +98,9 @@ class FakeBackend implements Backend {
        _reviews = {...reviews},
        _reviewOpens = {...reviewOpens},
        _reviewFiles = {...reviewFiles},
+       _reviewTokens = {...reviewTokens},
+       _reviewDefinitions = {...reviewDefinitions},
+       _reviewHovers = {...reviewHovers},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -3563,6 +3569,7 @@ class FakeBackend implements Backend {
     if (lines == null || review == null) {
       throw Refused('the review has no $path at its ${side.name}');
     }
+    final tokens = _reviewTokens[(page, path, side)] ?? const {};
     return (
       first: from,
       lines: lines.sublist(
@@ -3570,7 +3577,62 @@ class FakeBackend implements Backend {
         to.clamp(0, lines.length),
       ),
       head: review.head,
+      tokens: {
+        for (final MapEntry(:key, :value) in tokens.entries)
+          if (key >= from && key <= to) key: value,
+      },
     );
+  }
+
+  /// Each review's files' tokens at their ends, by their lines' numbers, as
+  /// a read of their lines gives them (A102); a file of no language has
+  /// none.
+  final Map<(PageId, String, CodeSide), CodeTokens> _reviewTokens;
+
+  /// Where each name of a review's code is defined, by its position, as its
+  /// language's server says (S116); a position with none has none.
+  final Map<ReviewPosition, List<ReviewDefinition>> _reviewDefinitions;
+
+  /// What a review's language's server says of each name, by its position
+  /// (S116); a position with none has nothing.
+  final Map<ReviewPosition, String> _reviewHovers;
+
+  /// Each definition asked for, in order, by its position.
+  final reviewDefinitionsAsked = <ReviewPosition>[];
+
+  /// What a definition's or a hover's answer at a position waits for, while
+  /// it's set, as a slow language server's does.
+  final reviewLanguageHeld = <ReviewPosition, Future<void>>{};
+
+  /// Each hover asked for, in order, by its position.
+  final reviewHoversAsked = <ReviewPosition>[];
+
+  @override
+  Future<List<ReviewDefinition>> reviewDefinition(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async {
+    final at = (page: page, path: path, side: side, line: line, start: start);
+    reviewDefinitionsAsked.add(at);
+    await reviewLanguageHeld[at];
+    return _reviewDefinitions[at] ?? const [];
+  }
+
+  @override
+  Future<String?> reviewHover(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) async {
+    final at = (page: page, path: path, side: side, line: line, start: start);
+    reviewHoversAsked.add(at);
+    await reviewLanguageHeld[at];
+    return _reviewHovers[at];
   }
 
   /// Each chat's state as the server has it now; a chat with none has no

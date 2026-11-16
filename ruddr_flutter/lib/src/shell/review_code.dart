@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
@@ -5,17 +7,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
+import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../theme/motion.dart';
+import '../theme/highlight.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show ChoiceMark;
+import 'message_text.dart';
 import 'review_state.dart';
 
 // A review's code, drawn natively (review.md, *Built in Ruddr*; round 2 of
@@ -62,9 +69,13 @@ sealed class CodeRow {
 /// A file's head in a lens over several files (`.sec-h`): its name and how
 /// many of its changes show.
 final class CodeHead extends CodeRow {
-  const CodeHead(super.file, this.changes);
+  const CodeHead(super.file, this.changes, {this.first});
 
   final int changes;
+
+  /// Its first change that shows, whose symbol it names, as no fold stands
+  /// above it (A102).
+  final ReviewChange? first;
 
   @override
   double get height => codeHeadHeight;
@@ -83,12 +94,16 @@ final class CodeFold extends CodeRow {
     required this.from,
     required this.to,
     required this.oldFrom,
+    this.next,
   });
 
   final CodeSide side;
   final int from;
   final int to;
   final int oldFrom;
+
+  /// The change after it, whose symbol it names (A102).
+  final ReviewChange? next;
 
   /// How many lines it folds.
   int get lines => to - from + 1;
@@ -160,6 +175,62 @@ final class CodeReviewed extends CodeRow {
   Object get id => ('reviewed', change.id);
 }
 
+/// A definition's peek as it opens (A102; page 4's `.peek`): where the name
+/// is defined, and its lines from [first] with their tokens by their
+/// numbers there, an SDK's definition its one line; whether its file is
+/// one of the review's, which Open file shows, and whether its line is in
+/// one of the review's changes, which Go to it in this diff goes to.
+typedef CodePeekRead = ({
+  ReviewDefinition place,
+  int first,
+  List<String> lines,
+  CodeTokens tokens,
+  bool inReview,
+  bool inDiff,
+});
+
+/// A definition's peek under the line that names it, [under], [grown] of
+/// the way (motion.md, *The review*: a peek grows from where it was asked
+/// and folds back there); one row as tall as it has grown, cut at its
+/// foot.
+final class CodePeek extends CodeRow {
+  const CodePeek(super.file, this.read, this.grown, {required this.under});
+
+  final CodePeekRead read;
+  final double grown;
+  final Object under;
+
+  /// How tall it stands open.
+  double get whole => peekHeightOf(read);
+
+  @override
+  double get height => whole * grown;
+
+  @override
+  Object get id => ('peek', under);
+}
+
+/// The peek's room above and under it (`.peek`'s margin), its head
+/// (`.peek-h`), its actions (`.peek-a`), the room under its lines and its
+/// foot (`.peek-f`).
+const _peekTop = 2.0;
+const _peekBottom = 6.0;
+const _peekHead = 28.0;
+const _peekActions = 36.0;
+const _peekLinesFoot = 4.0;
+const _peekFoot = 34.0;
+
+/// How tall [read]'s peek stands open: its head, its actions, its lines and
+/// its foot, which only Go to it in this diff holds.
+double peekHeightOf(CodePeekRead read) =>
+    _peekTop +
+    _peekHead +
+    _peekActions +
+    read.lines.length * codeLineHeight +
+    _peekLinesFoot +
+    (read.inDiff ? _peekFoot : 0) +
+    _peekBottom;
+
 /// What names a reviewed [change] among what the code opened.
 String reviewedKeyOf(ReviewChange change) => 'reviewed:${change.id}';
 
@@ -206,6 +277,7 @@ List<CodeRow> codeRowsOf(
   Map<String, double> folding = const {},
   Map<String, List<String>> opened = const {},
   (String, double)? growing,
+  ({Object under, CodePeekRead read, double grown})? peek,
 }) {
   final rows = <CodeRow>[];
   void linesOf(ReviewFile file, ReviewChange change, {double folded = 0}) {
@@ -215,7 +287,9 @@ List<CodeRow> codeRowsOf(
   }
 
   for (final ReviewSection(:file, :changes) in sections) {
-    if (heads) rows.add(CodeHead(file, changes.length));
+    if (heads) {
+      rows.add(CodeHead(file, changes.length, first: changes.firstOrNull));
+    }
     ReviewChange? before;
     for (final change in changes) {
       if (before != null) {
@@ -250,6 +324,16 @@ List<CodeRow> codeRowsOf(
       before = change;
     }
   }
+  // A definition's peek, under the line that names it while that stands.
+  if (peek != null) {
+    final at = rows.indexWhere((row) => row.id == peek.under);
+    if (at >= 0) {
+      rows.insert(
+        at + 1,
+        CodePeek(rows[at].file, peek.read, peek.grown, under: peek.under),
+      );
+    }
+  }
   return rows;
 }
 
@@ -277,6 +361,7 @@ CodeFold? _foldBetween(
       oldFrom: lastOld == null
           ? (firstOld ?? firstNew) - (firstNew - lastNew - 1)
           : lastOld + 1,
+      next: after,
     );
   }
   if (lastOld != null && firstOld != null && firstOld - lastOld > 1) {
@@ -286,6 +371,7 @@ CodeFold? _foldBetween(
       from: lastOld + 1,
       to: firstOld - 1,
       oldFrom: lastOld + 1,
+      next: after,
     );
   }
   return null;
@@ -302,6 +388,36 @@ List<double> codeOffsetsOf(List<CodeRow> rows) {
   }
   offsets.add(y + codeFoot);
   return offsets;
+}
+
+/// What the code's language reads of it (A102): each file's tokens at both
+/// ends and its changes' symbols, as its language's server read them, and
+/// the tokens of the lines its folds opened, by their file's path and end.
+@immutable
+class CodeLanguage {
+  const CodeLanguage({this.code = const {}, this.opened = const {}});
+
+  final Map<String, ReviewFileCode> code;
+  final Map<(String, CodeSide), CodeTokens> opened;
+
+  /// None read yet: the code draws plain.
+  static const none = CodeLanguage();
+
+  /// [line]'s tokens in [file], at the end it's noted at; none for one not
+  /// read, or of no language.
+  List<CodeToken> tokensOf(ReviewFile file, ReviewLine line) {
+    final side = sideOf(line);
+    final number = numberAt(line, side);
+    if (number == null) return const [];
+    return code[file.path]?.at(side, number) ??
+        opened[(file.path, side)]?[number] ??
+        const [];
+  }
+
+  /// [change]'s enclosing symbol in [file], as `lockUserClock`; none for
+  /// one in none, or not read yet.
+  String? symbolOf(ReviewFile file, ReviewChange? change) =>
+      change == null ? null : code[file.path]?.symbols[change.id];
 }
 
 /// Lines of a file, from [first] to [last] at an end of the review, [side],
@@ -410,10 +526,31 @@ class ReviewCode extends StatefulWidget {
     this.taken,
     this.noting = false,
     this.onRinged,
+    this.language = CodeLanguage.none,
+    this.onName,
+    this.onRest,
+    this.hoverOf,
+    this.peekOf,
   });
+
+  /// Ctrl+click on a name of a line: its definition's peek (A102).
+  final void Function(CodeLine row, CodeToken name)? onName;
+
+  /// Where the pointer rests: a name of a line, which F12 takes to its
+  /// definition; none off every name.
+  final ValueChanged<({CodeLine row, CodeToken name})?>? onRest;
+
+  /// What a name's language says of it, which resting on it shows.
+  final Future<String?> Function(CodeLine row, CodeToken name)? hoverOf;
+
+  /// A definition's peek as the code draws it under its line.
+  final Widget Function(CodePeek peek)? peekOf;
 
   final List<CodeRow> rows;
   final List<double> offsets;
+
+  /// What the code's language reads of it: its tokens and its symbols.
+  final CodeLanguage language;
   final ScrollController scroll;
   final Set<String> marked;
   final Set<String>? bright;
@@ -431,11 +568,222 @@ class ReviewCode extends StatefulWidget {
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-class _ReviewCodeState extends State<ReviewCode> {
+class _ReviewCodeState extends State<ReviewCode>
+    with SingleTickerProviderStateMixin {
   /// Where a drag down the gutter started and where it is, by the rows'
   /// indexes, while it goes.
   int? _from;
   int? _to;
+
+  /// Where the last press went down, which a click on a name reads.
+  Offset? _downAt;
+
+  /// The name the pointer rests on, by its row's id, which holds as rows
+  /// come and go; what the hover shows once its language answers, and on
+  /// which name; what waits the app's hover delay; what puts the hover away
+  /// once the pointer has left both the name and it (A102).
+  ({Object row, CodeToken name})? _restingOn;
+  ({Object row, CodeToken name, String text})? _hover;
+
+  /// Where the hover's name stood when last drawn.
+  Rect _hoverAt = Rect.zero;
+  Timer? _resting;
+  Timer? _leaving;
+  final _hoverPortal = OverlayPortalController();
+  late final _hoverGrowth = AnimationController(vsync: this);
+  late final _hoverGrowing = Motion.curved(_hoverGrowth);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scroll.addListener(_scrolled);
+  }
+
+  @override
+  void didUpdateWidget(ReviewCode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll != widget.scroll) {
+      oldWidget.scroll.removeListener(_scrolled);
+      widget.scroll.addListener(_scrolled);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hoverGrowth.duration = Motion.of(context).short;
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_scrolled);
+    _resting?.cancel();
+    _leaving?.cancel();
+    _hoverGrowing.dispose();
+    _hoverGrowth.dispose();
+    super.dispose();
+  }
+
+  /// The code moved under the pointer: the hover folds away, following its
+  /// name as it goes, and what the pointer rests on is read again as it
+  /// moves.
+  void _scrolled() {
+    if (_restingOn == null && _hover == null) return;
+    _restOn(null);
+    _putHoverAway();
+    if (_hover != null) setState(() {});
+  }
+
+  /// [row]'s text laid out as it's drawn, to tell where a point of it is.
+  TextPainter _painterOf(CodeLine row) => TextPainter(
+    text: TextSpan(
+      text: row.line.text,
+      style: codeLineStyle(Palette.of(context)),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+
+  /// The name of [row]'s line [x] across the code is on; none off its text,
+  /// or off every name.
+  CodeToken? _nameAt(CodeLine row, double x) {
+    final tokens = widget.language.tokensOf(row.file, row.line);
+    if (!tokens.any((token) => token.kind.isName)) return null;
+    final along = x - _gutterEnd;
+    if (along < 0) return null;
+    final painter = _painterOf(row);
+    try {
+      if (along >= painter.width) return null;
+      var at = painter.getPositionForOffset(Offset(along, codeLineHeight / 2));
+      // The code unit the point is over, not the caret nearest it.
+      if (painter.getOffsetForCaret(at, Rect.zero).dx > along) {
+        at = TextPosition(offset: at.offset - 1);
+      }
+      return at.offset < 0 ? null : nameAt(tokens, at.offset);
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  /// Where [name] of the line at row [index] stands in the code, as it's
+  /// scrolled.
+  Rect _rectOf(int index, CodeToken name) {
+    final row = widget.rows[index] as CodeLine;
+    final painter = _painterOf(row);
+    final from = painter.getOffsetForCaret(
+      TextPosition(offset: name.start),
+      Rect.zero,
+    );
+    final to = painter.getOffsetForCaret(
+      TextPosition(offset: name.end),
+      Rect.zero,
+    );
+    painter.dispose();
+    final top =
+        widget.offsets[index] -
+        (widget.scroll.hasClients ? widget.scroll.offset : 0);
+    return Rect.fromLTRB(
+      _gutterEnd + from.dx,
+      top,
+      _gutterEnd + to.dx,
+      top + codeLineHeight,
+    );
+  }
+
+  void _hovered(PointerHoverEvent event) {
+    final at = _rowAt(event.localPosition.dy);
+    final row = at == null ? null : widget.rows[at];
+    final name = row is CodeLine ? _nameAt(row, event.localPosition.dx) : null;
+    _restOn(name == null || row == null ? null : (row: row.id, name: name));
+  }
+
+  /// The line the code shows as row [id]; none once it's gone, as when its
+  /// change folded.
+  CodeLine? _shownLine(Object id) =>
+      switch (widget.rows.where((row) => row.id == id).firstOrNull) {
+        final CodeLine line => line,
+        _ => null,
+      };
+
+  /// The pointer comes to rest on [on], or off every name: after the app's
+  /// hover delay, its language's words on it show under it, and the hover
+  /// on another name goes; off it, the hover goes once the pointer hasn't
+  /// crossed into it.
+  void _restOn(({Object row, CodeToken name})? on) {
+    if (on == _restingOn) return;
+    _restingOn = on;
+    _resting?.cancel();
+    final row = on == null ? null : _shownLine(on.row);
+    widget.onRest?.call(row == null ? null : (row: row, name: on!.name));
+    if (on == null) return _leaveHover();
+    if (_hover case final hover?) {
+      // Back on the name the hover is on: it stays, as it was.
+      if (hover.row == on.row && hover.name == on.name) return _keepHover();
+      _putHoverAway();
+    }
+    final hoverOf = widget.hoverOf;
+    if (hoverOf == null || row == null) return;
+    _resting = Timer(Motion.hoverDelay, () async {
+      final String? said;
+      try {
+        said = await hoverOf(row, on.name);
+      } catch (_) {
+        return;
+      }
+      // Its answer comes for the name still rested on, on a line the code
+      // still shows.
+      if (!mounted ||
+          _restingOn != on ||
+          _shownLine(on.row) == null ||
+          said == null ||
+          said.trim().isEmpty) {
+        return;
+      }
+      _leaving?.cancel();
+      setState(() => _hover = (row: on.row, name: on.name, text: said!));
+      _hoverPortal.show();
+      unawaited(_hoverGrowth.forward(from: 0));
+    });
+  }
+
+  /// The pointer came back to the hover or to its name before it went: it
+  /// stays, growing back whole if it was folding away.
+  void _keepHover() {
+    _leaving?.cancel();
+    if (_hover == null) return;
+    if (_hoverGrowth.status == AnimationStatus.reverse) {
+      unawaited(_hoverGrowth.forward());
+    }
+  }
+
+  /// The pointer left the name: the hover goes after a moment, unless the
+  /// pointer crossed into it, as a tip's does.
+  void _leaveHover() {
+    _leaving?.cancel();
+    if (_hover == null) return;
+    _leaving = Timer(_leaveAfter, _putHoverAway);
+  }
+
+  /// How long the hover waits once the pointer leaves it or its name, as a
+  /// tip does ([Popover]'s), so that it can cross between them.
+  static const _leaveAfter = Duration(milliseconds: 100);
+
+  /// Folds the hover back into its name, as what floats does (motion.md),
+  /// then takes it away, unless it came again meanwhile.
+  void _putHoverAway() {
+    _leaving?.cancel();
+    if (_hover == null || _hoverGrowth.status == AnimationStatus.reverse) {
+      return;
+    }
+    _hoverGrowth.reverse().whenCompleteOrCancel(() {
+      if (!mounted || _hoverGrowth.status != AnimationStatus.dismissed) {
+        return;
+      }
+      _hoverPortal.hide();
+      setState(() => _hover = null);
+    });
+  }
 
   /// The row at [y] down the code, scrolled, or null past them.
   int? _rowAt(double y) {
@@ -484,6 +832,7 @@ class _ReviewCodeState extends State<ReviewCode> {
 
   void _down(PointerDownEvent event) {
     _dragged = false;
+    _downAt = event.localPosition;
     if (event.buttons != kPrimaryButton) return;
     final x = event.localPosition.dx;
     if (x < _boxColumn || x >= _gutterEnd) return;
@@ -511,6 +860,15 @@ class _ReviewCodeState extends State<ReviewCode> {
   /// A click on [row]'s line, past the gutter, or on it with no drag.
   void _tap(CodeLine row) {
     if (_dragged) return;
+    // Ctrl+click on a name goes to its definition, as an editor's go to
+    // definition does; anywhere else on the line it starts a note.
+    if (HardwareKeyboard.instance.isControlPressed &&
+        widget.onName != null &&
+        _downAt != null) {
+      if (_nameAt(row, _downAt!.dx) case final name?) {
+        return widget.onName!(row, name);
+      }
+    }
     if (isIn(row, widget.ringed)) return widget.onRinged?.call();
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
@@ -542,6 +900,7 @@ class _ReviewCodeState extends State<ReviewCode> {
       front: change != null && widget.front == change.id,
       ringed: isIn(row, widget.ringed),
       taken: isIn(row, taken),
+      tokens: widget.language.tokensOf(row.file, row.line),
       onMark: (marked) {
         if (change != null) widget.onMark(change, marked);
       },
@@ -556,6 +915,20 @@ class _ReviewCodeState extends State<ReviewCode> {
     final taken = dragged ?? widget.taken;
     final rows = widget.rows;
     final places = {for (final (at, row) in rows.indexed) row.id: at};
+    // The name the hover is on, found by its row as rows come and go.
+    final hover = _hover;
+    final hoverRow = hover == null ? null : places[hover.row];
+    final hoverAt = hover == null
+        ? Rect.zero
+        : hoverRow == null
+        // Its line gone, it folds away where it stood.
+        ? _hoverAt
+        : _rectOf(hoverRow, hover.name);
+    _hoverAt = hoverAt;
+    // Its line gone, as when its change folded, it goes too.
+    if (hover != null && hoverRow == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _putHoverAway());
+    }
     return Semantics(
       container: true,
       label: "The review's code",
@@ -564,20 +937,47 @@ class _ReviewCodeState extends State<ReviewCode> {
         onPointerMove: _move,
         onPointerUp: _up,
         onPointerCancel: _cancel,
-        child: Unselected(
-          child: ListView.builder(
-            controller: widget.scroll,
-            padding: const EdgeInsets.only(top: codeTop, bottom: codeFoot),
-            itemCount: rows.length,
-            itemExtentBuilder: (index, _) =>
-                index < rows.length ? rows[index].height : null,
-            // Each row's element follows it as rows above it come and go.
-            findChildIndexCallback: (key) =>
-                key is ValueKey<Object> ? places[key.value] : null,
-            itemBuilder: (context, index) => KeyedSubtree(
-              key: ValueKey<Object>(rows[index].id),
-              child: _drawnRow(rows[index], taken),
-            ),
+        child: MouseRegion(
+          onHover: _hovered,
+          onExit: (_) => _restOn(null),
+          child: Stack(
+            children: [
+              Unselected(
+                child: ListView.builder(
+                  controller: widget.scroll,
+                  padding: const EdgeInsets.only(
+                    top: codeTop,
+                    bottom: codeFoot,
+                  ),
+                  itemCount: rows.length,
+                  itemExtentBuilder: (index, _) =>
+                      index < rows.length ? rows[index].height : null,
+                  // Each row's element follows it as rows above it come and
+                  // go.
+                  findChildIndexCallback: (key) =>
+                      key is ValueKey<Object> ? places[key.value] : null,
+                  itemBuilder: (context, index) => KeyedSubtree(
+                    key: ValueKey<Object>(rows[index].id),
+                    child: _drawnRow(rows[index], taken),
+                  ),
+                ),
+              ),
+              // The name the hover is on, which it floats under (A102).
+              Positioned.fromRect(
+                rect: hoverAt,
+                child: Floating(
+                  controller: _hoverPortal,
+                  place: const FloatBelow(gap: 4),
+                  growth: _hoverGrowing,
+                  floating: (context) => MouseRegion(
+                    onEnter: (_) => _keepHover(),
+                    onExit: (_) => _leaveHover(),
+                    child: ReviewHover(hover?.text ?? ''),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -586,13 +986,27 @@ class _ReviewCodeState extends State<ReviewCode> {
 
   /// [row] as the code draws it, [taken] the lines a new note takes.
   Widget _drawnRow(CodeRow row, CodeLines? taken) => switch (row) {
-    final CodeHead head => ReviewHeadRow(head),
+    // Growing from under its line, cut at its foot.
+    final CodePeek peek => ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        minHeight: 0,
+        maxHeight: peek.whole,
+        child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
+      ),
+    ),
+    final CodeHead head => ReviewHeadRow(
+      head,
+      symbol: widget.language.symbolOf(head.file, head.first),
+    ),
     final CodeFold fold => ReviewFoldRow(
       fold,
+      symbol: widget.language.symbolOf(fold.file, fold.next),
       onOpen: () => widget.onOpen(fold),
     ),
     final CodeReviewed reviewed => ReviewFoldRow(
       reviewed,
+      symbol: widget.language.symbolOf(reviewed.file, reviewed.change),
       onOpen: () => widget.onOpen(reviewed),
     ),
     // Growing open, its lines from its top, cut at its foot.
@@ -642,6 +1056,7 @@ class _ReviewCodeState extends State<ReviewCode> {
               opacity: row.folded,
               child: ReviewFoldRow(
                 CodeReviewed(row.file, change),
+                symbol: widget.language.symbolOf(row.file, change),
                 onOpen: () {},
               ),
             ),
@@ -654,9 +1069,12 @@ class _ReviewCodeState extends State<ReviewCode> {
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
 /// and how many of its changes show.
 class ReviewHeadRow extends StatelessWidget {
-  const ReviewHeadRow(this.head, {super.key});
+  const ReviewHeadRow(this.head, {super.key, this.symbol});
 
   final CodeHead head;
+
+  /// Its first change's symbol, once its language read it (A102).
+  final String? symbol;
 
   @override
   Widget build(BuildContext context) {
@@ -684,10 +1102,33 @@ class ReviewHeadRow extends StatelessWidget {
             changesLabel(head.changes),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
+          if (symbol case final symbol?) Flexible(child: CodeSymbol(symbol)),
         ],
       ),
     );
   }
+}
+
+/// A change's enclosing symbol (page 4's `.fold b.mono`), as
+/// `lockUserClock`: in the code's type, its weight, the second ink.
+class CodeSymbol extends StatelessWidget {
+  const CodeSymbol(this.symbol, {super.key});
+
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    symbol,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w500,
+      color: Palette.of(context).ink2,
+    ),
+  );
 }
 
 /// How many changes [count] is, as `3 changes`.
@@ -697,11 +1138,21 @@ String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
 /// reviewed, folded into its divider (page 4's `4 lines, reviewed`): its
 /// chevron and how many, on the surface; a click opens it, [onOpen].
 class ReviewFoldRow extends StatelessWidget {
-  const ReviewFoldRow(this.fold, {super.key, required this.onOpen});
+  const ReviewFoldRow(
+    this.fold, {
+    super.key,
+    required this.onOpen,
+    this.symbol,
+  });
 
   /// A [CodeFold] or a [CodeReviewed].
   final CodeRow fold;
   final VoidCallback onOpen;
+
+  /// The symbol of its change, a reviewed change's own, before its count,
+  /// as page 4 draws it, or the change after a fold's, after its count
+  /// (A102); none until its language read it.
+  final String? symbol;
 
   @override
   Widget build(BuildContext context) {
@@ -715,9 +1166,14 @@ class ReviewFoldRow extends StatelessWidget {
       '$count ${count == 1 ? 'line' : 'lines'}',
       if (reviewed) 'reviewed',
     ].join(', ');
+    final symbol = this.symbol;
     return Semantics(
       button: true,
-      label: words,
+      label: switch (symbol) {
+        null => words,
+        _ when reviewed => '$symbol, $words',
+        _ => '$words, $symbol',
+      },
       excludeSemantics: true,
       onTap: onOpen,
       child: MouseRegion(
@@ -732,10 +1188,14 @@ class ReviewFoldRow extends StatelessWidget {
               spacing: 8,
               children: [
                 Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
+                if (reviewed && symbol != null)
+                  Flexible(child: CodeSymbol(symbol)),
                 Text(
                   words,
                   style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
                 ),
+                if (!reviewed && symbol != null)
+                  Flexible(child: CodeSymbol(symbol)),
               ],
             ),
           ),
@@ -760,6 +1220,7 @@ class ReviewLineRow extends StatelessWidget {
     required this.taken,
     required this.onMark,
     required this.onTap,
+    this.tokens = const [],
   });
 
   final CodeLine row;
@@ -770,6 +1231,10 @@ class ReviewLineRow extends StatelessWidget {
   final bool taken;
   final ValueChanged<bool> onMark;
   final VoidCallback onTap;
+
+  /// Its text's tokens, which draw it highlighted (A102); none draws it
+  /// plain.
+  final List<CodeToken> tokens;
 
   /// How much of their light a reviewed change's lines keep (`.cl.done`).
   static const reviewedLight = .45;
@@ -856,17 +1321,16 @@ class ReviewLineRow extends StatelessWidget {
             opacity: done,
             child: Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: Text(
-                line.text.isEmpty ? ' ' : line.text,
+              child: Text.rich(
+                codeSpan(
+                  line.text.isEmpty ? ' ' : line.text,
+                  tokens,
+                  codeLineStyle(palette),
+                  palette,
+                ),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
-                style: TextStyle(
-                  fontFamily: Fonts.code,
-                  fontSize: 12,
-                  height: codeLineHeight / 12,
-                  color: palette.ink,
-                ),
               ),
             ),
           ),
@@ -894,6 +1358,270 @@ class ReviewLineRow extends StatelessWidget {
                   child: ColoredBox(color: palette.accent),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A desktop line's text (`.cl .t`): the code's type at 12, a line's
+/// height, in code's own ink.
+TextStyle codeLineStyle(Palette palette) => TextStyle(
+  fontFamily: Fonts.code,
+  fontSize: 12,
+  height: codeLineHeight / 12,
+  color: palette.ink,
+);
+
+/// A definition's peek under the line that names it (A102; page 4's
+/// `.peek`): Definition, its file and line, and `this repo` for one of the
+/// review's repository; its actions, Open file for one of the review's
+/// files and Close; its lines, its own on the accent's soft ground; and
+/// Go to it in this diff, at its foot, for a line one of the changes shows.
+/// A card on the surface, outlined and raised, in from the code's left by
+/// its boxes' column.
+class ReviewPeek extends StatelessWidget {
+  const ReviewPeek(
+    this.read, {
+    super.key,
+    required this.onClose,
+    this.onOpenFile,
+    this.onGoTo,
+  });
+
+  final CodePeekRead read;
+  final VoidCallback onClose;
+  final VoidCallback? onOpenFile;
+  final VoidCallback? onGoTo;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final place = read.place;
+    final onGoTo = this.onGoTo;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_boxColumn, _peekTop, 12, _peekBottom),
+      child: Semantics(
+        container: true,
+        label: 'Definition',
+        explicitChildNodes: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(Radii.card),
+            border: Border.all(color: palette.line),
+            boxShadow: Shadows.float(Theme.of(context).brightness),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.card),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: _peekHead,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          'Definition',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            '${place.path}:${place.line}',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: 11.5,
+                              color: palette.ink2,
+                            ),
+                          ),
+                        ),
+                        if (placeInRepository(place))
+                          Text(
+                            'this repo',
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink3,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: _peekActions,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        if (onOpenFile case final onOpenFile?)
+                          Button(
+                            label: 'Open file',
+                            look: ButtonLook.ghost,
+                            small: true,
+                            onPressed: onOpenFile,
+                          ),
+                        Button(
+                          label: 'Close',
+                          look: ButtonLook.ghost,
+                          small: true,
+                          onPressed: onClose,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                for (final (at, line) in read.lines.indexed)
+                  ReviewPeekLine(
+                    number: read.first + at,
+                    text: line,
+                    tokens: read.tokens[read.first + at] ?? const [],
+                    defined: read.first + at == place.line,
+                  ),
+                const SizedBox(height: _peekLinesFoot),
+                if (read.inDiff && onGoTo != null)
+                  Container(
+                    height: _peekFoot,
+                    padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
+                    alignment: Alignment.centerLeft,
+                    decoration: BoxDecoration(
+                      border: PixelBorder.of(
+                        context,
+                        top: BorderSide(color: palette.line),
+                      ),
+                    ),
+                    child: HeadLink(
+                      label: 'Go to it in this diff',
+                      onPressed: onGoTo,
+                      child: Text(
+                        'Go to it in this diff',
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink2,
+                          decoration: TextDecoration.underline,
+                          decorationColor: palette.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A line of a definition's peek (`.peek .cl`): its number, then its text,
+/// highlighted as the code's; the definition's own on the accent's soft
+/// ground (`.cl.at`). Not the code's [ReviewLineRow]: it has no change's
+/// box, no sign and no ground of a change, and its number stands in the
+/// peek's narrower column.
+class ReviewPeekLine extends StatelessWidget {
+  const ReviewPeekLine({
+    super.key,
+    required this.number,
+    required this.text,
+    required this.tokens,
+    required this.defined,
+  });
+
+  final int number;
+  final String text;
+  final List<CodeToken> tokens;
+  final bool defined;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      selected: defined,
+      child: Container(
+        height: codeLineHeight,
+        color: defined ? palette.accentSoft : null,
+        child: Row(
+          children: [
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 40,
+              child: Text(
+                '$number',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: Fonts.code,
+                  fontSize: 11.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: defined ? palette.ink : palette.ink3,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                codeSpan(
+                  text.isEmpty ? ' ' : text,
+                  tokens,
+                  codeLineStyle(palette),
+                  palette,
+                ),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What a name's language says of it, under it as the pointer rests on it
+/// (A102): its Markdown drawn as a message's is, on a card like the
+/// peek's, no wider than [_widest], and no taller than the room under its
+/// name, scrolling what's longer.
+class ReviewHover extends StatelessWidget {
+  const ReviewHover(this.text, {super.key});
+
+  final String text;
+
+  static const _widest = 480.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      container: true,
+      label: 'Hover',
+      explicitChildNodes: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _widest),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(Radii.card),
+            border: Border.all(color: palette.line),
+            boxShadow: Shadows.float(Theme.of(context).brightness),
+          ),
+          // As long as the room under its name lets it be, what's longer
+          // scrolling.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: MessageText(text),
           ),
         ),
       ),
@@ -966,7 +1694,12 @@ class ReviewPhoneCode extends StatelessWidget {
     this.bright,
     this.taken,
     this.list,
+    this.language = CodeLanguage.none,
   });
+
+  /// What the code's language reads of it: its tokens and its symbols, as
+  /// the desktop's code takes them.
+  final CodeLanguage language;
 
   final List<CodeRow> rows;
   final ScrollController scroll;
@@ -997,6 +1730,7 @@ class ReviewPhoneCode extends StatelessWidget {
 
   Widget _lineOf(CodeLine row, double indent) => ReviewPhoneLine(
     row: row,
+    tokens: language.tokensOf(row.file, row.line),
     marked: row.change != null && marked.contains(row.change!.id),
     faded:
         bright != null &&
@@ -1052,14 +1786,26 @@ class ReviewPhoneCode extends StatelessWidget {
 
   /// [row] as the phone's code draws it, [indent] a space of its type.
   Widget _drawnRow(CodeRow row, double indent) => switch (row) {
-    final CodeHead head => ReviewHeadRow(head),
+    CodePeek() => const SizedBox.shrink(),
+    final CodeHead head => ReviewHeadRow(
+      head,
+      symbol: language.symbolOf(head.file, head.first),
+    ),
     final CodeFold fold => SizedBox(
       height: codeFoldHeight,
-      child: ReviewFoldRow(fold, onOpen: () => onOpen(fold)),
+      child: ReviewFoldRow(
+        fold,
+        symbol: language.symbolOf(fold.file, fold.next),
+        onOpen: () => onOpen(fold),
+      ),
     ),
     final CodeReviewed reviewed => SizedBox(
       height: codeFoldHeight,
-      child: ReviewFoldRow(reviewed, onOpen: () => onOpen(reviewed)),
+      child: ReviewFoldRow(
+        reviewed,
+        symbol: language.symbolOf(reviewed.file, reviewed.change),
+        onOpen: () => onOpen(reviewed),
+      ),
     ),
     // Growing open from its divider's height to its lines' whole height,
     // its lines from its top, cut at its foot, as the desktop's grows.
@@ -1103,6 +1849,7 @@ class ReviewPhoneCode extends StatelessWidget {
                 opacity: row.folded,
                 child: ReviewFoldRow(
                   CodeReviewed(row.file, change),
+                  symbol: language.symbolOf(row.file, change),
                   onOpen: () {},
                 ),
               ),
@@ -1222,6 +1969,7 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.onMark,
     required this.onThread,
     required this.onNote,
+    this.tokens = const [],
   });
 
   final CodeLine row;
@@ -1230,6 +1978,10 @@ class ReviewPhoneLine extends StatelessWidget {
   final String? thread;
   final bool taken;
   final double indent;
+
+  /// Its text's tokens, which draw it highlighted, as the desktop's line
+  /// (A102); none draws it plain.
+  final List<CodeToken> tokens;
   final ValueChanged<bool> onMark;
   final ValueChanged<String> onThread;
   final ValueChanged<CodeLines> onNote;
@@ -1336,15 +2088,21 @@ class ReviewPhoneLine extends StatelessWidget {
                           left: spaces * indent,
                           right: 12,
                         ),
-                        child: Text(
-                          text.isEmpty ? ' ' : text,
-                          style: TextStyle(
-                            fontFamily: Fonts.code,
-                            fontSize: ReviewPhoneCode._size,
-                            height:
-                                ReviewPhoneCode._lineHeight /
-                                ReviewPhoneCode._size,
-                            color: palette.ink,
+                        child: Text.rich(
+                          codeSpan(
+                            text.isEmpty ? ' ' : line.text,
+                            tokens,
+                            TextStyle(
+                              fontFamily: Fonts.code,
+                              fontSize: ReviewPhoneCode._size,
+                              height:
+                                  ReviewPhoneCode._lineHeight /
+                                  ReviewPhoneCode._size,
+                              color: palette.ink,
+                            ),
+                            palette,
+                            // Under its own indent, past its spaces.
+                            from: text.isEmpty ? 0 : spaces,
                           ),
                         ),
                       ),

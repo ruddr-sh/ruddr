@@ -2,10 +2,13 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
@@ -811,6 +814,88 @@ void main() {
 
       expect(glided, greaterThan(0.0));
       expect(glided, lessThanOrEqualTo(Motion.landingGlide));
+    },
+  );
+
+  group(
+    'Given Design pages open on the phone, the review of its picker in its chat, its code not read yet by its language, the picker open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets(
+        "when its language's code comes, "
+        "then line 12 draws its keyword in the keywords' colour, under its indent.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          backend.tellReview(
+            backend
+                .reviewOf(ReviewPage.id)!
+                .withCode(ReviewPage.picker, ReviewPage.pickerCode),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            colourOf(
+              tester,
+              codeTextOf('final picked = ref.watch(pickedProvider);'),
+              'final',
+            ),
+            codeColorOf(
+              CodeKind.keyword,
+              Palette.of(tester.element(phoneCode)),
+            ),
+          );
+        },
+      );
+
+      testWidgets("when its language's code comes, "
+          'then no line moves, wrapped ones too.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+        await openOnPhone(tester, 'picker.dart');
+        List<Rect> places() => [
+          for (final line in [
+            'Widget build(BuildContext context, WidgetRef ref) {',
+            'return ModelList(models, picked: picked);',
+            'if (model == state) return;',
+          ])
+            tester.getRect(codeTextOf(line)),
+        ];
+        final before = places();
+
+        backend.tellReview(
+          backend
+              .reviewOf(ReviewPage.id)!
+              .withCode(ReviewPage.picker, ReviewPage.pickerCode),
+        );
+        await letPageSettle(tester);
+
+        expect(places(), before);
+      });
+
+      testWidgets(
+        "when its language's code comes, "
+        'then the fold above its second change names that change’s symbol, PickerView.pick.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          backend.tellReview(
+            backend
+                .reviewOf(ReviewPage.id)!
+                .withCode(ReviewPage.picker, ReviewPage.pickerCode),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            inPhoneCode(find.bySemanticsLabel('26 lines, PickerView.pick')),
+            findsOneWidget,
+          );
+        },
+      );
     },
   );
 }

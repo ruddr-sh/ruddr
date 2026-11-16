@@ -10,6 +10,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
 
 import '../backend/backend.dart';
+import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../theme/form_factor.dart';
@@ -128,9 +129,46 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The folds opened, their lines by their keys, and the head they were
   /// read at; those being read; and the last opened, growing open (S117;
   /// motion.md, as a fold opens).
-  final _opened = <String, ({List<String> lines, String head})>{};
+  final _opened =
+      <
+        String,
+        ({
+          List<String> lines,
+          String head,
+          String path,
+          CodeSide side,
+          CodeTokens tokens,
+        })
+      >{};
   final _reading = <String>{};
   String? _growing;
+
+  /// A definition's peek, under the line that names it, by that line's
+  /// row, at the head it was asked at; growing open as it comes and folding
+  /// back as it goes (A102; motion.md, *The review*).
+  ({
+    Object under,
+    String head,
+    ReviewShows? shows,
+    CodePeekRead read,
+    ReviewFile? file,
+  })?
+  _peek;
+  late final _peekIn = AnimationController(vsync: this)
+    ..addListener(() => setState(() {}));
+  late final _peekInCurved = Motion.curved(_peekIn);
+
+  /// What the code shows, as the last build read it, which a peek stands
+  /// over.
+  ReviewShows? _shown;
+
+  /// How many times a peek was asked for or closed: a definition's reply
+  /// that comes after a later ask, or after Close, opens none.
+  int _peekAsks = 0;
+
+  /// The name the pointer rests on in the code, which F12 takes to its
+  /// definition.
+  ({CodeLine row, CodeToken name})? _restName;
   late final _foldIn = AnimationController(vsync: this, value: 1)
     ..addListener(() => setState(() {}))
     ..addStatusListener(_grown);
@@ -175,6 +213,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The rows the code last laid out, where each starts, and how wide it
   /// was; and the rows as they come to rest, where a pick scrolls to.
   List<CodeRow> _rows = const [];
+
+  /// What the code's language reads of it, as the last build read it
+  /// (A102).
+  CodeLanguage _language = CodeLanguage.none;
   List<double> _offsets = const [codeTop + codeFoot];
   List<CodeRow> _settled = const [];
   List<double> _settledOffsets = const [codeTop + codeFoot];
@@ -195,6 +237,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     super.didChangeDependencies();
     _marginIn.duration = Motion.of(context).medium;
     _foldIn.duration = Motion.of(context).medium;
+    _peekIn.duration = Motion.of(context).medium;
     if (!_listOpenSet) {
       _listOpenSet = true;
       _listOpen = _phone && widget.shows is! PageList;
@@ -285,6 +328,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _marginInCurved.dispose();
     _marginIn.dispose();
     _foldInCurved.dispose();
+    _peekInCurved.dispose();
+    _peekIn.dispose();
     _foldIn.dispose();
     _folds.dispose();
     _focus.dispose();
@@ -341,6 +386,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// margin's levels and the page's are the panel's.
   bool _escape() {
     if (!mounted || !widget.active || _composing) return false;
+    // A peek the code draws, not one over what it no longer shows.
+    if (_peek != null &&
+        _peekIn.status != AnimationStatus.reverse &&
+        _rows.any((row) => row is CodePeek)) {
+      _closePeek();
+      return true;
+    }
     if (pageUpOf(widget.shows, threads: widget.threads) != PageUp.toPages) {
       return false;
     }
@@ -351,6 +403,176 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return true;
     }
     return false;
+  }
+
+  /// Opens the definition of [name], on [row]'s line, in a peek under the
+  /// line, as its language's server says where it is (A102): its lines
+  /// around it, its own marked, or, for one outside the review's
+  /// repository, as the SDK's are, its one line. It grows open from under
+  /// the line, the code gliding to show it whole. A name with no definition
+  /// opens none.
+  Future<void> _openPeek(CodeLine row, CodeToken name) async {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (review == null || number == null) return;
+    final backend = ref.read(backendProvider);
+    final ask = ++_peekAsks;
+    final shows = _shown;
+    // Whether this ask is still the last, and the pane still there.
+    bool asked() => mounted && ask == _peekAsks;
+    try {
+      final places = await backend.reviewDefinition(
+        widget.page,
+        pathAt(row.file, side),
+        side,
+        number,
+        name.start,
+      );
+      final place = places.firstOrNull;
+      if (place == null || !asked()) return;
+      final ({int first, List<String> lines, CodeTokens tokens}) shown;
+      if (placeInRepository(place)) {
+        final read = await backend.reviewLines(
+          widget.page,
+          place.path,
+          place.side,
+          math.max(1, place.line - _peekAbove),
+          place.line + _peekBelow,
+        );
+        shown = (first: read.first, lines: read.lines, tokens: read.tokens);
+      } else {
+        shown = (first: place.line, lines: [place.text], tokens: const {});
+      }
+      if (!asked()) return;
+      final file = review.files
+          .where((file) => pathAt(file, place.side) == place.path)
+          .firstOrNull;
+      final inDiff =
+          file != null &&
+          file.changes.any(
+            (change) => change.lines.any(
+              (line) => numberAt(line, place.side) == place.line,
+            ),
+          );
+      setState(
+        () => _peek = (
+          under: row.id,
+          head: review.head,
+          shows: shows,
+          read: (
+            place: place,
+            first: shown.first,
+            lines: shown.lines,
+            tokens: shown.tokens,
+            inReview: file != null,
+            inDiff: inDiff,
+          ),
+          file: file,
+        ),
+      );
+      unawaited(_peekIn.forward(from: 0));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealPeek());
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while opening a name's definition"),
+        ),
+      );
+    }
+  }
+
+  /// How many lines a peek shows above its definition's, and under it, as
+  /// page 4 draws it.
+  static const _peekAbove = 4;
+  static const _peekBelow = 6;
+
+  /// Glides the code so that the peek stands whole in sight, its line
+  /// staying in sight above it, as it grows open.
+  void _revealPeek() {
+    final peek = _peek;
+    if (!mounted || peek == null || !_scroll.hasClients) return;
+    final at = _settled.indexWhere(
+      (row) => row is CodePeek && row.under == peek.under,
+    );
+    if (at < 1 || at >= _settledOffsets.length) return;
+    final position = _scroll.position;
+    final line = _settledOffsets[at - 1];
+    final foot = _settledOffsets[at] + _settled[at].height;
+    final seen = position.pixels + position.viewportDimension;
+    if (foot <= seen) return;
+    final double to = math.min(
+      foot - position.viewportDimension + codeLineHeight,
+      line - codeLineHeight,
+    );
+    if (to <= position.pixels) return;
+    final glide = Motion.of(context).medium;
+    if (glide == Duration.zero) return _scroll.jumpTo(to);
+    unawaited(_scroll.animateTo(to, duration: glide, curve: Motion.curve));
+  }
+
+  /// Folds the peek back under its line, then takes it away, unless
+  /// another was asked for meanwhile; a definition still on its way opens
+  /// none.
+  void _closePeek() {
+    final closing = ++_peekAsks;
+    if (_peek == null) return;
+    _peekIn.reverse().whenCompleteOrCancel(() {
+      if (mounted && closing == _peekAsks) setState(() => _peek = null);
+    });
+  }
+
+  /// Opens the peek's file in the code, closing the peek.
+  void _openPeekFile() {
+    final file = _peek?.file;
+    if (file == null) return;
+    _closePeek();
+    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+  }
+
+  /// Takes the code to the peek's definition among the changes, its file
+  /// shown, closing the peek.
+  void _goToPeek() {
+    final peek = _peek;
+    final file = peek?.file;
+    if (peek == null || file == null) return;
+    final place = peek.read.place;
+    _closePeek();
+    bool defines(CodeRow row) => switch (row) {
+      CodeLine(:final line) =>
+        row.file.path == file.path && numberAt(line, place.side) == place.line,
+      CodeReviewed(:final change) =>
+        row.file.path == file.path &&
+            change.lines.any(
+              (line) => numberAt(line, place.side) == place.line,
+            ),
+      _ => false,
+    };
+    if (_settled.any(defines)) return _goToRow(defines);
+    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _goToRow(defines);
+    });
+  }
+
+  /// What the language's server says of [name], on [row]'s line, as the
+  /// pointer rests on it.
+  Future<String?> _hoverOf(CodeLine row, CodeToken name) {
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return Future.value();
+    return ref
+        .read(backendProvider)
+        .reviewHover(
+          widget.page,
+          pathAt(row.file, side),
+          side,
+          number,
+          name.start,
+        );
   }
 
   /// Starts a note on [lines], its card opening level with them, the box
@@ -616,7 +838,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       setState(() {
         // What was read at an older head no longer stands.
         _opened.removeWhere((_, value) => value.head != read.head);
-        _opened[key] = (lines: read.lines, head: read.head);
+        _opened[key] = (
+          lines: read.lines,
+          head: read.head,
+          path: fold.file.path,
+          side: fold.side,
+          tokens: read.tokens,
+        );
         _growing = key;
       });
       unawaited(_foldIn.forward(from: 0));
@@ -748,6 +976,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final shows = review == null
         ? null
         : shownOf(review, place, whole: expanded);
+    _shown = shows;
     _scrollFor(shows);
     final sections = review == null || shows == null
         ? const <ReviewSection>[]
@@ -760,6 +989,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       for (final MapEntry(:key, :value) in _opened.entries)
         if (value.head == review?.head) key: value.lines,
     };
+    // What the code's language reads of it: the review's files' code, and
+    // the tokens of the folds opened at this head (A102).
+    final openedTokens = <(String, CodeSide), CodeTokens>{};
+    for (final value in _opened.values) {
+      if (value.head != review?.head || value.tokens.isEmpty) continue;
+      (openedTokens[(value.path, value.side)] ??= {}).addAll(value.tokens);
+    }
+    final language = review == null
+        ? CodeLanguage.none
+        : CodeLanguage(code: review.code, opened: openedTokens);
+    _language = language;
+    // The definition's peek, while it stands at this head over what it was
+    // asked on; once the code shows another, it goes.
+    final peek = switch (_peek) {
+      final peek? when peek.head == review?.head && peek.shows == shows => peek,
+      _ => null,
+    };
+    if (_peek != null && peek == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _peek == null) return;
+        _peekAsks++;
+        _peekIn.value = 0;
+        setState(() => _peek = null);
+      });
+    }
     final rows = codeRowsOf(
       sections,
       heads: shows is! ReviewFileShows,
@@ -771,6 +1025,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final key? => (key, _foldInCurved.value),
         null => null,
       },
+      peek: peek == null
+          ? null
+          : (under: peek.under, read: peek.read, grown: _peekInCurved.value),
     );
     _rows = rows;
     _offsets = codeOffsetsOf(rows);
@@ -780,6 +1037,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       marked: marked,
       unfolded: _unfolded,
       opened: opened,
+      peek: peek == null || _peekIn.status == AnimationStatus.reverse
+          ? null
+          : (under: peek.under, read: peek.read, grown: 1),
     );
     _settledOffsets = codeOffsetsOf(_settled);
     final standing = standingIn(sections, marked, place.at);
@@ -870,6 +1130,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         shows: shows,
         sections: sections,
         marked: marked,
+        language: _language,
         onBack: expanded ? null : places.back,
         onMarkFile: (path) => unawaited(
           _quietly(
@@ -893,6 +1154,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             _markAndGo(review, sections);
             return KeyEventResult.handled;
           }
+          // F12 opens the definition of the name the pointer rests on, as
+          // Ctrl+click on it does (A102).
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.f12) {
+            if (_restName case (:final row, :final name)) {
+              unawaited(_openPeek(row, name));
+              return KeyEventResult.handled;
+            }
+          }
           return KeyEventResult.ignored;
         },
         child: ValueListenableBuilder(
@@ -900,6 +1170,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           builder: (context, rested, _) => ReviewCode(
             rows: rows,
             offsets: _offsets,
+            language: _language,
             scroll: _scroll,
             marked: marked,
             bright: review == null || shows == null
@@ -922,6 +1193,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               places.stand(change.id);
             },
             onOpen: (fold) => unawaited(_open(fold)),
+            onName: (row, name) {
+              _codeFocus.requestFocus();
+              unawaited(_openPeek(row, name));
+            },
+            onRest: (on) => _restName = on,
+            hoverOf: _hoverOf,
+            peekOf: (peek) => ReviewPeek(
+              peek.read,
+              onClose: _closePeek,
+              onOpenFile: peek.read.inReview ? _openPeekFile : null,
+              onGoTo: peek.read.inDiff ? _goToPeek : null,
+            ),
             onRinged: () {
               final note = linesOf(noteOfCard(rested)) != null
                   ? noteOfCard(rested)
@@ -1210,6 +1493,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           shows: shows,
           sections: sections,
           marked: marked,
+          language: _language,
           phone: true,
           onBack: null,
           onMarkFile: (_) {},
@@ -1220,6 +1504,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             rows: rows,
             scroll: _scroll,
             list: _phoneList,
+            language: _language,
             marked: marked,
             bright: review == null || shows == null
                 ? null
@@ -1444,6 +1729,7 @@ class _CodeHead extends StatelessWidget {
     required this.onBack,
     required this.onMarkFile,
     required this.onMarkCommit,
+    this.language = CodeLanguage.none,
     this.phone = false,
   });
 
@@ -1451,6 +1737,10 @@ class _CodeHead extends StatelessWidget {
   final ReviewShows? shows;
   final List<ReviewSection> sections;
   final Set<String> marked;
+
+  /// What the code's language reads of it: a file's first change's symbol,
+  /// which no fold above it names (A102).
+  final CodeLanguage language;
   final VoidCallback? onBack;
   final ValueChanged<String> onMarkFile;
   final ValueChanged<String> onMarkCommit;
@@ -1474,9 +1764,13 @@ class _CodeHead extends StatelessWidget {
     // What shows, strong, then what it holds, cut short together.
     final ({String name, TextStyle style, String rest})? what;
     ({String label, VoidCallback onPressed})? action;
+    String? symbol;
     switch (shows) {
       case ReviewFileShows(:final path):
         final file = review?.fileAt(path);
+        if (sections.firstOrNull case final section?) {
+          symbol = language.symbolOf(section.file, section.changes.firstOrNull);
+        }
         what = (
           name: phone ? file?.name ?? path : path,
           style: strong,
@@ -1541,6 +1835,16 @@ class _CodeHead extends StatelessWidget {
                         children: [
                           TextSpan(text: what.name, style: what.style),
                           TextSpan(text: '  ${what.rest}'),
+                          if (symbol != null)
+                            TextSpan(
+                              text: '  $symbol',
+                              style: TextStyle(
+                                fontFamily: Fonts.mono,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: palette.ink2,
+                              ),
+                            ),
                         ],
                       ),
                       maxLines: 1,

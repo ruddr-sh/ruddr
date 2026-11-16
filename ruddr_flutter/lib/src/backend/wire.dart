@@ -9,6 +9,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/found.dart';
+import '../model/highlight.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -649,6 +650,66 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
       ),
   ]),
   state: reviewStateOf(state),
+);
+
+/// [tokens] of a review's code by their lines' numbers, in their order
+/// along each line, as the app highlights them (S116); a kind the app
+/// doesn't know yet is drawn plain, so it is left out.
+CodeTokens codeTokensOf(List<wire.ReviewToken> tokens) {
+  final lines = <int, List<CodeToken>>{};
+  for (final token in tokens) {
+    final kind = switch (token.kind) {
+      wire.ReviewTokenKind.keyword => CodeKind.keyword,
+      wire.ReviewTokenKind.type => CodeKind.type,
+      wire.ReviewTokenKind.method => CodeKind.method,
+      wire.ReviewTokenKind.variable => CodeKind.variable,
+      wire.ReviewTokenKind.parameter => CodeKind.parameter,
+      wire.ReviewTokenKind.property => CodeKind.property,
+      wire.ReviewTokenKind.namespace => CodeKind.namespace,
+      wire.ReviewTokenKind.string => CodeKind.string,
+      wire.ReviewTokenKind.number => CodeKind.number,
+      wire.ReviewTokenKind.comment => CodeKind.comment,
+      wire.ReviewTokenKind.annotation => CodeKind.annotation,
+      _ => null,
+    };
+    if (kind == null || token.length <= 0) continue;
+    (lines[token.line] ??= []).add(CodeToken(token.start, token.length, kind));
+  }
+  return Map.unmodifiable({
+    for (final MapEntry(:key, :value) in lines.entries)
+      key: List<CodeToken>.unmodifiable(
+        value..sort((a, b) => a.start.compareTo(b.start)),
+      ),
+  });
+}
+
+/// [code] of a review's file as the app highlights it (S116): its tokens at
+/// both ends and its changes' symbols.
+ReviewFileCode reviewCodeOf(wire.ReviewCode code) => ReviewFileCode(
+  base: codeTokensOf(code.oldTokens),
+  head: codeTokensOf(code.newTokens),
+  symbols: Map.unmodifiable(code.symbols),
+);
+
+/// The end of a review [side] names, the head for one the app doesn't know
+/// yet.
+CodeSide codeSideOf(wire.ReviewSide side) =>
+    side == wire.ReviewSide.base ? CodeSide.base : CodeSide.head;
+
+/// [side] of a review as the server names it.
+wire.ReviewSide wireSideOf(CodeSide side) => switch (side) {
+  CodeSide.base => wire.ReviewSide.base,
+  CodeSide.head => wire.ReviewSide.head,
+};
+
+/// [place] where a review's name is defined (S116).
+ReviewDefinition reviewPlaceOf(wire.ReviewPlace place) => (
+  path: place.path,
+  side: codeSideOf(place.side),
+  line: place.line,
+  start: place.start,
+  length: place.length,
+  text: place.text,
 );
 
 /// [state] of a review as its page draws it (S115): a row of a group the app

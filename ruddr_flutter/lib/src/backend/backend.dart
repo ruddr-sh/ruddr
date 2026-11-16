@@ -539,6 +539,28 @@ abstract interface class Backend {
     int to,
   );
 
+  /// Where the name at [start] of line [line] of review [page]'s file at
+  /// [path], at its [side], is defined, as its language's server says
+  /// (S116's reviews.definition): none for a file of no language.
+  Future<List<ReviewDefinition>> reviewDefinition(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
+  /// What the language's server of review [page]'s file at [path] says of
+  /// the name at [start] of its line [line], at its [side], as Markdown
+  /// (S116's reviews.hover); null for nothing.
+  Future<String?> reviewHover(
+    PageId page,
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
   /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
   /// last looked, as they are now, then again after each change: a block
   /// written, dropped or gone, a question or an answer on one, or the mark

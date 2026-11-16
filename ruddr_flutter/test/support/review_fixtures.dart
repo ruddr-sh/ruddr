@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -162,6 +163,148 @@ abstract final class ReviewPage {
         _ => "  // The picker's line $number.",
       },
   ];
+
+  /// The picker's code as Dart's language server reads it (A102): the
+  /// tokens of its changes' lines at both ends, and each change's
+  /// enclosing symbol.
+  static const pickerCode = ReviewFileCode(
+    head: {
+      10: [
+        CodeToken(2, 6, CodeKind.type),
+        CodeToken(9, 5, CodeKind.method),
+        CodeToken(15, 12, CodeKind.type),
+        CodeToken(28, 7, CodeKind.parameter),
+        CodeToken(37, 9, CodeKind.type),
+        CodeToken(47, 3, CodeKind.parameter),
+      ],
+      11: [
+        CodeToken(4, 5, CodeKind.keyword),
+        CodeToken(10, 6, CodeKind.variable),
+        CodeToken(19, 3, CodeKind.parameter),
+        CodeToken(23, 5, CodeKind.method),
+        CodeToken(29, 14, CodeKind.variable),
+      ],
+      12: [
+        CodeToken(4, 5, CodeKind.keyword),
+        CodeToken(10, 6, CodeKind.variable),
+        CodeToken(19, 3, CodeKind.parameter),
+        CodeToken(23, 5, CodeKind.method),
+        CodeToken(29, 14, CodeKind.variable),
+      ],
+      13: [
+        CodeToken(4, 6, CodeKind.keyword),
+        CodeToken(11, 9, CodeKind.type),
+        CodeToken(21, 6, CodeKind.variable),
+        CodeToken(29, 6, CodeKind.parameter),
+        CodeToken(37, 6, CodeKind.variable),
+      ],
+      41: [
+        CodeToken(2, 4, CodeKind.keyword),
+        CodeToken(7, 4, CodeKind.method),
+        CodeToken(12, 5, CodeKind.type),
+        CodeToken(18, 5, CodeKind.parameter),
+      ],
+      42: [
+        CodeToken(4, 2, CodeKind.keyword),
+        CodeToken(8, 5, CodeKind.parameter),
+        CodeToken(17, 5, CodeKind.property),
+        CodeToken(24, 6, CodeKind.keyword),
+      ],
+      43: [
+        CodeToken(4, 5, CodeKind.property),
+        CodeToken(12, 5, CodeKind.parameter),
+      ],
+      44: [
+        CodeToken(4, 5, CodeKind.method),
+        CodeToken(10, 5, CodeKind.parameter),
+      ],
+    },
+    base: {
+      10: [
+        CodeToken(2, 6, CodeKind.type),
+        CodeToken(9, 5, CodeKind.method),
+        CodeToken(15, 12, CodeKind.type),
+        CodeToken(28, 7, CodeKind.parameter),
+        CodeToken(37, 9, CodeKind.type),
+        CodeToken(47, 3, CodeKind.parameter),
+      ],
+      11: [
+        CodeToken(4, 5, CodeKind.keyword),
+        CodeToken(10, 6, CodeKind.variable),
+        CodeToken(19, 3, CodeKind.parameter),
+        CodeToken(23, 5, CodeKind.method),
+        CodeToken(29, 14, CodeKind.variable),
+      ],
+      12: [
+        CodeToken(4, 6, CodeKind.keyword),
+        CodeToken(11, 9, CodeKind.type),
+        CodeToken(21, 6, CodeKind.variable),
+      ],
+      40: [
+        CodeToken(2, 4, CodeKind.keyword),
+        CodeToken(7, 4, CodeKind.method),
+        CodeToken(12, 5, CodeKind.type),
+        CodeToken(18, 5, CodeKind.parameter),
+      ],
+      41: [
+        CodeToken(4, 5, CodeKind.method),
+        CodeToken(10, 5, CodeKind.parameter),
+      ],
+    },
+    symbols: {'c1': 'PickerView.build', 'c2': 'PickerView.pick'},
+  );
+
+  /// The tokens of the picker's lines at the head, as a read of them
+  /// gives: its changes' lines', and the comments its other lines are.
+  static final pickerTokensAtHead = <int, List<CodeToken>>{
+    for (final (at, line) in pickerAtHead.indexed)
+      if (line.startsWith('  //'))
+        at + 1: [CodeToken(2, line.length - 2, CodeKind.comment)],
+    ...pickerCode.head,
+  };
+
+  /// Where `model`, on line 42, is defined: the parameter of `pick`, on
+  /// line 41, a line the picker's second change shows.
+  static const modelDefined = (
+    path: picker,
+    side: CodeSide.head,
+    line: 41,
+    start: 18,
+    length: 5,
+    text: '  void pick(Model model) {',
+  );
+
+  /// Where `Widget`, on line 10, is defined: in Flutter's SDK, outside the
+  /// review's repository.
+  static const widgetDefined = (
+    path: '/sdk/flutter/packages/flutter/lib/src/widgets/framework.dart',
+    side: CodeSide.head,
+    line: 312,
+    start: 15,
+    length: 6,
+    text: 'abstract class Widget extends DiagnosticableTree {',
+  );
+
+  /// What Dart's language server says of `watch`, on line 12.
+  static const watchSaid =
+      '```dart\nT watch<T>(ProviderListenable<T> provider)\n```\n\n'
+      'Returns the value of a provider, and rebuilds as it changes.';
+
+  /// Where each name the picker's tests ask of is defined, by its position.
+  static final definitions = <ReviewPosition, List<ReviewDefinition>>{
+    (page: id, path: picker, side: CodeSide.head, line: 42, start: 8): [
+      modelDefined,
+    ],
+    (page: id, path: picker, side: CodeSide.head, line: 10, start: 2): [
+      widgetDefined,
+    ],
+  };
+
+  /// What the picker's language says of each name, by its position.
+  static final hovers = <ReviewPosition, String>{
+    (page: id, path: picker, side: CodeSide.head, line: 12, start: 23):
+        watchSaid,
+  };
 
   /// The picker's test, added whole by the second commit.
   static const testChange = ReviewChange(
@@ -374,7 +517,9 @@ abstract final class ReviewPage {
   /// with [view] as its thread, [review] as the server reads it, the
   /// picker as its head holds it, and the review's card in the chat with
   /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
-  /// listing its page then, else the server refuses it.
+  /// listing its page then, else the server refuses it. Its language
+  /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
+  /// unless given.
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -382,6 +527,7 @@ abstract final class ReviewPage {
     List<ThreadItem> lines = const [],
     bool listed = true,
     bool opens = true,
+    Map<ReviewPosition, String>? hovers,
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -395,5 +541,8 @@ abstract final class ReviewPage {
     reviews: {id: review ?? reviewOf()},
     reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
     reviewFiles: {(id, picker, CodeSide.head): pickerAtHead},
+    reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
+    reviewDefinitions: definitions,
+    reviewHovers: hovers ?? ReviewPage.hovers,
   );
 }
