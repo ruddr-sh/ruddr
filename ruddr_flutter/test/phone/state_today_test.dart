@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -21,7 +22,8 @@ import '../support/system.dart';
 // upright, the lanes headed by faces, the day narrower so that Next keeps
 // its place at its right, a tap opening a unit as the phone's sheet, a
 // swipe and a pinch moving the day, and Next on the selector showing the
-// queues alone; sideways, the desktop's, with a button for full screen.
+// queues alone; sideways, the desktop's, with a button for full screen,
+// which gives the state the whole screen and hides the phone's bars (L148).
 
 /// Opens Sync v2's state with its team's units on the phone, upright, or
 /// [window] when given, as [phoneSideways].
@@ -44,6 +46,29 @@ Finder get chatAppBar => find.descendant(
   of: find.byType(ChatScreen),
   matching: find.byType(PhoneAppBar),
 );
+
+/// The open chat's composer.
+Finder get chatComposer => find.descendant(
+  of: find.byType(ChatScreen),
+  matching: find.byType(Composer),
+);
+
+/// Where the state's top stands.
+double stateTop(WidgetTester tester) =>
+    tester.getTopLeft(find.byType(StatePanel)).dy;
+
+/// How many of the chat's app bar, the state's strip, the composer and the
+/// state show.
+({int appBar, int strip, int composer, int state}) chatParts() => (
+  appBar: chatAppBar.evaluate().length,
+  strip: stateStrip.evaluate().length,
+  composer: chatComposer.evaluate().length,
+  state: find.byType(StatePanel).evaluate().length,
+);
+
+/// The chat's app bar, the state's strip and the composer back, the state
+/// still open.
+const allBack = (appBar: 1, strip: 1, composer: 1, state: 1);
 
 /// The state's button for full screen, labelled [label]: Expand, or
 /// Collapse while it is.
@@ -370,66 +395,134 @@ void main() {
       );
 
       testWidgets('when you tap Expand, '
-          'then the app bar goes, the strip heading the screen in its place.', (
-        tester,
-      ) async {
+          'then the app bar, the strip and the composer go.', (tester) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
-        final top = tester.getTopLeft(chatAppBar).dy;
 
         await tapAndLetEnd(tester, fullButton('Expand'));
 
         expect(
           (
             appBar: chatAppBar.evaluate().length,
-            strip: tester.getTopLeft(stateStrip).dy,
+            strip: stateStrip.evaluate().length,
+            composer: chatComposer.evaluate().length,
           ),
-          (appBar: 0, strip: top),
+          (appBar: 0, strip: 0, composer: 0),
         );
       });
 
+      testWidgets(
+        'when you tap Expand, '
+        "then the state stands at the screen's top, its row with Mark all read heading it.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+
+          expect(
+            (
+              top: stateTop(tester),
+              readFirst:
+                  tester.getTopLeft(inState(find.text('Mark all read'))).dy <
+                  tester.getTopLeft(find.byType(TodayAndNext)).dy,
+            ),
+            (top: 0.0, readFirst: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you tap Expand, '
+        "then the phone's bars are set to hide, as Android's immersive mode hides them.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+          final modes = systemUiModes(tester);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+
+          expect(modes, [SystemUiMode.immersiveSticky]);
+        },
+      );
+
+      testWidgets(
+        'when you tap Expand and Collapse after it, '
+        'then the app bar, the strip and the composer are back, the state still open.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          await tapAndLetEnd(tester, fullButton('Collapse'));
+
+          expect(chatParts(), allBack);
+        },
+      );
+
       testWidgets('when you tap Expand and Collapse after it, '
-          'then the app bar is back over the strip.', (tester) async {
+          "then the phone's bars are set back to edge to edge.", (
+        tester,
+      ) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
+        final modes = systemUiModes(tester);
 
         await tapAndLetEnd(tester, fullButton('Expand'));
         await tapAndLetEnd(tester, fullButton('Collapse'));
 
-        expect(
-          tester.getBottomLeft(chatAppBar).dy,
-          lessThanOrEqualTo(tester.getTopLeft(stateStrip).dy),
-        );
+        expect(modes, [SystemUiMode.immersiveSticky, SystemUiMode.edgeToEdge]);
       });
 
+      testWidgets(
+        "when you tap Expand and press Android's Back, "
+        'then the app bar, the strip and the composer are back, the state still open.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          await pressBack(tester);
+
+          expect(chatParts(), allBack);
+        },
+      );
+
       testWidgets("when you tap Expand and press Android's Back, "
-          'then the app bar is back, the state still open.', (tester) async {
+          "then the phone's bars are set back to edge to edge.", (
+        tester,
+      ) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
+        final modes = systemUiModes(tester);
 
         await tapAndLetEnd(tester, fullButton('Expand'));
         await pressBack(tester);
 
-        expect(
-          (
-            appBar: chatAppBar.evaluate().length,
-            state: find.byType(StatePanel).evaluate().length,
-          ),
-          (appBar: 1, state: 1),
-        );
+        expect(modes, [SystemUiMode.immersiveSticky, SystemUiMode.edgeToEdge]);
       });
 
-      testWidgets('when you tap Expand and tap the strip, '
-          'then the app bar is back, the state still open.', (tester) async {
+      testWidgets(
+        'when you tap Expand and the phone turns upright, '
+        'then the app bar, the strip and the composer are back, the state still open.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          setWindowSize(tester, phoneDrawing);
+          await tester.pump();
+          await letMotionEnd(tester);
+
+          expect(chatParts(), allBack);
+        },
+      );
+
+      testWidgets('when you tap Expand and the phone turns upright, '
+          "then the phone's bars are set back to edge to edge.", (
+        tester,
+      ) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
+        final modes = systemUiModes(tester);
 
         await tapAndLetEnd(tester, fullButton('Expand'));
-        await tapAndLetEnd(tester, stateStrip);
+        setWindowSize(tester, phoneDrawing);
+        await tester.pump();
+        await letMotionEnd(tester);
 
-        expect(
-          (
-            appBar: chatAppBar.evaluate().length,
-            state: find.byType(StatePanel).evaluate().length,
-          ),
-          (appBar: 1, state: 1),
-        );
+        expect(modes, [SystemUiMode.immersiveSticky, SystemUiMode.edgeToEdge]);
       });
 
       testWidgets(
@@ -463,68 +556,77 @@ void main() {
       });
 
       testWidgets('when you tap Expand and half a short motion passes, '
-          "then the strip is on its way up to the app bar's place.", (
+          "then the state is on its way up to the screen's top.", (
         tester,
       ) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
-        final from = tester.getTopLeft(stateStrip).dy;
-        final to = tester.getTopLeft(chatAppBar).dy;
+        final docked = stateTop(tester);
 
         await tester.tap(fullButton('Expand'));
         await tester.pump();
         await tester.pump(midMotion);
 
-        expect(
-          tester.getTopLeft(stateStrip).dy,
-          inExclusiveRange(to + 1, from - 1),
-        );
+        expect(stateTop(tester), inExclusiveRange(1, docked - 1));
       });
 
+      testWidgets(
+        'when you tap Expand and half a short motion passes, '
+        "then the composer is on its way down out of sight, past the screen's foot.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+          final docked = tester.getTopLeft(chatComposer).dy;
+
+          await tester.tap(fullButton('Expand'));
+          await tester.pump();
+          await tester.pump(midMotion);
+
+          expect(
+            tester.getTopLeft(chatComposer).dy,
+            inExclusiveRange(docked + 1, phoneSideways.height - 1),
+          );
+        },
+      );
+
       testWidgets("when you tap Expand and motion.md's limit passes, "
-          "then the strip stands in the app bar's place.", (tester) async {
+          "then the state stands at the screen's top.", (tester) async {
         await openTodayOnPhone(tester, backend, window: phoneSideways);
-        final to = tester.getTopLeft(chatAppBar).dy;
 
         await tester.tap(fullButton('Expand'));
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(tester.getTopLeft(stateStrip).dy, to);
+        expect(stateTop(tester), 0);
       });
 
       testWidgets(
         'when you tap Expand, Collapse after it and half a short motion passes, '
-        'then the strip is on its way back down to where it stood docked.',
+        'then the state is on its way back down to where it stood docked.',
         (tester) async {
           await openTodayOnPhone(tester, backend, window: phoneSideways);
-          final docked = tester.getTopLeft(stateStrip).dy;
+          final docked = stateTop(tester);
           await tapAndLetEnd(tester, fullButton('Expand'));
-          final full = tester.getTopLeft(stateStrip).dy;
 
           await tester.tap(fullButton('Collapse'));
           await tester.pump();
           await tester.pump(midMotion);
 
-          expect(
-            tester.getTopLeft(stateStrip).dy,
-            inExclusiveRange(full + 1, docked - 1),
-          );
+          expect(stateTop(tester), inExclusiveRange(1, docked - 1));
         },
       );
 
       testWidgets(
         "when you tap Expand, Collapse after it and motion.md's limit passes, "
-        'then the strip stands where it stood docked.',
+        'then the state stands where it stood docked.',
         (tester) async {
           await openTodayOnPhone(tester, backend, window: phoneSideways);
-          final docked = tester.getTopLeft(stateStrip).dy;
+          final docked = stateTop(tester);
           await tapAndLetEnd(tester, fullButton('Expand'));
 
           await tester.tap(fullButton('Collapse'));
           await tester.pump();
           await tester.pump(motionLimit);
 
-          expect(tester.getTopLeft(stateStrip).dy, docked);
+          expect(stateTop(tester), docked);
         },
       );
     },
@@ -554,7 +656,7 @@ void main() {
   testWidgets(
     "Given reduced motion and Sync v2 coming back with its team's units, sideways on the phone, its state open, "
     'when you tap Expand and a frame passes, '
-    "then the strip stands in the app bar's place at once.",
+    "then the state stands at the screen's top at once.",
     (tester) async {
       setReducedMotion(tester);
       await openTodayOnPhone(
@@ -562,20 +664,19 @@ void main() {
         StatePage.backend(state: StatePage.today),
         window: phoneSideways,
       );
-      final to = tester.getTopLeft(chatAppBar).dy;
 
       await tester.tap(fullButton('Expand'));
       await tester.pump();
       await tester.pump();
 
-      expect(tester.getTopLeft(stateStrip).dy, to);
+      expect(stateTop(tester), 0);
     },
   );
 
   testWidgets(
     "Given reduced motion and Sync v2 coming back with its team's units, sideways on the phone, its state full screen, "
     'when you tap Collapse and a frame passes, '
-    'then the strip stands where it stood docked at once.',
+    'then the state stands where it stood docked at once.',
     (tester) async {
       setReducedMotion(tester);
       await openTodayOnPhone(
@@ -583,14 +684,14 @@ void main() {
         StatePage.backend(state: StatePage.today),
         window: phoneSideways,
       );
-      final docked = tester.getTopLeft(stateStrip).dy;
+      final docked = stateTop(tester);
       await tapAndLetEnd(tester, fullButton('Expand'));
 
       await tester.tap(fullButton('Collapse'));
       await tester.pump();
       await tester.pump();
 
-      expect(tester.getTopLeft(stateStrip).dy, docked);
+      expect(stateTop(tester), docked);
     },
   );
 }

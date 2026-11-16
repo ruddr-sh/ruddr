@@ -73,6 +73,7 @@ class StateOverThread extends HookConsumerWidget {
       _ => null,
     };
     final shows = open && state != null && !state.isEmpty;
+    final full = fullStateIn(context, ref, chat.id);
     final duration = Motion.of(context).medium;
     final controller = useAnimationController(
       duration: duration,
@@ -120,6 +121,21 @@ class StateOverThread extends HookConsumerWidget {
             child: child,
           ),
         ),
+        // Full screen, it takes the whole screen: the thread fades out of
+        // sight under its ground, which takes no tap for the thread, and
+        // back in as it comes back (L148).
+        if (shown != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !full,
+              child: AnimatedOpacity(
+                opacity: full ? 1 : 0,
+                duration: duration,
+                curve: Motion.curve,
+                child: ColoredBox(color: Palette.of(context).page),
+              ),
+            ),
+          ),
         if (shown != null)
           // Taller than the thread, it goes under the message box as the
           // thread does: its room reaches a point past the thread's foot,
@@ -216,7 +232,7 @@ class StatePanel extends HookConsumerWidget {
     // In the phone's frame from the desktop's width, as a phone turned
     // sideways, a button at Mark all read's right puts it full screen.
     final sideways = phone && FormFactor.wideOf(context);
-    final full = sideways && ref.watch(fullStateProvider) == chat.id;
+    final full = fullStateIn(context, ref, chat.id);
     // A chat with units draws Today and Next (state.md), and its units'
     // items aren't rows of the list under it: on the desktop a click on a
     // unit opens its item's row there, with its history, and on the phone

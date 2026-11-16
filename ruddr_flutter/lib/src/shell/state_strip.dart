@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -106,10 +107,13 @@ class OpenState extends Notifier<ChatId?> {
 /// The chat whose state shows full screen, if any (state.md, *Today and Next
 /// on the phone*): in the phone's frame from [FormFactor.desktopFrom] wide,
 /// as a phone turned sideways, its button at Mark all read's right puts the
-/// state open over the thread full screen, its app bar gone and its strip
-/// heading it. Its button again, Back, a tap on the strip or the window
-/// narrowing brings it back, and it ends as the state closes or another
-/// opens in its place.
+/// state open over the whole screen, the chat's app bar, its strip and its
+/// composer gone, its row with Mark all read at the screen's top, and the
+/// phone's own bars hidden as Android's immersive mode hides them, a swipe
+/// from an edge showing them for a moment (the owner, 2026-11-16; L148).
+/// Its button again, Back or the window narrowing brings it back, the
+/// phone's bars too, and it ends as the state closes or another opens in
+/// its place.
 final fullStateProvider = NotifierProvider<FullState, ChatId?>(FullState.new);
 
 class FullState extends Notifier<ChatId?> {
@@ -117,6 +121,16 @@ class FullState extends Notifier<ChatId?> {
   ChatId? build() {
     ref.listen(openStateProvider, (_, open) {
       if (open != state) state = null;
+    });
+    // The phone's bars hide as the state goes full screen, and come back,
+    // edge to edge as the app draws, as it comes back, whichever way.
+    listenSelf((was, full) {
+      if ((was == null) == (full == null)) return;
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          full == null ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+        ),
+      );
     });
     return null;
   }
@@ -127,6 +141,13 @@ class FullState extends Notifier<ChatId?> {
   /// Comes back from full screen, as Back or a narrowing window does.
   void leave() => state = null;
 }
+
+/// Whether [chat]'s state shows full screen in [context] ([fullStateProvider]):
+/// put so, in the phone's frame from [FormFactor.desktopFrom] wide.
+bool fullStateIn(BuildContext context, WidgetRef ref, ChatId chat) =>
+    FormFactor.of(context) == FormFactor.phone &&
+    FormFactor.wideOf(context) &&
+    ref.watch(fullStateProvider) == chat;
 
 /// The item a chat's state opened at, its history showing ([OpenState.openAt]):
 /// the chat and the item's id, until the state opens from its strip again.

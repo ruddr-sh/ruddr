@@ -42,10 +42,10 @@ import 'app_bar.dart';
 /// words turning into icons before its title is cut short, then its team's
 /// faces, then ⋮ (the owner, 2026-11-15; L140). With the chat's state open
 /// over its thread, Back closes it, and the next Back leaves the chat. Put
-/// full screen from that width, the state takes the app bar's place too,
-/// its strip heading the screen, until its button again, Back, or the
-/// window narrowing brings it back (state.md, *Today and Next on the
-/// phone*).
+/// full screen from that width, the state takes the whole screen, the app
+/// bar, the strip and the composer gone and the phone's bars hidden, until
+/// its button again, Back, or the window narrowing brings it back
+/// (state.md, *Today and Next on the phone*; L148).
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({
     super.key,
@@ -208,19 +208,18 @@ class ChatScreen extends ConsumerWidget {
     // agent's screen does, and its body gives way under them.
     return LeastHeight(
       least:
-          (full ? 0 : PhoneAppBar.height) +
+          (full ? 0 : PhoneAppBar.height + StateStrip.height) +
           doorsHeight +
-          StateStrip.height +
           keyboard,
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Its state full screen, the app bar slides up out of sight and
-            // the strip heads the screen, the state gliding up under it; it
-            // slides back down as the state comes back (motion.md, *The
-            // state and the team strip*).
+            // Its state full screen, the app bar slides up out of sight, the
+            // strip with it, and the state glides up to the screen's top;
+            // they slide back down as the state comes back (motion.md, *The
+            // state and the team strip*; L148).
             Fold(slides: true, child: full ? null : appBar),
             // Its doors in a row of their own: the team's faces at its
             // start, which open its team as a sheet, and Pages, Threads and
@@ -250,7 +249,7 @@ class ChatScreen extends ConsumerWidget {
             // border, or that border alone (the quiet page's phone, Chat).
             // While it's open, Back closes it, as Back closes what's over a
             // screen, and the next Back leaves the chat; full screen, Back
-            // first brings it back under the app bar.
+            // first brings it back under the app bar, its strip with it.
             if (draft == null)
               PopScope(
                 canPop: !stateOpen,
@@ -262,7 +261,10 @@ class ChatScreen extends ConsumerWidget {
                     ref.read(openStateProvider.notifier).close();
                   }
                 },
-                child: StateStrip(chat: chat.id, rule: true),
+                child: Fold(
+                  slides: true,
+                  child: full ? null : StateStrip(chat: chat.id, rule: true),
+                ),
               )
             else ...[
               // A new chat's chips, the app's own at the phone's size, in a

@@ -653,7 +653,19 @@ class ChatBody extends ConsumerWidget {
       child: CustomMultiChildLayout(
         delegate: _ComposerUnderThread(),
         children: [
-          LayoutId(id: _ChatPart.composer, child: foot),
+          // Its state full screen on a phone turned sideways, the composer
+          // slides down out of sight as the thread's room takes its place,
+          // and back up as the state comes back (L148); what it held stays
+          // in its draft.
+          LayoutId(
+            id: _ChatPart.composer,
+            child: Fold(
+              cutsOpen: false,
+              child: draft == null && fullStateIn(context, ref, chat.id)
+                  ? null
+                  : foot,
+            ),
+          ),
           LayoutId(id: _ChatPart.thread, child: thread),
         ],
       ),

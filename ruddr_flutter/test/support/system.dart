@@ -1,5 +1,27 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// The modes the app sets the phone's own bars to from now until the test
+/// ends, in order, as `SystemChrome.setEnabledSystemUIMode` sends them to
+/// the system: immersive as they hide, edge to edge as they come back.
+List<SystemUiMode> systemUiModes(WidgetTester tester) {
+  final modes = <SystemUiMode>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+      modes.add(
+        SystemUiMode.values.firstWhere(
+          (mode) => mode.toString() == call.arguments,
+        ),
+      );
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return modes;
+}
 
 /// Sets the system's theme, which the app follows, until the test ends.
 void setSystemBrightness(WidgetTester tester, Brightness brightness) {
