@@ -1,0 +1,20 @@
+### A change you marked reviewed in a review (S115; review.md, Built in
+### Ruddr): kept by its file and its content ([ReviewChange.id]), so a new
+### head keeps marked each change it didn't touch, and the changes it
+### touched come back to review.
+class: ReviewMark
+serverOnly: true
+table: review_mark
+fields:
+  ### The review's page's row.
+  pageId: int
+  ### The change's file, as the review's head names it.
+  path: String
+  ### The change's id: its file and content's.
+  change: String
+  ### When you marked it, in UTC.
+  markedAt: DateTime
+indexes:
+  review_mark_change_idx:
+    fields: pageId, change
+    unique: true

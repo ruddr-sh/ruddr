@@ -105,6 +105,14 @@ projects:
   - setColor:
   - folders:
   - complete:
+reviews:
+  - open:
+  - openFor:
+  - get:
+  - mark:
+  - markFile:
+  - markCommit:
+  - seen:
 roles:
   - list:
   - role:

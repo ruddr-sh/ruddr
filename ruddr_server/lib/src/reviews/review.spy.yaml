@@ -1,0 +1,40 @@
+### A review's row (S115; SPEC §27; review.md, Built in Ruddr), beside its
+### page, a page of the review kind: what it reads and where, the commits
+### its changes run between, and the head you last looked at. Its files,
+### commits and changes are read from git each time its head moves, never
+### kept; its marks are its `review_mark` rows.
+class: Review
+serverOnly: true
+table: review
+fields:
+  ### Its page's row.
+  pageId: int
+  source: ReviewSource
+  ### The repository's folder it's read in: for a chat's branch, the
+  ### folder of the chat that opened it, where nothing is written; for a
+  ### PR, the server's clone of its repository, `reviews/<host>/<owner>/
+  ### <repository>` in the data directory.
+  folder: String
+  ### The branch it follows: the chat's, or the PR's head branch.
+  branch: String
+  ### The branch it's against: the repository's default branch, or the
+  ### PR's base branch.
+  baseBranch: String
+  ### A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
+  url: String?
+  ### A PR's title, as GitHub gives it.
+  title: String?
+  ### A PR's worktree at its head, in the server's clone's `.ruddr/`.
+  worktree: String?
+  ### Where its changes start: the commit where its branch left the one
+  ### it's against (their merge base), as GitHub diffs a PR.
+  base: String
+  ### The commit its branch is at, as last read.
+  head: String
+  ### The head you last looked at (Seen); null before your first Seen,
+  ### while nothing is since your review.
+  seenHead: String?
+indexes:
+  review_page_idx:
+    fields: pageId
+    unique: true

@@ -110,6 +110,14 @@ final class ReviewWorktrees {
     () => _prepare(cwd, 'land-${name.toLowerCase()}', at, patches, index: true),
   );
 
+  /// The worktree a PR's review reads its code in (S115), as
+  /// `<repository>/.ruddr/<name>` in the server's clone [cwd], made or
+  /// reset detached at [at]. Returns its path.
+  ///
+  /// Throws [ReviewWorktreeException] as [prepare] does.
+  Future<String> prepareAt(String cwd, String name, String at) =>
+      _locked(() => _prepare(cwd, name, at, const []));
+
   /// Removes land [name]'s worktree of [cwd]'s repository, if any.
   Future<void> removeLand(String cwd, String name) =>
       _locked(() => _remove(cwd, 'land-${name.toLowerCase()}'));

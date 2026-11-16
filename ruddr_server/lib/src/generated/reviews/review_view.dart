@@ -1,0 +1,212 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_commit.dart' as _iahb1qze;
+import '../reviews/review_file.dart' as _im9tu9vl;
+import '../reviews/review_source.dart' as _ip9be2jv;
+
+/// A review as the app draws it (S115; review.md, Built in Ruddr): its
+/// files and their changes, its commits, read from git between its base
+/// and its head. What moves without a new head, marks and groups, is its
+/// [ReviewState].
+abstract class ReviewView
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewView._({
+    required this.pageId,
+    required this.source,
+    this.url,
+    this.title,
+    required this.branch,
+    required this.baseBranch,
+    required this.base,
+    required this.head,
+    required this.files,
+    required this.commits,
+  });
+
+  factory ReviewView({
+    required int pageId,
+    required _ip9be2jv.ReviewSource source,
+    String? url,
+    String? title,
+    required String branch,
+    required String baseBranch,
+    required String base,
+    required String head,
+    required List<_im9tu9vl.ReviewFile> files,
+    required List<_iahb1qze.ReviewCommit> commits,
+  }) = _ReviewViewImpl;
+
+  factory ReviewView.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewView(
+      pageId: jsonSerialization['pageId'] as int,
+      source: _ip9be2jv.ReviewSource.fromJson(
+        (jsonSerialization['source'] as String),
+      ),
+      url: jsonSerialization['url'] as String?,
+      title: jsonSerialization['title'] as String?,
+      branch: jsonSerialization['branch'] as String,
+      baseBranch: jsonSerialization['baseBranch'] as String,
+      base: jsonSerialization['base'] as String,
+      head: jsonSerialization['head'] as String,
+      files: _i9eg9cwp.Protocol().deserialize<List<_im9tu9vl.ReviewFile>>(
+        jsonSerialization['files'],
+      ),
+      commits: _i9eg9cwp.Protocol().deserialize<List<_iahb1qze.ReviewCommit>>(
+        jsonSerialization['commits'],
+      ),
+    );
+  }
+
+  /// Its page's row.
+  int pageId;
+
+  _ip9be2jv.ReviewSource source;
+
+  /// A PR's URL; null for a chat's branch.
+  String? url;
+
+  /// A PR's title; null for a chat's branch.
+  String? title;
+
+  /// The branch it follows, and the one it's against.
+  String branch;
+
+  String baseBranch;
+
+  /// The commits its changes run between: where its branch left the one
+  /// it's against, and its head.
+  String base;
+
+  String head;
+
+  /// Each changed file, in git's order, the generated ones among them,
+  /// marked so.
+  List<_im9tu9vl.ReviewFile> files;
+
+  /// Its commits, oldest first.
+  List<_iahb1qze.ReviewCommit> commits;
+
+  /// Returns a shallow copy of this [ReviewView]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewView copyWith({
+    int? pageId,
+    _ip9be2jv.ReviewSource? source,
+    String? url,
+    String? title,
+    String? branch,
+    String? baseBranch,
+    String? base,
+    String? head,
+    List<_im9tu9vl.ReviewFile>? files,
+    List<_iahb1qze.ReviewCommit>? commits,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewView',
+      'pageId': pageId,
+      'source': source.toJson(),
+      if (url != null) 'url': url,
+      if (title != null) 'title': title,
+      'branch': branch,
+      'baseBranch': baseBranch,
+      'base': base,
+      'head': head,
+      'files': files.toJson(valueToJson: (v) => v.toJson()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewView',
+      'pageId': pageId,
+      'source': source.toJson(),
+      if (url != null) 'url': url,
+      if (title != null) 'title': title,
+      'branch': branch,
+      'baseBranch': baseBranch,
+      'base': base,
+      'head': head,
+      'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ReviewViewImpl extends ReviewView {
+  _ReviewViewImpl({
+    required int pageId,
+    required _ip9be2jv.ReviewSource source,
+    String? url,
+    String? title,
+    required String branch,
+    required String baseBranch,
+    required String base,
+    required String head,
+    required List<_im9tu9vl.ReviewFile> files,
+    required List<_iahb1qze.ReviewCommit> commits,
+  }) : super._(
+         pageId: pageId,
+         source: source,
+         url: url,
+         title: title,
+         branch: branch,
+         baseBranch: baseBranch,
+         base: base,
+         head: head,
+         files: files,
+         commits: commits,
+       );
+
+  /// Returns a shallow copy of this [ReviewView]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewView copyWith({
+    int? pageId,
+    _ip9be2jv.ReviewSource? source,
+    Object? url = _Undefined,
+    Object? title = _Undefined,
+    String? branch,
+    String? baseBranch,
+    String? base,
+    String? head,
+    List<_im9tu9vl.ReviewFile>? files,
+    List<_iahb1qze.ReviewCommit>? commits,
+  }) {
+    return ReviewView(
+      pageId: pageId ?? this.pageId,
+      source: source ?? this.source,
+      url: url is String? ? url : this.url,
+      title: title is String? ? title : this.title,
+      branch: branch ?? this.branch,
+      baseBranch: baseBranch ?? this.baseBranch,
+      base: base ?? this.base,
+      head: head ?? this.head,
+      files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
+      commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

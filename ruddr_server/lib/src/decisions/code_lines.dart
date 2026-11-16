@@ -30,9 +30,11 @@ Future<List<DecisionCode>> codeLinesOf(
 /// A reference's lines: `N`, or `N-M` with a hyphen or an en dash.
 final _range = RegExp(r'^([1-9][0-9]*)(?:[-–]([1-9][0-9]*))?$');
 
-/// [reference]'s first line's number and its lines, as the file in
-/// [folder] has them; null when it gets none ([codeLinesOf]).
-Future<(int, List<String>)?> _linesOf(String reference, String folder) async {
+/// The file and lines [reference] names, `path:N` or `path:N-M`, a hyphen
+/// or an en dash between its lines, each part trimmed: a decision's code
+/// reference, and a review's note on lines (S115); null for one that
+/// names no file's lines, or whose lines end before they start.
+({String path, int first, int last})? fileLinesOf(String reference) {
   final colon = reference.lastIndexOf(':');
   if (colon <= 0) return null;
   final range = _range.firstMatch(reference.substring(colon + 1).trim());
@@ -41,6 +43,16 @@ Future<(int, List<String>)?> _linesOf(String reference, String folder) async {
   final last = int.parse(range[2] ?? range[1]!);
   if (last < first) return null;
   final path = reference.substring(0, colon).trim();
+  if (path.isEmpty) return null;
+  return (path: path, first: first, last: last);
+}
+
+/// [reference]'s first line's number and its lines, as the file in
+/// [folder] has them; null when it gets none ([codeLinesOf]).
+Future<(int, List<String>)?> _linesOf(String reference, String folder) async {
+  final named = fileLinesOf(reference);
+  if (named == null) return null;
+  final (:path, :first, :last) = named;
   final String root;
   final String file;
   try {

@@ -1,0 +1,20 @@
+### One change of a review's file (S115): a hunk of its diff, with three
+### lines around it, both ends' line numbers on each line.
+class: ReviewChange
+fields:
+  ### Its id, from its file and its lines, those around it too, never
+  ### their numbers: a mark's ([ReviewMark.change]), so a head that
+  ### didn't touch it keeps it, wherever its lines moved to; two changes
+  ### alike in those too take as many lines above them as tell them apart.
+  id: String
+  ### Where it starts at the base and at the head, and how many lines it
+  ### holds at each, as its hunk's head says; 0 and 0 for one with no
+  ### lines.
+  oldStart: int
+  oldCount: int
+  newStart: int
+  newCount: int
+  lines: List<ReviewLine>
+  ### The commits that wrote its lines, oldest first: its own commits'
+  ### lens, by blame over the review's commits.
+  commits: List<String>

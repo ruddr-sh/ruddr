@@ -58,6 +58,7 @@ import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
+import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
 import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
@@ -71,6 +72,8 @@ import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
+    as _ishh68tx;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
     as _i0b319y5;
@@ -1639,6 +1642,117 @@ class EndpointProjects extends _isc.EndpointRef {
       );
 }
 
+/// The reviews (S115; SPEC §27; review.md, Built in Ruddr): each a page of
+/// its chat, of the review kind, its notes the page's (`pages.note`,
+/// `write`, `setNotes`, `sendNotes`, `resolveNote`), answered with `ruddr
+/// note reply`. The app opens one for a chat's branch, follows it, marks its
+/// changes and says Seen; an agent opens one with `ruddr review open`,
+/// its call carrying its token. Errors are [AgentException]s; a token of no
+/// live chat is `unauthorized`.
+/// {@category Endpoint}
+class EndpointReviews extends _isc.EndpointRef {
+  EndpointReviews(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'reviews';
+
+  /// Review, in chat [chatId]'s header: opens the review of its branch
+  /// against its repository's default branch on it, once the branch has a
+  /// commit beyond it, or brings back the one open. Returns its page. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<_i2vynv2w.Page> open(int chatId) =>
+      caller.callServerEndpoint<_i2vynv2w.Page>(
+        'reviews',
+        'open',
+        {'chatId': chatId},
+      );
+
+  /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
+  /// or with none of the caller's branch, on the caller's chat. Returns the
+  /// CLI's line, as `review-picker · review`.
+  _ida.Future<String> openFor(
+    String token,
+    String? url,
+  ) => caller.callServerEndpoint<String>(
+    'reviews',
+    'openFor',
+    {
+      'token': token,
+      'url': url,
+    },
+  );
+
+  /// Review [pageId], its page's id: a snapshot of its files, changes and
+  /// commits, with its state; then each new head, read again in place, and
+  /// each move of its state.
+  _ida.Stream<_ishh68tx.ReviewEvent> get(int pageId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ishh68tx.ReviewEvent>,
+        _ishh68tx.ReviewEvent
+      >(
+        'reviews',
+        'get',
+        {'pageId': pageId},
+        {},
+      );
+
+  /// Marks [changes] of review [pageId] reviewed, or with [marked] false
+  /// takes their marks back, by their ids. An agent's process is refused.
+  _ida.Future<void> mark(
+    int pageId,
+    List<String> changes,
+    bool marked,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'mark',
+    {
+      'pageId': pageId,
+      'changes': changes,
+      'marked': marked,
+    },
+  );
+
+  /// Marks each change of the file at [path] in review [pageId], as [mark]
+  /// does. An agent's process is refused.
+  _ida.Future<void> markFile(
+    int pageId,
+    String path,
+    bool marked,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'markFile',
+    {
+      'pageId': pageId,
+      'path': path,
+      'marked': marked,
+    },
+  );
+
+  /// Marks each change of review [pageId] that commit [sha] wrote lines
+  /// in, as [mark] does. An agent's process is refused.
+  _ida.Future<void> markCommit(
+    int pageId,
+    String sha,
+    bool marked,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'markCommit',
+    {
+      'pageId': pageId,
+      'sha': sha,
+      'marked': marked,
+    },
+  );
+
+  /// Seen: review [pageId]'s head is the one you last looked at, so the
+  /// commits since your review start after it.
+  _ida.Future<void> seen(int pageId) => caller.callServerEndpoint<void>(
+    'reviews',
+    'seen',
+    {'pageId': pageId},
+  );
+}
+
 /// The roles a new chat can start in, for New chat's role chip (SPEC §19),
 /// and Roles and teams (S101; agents.md, Templates): roles and team
 /// templates in two places, a project's own, in its repository, and yours
@@ -2665,6 +2779,7 @@ class Client extends _isc.ServerpodClientShared {
     pages = EndpointPages(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
+    reviews = EndpointReviews(this);
     roles = EndpointRoles(this);
     state = EndpointState(this);
     team = EndpointTeam(this);
@@ -2696,6 +2811,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointProjects projects;
 
+  late final EndpointReviews reviews;
+
   late final EndpointRoles roles;
 
   late final EndpointState state;
@@ -2720,6 +2837,7 @@ class Client extends _isc.ServerpodClientShared {
     'pages': pages,
     'notes': notes,
     'projects': projects,
+    'reviews': reviews,
     'roles': roles,
     'state': state,
     'team': team,

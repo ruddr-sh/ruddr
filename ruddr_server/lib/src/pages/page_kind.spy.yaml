@@ -1,0 +1,14 @@
+### What a page is (S115): its agent's own file, or a review of its chat,
+### which has no file (review.md, Built in Ruddr).
+enum: PageKind
+serialized: byName
+default: unknown
+values:
+  ### Its agent's file in its repository, put on its chat by
+  ### `ruddr page open`, a version of it each publish.
+  - file
+  ### A review of a chat's branch or a PR (S115): its files and commits,
+  ### read from git and gh, its row's `review` beside it; it has no file
+  ### and no versions, and its notes are on lines.
+  - review
+  - unknown

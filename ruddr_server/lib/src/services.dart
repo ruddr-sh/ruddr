@@ -192,6 +192,10 @@ abstract final class RuddrServices {
   /// before `run` set the decisions up.
   static PageService get pages => decisions.pages;
 
+  /// The reviews (§27; S115), which go with the pages. Throws
+  /// [StateError] before `run` set the decisions up.
+  static ReviewService get reviews => decisions.reviews;
+
   static ThreadService? _threads;
 
   /// The chats' threads (S94). Throws [StateError] before `run` set them

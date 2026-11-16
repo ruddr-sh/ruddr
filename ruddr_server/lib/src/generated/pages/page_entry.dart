@@ -123,13 +123,18 @@ abstract class PageEntry
   /// its number.
   int? version;
 
-  /// A note's element, as the app's path finds it on the page.
+  /// A note's element, as the app's path finds it on the page. A review's
+  /// note's file and lines at its commit (S115), as
+  /// `lib/src/sync_streams.dart:58-60`.
   String? path;
 
-  /// A note's element's text, as the page showed it.
+  /// A note's element's text, as the page showed it. A review's note's
+  /// lines' text at its commit, as the server read them (S115).
   String? element;
 
   /// A note's page address with its state, as `#d-card`; null for none.
+  /// A review's note's commit, the one it was written on, and a commit's
+  /// (S115).
   String? address;
 
   /// Your words in a note or a write, or a reply's Markdown.

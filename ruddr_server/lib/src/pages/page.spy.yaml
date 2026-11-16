@@ -15,14 +15,18 @@ fields:
   ### The chat that holds it, whose agent its notes go to and answers
   ### them: the one that opened it, or opened it again last.
   chatId: int
+  ### A file's page, or a review (S115), which has no file and no
+  ### versions.
+  kind: PageKind, default=file
   ### Its file, as its path from the repository's root, as
   ### `design/decisions/index.html`: an HTML file, or a Markdown one, as
   ### `docs/features/threads.md`, which the server draws as a page (S93).
+  ### Empty for a review (S115).
   file: String
   ### Its folder, from the data directory: `pages/<project>/<topic>`.
   folder: String
   ### Its latest version's number: `v<N>/` in its folder, 1 as opened, one
-  ### more each publish.
+  ### more each publish; 0 for a review, which has none (S115).
   latestVersion: int
   ### When its agent opened it, in UTC.
   openedAt: DateTime

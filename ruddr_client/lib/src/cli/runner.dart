@@ -10,6 +10,7 @@ import 'command.dart';
 import 'decision.dart';
 import 'note.dart';
 import 'page.dart';
+import 'review.dart';
 import 'savings.dart';
 import 'state.dart';
 import 'thread.dart';
@@ -34,6 +35,7 @@ final class RuddrCommandRunner
       DecisionCommand(context),
       PageCommand(context),
       NoteCommand(context),
+      ReviewCommand(context),
       ThreadCommand(context),
       StateCommand(context),
       UnitCommand(context),

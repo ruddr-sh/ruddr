@@ -1,0 +1,13 @@
+### A line of a review's change (S115).
+class: ReviewLine
+fields:
+  kind: ReviewLineKind
+  ### Its number at the base: null for an added line.
+  oldLine: int?
+  ### Its number at the head: null for a removed line.
+  newLine: int?
+  text: String
+  ### The commit that wrote it, an added line's, or removed it, a
+  ### removed line's; null for a line around the change, or one blame
+  ### gives to none of the review's commits.
+  commit: String?

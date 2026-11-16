@@ -1,0 +1,12 @@
+### What a review reads (S115; review.md, Built in Ruddr).
+enum: ReviewSource
+serialized: byName
+default: unknown
+values:
+  ### A chat's branch against its repository's default branch, read from
+  ### the chat's own folder.
+  - branch
+  ### A pull request on GitHub, by its URL: its head, base and commits
+  ### through gh, its code fetched into the server's clone.
+  - pr
+  - unknown

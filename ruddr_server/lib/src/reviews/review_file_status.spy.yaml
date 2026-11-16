@@ -1,0 +1,11 @@
+### What happened to a review's file (S115).
+enum: ReviewFileStatus
+serialized: byName
+default: unknown
+values:
+  - added
+  - changed
+  - removed
+  ### Moved from [ReviewFile.from], its content changed or not.
+  - renamed
+  - unknown

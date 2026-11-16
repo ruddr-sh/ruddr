@@ -1,0 +1,25 @@
+### A review as the app draws it (S115; review.md, Built in Ruddr): its
+### files and their changes, its commits, read from git between its base
+### and its head. What moves without a new head, marks and groups, is its
+### [ReviewState].
+class: ReviewView
+fields:
+  ### Its page's row.
+  pageId: int
+  source: ReviewSource
+  ### A PR's URL; null for a chat's branch.
+  url: String?
+  ### A PR's title; null for a chat's branch.
+  title: String?
+  ### The branch it follows, and the one it's against.
+  branch: String
+  baseBranch: String
+  ### The commits its changes run between: where its branch left the one
+  ### it's against, and its head.
+  base: String
+  head: String
+  ### Each changed file, in git's order, the generated ones among them,
+  ### marked so.
+  files: List<ReviewFile>
+  ### Its commits, oldest first.
+  commits: List<ReviewCommit>

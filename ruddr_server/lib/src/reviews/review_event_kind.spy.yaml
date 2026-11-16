@@ -1,0 +1,13 @@
+### What a review's event tells (S115).
+enum: ReviewEventKind
+serialized: byName
+default: unknown
+values:
+  ### The review as it is, first.
+  - snapshot
+  ### A new head, or a new base, as main taking some of its commits: the
+  ### review read again, in place.
+  - head
+  ### Its marks, notes or Seen moved.
+  - state
+  - unknown

@@ -61,6 +61,11 @@ enum PageEntryKind implements _is.SerializableModel {
   /// comes into both, in the one it came to on the page's card, in the one
   /// it left where its card stood.
   move,
+
+  /// A review's new head (S115): its line comes into the chat as
+  /// `Commit <sha> <subject>`, its `address` the commit and its `text` the
+  /// subject.
+  commit,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -87,6 +92,8 @@ enum PageEntryKind implements _is.SerializableModel {
         return PageEntryKind.back;
       case 'move':
         return PageEntryKind.move;
+      case 'commit':
+        return PageEntryKind.commit;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

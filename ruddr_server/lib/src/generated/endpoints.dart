@@ -45,6 +45,7 @@ import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
+import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
@@ -125,6 +126,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'projects',
+          null,
+        ),
+      'reviews': _iiv23w4j.ReviewsEndpoint()
+        ..initialize(
+          server,
+          'reviews',
           null,
         ),
       'roles': _inhwd6cx.RolesEndpoint()
@@ -2551,6 +2558,189 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, Stream> streamParams,
               ) => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).watch(
                 session,
+              ),
+        ),
+      },
+    );
+    connectors['reviews'] = _is.EndpointConnector(
+      name: 'reviews',
+      endpoint: endpoints['reviews']!,
+      methodConnectors: {
+        'open': _is.MethodConnector(
+          name: 'open',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).open(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'openFor': _is.MethodConnector(
+          name: 'openFor',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'url': _is.ParameterDescription(
+              name: 'url',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).openFor(
+                    session,
+                    params['token'],
+                    params['url'],
+                  ),
+        ),
+        'mark': _is.MethodConnector(
+          name: 'mark',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'changes': _is.ParameterDescription(
+              name: 'changes',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'marked': _is.ParameterDescription(
+              name: 'marked',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).mark(
+                    session,
+                    params['pageId'],
+                    params['changes'],
+                    params['marked'],
+                  ),
+        ),
+        'markFile': _is.MethodConnector(
+          name: 'markFile',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'marked': _is.ParameterDescription(
+              name: 'marked',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).markFile(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['marked'],
+                  ),
+        ),
+        'markCommit': _is.MethodConnector(
+          name: 'markCommit',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'sha': _is.ParameterDescription(
+              name: 'sha',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'marked': _is.ParameterDescription(
+              name: 'marked',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .markCommit(
+                    session,
+                    params['pageId'],
+                    params['sha'],
+                    params['marked'],
+                  ),
+        ),
+        'seen': _is.MethodConnector(
+          name: 'seen',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).seen(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
+        'get': _is.MethodStreamConnector(
+          name: 'get',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).get(
+                session,
+                params['pageId'],
               ),
         ),
       },

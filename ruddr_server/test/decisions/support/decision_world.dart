@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -33,6 +34,8 @@ final class DecisionWorld {
     this._hold,
     this._typesNotes,
     this._mainEvery,
+    this._github,
+    this._pullEvery,
   );
 
   /// Starts the services; the decisions write their rows through
@@ -47,7 +50,9 @@ final class DecisionWorld {
   /// time from [chatsNow] when given, and an agent with no status
   /// [attentionAfter] after launch has stopped. The pages are pictured by
   /// what [pictures] makes at each start (S93); with none, as by default,
-  /// a page has no pictures.
+  /// a page has no pictures. A PR's review reads [github] (S115), its PR
+  /// read again every [pullEvery] when given; with none, there are no PR
+  /// reviews.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -59,6 +64,8 @@ final class DecisionWorld {
     Duration attentionAfter = const Duration(seconds: 20),
     DateTime Function()? chatsNow,
     PagePictures Function()? pictures,
+    GitHubClient? github,
+    Duration? pullEvery,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -90,6 +97,8 @@ final class DecisionWorld {
       hold,
       typesNotes,
       mainEvery,
+      github,
+      pullEvery,
     ).._pictures = pictures;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -121,6 +130,8 @@ final class DecisionWorld {
   final Duration? _hold;
   final bool _typesNotes;
   final Duration? _mainEvery;
+  final GitHubClient? _github;
+  final Duration? _pullEvery;
 
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
@@ -144,6 +155,8 @@ final class DecisionWorld {
       environment: scratchGit,
       hold: _hold,
       mainEvery: _mainEvery,
+      github: _github,
+      pullEvery: _pullEvery,
       now: _now,
       log: logLines.add,
     );
@@ -267,6 +280,20 @@ final class DecisionWorld {
       for (final line in file.readAsLinesSync())
         jsonDecode(line) as Map<String, Object?>,
     ];
+  }
+
+  /// The reviews now (S115), which go with the pages.
+  ReviewService get reviews => decisions.reviews;
+
+  /// What the app gets of review [pageId] as it comes: the stream's
+  /// snapshot first, waited for, then each event. Followed until the test
+  /// ends.
+  Future<List<ReviewEvent>> reviewViewing(int pageId) async {
+    final events = <ReviewEvent>[];
+    final subscription = reviews.get(pageId).listen(events.add);
+    addTearDown(subscription.cancel);
+    await until(() => events.isNotEmpty);
+    return events;
   }
 
   /// What the app gets of page [pageId], at [version] when given, as it

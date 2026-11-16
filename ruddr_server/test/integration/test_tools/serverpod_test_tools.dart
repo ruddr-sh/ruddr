@@ -61,6 +61,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
+import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
@@ -75,6 +76,8 @@ import 'package:ruddr_server/src/generated/projects/project_folder.dart'
     as _ig2k17o8;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
+import 'package:ruddr_server/src/generated/reviews/review_event.dart'
+    as _ivwqees2;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
@@ -257,6 +260,8 @@ class TestEndpoints {
 
   late final _ProjectsEndpoint projects;
 
+  late final _ReviewsEndpoint reviews;
+
   late final _RolesEndpoint roles;
 
   late final _StateEndpoint state;
@@ -320,6 +325,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     projects = _ProjectsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    reviews = _ReviewsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -3740,6 +3749,258 @@ class _ProjectsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<String>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _ReviewsEndpoint {
+  _ReviewsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_i6jhwx2h.Page> open(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'open',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'open',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6jhwx2h.Page>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> openFor(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String? url,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'openFor',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'openFor',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'url': url,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ivwqees2.ReviewEvent> get(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ivwqees2.ReviewEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'reviews',
+              method: 'get',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'reviews',
+              methodName: 'get',
+              arguments: {'pageId': pageId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> mark(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    List<String> changes,
+    bool marked,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'mark',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'mark',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'changes': changes,
+            'marked': marked,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> markFile(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    bool marked,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'markFile',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'markFile',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'marked': marked,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> markCommit(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String sha,
+    bool marked,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'markCommit',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'markCommit',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'sha': sha,
+            'marked': marked,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> seen(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'seen',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'seen',
+          parameters: _ist.testObjectToJson({'pageId': pageId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

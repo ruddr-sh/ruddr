@@ -1,0 +1,22 @@
+### Where a review stands (S115): what you marked, what came since your
+### review, and its list's groups, by file and by commit, told again as
+### any of them moves.
+class: ReviewState
+fields:
+  pageId: int
+  ### The head it stands at.
+  head: String
+  ### The head you last looked at (Seen); null before your first Seen.
+  seenHead: String?
+  ### The ids of the changes you marked reviewed, of those at the head.
+  marked: List<String>
+  ### The commits since your review, oldest first: those the head you
+  ### last looked at doesn't hold; none before your first Seen.
+  since: List<String>
+  ### Each file, in the review's order, with its group.
+  files: List<ReviewRow>
+  ### Each commit, oldest first, with its group.
+  commits: List<ReviewRow>
+  ### Your notes on lines whose lines a later head changed, by id, as
+  ### `n3`: each says changed since its commit.
+  changed: List<String>

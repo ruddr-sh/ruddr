@@ -1,0 +1,10 @@
+### What a line of a review's change is (S115).
+enum: ReviewLineKind
+serialized: byName
+default: unknown
+values:
+  ### One around the change, the same at both ends.
+  - context
+  - added
+  - removed
+  - unknown

@@ -1,0 +1,16 @@
+### A changed file of a review (S115).
+class: ReviewFile
+fields:
+  ### Its path at the head; a removed file's at the base.
+  path: String
+  status: ReviewFileStatus
+  ### A renamed file's path at the base.
+  from: String?
+  ### Whether it's generated (`generated/`, `*.g.dart`, `*.freezed.dart`):
+  ### it stands apart, folded.
+  generated: bool
+  ### Whether git reads it as binary: its one change has no lines.
+  binary: bool
+  ### Its changes, in order: a hunk each, or one with no lines for a
+  ### change git shows none of, as a binary file's or a bare rename's.
+  changes: List<ReviewChange>

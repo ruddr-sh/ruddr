@@ -33,6 +33,7 @@ import 'src/decisions/decision_service.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
+import 'src/github/github_client.dart';
 import 'src/projects/project_service.dart';
 import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
@@ -247,6 +248,8 @@ Future<Serverpod> run(List<String> args) async {
     freshes: FreshLines(agents),
     // Your notes' images, with their chat's (S84).
     images: images,
+    // A PR's review reads it as your gh login (S115; §26).
+    github: GitHubClient(log: (message) => stderr.writeln('github: $message')),
     // Each page version's pictures (S93), by this machine's Chromium, its
     // profile under the home folder; none without either.
     pictures: PagePictures(

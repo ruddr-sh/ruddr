@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../pages/page_kind.dart' as _intqx8ga;
 import '../pages/page_notes.dart' as _ia2yxasw;
 
 /// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
@@ -25,6 +26,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.projectId,
     required this.topic,
     required this.chatId,
+    _intqx8ga.PageKind? kind,
     required this.file,
     required this.folder,
     required this.latestVersion,
@@ -38,7 +40,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? sentUpTo,
     this.droppedAt,
     this.title,
-  }) : seenVersion = seenVersion ?? 0,
+  }) : kind = kind ?? _intqx8ga.PageKind.file,
+       seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
        watchedUpTo = watchedUpTo ?? 0,
        notes = notes ?? _ia2yxasw.PageNotes.atOnce,
@@ -49,6 +52,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required int projectId,
     required String topic,
     required int chatId,
+    _intqx8ga.PageKind? kind,
     required String file,
     required String folder,
     required int latestVersion,
@@ -70,6 +74,9 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       projectId: jsonSerialization['projectId'] as int,
       topic: jsonSerialization['topic'] as String,
       chatId: jsonSerialization['chatId'] as int,
+      kind: jsonSerialization['kind'] == null
+          ? null
+          : _intqx8ga.PageKind.fromJson((jsonSerialization['kind'] as String)),
       file: jsonSerialization['file'] as String,
       folder: jsonSerialization['folder'] as String,
       latestVersion: jsonSerialization['latestVersion'] as int,
@@ -117,16 +124,21 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// them: the one that opened it, or opened it again last.
   int chatId;
 
+  /// A file's page, or a review (S115), which has no file and no
+  /// versions.
+  _intqx8ga.PageKind kind;
+
   /// Its file, as its path from the repository's root, as
   /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
   /// `docs/features/threads.md`, which the server draws as a page (S93).
+  /// Empty for a review (S115).
   String file;
 
   /// Its folder, from the data directory: `pages/<project>/<topic>`.
   String folder;
 
   /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one
-  /// more each publish.
+  /// more each publish; 0 for a review, which has none (S115).
   int latestVersion;
 
   /// When its agent opened it, in UTC.
@@ -188,6 +200,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? projectId,
     String? topic,
     int? chatId,
+    _intqx8ga.PageKind? kind,
     String? file,
     String? folder,
     int? latestVersion,
@@ -210,6 +223,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'projectId': projectId,
       'topic': topic,
       'chatId': chatId,
+      'kind': kind.toJson(),
       'file': file,
       'folder': folder,
       'latestVersion': latestVersion,
@@ -234,6 +248,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'projectId': projectId,
       'topic': topic,
       'chatId': chatId,
+      'kind': kind.toJson(),
       'file': file,
       'folder': folder,
       'latestVersion': latestVersion,
@@ -285,6 +300,7 @@ class _PageImpl extends Page {
     required int projectId,
     required String topic,
     required int chatId,
+    _intqx8ga.PageKind? kind,
     required String file,
     required String folder,
     required int latestVersion,
@@ -303,6 +319,7 @@ class _PageImpl extends Page {
          projectId: projectId,
          topic: topic,
          chatId: chatId,
+         kind: kind,
          file: file,
          folder: folder,
          latestVersion: latestVersion,
@@ -327,6 +344,7 @@ class _PageImpl extends Page {
     int? projectId,
     String? topic,
     int? chatId,
+    _intqx8ga.PageKind? kind,
     String? file,
     String? folder,
     int? latestVersion,
@@ -346,6 +364,7 @@ class _PageImpl extends Page {
       projectId: projectId ?? this.projectId,
       topic: topic ?? this.topic,
       chatId: chatId ?? this.chatId,
+      kind: kind ?? this.kind,
       file: file ?? this.file,
       folder: folder ?? this.folder,
       latestVersion: latestVersion ?? this.latestVersion,
@@ -380,6 +399,13 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
 
   _is.ColumnValue<int, int> chatId(int value) => _is.ColumnValue(
     table.chatId,
+    value,
+  );
+
+  _is.ColumnValue<_intqx8ga.PageKind, _intqx8ga.PageKind> kind(
+    _intqx8ga.PageKind value,
+  ) => _is.ColumnValue(
+    table.kind,
     value,
   );
 
@@ -464,6 +490,12 @@ class PageTable extends _is.Table<int?> {
       'chatId',
       this,
     );
+    kind = _is.ColumnEnum(
+      'kind',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
     file = _is.ColumnString(
       'file',
       this,
@@ -534,16 +566,21 @@ class PageTable extends _is.Table<int?> {
   /// them: the one that opened it, or opened it again last.
   late final _is.ColumnInt chatId;
 
+  /// A file's page, or a review (S115), which has no file and no
+  /// versions.
+  late final _is.ColumnEnum<_intqx8ga.PageKind> kind;
+
   /// Its file, as its path from the repository's root, as
   /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
   /// `docs/features/threads.md`, which the server draws as a page (S93).
+  /// Empty for a review (S115).
   late final _is.ColumnString file;
 
   /// Its folder, from the data directory: `pages/<project>/<topic>`.
   late final _is.ColumnString folder;
 
   /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one
-  /// more each publish.
+  /// more each publish; 0 for a review, which has none (S115).
   late final _is.ColumnInt latestVersion;
 
   /// When its agent opened it, in UTC.
@@ -596,6 +633,7 @@ class PageTable extends _is.Table<int?> {
     projectId,
     topic,
     chatId,
+    kind,
     file,
     folder,
     latestVersion,

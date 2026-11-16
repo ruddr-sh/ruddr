@@ -1,0 +1,13 @@
+### A commit of a review (S115).
+class: ReviewCommit
+fields:
+  sha: String
+  ### Its message's first line.
+  subject: String
+  author: String
+  ### When it was written, in UTC.
+  at: DateTime
+  ### The files of its changes, in the review's order.
+  files: List<String>
+  ### The ids of the review's changes it wrote lines in: its lens.
+  changes: List<String>

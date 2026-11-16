@@ -1,0 +1,75 @@
+import 'package:serverpod/serverpod.dart';
+
+import '../generated/protocol.dart';
+import '../services.dart';
+
+/// The reviews (S115; SPEC §27; review.md, Built in Ruddr): each a page of
+/// its chat, of the review kind, its notes the page's (`pages.note`,
+/// `write`, `setNotes`, `sendNotes`, `resolveNote`), answered with `ruddr
+/// note reply`. The app opens one for a chat's branch, follows it, marks its
+/// changes and says Seen; an agent opens one with `ruddr review open`,
+/// its call carrying its token. Errors are [AgentException]s; a token of no
+/// live chat is `unauthorized`.
+class ReviewsEndpoint extends Endpoint {
+  /// Review, in chat [chatId]'s header: opens the review of its branch
+  /// against its repository's default branch on it, once the branch has a
+  /// commit beyond it, or brings back the one open. Returns its page. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  Future<Page> open(Session session, int chatId) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.reviews.openForChat(chatId);
+  }
+
+  /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
+  /// or with none of the caller's branch, on the caller's chat. Returns the
+  /// CLI's line, as `review-picker · review`.
+  Future<String> openFor(Session session, String token, String? url) =>
+      RuddrServices.reviews.openFor(token, url);
+
+  /// Review [pageId], its page's id: a snapshot of its files, changes and
+  /// commits, with its state; then each new head, read again in place, and
+  /// each move of its state.
+  Stream<ReviewEvent> get(Session session, int pageId) =>
+      RuddrServices.reviews.get(pageId);
+
+  /// Marks [changes] of review [pageId] reviewed, or with [marked] false
+  /// takes their marks back, by their ids. An agent's process is refused.
+  Future<void> mark(
+    Session session,
+    int pageId,
+    List<String> changes,
+    bool marked,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.reviews.mark(pageId, changes, marked: marked);
+  }
+
+  /// Marks each change of the file at [path] in review [pageId], as [mark]
+  /// does. An agent's process is refused.
+  Future<void> markFile(
+    Session session,
+    int pageId,
+    String path,
+    bool marked,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.reviews.markFile(pageId, path, marked: marked);
+  }
+
+  /// Marks each change of review [pageId] that commit [sha] wrote lines
+  /// in, as [mark] does. An agent's process is refused.
+  Future<void> markCommit(
+    Session session,
+    int pageId,
+    String sha,
+    bool marked,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.reviews.markCommit(pageId, sha, marked: marked);
+  }
+
+  /// Seen: review [pageId]'s head is the one you last looked at, so the
+  /// commits since your review start after it.
+  Future<void> seen(Session session, int pageId) =>
+      RuddrServices.reviews.seen(pageId);
+}

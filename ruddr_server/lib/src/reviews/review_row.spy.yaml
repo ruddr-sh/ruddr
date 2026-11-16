@@ -1,0 +1,9 @@
+### A file or a commit in a review's list (S115): its group, and how many
+### of its changes you marked.
+class: ReviewRow
+fields:
+  ### The file's path, or the commit's sha.
+  key: String
+  group: ReviewGroup
+  changes: int
+  marked: int

@@ -1073,6 +1073,54 @@ no Chromium, pages have no pictures, logged once.
 list, pictures or a gallery, one for the desktop and one for the phone, in
 `pages_style_choice`.
 
+## Reviews
+
+A review is a page of its chat of the review kind, with no file and no
+versions, and a `review` row beside it (S115; SPEC §27, D15;
+`lib/src/decisions/reviews.dart`). Ruddr's server reads it itself; no
+knot runs. `reviews.open(chatId)`, the chat's Review, opens the review
+of the chat's branch against its repository's default branch (`origin`'s
+HEAD, else `main` or `master`), once the branch has a commit beyond it, read
+in the chat's own folder, where nothing is written; `ruddr review open
+[<PR URL>]` opens it, or a PR's, on the agent's own chat, as
+`review-<branch>` or `pr-<repository>-<number>`. Opening one that's open
+brings it back or moves it, as a page's open does.
+
+A PR is read through gh (`lib/src/github/github_client.dart`): its head,
+base and commits; its code is fetched from its repository's clone URL,
+`refs/pull/<n>/head` and its base branch, into the server's clone,
+`reviews/github.com/<owner>/<repository>` in the data directory, one per
+repository, gh giving git its credentials, with a worktree per review at
+its head in the clone's `.ruddr/` (`ReviewWorktrees.prepareAt`).
+
+`reviews.get(pageId)` streams the review: its files in git's order, each
+with its status and its changes, a hunk each with three lines around it
+and both ends' numbers on every line, generated files (`generated/`,
+`*.g.dart`, `*.freezed.dart`) marked; its commits, oldest first. Each
+added line names the commit that wrote it, by `git blame` over base..head,
+and each removed line the commit after the last it was in, by blame in
+reverse, so a commit's changes are the review's own it wrote lines in, its
+lens. Then its state as it moves: your marks (`reviews.mark`, `markFile`,
+`markCommit`), kept in `review_mark` by each change's id, a hash of its
+file and its lines with the three around it, never their numbers, and for
+two alike in those, as many lines above them as tell them apart, so a new
+head keeps marked what it didn't touch, and no mark passes to a change
+alike; the commits since the head you last looked at, none before
+your first `reviews.seen`; your notes whose lines a later head changed;
+and each file's and commit's group, Waiting on you, To review or Reviewed.
+
+Notes on a review's lines are the page's (`pages.note`, Send notes,
+Resolve): a note's `path` is its file and lines, as
+`lib/src/sync_streams.dart:58-60`, its `address` the commit, and the
+server keeps those lines' text there; its agent is given them with the
+note, and answers with `ruddr note reply`. A branch's head is followed by a
+watch on its ref and its base branch's (`lib/src/decisions/ref_follow.dart`,
+as a project's main is), a PR's by reading it every minute with its ETag,
+its head and base branch fetched when it changed; a new head adds a
+`commit` entry to the page's thread, whose line, `Commit <sha> <subject>`,
+comes into the chat, and a new head or base, as main taking some of the
+review's commits, has every device told the review read again.
+
 ## Approvals
 
 `lib/src/approvals/` holds the Allow? cards (SPEC §10). An agent's pending

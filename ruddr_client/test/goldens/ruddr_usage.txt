@@ -207,6 +207,12 @@ Usage:
   ruddr note resolve <note>
       Resolves the note <note>, as decisions/n3, with no change, as far as
       you had its words.
+  ruddr review open [<PR URL>]
+      Opens a review on your chat, a page of it: of the PR at the URL, or
+      with none of your branch against your repository's default branch,
+      once it has a commit beyond it. Prints `<topic> · review`, as
+      `review-picker` or `pr-rocket-sled-7`. The owner's notes on its lines
+      come as a page's notes do; answer them with `note reply`.
   ruddr thread open --topic <topic> <<'MD'
       Starts a thread in your chat on <topic>, its first message the
       Markdown you pipe in: the chat shows its line, the owner its message.

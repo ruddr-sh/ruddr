@@ -118,19 +118,23 @@ final class LaunchRecipe {
   /// in every option, in that skill's capture paragraph (L131b), neither of
   /// which changes either kind's latest: no running agent needs them, as a
   /// failed land's line names that call when it's needed, and a capture's
-  /// line names each option with none at a state as it comes.
-  static const version = 20;
+  /// line names each option with none at a state as it comes; 21 is a
+  /// review's calls, `ruddr review open` and its notes on lines answered
+  /// with `ruddr note reply`, in the CLI's skill with their allow rule
+  /// (S115), which changes Claude's launch: an agent asked for a review
+  /// knows no call that opens one.
+  static const version = 21;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 18, the
-  /// members' rule (S107): 4 to 17 changed only Claude's plugins and
+  /// members' rule (S107): 4 to 17 and 21 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch. Claude's is 17: 18's `--file` only adds a way
-  /// its here-documents already have, and 19's and 20's sentences come
-  /// with the lines that need them (S110, L131b).
+  /// (S45) with no relaunch. Claude's is 21, a review's calls (S115): 18's
+  /// `--file` only adds a way its here-documents already have, and 19's
+  /// and 20's sentences come with the lines that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 18,
-    AgentKind.claude || AgentKind.unknown => 17,
+    AgentKind.claude || AgentKind.unknown => 21,
   };
 
   /// The label that carries the version an agent was launched under.

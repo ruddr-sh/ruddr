@@ -1,0 +1,8 @@
+### What `reviews.get` streams of a review (S115).
+class: ReviewEvent
+fields:
+  kind: ReviewEventKind
+  ### A snapshot's and a new head's.
+  view: ReviewView?
+  ### Every event's.
+  state: ReviewState?

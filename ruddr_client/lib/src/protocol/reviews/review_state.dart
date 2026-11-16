@@ -1,0 +1,189 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_row.dart' as _ioryf38l;
+
+/// Where a review stands (S115): what you marked, what came since your
+/// review, and its list's groups, by file and by commit, told again as
+/// any of them moves.
+abstract class ReviewState
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  ReviewState._({
+    required this.pageId,
+    required this.head,
+    this.seenHead,
+    required this.marked,
+    required this.since,
+    required this.files,
+    required this.commits,
+    required this.changed,
+  });
+
+  factory ReviewState({
+    required int pageId,
+    required String head,
+    String? seenHead,
+    required List<String> marked,
+    required List<String> since,
+    required List<_ioryf38l.ReviewRow> files,
+    required List<_ioryf38l.ReviewRow> commits,
+    required List<String> changed,
+  }) = _ReviewStateImpl;
+
+  factory ReviewState.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewState(
+      pageId: jsonSerialization['pageId'] as int,
+      head: jsonSerialization['head'] as String,
+      seenHead: jsonSerialization['seenHead'] as String?,
+      marked: _iiuo4gst.Protocol().deserialize<List<String>>(
+        jsonSerialization['marked'],
+      ),
+      since: _iiuo4gst.Protocol().deserialize<List<String>>(
+        jsonSerialization['since'],
+      ),
+      files: _iiuo4gst.Protocol().deserialize<List<_ioryf38l.ReviewRow>>(
+        jsonSerialization['files'],
+      ),
+      commits: _iiuo4gst.Protocol().deserialize<List<_ioryf38l.ReviewRow>>(
+        jsonSerialization['commits'],
+      ),
+      changed: _iiuo4gst.Protocol().deserialize<List<String>>(
+        jsonSerialization['changed'],
+      ),
+    );
+  }
+
+  int pageId;
+
+  /// The head it stands at.
+  String head;
+
+  /// The head you last looked at (Seen); null before your first Seen.
+  String? seenHead;
+
+  /// The ids of the changes you marked reviewed, of those at the head.
+  List<String> marked;
+
+  /// The commits since your review, oldest first: those the head you
+  /// last looked at doesn't hold; none before your first Seen.
+  List<String> since;
+
+  /// Each file, in the review's order, with its group.
+  List<_ioryf38l.ReviewRow> files;
+
+  /// Each commit, oldest first, with its group.
+  List<_ioryf38l.ReviewRow> commits;
+
+  /// Your notes on lines whose lines a later head changed, by id, as
+  /// `n3`: each says changed since its commit.
+  List<String> changed;
+
+  /// Returns a shallow copy of this [ReviewState]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  ReviewState copyWith({
+    int? pageId,
+    String? head,
+    String? seenHead,
+    List<String>? marked,
+    List<String>? since,
+    List<_ioryf38l.ReviewRow>? files,
+    List<_ioryf38l.ReviewRow>? commits,
+    List<String>? changed,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewState',
+      'pageId': pageId,
+      'head': head,
+      if (seenHead != null) 'seenHead': seenHead,
+      'marked': marked.toJson(),
+      'since': since.toJson(),
+      'files': files.toJson(valueToJson: (v) => v.toJson()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJson()),
+      'changed': changed.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewState',
+      'pageId': pageId,
+      'head': head,
+      if (seenHead != null) 'seenHead': seenHead,
+      'marked': marked.toJson(),
+      'since': since.toJson(),
+      'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'changed': changed.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ReviewStateImpl extends ReviewState {
+  _ReviewStateImpl({
+    required int pageId,
+    required String head,
+    String? seenHead,
+    required List<String> marked,
+    required List<String> since,
+    required List<_ioryf38l.ReviewRow> files,
+    required List<_ioryf38l.ReviewRow> commits,
+    required List<String> changed,
+  }) : super._(
+         pageId: pageId,
+         head: head,
+         seenHead: seenHead,
+         marked: marked,
+         since: since,
+         files: files,
+         commits: commits,
+         changed: changed,
+       );
+
+  /// Returns a shallow copy of this [ReviewState]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  ReviewState copyWith({
+    int? pageId,
+    String? head,
+    Object? seenHead = _Undefined,
+    List<String>? marked,
+    List<String>? since,
+    List<_ioryf38l.ReviewRow>? files,
+    List<_ioryf38l.ReviewRow>? commits,
+    List<String>? changed,
+  }) {
+    return ReviewState(
+      pageId: pageId ?? this.pageId,
+      head: head ?? this.head,
+      seenHead: seenHead is String? ? seenHead : this.seenHead,
+      marked: marked ?? this.marked.map((e0) => e0).toList(),
+      since: since ?? this.since.map((e0) => e0).toList(),
+      files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
+      commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
+      changed: changed ?? this.changed.map((e0) => e0).toList(),
+    );
+  }
+}

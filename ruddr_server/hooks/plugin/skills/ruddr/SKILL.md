@@ -245,6 +245,19 @@ shows them a version of it, so it never reloads under them while you work.
   their notes on it or on its open questions wait for your answer, or once they answered one of
   those questions: answer or settle first.
 
+### Reviews
+
+A review is a page of your chat with no file: a branch's or a PR's changes, read from git and gh,
+which the owner reads, marks and notes in Ruddr.
+
+- `ruddr review open` opens the review of your branch against your repository's default branch,
+  once the branch has a commit beyond it: `review-picker · review`. `ruddr review open <PR URL>`
+  opens a PR's: `pr-rocket-sled-7 · review`. Opening it again brings it back, as a page's open does.
+- Their notes come as a page's do, on lines at a commit, with those lines after:
+  `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`. Answer with
+  `ruddr note reply review-picker/n3 <<'MD'`; a review has no versions to publish.
+- Each commit that lands on its branch comes into your chat as a line of its own.
+
 ## Threads
 
 The owner can start a thread in your chat on one topic, from one of its messages or from nothing,

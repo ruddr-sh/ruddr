@@ -1,0 +1,13 @@
+### Where a file or a commit of a review stands, as its list groups them
+### (S115; review.md, Round 2).
+enum: ReviewGroup
+serialized: byName
+default: unknown
+values:
+  ### A thread on its lines whose last word is the agent's, unread.
+  - waitingOnYou
+  ### Changes of it you haven't marked.
+  - toReview
+  ### None left.
+  - reviewed
+  - unknown

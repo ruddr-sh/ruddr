@@ -8,8 +8,12 @@ import 'package:serverpod/serverpod.dart' show Column;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../github/github_client.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
+import '../reviews/review_diff.dart';
+import '../reviews/review_git.dart';
+import '../units/review_worktrees.dart';
 import '../team/member_asks.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
@@ -17,9 +21,11 @@ import '../transcripts/adapter.dart' show typedNote;
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
+import 'ref_follow.dart';
 import 'thread_file.dart';
 
 part 'pages.dart';
+part 'reviews.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
 /// agents' CLI and reads it back, and the app follows them and reads their
@@ -70,14 +76,17 @@ final class DecisionService {
     this.pictures,
     this.git = 'git',
     this.environment,
+    this.github,
     Duration? hold,
     Duration? grace,
     Duration? mainEvery,
+    Duration? pullEvery,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : hold = hold ?? const Duration(seconds: 10),
        grace = grace ?? const Duration(seconds: 5),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
+       pullEvery = pullEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -137,8 +146,17 @@ final class DecisionService {
 
   /// How often a project's main is read when its ref can't be watched, as
   /// in a repository that keeps its refs in a reftable, while one of its
-  /// settled decisions has commits linked, none on main yet.
+  /// settled decisions has commits linked, none on main yet; and a
+  /// review's branch, so (S115).
   final Duration mainEvery;
+
+  /// GitHub, read as your gh login, for a PR's review (S115); without it,
+  /// a review is of a chat's branch alone.
+  final GitHubClient? github;
+
+  /// How often an open PR review reads its PR for a new head (S115), with
+  /// its ETag, so an unchanged read costs none of the rate limit.
+  final Duration pullEvery;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -182,6 +200,10 @@ final class DecisionService {
   /// The pages (S52), whose writes go with the decisions', and whose notes
   /// reach the agents with them.
   late final pages = PageService._(this);
+
+  /// The reviews (S115), each a page of its chat, whose notes are the
+  /// page's.
+  late final reviews = ReviewService._(this);
 
   /// The latest of your notes and answers in each decision's thread, by its
   /// row's id: as 3 for n3.
@@ -245,13 +267,16 @@ final class DecisionService {
   /// with one still waiting for that.
   Future<void> start() async {
     try {
-      // One read for the decisions and their pages.
-      final (rows, pageRows) = await withSession(
+      // One read for the decisions, their pages and the reviews.
+      final (rows, pageRows, reviewRows) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
           await Page.db.find(session, orderBy: (t) => t.id),
+          await Review.db.find(session, orderBy: (t) => t.id),
         ),
       );
+      // A review's page is titled by its review's row (S115).
+      reviews._take(reviewRows);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
       await pages._start(pageRows);
@@ -284,6 +309,9 @@ final class DecisionService {
       });
       _isRead = true;
       if (!_read.isCompleted) _read.complete();
+      // Each review its chat holds follows its head again, which may have
+      // moved meanwhile (S115).
+      reviews._start();
       if (!_loaded.isCompleted) _loaded.complete();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
@@ -310,6 +338,7 @@ final class DecisionService {
     await _changes.close();
     await _views.close();
     await _noted.close();
+    await reviews._close();
     await pages._close();
     await _chatLines.close();
     await _typingEnded.close();
@@ -2611,40 +2640,24 @@ final class DecisionService {
         final follow = _mains[projectId] = _MainFollow();
         final gitDir = await _gitDirOrNull(projectId);
         if (gitDir == null || _mains[projectId] != follow) continue;
-        void moved() => unawaited(_mainMoved(projectId));
-        void poll() {
-          if (_mains[projectId] == follow) {
-            follow.timer ??= Timer.periodic(mainEvery, (_) => moved());
-          }
-        }
-
-        final heads = Directory('$gitDir/refs/heads');
-        if (await heads.exists() && _mains[projectId] == follow) {
-          follow.watch = heads
-              .watch()
-              .where(_namesMain)
-              .listen(
-                (_) => moved(),
-                onError: (Object error) {
-                  _log('could not watch project $projectId\'s main: $error');
-                  poll();
-                },
-              );
+        final ref = await RefFollow.start(
+          gitDir: gitDir,
+          ref: 'refs/heads/main',
+          every: mainEvery,
+          moved: () => unawaited(_mainMoved(projectId)),
+          failed: (error) =>
+              _log('could not watch project $projectId\'s main: $error'),
+        );
+        if (_mains[projectId] == follow) {
+          follow.ref = ref;
         } else {
-          poll();
+          await ref.stop();
         }
-        moved();
       }
     } on Object catch (error) {
       _log('could not follow the projects\' mains: $error');
     }
   }
-
-  /// Whether [event], in a repository's `refs/heads`, is of its main.
-  static bool _namesMain(FileSystemEvent event) =>
-      _nameOfPath(event.path) == 'main' ||
-      (event is FileSystemMoveEvent &&
-          _nameOfPath(event.destination ?? '') == 'main');
 
   /// Builds each of project [projectId]'s settled decisions one of whose
   /// linked commits is on its main now, as its main may have moved: one
@@ -2877,15 +2890,11 @@ Future<List<T>> _eachRead<R, T>(
 /// The reads [_eachRead] has under way at once: each holds a file open.
 const _readsAtOnce = 32;
 
-/// How the decisions follow one project's main: a watch on its ref, or a
-/// timer that reads it, and whether a read waits to run.
+/// How the decisions follow one project's main: its ref's follow, once it
+/// started, and whether a read waits to run.
 final class _MainFollow {
-  StreamSubscription<FileSystemEvent>? watch;
-  Timer? timer;
+  RefFollow? ref;
   var queued = false;
 
-  Future<void> stop() async {
-    timer?.cancel();
-    await watch?.cancel();
-  }
+  Future<void> stop() async => ref?.stop();
 }
