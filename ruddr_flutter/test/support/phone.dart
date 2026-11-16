@@ -3,6 +3,8 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
@@ -24,6 +26,25 @@ const phoneDrawing = Size(412, 915);
 
 /// The phone's drawing turned sideways (design page 8's round 2, side).
 const phoneSideways = Size(915, 412);
+
+/// The screens the phone's stack holds, Home first, each by its kind:
+/// `Home`, `ChatScreen`, `PagesScreen`, `PageScreen`, `ProjectScreen`,
+/// `DecisionScreen` and the rest, as Back would take them off one by one.
+List<String> phoneStack(WidgetTester tester) => [
+  for (final page
+      in tester
+          .widgetList<Navigator>(find.byType(Navigator))
+          .firstWhere(
+            (navigator) =>
+                navigator.pages.any((page) => page.key == const ValueKey(Home)),
+          )
+          .pages)
+    switch (page.key) {
+      ValueKey<Type>(:final value) => '$value',
+      ValueKey<DecisionId>() => 'DecisionScreen',
+      _ => 'ChatScreen',
+    },
+];
 
 /// Sizes the test's window as the phone's drawing, at one pixel per point,
 /// until the test ends.

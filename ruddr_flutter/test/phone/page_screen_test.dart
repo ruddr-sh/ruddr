@@ -344,6 +344,38 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given Design pages' pages listed on the phone from its app bar, "
+    "when the decisions page's row is tapped and then Android's Back twice, "
+    "then the stack holds the page over Design pages' Pages, then its Pages, then the chat, one Pages at each step.",
+    (tester) async {
+      await startPhoneWithPage(
+        tester,
+        twoNotesBackend(),
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+      );
+      await showChat(tester, PagesPage.chat.id);
+      await listPagesFromAppBar(tester);
+
+      await tester.tap(decisionsPageRow);
+      await letPageSettle(tester);
+      final opened = phoneStack(tester);
+      await pressAndroidBack(tester);
+      final once = phoneStack(tester);
+      await pressAndroidBack(tester);
+      final twice = phoneStack(tester);
+
+      expect(
+        [opened, once, twice],
+        [
+          ['Home', 'ChatScreen', 'PagesScreen', 'PageScreen'],
+          ['Home', 'ChatScreen', 'PagesScreen'],
+          ['Home', 'ChatScreen'],
+        ],
+      );
+    },
+  );
+
   group('Given P9, a question on the decisions page, waiting in Needs you '
       'on Home on the phone,', () {
     late FakePageWeb web;

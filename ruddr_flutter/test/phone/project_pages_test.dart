@@ -11,6 +11,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/phone.dart';
 import 'projects_test.dart' show screenTitle, viewNames;
 
 // A project's Pages on the phone (L121; the owner, 2026-11-14: "Why don't I
@@ -106,5 +107,69 @@ void main() {
         HerdrPages.state.id,
       );
     });
+
+    testWidgets(
+      "when you tap Pages, then Where things stand's row, and then Android's Back twice, "
+      "then the stack holds the page over herdr's Pages, then herdr's Pages, then Home, never a chat's Pages between.",
+      (tester) async {
+        await showHerdr(tester);
+        await tester.tap(projectView('Pages'));
+        await letPageSettle(tester);
+
+        await tester.tap(
+          find.text(
+            'Where things stand · v2 · 2 threads wait on Design pages · Design pages',
+          ),
+        );
+        await letPageSettle(tester);
+        final opened = phoneStack(tester);
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+        final once = phoneStack(tester);
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+        final twice = phoneStack(tester);
+
+        expect(
+          [opened, once, twice],
+          [
+            ['Home', 'ProjectScreen', 'PageScreen'],
+            ['Home', 'ProjectScreen'],
+            ['Home'],
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap Pages, then the decisions page's row, at P9, and then Android's Back twice, "
+      "then the stack holds the page over herdr's Pages, then herdr's Pages, then Home, never a chat's Pages between.",
+      (tester) async {
+        await showHerdr(tester);
+        await tester.tap(projectView('Pages'));
+        await letPageSettle(tester);
+
+        await tester.tap(
+          find.text('Decisions page · v2 · 1 question · Design pages'),
+        );
+        await letPageSettle(tester);
+        final opened = phoneStack(tester);
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+        final once = phoneStack(tester);
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+        final twice = phoneStack(tester);
+
+        expect(
+          [opened, once, twice],
+          [
+            ['Home', 'ProjectScreen', 'PageScreen'],
+            ['Home', 'ProjectScreen'],
+            ['Home'],
+          ],
+        );
+      },
+    );
   });
 }

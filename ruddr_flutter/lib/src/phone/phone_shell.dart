@@ -146,12 +146,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final web = panel.webShown;
     // A page, or a live page, stands over its chat's pages, which Back goes
     // up to however it opened (navigation.md, *‹ goes up one level*; A79):
-    // the list it was picked from, or else the chat's ([pagesBackOf]).
+    // the list it was picked from, or else the chat's ([pagesBackOf]); over
+    // a project's Pages, picked from them, over those alone.
+    final owner = ref.watch(panelOwnerProvider);
     final pages = page == null && web == null
         ? pagesListedOn(panel)
+        : _overProjectPages(panel, owner)
+        ? null
         : pagesBackOf(
             panel,
-            ref.watch(panelOwnerProvider),
+            owner,
             pageChat: page == null
                 ? null
                 : ref.watch(agentPageProvider(page))?.chat,
@@ -458,9 +462,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// level*; A79): what it showed closes, the agent's screen back to its
   /// chat, a member's chat back to its coordinator's under it, a decision
   /// back to the chat's decisions under it, a page or a live page back to
-  /// the chat's pages ([pagesBackOf]), or else to what opened it, as the chat's pages and its
-  /// decisions go back to their chat, and a chat so that Home holds none
-  /// open.
+  /// the chat's pages ([pagesBackOf]), or else to what opened it, a
+  /// project's Pages among them ([_overProjectPages]), as the chat's pages
+  /// and its decisions go back to their chat, and a chat so that Home holds
+  /// none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
     if (page.key == _bringIn) {
@@ -481,7 +486,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
     if (page.key == _page || page.key == _web || page.key == _pages) {
       final panel = ref.read(sidePanelProvider.notifier);
-      if (page.key == _pages || !panel.backToPages()) panel.close();
+      if (page.key == _pages ||
+          _overProjectPages(
+            ref.read(sidePanelProvider),
+            ref.read(panelOwnerProvider),
+          ) ||
+          !panel.backToPages()) {
+        panel.close();
+      }
       return;
     }
     final chat = ref.read(openChatProvider);
@@ -503,6 +515,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
   }
 }
+
+/// Whether the page or live page in [panel] stands over a project's Pages,
+/// [owner], as picked from them: Back goes up to that list, which looks as
+/// a chat's Pages does, with none of its chat's between, so that it lands
+/// on Pages once (L154). The desktop's bar still goes back to the chat's
+/// pages in its panel, beside the project's ([pagesBackOf]).
+bool _overProjectPages(SidePanel panel, Object? owner) =>
+    panel.pagesOf == null &&
+    owner is (Object?, ProjectPage) &&
+    owner.$2 == ProjectPage.pages;
 
 /// The page of decision [value] over what opened it: one at most.
 class _DecisionKey extends ValueKey<DecisionId> {
