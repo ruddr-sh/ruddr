@@ -12,6 +12,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/new_project_fixtures.dart';
+import '../support/phone.dart';
 import '../support/system.dart';
 
 // Design page 17's round 2, a project of your own (A94): +, the projects'
@@ -60,6 +61,13 @@ Future<void> showSheet(WidgetTester tester) async {
     ProjectOfYourOwn.backend(),
     chat: ChatState.designPages.id,
   );
+  await openNewProject(tester);
+}
+
+/// New project's sheet on the phone, on weather_app, its faces in one row
+/// (L143).
+Future<void> showPhoneSheet(WidgetTester tester) async {
+  await showAgentsPageOnPhone(tester, ProjectOfYourOwn.backend());
   await openNewProject(tester);
 }
 
@@ -166,6 +174,28 @@ void main() {
     final size = await captureWindow(tester, 'project-sheet.dark');
 
     expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the sheet on the phone in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showPhoneSheet(tester);
+
+    final size = await captureWindow(tester, 'project-sheet-phone.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given the sheet on the phone in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showPhoneSheet(tester);
+
+    final size = await captureWindow(tester, 'project-sheet-phone.dark');
+
+    expect(size, phoneDrawing);
   });
 
   testWidgets('Given the folders drawing in the light theme, '

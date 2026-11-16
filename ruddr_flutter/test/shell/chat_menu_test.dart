@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/chat_menu.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
@@ -928,6 +929,170 @@ void main() {
       );
     },
   );
+
+  group("Given design page 17's chats, herdr open in Projects,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = AgentsPage.backend());
+
+    testWidgets(
+      'when it shows, '
+      "then herdr's chats end with Archived and 2, none of their rows showing.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+
+        await showProject(tester, Projects.herdr.id, page: null);
+
+        expect(
+          (
+            words: find
+                .descendant(of: archivedFoot, matching: find.text('Archived'))
+                .evaluate()
+                .length,
+            count: find
+                .descendant(of: archivedFoot, matching: find.text('2'))
+                .evaluate()
+                .length,
+            rows: archivedRows(tester).join(', '),
+          ),
+          (words: 1, count: 1, rows: ''),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click the archived foot, '
+      "then Probe Claude's resume and Brief, round 3 show under it, the latest archived first.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.herdr.id, page: null);
+
+        await tester.tap(archivedFoot);
+        await settle(tester);
+
+        expect(
+          archivedRows(tester).join(', '),
+          "Probe Claude's resume, Brief, round 3",
+        );
+      },
+    );
+
+    testWidgets('when you click the archived foot, '
+        "then its two rows don't name herdr, as its chats' rows don't.", (
+      tester,
+    ) async {
+      await showAgentsPage(tester, backend);
+      await showProject(tester, Projects.herdr.id, page: null);
+
+      await tester.tap(archivedFoot);
+      await settle(tester);
+
+      expect(
+        (
+          rows: archivedRows(tester).length,
+          naming: find
+              .descendant(
+                of: find.byType(ArchivedChats),
+                matching: find.textContaining('herdr', findRichText: true),
+              )
+              .evaluate()
+              .length,
+        ),
+        (rows: 2, naming: 0),
+      );
+    });
+
+    testWidgets(
+      "when you click the archived foot, Probe Claude's resume under it and Reopen at its foot, "
+      "then the server is asked to reopen Probe Claude's resume.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.herdr.id, page: null);
+
+        await tester.tap(archivedFoot);
+        await settle(tester);
+        await tester.tap(archivedRowOf("Probe Claude's resume"));
+        await settle(tester);
+        await tester.tap(
+          find.descendant(of: archivedBar, matching: find.text('Reopen')),
+        );
+        await settle(tester);
+
+        expect(backend.reopens, [AgentsPage.probe.id]);
+      },
+    );
+
+    testWidgets('when you click the archived foot and then open pebble_sync, '
+        "then pebble_sync's chats end with Archived and 1, folded.", (
+      tester,
+    ) async {
+      await showAgentsPage(tester, backend);
+      await showProject(tester, Projects.herdr.id, page: null);
+
+      await tester.tap(archivedFoot);
+      await settle(tester);
+      await showProject(tester, Projects.pebbleSync.id, page: null);
+      await settle(tester);
+
+      expect(
+        (
+          count: find
+              .descendant(of: archivedFoot, matching: find.text('1'))
+              .evaluate()
+              .length,
+          rows: archivedRows(tester).join(', '),
+        ),
+        (count: 1, rows: ''),
+      );
+    });
+  });
+
+  group("Given design page 17's chats on the phone, herdr open in Projects,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = AgentsPage.backend());
+
+    testWidgets('when Home shows, '
+        "then herdr's chats end with Archived and 2.", (tester) async {
+      await showAgentsPageOnPhone(tester, backend);
+
+      await showProject(tester, Projects.herdr.id, page: null);
+
+      expect(
+        (
+          words: find
+              .descendant(of: archivedFoot, matching: find.text('Archived'))
+              .evaluate()
+              .length,
+          count: find
+              .descendant(of: archivedFoot, matching: find.text('2'))
+              .evaluate()
+              .length,
+        ),
+        (words: 1, count: 1),
+      );
+    });
+
+    testWidgets(
+      "when you tap the archived at the foot of herdr's chats, Probe Claude's resume under it and Reopen at its foot, "
+      "then the server is asked to reopen Probe Claude's resume.",
+      (tester) async {
+        await showAgentsPageOnPhone(tester, backend);
+        await showProject(tester, Projects.herdr.id, page: null);
+
+        await tester.tap(archivedFoot);
+        await settle(tester);
+        await tester.tap(archivedRowOf("Probe Claude's resume"));
+        await settle(tester);
+        await tester.tap(
+          find.descendant(of: archivedBar, matching: find.text('Reopen')),
+        );
+        await settle(tester);
+
+        expect(backend.reopens, [AgentsPage.probe.id]);
+      },
+    );
+  });
 
   group("Given design page 17's chats on the phone,", () {
     late FakeBackend backend;

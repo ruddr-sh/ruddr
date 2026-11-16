@@ -355,6 +355,13 @@ class _Views extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();
     final project = ref.watch(openProjectProvider);
+    // The chats it lists: every one in Chats, the open project's in
+    // Projects.
+    final listed = [
+      for (final chat in chats)
+        if (!projects || (project != null && chat.projectId == project.id))
+          chat,
+    ];
     final decisions = ref.watch(listedDecisionsProvider);
     // A page's questions are one row, the page's (decisions.md, *Questions
     // as decisions on the page*).
@@ -415,13 +422,7 @@ class _Views extends HookConsumerWidget {
                           child: GlideScrollView(
                             controller: scroll,
                             child: ChatList(
-                              chats: [
-                                for (final chat in chats)
-                                  if (!projects ||
-                                      (project != null &&
-                                          chat.projectId == project.id))
-                                    chat,
-                              ],
+                              chats: listed,
                               project: projects ? project?.id : null,
                               selecting: !projects || rail.page == null,
                             ),
@@ -441,24 +442,22 @@ class _Views extends HookConsumerWidget {
                       ],
                     ),
                   ),
-                  // In Chats, the archived wait at its foot, half the room at
-                  // most, scrolling when they need more, as the projects do
-                  // in Projects (design page 17, archived).
-                  Fold(
-                    fades: true,
-                    child: projects
-                        ? null
-                        : ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxHeight: below.maxHeight / 2,
-                            ),
-                            child: ScrollConfiguration(
-                              behavior: calm,
-                              child: GlideScrollView(
-                                child: ArchivedChats(chats: chats),
-                              ),
-                            ),
-                          ),
+                  // The archived wait at its foot, half the room at most,
+                  // scrolling when they need more, as the projects do in
+                  // Projects (design page 17, archived); in Projects, the
+                  // open project's, at the foot of its chats (the owner,
+                  // 2026-11-15, L143), folded again in each.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: below.maxHeight / 2),
+                    child: ScrollConfiguration(
+                      behavior: calm,
+                      child: GlideScrollView(
+                        child: ArchivedChats(
+                          chats: listed,
+                          project: projects ? project?.id : null,
+                        ),
+                      ),
+                    ),
                   ),
                   Fold(
                     fades: true,

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
@@ -651,15 +652,24 @@ class ArchivedBar extends HookConsumerWidget {
 /// archived, and folds back up. The open chat's row is selected, the
 /// selection gliding to it. A chat archived opens in at its place, one
 /// reopened or deleted folds away, and none archived, it folds away whole.
+/// In Projects, it holds the open [project]'s, their rows without its name
+/// as the list's are, and folds back up as another project opens, or Chats
+/// does (the owner, 2026-11-15, L143).
 class ArchivedChats extends HookConsumerWidget {
-  const ArchivedChats({super.key, required this.chats});
+  const ArchivedChats({super.key, required this.chats, this.project});
 
-  /// Every chat, members among them.
+  /// The chats the list shows, members among them: every one in Chats, the
+  /// open project's in Projects.
   final List<Chat> chats;
+
+  /// The project open in Projects, whose chats [chats] are; null in Chats.
+  final ProjectId? project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = useState(false);
+    // The list it was opened in, so that another's starts folded.
+    final openIn = useState<({ProjectId? project})?>(null);
+    final open = openIn.value == (project: project);
     final openChat = ref.watch(openChatIdProvider);
     final archived = [
       for (final chat in listedChats(chats))
@@ -675,11 +685,11 @@ class ArchivedChats extends HookConsumerWidget {
               children: [
                 ArchivedFoot(
                   count: archived.length,
-                  open: open.value,
-                  onTap: () => open.value = !open.value,
+                  open: open,
+                  onTap: () => openIn.value = open ? null : (project: project),
                 ),
                 Fold(
-                  child: open.value
+                  child: open
                       ? GlideColumn(
                           gap: Sizes.of(context).rowsGap,
                           selected: selected == null
@@ -692,6 +702,7 @@ class ArchivedChats extends HookConsumerWidget {
                                 key: ValueKey(chat.id),
                                 chat: chat,
                                 selected: chat.id == selected?.id,
+                                showsProject: project == null,
                               ),
                           ],
                         )

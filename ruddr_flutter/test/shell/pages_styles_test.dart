@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -101,6 +102,18 @@ AgentPageView settledReplied(AgentPage page) => AgentPageView(
   file: page.file,
   thread: [PagesPage.note, PagesPage.reply],
 );
+
+/// The file each tile or pictured row of the list shows under its title, as
+/// it is drawn, top to bottom.
+List<String> filesShown(WidgetTester tester) => [
+  for (final line in tester.widgetList<Text>(
+    find.descendant(
+      of: find.descendant(of: pagesList, matching: find.byType(MiddleCut)),
+      matching: find.byType(Text),
+    ),
+  ))
+    line.data!,
+];
 
 /// The gallery's column in Pages.
 Finder get galleryColumn =>
@@ -215,6 +228,23 @@ void main() {
         expect(picturesALine(tester), [1, 1, 1, 2, 2, 2]);
       },
     );
+
+    testWidgets('when Pages is clicked and its style button clicked twice, '
+        "then each tile shows its page's file under its title.", (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+      await openPages(tester);
+
+      await turnStyle(tester);
+      await turnStyle(tester);
+
+      expect(filesShown(tester), [
+        'design/decisions/index.html',
+        'design/state/index.html',
+        'design/team/index.html',
+      ]);
+    });
 
     testWidgets('when Pages is clicked and its style button clicked twice, '
         "then the button shows the gallery's icon, its tip naming List.", (
@@ -480,6 +510,8 @@ void main() {
           await turnStyle(tester);
 
           containerOf(tester).read(sidePanelProvider.notifier).expand();
+          await letPageSettle(tester);
+          await tester.ensureVisible(herdrsOtherPages);
           await letPageSettle(tester);
           await tester.tap(herdrsOtherPages);
           await letPageSettle(tester);
@@ -908,6 +940,47 @@ void main() {
           'decisions-page light',
           'state light',
           'team light',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when its Pages is opened and the style button in its bar clicked, '
+      "then each row shows its page's file under its title.",
+      (tester) async {
+        await startPhoneWithPage(tester, backend, FakePageWeb());
+        await showChat(tester, PagesPage.chat.id);
+        await goThrough(tester, PanelKind.pages);
+
+        await turnStyle(tester);
+
+        expect(filesShown(tester), [
+          'design/decisions/index.html',
+          'design/state/index.html',
+          'design/team/index.html',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when its Pages is opened and the style button in its bar clicked twice, '
+      "then each tile shows its page's file under its title, its folder cut in its middle.",
+      (tester) async {
+        await startPhoneWithPage(tester, backend, FakePageWeb());
+        await showChat(tester, PagesPage.chat.id);
+        await goThrough(tester, PanelKind.pages);
+
+        await turnStyle(tester);
+        await turnStyle(tester);
+
+        expect(filesShown(tester), [
+          allOf(
+            startsWith('design/deci'),
+            contains('…'),
+            endsWith('/index.html'),
+          ),
+          'design/state/index.html',
+          'design/team/index.html',
         ]);
       },
     );

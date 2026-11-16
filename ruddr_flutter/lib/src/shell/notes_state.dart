@@ -251,7 +251,7 @@ class NotesNotifier extends Notifier<Notes> {
   }) {
     final note = Note.newOn(project).copyWith(
       title: title,
-      text: text,
+      text: text.trim(),
       images: [for (final image in images) NoteImage.added(image)],
     );
     _notes = [note, ..._notes];
@@ -272,8 +272,10 @@ class NotesNotifier extends Notifier<Notes> {
 
   /// Leaves the note [id], if it is the one open: it is saved now if you
   /// wrote in it, or goes away if it's empty, and it takes its place by its
-  /// last update. One the server keeps that you emptied goes as a delete
-  /// does, its toast's Undo bringing it back as the server last kept it.
+  /// last update. Its text loses the blank lines and spaces at its start
+  /// and end, as it is saved ([_trimmed]). One the server keeps that you
+  /// emptied goes as a delete does, its toast's Undo bringing it back as the
+  /// server last kept it.
   void leave(String id) {
     if (_open != id) return;
     _leave();
@@ -291,8 +293,18 @@ class NotesNotifier extends Notifier<Notes> {
       _takeOut(id, back: _saved[id]);
       return;
     }
+    final trimmed = _trimmed(note);
+    if (trimmed.text != note.text) {
+      _notes = [for (final each in _notes) each.id == id ? trimmed : each];
+      if (_words[id] case final words?) _words[id] = words.trim();
+    }
     if (_unsaved.contains(id)) _save(id);
   }
+
+  /// [note] as it is saved: its text without the blank lines and spaces at
+  /// its start and end, its lines between as you wrote them (the owner,
+  /// 2026-11-15, L143).
+  static Note _trimmed(Note note) => note.copyWith(text: note.text.trim());
 
   /// Writes [words] in the note [id]'s box, its text as its box holds it,
   /// with the marks of the images waiting there ([Notes.words]): the note
@@ -440,9 +452,10 @@ class NotesNotifier extends Notifier<Notes> {
   /// Saves the note [id] as it is once the saves before it have landed, so
   /// that it names each image they kept by its id, the new ones with their
   /// bytes; the server's time dates it once the save lands, and each new
-  /// image it carried is kept by its id from then on. One that fails is
-  /// still yours to save, kept as you wrote it, and saved again as you
-  /// write in it or leave it, or as Notes goes, its new images with it.
+  /// image it carried is kept by its id from then on, its text trimmed
+  /// ([_trimmed]). One that fails is still yours to save, kept as you wrote
+  /// it, and saved again as you write in it or leave it, or as Notes goes,
+  /// its new images with it.
   void _save(String id) {
     _waits.remove(id)?.cancel();
     final asked = _noteOf(id);
@@ -451,7 +464,7 @@ class NotesNotifier extends Notifier<Notes> {
     if (asked.isEmpty) return _keep();
     _known.add(id);
     _write(id, () async {
-      final note = _noteOf(id) ?? asked;
+      final note = _trimmed(_noteOf(id) ?? asked);
       final Note saved;
       try {
         saved = await _backend.saveNote(note);

@@ -61,6 +61,24 @@ Future<void> showProjectArchived(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// herdr open in Projects, the archived at the foot of its chats open
+/// (L143).
+Future<void> showProjectsArchived(WidgetTester tester) async {
+  await showAgentsPage(tester, AgentsPage.backend());
+  await showProject(tester, Projects.herdr.id, page: null);
+  await tester.tap(archivedFoot);
+  await settle(tester);
+}
+
+/// herdr open in Projects on the phone, the archived at the foot of its
+/// chats open (L143).
+Future<void> showPhoneProjectsArchived(WidgetTester tester) async {
+  await showAgentsPageOnPhone(tester, AgentsPage.backend());
+  await showProject(tester, Projects.herdr.id, page: null);
+  await tester.tap(archivedFoot);
+  await settle(tester);
+}
+
 /// The delete drawing: Design pages open, Triage's Delete sheet over the
 /// window from its row's menu.
 Future<void> showDelete(WidgetTester tester) async {
@@ -167,6 +185,56 @@ void main() {
     final size = await captureWindow(tester, 'agents-parchived.dark');
 
     expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the Projects archived state in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showProjectsArchived(tester);
+
+    final size = await captureWindow(tester, 'agents-projects-archived.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the Projects archived state in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showProjectsArchived(tester);
+
+    final size = await captureWindow(tester, 'agents-projects-archived.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the phone's Projects archived state in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showPhoneProjectsArchived(tester);
+
+    final size = await captureWindow(
+      tester,
+      'agents-phone-projects-archived.light',
+    );
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets("Given the phone's Projects archived state in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a phone drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showPhoneProjectsArchived(tester);
+
+    final size = await captureWindow(
+      tester,
+      'agents-phone-projects-archived.dark',
+    );
+
+    expect(size, phoneDrawing);
   });
 
   testWidgets('Given the delete drawing in the light theme, '

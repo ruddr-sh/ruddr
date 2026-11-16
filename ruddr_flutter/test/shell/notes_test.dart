@@ -558,6 +558,60 @@ void main() {
       );
     });
 
+    testWidgets(
+      "when you change the first note's text to two paragraphs between blank lines and click away, "
+      'then it is saved without the blank lines at its start and end, its paragraphs as written.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = herdrsNotes();
+        await pumpApp(tester, backend: backend);
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Native fidelity through the emulator');
+
+        await tester.tap(textField(note));
+        await settle(tester);
+        await tester.enterText(
+          textField(note),
+          '\n\n  Try the emulator first.\n\nThen the phone.\n\n',
+        );
+        await clickAway(tester);
+
+        expect(
+          [for (final note in backend.savedNotes) (note.id, note.text)],
+          [
+            (
+              NotesState.emulator.id,
+              'Try the emulator first.\n\nThen the phone.',
+            ),
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when you change the first note's text to two paragraphs between blank lines and click away, "
+      'then its box holds them without the blank lines at its start and end.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Native fidelity through the emulator');
+
+        await tester.tap(textField(note));
+        await settle(tester);
+        await tester.enterText(
+          textField(note),
+          '\n\n  Try the emulator first.\n\nThen the phone.\n\n',
+        );
+        await clickAway(tester);
+
+        expect(
+          tester.widget<EditableText>(textField(note)).controller.text,
+          'Try the emulator first.\n\nThen the phone.',
+        );
+      },
+    );
+
     testWidgets('when you change the second note\'s text and a moment passes, '
         'then it stays second while it is open, though updated last.', (
       tester,

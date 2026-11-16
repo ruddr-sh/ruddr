@@ -465,6 +465,18 @@ class NewProjectSheet extends ConsumerWidget {
   /// How wide it is over the window, as drawn.
   static const width = 600.0;
 
+  /// How many faces stand in its one row, [across] wide: as many of the
+  /// six as fit, five at the most on the phone (the owner, 2026-11-15, L143:
+  /// "my screen fits 5"), one at least.
+  static int facesIn(double across, {required bool phone}) => math.max(
+    1,
+    math.min(phone ? 5 : 6, ((across + _faceGap) / (_face + _faceGap)).floor()),
+  );
+
+  /// A face's size, and the room between two.
+  static const _face = 40.0;
+  static const _faceGap = 10.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(newProjectProvider);
@@ -549,28 +561,31 @@ class NewProjectSheet extends ConsumerWidget {
                   ),
                   _Field(
                     label: 'Faces',
-                    // Six new faces cross-fade in over the old with each
-                    // pick.
-                    child: AnimatedSwitcher(
-                      duration: Motion.of(context).short,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topLeft,
-                        children: [...previous, ?current],
-                      ),
-                      child: Wrap(
-                        key: ValueKey(shown.draw),
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          for (final seed in shown.faces)
-                            Avatar(
-                              seed: seed,
-                              colors: AvatarPalettes.familyOf(shown.shown),
-                              size: 40,
-                            ),
-                        ],
+                    // New faces cross-fade in over the old with each pick,
+                    // in one row, as many as fit ([facesIn]).
+                    child: LayoutBuilder(
+                      builder: (context, room) => AnimatedSwitcher(
+                        duration: Motion.of(context).short,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topLeft,
+                          children: [...previous, ?current],
+                        ),
+                        child: Row(
+                          key: ValueKey(shown.draw),
+                          spacing: _faceGap,
+                          children: [
+                            for (final seed in shown.faces.take(
+                              facesIn(room.maxWidth, phone: phone),
+                            ))
+                              Avatar(
+                                seed: seed,
+                                colors: AvatarPalettes.familyOf(shown.shown),
+                                size: _face,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

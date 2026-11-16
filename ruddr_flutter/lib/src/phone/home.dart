@@ -209,6 +209,13 @@ class _HomeList extends HookWidget {
     final motion = Motion.of(context);
     final palette = Palette.of(context);
     final project = this.project;
+    // The chats it lists: every one in Chats, the open project's in
+    // Projects.
+    final listed = [
+      for (final chat in chats)
+        if (!projects || (project != null && chat.projectId == project.id))
+          chat,
+    ];
     final scroll = useViewsScroll(
       projects ? RailView.projects : RailView.chats,
     );
@@ -267,20 +274,13 @@ class _HomeList extends HookWidget {
                             ],
                           ),
                   ),
-                  ChatList(
-                    chats: [
-                      for (final chat in chats)
-                        if (!projects ||
-                            (project != null && chat.projectId == project.id))
-                          chat,
-                    ],
-                    project: project?.id,
-                  ),
-                  // In Chats, the list ends in the archived, as the rail's
-                  // does (A89a's answers).
-                  Fold(
-                    fades: true,
-                    child: projects ? null : ArchivedChats(chats: chats),
+                  ChatList(chats: listed, project: project?.id),
+                  // The list ends in the archived, as the rail's does (A89a's
+                  // answers); in Projects, the open project's (the owner,
+                  // 2026-11-15, L143), folded again in each.
+                  ArchivedChats(
+                    chats: listed,
+                    project: projects ? project?.id : null,
                   ),
                 ],
               ),

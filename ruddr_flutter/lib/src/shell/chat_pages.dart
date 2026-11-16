@@ -19,6 +19,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
@@ -735,6 +736,7 @@ class ChatPagesList extends HookConsumerWidget {
                 meta: _metaOf(listed, chatFor(listed)).join(' · '),
                 at: listed.at,
                 file: listed.page.file,
+                fileOnPhone: true,
                 now: now,
                 look: look,
                 onTap: () => open(listed),
@@ -758,6 +760,7 @@ class ChatPagesList extends HookConsumerWidget {
                   picture: PagePicture(page: listed.page, width: tile),
                   title: listed.page.titleLabel,
                   at: listed.at,
+                  file: listed.page.file,
                   why: _metaOf(listed, chatFor(listed)).join(' · '),
                   now: now,
                   phone: phone,
@@ -1172,19 +1175,29 @@ Widget _titleLine(
 }
 
 /// A row's [file] under its title, in the mono type, cut short, [size]
-/// large.
-Widget _fileLine(BuildContext context, String file, {double size = 11.5}) =>
-    Text(
-      file,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontFamily: Fonts.mono,
-        fontSize: size,
-        color: Palette.of(context).ink3,
-      ),
-    );
+/// large: at its end, or in its [middle], so that its folder gives way and
+/// its name stays, as a file's line does (chat.md, *A file's line leads
+/// with its name*).
+Widget _fileLine(
+  BuildContext context,
+  String file, {
+  double size = 11.5,
+  bool middle = false,
+}) {
+  final style = TextStyle(
+    fontFamily: Fonts.mono,
+    fontSize: size,
+    color: Palette.of(context).ink3,
+  );
+  if (middle) return MiddleCut(file, style: style);
+  return Text(
+    file,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
+}
 
 /// A page's row in a list (design page 14's `.pl-r`): its icon, its title,
 /// version and what stands it where it is, muted, and, for another chat's,
@@ -1365,9 +1378,10 @@ class ListedRow extends HookWidget {
 
 /// A page's or an artifact's row led by its picture (design page 15's
 /// `.pr`): the [picture], then its [title], [meta] muted after it, when it
-/// came, [at], and its [file] under them, but on the phone, where the row
-/// is its line alone (`.phone .pr.ph`); the picture larger given the
-/// window.
+/// came, [at], and its [file] under them, its folder giving way in its
+/// middle, but on the phone, where the row is its line alone (`.phone
+/// .pr.ph`), unless it shows its file there too, [fileOnPhone], as a page's
+/// does (the owner, 2026-11-15, L143); the picture larger given the window.
 class _PictureRow extends StatelessWidget {
   const _PictureRow({
     super.key,
@@ -1376,6 +1390,7 @@ class _PictureRow extends StatelessWidget {
     this.meta,
     this.at,
     required this.file,
+    this.fileOnPhone = false,
     required this.now,
     required this.look,
     required this.onTap,
@@ -1386,6 +1401,7 @@ class _PictureRow extends StatelessWidget {
   final String? meta;
   final DateTime? at;
   final String file;
+  final bool fileOnPhone;
   final DateTime now;
   final _Look look;
   final VoidCallback onTap;
@@ -1427,7 +1443,8 @@ class _PictureRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (!look.phone) _fileLine(context, file),
+                if (!look.phone || fileOnPhone)
+                  _fileLine(context, file, middle: true),
               ],
             ),
           ),
@@ -1438,14 +1455,17 @@ class _PictureRow extends StatelessWidget {
 }
 
 /// A page or an artifact in the gallery (design page 15's `.gt`): its
-/// [picture], then its [title] and when it came, [at], and under them
-/// [why]: a page's version, what stands it where it is and, in a project's
-/// list, its chat; an artifact's version and claude.ai.
+/// [picture], then its [title] and when it came, [at], a page's [file]
+/// under them, its folder giving way in its middle (the owner, 2026-11-15,
+/// L143), and under them [why]: a page's version, what stands it where it
+/// is and, in a project's list, its chat; an artifact's version and
+/// claude.ai.
 class _Tile extends StatelessWidget {
   const _Tile({
     required this.picture,
     required this.title,
     this.at,
+    this.file,
     required this.why,
     required this.now,
     required this.phone,
@@ -1455,6 +1475,7 @@ class _Tile extends StatelessWidget {
   final Widget picture;
   final String title;
   final DateTime? at;
+  final String? file;
   final String why;
   final DateTime now;
   final bool phone;
@@ -1499,6 +1520,8 @@ class _Tile extends StatelessWidget {
                       if (at != null) Text(stampLabel(at, now), style: muted),
                     ],
                   ),
+                  if (file case final file?)
+                    _fileLine(context, file, middle: true),
                   Text(
                     why,
                     maxLines: 1,

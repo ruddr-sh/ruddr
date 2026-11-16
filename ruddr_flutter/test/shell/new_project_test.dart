@@ -57,13 +57,30 @@ String nameIn(WidgetTester tester) =>
 
 /// The rows of faces New project draws, the one fading in last as a pick
 /// draws new ones.
-Finder get faceRows => find.ancestor(
-  of: find.descendant(
+Finder get faceRows => find.descendant(
+  of: find.byType(NewProjectSheet),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Row &&
+        widget.children.isNotEmpty &&
+        widget.children.every((child) => child is Avatar),
+  ),
+);
+
+/// How many faces New project draws, and how many lines they stand in.
+({int faces, int lines}) faceLines(WidgetTester tester) {
+  final faces = find.descendant(
     of: find.byType(NewProjectSheet),
     matching: find.byType(Avatar),
-  ),
-  matching: find.byType(Wrap),
-);
+  );
+  return (
+    faces: faces.evaluate().length,
+    lines: {
+      for (final face in faces.evaluate())
+        tester.getTopLeft(find.byWidget(face.widget)).dy,
+    }.length,
+  );
+}
 
 /// Moves one mouse onto what [first] finds, then onto what [then] finds,
 /// letting what each move starts end.
@@ -224,6 +241,15 @@ void main() {
         "Basalt upkeep's blue",
         "pebble_sync's purple",
       ]);
+    });
+
+    testWidgets('when you choose New project… in +, '
+        'then its six faces stand in one line.', (tester) async {
+      await showAgentsPage(tester, backend);
+
+      await openNewProject(tester);
+
+      expect(faceLines(tester), (faces: 6, lines: 1));
     });
 
     testWidgets('when you choose New project… in +, '
@@ -940,6 +966,19 @@ void main() {
 
     expect(opened, whole);
   });
+
+  testWidgets(
+    "Given three folders with no project yet, and the owner's five projects, on the phone, "
+    'when you choose New project… in +, '
+    'then five faces stand in one line.',
+    (tester) async {
+      await showAgentsPageOnPhone(tester, ProjectOfYourOwn.backend());
+
+      await openNewProject(tester);
+
+      expect(faceLines(tester), (faces: 5, lines: 1));
+    },
+  );
 
   group("Given New project's sheet,", () {
     late FakeBackend backend;

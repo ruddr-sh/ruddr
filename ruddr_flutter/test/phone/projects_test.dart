@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
@@ -463,6 +464,38 @@ void main() {
 
       expect(tester.getTopLeft(find.byType(ProjectScreen)).dx, 0);
       expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Notes open from Projects on the phone, a new note's text holding the keyboard, "
+    'when you write a line between blank lines and a moment passes, '
+    'then the note is saved as the line alone.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(
+        chats: [ChatState.designPages],
+        projects: [Projects.herdr],
+      );
+      await pumpApp(tester, backend: backend);
+      await tapAndSettle(tester, viewLink('Projects'));
+      await tapAndSettle(tester, projectView('Notes'));
+      await tapAndSettle(tester, find.widgetWithText(Button, 'Note'));
+      final text = find
+          .descendant(
+            of: find.byType(NoteCard),
+            matching: find.byType(EditableText),
+          )
+          .last;
+
+      await tester.enterText(text, '\n\nCheck the emulator first.\n\n');
+      await tester.pump(NotesNotifier.saveAfter);
+      await settle(tester);
+
+      expect(
+        [for (final note in backend.savedNotes) note.text],
+        ['Check the emulator first.'],
+      );
     },
   );
 
