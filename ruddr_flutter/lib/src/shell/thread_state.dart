@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/page.dart';
 import '../model/thread.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
@@ -917,8 +918,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Your messages pair by order ([_pair]): a line new to the thread takes
   /// one on its way from this window only of those [sent] before the page
   /// was asked for, and one that left a queue unheard goes unless its line
-  /// is on the page. One that fails is asked for again while the thread is
-  /// held ([_Again]), and at once when the stream reconnects or brings
+  /// is on the page. A page that moved from this chat since the chat took it
+  /// leaves its card, whichever of the page and the stream brought its
+  /// move's line (S114). One that fails is asked for again while the thread
+  /// is held ([_Again]), and at once when the stream reconnects or brings
   /// anything, until one comes: the first of a run is reported.
   Future<void> _readNewest(
     Backend backend, {
@@ -953,10 +956,20 @@ class ThreadNotifier extends Notifier<Thread> {
     final heard = read.heard;
     final held = {for (final item in page.items) item.id};
     final had = {for (final item in state.items) item.id: item};
+    // A page that moved from this chat since the chat took it leaves its
+    // card, whichever of the page and the stream brought its move's line;
+    // the page's take of that card is an old one, and a card the stream
+    // brought as the page came back stays where the thread holds it (S114).
+    final left = _leftIn([...page.items, ...state.items]);
+    final standing = [
+      for (final item in _once(page.items))
+        if (!_isLeft(item, left)) item,
+    ];
+    final stands = {for (final item in standing) item.id};
     // The page's items in its order, each as the stream last brought it if
     // it did while the page was on its way, and none it took away meanwhile.
     final fresh = [
-      for (final item in _once(page.items))
+      for (final item in standing)
         if (!heard.contains(item.id))
           answeredBy(item, _answers)
         else
@@ -972,7 +985,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
     for (final item in state.items) {
-      if (held.contains(item.id)) continue;
+      if (stands.contains(item.id) || _isLeft(item, left)) continue;
       if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
       (before.contains(item.id) ? older : rest).add(
         heard.contains(item.id) ? item : answeredBy(item, _answers),
@@ -1110,9 +1123,12 @@ class ThreadNotifier extends Notifier<Thread> {
       if (at >= 0) {
         next[at] = item;
         continue;
-      } else if (item is ApprovalLine || item is ThreadLine) {
+      } else if (item is ApprovalLine ||
+          item is ThreadLine ||
+          _movedAway(item) != null) {
         // A thread's line stands under what it started from, by its
-        // time (threads.md, *The chat shows its line alone*).
+        // time (threads.md, *The chat shows its line alone*), and a page's
+        // move to another chat where its card stood (S114).
         lines.add(item);
       } else {
         next.add(item);
@@ -1126,6 +1142,10 @@ class ThreadNotifier extends Notifier<Thread> {
     // What was pulled back leaves, whether the thread held it or this change
     // brought it.
     next.removeWhere((item) => pulled.contains(item.id));
+    // A page that moved to another chat takes its card from this one, as a
+    // read of it after shows it, its move's line in its place (S114).
+    final left = _leftIn(change.items);
+    if (left.isNotEmpty) next.removeWhere((item) => _isLeft(item, left));
     // Your messages pair by order, either copy come first.
     final shown = _pair(
       next,
@@ -1156,6 +1176,49 @@ class ThreadNotifier extends Notifier<Thread> {
       taken: taken,
     );
   }
+
+  /// The page [item] says moved from this chat to another, and when, when it
+  /// is the line of that move (S114); null for any other.
+  ({PageId page, DateTime at})? _movedAway(ThreadItem item) => switch (item) {
+    PageLine(
+      :final page,
+      entry: PageEntry(kind: PageEntryKind.move, :final fromChat, :final at),
+    )
+        when fromChat == chat =>
+      (page: page, at: at),
+    _ => null,
+  };
+
+  /// When each page last moved from this chat to another, by the lines of
+  /// those moves among [items] (S114).
+  Map<PageId, DateTime> _leftIn(Iterable<ThreadItem> items) {
+    final left = <PageId, DateTime>{};
+    for (final item in items) {
+      if (_movedAway(item) case (
+        :final page,
+        :final at,
+      ) when !(left[page]?.isAfter(at) ?? false)) {
+        left[page] = at;
+      }
+    }
+    return left;
+  }
+
+  /// Whether [item] is the card of a page that moved from this chat after the
+  /// chat took it, by when each page last moved away, [left] ([_leftIn]): its
+  /// move's line stands in its place. A page that came back since has a card
+  /// from then, which stays (S114).
+  static bool _isLeft(ThreadItem item, Map<PageId, DateTime> left) =>
+      switch (item) {
+        PageCard(:final page, :final at) => left[page]?.isAfter(at) ?? false,
+        _ => false,
+      };
+
+  /// Whether [item] takes its place by its time wherever the thread held it,
+  /// among what an older page brings: the line of an Allow? that went (SPEC
+  /// §10), or of a page's move from this chat, where its card stood (S114).
+  bool _placedByTime(ThreadItem item) =>
+      item is ApprovalLine || _movedAway(item) != null;
 
   /// Lets the queued message [id] go once its message hasn't come for as
   /// long as a message the agent took waits: it leaves as removed, and a
@@ -1315,7 +1378,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
   /// page started it again, take their time among the page's items, and so
-  /// do the lines of Allow?s that went, wherever the thread held them. Each
+  /// do the lines of Allow?s that went and of pages that moved from this
+  /// chat, wherever the thread held them; such a page's card stays out
+  /// (S114). Each
   /// call, the page's and the thread's, takes what its result answered it,
   /// as the page's results or those the thread took before say it, but a
   /// take the stream brought meanwhile.
@@ -1341,32 +1406,42 @@ class ThreadNotifier extends Notifier<Thread> {
     _before = page.before;
     _answers.addAll(page.answers);
     final heard = read.heard;
+    // A page that moved from this chat since the chat took it leaves its
+    // card, whichever of the page and the stream brought its move's line;
+    // the page's take of that card is an old one, and a card the stream
+    // brought as the page came back stays where the thread holds it (S114).
+    final left = _leftIn([...page.items, ...state.items]);
+    final standing = [
+      for (final item in _once(page.items))
+        if (!_isLeft(item, left)) item,
+    ];
     // Each call but the takes the stream brought while the page was on its
     // way takes what its result answered it, on this page or another.
     final had = {
       for (final item in state.items)
-        if (item is! Asked && item is! Stopped)
+        if (item is! Asked && item is! Stopped && !_isLeft(item, left))
           item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
     };
-    final held = {for (final item in page.items) item.id};
-    // The lines of Allow?s that went, which the thread holds and the page
-    // doesn't, take their places again by their time, among the page's
-    // items too: one the stream brought while the page was on its way
-    // belongs where its time puts it, whichever came first (SPEC §10).
+    final held = {for (final item in standing) item.id};
+    // The lines of Allow?s that went, and of pages that moved from this
+    // chat, which the thread holds and the page doesn't, take their places
+    // again by their time, among the page's items too: one the stream
+    // brought while the page was on its way belongs where its time puts it,
+    // whichever came first (SPEC §10, S114).
     final lines = [
       for (final item in had.values)
-        if (item is ApprovalLine && !held.contains(item.id)) item,
+        if (_placedByTime(item) && !held.contains(item.id)) item,
     ]..sort((a, b) => a.at.compareTo(b.at));
     final rest = [
       for (final item in had.values)
-        if (item is! ApprovalLine && !held.contains(item.id)) item,
+        if (!_placedByTime(item) && !held.contains(item.id)) item,
     ];
     final strays = rest.takeWhile(_liveOnly).length;
     final items = _place(
       _withLines(
         _merge([
           ..._merge([
-            for (final item in _once(page.items))
+            for (final item in standing)
               if (had[item.id] case final kept?)
                 kept
               else if (!heard.contains(item.id))

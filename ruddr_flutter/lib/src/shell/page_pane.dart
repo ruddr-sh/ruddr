@@ -1162,6 +1162,20 @@ class _PagePaneState extends ConsumerState<PagePane>
       ),
       null => null,
     };
+    // The chat that holds it, which its bar names, and whose agent its
+    // notes go to (navigation/p6 A: "the page says so").
+    final holder = page?.chat;
+    final chatName = holder == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == holder)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
     final pane = ColoredBox(
       color: palette.page,
       child: Column(
@@ -1179,6 +1193,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           else
             _PageBar(
               page: page,
+              chatName: chatName,
               shown: shown,
               expanded: expanded,
               changes: changes?.count ?? 0,
@@ -1308,6 +1323,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             name: click.name ?? reading.nameOf(click.address),
                             onQuestion: _questionOf(click),
                             page: widget.page,
+                            agent: agent,
                             focus: _focus,
                             refusal: _refusal,
                             ready: _canSend,
@@ -1440,6 +1456,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                               reading.nameOf(click.address),
                                           onQuestion: _questionOf(click),
                                           page: widget.page,
+                                          agent: agent,
                                           focus: _focus,
                                           refusal: _refusal,
                                           ready: _canSend,
@@ -1555,8 +1572,9 @@ const _composerKey = 'composer';
 /// The light line's key for a question whole in the margin, as `whole:9`.
 const _wholeKey = 'whole:';
 
-/// The page's bar (design page 9's `.pbar`): its topic, given the window
-/// its file, and the version it shows, cut at its end in a narrow panel;
+/// The page's bar (design page 9's `.pbar`): its topic, the chat that
+/// holds it (navigation/p6 A), given the window its file, and the version
+/// it shows, cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
 /// and Seen; then Threads, the page's one (navigation.md, *A page's
 /// questions are among its threads*), which counts its questions and
@@ -1568,6 +1586,7 @@ const _wholeKey = 'whole:';
 class _PageBar extends StatelessWidget {
   const _PageBar({
     required this.page,
+    required this.chatName,
     required this.shown,
     required this.expanded,
     required this.changes,
@@ -1584,6 +1603,10 @@ class _PageBar extends StatelessWidget {
   });
 
   final AgentPage? page;
+
+  /// The name of the chat that holds it, after its title; null while the
+  /// window doesn't list that chat.
+  final String? chatName;
 
   /// What its title does: go back to the message that brought the page.
   final VoidCallback? onTitle;
@@ -1675,6 +1698,11 @@ class _PageBar extends StatelessWidget {
                           ),
                         ),
                       ),
+                      // The chat that holds it (navigation/p6 A).
+                      ?switch (chatName) {
+                        final name? => Text(name),
+                        null => null,
+                      },
                       if (expanded)
                         Flexible(
                           child: Text(
@@ -5063,12 +5091,13 @@ class _CardThread extends HookConsumerWidget {
               ),
               // Your reads join no thread, and its view's keeps no
               // delete and no send ([AgentPageView.gained]).
-              // A drop or a coming back is the page's, no note's.
+              // A drop, a coming back or a move is the page's, no note's.
               PageEntryKind.read ||
               PageEntryKind.delete ||
               PageEntryKind.send ||
               PageEntryKind.drop ||
-              PageEntryKind.back => const SizedBox.shrink(),
+              PageEntryKind.back ||
+              PageEntryKind.move => const SizedBox.shrink(),
               PageEntryKind.version => _VersionEntry(
                 page: page,
                 entry: entry,
@@ -5092,13 +5121,16 @@ class _CardThread extends HookConsumerWidget {
 /// A new note's card in the margin, focused, level with what you clicked
 /// (design page 9, *A new note*), or, not [boxed], the new note on the
 /// sheet itself, on the phone, its field the one box (L55): what it's on
-/// at which state, and the field, with Send; what the note goes to, when it
-/// goes to a question, and why the last didn't go, when it didn't. Enter
-/// sends on the desktop, as the decision's field does, and Escape closes it.
+/// at which state, and the field, with Send, which says whom the note goes
+/// to, as a locked decision's box does (navigation/p6 A); what the note
+/// goes to, when it goes to a question, and why the last didn't go, when it
+/// didn't. Enter sends on the desktop, as the decision's field does, and
+/// Escape closes it.
 class _NewNoteCard extends StatelessWidget {
   const _NewNoteCard({
     super.key,
     required this.page,
+    required this.agent,
     required this.click,
     required this.name,
     required this.onQuestion,
@@ -5113,6 +5145,11 @@ class _NewNoteCard extends StatelessWidget {
 
   /// The page it notes on, whose new note its box keeps.
   final PageId page;
+
+  /// The name the agent of the chat that holds the page goes by
+  /// ([agentNameProvider]), which its notes go to; null until the window
+  /// has the page.
+  final String? agent;
 
   final PageNoteClick click;
 
@@ -5162,7 +5199,10 @@ class _NewNoteCard extends StatelessWidget {
           send: BoxSend.whileWritten,
           growsUp: false,
           focus: focus,
-          hint: 'Write a note',
+          hint: switch (agent) {
+            final agent? => 'Write a note for $agent',
+            null => 'Write a note',
+          },
           ready: ready,
           onSend: (words, _) => onSend(words),
           onNotSent: onNotSent,

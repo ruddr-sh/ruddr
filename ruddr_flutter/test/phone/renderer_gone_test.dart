@@ -41,10 +41,10 @@ List<(String, bool)> designPagesLive(WidgetTester tester) => [
 ];
 
 /// The web side of pages on the plugin, as the app makes it on the phone,
-/// but with no version of a page served yet: a page's view is made as it
-/// shows, and loads nothing.
+/// or on Windows when [windows] says, but with no version of a page served
+/// yet: a page's view is made as it shows, and loads nothing.
 class UnservedPageWeb extends WebPageWeb {
-  UnservedPageWeb(super.backend);
+  UnservedPageWeb(super.backend, {super.windows});
 
   @override
   Future<Uri> urlOf(

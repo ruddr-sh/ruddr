@@ -258,6 +258,11 @@ enum PageEntryKind {
   /// Its agent's `ruddr page open` of the page it dropped (S83), which
   /// brings it back on its chat's pages: its line in the chat says so.
   back,
+
+  /// An open of the page by another chat's agent, which moved it there
+  /// (S114), from [PageEntry.fromChat] to [PageEntry.toChat]: its line in
+  /// each says so, naming the other.
+  move,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -278,6 +283,8 @@ class PageEntry {
     this.upTo,
     this.deletes,
     this.byYou = false,
+    this.fromChat,
+    this.toChat,
   });
 
   final PageEntryKind kind;
@@ -330,6 +337,14 @@ class PageEntry {
   /// `ruddr note resolve`.
   final bool byYou;
 
+  /// A move's (S114): the chat it left, whose line says to which chat it
+  /// went.
+  final ChatId? fromChat;
+
+  /// A move's (S114): the chat it came to, whose line, by the page's card,
+  /// says from which chat it came.
+  final ChatId? toChat;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -350,7 +365,9 @@ class PageEntry {
       listEquals(other.opened, opened) &&
       other.upTo == upTo &&
       other.deletes == deletes &&
-      other.byYou == byYou;
+      other.byYou == byYou &&
+      other.fromChat == fromChat &&
+      other.toChat == toChat;
 
   @override
   int get hashCode => Object.hash(
@@ -368,6 +385,8 @@ class PageEntry {
     upTo,
     deletes,
     byYou,
+    fromChat,
+    toChat,
   );
 
   @override
@@ -652,11 +671,12 @@ List<PageNote> pageNotesOf(
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
       // A view's thread keeps neither ([AgentPageView.gained]), and a
-      // drop or a coming back is the page's, no note's.
+      // drop, a coming back or a move is the page's, no note's.
       case PageEntryKind.delete ||
           PageEntryKind.send ||
           PageEntryKind.drop ||
-          PageEntryKind.back:
+          PageEntryKind.back ||
+          PageEntryKind.move:
         continue;
     }
   }

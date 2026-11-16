@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart' show chatsProvider;
+import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -198,13 +200,23 @@ class PageCardView extends ConsumerWidget {
 /// your note, with the page and your words; your words in a note; or a
 /// version its agent published, with the notes it answers and the
 /// questions it opened; or its agent's drop of the page, with the
-/// questions it withdrew, or its coming back (S83). On the desktop it opens
-/// the page there: at the
-/// note, or at the version. A line of its run, as a decision's is.
+/// questions it withdrew, or its coming back (S83); or its move from one
+/// chat to another (S114), which in the chat it came to names the chat it
+/// came from, and in the chat it left the chat it went to. On the desktop
+/// it opens the page there: at the note, or at the version. A line of its
+/// run, as a decision's is.
 class PageLineView extends ConsumerWidget {
-  const PageLineView({super.key, required this.line, this.resting = false});
+  const PageLineView({
+    super.key,
+    required this.line,
+    required this.chat,
+    this.resting = false,
+  });
 
   final PageLine line;
+
+  /// The chat it stands in.
+  final ChatId chat;
 
   /// Whether it stands for its whole run, which it opens: a chevron takes
   /// its icon's place.
@@ -251,6 +263,16 @@ class PageLineView extends ConsumerWidget {
         glyph: resting ? Glyphs.chevronRight : Glyphs.pages,
         what: '$label back',
       ),
+      // Another chat's agent opened it, which moved it there (S114): in the
+      // chat it left, where it went; in the one it came to, from where.
+      PageEntryKind.move when entry.fromChat == chat => InfoLineRow(
+        glyph: resting ? Glyphs.chevronRight : Glyphs.messageOut,
+        what: '$label moved to ${_chatNameOf(ref, entry.toChat)}',
+      ),
+      PageEntryKind.move => InfoLineRow(
+        glyph: resting ? Glyphs.chevronRight : Glyphs.messageIn,
+        what: '$label moved here from ${_chatNameOf(ref, entry.fromChat)}',
+      ),
       PageEntryKind.reply ||
       PageEntryKind.resolve ||
       PageEntryKind.read ||
@@ -280,6 +302,16 @@ class PageLineView extends ConsumerWidget {
     );
   }
 }
+
+/// The name of chat [chat] as the window lists it, else `another chat`.
+String _chatNameOf(WidgetRef ref, ChatId? chat) =>
+    ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == chat).firstOrNull?.name,
+      ),
+    ) ??
+    'another chat';
 
 /// What a version's entry says after its number: the notes it answers and
 /// the questions it opened, as `answers 2 notes · P9 opened`; null when

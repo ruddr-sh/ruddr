@@ -15,10 +15,11 @@ import 'package:ruddr_flutter/src/widgets/zoom.dart';
 // and whose calls it keeps.
 
 /// The plugin's channels for one view, answered as WebView2 would: the
-/// view made, Windows at [wheelLines] lines a wheel's notch, what the view
-/// runs in the page by [page] (nothing, when none is given), and every
-/// other call taken. Keeps what the view was made with ([made]), what it
-/// asked of WebView2 ([calls]) and what it ran in the page ([scripts]).
+/// view made, and its environment ([environments]), Windows at
+/// [wheelLines] lines a wheel's notch, what the view runs in the page by
+/// [page] (nothing, when none is given), and every other call taken. Keeps
+/// what the view was made with ([made]), what it asked of WebView2
+/// ([calls]) and what it ran in the page ([scripts]).
 class WebViewChannels {
   WebViewChannels({required this.wheelLines, this.page});
 
@@ -35,8 +36,16 @@ class WebViewChannels {
   final calls = <MethodCall>[];
   final scripts = <MethodCall>[];
 
+  /// Each environment WebView2 was asked to make, in turn: what it was made
+  /// with, its `id` among it, and whether the window had laid out its
+  /// first frame by then.
+  final environments = <({Map<Object?, Object?> made, bool drawn})>[];
+
   static const _manager = MethodChannel(
     'com.pichillilorenzo/flutter_inappwebview_manager',
+  );
+  static const _environment = MethodChannel(
+    'com.pichillilorenzo/flutter_webview_environment',
   );
   static const _view = MethodChannel(
     'com.pichillilorenzo/custom_platform_view_$id',
@@ -72,6 +81,15 @@ class WebViewChannels {
       }
       return id;
     });
+    messenger.setMockMethodCallHandler(_environment, (call) async {
+      if (call.method != 'create') return null;
+      environments.add((
+        made: call.arguments as Map<Object?, Object?>,
+        drawn: tester.binding.renderViews.first.child?.hasSize ?? false,
+      ));
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_environment, null));
     messenger.setMockMethodCallHandler(_view, (call) async {
       calls.add(call);
       return call.method == 'getWheelScrollLines' ? wheelLines : null;

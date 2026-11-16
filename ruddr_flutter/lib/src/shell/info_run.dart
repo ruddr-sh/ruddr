@@ -423,7 +423,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
       DecisionLine() => DecisionLineView(line: item, resting: widget.resting),
-      PageLine() => PageLineView(line: item, resting: widget.resting),
+      PageLine() => PageLineView(
+        line: item,
+        chat: widget.chat.id,
+        resting: widget.resting,
+      ),
       // The live line names what the agent does in words alone, with no
       // glyph for their kind (L94).
       _ => InfoLineRow(

@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
+import 'shell/page_web.dart';
 import 'shell/window_frame.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
@@ -68,7 +69,9 @@ class _Frame extends StatelessWidget {
 /// as big as a desktop's window, which has the desktop's frame but no
 /// window of a desktop's, keeps its sizes. It tells whether the window has
 /// the focus, which a working avatar moves only with: the desktop window's
-/// own, and on the phone, which has none, while the app is in front.
+/// own, and on the phone, which has none, while the app is in front. Once
+/// its first frame is drawn, it makes ready what pages wait for
+/// ([PageWeb.warm]).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -85,6 +88,14 @@ class AppRoot extends HookConsumerWidget {
     final hadFocus = useRef(false);
     if (windowFocused) hadFocus.value = true;
     final lifecycle = useAppLifecycleState();
+    // What a first page waits for is made once the first frame is drawn,
+    // WebView2's environment on Windows (chat/p1 B).
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(pageWebProvider).warm();
+      });
+      return null;
+    }, const []);
     final theme = Theme.of(context);
     return WindowFocus(
       focused: window

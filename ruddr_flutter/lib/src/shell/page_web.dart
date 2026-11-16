@@ -447,6 +447,11 @@ abstract class PageWeb {
   /// with every other view's. WebView2 suspends each hidden page whole.
   void timers({required bool running});
 
+  /// Makes ready, as the app starts, what its first page would otherwise
+  /// wait for (chat/p1 B): WebView2's environment on Windows, so that a
+  /// run's first page opens as fast as the next; nothing elsewhere.
+  void warm();
+
   void dispose();
 }
 
@@ -461,11 +466,16 @@ final pageWebProvider = Provider<PageWeb>((ref) {
 /// Pages on WebView2 through flutter_inappwebview (SPEC D9): served over
 /// 127.0.0.1 at a free port, started with the first page, from the
 /// server's copy of each version, with WebView2's data in the app's own
-/// folder.
+/// folder, its environment made once, as the app starts ([warm]).
 class WebPageWeb implements PageWeb {
-  WebPageWeb(this.backend);
+  WebPageWeb(this.backend, {bool? windows})
+    : windows = windows ?? Platform.isWindows;
 
   final Backend backend;
+
+  /// Whether it runs on Windows, where its pages take WebView2's
+  /// environment: as the app runs, unless a test says.
+  final bool windows;
 
   Future<HttpServer>? _server;
   Future<PlatformWebViewEnvironment?>? _environment;
@@ -530,10 +540,9 @@ class WebPageWeb implements PageWeb {
     }
   }
 
-  /// WebView2's environment, its data in the app's own folder; none away
-  /// from Windows.
-  Future<PlatformWebViewEnvironment?> environment() =>
-      _environment ??= Platform.isWindows
+  /// WebView2's environment, its data in the app's own folder, made once
+  /// and taken by every page after; none away from Windows.
+  Future<PlatformWebViewEnvironment?> environment() => _environment ??= windows
       ? PlatformWebViewEnvironment.static().create(
           settings: WebViewEnvironmentSettings(
             userDataFolder: [
@@ -544,6 +553,14 @@ class WebPageWeb implements PageWeb {
           ),
         )
       : Future.value();
+
+  /// Makes WebView2's environment now, on Windows: its 321 to 439 ms and
+  /// its 185 MB come as the app starts rather than with its first page
+  /// (chat/p1 B). One that can't be made fails each page as it would have.
+  @override
+  void warm() {
+    unawaited(environment().then<void>((_) {}, onError: (Object _) {}));
+  }
 
   @override
   PageSurface surface() => _WebSurface(environment());

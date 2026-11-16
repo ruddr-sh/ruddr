@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
@@ -151,6 +152,32 @@ void main() {
       item as PageLine;
       expect(item.entry.kind, PageEntryKind.back);
     });
+
+    test(
+      "when it holds the line for the decisions page's move to Brief, which Brief's agent opened it in, "
+      "then the line is the page's move, from Design pages to Brief.",
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+            id: 'page:1:move',
+            pageId: 1,
+            pageEntry: wire.PageEntry(
+              kind: wire.PageEntryKind.move,
+              at: DateTime.utc(2026, 11, 6, 15),
+              fromChatId: 3,
+              toChatId: 9,
+            ),
+          ),
+        );
+
+        expect(item, isA<PageLine>());
+        item as PageLine;
+        expect(
+          (item.entry.kind, item.entry.fromChat, item.entry.toChat),
+          (PageEntryKind.move, const ChatId(3), const ChatId(9)),
+        );
+      },
+    );
 
     test(
       "when it holds a line for the agent's reply, which the chat's own words say, "

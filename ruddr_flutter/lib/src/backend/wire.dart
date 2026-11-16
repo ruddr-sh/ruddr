@@ -524,6 +524,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.send => PageEntryKind.send,
     wire.PageEntryKind.drop => PageEntryKind.drop,
     wire.PageEntryKind.back => PageEntryKind.back,
+    wire.PageEntryKind.move => PageEntryKind.move,
     _ => null,
   };
   if (kind == null) return null;
@@ -542,6 +543,14 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     opened: List.unmodifiable(entry.questions ?? const <String>[]),
     upTo: entry.upTo,
     byYou: entry.yours ?? false,
+    fromChat: switch (entry.fromChatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
+    toChat: switch (entry.toChatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
   );
 }
 
@@ -1081,8 +1090,9 @@ ThreadItem? itemOf(wire.ChatItem item) {
       _ => null,
     },
     // A page's card, which the window keeps current from the page, and the
-    // lines for your notes and writes, for its versions, and for its drop
-    // and its coming back (S83), from the page's thread.
+    // lines for your notes and writes, for its versions, for its drop and
+    // its coming back (S83), and for its move from one chat to another
+    // (S114), from the page's thread.
     wire.ChatItemKind.pageCard => switch (item.pageId) {
       final page? => PageCard(id: id, at: at, page: PageId(page)),
       null => null,
@@ -1102,7 +1112,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
                   PageEntryKind.write ||
                   PageEntryKind.version ||
                   PageEntryKind.drop ||
-                  PageEntryKind.back,
+                  PageEntryKind.back ||
+                  PageEntryKind.move,
             ),
       ) =>
         PageLine(id: id, at: at, page: PageId(page), entry: entry),

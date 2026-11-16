@@ -9,9 +9,11 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
@@ -449,6 +451,10 @@ class FakePageWeb implements PageWeb {
   @override
   void timers({required bool running}) => timersRunning.add(running);
 
+  /// Nothing to make ready: its surfaces draw stills.
+  @override
+  void warm() {}
+
   @override
   void dispose() {}
 }
@@ -463,7 +469,7 @@ final _pagesTime = PagesPage.v2Entry.at.add(const Duration(minutes: 4));
 Future<void> startWithPage(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web, {
+  PageWeb web, {
   WindowFrame? frame,
   Size size = desktopDrawing,
   List<Override> overrides = const [],
@@ -767,6 +773,40 @@ void agentBringsBack(
       for (final each in backend.agentPages)
         each.id == page.id ? each.copyWith(droppedAt: () => null) : each,
     ];
+}
+
+/// Tells, as the server does when chat [to]'s agent opens [page] at [at],
+/// which moves it there (S114): the move in its thread, naming the chat it
+/// left and [to]; its row, now [to]'s; in [to], its card and the move's
+/// line, at [at]; and in the chat it left, the move's line at [held], when
+/// that chat took it, where its card stood.
+void anotherAgentOpens(
+  FakeBackend backend,
+  AgentPage page, {
+  required ChatId to,
+  required DateTime at,
+  required DateTime held,
+}) {
+  final entry = PageEntry(
+    kind: PageEntryKind.move,
+    at: at,
+    fromChat: page.chat,
+    toChat: to,
+  );
+  final id = 'page:${page.id.value}';
+  backend
+    ..tellPage(page.id, backend.pageViewOf(page.id)!.gained(entry))
+    ..agentPages = [
+      for (final each in backend.agentPages)
+        each.id == page.id ? each.copyWith(chat: to) : each,
+    ]
+    ..write(to, [
+      PageCard(id: id, at: at, page: page.id),
+      PageLine(id: '$id:move', at: at, page: page.id, entry: entry),
+    ])
+    ..write(page.chat, [
+      PageLine(id: '$id:move', at: held, page: page.id, entry: entry),
+    ]);
 }
 
 /// Where the window keeps your search engine in the window's tests: in
