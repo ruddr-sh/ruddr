@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../theme/palette.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/unselected.dart';
 
 /// A link on the line under a message you sent, as Interrupt and send and
 /// Cancel are (the chat page's `.qlink`): plain words in ink-2, with a
@@ -39,18 +40,20 @@ class QueueLink extends HookWidget {
         cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _side),
-            // A hover's colour takes 160 ms (motion.md).
-            child: StateFade(
-              on: hovered.value && onTap != null,
-              builder: (context, t, _) => Text(
-                label,
-                style: style.copyWith(
-                  color: Color.lerp(palette.ink2, palette.ink, t),
+        child: Unselected(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _side),
+              // A hover's colour takes 160 ms (motion.md).
+              child: StateFade(
+                on: hovered.value && onTap != null,
+                builder: (context, t, _) => Text(
+                  label,
+                  style: style.copyWith(
+                    color: Color.lerp(palette.ink2, palette.ink, t),
+                  ),
                 ),
               ),
             ),

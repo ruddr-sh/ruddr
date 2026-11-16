@@ -33,6 +33,8 @@ import 'live_pages.dart';
 import 'message_text.dart' show openWebPage;
 import 'pages_state.dart';
 import 'time.dart';
+import '../widgets/unselected.dart';
+import 'read_selection.dart';
 import 'web_page_pane.dart' show LivePageRow, addressShownOf;
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
@@ -1045,19 +1047,22 @@ class ChatPagesList extends HookConsumerWidget {
 
     return ColoredBox(
       color: palette.page,
-      child: ScrollConfiguration(
-        behavior: calm,
-        // A change of style cross-fades the list in place (pages.md,
-        // *Motion*); nothing shows until the server says which.
-        child: AnimatedSwitcher(
-          duration: motion.medium,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          layoutBuilder: (current, previous) =>
-              Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: style == null
-              ? const SizedBox.expand(key: ValueKey('none'))
-              : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
+      child: ReadSelection(
+        chat: chat,
+        child: ScrollConfiguration(
+          behavior: calm,
+          // A change of style cross-fades the list in place (pages.md,
+          // *Motion*); nothing shows until the server says which.
+          child: AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: style == null
+                ? const SizedBox.expand(key: ValueKey('none'))
+                : KeyedSubtree(key: ValueKey(style), child: listIn(style)),
+          ),
         ),
       ),
     );
@@ -1106,24 +1111,27 @@ class _RowGround extends HookWidget {
           hovered.value = false;
           onHover?.call(false);
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              constraints: BoxConstraints(minHeight: minHeight),
-              alignment: minHeight > 0 ? Alignment.centerLeft : null,
-              padding: padding,
-              decoration: BoxDecoration(
-                color:
-                    ground ??
-                    palette.hover.withValues(alpha: palette.hover.a * t),
-                borderRadius: BorderRadius.circular(radius),
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, row) => Container(
+                constraints: BoxConstraints(minHeight: minHeight),
+                alignment: minHeight > 0 ? Alignment.centerLeft : null,
+                padding: padding,
+                decoration: BoxDecoration(
+                  color:
+                      ground ??
+                      palette.hover.withValues(alpha: palette.hover.a * t),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                child: row,
               ),
-              child: row,
+              child: child,
             ),
-            child: child,
           ),
         ),
       ),
@@ -1489,49 +1497,52 @@ class _Tile extends StatelessWidget {
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 7,
-            children: [
-              picture,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 1,
-                children: [
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: phone ? 13.5 : FontSizes.s,
-                            fontWeight: FontWeight.w500,
-                            color: palette.ink,
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 7,
+              children: [
+                picture,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 1,
+                  children: [
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: phone ? 13.5 : FontSizes.s,
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink,
+                            ),
                           ),
                         ),
-                      ),
-                      if (at != null) Text(stampLabel(at, now), style: muted),
-                    ],
-                  ),
-                  if (file case final file?)
-                    _fileLine(context, file, middle: true),
-                  Text(
-                    why,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: muted,
-                  ),
-                ],
-              ),
-            ],
+                        if (at != null) Text(stampLabel(at, now), style: muted),
+                      ],
+                    ),
+                    if (file case final file?)
+                      _fileLine(context, file, middle: true),
+                    Text(
+                      why,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

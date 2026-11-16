@@ -8,6 +8,7 @@ import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
 import 'whole_pixels.dart';
+import 'unselected.dart';
 
 /// A chip in a chat's header that opens a menu (app.css's `.pchip`): its
 /// choice and a chevron, on a pill. Given less room than its choice needs,
@@ -67,91 +68,97 @@ class _HeaderChipState extends State<HeaderChip> {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onTap,
-            child: StateFade(
-              on: _hovered,
-              builder: (context, t, row) => outlined
-                  ? Container(
-                      height: small ? 24 : 28,
-                      padding: small
-                          ? const EdgeInsets.fromLTRB(8, 0, 6, 0)
-                          : const EdgeInsets.fromLTRB(10, 0, 8, 0),
-                      decoration: BoxDecoration(
-                        color: palette.hover.withValues(
-                          alpha: palette.hover.a * t,
+          child: Unselected(
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: StateFade(
+                on: _hovered,
+                builder: (context, t, row) => outlined
+                    ? Container(
+                        height: small ? 24 : 28,
+                        padding: small
+                            ? const EdgeInsets.fromLTRB(8, 0, 6, 0)
+                            : const EdgeInsets.fromLTRB(10, 0, 8, 0),
+                        decoration: BoxDecoration(
+                          color: palette.hover.withValues(
+                            alpha: palette.hover.a * t,
+                          ),
+                          borderRadius: BorderRadius.circular(Radii.control),
                         ),
-                        borderRadius: BorderRadius.circular(Radii.control),
-                      ),
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(Radii.control),
-                        border: PixelBorder.allOf(
-                          context,
-                          color: palette.line2,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(Radii.control),
+                          border: PixelBorder.allOf(
+                            context,
+                            color: palette.line2,
+                          ),
                         ),
-                      ),
-                      child: row,
-                    )
-                  : Container(
-                      height: widget.large ? 30 : 24,
-                      padding: widget.large
-                          ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
-                          : const EdgeInsets.fromLTRB(10, 0, 6, 0),
-                      decoration: BoxDecoration(
-                        color: Color.lerp(
-                          widget.ground ?? palette.surface,
-                          palette.hoverRaised,
-                          t,
+                        child: row,
+                      )
+                    : Container(
+                        height: widget.large ? 30 : 24,
+                        padding: widget.large
+                            ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
+                            : const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                        decoration: BoxDecoration(
+                          color: Color.lerp(
+                            widget.ground ?? palette.surface,
+                            palette.hoverRaised,
+                            t,
+                          ),
+                          borderRadius: BorderRadius.circular(999),
                         ),
-                        borderRadius: BorderRadius.circular(999),
+                        child: row,
                       ),
-                      child: row,
-                    ),
-              child: GlideSize(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: outlined ? 6 : 0,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: outlined
-                            ? TextStyle(
-                                fontSize: small ? FontSizes.xs : FontSizes.s,
-                                height: 1,
-                                color: small ? palette.ink2 : palette.ink,
-                              )
-                            : TextStyle(
-                                fontSize: widget.large
-                                    ? FontSizes.m
-                                    : FontSizes.s,
-                                fontWeight: FontWeight.w500,
-                                height: 1,
-                                color: palette.ink2,
-                              ),
-                      ),
-                    ),
-                    if (outlined && detail != null)
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          height: 1,
-                          color: palette.ink3,
+                child: GlideSize(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: outlined ? 6 : 0,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: outlined
+                              ? TextStyle(
+                                  fontSize: small ? FontSizes.xs : FontSizes.s,
+                                  height: 1,
+                                  color: small ? palette.ink2 : palette.ink,
+                                )
+                              : TextStyle(
+                                  fontSize: widget.large
+                                      ? FontSizes.m
+                                      : FontSizes.s,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1,
+                                  color: palette.ink2,
+                                ),
                         ),
                       ),
-                    if (outlined)
-                      Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3)
-                    else ...[
-                      SizedBox(width: widget.large ? 4 : 3),
-                      Glyph(Glyphs.chevronDown, size: 14, color: palette.ink2),
+                      if (outlined && detail != null)
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: FontSizes.xs,
+                            height: 1,
+                            color: palette.ink3,
+                          ),
+                        ),
+                      if (outlined)
+                        Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3)
+                      else ...[
+                        SizedBox(width: widget.large ? 4 : 3),
+                        Glyph(
+                          Glyphs.chevronDown,
+                          size: 14,
+                          color: palette.ink2,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -274,30 +281,32 @@ class Tabs<T> extends StatelessWidget {
       child: TouchTarget(
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onChosen(value),
-            child: StateFade(
-              on: value == chosen,
-              builder: (context, t, _) => Container(
-                height: 18,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * t,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChosen(value),
+              child: StateFade(
+                on: value == chosen,
+                builder: (context, t, _) => Container(
+                  height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                child: Text(
-                  labelOf(value),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
-                    color: Color.lerp(palette.ink3, palette.ink, t),
+                  child: Text(
+                    labelOf(value),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                      color: Color.lerp(palette.ink3, palette.ink, t),
+                    ),
                   ),
                 ),
               ),
@@ -319,45 +328,49 @@ class Tabs<T> extends StatelessWidget {
         selected: value == chosen,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onChosen(value),
-            child: StateFade(
-              on: value == chosen,
-              builder: (context, t, _) => Container(
-                height: height,
-                // Tall, in the phone's sheet, its words take the room a
-                // thumb's five tabs leave them (page 21's `.sh .tabs`).
-                padding: EdgeInsets.symmetric(horizontal: height > 24 ? 6 : 10),
-                alignment: Alignment.center,
-                decoration: raised
-                    ? BoxDecoration(
-                        color: palette.page.withValues(alpha: t),
-                        borderRadius: BorderRadius.circular(Radii.control),
-                        // The raise fades in with the ground under it.
-                        boxShadow: [
-                          for (final shadow in Shadows.raised(brightness))
-                            BoxShadow(
-                              color: shadow.color.withValues(
-                                alpha: shadow.color.a * t,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChosen(value),
+              child: StateFade(
+                on: value == chosen,
+                builder: (context, t, _) => Container(
+                  height: height,
+                  // Tall, in the phone's sheet, its words take the room a
+                  // thumb's five tabs leave them (page 21's `.sh .tabs`).
+                  padding: EdgeInsets.symmetric(
+                    horizontal: height > 24 ? 6 : 10,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: raised
+                      ? BoxDecoration(
+                          color: palette.page.withValues(alpha: t),
+                          borderRadius: BorderRadius.circular(Radii.control),
+                          // The raise fades in with the ground under it.
+                          boxShadow: [
+                            for (final shadow in Shadows.raised(brightness))
+                              BoxShadow(
+                                color: shadow.color.withValues(
+                                  alpha: shadow.color.a * t,
+                                ),
+                                offset: shadow.offset,
+                                blurRadius: shadow.blurRadius,
+                                spreadRadius: shadow.spreadRadius,
                               ),
-                              offset: shadow.offset,
-                              blurRadius: shadow.blurRadius,
-                              spreadRadius: shadow.spreadRadius,
-                            ),
-                        ],
-                      )
-                    : null,
-                child: Text(
-                  labelOf(value),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: height > 24 ? FontSizes.m : FontSizes.s,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
-                    color: Color.lerp(palette.ink2, palette.ink, t),
+                          ],
+                        )
+                      : null,
+                  child: Text(
+                    labelOf(value),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: height > 24 ? FontSizes.m : FontSizes.s,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                      color: Color.lerp(palette.ink2, palette.ink, t),
+                    ),
                   ),
                 ),
               ),

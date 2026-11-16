@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +27,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
+import '../support/selection.dart' show paragraphOf;
 import 'page_margin_test.dart' show newNoteCard, onScreen;
 
 /// The page telling the window you clicked P7's rule to note it, at the
@@ -1389,7 +1389,8 @@ void main() {
             inPage(find.text('From your note on ${PagesPage.ruleText}')),
             findsOneWidget,
           );
-          final resolved = tester.renderObject<RenderParagraph>(
+          final resolved = paragraphOf(
+            tester,
             inPage(find.text('From the card · resolved in v2')),
           );
           expect(resolved.didExceedMaxLines, isFalse);
@@ -1402,7 +1403,8 @@ void main() {
       ) async {
         await show(tester);
 
-        final hint = tester.renderObject<RenderParagraph>(
+        final hint = paragraphOf(
+          tester,
           inPage(find.text('Write a note, or pick an option to answer')),
         );
         expect(
@@ -1444,7 +1446,8 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      final state = tester.renderObject<RenderParagraph>(
+      final state = paragraphOf(
+        tester,
         inPage(
           find.text(
             'From the card, with its overlay open over the App tab while '

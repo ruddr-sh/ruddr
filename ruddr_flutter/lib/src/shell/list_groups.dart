@@ -8,6 +8,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/unselected.dart';
 
 // What every list shares (navigation.md, *Every list in three groups*;
 // design page 14's `.dl-h` and `.dl-f`): the three groups, each under its
@@ -215,10 +216,12 @@ class ListButton extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: child,
+        child: Unselected(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: child,
+          ),
         ),
       ),
     ),

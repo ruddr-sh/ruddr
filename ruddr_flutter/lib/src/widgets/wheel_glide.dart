@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
+import 'selection_lines.dart';
 
 /// A scroll controller whose mouse wheel glides: each notch scrolls its step
 /// with a short ease, as a browser's does, where Flutter moves all of it in
@@ -38,7 +39,8 @@ WheelGlideController useWheelGlideController() {
 /// A [SingleChildScrollView] whose wheel glides, as the chat's thread does
 /// (L132): on [controller], which should be a [WheelGlideController], or
 /// with none on one of its own. Every list, panel and sheet the wheel
-/// scrolls scrolls in one.
+/// scrolls scrolls in one. In a selection, what it holds is copied as the
+/// thread's is, a line break between its lines ([SelectionLines]; L144).
 class GlideScrollView extends HookWidget {
   const GlideScrollView({
     super.key,
@@ -58,12 +60,15 @@ class GlideScrollView extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final own = useWheelGlideController();
+    final child = this.child;
     return SingleChildScrollView(
       scrollDirection: scrollDirection,
       padding: padding,
       controller: controller ?? own,
       physics: physics,
-      child: child,
+      child: child != null && SelectionContainer.maybeOf(context) != null
+          ? SelectionLines(child: child)
+          : child,
     );
   }
 }

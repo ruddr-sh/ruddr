@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Tooltip, TooltipVisibility;
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
@@ -17,6 +16,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/side_lines.dart';
+import '../support/selection.dart' show paragraphOf;
 import 'page_docked_test.dart' show n4Docked;
 import 'page_margin_test.dart' show twoNotesBackend, webWith;
 
@@ -639,9 +639,10 @@ void main() {
         final shown = find.descendant(of: theMargin, matching: find.text(text));
         expect(
           tester.getSize(shown.first).width,
-          tester
-              .renderObject<RenderParagraph>(shown.first)
-              .getMaxIntrinsicWidth(double.infinity),
+          paragraphOf(
+            tester,
+            shown.first,
+          ).getMaxIntrinsicWidth(double.infinity),
         );
       }
     });

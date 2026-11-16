@@ -10,6 +10,7 @@ import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/unselected.dart';
 
 /// How long Copy shows its check once it has copied: a moment (chat.md,
 /// *Hover and copy*). Reduced motion keeps it whole: it is how long the check
@@ -250,7 +251,7 @@ class _CopyButtonState extends State<CopyButton>
         onTap: _copy,
         // Its words are no part of what you select around it.
         child: ExcludeSemantics(
-          child: SelectionContainer.disabled(
+          child: Unselected(
             child: ShownFade(shown: widget.shown, child: button),
           ),
         ),

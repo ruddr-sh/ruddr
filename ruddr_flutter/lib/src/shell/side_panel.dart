@@ -44,6 +44,7 @@ import 'warm_chat.dart';
 import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
+import 'read_selection.dart';
 
 /// How tall the rail stays at the least: its header, and Needs you's heading
 /// and line in the half of the rest that Needs you takes at most.
@@ -1710,17 +1711,23 @@ class _DecisionShows extends HookConsumerWidget {
         PanelPage.history => MentionsFor(
           key: ValueKey((decision, expanded, page)),
           chat: chat,
-          child: DecisionHistory(id: decision, expanded: expanded),
+          child: ReadSelection(
+            chat: chat,
+            child: DecisionHistory(id: decision, expanded: expanded),
+          ),
         ),
         PanelPage.decision || PanelPage.version => MentionsFor(
           key: key,
           chat: chat,
-          child: DecisionPane(
-            id: decision,
-            expanded: expanded,
-            version: page == PanelPage.version ? version : null,
-            threadOpen: shown.thread,
-            seenAtOpen: shown.seenAtOpen,
+          child: ReadSelection(
+            chat: chat,
+            child: DecisionPane(
+              id: decision,
+              expanded: expanded,
+              version: page == PanelPage.version ? version : null,
+              threadOpen: shown.thread,
+              seenAtOpen: shown.seenAtOpen,
+            ),
           ),
         ),
       },

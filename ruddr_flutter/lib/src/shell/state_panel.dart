@@ -33,6 +33,8 @@ import 'state_strip.dart';
 import 'state_today.dart';
 import 'team.dart';
 import 'time.dart';
+import '../widgets/unselected.dart';
+import 'read_selection.dart';
 
 /// [child], a chat's thread, with the chat's state over its top while it's
 /// open (quiet.md, *The state under the header*; the quiet page's
@@ -246,103 +248,106 @@ class StatePanel extends HookConsumerWidget {
       },
       onRead: () => reader.read(block),
     );
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+    return ReadSelection(
+      chat: chat.id,
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.page,
+          border: PixelBorder.of(
+            context,
+            bottom: BorderSide(color: palette.line),
+          ),
+          boxShadow: Shadows.float(Theme.of(context).brightness),
         ),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
-      ),
-      child: GlideScrollView(
-        padding: phone
-            ? const EdgeInsets.fromLTRB(4, 2, 4, 8)
-            : const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: GlideColumn(
-          children: [
-            if (unread.isNotEmpty || sideways)
-              _NewSince(
-                key: const ValueKey(_NewSince),
-                count: unread.length,
-                since: state.seenAt,
-                now: now,
-                onReadAll: () => reader.readAll(state),
-                full: sideways ? full : null,
-                onFull: () =>
-                    ref.read(fullStateProvider.notifier).toggle(chat.id),
-              ),
-            if (today)
-              TodayAndNext(
-                key: const ValueKey(TodayAndNext),
-                chat: chat,
-                state: state,
-                onOpen: (unit) {
-                  final block = switch (unit.item) {
-                    final id? => state.blockOf(id),
-                    null => null,
-                  };
-                  if (block == null) return;
-                  // On the phone its sheet shows it, and the tap reads it.
-                  if (!phone) {
-                    opened.value = opened.value == block.id ? null : block.id;
-                  }
-                  reader.read(block);
-                },
-              ),
-            ?switch (openedUnit) {
-              final block? => item(block),
-              null => null,
-            },
-            for (final block in state.underWay)
-              if (listed(block)) item(block),
-            for (final block in state.upNext)
-              if (listed(block)) item(block),
-            if (done.isNotEmpty)
-              _FoldHead(
-                key: const ValueKey('Done'),
-                title: 'Done',
-                count: done.length,
-                open: doneOpen.value,
-                onTap: () => doneOpen.value = !doneOpen.value,
-                // The page's `.lk`.
-                action: QueueLink(
-                  label: 'Clear all',
-                  style: const TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  onTap: () => unawaited(
-                    toldOfState(
-                      ref.read(backendProvider).clearDone(chat.id),
-                      "while clearing a chat's Done",
+        child: GlideScrollView(
+          padding: phone
+              ? const EdgeInsets.fromLTRB(4, 2, 4, 8)
+              : const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: GlideColumn(
+            children: [
+              if (unread.isNotEmpty || sideways)
+                _NewSince(
+                  key: const ValueKey(_NewSince),
+                  count: unread.length,
+                  since: state.seenAt,
+                  now: now,
+                  onReadAll: () => reader.readAll(state),
+                  full: sideways ? full : null,
+                  onFull: () =>
+                      ref.read(fullStateProvider.notifier).toggle(chat.id),
+                ),
+              if (today)
+                TodayAndNext(
+                  key: const ValueKey(TodayAndNext),
+                  chat: chat,
+                  state: state,
+                  onOpen: (unit) {
+                    final block = switch (unit.item) {
+                      final id? => state.blockOf(id),
+                      null => null,
+                    };
+                    if (block == null) return;
+                    // On the phone its sheet shows it, and the tap reads it.
+                    if (!phone) {
+                      opened.value = opened.value == block.id ? null : block.id;
+                    }
+                    reader.read(block);
+                  },
+                ),
+              ?switch (openedUnit) {
+                final block? => item(block),
+                null => null,
+              },
+              for (final block in state.underWay)
+                if (listed(block)) item(block),
+              for (final block in state.upNext)
+                if (listed(block)) item(block),
+              if (done.isNotEmpty)
+                _FoldHead(
+                  key: const ValueKey('Done'),
+                  title: 'Done',
+                  count: done.length,
+                  open: doneOpen.value,
+                  onTap: () => doneOpen.value = !doneOpen.value,
+                  // The page's `.lk`.
+                  action: QueueLink(
+                    label: 'Clear all',
+                    style: const TextStyle(
+                      fontSize: FontSizes.s,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    onTap: () => unawaited(
+                      toldOfState(
+                        ref.read(backendProvider).clearDone(chat.id),
+                        "while clearing a chat's Done",
+                      ),
                     ),
                   ),
                 ),
-              ),
-            // Folded, what's new to you shows under it until you read it,
-            // and while its history shows.
-            for (final block in done)
-              if (doneOpen.value ||
-                  isUnread(block, reads) ||
-                  opened.value == block.id)
-                item(block),
-            if (flags.isNotEmpty)
-              _FoldHead(
-                key: const ValueKey('Flags'),
-                title: 'Flags',
-                count: flags.length,
-                open: flagsOpen.value,
-                onTap: () => flagsOpen.value = !flagsOpen.value,
-              ),
-            for (final block in flags)
-              if (flagsOpen.value ||
-                  isUnread(block, reads) ||
-                  opened.value == block.id)
-                item(block),
-            if (facts.isNotEmpty)
-              _Pills(key: const ValueKey(_Pills), facts: facts),
-          ],
+              // Folded, what's new to you shows under it until you read it,
+              // and while its history shows.
+              for (final block in done)
+                if (doneOpen.value ||
+                    isUnread(block, reads) ||
+                    opened.value == block.id)
+                  item(block),
+              if (flags.isNotEmpty)
+                _FoldHead(
+                  key: const ValueKey('Flags'),
+                  title: 'Flags',
+                  count: flags.length,
+                  open: flagsOpen.value,
+                  onTap: () => flagsOpen.value = !flagsOpen.value,
+                ),
+              for (final block in flags)
+                if (flagsOpen.value ||
+                    isUnread(block, reads) ||
+                    opened.value == block.id)
+                  item(block),
+              if (facts.isNotEmpty)
+                _Pills(key: const ValueKey(_Pills), facts: facts),
+            ],
+          ),
         ),
       ),
     );
@@ -482,30 +487,32 @@ class _FoldHead extends StatelessWidget {
       child: TouchTarget(
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: phone
-                  ? const EdgeInsets.fromLTRB(4, 12, 8, 2)
-                  : const EdgeInsets.fromLTRB(4, 12, 10, 4),
-              child: Row(
-                children: [
-                  AnimatedRotation(
-                    turns: open ? .25 : 0,
-                    duration: motion.short,
-                    curve: Motion.curve,
-                    child: Glyph(
-                      Glyphs.chevronRight,
-                      size: 14,
-                      color: palette.ink4,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                padding: phone
+                    ? const EdgeInsets.fromLTRB(4, 12, 8, 2)
+                    : const EdgeInsets.fromLTRB(4, 12, 10, 4),
+                child: Row(
+                  children: [
+                    AnimatedRotation(
+                      turns: open ? .25 : 0,
+                      duration: motion.short,
+                      curve: Motion.curve,
+                      child: Glyph(
+                        Glyphs.chevronRight,
+                        size: 14,
+                        color: palette.ink4,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ListSection(title, count, padding: EdgeInsets.zero),
-                  const Spacer(),
-                  ?action,
-                ],
+                    const SizedBox(width: 8),
+                    ListSection(title, count, padding: EdgeInsets.zero),
+                    const Spacer(),
+                    ?action,
+                  ],
+                ),
               ),
             ),
           ),
@@ -878,33 +885,36 @@ class StateRow extends HookConsumerWidget {
           cursor: SystemMouseCursors.click,
           onEnter: phone ? null : (_) => enter(),
           onExit: phone ? null : (_) => exit(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: (hovered.value && !phone) || open,
-              builder: (context, t, child) => DecoratedBox(
-                decoration: BoxDecoration(
-                  color: palette.hover.withValues(alpha: palette.hover.a * t),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                child: child,
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  content,
-                  // The page's `.r.nw::before`.
-                  Positioned(
-                    left: -1,
-                    top: phone
-                        ? 16
-                        : twoLines
-                        ? 15
-                        : 12,
-                    child: ShownFade(shown: unread, child: const NewDot()),
+          child: Unselected(
+            joins: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: StateFade(
+                on: (hovered.value && !phone) || open,
+                builder: (context, t, child) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: palette.hover.withValues(alpha: palette.hover.a * t),
+                    borderRadius: BorderRadius.circular(Radii.control),
                   ),
-                ],
+                  child: child,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    content,
+                    // The page's `.r.nw::before`.
+                    Positioned(
+                      left: -1,
+                      top: phone
+                          ? 16
+                          : twoLines
+                          ? 15
+                          : 12,
+                      child: ShownFade(shown: unread, child: const NewDot()),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -948,27 +958,29 @@ class _Ack extends HookWidget {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => hovered.value = true,
           onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value,
-              builder: (context, t, child) => DecoratedBox(
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * t,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, child) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(6),
                   ),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Center(
-                  child: Glyph(
-                    Glyphs.check,
-                    size: 13,
-                    color: Color.lerp(palette.ink3, palette.ink, t),
+                  child: Center(
+                    child: Glyph(
+                      Glyphs.check,
+                      size: 13,
+                      color: Color.lerp(palette.ink3, palette.ink, t),
+                    ),
                   ),
                 ),
+                child: const SizedBox.shrink(),
               ),
-              child: const SizedBox.shrink(),
             ),
           ),
         ),
@@ -1016,41 +1028,43 @@ class _Said extends ConsumerWidget {
         Flexible(
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                onRead();
-                openDecisionFromChat(context, ref, waits.decision);
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  Glyph(Glyphs.decide, size: 13, color: palette.accent),
-                  Flexible(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: switch (waits.question) {
-                              final question? => 'Waits on you: $question',
-                              null => 'Waits on you',
-                            },
-                            style: TextStyle(color: palette.ink2),
-                          ),
-                          TextSpan(
-                            text: ' ›',
-                            style: TextStyle(color: palette.ink3),
-                          ),
-                        ],
+            child: Unselected(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  onRead();
+                  openDecisionFromChat(context, ref, waits.decision);
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Glyph(Glyphs.decide, size: 13, color: palette.accent),
+                    Flexible(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: switch (waits.question) {
+                                final question? => 'Waits on you: $question',
+                                null => 'Waits on you',
+                              },
+                              style: TextStyle(color: palette.ink2),
+                            ),
+                            TextSpan(
+                              text: ' ›',
+                              style: TextStyle(color: palette.ink3),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
                       ),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -36,6 +36,8 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
+import '../widgets/unselected.dart';
+import '../shell/read_selection.dart';
 
 /// A decision on the phone, pushed over what opened it (the decisions
 /// page's phone: The question, Option A, Option B, Answer and Answered;
@@ -102,25 +104,28 @@ class DecisionScreen extends HookConsumerWidget {
                     behavior: ScrollConfiguration.of(
                       context,
                     ).copyWith(scrollbars: false),
-                    child: AnimatedSwitcher(
-                      duration: motion.medium,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
-                        fit: StackFit.expand,
-                        children: [...previous, ?current],
+                    child: ReadSelection(
+                      chat: decision.chat,
+                      child: AnimatedSwitcher(
+                        duration: motion.medium,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        layoutBuilder: (current, previous) => Stack(
+                          fit: StackFit.expand,
+                          children: [...previous, ?current],
+                        ),
+                        child: settled
+                            ? _Answered(
+                                key: const ValueKey('answered'),
+                                decision: decision,
+                                view: view,
+                              )
+                            : _Pages(
+                                key: const ValueKey('pages'),
+                                decision: decision,
+                                view: view,
+                              ),
                       ),
-                      child: settled
-                          ? _Answered(
-                              key: const ValueKey('answered'),
-                              decision: decision,
-                              view: view,
-                            )
-                          : _Pages(
-                              key: const ValueKey('pages'),
-                              decision: decision,
-                              view: view,
-                            ),
                     ),
                   ),
           ),
@@ -579,68 +584,71 @@ class _OptionBrief extends StatelessWidget {
       button: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 3,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      child: Text(
-                        option.id,
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          height: 1.4,
-                          color: palette.ink2,
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 3,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      SizedBox(
+                        width: 20,
+                        child: Text(
+                          option.id,
+                          style: TextStyle(
+                            fontFamily: Fonts.mono,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                            color: palette.ink2,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: MessageLine(
-                        option.title ?? '',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: locked && yours == null
-                              ? palette.ink3
-                              : palette.ink,
-                        ),
-                      ),
-                    ),
-                    if (!locked || yours != null) ...[
                       const SizedBox(width: 10),
-                      Glyph(
-                        locked ? Glyphs.check : Glyphs.chevronRight,
-                        size: 16,
-                        color: palette.ink4,
+                      Expanded(
+                        child: MessageLine(
+                          option.title ?? '',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: locked && yours == null
+                                ? palette.ink3
+                                : palette.ink,
+                          ),
+                        ),
                       ),
+                      if (!locked || yours != null) ...[
+                        const SizedBox(width: 10),
+                        Glyph(
+                          locked ? Glyphs.check : Glyphs.chevronRight,
+                          size: 16,
+                          color: palette.ink4,
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-                if (has.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 30),
-                    child: Text(
-                      has,
-                      style: TextStyle(fontSize: 13.5, color: palette.ink3),
-                    ),
                   ),
-              ],
+                  if (has.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 30),
+                      child: Text(
+                        has,
+                        style: TextStyle(fontSize: 13.5, color: palette.ink3),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -831,25 +839,27 @@ class _Dots extends StatelessWidget {
                 ? 'The question'
                 : 'Option ${options[page - 1].id}',
             excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onTap(page),
-              // Each dot's 7 px, 7 apart, with the row's room above and
-              // under it, as its own to tap.
-              child: SizedBox(
-                width: 14,
-                height: 19,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: StateFade(
-                      on: page == at,
-                      builder: (context, t, _) => Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color.lerp(palette.line2, palette.ink2, t),
+            child: Unselected(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(page),
+                // Each dot's 7 px, 7 apart, with the row's room above and
+                // under it, as its own to tap.
+                child: SizedBox(
+                  width: 14,
+                  height: 19,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: StateFade(
+                        on: page == at,
+                        builder: (context, t, _) => Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color.lerp(palette.line2, palette.ink2, t),
+                          ),
                         ),
                       ),
                     ),

@@ -42,6 +42,8 @@ import 'mentions.dart';
 import 'thread_state.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
+import '../widgets/unselected.dart';
+import 'read_selection.dart';
 
 // A chat's own threads (design page 11, lane B; threads.md; S94): each one
 // line in the chat under what started it, and behind the chat's Threads
@@ -273,58 +275,60 @@ class _LinePill extends HookWidget {
           cursor: SystemMouseCursors.click,
           onEnter: (_) => hovered.value = true,
           onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value || selected,
-              builder: (context, ground, child) => Container(
-                height: 28,
-                padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * ground,
-                  ),
-                  borderRadius: BorderRadius.circular(Radii.control),
-                  // Its ring gives way to its ground, as `.tl.sel` has it.
-                  border: done
-                      ? null
-                      : Border.all(
-                          color: palette.line.withValues(
-                            alpha: palette.line.a * (1 - ground),
-                          ),
-                        ),
-                ),
-                child: child,
-              ),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  height: 1,
-                  color: muted,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 1,
-                  // Resolved, it folds to its one line in place; at once
-                  // under reduced motion, as an AnimatedSize given no time
-                  // lays itself out again as it lays out.
-                  child: motion.medium == Duration.zero
-                      ? words
-                      : AnimatedSize(
-                          duration: motion.medium,
-                          curve: Motion.curve,
-                          alignment: Alignment.centerLeft,
-                          child: AnimatedSwitcher(
-                            duration: motion.medium,
-                            switchInCurve: Motion.curve,
-                            switchOutCurve: Motion.reverseCurve,
-                            layoutBuilder: (current, previous) => Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [...previous, ?current],
+          child: Unselected(
+            child: GestureDetector(
+              onTap: onTap,
+              child: StateFade(
+                on: hovered.value || selected,
+                builder: (context, ground, child) => Container(
+                  height: 28,
+                  padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * ground,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                    // Its ring gives way to its ground, as `.tl.sel` has it.
+                    border: done
+                        ? null
+                        : Border.all(
+                            color: palette.line.withValues(
+                              alpha: palette.line.a * (1 - ground),
                             ),
-                            child: words,
                           ),
-                        ),
+                  ),
+                  child: child,
+                ),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    height: 1,
+                    color: muted,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    // Resolved, it folds to its one line in place; at once
+                    // under reduced motion, as an AnimatedSize given no time
+                    // lays itself out again as it lays out.
+                    child: motion.medium == Duration.zero
+                        ? words
+                        : AnimatedSize(
+                            duration: motion.medium,
+                            curve: Motion.curve,
+                            alignment: Alignment.centerLeft,
+                            child: AnimatedSwitcher(
+                              duration: motion.medium,
+                              switchInCurve: Motion.curve,
+                              switchOutCurve: Motion.reverseCurve,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [...previous, ?current],
+                              ),
+                              child: words,
+                            ),
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -438,27 +442,37 @@ class ChatThreads extends ConsumerWidget {
           case final found?) {
         return MentionsFor(
           chat: chat,
-          child: ThreadWhole(chat: chat, thread: found),
+          child: ReadSelection(
+            chat: chat,
+            child: ThreadWhole(chat: chat, thread: found),
+          ),
         );
       }
     }
     return MentionsFor(
       chat: chat,
-      child: ColoredBox(
-        color: palette.surface,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: phone
-                  ? _PhoneCards(chat: chat, threads: threads, shows: shows)
-                  : _MarginThreads(chat: chat, threads: threads, shows: shows),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: NewThreadBox(chat: chat),
-            ),
-          ],
+      child: ReadSelection(
+        chat: chat,
+        child: ColoredBox(
+          color: palette.surface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: phone
+                    ? _PhoneCards(chat: chat, threads: threads, shows: shows)
+                    : _MarginThreads(
+                        chat: chat,
+                        threads: threads,
+                        shows: shows,
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: NewThreadBox(chat: chat),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -778,69 +792,72 @@ class _CardHead extends ConsumerWidget {
     Widget tipped(String tip, Widget button) =>
         phone ? button : Tooltip(message: tip, child: button);
     final panel = ref.read(sidePanelProvider.notifier);
-    return SizedBox(
-      height: 20,
-      child: Row(
-        spacing: 8,
-        children: [
-          Glyph(
-            thread.open ? Glyphs.thread : Glyphs.check,
-            size: 13,
-            color: palette.ink3,
-          ),
-          Expanded(
-            child: Text(
-              thread.topic,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                fontWeight: FontWeight.w500,
-                color: palette.ink,
+    return Unselected(
+      child: SizedBox(
+        height: 20,
+        child: Row(
+          spacing: 8,
+          children: [
+            Glyph(
+              thread.open ? Glyphs.thread : Glyphs.check,
+              size: 13,
+              color: palette.ink3,
+            ),
+            Expanded(
+              child: Text(
+                thread.topic,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink,
+                ),
               ),
             ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (thread.unread) ...[
-                const UnreadDot(),
-                const SizedBox(width: UnreadDot.gap),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (thread.unread) ...[
+                  const UnreadDot(),
+                  const SizedBox(width: UnreadDot.gap),
+                ],
+                Text(
+                  count,
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
               ],
-              Text(
-                count,
-                style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-              ),
-            ],
-          ),
-          // Its actions, as an item's are: shown only rested on, clicked or
-          // tapped (shell.md, *An item's actions are icons*).
-          if (actions) ...[
-            if (thread.open)
-              tipped(
-                'Resolve',
-                IconButtonGhost(
-                  glyph: Glyphs.check,
-                  label: 'Resolve',
-                  onPressed: () => unawaited(
-                    resolveThread(
-                      ProviderScope.containerOf(context, listen: false),
-                      thread.id,
+            ),
+            // Its actions, as an item's are: shown only rested on, clicked or
+            // tapped (shell.md, *An item's actions are icons*).
+            if (actions) ...[
+              if (thread.open)
+                tipped(
+                  'Resolve',
+                  IconButtonGhost(
+                    glyph: Glyphs.check,
+                    label: 'Resolve',
+                    onPressed: () => unawaited(
+                      resolveThread(
+                        ProviderScope.containerOf(context, listen: false),
+                        thread.id,
+                      ),
                     ),
                   ),
                 ),
+              tipped(
+                'Open in the panel',
+                IconButtonGhost(
+                  glyph: Glyphs.expand,
+                  label: 'Open in the panel',
+                  onPressed: () =>
+                      panel.openThread(chat, thread.id, panel: true),
+                ),
               ),
-            tipped(
-              'Open in the panel',
-              IconButtonGhost(
-                glyph: Glyphs.expand,
-                label: 'Open in the panel',
-                onPressed: () => panel.openThread(chat, thread.id, panel: true),
-              ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -948,19 +965,21 @@ class _MoreRow extends StatelessWidget {
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Row(
-            spacing: 8,
-            children: [
-              line,
-              Text(
-                '$count more',
-                style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-              ),
-              line,
-            ],
+        child: Unselected(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Row(
+              spacing: 8,
+              children: [
+                line,
+                Text(
+                  '$count more',
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
+                line,
+              ],
+            ),
           ),
         ),
       ),

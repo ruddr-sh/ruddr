@@ -446,7 +446,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// closes for it, as a menu's in New team's sheet doesn't close the
   /// sheet (A90).
   Widget _owned(Widget panel) {
-    Widget owned = _Within(popovers: [..._within, this], child: panel);
+    Widget owned = _Within(
+      popovers: [..._within, this],
+      child: SelectionContainer.disabled(child: panel),
+    );
     for (final popover in _within) {
       owned = TapRegion(groupId: popover, child: owned);
     }

@@ -17,6 +17,8 @@ import '../widgets/whole_pixels.dart';
 import 'changes_state.dart';
 import 'message_text.dart';
 import 'time.dart';
+import '../widgets/unselected.dart';
+import 'read_selection.dart';
 
 // What's new (design page 13): the app's changelog, as one timeline, after a
 // Reopen or a phone update and any time, in What's new, Changes and what a
@@ -372,63 +374,65 @@ class _TimelineGoesOnState extends State<TimelineGoesOn> {
     final place = widget.place;
     final button = widget.onTap != null;
     final height = place._footHeight;
-    return MouseRegion(
-      cursor: button ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Semantics(
-          button: button,
-          child: StateFade(
-            on: _hovered && button,
-            builder: (context, t, child) => Container(
-              height: height,
-              padding: const EdgeInsets.only(right: 10),
-              decoration: BoxDecoration(
-                color: button
-                    ? palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * t,
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(Radii.control),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The dots, on the rail: 3 px across, one every 6 px.
-                  SizedBox(
-                    width: 32,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 10),
-                        child: CustomPaint(
-                          size: const Size(3, 15),
-                          painter: _Dots(
-                            Color.lerp(
-                              palette.ink3,
-                              button ? palette.ink2 : palette.ink3,
-                              t,
-                            )!,
+    return Unselected(
+      child: MouseRegion(
+        cursor: button ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Semantics(
+            button: button,
+            child: StateFade(
+              on: _hovered && button,
+              builder: (context, t, child) => Container(
+                height: height,
+                padding: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(
+                  color: button
+                      ? palette.hoverRaised.withValues(
+                          alpha: palette.hoverRaised.a * t,
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The dots, on the rail: 3 px across, one every 6 px.
+                    SizedBox(
+                      width: 32,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 10),
+                          child: CustomPaint(
+                            size: const Size(3, 15),
+                            painter: _Dots(
+                              Color.lerp(
+                                palette.ink3,
+                                button ? palette.ink2 : palette.ink3,
+                                t,
+                              )!,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: place._size,
-                      height: 1,
-                      fontWeight: button ? FontWeight.w500 : FontWeight.w400,
-                      color: button
-                          ? Color.lerp(palette.ink2, palette.ink, t)
-                          : palette.ink3,
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: place._size,
+                        height: 1,
+                        fontWeight: button ? FontWeight.w500 : FontWeight.w400,
+                        color: button
+                            ? Color.lerp(palette.ink2, palette.ink, t)
+                            : palette.ink3,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -660,7 +664,7 @@ class WhatsNewSheet extends HookConsumerWidget {
       // Its head and foot stand their words 12 px further in, at the
       // phone's 20 (L128).
       phoneSides: SheetSizes.side - 12,
-      child: body,
+      child: ReadSelection(child: body),
     );
   }
 

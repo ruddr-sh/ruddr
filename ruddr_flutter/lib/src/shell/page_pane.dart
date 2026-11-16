@@ -71,6 +71,8 @@ import 'time.dart';
 import 'warm_chat.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
+import '../widgets/unselected.dart';
+import 'read_selection.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
@@ -1397,7 +1399,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                             sheet: sheetAt,
                             moving: moving,
                           ),
-                          child: _heldInSheet(sheet),
+                          child: switch (_heldInSheet(sheet)) {
+                            final held? => ReadSelection(child: held),
+                            null => null,
+                          },
                         ),
                       ),
                       if (besideMargin)
@@ -1429,43 +1434,45 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 'while scrolling a page from its margin',
                               ),
                             ),
-                            child: _Margin(
-                              page: widget.page,
-                              shows: widget.shows,
-                              active: widget.active,
-                              places: _places,
-                              showingNotes: _showingNotes,
-                              showingQuestions: _showingQuestions,
-                              pageWidth: pageWidth,
-                              laidWidth: marginAtRest,
-                              cards: _cards,
-                              rested: _rested,
-                              onShowVersion: showVersion,
-                              onClose: _putThreadsAway,
-                              composer: click == null || element == null
-                                  ? null
-                                  : (
-                                      top: element.top,
-                                      child: Grow(
-                                        open: _composing,
-                                        onGone: _composerGone,
-                                        child: _NewNoteCard(
-                                          click: click,
-                                          name:
-                                              click.name ??
-                                              reading.nameOf(click.address),
-                                          onQuestion: _questionOf(click),
-                                          page: widget.page,
-                                          agent: agent,
-                                          focus: _focus,
-                                          refusal: _refusal,
-                                          ready: _canSend,
-                                          onSend: _send,
-                                          onNotSent: _notSent,
-                                          onClose: _closeComposer,
+                            child: ReadSelection(
+                              child: _Margin(
+                                page: widget.page,
+                                shows: widget.shows,
+                                active: widget.active,
+                                places: _places,
+                                showingNotes: _showingNotes,
+                                showingQuestions: _showingQuestions,
+                                pageWidth: pageWidth,
+                                laidWidth: marginAtRest,
+                                cards: _cards,
+                                rested: _rested,
+                                onShowVersion: showVersion,
+                                onClose: _putThreadsAway,
+                                composer: click == null || element == null
+                                    ? null
+                                    : (
+                                        top: element.top,
+                                        child: Grow(
+                                          open: _composing,
+                                          onGone: _composerGone,
+                                          child: _NewNoteCard(
+                                            click: click,
+                                            name:
+                                                click.name ??
+                                                reading.nameOf(click.address),
+                                            onQuestion: _questionOf(click),
+                                            page: widget.page,
+                                            agent: agent,
+                                            focus: _focus,
+                                            refusal: _refusal,
+                                            ready: _canSend,
+                                            onSend: _send,
+                                            onNotSent: _notSent,
+                                            onClose: _closeComposer,
+                                          ),
                                         ),
                                       ),
-                                    ),
+                              ),
                             ),
                           ),
                         ),
@@ -2740,67 +2747,70 @@ class _ListRow extends HookWidget {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              decoration: BoxDecoration(
-                color: palette.hover.withValues(alpha: palette.hover.a * t),
-                borderRadius: BorderRadius.circular(Radii.control),
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, row) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                decoration: BoxDecoration(
+                  color: palette.hover.withValues(alpha: palette.hover.a * t),
+                  borderRadius: BorderRadius.circular(Radii.control),
+                ),
+                child: row,
               ),
-              child: row,
-            ),
-            child: DefaultTextStyle.merge(
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 18,
-                    child: Center(
-                      child: Glyph(
-                        glyph,
-                        size: 13,
-                        color: accent ? palette.accent : palette.ink3,
+              child: DefaultTextStyle.merge(
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 18,
+                      child: Center(
+                        child: Glyph(
+                          glyph,
+                          size: 13,
+                          color: accent ? palette.accent : palette.ink3,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 1,
-                      children: [
-                        Row(
-                          spacing: 10,
-                          children: [
-                            Expanded(
-                              child: MessageLine(
-                                text,
-                                lead: lead,
-                                first: true,
-                                style: TextStyle(
-                                  fontSize: FontSizes.s,
-                                  height: 1.45,
-                                  color: faded ? palette.ink3 : palette.ink,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 1,
+                        children: [
+                          Row(
+                            spacing: 10,
+                            children: [
+                              Expanded(
+                                child: MessageLine(
+                                  text,
+                                  lead: lead,
+                                  first: true,
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    height: 1.45,
+                                    color: faded ? palette.ink3 : palette.ink,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (stands.isNotEmpty)
-                              _Replies(stands, unread: unread, style: small),
-                          ],
-                        ),
-                        Text(on, style: small),
-                      ],
+                              if (stands.isNotEmpty)
+                                _Replies(stands, unread: unread, style: small),
+                            ],
+                          ),
+                          Text(on, style: small),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -3609,34 +3619,36 @@ class _StepButton extends HookWidget {
             cursor: SystemMouseCursors.click,
             onEnter: (_) => hovered.value = true,
             onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              onTap: onTap,
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, glyph) => Container(
-                  width: small ? 24 : _navHeight,
-                  height: small ? 24 : _navHeight,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: small
-                        ? palette.hoverRaised.withValues(
-                            alpha: palette.hoverRaised.a * t,
-                          )
-                        : Color.lerp(
-                            palette.hoverRaised,
-                            palette.accentSoft,
-                            t,
-                          ),
-                    borderRadius: BorderRadius.circular(Radii.control),
+            child: Unselected(
+              child: GestureDetector(
+                onTap: onTap,
+                child: StateFade(
+                  on: hovered.value,
+                  builder: (context, t, glyph) => Container(
+                    width: small ? 24 : _navHeight,
+                    height: small ? 24 : _navHeight,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: small
+                          ? palette.hoverRaised.withValues(
+                              alpha: palette.hoverRaised.a * t,
+                            )
+                          : Color.lerp(
+                              palette.hoverRaised,
+                              palette.accentSoft,
+                              t,
+                            ),
+                      borderRadius: BorderRadius.circular(Radii.control),
+                    ),
+                    child: glyph,
                   ),
-                  child: glyph,
-                ),
-                child: RotatedBox(
-                  quarterTurns: back ? 2 : 0,
-                  child: Glyph(
-                    Glyphs.chevronRight,
-                    size: 13,
-                    color: small ? palette.ink3 : palette.ink2,
+                  child: RotatedBox(
+                    quarterTurns: back ? 2 : 0,
+                    child: Glyph(
+                      Glyphs.chevronRight,
+                      size: 13,
+                      color: small ? palette.ink3 : palette.ink2,
+                    ),
                   ),
                 ),
               ),
@@ -5285,63 +5297,66 @@ class _QuestionCard extends ConsumerWidget {
     );
     final card = MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onOpen,
-        child: CardGround(
-          focused: false,
-          raised: unfolded && more != null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: DefaultTextStyle.merge(
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 2,
-                    children: [
-                      Row(
-                        spacing: 10,
-                        children: [
-                          // Muted once it waits on its agent (round 2's
-                          // `.ico.dim`), and once settled.
-                          Glyph(
-                            Glyphs.decide,
-                            size: 13,
-                            color: question.onAgent || !question.open
-                                ? palette.ink3
-                                : palette.accent,
-                          ),
-                          Expanded(
-                            child: MessageLine(
-                              text,
-                              lead: '${question.codeLabel} · ',
-                              style: TextStyle(
-                                fontSize: FontSizes.s,
-                                height: 1.45,
-                                fontWeight: FontWeight.w500,
-                                color: question.open
-                                    ? palette.ink
-                                    : palette.ink3,
+      child: Unselected(
+        joins: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpen,
+          child: CardGround(
+            focused: false,
+            raised: unfolded && more != null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: DefaultTextStyle.merge(
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 2,
+                      children: [
+                        Row(
+                          spacing: 10,
+                          children: [
+                            // Muted once it waits on its agent (round 2's
+                            // `.ico.dim`), and once settled.
+                            Glyph(
+                              Glyphs.decide,
+                              size: 13,
+                              color: question.onAgent || !question.open
+                                  ? palette.ink3
+                                  : palette.accent,
+                            ),
+                            Expanded(
+                              child: MessageLine(
+                                text,
+                                lead: '${question.codeLabel} · ',
+                                style: TextStyle(
+                                  fontSize: FontSizes.s,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                  color: question.open
+                                      ? palette.ink
+                                      : palette.ink3,
+                                ),
                               ),
                             ),
-                          ),
-                          Text(stands, style: small),
-                        ],
-                      ),
-                      Text(on, style: small),
-                    ],
+                            Text(stands, style: small),
+                          ],
+                        ),
+                        Text(on, style: small),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Fold(child: unfolded ? more : null),
-            ],
+                Fold(child: unfolded ? more : null),
+              ],
+            ),
           ),
         ),
       ),

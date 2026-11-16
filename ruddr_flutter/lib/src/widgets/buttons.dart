@@ -6,6 +6,7 @@ import '../theme/tokens.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
 import 'touch_target.dart';
+import 'unselected.dart';
 
 /// A button that is its icon alone, on no ground until hovered (app.css's
 /// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
@@ -330,7 +331,7 @@ class _ButtonState extends State<Button> {
               ),
               // Its words are no part of a selection around it, such as
               // the thread's.
-              child: SelectionContainer.disabled(
+              child: Unselected(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

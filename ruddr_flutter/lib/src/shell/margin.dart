@@ -22,6 +22,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'time.dart';
+import '../widgets/unselected.dart';
 
 // A margin of cards (design page 9's `.margin`, design page 11's lane B;
 // L57, L113, L116): a page's threads and questions beside it, and a chat's
@@ -518,26 +519,28 @@ class BackToThreads extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            // Its chevron stands a little out, as page 9 draws it.
-            child: Transform.translate(
-              offset: const Offset(-4, 0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  Glyph(Glyphs.back, size: 13, color: palette.ink2),
-                  Text(
-                    'Threads',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: FontWeight.w500,
-                      color: palette.ink2,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              // Its chevron stands a little out, as page 9 draws it.
+              child: Transform.translate(
+                offset: const Offset(-4, 0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Glyph(Glyphs.back, size: 13, color: palette.ink2),
+                    Text(
+                      'Threads',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        fontWeight: FontWeight.w500,
+                        color: palette.ink2,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -723,32 +726,37 @@ class ResolvedRow extends StatelessWidget {
         expanded: open,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Row(
-                spacing: 8,
-                children: [
-                  AnimatedRotation(
-                    turns: open ? .25 : 0,
-                    duration: Motion.of(context).short,
-                    curve: Motion.curve,
-                    child: Glyph(
-                      Glyphs.chevronRight,
-                      size: 13,
-                      color: palette.ink4,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    AnimatedRotation(
+                      turns: open ? .25 : 0,
+                      duration: Motion.of(context).short,
+                      curve: Motion.curve,
+                      child: Glyph(
+                        Glyphs.chevronRight,
+                        size: 13,
+                        color: palette.ink4,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Resolved · $count',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
+                    Text(
+                      'Resolved · $count',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -949,27 +957,29 @@ class _PileMoreState extends State<_PileMore> {
         builder: (context, t, child) => Opacity(opacity: t, child: child),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onStep,
-            // Its words under the cards' own.
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Row(
-                children: [
-                  if (widget.up)
-                    RotatedBox(quarterTurns: 2, child: chevron)
-                  else
-                    chevron,
-                  const SizedBox(width: 6),
-                  Text(
-                    '$_said more',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onStep,
+              // Its words under the cards' own.
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Row(
+                  children: [
+                    if (widget.up)
+                      RotatedBox(quarterTurns: 2, child: chevron)
+                    else
+                      chevron,
+                    const SizedBox(width: 6),
+                    Text(
+                      '$_said more',
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        color: palette.ink3,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -1,5 +1,4 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +19,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
+import '../support/selection.dart' show paragraphOf;
 
 /// Finds the sheet of What's new and Changes.
 final sheet = find.byType(WhatsNewSheet);
@@ -52,7 +52,7 @@ Finder linesOfFile(String file) => find.byWidgetPredicate(
 
 /// How many lines the sentence [text] takes where it is drawn.
 int linesTaken(WidgetTester tester, String text) {
-  final words = tester.renderObject<RenderParagraph>(find.text(text));
+  final words = paragraphOf(tester, find.text(text));
   final boxes = words.getBoxesForSelection(
     TextSelection(baseOffset: 0, extentOffset: text.length),
   );

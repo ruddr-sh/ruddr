@@ -51,7 +51,7 @@ import 'not_sent_line.dart';
 import 'pause.dart';
 import 'queue_link.dart';
 import 'thread_landing.dart';
-import 'search_engine.dart';
+import 'read_selection.dart';
 import 'thread_state.dart';
 import 'warm_chat.dart';
 import 'time.dart';
@@ -99,8 +99,6 @@ class ThreadView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
-    // The words selected in it, which Search beside Copy searches (L119).
-    final selected = useRef('');
     final thread = ref.watch(threadProvider(chat.id));
     // A wheel's notch glides, as a browser's does (chat.md, *Fixes you asked
     // for*, 2).
@@ -963,28 +961,9 @@ class ThreadView extends HookConsumerWidget {
       clipBehavior: Clip.none,
       children: [
         // Its text selectable throughout, as a page's is (chat.md, *Hover and
-        // copy*), in the page's selection (`--accent-soft`); its menu offers
-        // Search beside Copy (live.md, *A new page*).
-        DefaultSelectionStyle.merge(
-          selectionColor: Palette.of(context).accentSoft,
-          child: SelectionArea(
-            onSelectionChanged: (content) =>
-                selected.value = content?.plainText ?? '',
-            contextMenuBuilder: (context, area) =>
-                AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: area.contextMenuAnchors,
-                  buttonItems: withSearch(
-                    area.contextMenuButtonItems,
-                    selected: selected.value,
-                    onSearch: () {
-                      area.hideToolbar();
-                      searchSelected(ref, selected.value, chat: chat.id);
-                    },
-                  ),
-                ),
-            child: view,
-          ),
-        ),
+        // copy*), Search beside Copy finding the words as a live page of
+        // this chat.
+        ReadSelection(chat: chat.id, child: view),
         jumps,
       ],
     );

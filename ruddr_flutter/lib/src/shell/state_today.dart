@@ -24,6 +24,32 @@ import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'state_panel.dart' show StateHistory, StateMarker;
 import 'time.dart';
+import '../widgets/unselected.dart';
+
+/// One finger's sideways drag across Today's day, which gives way as a
+/// second finger comes, to the pinch.
+class _Swipe extends HorizontalDragGestureRecognizer {
+  _Swipe();
+
+  /// Whether a finger is on it.
+  bool _held = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_held) {
+      resolve(GestureDisposition.rejected);
+      return;
+    }
+    _held = true;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _held = false;
+    super.didStopTrackingLastPointer(pointer);
+  }
+}
 
 /// The timeline's type (design page 8's `.tg2`), and its words under a bar
 /// or a mark (`.bl2`, `.ml`).
@@ -401,14 +427,33 @@ class TodayAndNext extends HookConsumerWidget {
                 ),
         );
         if (phone) {
-          days = GestureDetector(
-            onScaleStart: (details) => pinched.value = (
-              window: clamped(aim, daily.value ? _spanTiny : _spanLeast),
-              x: details.localFocalPoint.dx,
+          void begin(double x) => pinched.value = (
+            window: clamped(aim, daily.value ? _spanTiny : _spanLeast),
+            x: x,
+          );
+          days = RawGestureDetector(
+            // One finger's swipe is the pinch's pan at its scale, taken as a
+            // sideways drag of its own: the state's words are selectable
+            // (L144), and its selection takes a sideways drag at a touch's
+            // slop, half the way a pinch's pan waits for, but this one
+            // first.
+            gestures: {
+              _Swipe: GestureRecognizerFactoryWithHandlers<_Swipe>(_Swipe.new, (
+                swipe,
+              ) {
+                swipe.onStart = (details) => begin(details.localPosition.dx);
+                swipe.onUpdate = (details) => pinch(
+                  ScaleUpdateDetails(localFocalPoint: details.localPosition),
+                );
+                swipe.onEnd = (_) => pinched.value = null;
+              }),
+            },
+            child: GestureDetector(
+              onScaleStart: (details) => begin(details.localFocalPoint.dx),
+              onScaleUpdate: pinch,
+              onScaleEnd: (_) => pinched.value = null,
+              child: days,
             ),
-            onScaleUpdate: pinch,
-            onScaleEnd: (_) => pinched.value = null,
-            child: days,
           );
         }
 
@@ -1501,13 +1546,16 @@ Widget _ofUnit({
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (sheet) toggle();
-            onOpen(unit);
-          },
-          child: child,
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (sheet) toggle();
+              onOpen(unit);
+            },
+            child: child,
+          ),
         ),
       ),
     );

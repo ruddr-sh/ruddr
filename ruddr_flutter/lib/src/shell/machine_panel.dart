@@ -12,6 +12,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_state.dart';
 import 'time.dart';
+import 'read_selection.dart';
 
 /// The Machine panel (the shell page's machine state, its `.drawer`): This
 /// PC, then Remaining, each figure in the same row's shape (shell.md,
@@ -99,24 +100,26 @@ class MachinePanel extends HookConsumerWidget {
       return SheetPanel(
         width: width,
         padding: EdgeInsets.zero,
-        child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
-          // Fading at its foot while more stands below (A96).
-          child: SheetFade(
-            child: GlideScrollView(
-              controller: Popover.scrollOf(context),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SheetTitle(title: Text('Machine')),
-                  ...sections,
-                  if (foot case final foot?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: foot,
-                    ),
-                ],
+        child: ReadSelection(
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: _Row.sheetWords, color: palette.ink),
+            // Fading at its foot while more stands below (A96).
+            child: SheetFade(
+              child: GlideScrollView(
+                controller: Popover.scrollOf(context),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SheetTitle(title: Text('Machine')),
+                    ...sections,
+                    if (foot case final foot?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: foot,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -157,7 +160,7 @@ class MachinePanel extends HookConsumerWidget {
       padding: left
           ? const EdgeInsets.only(left: inset)
           : const EdgeInsets.only(right: inset),
-      child: panel,
+      child: ReadSelection(child: panel),
     );
   }
 

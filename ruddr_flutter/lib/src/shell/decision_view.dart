@@ -38,6 +38,7 @@ import 'open_item.dart';
 import 'side_panel.dart';
 import 'thread_landing.dart';
 import 'time.dart';
+import '../widgets/unselected.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,
@@ -1609,19 +1610,21 @@ class _PassedBand extends ConsumerWidget {
           if (!passed.onPage)
             MouseRegion(
               cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: openAnswered,
-                child: Semantics(
-                  link: true,
-                  child: Text(
-                    'Open $code',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      height: 1.35,
-                      fontWeight: FontWeight.w500,
-                      color: palette.ink,
-                      decoration: TextDecoration.underline,
-                      decorationColor: palette.line2,
+              child: Unselected(
+                child: GestureDetector(
+                  onTap: openAnswered,
+                  child: Semantics(
+                    link: true,
+                    child: Text(
+                      'Open $code',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
+                        color: palette.ink,
+                        decoration: TextDecoration.underline,
+                        decorationColor: palette.line2,
+                      ),
                     ),
                   ),
                 ),
@@ -1815,56 +1818,62 @@ class _Switch<T> extends StatelessWidget {
               selected: value == chosen,
               label: label(value),
               excludeSemantics: true,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: () => onChosen(value),
-                  child: StateFade(
-                    on: value == chosen,
-                    builder: (context, t, _) {
-                      final icon = glyph?.call(value);
-                      return Container(
-                        height: large ? 26 : 22,
-                        width: icon == null ? null : (large ? 30 : 24),
-                        padding: icon == null
-                            ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
-                            : null,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: palette.page.withValues(alpha: t),
-                          borderRadius: BorderRadius.circular(Radii.control),
-                          boxShadow: [
-                            for (final shadow in Shadows.raised(brightness))
-                              BoxShadow(
-                                color: shadow.color.withValues(
-                                  alpha: shadow.color.a * t,
+              child: Unselected(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => onChosen(value),
+                    child: StateFade(
+                      on: value == chosen,
+                      builder: (context, t, _) {
+                        final icon = glyph?.call(value);
+                        return Container(
+                          height: large ? 26 : 22,
+                          width: icon == null ? null : (large ? 30 : 24),
+                          padding: icon == null
+                              ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
+                              : null,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: palette.page.withValues(alpha: t),
+                            borderRadius: BorderRadius.circular(Radii.control),
+                            boxShadow: [
+                              for (final shadow in Shadows.raised(brightness))
+                                BoxShadow(
+                                  color: shadow.color.withValues(
+                                    alpha: shadow.color.a * t,
+                                  ),
+                                  offset: shadow.offset,
+                                  blurRadius: shadow.blurRadius,
                                 ),
-                                offset: shadow.offset,
-                                blurRadius: shadow.blurRadius,
-                              ),
-                          ],
-                        ),
-                        child: icon != null
-                            ? Glyph(
-                                icon,
-                                size: 13,
-                                color: Color.lerp(palette.ink2, palette.ink, t),
-                              )
-                            : Text(
-                                label(value),
-                                style: TextStyle(
-                                  fontSize: large ? 12.5 : 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1,
+                            ],
+                          ),
+                          child: icon != null
+                              ? Glyph(
+                                  icon,
+                                  size: 13,
                                   color: Color.lerp(
                                     palette.ink2,
                                     palette.ink,
                                     t,
                                   ),
+                                )
+                              : Text(
+                                  label(value),
+                                  style: TextStyle(
+                                    fontSize: large ? 12.5 : 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1,
+                                    color: Color.lerp(
+                                      palette.ink2,
+                                      palette.ink,
+                                      t,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -2098,35 +2107,38 @@ class _OptionState extends State<_Option> {
         cursor: onPick == null ? MouseCursor.defer : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPick == null ? null : pick,
-          // Its ground takes the raised hover's tint while the pointer is
-          // on one that takes a pick, and the accent's once it is picked
-          // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
-          // of state.
-          child: _PatchFlash(
-            patched: look.patched[option.id],
-            radius: radius,
-            child: StateFade(
-              on: _hovered && onPick != null,
-              builder: (context, hover, body) => StateFade(
-                on: picked,
-                builder: (context, on, body) => Container(
-                  padding: padding,
-                  decoration: BoxDecoration(
-                    color: Color.lerp(
-                      Color.lerp(palette.surface, palette.hoverRaised, hover),
-                      palette.accentSoft,
-                      on,
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onPick == null ? null : pick,
+            // Its ground takes the raised hover's tint while the pointer is
+            // on one that takes a pick, and the accent's once it is picked
+            // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
+            // of state.
+            child: _PatchFlash(
+              patched: look.patched[option.id],
+              radius: radius,
+              child: StateFade(
+                on: _hovered && onPick != null,
+                builder: (context, hover, body) => StateFade(
+                  on: picked,
+                  builder: (context, on, body) => Container(
+                    padding: padding,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        Color.lerp(palette.surface, palette.hoverRaised, hover),
+                        palette.accentSoft,
+                        on,
+                      ),
+                      borderRadius: radius,
                     ),
-                    borderRadius: radius,
+                    child: body,
                   ),
                   child: body,
                 ),
                 child: body,
               ),
-              child: body,
             ),
           ),
         ),
