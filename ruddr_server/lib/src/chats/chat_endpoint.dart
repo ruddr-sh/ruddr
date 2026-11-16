@@ -12,6 +12,16 @@ class ChatEndpoint extends Endpoint {
   Future<ChatPage> page(Session session, int chatId, {String? before}) =>
       RuddrServices.chats.page(chatId, before: before);
 
+  /// The chat's map (S119; scroll.md, Build notes): its history in
+  /// stretches of about a page, the oldest first, each with when it ran,
+  /// what the thread draws of it (bubbles, folded runs, lines alone) and
+  /// the cursor [page] reads the page that holds it with; and where each
+  /// of its days starts, by the server's local clock. Its stream's `map`
+  /// events bring what changes as it grows. Opening the thread at a
+  /// stretch or a day is [page] with that stretch's cursor.
+  Future<ChatMap> map(Session session, int chatId) =>
+      RuddrServices.chats.map(chatId);
+
   /// What the chat's Pages lists after its open pages (S103; live.md, The
   /// chat's Pages; in place of SPEC §12.3's artifacts.list): its artifacts,
   /// then every link that went by in it, each once, the newest first, read

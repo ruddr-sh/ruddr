@@ -254,3 +254,257 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.threadLine ||
   ChatItemKind.unknown => _Step.none,
 };
+
+/// A day's first item the thread draws ([ThreadFold]): the day, by the
+/// server's local clock, as `2026-11-16`, the item's id, and its time.
+typedef FoldDay = ({String day, String itemId, DateTime at});
+
+/// What the app's thread draws of a chat's items, taken oldest first from
+/// the chat's start, counted as its `entriesOf` folds them (S119; thread.dart,
+/// entriesOf; wire.dart, itemOf), for the chat's map: your messages, and the
+/// agent's in turns of yours, each a bubble, the blocks of one message one;
+/// the information lines between them folded into runs, the agent's words
+/// in a turn you didn't start among them; and compactions, pauses, picks,
+/// Allow?s and the cards of decisions, pages and threads each a line of its
+/// own. Whose turn it is goes as [TurnReader]'s steps read it, forward. A
+/// thread's own items are its thread's, as the chat leaves them out (S94).
+///
+/// It counts what starts in each stretch it [cut]s, and the first item it
+/// draws of each day, by the server's local clock. Its state carries from
+/// one stretch to the next, and is plain data ([toJson]), kept with the
+/// map.
+final class ThreadFold {
+  ThreadFold({this.createdAt});
+
+  /// [json]'s fold, as [toJson] wrote it; null for what it didn't.
+  static ThreadFold? fromJson(Object? json, {DateTime? createdAt}) {
+    if (json case {
+      'yours': final bool yours,
+      'turnEnded': final bool turnEnded,
+      'inRun': final bool inRun,
+      'joins': final String? joins,
+      'lastDay': final String? lastDay,
+      'yourCalls': final List<Object?> calls,
+    }) {
+      return ThreadFold(createdAt: createdAt)
+        .._yours = yours
+        .._turnEnded = turnEnded
+        .._inRun = inRun
+        .._joins = joins
+        .._lastDay = lastDay
+        .._yourCalls.addAll(calls.whereType<String>());
+    }
+    return null;
+  }
+
+  /// When the chat was made: a turn that starts before it is yours.
+  final DateTime? createdAt;
+
+  /// Whether the turn is yours: before the chat's first, it is.
+  var _yours = true;
+
+  /// Whether a line that may start a turn starts one: the agent's latest
+  /// step was its words, or nothing came before it.
+  var _turnEnded = true;
+
+  /// Whether the last piece drawn is a run, which the next line joins.
+  var _inRun = false;
+
+  /// The message id of the agent's message the last bubble ends with,
+  /// whose next block joins it; null when the last piece is no such one.
+  String? _joins;
+
+  /// The newest day drawn, as [MapDay.day] names it.
+  String? _lastDay;
+
+  /// The calls made in turns of yours, whose finished jobs' notices start
+  /// turns of yours: the newest [_callsKept], which outlast any job.
+  final _yourCalls = <String>{};
+
+  static const _callsKept = 1000;
+
+  var _messages = 0;
+  var _runs = 0;
+  var _lines = 0;
+  final _days = <FoldDay>[];
+
+  /// A copy, to fold on with and leave this one as it is.
+  ThreadFold copy() => ThreadFold.fromJson(toJson(), createdAt: createdAt)!
+    .._messages = _messages
+    .._runs = _runs
+    .._lines = _lines
+    .._days.addAll(_days);
+
+  /// Its state, as [fromJson] reads it.
+  Map<String, Object?> toJson() => {
+    'yours': _yours,
+    'turnEnded': _turnEnded,
+    'inRun': _inRun,
+    'joins': _joins,
+    'lastDay': _lastDay,
+    'yourCalls': [..._yourCalls],
+  };
+
+  /// Takes [items], in their order, as [take] takes each.
+  void takeAll(Iterable<ChatItem> items) => items.forEach(take);
+
+  /// Takes [item], newer than every item taken so far.
+  void take(ChatItem item) {
+    if (item.threadId != null && item.kind != ChatItemKind.threadLine) return;
+    final drawn = _drawnOf(item);
+    if (drawn == _Drawn.none) return;
+    switch (drawn) {
+      case _Drawn.yours:
+        _messages++;
+        _inRun = false;
+        _joins = null;
+        _yours = true;
+        _turnEnded = false;
+      case _Drawn.words:
+        if (!_yours) {
+          _line();
+        } else if (item.messageId == null || item.messageId != _joins) {
+          _messages++;
+          _inRun = false;
+          _joins = item.messageId;
+        }
+        _turnEnded = true;
+      case _Drawn.alone:
+        _lines++;
+        _inRun = false;
+        _joins = null;
+      case _Drawn.line:
+        switch (_stepOf(item)) {
+          case _Step.mayStart:
+            if (_turnEnded) {
+              _yours =
+                  (createdAt != null && item.at.isBefore(createdAt!)) ||
+                  (item.kind == ChatItemKind.notice &&
+                      _yourCalls.contains(item.toolCallId));
+            }
+            _turnEnded = false;
+          case _Step.goesOn:
+            _turnEnded = false;
+            if (item.kind == ChatItemKind.toolCall && _yours) {
+              if (item.toolCallId case final call?) _called(call);
+            }
+          case _Step.yours || _Step.words || _Step.none:
+        }
+        _line();
+      case _Drawn.none:
+    }
+    final day = _dayOf(item.at);
+    if (_lastDay == null || day.compareTo(_lastDay!) > 0) {
+      _lastDay = day;
+      _days.add((day: day, itemId: item.id, at: item.at));
+    }
+  }
+
+  /// What started since the last cut: its bubbles, runs and lines alone,
+  /// and its days' first items. The state carries on.
+  ({int messages, int runs, int lines, List<FoldDay> days}) cut() {
+    final counts = (
+      messages: _messages,
+      runs: _runs,
+      lines: _lines,
+      days: [..._days],
+    );
+    _messages = 0;
+    _runs = 0;
+    _lines = 0;
+    _days.clear();
+    return counts;
+  }
+
+  void _line() {
+    if (!_inRun) _runs++;
+    _inRun = true;
+    _joins = null;
+  }
+
+  void _called(String call) {
+    _yourCalls
+      ..remove(call)
+      ..add(call);
+    if (_yourCalls.length > _callsKept) _yourCalls.remove(_yourCalls.first);
+  }
+
+  /// [at]'s day by the server's local clock, as `2026-11-16`.
+  static String _dayOf(DateTime at) {
+    final local = at.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)}';
+  }
+}
+
+/// How the app's thread draws an item (wire.dart, itemOf; thread.dart,
+/// entriesOf).
+enum _Drawn {
+  /// Your message, a bubble of its own.
+  yours,
+
+  /// The agent's words: a bubble in a turn of yours, else a run's line.
+  words,
+
+  /// A line of a run.
+  line,
+
+  /// A line that stands alone.
+  alone,
+
+  /// Nothing: a call's result, a thinking, a key you pressed, your queued
+  /// message, or what the app doesn't know.
+  none,
+}
+
+_Drawn _drawnOf(ChatItem item) => switch (item.kind) {
+  ChatItemKind.userText => item.queued ? _Drawn.none : _Drawn.yours,
+  ChatItemKind.assistantText => _Drawn.words,
+  ChatItemKind.notice when item.id.startsWith('live:key:') => _Drawn.none,
+  ChatItemKind.notice ||
+  ChatItemKind.tooLarge ||
+  ChatItemKind.fromAgent ||
+  ChatItemKind.toolCall ||
+  ChatItemKind.artifact ||
+  ChatItemKind.startedAgent ||
+  ChatItemKind.toAgent ||
+  ChatItemKind.madeWorktree => _Drawn.line,
+  ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
+    item.stateBlock == null ? _Drawn.none : _Drawn.line,
+  ChatItemKind.decisionLine => switch ((item.decisionId, item.entry?.kind)) {
+    (
+      _?,
+      DecisionEntryKind.note ||
+          DecisionEntryKind.answer ||
+          DecisionEntryKind.patch,
+    ) =>
+      _Drawn.line,
+    _ => _Drawn.none,
+  },
+  ChatItemKind.pageLine => switch ((item.pageId, item.pageEntry?.kind)) {
+    (
+      _?,
+      PageEntryKind.note ||
+          PageEntryKind.write ||
+          PageEntryKind.version ||
+          PageEntryKind.drop ||
+          PageEntryKind.back ||
+          PageEntryKind.move,
+    ) =>
+      _Drawn.line,
+    _ => _Drawn.none,
+  },
+  ChatItemKind.compaction ||
+  ChatItemKind.paused ||
+  ChatItemKind.resumed ||
+  ChatItemKind.startedFresh => _Drawn.alone,
+  ChatItemKind.runsOn => item.runsOn == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.decisionCard =>
+    item.decisionId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.pageCard => item.pageId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.approval => item.approval == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.thinking ||
+  ChatItemKind.toolResult ||
+  ChatItemKind.unknown => _Drawn.none,
+};

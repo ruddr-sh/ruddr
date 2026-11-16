@@ -1,0 +1,156 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/page_lead.dart';
+import 'package:test/test.dart';
+
+/// What the thread draws of a chat's items, counted as the app's
+/// `entriesOf` folds them (S119; thread.dart), for the chat's map: the
+/// rules its tests through a chat's sessions don't reach
+/// (test/chats/chat_map_test.dart).
+void main() {
+  /// [kind]'s item [id] at [minute] past 10:00 on 16 November, with
+  /// [toolCallId], [messageId] and [threadId].
+  ChatItem item(
+    ChatItemKind kind,
+    String id,
+    int minute, {
+    String? toolCallId,
+    String? messageId,
+    int? threadId,
+  }) => ChatItem(
+    id: id,
+    kind: kind,
+    toolCallId: toolCallId,
+    messageId: messageId,
+    threadId: threadId,
+    truncated: false,
+    running: false,
+    queued: false,
+    at: DateTime.utc(2026, 11, 16, 10, minute),
+  );
+
+  /// What [items], the chat's whole, folded from its start for a chat made
+  /// at [createdAt], counts: (bubbles, runs, lines alone).
+  (int, int, int) countsOf(List<ChatItem> items, {DateTime? createdAt}) {
+    final counts = (ThreadFold(createdAt: createdAt)..takeAll(items)).cut();
+    return (counts.messages, counts.runs, counts.lines);
+  }
+
+  test(
+    'Given your message, then the agent\'s reply in two blocks of one message, '
+    'when they are folded, '
+    'then they are two bubbles: the blocks are one.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.assistantText, 'r1a', 1, messageId: 'msg_1'),
+        item(ChatItemKind.assistantText, 'r1b', 1, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (2, 0, 0));
+    },
+  );
+
+  test(
+    'Given your message, a call that left a job running, the agent\'s words ending its turn, then the job\'s notice and the agent\'s reply, '
+    'when they are folded, '
+    'then the notice starts a turn of yours, its reply a bubble: two bubbles before it and one after, the call and the notice two runs.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'job'),
+        item(ChatItemKind.assistantText, 'r1', 2, messageId: 'msg_1'),
+        item(ChatItemKind.notice, 'n1', 3, toolCallId: 'job'),
+        item(ChatItemKind.assistantText, 'r2', 4, messageId: 'msg_2'),
+      ]);
+
+      expect(counts, (3, 2, 0));
+    },
+  );
+
+  test(
+    'Given another agent\'s mail that came before the chat was made, then the agent\'s reply, '
+    'when they are folded for a chat made at 10:05, '
+    'then the turn is yours, the reply a bubble after the mail\'s run.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.assistantText, 'r1', 1, messageId: 'msg_1'),
+        item(ChatItemKind.fromAgent, 'm1', 2),
+        item(ChatItemKind.assistantText, 'r2', 3, messageId: 'msg_2'),
+      ], createdAt: DateTime.utc(2026, 11, 16, 10, 5));
+
+      expect(counts, (3, 1, 0));
+    },
+  );
+
+  test(
+    'Given your message, then your message in a thread, its turn\'s reply there, and the agent\'s reply in the chat, '
+    'when they are folded, '
+    'then the thread\'s are left out: two bubbles.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.userText, 't1', 1, threadId: 4),
+        item(
+          ChatItemKind.assistantText,
+          't1r',
+          2,
+          messageId: 'msg_t',
+          threadId: 4,
+        ),
+        item(ChatItemKind.assistantText, 'r1', 3, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (2, 0, 0));
+    },
+  );
+
+  test(
+    'Given your message, a thinking, a call and its result, a compaction, then the agent\'s reply, '
+    'when they are folded, '
+    'then the thinking and the result draw nothing, the call is a run, and the compaction a line alone between two bubbles.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.thinking, 'h1', 1),
+        item(ChatItemKind.toolCall, 'c1', 2, toolCallId: 'call'),
+        item(ChatItemKind.toolResult, 'o1', 3, toolCallId: 'call'),
+        item(ChatItemKind.compaction, 'k1', 4),
+        item(ChatItemKind.assistantText, 'r1', 5, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (2, 1, 1));
+    },
+  );
+
+  group(
+    'Given a fold that took your message and the agent\'s first block of its reply,',
+    () {
+      late ThreadFold fold;
+
+      setUp(() {
+        fold = ThreadFold()
+          ..takeAll([
+            item(ChatItemKind.userText, 'p1', 0),
+            item(ChatItemKind.assistantText, 'r1a', 1, messageId: 'msg_1'),
+          ]);
+      });
+
+      test(
+        'when it is cut, kept and read back, and the reply\'s second block comes, '
+        'then the block joins the bubble before the cut: the next stretch starts nothing.',
+        () {
+          fold.cut();
+          final kept = ThreadFold.fromJson(fold.toJson())!
+            ..take(
+              item(ChatItemKind.assistantText, 'r1b', 2, messageId: 'msg_1'),
+            );
+
+          final next = kept.cut();
+
+          expect((next.messages, next.runs, next.lines), (0, 0, 0));
+        },
+      );
+    },
+  );
+}

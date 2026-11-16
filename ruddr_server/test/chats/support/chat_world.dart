@@ -17,6 +17,7 @@ import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -61,7 +62,8 @@ final class ChatWorld {
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
   /// pages are read as it reads them; with [links], what its transcripts
-  /// told of links is kept as it keeps it (S103). With [readsArtifacts],
+  /// told of links is kept as it keeps it (S103), and with [maps], each
+  /// chat's map (S119). With [readsArtifacts],
   /// the rail reads each chat's record for its artifacts once its rows
   /// start, as `run` has it (S113); with [pictures] and
   /// [artifactPictures], an artifact is pictured by them and kept in that
@@ -90,6 +92,7 @@ final class ChatWorld {
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     ChatLinkReader? links,
+    MapKeeper? maps,
     bool readsArtifacts = false,
     PagePictures? pictures,
     String? artifactPictures,
@@ -142,6 +145,7 @@ final class ChatWorld {
       recordedLines: recordedLines,
       images: images,
       links: links,
+      maps: maps,
       pager: pager,
     );
     final world = ChatWorld._(

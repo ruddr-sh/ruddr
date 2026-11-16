@@ -1,0 +1,20 @@
+### A stretch of a chat's history in its map (S119): about a page of it,
+### fixed once the next starts, and what the thread draws of it, folded as
+### the thread folds it (thread.dart, entriesOf).
+class: MapStretch
+fields:
+  ### The cursor chat.page reads the page ending at its top with, which
+  ### holds it, and may hold older items too; null for the newest, which
+  ### the chat's newest page holds.
+  cursor: String?
+  ### Its oldest item's time and its newest's.
+  from: DateTime
+  to: DateTime
+  ### The bubbles that start in it: your messages, and the agent's
+  ### messages in turns of yours.
+  messages: int
+  ### The folded runs of information lines that start in it.
+  runs: int
+  ### The lines that stand alone: compactions, pauses and resumes, picks,
+  ### Allow?s, and the cards of decisions, pages and threads.
+  lines: int

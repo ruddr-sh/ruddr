@@ -17,6 +17,7 @@ import '../agents/approval_request.dart' as _icl7p5qt;
 import '../chats/chat_draft.dart' as _io2m7w68;
 import '../chats/chat_event_kind.dart' as _il2tfifu;
 import '../transcripts/chat_item.dart' as _icynvqfu;
+import '../transcripts/chat_map.dart' as _in5r03v7;
 
 /// The chat stream's one envelope (SPEC §12.1): `resync` first, then live
 /// items, status and approvals. The app dedupes items by id against the
@@ -41,6 +42,7 @@ abstract class ChatEvent
     this.lastTurnEndedAt,
     this.cacheWarmUntil,
     this.draft,
+    this.map,
   });
 
   factory ChatEvent({
@@ -61,6 +63,7 @@ abstract class ChatEvent
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     _io2m7w68.ChatDraft? draft,
+    _in5r03v7.ChatMap? map,
   }) = _ChatEventImpl;
 
   factory ChatEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -129,6 +132,11 @@ abstract class ChatEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<_io2m7w68.ChatDraft>(
               jsonSerialization['draft'],
+            ),
+      map: jsonSerialization['map'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_in5r03v7.ChatMap>(
+              jsonSerialization['map'],
             ),
     );
   }
@@ -200,6 +208,10 @@ abstract class ChatEvent
   /// there's none, always numbered, with its staged messages (S118).
   _io2m7w68.ChatDraft? draft;
 
+  /// map: what changed in the chat's map (S119), from its first stretch
+  /// that changed on.
+  _in5r03v7.ChatMap? map;
+
   /// Returns a shallow copy of this [ChatEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -224,6 +236,7 @@ abstract class ChatEvent
     DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
     _io2m7w68.ChatDraft? draft = const _UndefinedChatEvent$draft(),
+    _in5r03v7.ChatMap? map = const _UndefinedChatEvent$map(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -249,6 +262,7 @@ abstract class ChatEvent
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (draft != null) 'draft': draft?.toJson(),
+      if (map != null) 'map': map?.toJson(),
     };
   }
 
@@ -281,6 +295,7 @@ abstract class ChatEvent
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (cacheWarmUntil != null) 'cacheWarmUntil': cacheWarmUntil?.toJson(),
       if (draft != null) 'draft': draft?.toJsonForProtocol(),
+      if (map != null) 'map': map?.toJsonForProtocol(),
     };
   }
 
@@ -307,6 +322,11 @@ class _UndefinedChatEvent$draft extends _isc.UndefinedSentinel
   const _UndefinedChatEvent$draft();
 }
 
+class _UndefinedChatEvent$map extends _isc.UndefinedSentinel
+    implements _in5r03v7.ChatMap {
+  const _UndefinedChatEvent$map();
+}
+
 class _ChatEventImpl extends ChatEvent {
   _ChatEventImpl({
     required _il2tfifu.ChatEventKind kind,
@@ -326,6 +346,7 @@ class _ChatEventImpl extends ChatEvent {
     DateTime? lastTurnEndedAt,
     DateTime? cacheWarmUntil,
     _io2m7w68.ChatDraft? draft,
+    _in5r03v7.ChatMap? map,
   }) : super._(
          kind: kind,
          items: items,
@@ -344,6 +365,7 @@ class _ChatEventImpl extends ChatEvent {
          lastTurnEndedAt: lastTurnEndedAt,
          cacheWarmUntil: cacheWarmUntil,
          draft: draft,
+         map: map,
        );
 
   /// Returns a shallow copy of this [ChatEvent]
@@ -371,6 +393,7 @@ class _ChatEventImpl extends ChatEvent {
     DateTime? lastTurnEndedAt = const _isc.$UndefinedDateTime(),
     DateTime? cacheWarmUntil = const _isc.$UndefinedDateTime(),
     _io2m7w68.ChatDraft? draft = const _UndefinedChatEvent$draft(),
+    _in5r03v7.ChatMap? map = const _UndefinedChatEvent$map(),
   }) {
     return ChatEvent(
       kind: kind ?? this.kind,
@@ -410,6 +433,7 @@ class _ChatEventImpl extends ChatEvent {
           ? this.cacheWarmUntil
           : cacheWarmUntil,
       draft: draft is _isc.UndefinedSentinel ? this.draft?.copyWith() : draft,
+      map: map is _isc.UndefinedSentinel ? this.map?.copyWith() : map,
     );
   }
 }

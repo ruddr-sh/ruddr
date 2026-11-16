@@ -1,0 +1,17 @@
+### A chat's map (S119; scroll.md, Build notes): how long its history is
+### and where its days fall, so the thread's scrollbar measures the whole
+### chat and its line of days places every day before the history is read.
+class: ChatMap
+fields:
+  ### The index of its first stretch in the chat's whole map: 0 from
+  ### chat.map; in a `map` event, the first that changed, the stretches
+  ### before it as the app holds them. One past those the app holds: it
+  ### reads the map again.
+  first: int
+  ### Its stretches from [first] on, the oldest first, as the history's
+  ### pages read them: the last, with no cursor, is the newest, still
+  ### growing.
+  stretches: List<MapStretch>
+  ### Where each day starts, the oldest first, from the first day that
+  ### starts in stretch [first] on.
+  days: List<MapDay>

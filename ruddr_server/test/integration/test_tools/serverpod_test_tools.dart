@@ -105,6 +105,8 @@ import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
     as _im1p91kr;
 import 'package:ruddr_server/src/generated/transcripts/chat_links.dart'
     as _i0euv3o4;
+import 'package:ruddr_server/src/generated/transcripts/chat_map.dart'
+    as _ilos77b8;
 import 'package:ruddr_server/src/generated/transcripts/chat_page.dart'
     as _in4z0o0f;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -1442,6 +1444,37 @@ class _ChatEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_in4z0o0f.ChatPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ilos77b8.ChatMap> map(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'map',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'map',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ilos77b8.ChatMap>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

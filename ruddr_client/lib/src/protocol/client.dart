@@ -101,6 +101,8 @@ import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
     as _i5uuxpii;
 import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
     as _ih1mcj77;
+import 'package:ruddr_client/src/protocol/transcripts/chat_map.dart'
+    as _iudd7tjh;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
@@ -589,6 +591,20 @@ class EndpointChat extends _isc.EndpointRef {
       'before': before,
     },
   );
+
+  /// The chat's map (S119; scroll.md, Build notes): its history in
+  /// stretches of about a page, the oldest first, each with when it ran,
+  /// what the thread draws of it (bubbles, folded runs, lines alone) and
+  /// the cursor [page] reads the page that holds it with; and where each
+  /// of its days starts, by the server's local clock. Its stream's `map`
+  /// events bring what changes as it grows. Opening the thread at a
+  /// stretch or a day is [page] with that stretch's cursor.
+  _ida.Future<_iudd7tjh.ChatMap> map(int chatId) =>
+      caller.callServerEndpoint<_iudd7tjh.ChatMap>(
+        'chat',
+        'map',
+        {'chatId': chatId},
+      );
 
   /// What the chat's Pages lists after its open pages (S103; live.md, The
   /// chat's Pages; in place of SPEC §12.3's artifacts.list): its artifacts,

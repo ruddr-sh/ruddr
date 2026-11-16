@@ -864,6 +864,24 @@ class Endpoints extends _is.EndpointDispatch {
                 before: params['before'],
               ),
         ),
+        'map': _is.MethodConnector(
+          name: 'map',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).map(
+                session,
+                params['chatId'],
+              ),
+        ),
         'links': _is.MethodConnector(
           name: 'links',
           params: {

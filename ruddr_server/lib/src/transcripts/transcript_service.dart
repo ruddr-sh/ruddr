@@ -11,6 +11,7 @@ import '../hc/mirror.dart';
 import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_links.dart';
+import 'chat_map.dart';
 import 'chat_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
@@ -74,11 +75,13 @@ final class TranscriptService {
     this.recordedLines,
     this.images,
     ChatLinkReader? links,
+    MapKeeper? maps,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
        _log = log ?? ((_) {}),
-       _links = links ?? ChatLinkReader();
+       _links = links ?? ChatLinkReader(),
+       _keeper = maps ?? MapKeeper();
 
   final HcGateway gateway;
   final WithSession withSession;
@@ -122,6 +125,15 @@ final class TranscriptService {
   /// What each transcript told of its chat's artifacts and links (S103),
   /// kept where it says; in memory alone without one given.
   final ChatLinkReader _links;
+
+  /// Where each chat's map is kept (S119), across restarts too.
+  final MapKeeper _keeper;
+
+  /// Each chat's map as cut so far (S119), once read.
+  final _maps = <int, KeptMap>{};
+
+  /// Each chat's map reads under way, one at a time.
+  final _mapping = <int, Future<void>>{};
   final _rows = <int, Map<String, ChatTranscript>>{};
   final _pending = <int, Future<void>>{};
   final _tails = <int, Set<ChatTail>>{};
@@ -175,6 +187,10 @@ final class TranscriptService {
     final row = rows.remove(session);
     if (row == null) return;
     await withSession((db) => ChatTranscript.db.deleteRow(db, row));
+    // Its map is cut anew from the transcripts it has left (S119).
+    await _mapping[chatId];
+    _maps.remove(chatId);
+    await _keeper.forget(chatId);
   }
 
   /// Forgets what this service keeps of [chatIds], whose rows went with
@@ -187,6 +203,9 @@ final class TranscriptService {
       _resends.remove(chatId);
       _background.remove(chatId);
       _peerNames.remove(chatId);
+      await _mapping[chatId];
+      _maps.remove(chatId);
+      await _keeper.forget(chatId);
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
@@ -329,6 +348,388 @@ final class TranscriptService {
       },
     );
   }
+
+  /// Chat [chatId]'s map (S119; scroll.md, Build notes): its history in
+  /// stretches of about a page, the oldest first, each with what the
+  /// thread draws of it ([ThreadFold]) and the cursor [page] reads the
+  /// page that holds it with; and where each of its days starts.
+  ///
+  /// A stretch is cut once, as the pages read the history then, and kept
+  /// ([MapKeeper]), so a map is read once and grows: each read cuts what
+  /// the transcripts gained since, read as pages read it, newest first, and
+  /// down to where they were cut. Until that holds a page's worth of items
+  /// (the pager's `minItems`), it is the newest stretch, which has no
+  /// cursor and is read again as it grows; then it is cut too, in pages.
+  /// The server's recorded lines go to the stretch that holds their time,
+  /// each once. A map whose transcripts went or were written anew is cut
+  /// anew. A chat's map reads run one at a time. An empty map for a chat
+  /// this server doesn't have.
+  Future<ChatMap> map(int chatId) {
+    final before = _mapping[chatId] ?? Future<void>.value();
+    final reading = before.then((_) => _mapOf(chatId));
+    final tracked = _mapping[chatId] = reading.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      tracked.whenComplete(() {
+        if (identical(_mapping[chatId], tracked)) _mapping.remove(chatId);
+      }),
+    );
+    return reading;
+  }
+
+  Future<ChatMap> _mapOf(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return ChatMap(first: 0, stretches: [], days: []);
+    final rows = await transcriptsOf(chatId);
+    final bySession = {for (final row in rows) row.sessionId: row};
+    final ends = {
+      for (final row in rows) row.sessionId: await _lineEndOf(row.path),
+    };
+    KeptMap fresh() => KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
+    var kept =
+        _maps[chatId] ??
+        await _keeper.load(chatId, createdAt: chat.createdAt) ??
+        fresh();
+    if (!_stillHolds(kept, bySession, ends) ||
+        kept.leftOut != _leftOutUpTo(chatId, kept.cutTo)) {
+      kept = fresh();
+    }
+    _maps[chatId] = kept;
+    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final unheld = _byTime([
+      for (final line in lines)
+        if (!kept.recorded.contains(line.id)) line,
+    ]);
+    // The transcripts with lines past where they're cut, oldest first, each
+    // read from there to where they end now.
+    final parts = [
+      for (final row in rows)
+        if (ends[row.sessionId]! > (kept.cutTo[row.sessionId]?.offset ?? 0))
+          row,
+    ];
+    final files = [
+      for (final file in chatFiles(chatId, parts))
+        TranscriptFile(
+          key: file.key,
+          path: file.path,
+          from: kept.cutTo[file.key]?.offset ?? 0,
+          to: ends[file.key],
+          leftOut: file.leftOut,
+        ),
+    ];
+    // What they hold, in pages, the newest first, each with its top.
+    final pages = <_MapPage>[];
+    var minItems = 0;
+    final current = rows.lastOrNull;
+    PagePosition? at = files.isEmpty
+        ? null
+        : PagePosition(files.length - 1, ends[files.last.key]);
+    while (at != null) {
+      final top = at;
+      final pager = _pager(_adapterOf(chat));
+      minItems = pager.minItems;
+      final page = await pager.page(files, before: top);
+      final row = parts[top.index];
+      var ofCurrent = row == current ? page.items.length : 0;
+      // A page that went on into older transcripts holds the current
+      // one's newest items alone: those its read of that one gives, needed
+      // only to tell whose its running calls are.
+      if (ofCurrent > 0 &&
+          (page.before?.index ?? 0) < top.index &&
+          page.items.any(_runs)) {
+        final own = await _pager(
+          _adapterOf(chat),
+        ).page([files[top.index]], before: PagePosition(0, top.offset));
+        ofCurrent = own.items.length;
+      }
+      pages.add((
+        row: row,
+        offset: top.offset ?? ends[row.sessionId]!,
+        items: page.items,
+        current: ofCurrent,
+      ));
+      at = page.before;
+    }
+    int countOf(Iterable<_MapPage> pages) =>
+        pages.fold(0, (count, page) => count + page.items.length);
+    // A page whose call still runs is cut only once it ends, as its end
+    // may change what the page draws (a Codex call's line goes as its
+    // output comes): the cut stops below the oldest such page. Only the
+    // current transcript's calls can still end, and one that [_runningHeld]
+    // pages' worth of items came after never will.
+    var uncut = 0;
+    var after = 0;
+    for (final (index, page) in pages.indexed) {
+      for (var at = page.items.length - 1; at >= 0; at--) {
+        if (_runs(page.items[at]) &&
+            at >= page.items.length - page.current &&
+            after < _runningHeld * minItems) {
+          uncut = index + 1;
+        }
+        after++;
+      }
+    }
+    final growing = countOf(pages) < minItems;
+    final held = growing ? pages : pages.sublist(0, uncut);
+    final cut = growing ? const <_MapPage>[] : pages.sublist(uncut);
+    var left = unheld;
+    if (cut.isNotEmpty) {
+      left = _cut(
+        kept,
+        cut,
+        unheld,
+        order: rows.reversed.toList(),
+        newestUntil: held.lastOrNull?.items.firstOrNull?.at,
+      );
+      // Each transcript is cut to its end, but those the stretches left
+      // above the cut, and the one the cut stops in, to there.
+      final top = cut.first;
+      final topIndex = parts.indexOf(top.row);
+      for (final (index, row) in parts.indexed) {
+        if (index > topIndex) continue;
+        kept.cutTo[row.sessionId] = (
+          path: row.path,
+          offset: index == topIndex && held.isNotEmpty
+              ? top.offset
+              : ends[row.sessionId]!,
+        );
+      }
+      kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
+      await _keeper.keep(chatId, kept);
+    }
+    final waiting = _waiting(
+      kept,
+      held,
+      left,
+      order: rows.reversed.toList(),
+      bySession: bySession,
+    );
+    final stretches = [
+      for (final (index, stretch) in kept.stretches.indexed)
+        MapStretch(
+          // Its page's recorded lines end where the next stretch cut
+          // begins; the newest cut's go on, as the newest page's do.
+          cursor: _encode(
+            stretch.offset,
+            [for (final session in stretch.path) bySession[session]!],
+            until: index + 1 < kept.stretches.length
+                ? kept.stretches[index + 1].first
+                : null,
+          ),
+          from: stretch.from,
+          to: stretch.to,
+          messages: stretch.messages,
+          runs: stretch.runs,
+          lines: stretch.lines,
+        ),
+      for (final (stretch, _) in waiting) stretch,
+    ];
+    return ChatMap(
+      first: 0,
+      stretches: stretches,
+      days: [
+        for (final day in kept.days)
+          MapDay(
+            day: day.day,
+            stretch: day.stretch,
+            itemId: day.itemId,
+            at: day.at,
+          ),
+        for (final (index, (_, days)) in waiting.indexed)
+          for (final day in days)
+            MapDay(
+              day: day.day,
+              stretch: kept.stretches.length + index,
+              itemId: day.itemId,
+              at: day.at,
+            ),
+      ],
+    );
+  }
+
+  /// The stretches of what waits uncut, [held], the newest first, as each
+  /// read reads them anew: each page a stretch of its own, the oldest
+  /// first, folded on from where [kept]'s newest left off with a copy, the
+  /// kept fold left as it is. Each has the cursor at its page's top, but
+  /// the newest, which the chat's newest page holds. [left], the recorded
+  /// lines the cut stretches didn't take, go to the page that holds their
+  /// time; with no page, they are the newest stretch alone. Each comes with
+  /// the days that start in it.
+  List<(MapStretch, List<FoldDay>)> _waiting(
+    KeptMap kept,
+    List<_MapPage> held,
+    List<ChatItem> left, {
+    required List<ChatTranscript> order,
+    required Map<String, ChatTranscript> bySession,
+  }) {
+    final sessions = [for (final row in order) row.sessionId];
+    final fold = kept.fold.copy();
+    final waiting = <(MapStretch, List<FoldDay>)>[];
+    var lines = left;
+    for (var index = held.length - 1; index >= -1; index--) {
+      if (index < 0 && held.isNotEmpty) break;
+      final page = index >= 0 ? held[index] : null;
+      final until = index > 0 ? held[index - 1].items.firstOrNull?.at : null;
+      final taken = [
+        for (final line in lines)
+          if (until == null || line.at.isBefore(until)) line,
+      ];
+      lines = [
+        for (final line in lines)
+          if (until != null && !line.at.isBefore(until)) line,
+      ];
+      final read = page?.items ?? const <ChatItem>[];
+      final items = taken.isEmpty ? read : _merged(read, taken);
+      if (items.isEmpty) continue;
+      final counts = (fold..takeAll(items)).cut();
+      waiting.add((
+        MapStretch(
+          cursor: page == null || index == 0
+              ? null
+              : _encode(page.offset, [
+                  for (final session in sessions.sublist(
+                    sessions.indexOf(page.row.sessionId),
+                  ))
+                    bySession[session]!,
+                ], until: until),
+          from: _oldest(items),
+          to: _newest(items),
+          messages: counts.messages,
+          runs: counts.runs,
+          lines: counts.lines,
+        ),
+        counts.days,
+      ));
+    }
+    return waiting;
+  }
+
+  /// How many pages' worth of items, come after a call that still runs,
+  /// tell it never ends: its page is cut as it stands then.
+  static const _runningHeld = 20;
+
+  /// Whether [item] is a call that still runs.
+  static bool _runs(ChatItem item) =>
+      item.kind == ChatItemKind.toolCall && item.running;
+
+  /// Cuts [pages], the newest first, each with its top, into [kept]'s
+  /// stretches, the oldest first, folded on from where its newest left
+  /// off: each holds the [unheld] recorded lines from before the next
+  /// page's first item, the newest those from before [newestUntil], or
+  /// all of them with none. A page that holds nothing is no stretch.
+  /// [order] is the chat's transcripts, newest first, as a read from a
+  /// stretch's top goes on through them. Returns the recorded lines it
+  /// left.
+  List<ChatItem> _cut(
+    KeptMap kept,
+    List<_MapPage> pages,
+    List<ChatItem> unheld, {
+    required List<ChatTranscript> order,
+    DateTime? newestUntil,
+  }) {
+    final sessions = [for (final row in order) row.sessionId];
+    var left = unheld;
+    for (var index = pages.length - 1; index >= 0; index--) {
+      final page = pages[index];
+      final until = index > 0
+          ? pages[index - 1].items.firstOrNull?.at
+          : newestUntil;
+      final held = [
+        for (final line in left)
+          if (until == null || line.at.isBefore(until)) line,
+      ];
+      left = [
+        for (final line in left)
+          if (until != null && !line.at.isBefore(until)) line,
+      ];
+      kept.recorded.addAll([for (final line in held) line.id]);
+      final items = held.isEmpty ? page.items : _merged(page.items, held);
+      if (items.isEmpty) continue;
+      final counts = (kept.fold..takeAll(items)).cut();
+      final stretch = kept.stretches.length;
+      kept.stretches.add(
+        KeptStretch(
+          session: page.row.sessionId,
+          offset: page.offset,
+          path: sessions.sublist(sessions.indexOf(page.row.sessionId)),
+          first: page.items.firstOrNull?.at,
+          from: _oldest(items),
+          to: _newest(items),
+          messages: counts.messages,
+          runs: counts.runs,
+          lines: counts.lines,
+        ),
+      );
+      kept.days.addAll([
+        for (final day in counts.days)
+          (day: day.day, stretch: stretch, itemId: day.itemId, at: day.at),
+      ]);
+    }
+    return left;
+  }
+
+  /// The threads' spans chat [chatId]'s transcripts leave out of it up to
+  /// where [cutTo] cuts them (S94), each to there at most, as one text: a
+  /// map cut while they were others, as before the threads loaded, is cut
+  /// anew. A span that ends past the cut, or not yet, reads the same as it
+  /// ends.
+  String _leftOutUpTo(
+    int chatId,
+    Map<String, ({String path, int offset})> cutTo,
+  ) {
+    final cutAt = {for (final cut in cutTo.values) cut.path: cut.offset};
+    final spans = [
+      for (final span in threads?.spansOf(chatId) ?? const <ThreadSpan>[])
+        if (span.kind != ThreadSpanKind.from)
+          if (cutAt[span.path] case final cut? when span.start < cut)
+            '${span.path}@${span.start}-'
+                '${switch (span.end) {
+                  final end? when end < cut => end,
+                  _ => cut,
+                }}'
+                ':${span.kind.name}:${span.threadId}',
+    ]..sort();
+    return spans.join('\n');
+  }
+
+  /// Whether [kept] still holds for a chat whose transcripts are
+  /// [bySession], each ending at [ends] now: each it was cut from is still
+  /// the chat's, at its path, and at least as long as it was cut.
+  static bool _stillHolds(
+    KeptMap kept,
+    Map<String, ChatTranscript> bySession,
+    Map<String, int> ends,
+  ) {
+    for (final MapEntry(key: session, value: cut) in kept.cutTo.entries) {
+      final row = bySession[session];
+      if (row == null || row.path != cut.path) return false;
+      if ((ends[session] ?? 0) < cut.offset) return false;
+    }
+    return kept.stretches.every(
+      (stretch) => stretch.path.every(bySession.containsKey),
+    );
+  }
+
+  /// Where the last whole line of the transcript at [path] ends now; 0
+  /// for one that isn't there.
+  static Future<int> _lineEndOf(String path) async {
+    final file = File(path);
+    if (!await file.exists()) return 0;
+    final raf = await file.open();
+    try {
+      return await lastLineEnd(raf, await raf.length());
+    } finally {
+      await raf.close();
+    }
+  }
+
+  static DateTime _oldest(List<ChatItem> items) =>
+      items.map((item) => item.at).reduce((a, b) => b.isBefore(a) ? b : a);
+
+  static DateTime _newest(List<ChatItem> items) =>
+      items.map((item) => item.at).reduce((a, b) => b.isAfter(a) ? b : a);
 
   /// Chat [chatId]'s transcripts [rows], in their order, as its pages and
   /// its row read them: each leaving out its threads' messages and turns,
@@ -1116,6 +1517,16 @@ final class TranscriptService {
     return (offset: offset, path: path, until: until, turn: turn);
   }
 }
+
+/// A page a chat's map is cut from (S119): the transcript its top is in,
+/// its top's offset there, its items, oldest first, and how many of the
+/// newest of them are the chat's current transcript's.
+typedef _MapPage = ({
+  ChatTranscript row,
+  int offset,
+  List<ChatItem> items,
+  int current,
+});
 
 /// The turn a page's lead is in ([ChatPageLead.yours]), as the next older
 /// page takes it from its cursor (S74): whose it is, and the item that

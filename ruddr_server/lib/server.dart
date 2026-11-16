@@ -50,6 +50,7 @@ import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
+import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/team_settings.dart';
 import 'src/units/unit_files.dart';
@@ -322,6 +323,11 @@ Future<Serverpod> run(List<String> args) async {
       directory: '${pod.serverDirectory.path}/links',
       log: (message) => stderr.writeln('links: $message'),
     ),
+    // Each chat's map, kept across restarts as its links are (S119).
+    maps: MapKeeper(
+      directory: '${pod.serverDirectory.path}/maps',
+      log: (message) => stderr.writeln('maps: $message'),
+    ),
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // What was left going or typed settles against the transcript (§21).
@@ -374,6 +380,7 @@ Future<Serverpod> run(List<String> args) async {
     // kept beside the pages (S113).
     pictures: decisions.pictures,
     artifactPictures: '${pod.serverDirectory.path}/artifacts',
+    log: (message) => stderr.writeln('chats: $message'),
   );
   final compactor = RuddrServices.compactor = Compactor(
     agents: agents,

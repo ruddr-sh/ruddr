@@ -1,0 +1,11 @@
+### Where one of a chat's days starts in its map (S119): its first item
+### the thread draws.
+class: MapDay
+fields:
+  ### The day, by the server's local clock, as `2026-11-16`.
+  day: String
+  ### The stretch it starts in, by its index in the chat's whole map.
+  stretch: int
+  ### That first item's id, and when it came.
+  itemId: String
+  at: DateTime

@@ -31,7 +31,10 @@ final class ChatStreams {
     this.pictures,
     this.artifactPictures,
     this.screenWait = const Duration(seconds: 2),
-  });
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  final void Function(String message) _log;
 
   final AgentService agents;
   final TranscriptService transcripts;
@@ -86,6 +89,21 @@ final class ChatStreams {
         message: 'not a page cursor of chat $chatId: ${error.message}',
       );
     }
+  }
+
+  /// [chatId]'s map (S119; scroll.md, Build notes): its history in
+  /// stretches of about a page, the oldest first, each with what the
+  /// thread draws of it and the cursor [page] reads the page that holds it
+  /// with, and where each of its days starts ([TranscriptService.map]).
+  /// Opening the thread at a stretch, or at a day's first item, is [page]
+  /// with that stretch's cursor.
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't
+  /// have. While the server starts, it waits for the chat rows.
+  Future<ChatMap> map(int chatId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    _chat(chatId);
+    return transcripts.map(chatId);
   }
 
   /// [chatId]'s artifacts and every link that went by in it, each once, the
@@ -202,15 +220,54 @@ final class ChatStreams {
     HistoryFollow? expiry;
     var cancelled = false;
     late final StreamController<ChatEvent> controller;
+    // The chat's map as this stream last told it, or as it stood when the
+    // stream began (S119): each time items or lines come, or the transcript
+    // switches, what changed in it since goes as a `map` event. One read at
+    // a time, and one waiting at most.
+    ChatMap? told;
+    var mapRead = Future<void>.value();
+    var mapWaits = false;
+    late final void Function(FutureOr<ChatEvent> Function() event) send;
+    void readMap() {
+      if (mapWaits) return;
+      mapWaits = true;
+      mapRead = mapRead.then((_) async {
+        mapWaits = false;
+        if (cancelled) return;
+        final ChatMap now;
+        try {
+          now = await transcripts.map(chatId);
+        } on Object catch (error) {
+          _log('could not read chat $chatId\'s map: $error');
+          return;
+        }
+        final change = switch (told) {
+          final before? => mapChange(before, now),
+          null => null,
+        };
+        told = now;
+        if (change != null && !cancelled) {
+          send(() => ChatEvent(kind: ChatEventKind.map, map: change));
+        }
+      });
+    }
+
     // Events go out in the order they happen, an event that reads the
     // screen holding back those after it.
     var sent = Future<void>.value();
-    void send(FutureOr<ChatEvent> Function() event) {
+    send = (event) {
       sent = sent.then((_) async {
         final out = await event();
-        if (!cancelled) controller.add(out);
+        if (cancelled) return;
+        controller.add(out);
+        // An Allow?'s line that went comes with its event (S31).
+        if (out.kind == ChatEventKind.items ||
+            out.kind == ChatEventKind.approvalResolved ||
+            out.kind == ChatEventKind.transcriptSwitched) {
+          readMap();
+        }
       });
-    }
+    };
 
     controller = StreamController<ChatEvent>(
       onListen: () async {
@@ -271,6 +328,9 @@ final class ChatStreams {
             draft: draft,
           ),
         );
+        // The map as the stream begins, which its `map` events tell the
+        // changes of (S119).
+        readMap();
         // The chat's draft, each time a write or clear stores it (§6).
         subscriptions.add(
           agents.draftChanges.where((change) => change.chatId == chatId).listen(
@@ -644,6 +704,40 @@ final class ChatStreams {
   static bool _same(AgentStatusView? a, AgentStatusView? b) =>
       jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
 }
+
+/// What changed in a chat's map from [before] to [now], both whole (S119),
+/// as a `map` event tells it: the stretches from the first that changed
+/// on, and the days that start from there on; null when none did. The
+/// newest stretch changes as it grows, and a cut gives it a cursor.
+ChatMap? mapChange(ChatMap before, ChatMap now) {
+  final shared = before.stretches.length < now.stretches.length
+      ? before.stretches.length
+      : now.stretches.length;
+  var first = 0;
+  while (first < shared &&
+      _sameStretch(before.stretches[first], now.stretches[first])) {
+    first++;
+  }
+  if (first == before.stretches.length && first == now.stretches.length) {
+    return null;
+  }
+  return ChatMap(
+    first: first,
+    stretches: now.stretches.sublist(first),
+    days: [
+      for (final day in now.days)
+        if (day.stretch >= first) day,
+    ],
+  );
+}
+
+bool _sameStretch(MapStretch a, MapStretch b) =>
+    a.cursor == b.cursor &&
+    a.from == b.from &&
+    a.to == b.to &&
+    a.messages == b.messages &&
+    a.runs == b.runs &&
+    a.lines == b.lines;
 
 /// A chat's context as its stream sends it (§22).
 typedef _ContextNow = ({

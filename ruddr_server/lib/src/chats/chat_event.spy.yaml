@@ -53,3 +53,6 @@ fields:
   ### resync and draft: the chat's draft (SPEC §6), its text empty when
   ### there's none, always numbered, with its staged messages (S118).
   draft: ChatDraft?
+  ### map: what changed in the chat's map (S119), from its first stretch
+  ### that changed on.
+  map: ChatMap?

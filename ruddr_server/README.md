@@ -740,6 +740,35 @@ ends with no error, as when its connection drops, since the app opens a
 stream that ends again but takes an error as final; a read of the rows
 that fails some other way fails the page and the watch alike.
 
+`chat.map(chatId)` is the chat's map (S119; scroll.md, Build notes), which
+the thread's scrollbar measures the whole chat by and its line of days
+places every day with, before the history is read. The history comes in
+stretches of about a page, the oldest first. Each stretch gives when it ran,
+what the thread draws of it, and the cursor `chat.page` reads the page that
+holds it with. What the thread draws is its bubbles, its folded runs and its
+lines that stand alone, folded as the app's `entriesOf` folds them, with the
+turn carried forward (`ThreadFold`, beside `TurnReader` in
+`lib/src/transcripts/page_lead.dart`). The map also gives where each day
+starts, by the server's local clock: the stretch, and its first item the
+thread draws. Opening the thread at a stretch, or at a day, is `chat.page`
+with that stretch's cursor.
+
+A stretch is cut once, at the page edges the history reads then. After
+that, each read cuts only what the transcripts gained, down to where they
+were cut. Until that holds a page's worth of items it is the newest stretch,
+with no cursor, read again as it grows. A page whose call still runs waits
+uncut until the call ends, since a Codex call's line goes as its output
+comes. So do the pages after it, each a stretch with its own cursor, read
+again each time. Only the current transcript's calls hold the cut so, and a
+call that twenty pages' worth of items came after never ends. The map is
+kept across restarts, one file a chat in the server's
+`maps/` (`lib/src/transcripts/chat_map.dart`), as links are. It is cut anew
+when a transcript it was cut from goes or is written anew. It is also cut
+anew when the threads' spans it left out differ, as when it was read before
+the threads loaded. Each `chat.watch` brings a `map` event with what changed
+since its stream began, from the first stretch that changed on. It comes
+each time items, an Allow?'s line or a switch of transcript come.
+
 `lib/src/chats/history_expiry.dart` tells each Claude chat when Claude
 starts deleting its history (SPEC §9.1): the soonest of its transcripts'
 last writes plus `cleanupPeriodDays`, which the server reads from

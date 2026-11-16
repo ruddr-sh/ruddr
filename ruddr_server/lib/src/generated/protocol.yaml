@@ -35,6 +35,7 @@ changes:
   - list:
 chat:
   - page:
+  - map:
   - links:
   - artifactPicture:
   - removeLink:

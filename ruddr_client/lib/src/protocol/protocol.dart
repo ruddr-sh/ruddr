@@ -184,10 +184,13 @@ import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
 import 'transcripts/chat_link.dart' as _i2iyzbpy;
 import 'transcripts/chat_links.dart' as _itw8g5u8;
+import 'transcripts/chat_map.dart' as _i1d613q3;
 import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'transcripts/map_day.dart' as _i5wtag5m;
+import 'transcripts/map_stretch.dart' as _i39r3be9;
 import 'units/team_unit.dart' as _i3jseyln;
 import 'units/unit_line.dart' as _ij5p11qa;
 import 'units/unit_status.dart' as _ifp8tk3f;
@@ -342,10 +345,13 @@ export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
 export 'transcripts/chat_link.dart';
 export 'transcripts/chat_links.dart';
+export 'transcripts/chat_map.dart';
 export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'transcripts/map_day.dart';
+export 'transcripts/map_stretch.dart';
 export 'units/team_unit.dart';
 export 'units/unit_line.dart';
 export 'units/unit_status.dart';
@@ -515,10 +521,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isft1r15.ChatItemKind>,
           _isc.getType<_i2iyzbpy.ChatLink>,
           _isc.getType<_itw8g5u8.ChatLinks>,
+          _isc.getType<_i1d613q3.ChatMap>,
           _isc.getType<_imp8ll7y.ChatPage>,
           _isc.getType<_i2omzmyl.ChatPageLead>,
           _isc.getType<_i6c78sgh.ChatTranscript>,
           _isc.getType<_it4fccl7.CompactionCause>,
+          _isc.getType<_i5wtag5m.MapDay>,
+          _isc.getType<_i39r3be9.MapStretch>,
           _isc.getType<_i3jseyln.TeamUnit>,
           _isc.getType<_ij5p11qa.UnitLine>,
           _isc.getType<_ifp8tk3f.UnitStatus>,
@@ -673,10 +682,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isft1r15.ChatItemKind?>,
           _isc.getType<_i2iyzbpy.ChatLink?>,
           _isc.getType<_itw8g5u8.ChatLinks?>,
+          _isc.getType<_i1d613q3.ChatMap?>,
           _isc.getType<_imp8ll7y.ChatPage?>,
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
           _isc.getType<_it4fccl7.CompactionCause?>,
+          _isc.getType<_i5wtag5m.MapDay?>,
+          _isc.getType<_i39r3be9.MapStretch?>,
           _isc.getType<_i3jseyln.TeamUnit?>,
           _isc.getType<_ij5p11qa.UnitLine?>,
           _isc.getType<_ifp8tk3f.UnitStatus?>,
@@ -739,6 +751,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i57mmuz2.ChatThread>?>,
           _isc.getType<List<_i8luflfn.ArtifactLink>>,
           _isc.getType<List<_i2iyzbpy.ChatLink>>,
+          _isc.getType<List<_i39r3be9.MapStretch>>,
+          _isc.getType<List<_i5wtag5m.MapDay>>,
           _isc.getType<List<_iqhy79nf.FoundRepository>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<int>>,
@@ -908,10 +922,13 @@ class Protocol extends _isc.SerializationManager
           'ChatItemKind',
           'ChatLink',
           'ChatLinks',
+          'ChatMap',
           'ChatPage',
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'MapDay',
+          'MapStretch',
           'TeamUnit',
           'UnitLine',
           'UnitStatus',
@@ -1391,6 +1408,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _itw8g5u8.ChatLinks) {
       return _itw8g5u8.ChatLinks.fromJson(data) as T;
     }
+    if (t == _i1d613q3.ChatMap) {
+      return _i1d613q3.ChatMap.fromJson(data) as T;
+    }
     if (t == _imp8ll7y.ChatPage) {
       return _imp8ll7y.ChatPage.fromJson(data) as T;
     }
@@ -1402,6 +1422,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
+    }
+    if (t == _i5wtag5m.MapDay) {
+      return _i5wtag5m.MapDay.fromJson(data) as T;
+    }
+    if (t == _i39r3be9.MapStretch) {
+      return _i39r3be9.MapStretch.fromJson(data) as T;
     }
     if (t == _i3jseyln.TeamUnit) {
       return _i3jseyln.TeamUnit.fromJson(data) as T;
@@ -1919,6 +1945,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_itw8g5u8.ChatLinks?>()) {
       return (data != null ? _itw8g5u8.ChatLinks.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i1d613q3.ChatMap?>()) {
+      return (data != null ? _i1d613q3.ChatMap.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_imp8ll7y.ChatPage?>()) {
       return (data != null ? _imp8ll7y.ChatPage.fromJson(data) : null) as T;
     }
@@ -1932,6 +1961,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_it4fccl7.CompactionCause?>()) {
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i5wtag5m.MapDay?>()) {
+      return (data != null ? _i5wtag5m.MapDay.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i39r3be9.MapStretch?>()) {
+      return (data != null ? _i39r3be9.MapStretch.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i3jseyln.TeamUnit?>()) {
       return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
@@ -2323,6 +2358,18 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i39r3be9.MapStretch>) {
+      return (data as List)
+              .map((e) => deserialize<_i39r3be9.MapStretch>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i5wtag5m.MapDay>) {
+      return (data as List)
+              .map((e) => deserialize<_i5wtag5m.MapDay>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iqhy79nf.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iqhy79nf.FoundRepository>(e))
@@ -2575,10 +2622,13 @@ class Protocol extends _isc.SerializationManager
       _isft1r15.ChatItemKind => 'ChatItemKind',
       _i2iyzbpy.ChatLink => 'ChatLink',
       _itw8g5u8.ChatLinks => 'ChatLinks',
+      _i1d613q3.ChatMap => 'ChatMap',
       _imp8ll7y.ChatPage => 'ChatPage',
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _i5wtag5m.MapDay => 'MapDay',
+      _i39r3be9.MapStretch => 'MapStretch',
       _i3jseyln.TeamUnit => 'TeamUnit',
       _ij5p11qa.UnitLine => 'UnitLine',
       _ifp8tk3f.UnitStatus => 'UnitStatus',
@@ -2896,6 +2946,8 @@ class Protocol extends _isc.SerializationManager
         return 'ChatLink';
       case _itw8g5u8.ChatLinks():
         return 'ChatLinks';
+      case _i1d613q3.ChatMap():
+        return 'ChatMap';
       case _imp8ll7y.ChatPage():
         return 'ChatPage';
       case _i2omzmyl.ChatPageLead():
@@ -2904,6 +2956,10 @@ class Protocol extends _isc.SerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _i5wtag5m.MapDay():
+        return 'MapDay';
+      case _i39r3be9.MapStretch():
+        return 'MapStretch';
       case _i3jseyln.TeamUnit():
         return 'TeamUnit';
       case _ij5p11qa.UnitLine():
@@ -3371,6 +3427,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ChatLinks') {
       return deserialize<_itw8g5u8.ChatLinks>(data['data']);
     }
+    if (dataClassName == 'ChatMap') {
+      return deserialize<_i1d613q3.ChatMap>(data['data']);
+    }
     if (dataClassName == 'ChatPage') {
       return deserialize<_imp8ll7y.ChatPage>(data['data']);
     }
@@ -3382,6 +3441,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
+    }
+    if (dataClassName == 'MapDay') {
+      return deserialize<_i5wtag5m.MapDay>(data['data']);
+    }
+    if (dataClassName == 'MapStretch') {
+      return deserialize<_i39r3be9.MapStretch>(data['data']);
     }
     if (dataClassName == 'TeamUnit') {
       return deserialize<_i3jseyln.TeamUnit>(data['data']);

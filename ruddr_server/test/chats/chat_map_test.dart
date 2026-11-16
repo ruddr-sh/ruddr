@@ -1,0 +1,1257 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:test/test.dart';
+
+import '../approvals/support/approval_world.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../threads/support/thread_world.dart';
+import '../transcripts/support/fixtures.dart';
+import 'support/chat_world.dart';
+import 'support/compaction_world.dart'
+    show
+        claudeCompaction,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply;
+import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
+
+/// A chat's map (S119; scroll.md, Build notes): its history in stretches
+/// of about a page, the oldest first, each with what the thread draws of
+/// it and the cursor its page is read with, and where each of its days
+/// starts; kept as the chat grows, and told to its open streams.
+void main() {
+  withServerpod(
+    'A chat\'s map',
+    (sessionBuilder, endpoints) {
+      // The chat's sessions, one a day, as Claude records them.
+      final fourteenth = [
+        claudePrompt('p1', 'Plan the parser.', DateTime.utc(2026, 11, 14, 12)),
+        claudeReply(
+          'r1',
+          'Planned.',
+          DateTime.utc(2026, 11, 14, 12, 1),
+          tokens: 40000,
+        ),
+      ];
+      final fifteenth = [
+        claudePrompt('p2', 'Run the tests.', DateTime.utc(2026, 11, 15, 12)),
+        claudeToolUse('c2', 'Bash', {
+          'command': 'dart test',
+        }, DateTime.utc(2026, 11, 15, 12, 1)),
+        claudeOutput(
+          'o2',
+          'c2',
+          'All tests passed!',
+          DateTime.utc(2026, 11, 15, 12, 2),
+        ),
+        claudeReply(
+          'r2',
+          'They pass.',
+          DateTime.utc(2026, 11, 15, 12, 3),
+          tokens: 41000,
+        ),
+        claudeTurnEnd('e2', DateTime.utc(2026, 11, 15, 12, 4)),
+        claudePrompt(
+          'm2',
+          '<hc from="t7 review">Tests pass on main.</hc>',
+          DateTime.utc(2026, 11, 15, 12, 5),
+        ),
+        claudeReply(
+          'r2b',
+          'Noted.',
+          DateTime.utc(2026, 11, 15, 12, 6),
+          tokens: 41500,
+        ),
+      ];
+      final sixteenth = [
+        claudePrompt(
+          'p3',
+          'Compact and go on.',
+          DateTime.utc(2026, 11, 16, 12),
+        ),
+        claudeCompaction(
+          'k3',
+          DateTime.utc(2026, 11, 16, 12, 1),
+          trigger: 'manual',
+          before: 41500,
+          after: 9000,
+        ),
+        claudeReply(
+          'r3',
+          'Going on.',
+          DateTime.utc(2026, 11, 16, 12, 2),
+          tokens: 9500,
+        ),
+      ];
+
+      /// Codex's view_image call of the diagram at [at], as it records it.
+      String imageCall(DateTime at) => jsonEncode({
+        'timestamp': at.toIso8601String(),
+        'type': 'response_item',
+        'payload': {
+          'type': 'function_call',
+          'call_id': 'read-image',
+          'name': 'view_image',
+          'arguments': '{"path":"/tmp/diagram.png"}',
+        },
+      });
+
+      /// That call's output at [at].
+      String imageOutput(DateTime at) => jsonEncode({
+        'timestamp': at.toIso8601String(),
+        'type': 'response_item',
+        'payload': {
+          'type': 'function_call_output',
+          'call_id': 'read-image',
+          'output': 'Image read.',
+        },
+      });
+
+      /// A chat services world whose pages stop at [minItems] items, two
+      /// unless said, so each of these sessions is a page, read in windows
+      /// of [window] bytes, with a clock before them all.
+      Future<ChatWorld> worldOf({
+        int minItems = 2,
+        int window = 1024 * 1024,
+        TranscriptPager Function(TranscriptPager pager)? counted,
+        MapKeeper? maps,
+        ChatWorld? before,
+      }) => ChatWorld.start(
+        sessionBuilder,
+        core: before?.core,
+        terminals: before?.terminals,
+        now: () => DateTime.utc(2026, 11, 13, 12),
+        pager: (adapter) {
+          final pager = TranscriptPager(
+            adapter: adapter,
+            minItems: minItems,
+            window: window,
+          );
+          return counted?.call(pager) ?? pager;
+        },
+        maps: maps,
+      );
+
+      /// Launches a Claude chat in [world] whose agent ran [sessions] in
+      /// their order, each a transcript of its lines, the first labelled at
+      /// its startup and each after it by `/clear`; returns its agent and
+      /// each transcript's path.
+      Future<(AgentView, List<String>)> chatOf(
+        ChatWorld world,
+        List<(String, List<String>)> sessions,
+      ) async {
+        final agent = await world.launch();
+        final folder = (await scratchFolder()).path;
+        final paths = <String>[];
+        for (final (index, (session, lines)) in sessions.indexed) {
+          final path = '$folder/$session.jsonl';
+          await writeLines(path, lines);
+          await world.labelSession(
+            agent.id,
+            sessionId: session,
+            path: path,
+            source: index == 0 ? 'startup' : 'clear',
+            at: 1794600000000 + index * 1000,
+          );
+          paths.add(path);
+        }
+        return (agent, paths);
+      }
+
+      /// [stretch] as (has a cursor, from, to, messages, runs, lines).
+      (bool, DateTime, DateTime, int, int, int) whole(MapStretch stretch) => (
+        stretch.cursor != null,
+        stretch.from,
+        stretch.to,
+        stretch.messages,
+        stretch.runs,
+        stretch.lines,
+      );
+
+      /// [day] as (day, stretch, item).
+      (String, int, String) dayOf(MapDay day) =>
+          (day.day, day.stretch, day.itemId);
+
+      /// The ids of [page]'s items, in its order.
+      List<String> idsOf(ChatPage page) => [
+        for (final item in page.items) item.id,
+      ];
+
+      group(
+        'Given a Claude chat whose agent ran three sessions, one a day from 14 to 16 November, each a page: on the 14th your message and its reply; on the 15th your message, a test run and its reply, then another agent\'s mail after its turn and the agent\'s reply to it; on the 16th your message, a compaction and its reply,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await worldOf();
+            (agent, _) = await chatOf(world, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+              ('s-3', sixteenth),
+            ]);
+            RuddrServices.chats = world.streams;
+            addTearDown(() => RuddrServices.chats = null);
+          });
+
+          group('when its map is read through chat.map,', () {
+            late ChatMap map;
+            late List<List<String>> history;
+            late List<List<String>> byCursor;
+
+            setUpAll(() async {
+              map = await endpoints.chat.map(sessionBuilder, agent.chatId);
+              final pages = [await world.streams.page(agent.chatId)];
+              while (pages.last.before != null) {
+                pages.add(
+                  await world.streams.page(
+                    agent.chatId,
+                    before: pages.last.before,
+                  ),
+                );
+              }
+              history = [for (final page in pages.reversed) idsOf(page)];
+              byCursor = [
+                for (final stretch in map.stretches)
+                  idsOf(
+                    await world.streams.page(
+                      agent.chatId,
+                      before: stretch.cursor,
+                    ),
+                  ),
+              ];
+            });
+
+            test(
+              'then it has three stretches, one a session, the oldest first, each with a cursor: two bubbles on the 14th; two bubbles and two runs on the 15th, the mail and its reply folded into the second; two bubbles and the compaction\'s line on the 16th.',
+              () {
+                expect(
+                  [for (final stretch in map.stretches) whole(stretch)],
+                  [
+                    (
+                      true,
+                      DateTime.utc(2026, 11, 14, 12),
+                      DateTime.utc(2026, 11, 14, 12, 1),
+                      2,
+                      0,
+                      0,
+                    ),
+                    (
+                      true,
+                      DateTime.utc(2026, 11, 15, 12),
+                      DateTime.utc(2026, 11, 15, 12, 6),
+                      2,
+                      2,
+                      0,
+                    ),
+                    (
+                      true,
+                      DateTime.utc(2026, 11, 16, 12),
+                      DateTime.utc(2026, 11, 16, 12, 2),
+                      2,
+                      0,
+                      1,
+                    ),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its days start at each day\'s message of yours, in its stretch.',
+              () {
+                expect(
+                  [for (final day in map.days) dayOf(day)],
+                  [
+                    ('2026-11-14', 0, 'p1'),
+                    ('2026-11-15', 1, 'p2'),
+                    ('2026-11-16', 2, 'p3'),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then each stretch\'s cursor reads the page the history reads there.',
+              () {
+                expect(byCursor, history);
+              },
+            );
+          });
+
+          group(
+            'when the thread opens at 15 November, by its day\'s stretch\'s cursor,',
+            () {
+              late MapDay day;
+              late ChatPage page;
+
+              setUpAll(() async {
+                final map = await world.streams.map(agent.chatId);
+                day = map.days.singleWhere((day) => day.day == '2026-11-15');
+                page = await world.streams.page(
+                  agent.chatId,
+                  before: map.stretches[day.stretch].cursor,
+                );
+              });
+
+              test(
+                'then the page holds that day\'s session, its first message yours, p2.',
+                () {
+                  expect(
+                    (idsOf(page).first, day.itemId, page.items.length),
+                    (
+                      'p2',
+                      'p2',
+                      6,
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the page goes on to the 14th\'s, as the history does.',
+                () {
+                  expect(page.before, isNotNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      /// The maps the `map` events in [events] bring.
+      List<ChatMap> mapsIn(List<ChatEvent> events) => [
+        for (final event in events)
+          if (event.kind == ChatEventKind.map) event.map!,
+      ];
+
+      /// The events of chat [chatId]'s stream in [world], as the phone
+      /// watches it, once it began and the map was read after the stream's
+      /// own read, whose changes its `map` events tell.
+      Future<List<ChatEvent>> watchedIn(ChatWorld world, int chatId) async {
+        final events = <ChatEvent>[];
+        final watching = world.streams.watch(chatId).listen(events.add);
+        addTearDown(watching.cancel);
+        await until(() => events.isNotEmpty);
+        await world.streams.map(chatId);
+        return events;
+      }
+
+      group(
+        'Given a Claude chat whose agent ran those three sessions, its map read, watched by the phone,',
+        () {
+          late String path;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            final world = await worldOf();
+            final (agent, paths) = await chatOf(world, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+              ('s-3', sixteenth),
+            ]);
+            path = paths.last;
+            events = await watchedIn(world, agent.chatId);
+          });
+
+          group(
+            'when your message "One more thing." comes at 13:00 on the 16th,',
+            () {
+              late ChatMap told;
+
+              setUpAll(() async {
+                await appendLines(path, [
+                  claudePrompt(
+                    'p4',
+                    'One more thing.',
+                    DateTime.utc(2026, 11, 16, 13),
+                  ),
+                ]);
+                await until(() => mapsIn(events).isNotEmpty);
+                told = mapsIn(events).single;
+              });
+
+              test(
+                'then the phone gets the map from its fourth stretch on: the newest, with no cursor, your message\'s bubble alone, and no new day.',
+                () {
+                  expect(
+                    [
+                      told.first,
+                      [for (final stretch in told.stretches) whole(stretch)],
+                      [for (final day in told.days) dayOf(day)],
+                    ],
+                    [
+                      3,
+                      [
+                        (
+                          false,
+                          DateTime.utc(2026, 11, 16, 13),
+                          DateTime.utc(2026, 11, 16, 13),
+                          1,
+                          0,
+                          0,
+                        ),
+                      ],
+                      isEmpty,
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose agent ran those three sessions, watched by the phone, whose newest stretch, your message "One more thing." at 13:00 on the 16th, came after its map was read,',
+        () {
+          late String path;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            final world = await worldOf();
+            final (agent, paths) = await chatOf(world, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+              ('s-3', sixteenth),
+            ]);
+            path = paths.last;
+            events = await watchedIn(world, agent.chatId);
+            await appendLines(path, [
+              claudePrompt(
+                'p4',
+                'One more thing.',
+                DateTime.utc(2026, 11, 16, 13),
+              ),
+            ]);
+            await until(() => mapsIn(events).isNotEmpty);
+          });
+
+          group('when its reply "Done." comes at 13:01,', () {
+            late ChatMap cut;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                claudeReply(
+                  'r4',
+                  'Done.',
+                  DateTime.utc(2026, 11, 16, 13, 1),
+                  tokens: 9800,
+                ),
+              ]);
+              await until(() => mapsIn(events).length == 2);
+              cut = mapsIn(events).last;
+            });
+
+            test(
+              'then the phone gets the fourth stretch cut, with its cursor and both bubbles, from the third on, whose cursor now ends where the fourth begins.',
+              () {
+                expect(
+                  [
+                    cut.first,
+                    [for (final stretch in cut.stretches) whole(stretch)],
+                  ],
+                  [
+                    2,
+                    [
+                      (
+                        true,
+                        DateTime.utc(2026, 11, 16, 12),
+                        DateTime.utc(2026, 11, 16, 12, 2),
+                        2,
+                        0,
+                        1,
+                      ),
+                      (
+                        true,
+                        DateTime.utc(2026, 11, 16, 13),
+                        DateTime.utc(2026, 11, 16, 13, 1),
+                        2,
+                        0,
+                        0,
+                      ),
+                    ],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat whose agent ran a session on the 14th, then another after /clear on the 15th, then paused and resumed that second session, which went on on the 16th,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await worldOf();
+            final List<String> paths;
+            (agent, paths) = await chatOf(world, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 's-2',
+              path: paths.last,
+              source: 'resume',
+              at: 1794700000000,
+            );
+            await appendLines(paths.last, [
+              claudePrompt('p5', 'Go on.', DateTime.utc(2026, 11, 16, 9)),
+              claudeReply(
+                'r5',
+                'Going on.',
+                DateTime.utc(2026, 11, 16, 9, 1),
+                tokens: 42000,
+              ),
+            ]);
+          });
+
+          group('when its map is read,', () {
+            late ChatMap map;
+
+            setUpAll(() async {
+              map = await world.streams.map(agent.chatId);
+            });
+
+            test(
+              'then it holds the earlier session\'s stretch, then the resumed one\'s, its lines from before the pause and after.',
+              () {
+                expect(
+                  [for (final stretch in map.stretches) whole(stretch)],
+                  [
+                    (
+                      true,
+                      DateTime.utc(2026, 11, 14, 12),
+                      DateTime.utc(2026, 11, 14, 12, 1),
+                      2,
+                      0,
+                      0,
+                    ),
+                    (
+                      true,
+                      DateTime.utc(2026, 11, 15, 12),
+                      DateTime.utc(2026, 11, 16, 9, 1),
+                      4,
+                      2,
+                      0,
+                    ),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its days are the 14th in the earlier stretch, and the 15th and 16th in the resumed one.',
+              () {
+                expect(
+                  [for (final day in map.days) dayOf(day)],
+                  [
+                    ('2026-11-14', 0, 'p1'),
+                    ('2026-11-15', 1, 'p2'),
+                    ('2026-11-16', 1, 'p5'),
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Codex chat whose pages stop at two items, its map read while it held your message and the agent\'s view_image call alone, the call with no output yet,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            world = await worldOf();
+            agent = await world.launch(kind: AgentKind.codex);
+            path = '${(await scratchFolder()).path}/codex-map.jsonl';
+            await writeLines(path, [
+              codexPrompt(
+                'p1',
+                'Read the diagram.',
+                DateTime.utc(2026, 11, 14, 12),
+              ),
+              imageCall(DateTime.utc(2026, 11, 14, 12, 1)),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'codex-map',
+              path: path,
+            );
+            await world.streams.map(agent.chatId);
+          });
+
+          group(
+            'when the call\'s output and the agent\'s reply come and the map is read again,',
+            () {
+              late ChatMap map;
+
+              setUpAll(() async {
+                await appendLines(path, [
+                  imageOutput(DateTime.utc(2026, 11, 14, 12, 2)),
+                  codexReply(
+                    'r1',
+                    'A parser.',
+                    DateTime.utc(2026, 11, 14, 12, 3),
+                  ),
+                ]);
+                map = await world.streams.map(agent.chatId);
+              });
+
+              test(
+                'then it counts what the history draws now: your message and the reply, two bubbles, and no run, the call\'s line gone with its output.',
+                () {
+                  expect(
+                    [for (final stretch in map.stretches) whole(stretch)],
+                    [
+                      (
+                        true,
+                        DateTime.utc(2026, 11, 14, 12),
+                        DateTime.utc(2026, 11, 14, 12, 3),
+                        2,
+                        0,
+                        0,
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat on the default pages, its map read while its one page held 999 of your messages and the agent\'s replies, then the agent\'s view_image call with no output yet,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            world = await worldOf(minItems: 50);
+            agent = await world.launch(kind: AgentKind.codex);
+            path = '${(await scratchFolder()).path}/codex-many.jsonl';
+            final start = DateTime.utc(2026, 11, 14, 12);
+            await writeLines(path, [
+              for (var i = 0; i < 499; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review the parser.',
+                  start.add(Duration(seconds: 2 * i)),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  start.add(Duration(seconds: 2 * i + 1)),
+                ),
+              ],
+              codexPrompt(
+                'p499',
+                'Read the diagram.',
+                start.add(const Duration(seconds: 998)),
+              ),
+              imageCall(start.add(const Duration(seconds: 999))),
+            ]);
+            await world.labelSession(agent.id, sessionId: 'many', path: path);
+            await world.streams.map(agent.chatId);
+          });
+
+          group(
+            'when the call\'s output and the agent\'s reply come and the map is read again,',
+            () {
+              late ChatMap map;
+
+              setUpAll(() async {
+                await appendLines(path, [
+                  imageOutput(DateTime.utc(2026, 11, 14, 12, 16, 40)),
+                  codexReply(
+                    'r-last',
+                    'Reviewed.',
+                    DateTime.utc(2026, 11, 14, 12, 16, 41),
+                  ),
+                ]);
+                map = await world.streams.map(agent.chatId);
+              });
+
+              test(
+                'then it counts no run, as the history draws none: a thousand bubbles.',
+                () {
+                  expect(
+                    [
+                      for (final stretch in map.stretches)
+                        (stretch.messages, stretch.runs, stretch.lines),
+                    ],
+                    [(1000, 0, 0)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat whose pages stop at two items in windows of 400 bytes, whose one session holds your message on the 14th and the agent\'s view_image call with no output yet, then three of your messages with their replies on the 16th,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await worldOf(window: 400);
+            agent = await world.launch(kind: AgentKind.codex);
+            final path = '${(await scratchFolder()).path}/codex-held.jsonl';
+            await writeLines(path, [
+              codexPrompt(
+                'p1',
+                'Read the diagram.',
+                DateTime.utc(2026, 11, 14, 12),
+              ),
+              imageCall(DateTime.utc(2026, 11, 14, 12, 1)),
+              for (var i = 2; i <= 4; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review part $i.',
+                  DateTime.utc(2026, 11, 16, 12, 2 * i),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  DateTime.utc(2026, 11, 16, 12, 2 * i + 1),
+                ),
+              ],
+            ]);
+            await world.labelSession(agent.id, sessionId: 'held', path: path);
+          });
+
+          group('when its map is read, then each stretch\'s page,', () {
+            late ChatMap map;
+            late List<List<String>> history;
+            late List<List<String>> byCursor;
+
+            setUpAll(() async {
+              map = await world.streams.map(agent.chatId);
+              final pages = [await world.streams.page(agent.chatId)];
+              while (pages.last.before != null) {
+                pages.add(
+                  await world.streams.page(
+                    agent.chatId,
+                    before: pages.last.before,
+                  ),
+                );
+              }
+              history = [for (final page in pages.reversed) idsOf(page)];
+              byCursor = [
+                for (final stretch in map.stretches)
+                  idsOf(
+                    await world.streams.page(
+                      agent.chatId,
+                      before: stretch.cursor,
+                    ),
+                  ),
+              ];
+            });
+
+            test(
+              'then the pages the call holds uncut are a stretch each, each cursor reading the page the history reads there.',
+              () {
+                expect([history.length > 1, byCursor], [true, history]);
+              },
+            );
+
+            test(
+              'then the 14th starts in the stretch whose page holds your message of that day.',
+              () {
+                final day = map.days.singleWhere(
+                  (day) => day.day == '2026-11-14',
+                );
+
+                expect(byCursor[day.stretch], contains(day.itemId));
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Codex chat on the default pages whose session on the 14th was left with your message and the agent\'s view_image call with no output, then fifty messages after /clear on the 16th,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          var pagesRead = 0;
+
+          setUpAll(() async {
+            world = await worldOf(
+              minItems: 50,
+              counted: (pager) {
+                pagesRead++;
+                return pager;
+              },
+            );
+            agent = await world.launch(kind: AgentKind.codex);
+            final folder = (await scratchFolder()).path;
+            await writeLines('$folder/earlier.jsonl', [
+              codexPrompt(
+                'earlier',
+                'Read the diagram.',
+                DateTime.utc(2026, 11, 14, 12),
+              ),
+              imageCall(DateTime.utc(2026, 11, 14, 12, 1)),
+            ]);
+            await writeLines('$folder/later.jsonl', [
+              for (var i = 0; i < 25; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review the lexer.',
+                  DateTime.utc(2026, 11, 16, 12, i * 2),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  DateTime.utc(2026, 11, 16, 12, i * 2 + 1),
+                ),
+              ],
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'earlier',
+              path: '$folder/earlier.jsonl',
+              at: 1794657600000,
+            );
+            await world.labelSession(
+              agent.id,
+              sessionId: 'later',
+              path: '$folder/later.jsonl',
+              source: 'clear',
+              at: 1794830400000,
+            );
+          });
+
+          group('when its map is read, then read again with nothing new,', () {
+            late ChatMap map;
+            late ChatPage opened;
+            late int readAgain;
+
+            setUpAll(() async {
+              map = await world.streams.map(agent.chatId);
+              final day = map.days.singleWhere(
+                (day) => day.day == '2026-11-14',
+              );
+              opened = await world.streams.page(
+                agent.chatId,
+                before: map.stretches[day.stretch].cursor,
+              );
+              pagesRead = 0;
+              await world.streams.map(agent.chatId);
+              readAgain = pagesRead;
+            });
+
+            test(
+              'then the 14th opens on its session\'s page, holding your message of that day.',
+              () {
+                expect(idsOf(opened), contains('earlier'));
+              },
+            );
+
+            test(
+              'then the second read reads no page: the earlier session\'s call, which can\'t end now, holds no cut back.',
+              () {
+                expect(readAgain, 0);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Codex chat on the default pages whose session on the 14th held twenty-five of your messages with their replies, then the agent\'s view_image call with no output, then your message and its reply after /clear on the 16th, its one page holding both sessions, its map read,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          var pagesRead = 0;
+
+          setUpAll(() async {
+            world = await worldOf(
+              minItems: 50,
+              counted: (pager) {
+                pagesRead++;
+                return pager;
+              },
+            );
+            agent = await world.launch(kind: AgentKind.codex);
+            final folder = (await scratchFolder()).path;
+            await writeLines('$folder/earlier.jsonl', [
+              for (var i = 0; i < 25; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review the parser.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2 + 1),
+                ),
+              ],
+              imageCall(DateTime.utc(2026, 11, 14, 13)),
+            ]);
+            await writeLines('$folder/later.jsonl', [
+              codexPrompt(
+                'later',
+                'Review the lexer.',
+                DateTime.utc(2026, 11, 16, 12),
+              ),
+              codexReply(
+                'later-r',
+                'Reviewed.',
+                DateTime.utc(2026, 11, 16, 12, 1),
+              ),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'earlier',
+              path: '$folder/earlier.jsonl',
+              at: 1794657600000,
+            );
+            await world.labelSession(
+              agent.id,
+              sessionId: 'later',
+              path: '$folder/later.jsonl',
+              source: 'clear',
+              at: 1794830400000,
+            );
+            await world.streams.map(agent.chatId);
+          });
+
+          group('when its map is read again with nothing new,', () {
+            late int readAgain;
+
+            setUpAll(() async {
+              pagesRead = 0;
+              await world.streams.map(agent.chatId);
+              readAgain = pagesRead;
+            });
+
+            test(
+              'then it reads no page: the earlier session\'s call holds no cut back, though its page goes on into the current session.',
+              () {
+                expect(readAgain, 0);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Codex chat on the default pages whose session on the 14th held twenty-five of your messages with their replies, then after /clear on the 16th your message and the agent\'s view_image call with no output yet, its one page holding both sessions, its map read,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String later;
+
+          setUpAll(() async {
+            world = await worldOf(minItems: 50);
+            agent = await world.launch(kind: AgentKind.codex);
+            final folder = (await scratchFolder()).path;
+            later = '$folder/later.jsonl';
+            await writeLines('$folder/earlier.jsonl', [
+              for (var i = 0; i < 25; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review the parser.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2 + 1),
+                ),
+              ],
+            ]);
+            await writeLines(later, [
+              codexPrompt(
+                'later',
+                'Read the diagram.',
+                DateTime.utc(2026, 11, 16, 12),
+              ),
+              imageCall(DateTime.utc(2026, 11, 16, 12, 1)),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'earlier',
+              path: '$folder/earlier.jsonl',
+              at: 1794657600000,
+            );
+            await world.labelSession(
+              agent.id,
+              sessionId: 'later',
+              path: later,
+              source: 'clear',
+              at: 1794830400000,
+            );
+            await world.streams.map(agent.chatId);
+          });
+
+          group(
+            'when the call\'s output and the agent\'s reply come and the map is read again,',
+            () {
+              late ChatMap map;
+
+              setUpAll(() async {
+                await appendLines(later, [
+                  imageOutput(DateTime.utc(2026, 11, 16, 12, 2)),
+                  codexReply(
+                    'later-r',
+                    'A parser.',
+                    DateTime.utc(2026, 11, 16, 12, 3),
+                  ),
+                ]);
+                map = await world.streams.map(agent.chatId);
+              });
+
+              test(
+                'then it counts what the history draws now: fifty-two bubbles and no run, the call\'s line gone with its output.',
+                () {
+                  expect(
+                    [
+                      for (final stretch in map.stretches)
+                        (stretch.messages, stretch.runs, stretch.lines),
+                    ],
+                    [(52, 0, 0)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose thread holds your message and fifty of the agent\'s replies, whose server restarted and read its map before its threads started,',
+        () {
+          late ChatWorld after;
+          late int chatId;
+          late ThreadService threads;
+
+          setUpAll(() async {
+            final before = await ThreadWorld.start(sessionBuilder);
+            final chat = await before.claudeChat(session: 'map-thread');
+            chatId = chat.chatId;
+            final thread = await before.threads.begin(
+              chat.chatId,
+              'Review the parser.',
+              topic: 'Parser',
+            );
+            final at = DateTime.utc(2026, 11, 16, 9);
+            await before.write(
+              chat,
+              [
+                claudePrompt(
+                  'p1',
+                  '[thread t1 · Parser] Review the parser.',
+                  at,
+                ),
+                for (var i = 0; i < 50; i++)
+                  claudeReply(
+                    'r$i',
+                    'Parser step $i checked.',
+                    at.add(Duration(seconds: i + 1)),
+                    tokens: 100,
+                  ),
+                claudeTurnEnd('e1', at.add(const Duration(minutes: 1))),
+              ],
+              read: () =>
+                  before.toldSpanOf(chat, thread.id!) &&
+                  before.toldItem(chat, 'r49'),
+            );
+            await before.close();
+            ThreadService? started;
+            after = await ChatWorld.start(
+              sessionBuilder,
+              core: before.chats.core,
+              terminals: before.chats.terminals,
+              recordedLines: (id) => started?.chatLinesOf(id) ?? [],
+              beforeRows: (world) async {
+                // As `run` has it: the server serves once its agents start,
+                // before its threads do.
+                await world.streams.map(chat.chatId);
+                started = ThreadService(
+                  directory: before.directory.path,
+                  withSession: world.withSession,
+                  agents: world.agents,
+                  transcripts: world.transcripts,
+                  team: world.team,
+                  list: world.list,
+                );
+                await started!.start();
+                addTearDown(started!.close);
+              },
+            );
+            threads = started!;
+            await threads.written;
+          });
+
+          group('when its map is read once the threads started,', () {
+            late ChatMap map;
+
+            setUpAll(() async {
+              map = await after.streams.map(chatId);
+            });
+
+            test(
+              'then it counts the chat\'s own alone: the thread\'s line, and none of the thread\'s messages.',
+              () {
+                expect(
+                  [
+                    for (final stretch in map.stretches)
+                      (stretch.messages, stretch.runs, stretch.lines),
+                  ],
+                  [(0, 0, 1)],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a watched Claude chat holding your message, its map read, whose agent waits on an Allow? to run "ls -la",',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+          late String id;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(sessionBuilder);
+            agent = await world.launch();
+            final transcript = await world.transcriptOf(agent);
+            await world.write(transcript, [
+              claudePrompt('p1', 'Review the parser.', DateTime.now().toUtc()),
+            ]);
+            events = <ChatEvent>[];
+            final watching = world.streams
+                .watch(agent.chatId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            await until(
+              () => events.any((event) => event.kind == ChatEventKind.resync),
+            );
+            await world.streams.map(agent.chatId);
+            world.block(agent.id, turn: 1);
+            id = await world.ask(agent.id, what: 'ls -la');
+            await until(
+              () => events.any((event) => event.kind == ChatEventKind.approval),
+            );
+          });
+
+          group(
+            'when you allow it, and its line comes with no other line of its transcript,',
+            () {
+              late ChatMap told;
+
+              setUpAll(() async {
+                world.hookTakesReplies();
+                await world.approvals.answer(id, allow: true);
+                await world.lineOnce(agent.chatId, id);
+                await until(() => mapsIn(events).isNotEmpty);
+                told = mapsIn(events).last;
+              });
+
+              test(
+                'then the phone gets the map whose newest stretch holds your message\'s bubble and the Allow?\'s line.',
+                () {
+                  expect(
+                    [
+                      told.first,
+                      [
+                        for (final stretch in told.stretches)
+                          (
+                            stretch.cursor,
+                            stretch.messages,
+                            stretch.runs,
+                            stretch.lines,
+                          ),
+                      ],
+                    ],
+                    [
+                      0,
+                      [(null, 1, 0, 1)],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose agent ran those three sessions, on a server that keeps maps in a folder, its map read once,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+          late Directory folder;
+          late ChatMap first;
+
+          setUpAll(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            before = await worldOf(maps: MapKeeper(directory: folder.path));
+            (agent, _) = await chatOf(before, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+              ('s-3', sixteenth),
+            ]);
+            first = await before.streams.map(agent.chatId);
+          });
+
+          group('when the server restarts and the map is read again,', () {
+            var pagesRead = 0;
+            late ChatMap again;
+
+            setUpAll(() async {
+              await before.close();
+              final after = await worldOf(
+                before: before,
+                maps: MapKeeper(directory: folder.path),
+                counted: (pager) {
+                  pagesRead++;
+                  return pager;
+                },
+              );
+              await until(() => after.agents.chat(agent.chatId) != null);
+              pagesRead = 0;
+              again = await after.streams.map(agent.chatId);
+            });
+
+            test('then it reads no page of the history for it.', () {
+              expect(pagesRead, 0);
+            });
+
+            test('then it is the map read before the restart.', () {
+              expect(again.toJson(), first.toJson());
+            });
+          });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
