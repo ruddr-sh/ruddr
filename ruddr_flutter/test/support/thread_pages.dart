@@ -118,3 +118,45 @@ class FailingPages extends FakeBackend {
   /// Sends [change] on [chat]'s stream.
   void tell(ChatId chat, ThreadChange change) => _streams[chat]!.add(change);
 }
+
+/// The pages of a backend held in memory, the newest coming at once and
+/// each one before it held on its way until the test lets it come, as a
+/// server reading a long record back answers late (L145).
+class HeldOlderPages extends FakeBackend {
+  HeldOlderPages({super.chats, super.threads, super.pageSize, this.lead});
+
+  /// Where the turns stand as each page begins, as the server says it;
+  /// none said without it.
+  final PageLead? lead;
+
+  /// How many pages before the newest were asked for.
+  var asked = 0;
+
+  /// What the pages asked for wait on, made in the zone that asks, so that
+  /// a widget test's own clock lets them come.
+  Completer<void>? _held;
+
+  var _holds = true;
+
+  @override
+  Future<ThreadPage> page(ChatId chat, {String? before}) async {
+    if (before != null) {
+      asked++;
+      if (_holds) await (_held ??= Completer<void>()).future;
+    }
+    final page = await super.page(chat, before: before);
+    return ThreadPage(items: page.items, before: page.before, lead: lead);
+  }
+
+  /// Lets the pages asked for so far come; the next one is held again.
+  void letOlderCome() {
+    _held?.complete();
+    _held = null;
+  }
+
+  /// Lets the pages asked for so far come, and every one after them.
+  void letAllCome() {
+    _holds = false;
+    letOlderCome();
+  }
+}

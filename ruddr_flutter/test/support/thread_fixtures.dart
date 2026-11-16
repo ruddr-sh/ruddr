@@ -315,7 +315,7 @@ abstract final class Threaded {
 /// [Threaded.backend]: Design pages, its thread and its threads, and Sync
 /// v2, whose threads' pages can be held on their way.
 final class ThreadedBackend extends FakeBackend {
-  ThreadedBackend()
+  ThreadedBackend({super.pageSize})
     : super(
         chats: [Threaded.chat, Threaded.syncV2],
         projects: Projects.all,
@@ -339,9 +339,30 @@ final class ThreadedBackend extends FakeBackend {
     _held = null;
   }
 
+  var _holdsOlder = false;
+
+  /// What the pages [holdOlderPages] holds wait on, made as the first is
+  /// asked for, in the zone that asks, so that a widget test's own clock
+  /// lets them come.
+  Completer<void>? _heldOlder;
+
+  /// Holds each page of a thread's messages before its newest on its way,
+  /// until [letOlderPagesCome].
+  void holdOlderPages() => _holdsOlder = true;
+
+  /// Lets the pages [holdOlderPages] held come, and every one after them.
+  void letOlderPagesCome() {
+    _holdsOlder = false;
+    _heldOlder?.complete();
+    _heldOlder = null;
+  }
+
   @override
   Future<ThreadPage> threadPage(ChatThreadId thread, {String? before}) async {
     if (_held case final held?) await held.future;
+    if (_holdsOlder && before != null) {
+      await (_heldOlder ??= Completer<void>()).future;
+    }
     return super.threadPage(thread, before: before);
   }
 

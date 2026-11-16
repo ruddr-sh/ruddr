@@ -424,35 +424,51 @@ class ThreadView extends HookConsumerWidget {
         bare.value = 0;
         held.value = null;
       }
-      // It reads back while what's drawn is short and, before a page that
-      // brought nothing, while it reads the page before what it holds,
-      // which begins inside a turn of yours, as the oldest page read says,
-      // the agent's words between its calls or not, or in a turn longer
-      // than the server reads back to say.
-      sayReadsBack(
-        short &&
-            !now.atStart &&
-            bare.value < _readsOn &&
-            (bare.value > 0 || (now.loadingOlder && now.lead?.yours != false)),
-      );
-      // So does a page you scrolled up to the top for while it comes, in
-      // the line's own words (L104).
-      sayReadsOlder(
-        up &&
-            now.loadingOlder &&
-            position.maxScrollExtent - position.pixels < _reach,
-      );
+      // Said once it knows whether it asks for the page before, after the
+      // ask: a page that comes is drawn and the next asked for in one frame,
+      // so that the line where its history will stand holds between the
+      // pages the fill or your scroll reads one after another (L145).
+      void tell() {
+        final reading = ref.read(threadProvider(chat.id));
+        final reads = !reading.atStart && reading.loadingOlder;
+        // It reads back while what's drawn is short and, before a page that
+        // brought nothing, while it reads the page before what it holds,
+        // which begins inside a turn of yours, as the oldest page read says,
+        // the agent's words between its calls or not, or in a turn longer
+        // than the server reads back to say.
+        sayReadsBack(
+          short &&
+              !reading.atStart &&
+              bare.value < _readsOn &&
+              (bare.value > 0 || (reads && reading.lead?.yours != false)),
+        );
+        // So does any other page it reads while what's drawn is short, and
+        // a page you scrolled up to the top for, in the line's own words
+        // (L104).
+        sayReadsOlder(
+          (short || up) &&
+              reads &&
+              position.maxScrollExtent - position.pixels < _reach,
+        );
+      }
+
       // Held, the fill goes on once more height comes and rests, as when you
       // open the run the page's lines joined, once what's drawn fills the
       // window, or once the thread starts again from its newest page, after
       // a drop.
       if (held.value case (final from, final at)) {
-        if (first == from && (!rests || (height <= at && short))) return;
+        if (first == from && (!rests || (height <= at && short))) {
+          tell();
+          return;
+        }
         held.value = null;
       }
       // While a piece leaves, as after a drop, what's drawn isn't yet what
       // the thread holds: a short thread asks for nothing until it's gone.
-      if (building.value.$3 && short) return;
+      if (building.value.$3 && short) {
+        tell();
+        return;
+      }
       if (position.maxScrollExtent - position.pixels < _reach) {
         if (now.loaded && !now.atStart && !now.loadingOlder) {
           asked.value = (now.pages, first, height);
@@ -461,6 +477,7 @@ class ThreadView extends HookConsumerWidget {
         // builds again, while the view still stands here.
         ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
       }
+      tell();
     }
 
     // After the frame: what it laid out, then the fill; while what's drawn

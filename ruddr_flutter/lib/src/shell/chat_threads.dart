@@ -35,6 +35,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'composer.dart';
 import 'decisions_state.dart';
+import 'history_wait.dart';
 import 'info_run.dart';
 import 'list_groups.dart';
 import 'margin.dart';
@@ -920,7 +921,10 @@ class _CardBody extends HookConsumerWidget {
             chat: chat,
             thread: thread,
           );
-    final messages = GlideColumn(gap: 8, children: [...shown, ?band]);
+    final messages = GlideColumn(
+      gap: 8,
+      children: [?useThreadOnItsWay(ref, chat, thread.id), ...shown, ?band],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
@@ -1069,10 +1073,15 @@ List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
   final items = ref.watch(chatThreadItemsProvider(of));
   final more = items.loaded && !items.atStart && !items.loadingOlder;
   useEffect(() {
-    if (more) {
+    if (!more) return null;
+    // After the frame, as the chat's thread asks from its own: the ask sets
+    // the thread's state, which no build may.
+    var gone = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (gone) return;
       unawaited(ref.read(chatThreadItemsProvider(of).notifier).loadOlder());
-    }
-    return null;
+    });
+    return () => gone = true;
   }, [more, items.pages]);
   final row = ref.watch(
     chatsProvider.select(
@@ -1111,6 +1120,32 @@ List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
           _ => null,
         },
   ].nonNulls.toList();
+}
+
+/// The line at the top of [thread]'s messages, chat [chat]'s, while they
+/// are on their way, the one where a chat's history will stand (L100), its
+/// agent's avatar moving: from its newest page asked for, through every page
+/// it reads back, to the message it started from, once the wait has held
+/// [onItsWayAfter]; none from there (L145).
+Widget? useThreadOnItsWay(WidgetRef ref, ChatId chat, ChatThreadId thread) {
+  final items = ref.watch(chatThreadItemsProvider((chat, thread)));
+  // It reads back until it reaches its start, between its pages too.
+  final wait = useOnItsWay(
+    historyWaitOf(items, readsBack: false, readsOlder: !items.atStart),
+  );
+  final row = ref.watch(
+    chatsProvider.select(
+      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+    ),
+  );
+  return switch ((wait, row)) {
+    (final wait?, final row?) => HistoryOnItsWay(
+      key: const ValueKey('on its way'),
+      chat: row,
+      wait: wait,
+    ),
+    _ => null,
+  };
 }
 
 /// The box at [thread]'s card's foot, or its whole panel's (design page
@@ -1438,6 +1473,7 @@ class ThreadWhole extends HookConsumerWidget {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final notes = useThreadNotes(ref, chat, thread.id);
+    final onItsWay = useThreadOnItsWay(ref, chat, thread.id);
     // Read once it shows its agent's words up to its latest, never before
     // you could see them.
     final read =
@@ -1538,6 +1574,7 @@ class ThreadWhole extends HookConsumerWidget {
                     children: [
                       if (from != null)
                         Text(from, key: const ValueKey('from'), style: small),
+                      ?onItsWay,
                       ...notes,
                       if (!thread.open)
                         ResolvedBand(
