@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'chat.dart' show ChatId;
+
 // A chat's artifacts and links, as its Pages lists them after its open
 // pages (live.md, *The chat's Pages*; S103's chat.links; L118).
 
@@ -13,10 +15,15 @@ class ArtifactLink {
     this.title,
     this.path,
     this.version,
+    this.chat,
   });
 
   /// Its address on claude.ai.
   final Uri url;
+
+  /// The chat whose record tells it, in a project's artifacts, which list
+  /// one two chats tell once under each (S113); null in a chat's own.
+  final ChatId? chat;
 
   /// When it last went by.
   final DateTime at;
@@ -38,10 +45,11 @@ class ArtifactLink {
       other.at == at &&
       other.title == title &&
       other.path == path &&
-      other.version == version;
+      other.version == version &&
+      other.chat == chat;
 
   @override
-  int get hashCode => Object.hash(url, at, title, path, version);
+  int get hashCode => Object.hash(url, at, title, path, version, chat);
 }
 
 /// A link that went by in a chat: in a message, in a call its agent made,

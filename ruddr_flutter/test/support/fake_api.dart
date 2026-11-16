@@ -408,6 +408,25 @@ class FakeApi implements ServerApi {
   Future<void> removeChatLink(int chatId, String url) async =>
       calls.add(['removeLink', chatId, url]);
 
+  /// Each artifact's pictures, by its chat's id, its address and whether
+  /// dark, which [artifactPicture] reads; a picture not set is one the
+  /// server can't take, or whose file has gone.
+  final artifactPictures = <(int, String, bool), ByteData>{};
+
+  @override
+  Future<ByteData?> artifactPicture(int chatId, String url, bool dark) async {
+    calls.add(['artifactPicture', chatId, url, dark]);
+    return artifactPictures[(chatId, url, dark)];
+  }
+
+  /// Each project's artifacts, by its id, which [projectArtifacts] gives;
+  /// none where none is set.
+  final projectArtifactsOf = <int, List<wire.ArtifactLink>>{};
+
+  @override
+  Future<List<wire.ArtifactLink>> projectArtifacts(int projectId) async =>
+      projectArtifactsOf[projectId] ?? const [];
+
   /// The projects, in the order they were made, which [projects] lists.
   var projectViews = <wire.ProjectView>[];
 

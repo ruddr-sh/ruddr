@@ -37,6 +37,7 @@ import 'project_decisions.dart';
 /// null while the chat has none of it, and so no door to it. Pages counts
 /// the chat's pages under Waiting on you in its list ([PageStanding]):
 /// with a question or a thread waiting on you, or notes of yours to send;
+/// a chat with artifacts and no page has it too, counting none;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
 /// ones and a page's questions among them.
 /// on you (threads.md, *Threads is the chat's third door*).
@@ -45,7 +46,20 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
     final (chat, kind) = of;
     switch (kind) {
       case PanelKind.pages:
-        return _pagesWaiting(ref, (page) => page.chat == chat);
+        // A chat whose agent made artifacts and no page has the door too,
+        // counting nothing, as an artifact never waits (pages/p2 A).
+        final artifacts = ref.watch(
+          chatsProvider.select(
+            (chats) =>
+                chats.value
+                    ?.where((each) => each.id == chat)
+                    .firstOrNull
+                    ?.hasArtifacts ??
+                false,
+          ),
+        );
+        return _pagesWaiting(ref, (page) => page.chat == chat) ??
+            (artifacts ? 0 : null);
       case PanelKind.decisions:
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;

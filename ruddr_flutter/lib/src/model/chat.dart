@@ -337,6 +337,7 @@ class Chat {
     this.newsThread,
     this.archivedAt,
     this.comingIn,
+    this.hasArtifacts = false,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -554,6 +555,11 @@ class Chat {
   /// null for every chat in.
   final ComingIn? comingIn;
 
+  /// Whether its agent's record holds an artifact (S113), which gives it
+  /// the Pages door with no page (pages/p2 A): false until the server has
+  /// read it, and from a server before it.
+  final bool hasArtifacts;
+
   /// Whether it is archived.
   bool get archived => archivedAt != null;
 
@@ -667,6 +673,7 @@ class Chat {
     Object? archivedAt = _same,
     Object? comingIn = _same,
     List<Member>? members,
+    bool? hasArtifacts,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -730,6 +737,7 @@ class Chat {
     comingIn: identical(comingIn, _same)
         ? this.comingIn
         : comingIn as ComingIn?,
+    hasArtifacts: hasArtifacts ?? this.hasArtifacts,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -773,6 +781,7 @@ class Chat {
     newsThread: newsThread,
     archivedAt: archivedAt,
     comingIn: comingIn,
+    hasArtifacts: hasArtifacts,
   );
 }
 

@@ -24,6 +24,7 @@ import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_avatar.dart';
 import 'chat_links.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
@@ -31,7 +32,7 @@ import 'live_pages.dart';
 import 'message_text.dart' show openWebPage;
 import 'pages_state.dart';
 import 'time.dart';
-import 'web_page_pane.dart' show LivePageRow;
+import 'web_page_pane.dart' show LivePageRow, addressShownOf;
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
 // navigation.md, *One door per kind* and *Every list in three groups*):
@@ -299,6 +300,21 @@ final pagePictureProvider = FutureProvider.autoDispose
       return bytes;
     }, retry: (_, _) => null);
 
+/// The artifact at [key].$2, chat [key].$1's, pictured in the dark theme,
+/// [key].$4 true, or the light (S113), at its version [key].$3, which a
+/// publish moves on: kept while the window runs once it comes; none once
+/// its file has gone or while the server can't picture it, which a list
+/// asks again as it shows the artifact again.
+final artifactPictureProvider = FutureProvider.autoDispose
+    .family<Uint8List?, (ChatId, Uri, int?, bool)>((ref, key) async {
+      final (chat, url, _, dark) = key;
+      final bytes = await ref
+          .watch(backendProvider)
+          .artifactPicture(chat, url, dark: dark);
+      if (bytes != null) ref.keepAlive();
+      return bytes;
+    }, retry: (_, _) => null);
+
 /// [page]'s picture (design page 15's `.th`): its latest version's top, in
 /// the app's theme, [width] wide at 16 by 10, its corners rounded and its
 /// line inside its edge, on the surface until it comes, when it fades in,
@@ -319,13 +335,74 @@ class PagePicture extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final shown = (page.id, page.latestVersion, dark);
-    final bytes = ref.watch(pagePictureProvider(shown)).value;
+    return _Picture(
+      shown: shown,
+      bytes: ref.watch(pagePictureProvider(shown)).value,
+      width: width,
+    );
+  }
+}
+
+/// [artifact]'s picture, chat [chat]'s (design page 15's round 2, `.th`):
+/// the top of the file it was last published from, in the app's theme, as
+/// a page's picture is drawn; one whose file has gone, or that the server
+/// can't picture, its mark on a plain tile (`.th.none`), fading in as a
+/// picture does.
+class ArtifactPicture extends ConsumerWidget {
+  const ArtifactPicture({
+    super.key,
+    required this.chat,
+    required this.artifact,
+    required this.width,
+  });
+
+  final ChatId chat;
+  final ArtifactLink artifact;
+  final double width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final shown = (chat, artifact.url, artifact.version, dark);
+    final picture = ref.watch(artifactPictureProvider(shown));
+    return _Picture(
+      shown: shown,
+      bytes: picture.value,
+      plain: picture.hasError || (picture.hasValue && picture.value == null),
+      width: width,
+    );
+  }
+}
+
+/// A picture of a page or an artifact (design page 15's `.th`): [bytes],
+/// known as [shown], [width] wide at 16 by 10, its corners rounded and its
+/// line inside its edge, on the surface until it comes, when it fades in;
+/// [plain], none to come, the web's mark on the well's ground in its place.
+/// It is decoded at about the size it's drawn, not at its own 1,280 by
+/// 800.
+class _Picture extends StatelessWidget {
+  const _Picture({
+    required this.shown,
+    required this.bytes,
+    required this.width,
+    this.plain = false,
+  });
+
+  final Object shown;
+  final Uint8List? bytes;
+  final double width;
+  final bool plain;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final bytes = this.bytes;
     final pixels = width * MediaQuery.devicePixelRatioOf(context);
-    final decoded = (pixels / decodeStep).ceil() * decodeStep;
+    final decoded =
+        (pixels / PagePicture.decodeStep).ceil() * PagePicture.decodeStep;
     final shape = BorderRadius.circular(Radii.control);
     return SizedBox(
       width: width,
@@ -350,7 +427,19 @@ class PagePicture extends ConsumerWidget {
             layoutBuilder: (current, previous) =>
                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: bytes == null
-                ? const SizedBox.expand(key: ValueKey('none'))
+                ? plain
+                      ? ColoredBox(
+                          key: const ValueKey('plain'),
+                          color: palette.well,
+                          child: Center(
+                            child: Glyph(
+                              Glyphs.web,
+                              size: 20,
+                              color: palette.ink4,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.expand(key: ValueKey('none'))
                 : Image(
                     key: ValueKey(shown),
                     image: ResizeImage.resizeIfNeeded(
@@ -499,17 +588,23 @@ class _Look {
 /// back here. Over them, the chat's open live pages, each awake or asleep
 /// (live.md, *The chat's Pages*; L105), which a click shows again: rows in
 /// every style, as a live page has no picture. After its pages, its
-/// artifacts, then every link that went by in it, once each, the newest
-/// first, local ones marked (L118; design page 19's `links`), rows too,
-/// a click opening each as a link in a bubble does; resting on a link puts
-/// × in place of its time, which removes it from Pages until it goes by
-/// again, and on the phone a swipe on it does. Each group shows its first
-/// five and folds the rest under "N more", but Waiting on you, which never
-/// folds, so that Links stays in reach. A project's, from its Pages
-/// view ([ChatPagesList.ofProject]; L121), is the same list with the
-/// project as its scope: every page of its chats in the three groups, each
-/// naming its chat, and none open, no artifact or link, and none folded
-/// after them.
+/// artifacts (design page 15's round 2), in the list's style too: a row
+/// each, its version and the file it was published from; a row led by its
+/// picture; or a tile, its version and claude.ai under its title. Then
+/// every link that went by in it, once each, the newest first, local ones
+/// marked (L118; design page 19's `links`), rows in every style, a click
+/// opening each, and each artifact, as a link in a bubble does; resting on
+/// a link puts × in place of its time, which removes it from Pages until it
+/// goes by again, and on the phone a swipe on it does. Each group shows its
+/// first five and folds the rest under "N more", but Waiting on you, which
+/// never folds, so that Links stays in reach. The project's other pages and
+/// their artifacts fold at the foot, opening under each chat's name and
+/// face, the chat with the newest first: its pages, then its artifacts,
+/// each the newest first. A project's, from its Pages view
+/// ([ChatPagesList.ofProject]; L121), is the same list with the project
+/// as its scope: every page of its chats in the three groups, each naming
+/// its chat, then every chat's artifacts under its name, as the fold has
+/// them; none open, no link, and none folded after them.
 class ChatPagesList extends HookConsumerWidget {
   const ChatPagesList({super.key, required ChatId this.chat, this.wide = false})
     : project = null;
@@ -544,12 +639,35 @@ class ChatPagesList extends HookConsumerWidget {
     });
     final othersOpen = useState(false);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final project = chats.where((each) => each.id == chat).firstOrNull?.project;
+    final ofChat = chats.where((each) => each.id == chat).firstOrNull;
+    final project = ofChat?.project;
     final listed = [for (final group in own.values) ...group, ...others];
     // A chat's artifacts and links after its pages; none in a project's.
     final ChatLinks(:artifacts, :links) = chat == null
         ? const ChatLinks()
         : ref.watch(chatLinksProvider(chat));
+    // The project's artifacts: a chat's other chats', which fold with its
+    // others' pages, or a project's every chat's.
+    final ProjectId? projectId =
+        this.project ??
+        ofChat?.projectId ??
+        own.values.firstOrNull?.firstOrNull?.page.project;
+    final projectArtifacts = projectId == null
+        ? const <ArtifactLink>[]
+        : [
+            for (final artifact in ref.watch(
+              projectArtifactsProvider(projectId),
+            ))
+              if (chat == null || artifact.chat != chat) artifact,
+          ];
+    // The others, and a project's artifacts, under each chat's name.
+    final othersByChat = _byChat(
+      chat == null ? const [] : others,
+      chat == null ? const [] : projectArtifacts,
+    );
+    final artifactsByChat = chat == null
+        ? _byChat(const [], projectArtifacts)
+        : const <_ChatPart>[];
     // The groups opened past their first five, by their keys.
     final unfolded = useState(const <Object>{});
     final now = useTime(ref.watch(clockProvider), (now) {
@@ -557,6 +675,7 @@ class ChatPagesList extends HookConsumerWidget {
       for (final at in [
         for (final each in listed) each.at,
         for (final each in artifacts) each.at,
+        for (final each in projectArtifacts) each.at,
         for (final each in links) each.at,
       ]) {
         final next = at == null ? null : stampLabelChanges(at, now);
@@ -578,17 +697,20 @@ class ChatPagesList extends HookConsumerWidget {
     // The panel draws no scrollbar, for calm, as the decisions' list does.
     final calm = ScrollConfiguration.of(context).copyWith(scrollbars: false);
 
-    // [pages] in [look]'s style, the others' with their chat: a row each,
+    // How many pictures a line of the gallery holds in [look]'s room,
+    // [width] wide, and how wide each is.
+    (int, double) tilesIn(_Look look, double width) {
+      final inside = width - look.gallery.horizontal;
+      final columns = look.columnsIn(inside);
+      return (columns, (inside - (columns - 1) * look.across) / columns);
+    }
+
+    // [pages] in [look]'s style, a project's with their chat: a row each,
     // or a tile each in the gallery's lines, [width] wide, each known by its
     // page.
-    List<Widget> rowsOf(
-      List<ListedPage> pages,
-      _Look look,
-      double width, {
-      bool others = false,
-    }) {
+    List<Widget> rowsOf(List<ListedPage> pages, _Look look, double width) {
       String? chatFor(ListedPage listed) =>
-          others || chat == null ? chatOf(listed.page) : null;
+          chat == null ? chatOf(listed.page) : null;
       void open(ListedPage listed) => panel.pickPage(listed.page.id);
       switch (look.style) {
         case PagesStyle.list:
@@ -608,17 +730,18 @@ class ChatPagesList extends HookConsumerWidget {
             for (final listed in pages)
               _PictureRow(
                 key: ValueKey(listed.page.id),
-                listed: listed,
+                picture: PagePicture(page: listed.page, width: look.picture),
+                title: listed.page.titleLabel,
+                meta: _metaOf(listed, chatFor(listed)).join(' · '),
+                at: listed.at,
+                file: listed.page.file,
                 now: now,
                 look: look,
-                chat: chatFor(listed),
                 onTap: () => open(listed),
               ),
           ];
         case PagesStyle.gallery:
-          final inside = width - look.gallery.horizontal;
-          final columns = look.columnsIn(inside);
-          final tile = (inside - (columns - 1) * look.across) / columns;
+          final (columns, tile) = tilesIn(look, width);
           // A tile each, known by its page as a row is, so that one that
           // changes group glides there (motion.md, *Lists*), the room
           // around and between the lines the column's, so that one
@@ -631,18 +754,115 @@ class ChatPagesList extends HookConsumerWidget {
                 across: look.across,
                 down: look.down,
                 inset: look.gallery,
-                child: _PageTile(
-                  listed: listed,
+                child: _Tile(
+                  picture: PagePicture(page: listed.page, width: tile),
+                  title: listed.page.titleLabel,
+                  at: listed.at,
+                  why: _metaOf(listed, chatFor(listed)).join(' · '),
                   now: now,
-                  width: tile,
                   phone: phone,
-                  chat: chatFor(listed),
                   onTap: () => open(listed),
                 ),
               ),
           ];
       }
     }
+
+    // [artifacts], chat [of]'s, in [look]'s style (design page 15's round
+    // 2): a row each, its version and its file; a row led by its picture;
+    // or a tile each in the gallery's lines, [width] wide, its version and
+    // claude.ai under its title. Each is known by its chat and address, as
+    // one two chats tell stands under each, and a click opens it as a live
+    // page of its own chat, [of], as its line in that chat does, whichever
+    // chat or project lists it.
+    List<Widget> artifactRowsOf(
+      List<ArtifactLink> artifacts,
+      ChatId of,
+      _Look look,
+      double width,
+    ) {
+      Key keyOf(ArtifactLink artifact) =>
+          ValueKey(('artifact', of, artifact.url));
+      void open(ArtifactLink artifact) =>
+          openWebPage(ref, artifact.url, from: of);
+      String titleOf(ArtifactLink artifact) =>
+          artifact.title ?? addressShownOf(artifact.url);
+      String? versionOf(ArtifactLink artifact) => switch (artifact.version) {
+        final version? => 'v$version',
+        null => null,
+      };
+      switch (look.style) {
+        case PagesStyle.list:
+          return [
+            for (final artifact in artifacts)
+              ArtifactRow(
+                key: keyOf(artifact),
+                artifact: artifact,
+                now: now,
+                padding: look.listRow,
+                onTap: () => open(artifact),
+              ),
+          ];
+        case PagesStyle.pictures:
+          return [
+            for (final artifact in artifacts)
+              _PictureRow(
+                key: keyOf(artifact),
+                picture: ArtifactPicture(
+                  chat: of,
+                  artifact: artifact,
+                  width: look.picture,
+                ),
+                title: titleOf(artifact),
+                meta: versionOf(artifact),
+                at: artifact.at,
+                file: artifact.path ?? addressShownOf(artifact.url),
+                now: now,
+                look: look,
+                onTap: () => open(artifact),
+              ),
+          ];
+        case PagesStyle.gallery:
+          final (columns, tile) = tilesIn(look, width);
+          return [
+            for (final artifact in artifacts)
+              GlideTile(
+                key: keyOf(artifact),
+                columns: columns,
+                across: look.across,
+                down: look.down,
+                inset: look.gallery,
+                child: _Tile(
+                  picture: ArtifactPicture(
+                    chat: of,
+                    artifact: artifact,
+                    width: tile,
+                  ),
+                  title: titleOf(artifact),
+                  at: artifact.at,
+                  why: [?versionOf(artifact), 'claude.ai'].join(' · '),
+                  now: now,
+                  phone: phone,
+                  onTap: () => open(artifact),
+                ),
+              ),
+          ];
+      }
+    }
+
+    // [parts], each chat's under its name and face, its pages then its
+    // artifacts, in [look]'s style.
+    List<Widget> byChatIn(List<_ChatPart> parts, _Look look, double width) => [
+      for (final part in parts) ...[
+        _ChatHeading(
+          key: ValueKey(('chat', part.chat)),
+          chat: chats.where((each) => each.id == part.chat).firstOrNull,
+          count: part.pages.length + part.artifacts.length,
+        ),
+        ...rowsOf(part.pages, look, width),
+        ...artifactRowsOf(part.artifacts, part.chat, look, width),
+      ],
+    ];
 
     // [items], group [group]'s, as it shows them through [rows]: its first
     // five, then "N more", which a click opens, the rest under it, and
@@ -769,18 +989,19 @@ class ChatPagesList extends HookConsumerWidget {
                     ...foldedIn(
                       'artifacts',
                       artifacts,
-                      (artifacts) => [
-                        for (final artifact in artifacts)
-                          ArtifactRow(
-                            key: ValueKey(('artifact', artifact.url)),
-                            artifact: artifact,
-                            now: now,
-                            padding: look.listRow,
-                            onTap: () =>
-                                openWebPage(ref, artifact.url, from: chat),
-                          ),
-                      ],
+                      (artifacts) =>
+                          artifactRowsOf(artifacts, chat!, look, width),
                     ),
+                  ],
+                  // A project's artifacts, at the foot of its pages' groups,
+                  // as an artifact never waits (L121).
+                  if (artifactsByChat.isNotEmpty) ...[
+                    ListSection(
+                      'Artifacts',
+                      projectArtifacts.length,
+                      key: const ValueKey('artifacts'),
+                    ),
+                    ...byChatIn(artifactsByChat, look, width),
                   ],
                   if (links.isNotEmpty) ...[
                     ListSection(
@@ -796,18 +1017,21 @@ class ChatPagesList extends HookConsumerWidget {
                       ],
                     ),
                   ],
-                  if (others.isNotEmpty)
+                  if (othersByChat.isNotEmpty)
                     GroupRow(
                       key: const ValueKey('others'),
-                      label: project == null
-                          ? 'Other pages'
-                          : "$project's other pages",
-                      info: '${others.length}',
+                      label: switch ((project, projectArtifacts.isNotEmpty)) {
+                        (null, false) => 'Other pages',
+                        (null, true) => 'Other pages and artifacts',
+                        (final project?, false) => "$project's other pages",
+                        (final project?, true) =>
+                          "$project's other pages and artifacts",
+                      },
+                      info: '${others.length + projectArtifacts.length}',
                       open: othersOpen.value,
                       onTap: () => othersOpen.value = !othersOpen.value,
                     ),
-                  if (othersOpen.value)
-                    ...rowsOf(others, look, width, others: true),
+                  if (othersOpen.value) ...byChatIn(othersByChat, look, width),
                 ],
               ),
             ),
@@ -1139,40 +1363,44 @@ class ListedRow extends HookWidget {
   }
 }
 
-/// A page's row led by its picture (design page 15's `.pr`): the picture,
-/// then its title, version and what stands it where it is, its time, and
-/// its file under them, but on the phone, where the row is its line alone
-/// (`.phone .pr.ph`); the picture larger given the window.
+/// A page's or an artifact's row led by its picture (design page 15's
+/// `.pr`): the [picture], then its [title], [meta] muted after it, when it
+/// came, [at], and its [file] under them, but on the phone, where the row
+/// is its line alone (`.phone .pr.ph`); the picture larger given the
+/// window.
 class _PictureRow extends StatelessWidget {
   const _PictureRow({
     super.key,
-    required this.listed,
+    required this.picture,
+    required this.title,
+    this.meta,
+    this.at,
+    required this.file,
     required this.now,
     required this.look,
     required this.onTap,
-    this.chat,
   });
 
-  final ListedPage listed;
+  final Widget picture;
+  final String title;
+  final String? meta;
+  final DateTime? at;
+  final String file;
   final DateTime now;
   final _Look look;
   final VoidCallback onTap;
 
-  /// The chat that holds it, for one of the project's other pages, or in
-  /// the project's list.
-  final String? chat;
-
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final ListedPage(:page, :at) = listed;
+    final at = this.at;
     return _RowGround(
       padding: look.pictureRow,
       onTap: onTap,
       child: Row(
         spacing: look.pictureGap,
         children: [
-          PagePicture(page: page, width: look.picture),
+          picture,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1184,8 +1412,8 @@ class _PictureRow extends StatelessWidget {
                     Expanded(
                       child: _titleLine(
                         context,
-                        page.titleLabel,
-                        _metaOf(listed, chat).join(' · '),
+                        title,
+                        meta,
                         size: look.phone ? 14 : FontSizes.s,
                       ),
                     ),
@@ -1199,7 +1427,7 @@ class _PictureRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (!look.phone) _fileLine(context, page.file),
+                if (!look.phone) _fileLine(context, file),
               ],
             ),
           ),
@@ -1209,33 +1437,33 @@ class _PictureRow extends StatelessWidget {
   }
 }
 
-/// A page in the gallery (design page 15's `.gt`): its picture, [width]
-/// wide, then its title and its time, and under them its version, what
-/// stands it where it is and, for another chat's, that chat.
-class _PageTile extends StatelessWidget {
-  const _PageTile({
-    required this.listed,
+/// A page or an artifact in the gallery (design page 15's `.gt`): its
+/// [picture], then its [title] and when it came, [at], and under them
+/// [why]: a page's version, what stands it where it is and, in a project's
+/// list, its chat; an artifact's version and claude.ai.
+class _Tile extends StatelessWidget {
+  const _Tile({
+    required this.picture,
+    required this.title,
+    this.at,
+    required this.why,
     required this.now,
-    required this.width,
     required this.phone,
     required this.onTap,
-    this.chat,
   });
 
-  final ListedPage listed;
+  final Widget picture;
+  final String title;
+  final DateTime? at;
+  final String why;
   final DateTime now;
-  final double width;
   final bool phone;
   final VoidCallback onTap;
-
-  /// The chat that holds it, for one of the project's other pages, or in
-  /// the project's list.
-  final String? chat;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final ListedPage(:page, :at) = listed;
+    final at = this.at;
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return TouchTarget(
       child: MouseRegion(
@@ -1247,7 +1475,7 @@ class _PageTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 7,
             children: [
-              PagePicture(page: page, width: width),
+              picture,
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 1,
@@ -1257,7 +1485,7 @@ class _PageTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          page.titleLabel,
+                          title,
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
@@ -1272,7 +1500,7 @@ class _PageTile extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    _metaOf(listed, chat).join(' · '),
+                    why,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -1283,6 +1511,108 @@ class _PageTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A chat's part of a list by chat (design page 15's round 2, `.chh`): its
+/// pages, then its artifacts, each the newest first.
+typedef _ChatPart = ({
+  ChatId chat,
+  List<ListedPage> pages,
+  List<ArtifactLink> artifacts,
+});
+
+/// [pages] and [artifacts] under each chat's name, the chat with the newest
+/// first, and of those as new, the one listed first; one with no time last.
+/// An artifact that names no chat, from a server before S113, is left out.
+List<_ChatPart> _byChat(List<ListedPage> pages, List<ArtifactLink> artifacts) {
+  final order = <ChatId>[];
+  final newest = <ChatId, DateTime>{};
+  void saw(ChatId chat, DateTime? at) {
+    if (!order.contains(chat)) order.add(chat);
+    final was = newest[chat];
+    if (at != null && (was == null || at.isAfter(was))) newest[chat] = at;
+  }
+
+  final pagesOf = <ChatId, List<ListedPage>>{};
+  for (final listed in _latestFirst(pages)) {
+    saw(listed.page.chat, listed.at);
+    (pagesOf[listed.page.chat] ??= []).add(listed);
+  }
+  final artifactsOf = <ChatId, List<ArtifactLink>>{};
+  final latest = artifacts.indexed.toList()
+    ..sort((a, b) {
+      final byTime = b.$2.at.compareTo(a.$2.at);
+      return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+    });
+  for (final (_, artifact) in latest) {
+    final chat = artifact.chat;
+    if (chat == null) continue;
+    saw(chat, artifact.at);
+    (artifactsOf[chat] ??= []).add(artifact);
+  }
+  final chats = order.indexed.toList()
+    ..sort((a, b) {
+      final byTime = switch ((newest[a.$2], newest[b.$2])) {
+        (final x?, final y?) => y.compareTo(x),
+        (_?, null) => -1,
+        (null, _?) => 1,
+        _ => 0,
+      };
+      return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+    });
+  return [
+    for (final (_, chat) in chats)
+      (
+        chat: chat,
+        pages: pagesOf[chat] ?? const [],
+        artifacts: artifactsOf[chat] ?? const [],
+      ),
+  ];
+}
+
+/// A chat's heading over its part of a list by chat (design page 15's
+/// round 2, `.chh`): its face, its name, and how many of its pages and
+/// artifacts the part holds, [count]; no face or name for one the window
+/// doesn't list.
+class _ChatHeading extends StatelessWidget {
+  const _ChatHeading({super.key, required this.chat, required this.count});
+
+  final Chat? chat;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final chat = this.chat;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 2),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (chat != null) ...[
+            ChatAvatar(chat: chat, size: 16, dot: false, ring: palette.page),
+            Flexible(
+              child: Text(
+                chat.name,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink2,
+                ),
+              ),
+            ),
+          ],
+          Text(
+            '$count',
+            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          ),
+        ],
       ),
     );
   }

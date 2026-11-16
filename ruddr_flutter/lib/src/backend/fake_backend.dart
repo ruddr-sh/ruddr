@@ -736,6 +736,44 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Each artifact's pictures, by its chat, its address and whether dark,
+  /// which [artifactPicture] gives: none where none is set, as for one whose
+  /// file has gone.
+  final artifactPictures = <(ChatId, Uri, bool), Uint8List>{};
+
+  /// The artifacts' pictures asked for, in order.
+  final artifactPicturesAsked = <(ChatId, Uri, bool)>[];
+
+  /// Waits, as a page's picture does, while [picturesWait].
+  @override
+  Future<Uint8List?> artifactPicture(
+    ChatId chat,
+    Uri url, {
+    required bool dark,
+  }) async {
+    artifactPicturesAsked.add((chat, url, dark));
+    if (picturesWait) await (_pictured ??= Completer()).future;
+    return artifactPictures[(chat, url, dark)];
+  }
+
+  /// Every artifact the project's chats list in [chatLinks], each naming its
+  /// chat, the newest first, as the server gathers them.
+  @override
+  Future<List<ArtifactLink>> projectArtifacts(ProjectId project) async => [
+    for (final chat in _chats)
+      if (chat.projectId == project)
+        for (final artifact
+            in chatLinks[chat.id]?.artifacts ?? const <ArtifactLink>[])
+          ArtifactLink(
+            url: artifact.url,
+            at: artifact.at,
+            title: artifact.title,
+            path: artifact.path,
+            version: artifact.version,
+            chat: chat.id,
+          ),
+  ]..sort((a, b) => b.at.compareTo(a.at));
+
   /// [link] goes by in [chat] again, as the server reads it from its agent's
   /// record: first among its links, once, removed or not before; and the
   /// chat's row says something came then.

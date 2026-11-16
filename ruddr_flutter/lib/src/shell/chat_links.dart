@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/links.dart';
+import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
@@ -82,6 +84,65 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
           ),
     );
   }
+}
+
+/// Project [project]'s artifacts as the server lists them (S113's
+/// projects.artifacts), each naming its chat, the newest first: read while a
+/// list shows them, again as something comes in any of its chats, which
+/// their rows' latest says, and as a chat joins it or leaves it; none until
+/// the server says, or while it can't.
+final projectArtifactsProvider = NotifierProvider.autoDispose
+    .family<ProjectArtifactsNotifier, List<ArtifactLink>, ProjectId>(
+      ProjectArtifactsNotifier.new,
+    );
+
+class ProjectArtifactsNotifier extends Notifier<List<ArtifactLink>> {
+  ProjectArtifactsNotifier(this.project);
+
+  final ProjectId project;
+
+  /// Numbers the reads, so that one that answers after a later one is
+  /// left.
+  var _reads = 0;
+
+  @override
+  List<ArtifactLink> build() {
+    ref.watch(
+      chatsProvider.select(
+        (chats) => _ChatsLatest([
+          for (final chat in chats.value ?? const <Chat>[])
+            if (chat.projectId == project) (chat.id, chat.latestAt),
+        ]),
+      ),
+    );
+    final read = ++_reads;
+    unawaited(
+      ref.watch(backendProvider).projectArtifacts(project).then(
+        (artifacts) {
+          if (ref.mounted && read == _reads) state = artifacts;
+        },
+        // A server that can't say lists none.
+        onError: (Object _, StackTrace _) {},
+      ),
+    );
+    return stateOrNull ?? const [];
+  }
+}
+
+/// A project's chats as its artifacts follow them: each one's id and its
+/// latest, in the window's order, equal to another while those are.
+@immutable
+final class _ChatsLatest {
+  const _ChatsLatest(this.each);
+
+  final List<(ChatId, DateTime?)> each;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ChatsLatest && listEquals(other.each, each);
+
+  @override
+  int get hashCode => Object.hashAll(each);
 }
 
 /// [link]'s address as its row says it (design page 19's `.pl-r.lk .w`):

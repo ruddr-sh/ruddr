@@ -143,7 +143,7 @@ void main() {
 
       testWidgets(
         "when Pages is clicked and herdr's other pages opened, "
-        "then the Projects page's row, with no title, has its topic, Brief, its chat, and opened yesterday.",
+        "then the Projects page's row comes under its chat's name, Brief, with no title, its topic, and opened yesterday.",
         (tester) async {
           await startWithPage(tester, backend, web);
           await openPages(tester);
@@ -154,7 +154,9 @@ void main() {
           expect(pagesListed(tester).skip(10), [
             "herdr's other pages",
             '1',
-            'Projects · v1 · Brief',
+            'Brief',
+            '1',
+            'Projects · v1',
             'Yesterday',
             HerdrPages.projects.file,
           ]);
@@ -171,7 +173,7 @@ void main() {
           await tester.tap(herdrsOtherPages);
           await tester.pump();
           await tester.pump(midMotion);
-          final row = find.text('Projects · v1 · Brief');
+          final row = find.text('Projects · v1');
           final opening = foldShown(tester, row);
           await tester.pump(motionLimit - midMotion);
           final atLimit = foldShown(tester, row);
@@ -603,7 +605,7 @@ void main() {
 
       expect(
         (
-          find.text('Projects · v1 · Brief').evaluate().length,
+          find.text('Projects · v1').evaluate().length,
           tester.hasRunningAnimations,
         ),
         (1, false),

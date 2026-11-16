@@ -266,6 +266,22 @@ abstract interface class Backend {
   /// chat.removeLink).
   Future<void> removeLink(ChatId chat, String url);
 
+  /// [chat]'s artifact at [url] pictured in the [dark] theme or the light
+  /// (S113's chat.artifactPicture): the file it was last published from,
+  /// its top at 1,280 by 800, as a page's version is pictured, taken as
+  /// it's first asked for, which can take some seconds; null once its file
+  /// has gone, and for one the server can't picture.
+  Future<Uint8List?> artifactPicture(
+    ChatId chat,
+    Uri url, {
+    required bool dark,
+  });
+
+  /// Every artifact [project]'s chats list, each naming its chat, the
+  /// newest first (S113's projects.artifacts): for the project's Pages and
+  /// the fold of its others under a chat's Pages.
+  Future<List<ArtifactLink>> projectArtifacts(ProjectId project);
+
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a
   /// folder no project holds, a note comes or goes, New project makes one

@@ -142,6 +142,9 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     pick: runsOnOf(row.pick),
     // Archived, at the list's foot until Reopen (S101).
     archivedAt: row.archivedAt,
+    // Whether its record holds an artifact, for its Pages door with no
+    // page (S113): not until the server has read it.
+    hasArtifacts: row.hasArtifacts ?? false,
     // Brought in, how its session is coming until its agent is in (S100).
     comingIn: comingInOf(row.comingIn),
     // The thread its line names while its agent's message there is one

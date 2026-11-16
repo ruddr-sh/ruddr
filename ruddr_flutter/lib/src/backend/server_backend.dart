@@ -714,15 +714,7 @@ final class ServerBackend implements Backend {
     final links = await _api.chatLinks(chat.value);
     return ChatLinks(
       artifacts: [
-        for (final artifact in links.artifacts)
-          if (webAddressOf(artifact.url) case final url?)
-            ArtifactLink(
-              url: url,
-              at: artifact.at,
-              title: artifact.title,
-              path: artifact.path,
-              version: artifact.version,
-            ),
+        for (final artifact in links.artifacts) ?_artifactOf(artifact),
       ],
       links: [
         for (final link in links.links)
@@ -737,9 +729,44 @@ final class ServerBackend implements Backend {
     );
   }
 
+  /// [artifact] as the app lists it, with its chat when the server names
+  /// one; null for one whose address isn't on the web.
+  ArtifactLink? _artifactOf(wire.ArtifactLink artifact) =>
+      switch (webAddressOf(artifact.url)) {
+        final url? => ArtifactLink(
+          url: url,
+          at: artifact.at,
+          title: artifact.title,
+          path: artifact.path,
+          version: artifact.version,
+          chat: switch (artifact.chatId) {
+            final chat? => ChatId(chat),
+            null => null,
+          },
+        ),
+        null => null,
+      };
+
   @override
   Future<void> removeLink(ChatId chat, String url) =>
       _api.removeChatLink(chat.value, url);
+
+  @override
+  Future<Uint8List?> artifactPicture(
+    ChatId chat,
+    Uri url, {
+    required bool dark,
+  }) async {
+    final bytes = await _api.artifactPicture(chat.value, '$url', dark);
+    return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  /// One whose address isn't on the web is left out, as from a chat's.
+  @override
+  Future<List<ArtifactLink>> projectArtifacts(ProjectId project) async => [
+    for (final artifact in await _api.projectArtifacts(project.value))
+      ?_artifactOf(artifact),
+  ];
 
   @override
   Future<List<AgentModels>> agentModels() async => [
