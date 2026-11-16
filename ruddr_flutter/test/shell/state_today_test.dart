@@ -83,6 +83,15 @@ final batchRetriesStarted = StatePage.unit(
   ],
 );
 
+/// The repeat's steps as the implementer builds it from 16:30 to 17:00, and
+/// its reviewer's third findings park it at 17:30 on a repeat.
+final builtAndParkedAtHalfFive = [
+  StatePage.step(UnitStepKind.started, 16, 30, 'implementer'),
+  StatePage.step(UnitStepKind.done, 17, 0, 'implementer'),
+  StatePage.step(UnitStepKind.findings, 17, 30, 'reviewer', round: 3),
+  StatePage.step(UnitStepKind.parked, 17, 30, 'reviewer', round: 3),
+];
+
 void main() {
   group("Given Sync v2 coming back with its team's units, its state open,", () {
     late FakeBackend backend;
@@ -1443,6 +1452,320 @@ void main() {
       expect(
         tester.widget<TodayBar>(barOf('The repeat', TodayWork.fix)).span.from,
         StatePage.at(18, 30),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding and released at 18:00 with its repeat kept as a flag, '
+    'when its state opens, '
+    "then it waits on you on the implementer's lane from 17:30 to 18:00.",
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.passed,
+              place: 1,
+              steps: [
+                ...builtAndParkedAtHalfFive,
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  0,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.passed,
+                  18,
+                  0,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      final wait = barOf('The repeat', TodayWork.wait);
+      expect(
+        (
+          times: timesOf(tester, wait, five, six),
+          implementer: onLane(tester, wait.first, 'implementer'),
+        ),
+        (times: '17:30 to 18:00', implementer: true),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding and released for another fix at 18:00, '
+    'when its state opens, '
+    'then it waits on you from 17:30 to 18:00, then its fix goes from 18:00 to now.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.fixing,
+              place: 1,
+              steps: [
+                ...builtAndParkedAtHalfFive,
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  0,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+          fix: timesOf(tester, barOf('The repeat', TodayWork.fix), five, six),
+        ),
+        (wait: '17:30 to 18:00', fix: '18:00 to 18:51'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding and dropped at 18:00, '
+    'when its state opens, '
+    'then it waits on you from 17:30 to 18:00.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.dropped,
+              place: 1,
+              steps: [
+                ...builtAndParkedAtHalfFive,
+                StatePage.step(
+                  UnitStepKind.dropped,
+                  18,
+                  0,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        '17:30 to 18:00',
+      );
+    },
+  );
+
+  group(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding, still parked at 18:51,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              StatePage.unit(
+                'R1',
+                'The repeat',
+                status: UnitStatus.parked,
+                place: 1,
+                steps: builtAndParkedAtHalfFive,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when its state opens, '
+        'then it waits on you from 17:30 to now, with waits on you under it.',
+        (tester) async {
+          await openToday(tester, backend);
+
+          expect(
+            (
+              times: timesOf(
+                tester,
+                barOf('The repeat', TodayWork.wait),
+                five,
+                six,
+              ),
+              under: inToday(find.text('waits on you')).evaluate().length,
+            ),
+            (times: '17:30 to 18:51', under: 1),
+          );
+        },
+      );
+
+      testWidgets('when the mouse rests on its wait, '
+          'then its card says it is parked and waits on you.', (tester) async {
+        await openToday(tester, backend);
+
+        await restMouseOn(tester, barOf('The repeat', TodayWork.wait));
+
+        expect(onCard(find.text('Parked, waits on you')), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding, and the next one the implementer built from 17:45 to 18:15, '
+    'when its state opens, '
+    'then the next one shows from 17:45 to 18:15, over the wait, which goes from 17:30 to 17:45 and from 18:15 to now.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.parked,
+              place: 1,
+              steps: builtAndParkedAtHalfFive,
+            ),
+            StatePage.unit(
+              'N1',
+              'The next one',
+              status: UnitStatus.review,
+              place: 2,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 45, 'implementer'),
+                StatePage.step(UnitStepKind.done, 18, 15, 'implementer'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          next: timesOf(
+            tester,
+            barOf('The next one', TodayWork.build),
+            five,
+            six,
+          ),
+          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        ),
+        (next: '17:45 to 18:15', wait: '17:30 to 17:45, 18:15 to 18:51'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding, while the implementer built the next one from 17:10 to 18:15, '
+    'when its state opens, '
+    'then the next one shows whole from 17:10 to 18:15, over the wait, which goes from 18:15 to now.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.parked,
+              place: 1,
+              steps: builtAndParkedAtHalfFive,
+            ),
+            StatePage.unit(
+              'N1',
+              'The next one',
+              status: UnitStatus.review,
+              place: 2,
+              steps: [
+                StatePage.step(UnitStepKind.started, 17, 10, 'implementer'),
+                StatePage.step(UnitStepKind.done, 18, 15, 'implementer'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        (
+          next: timesOf(
+            tester,
+            barOf('The next one', TodayWork.build),
+            five,
+            six,
+          ),
+          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        ),
+        (next: '17:10 to 18:15', wait: '18:15 to 18:51'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with a unit parked at 17:30 on a repeated finding, held at 17:45 and released at 18:00, '
+    'when its state opens, '
+    'then it waits on you from 17:30 to 17:45 and again from 18:00 to now.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          units: [
+            StatePage.unit(
+              'R1',
+              'The repeat',
+              status: UnitStatus.parked,
+              place: 1,
+              steps: [
+                ...builtAndParkedAtHalfFive,
+                StatePage.step(
+                  UnitStepKind.held,
+                  17,
+                  45,
+                  'coordinator',
+                  round: 3,
+                ),
+                StatePage.step(
+                  UnitStepKind.released,
+                  18,
+                  0,
+                  'coordinator',
+                  round: 3,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await openToday(tester, backend);
+
+      expect(
+        timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        '17:30 to 17:45, 18:00 to 18:51',
       );
     },
   );

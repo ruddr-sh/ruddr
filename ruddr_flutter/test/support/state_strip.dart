@@ -316,6 +316,38 @@ double xAt(WidgetTester tester, DateTime at, DateTime early, DateTime late) {
           late.difference(early).inSeconds;
 }
 
+/// When each bar [finder] finds starts and ends on the day, to the minute,
+/// the earliest first, as `17:30 to 17:45, 18:00 to 18:51`: its edges read
+/// against the hours [early] and [late] its axis names, as [xAt] places
+/// them.
+String timesOf(
+  WidgetTester tester,
+  Finder finder,
+  DateTime early,
+  DateTime late,
+) {
+  final from = xAt(tester, early, early, late);
+  final to = xAt(tester, late, early, late);
+  String at(double x) {
+    final time = early.add(
+      Duration(
+        minutes: ((x - from) / (to - from) * late.difference(early).inMinutes)
+            .round(),
+      ),
+    );
+    return '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  final rects = [
+    for (var each = 0; each < finder.evaluate().length; each++)
+      tester.getRect(finder.at(each)),
+  ]..sort((a, b) => a.left.compareTo(b.left));
+  return [
+    for (final rect in rects) '${at(rect.left)} to ${at(rect.right)}',
+  ].join(', ');
+}
+
 /// Where the dashed line where you last read it stands across the day.
 double readLineX(WidgetTester tester) =>
     tester.getCenter(find.byType(ReadLine)).dx;

@@ -905,7 +905,10 @@ typedef TodayPiece = ({TodaySpan span, DateTime from, DateTime to, bool last});
 
 /// The pieces of [spans], one lane's, that show at [now]: a span begun later
 /// covers those begun before it, which go on where it ends, so that a lane
-/// shows one bar at a time (A91b, answer 1).
+/// shows one bar at a time (A91b, answer 1). A wait on you is the exception
+/// both ways: another unit's bar covers it whenever either began, as its
+/// builder goes on with its next while it waits, and it covers its own
+/// unit's bars alone.
 List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
   final sorted = [for (final (at, span) in spans.indexed) (at: at, span: span)]
     ..sort(
@@ -914,11 +917,24 @@ List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
         final by => by,
       },
     );
+  // Whether [other], at [place] in the order, covers [span], at [at].
+  bool covers(TodaySpan other, int place, TodaySpan span, int at) {
+    final waits = span.work == TodayWork.wait;
+    final otherWaits = other.work == TodayWork.wait;
+    if (other.unit.name != span.unit.name && waits != otherWaits) {
+      return waits;
+    }
+    return place > at;
+  }
+
   final pieces = <TodayPiece>[];
   for (final (index, (at: _, :span)) in sorted.indexed) {
     var parts = [(span.from, span.to ?? now)];
-    for (final (at: _, span: later) in sorted.skip(index + 1)) {
-      final (cutFrom, cutTo) = (later.from, later.to ?? now);
+    for (final (place, (at: _, span: other)) in sorted.indexed) {
+      if (place == index || !covers(other, place, span, index)) continue;
+      final (cutFrom, cutTo) = (other.from, other.to ?? now);
+      // One with no length, as a park's fix, cuts nothing.
+      if (!cutTo.isAfter(cutFrom)) continue;
       parts = [
         for (final (from, to) in parts) ...[
           if (cutFrom.isAfter(from))
@@ -1229,9 +1245,10 @@ class TodayTeam {
   /// from a done to its findings or its pass, by its reviewer or, a light
   /// unit's, its coordinator, fixed from findings to the next done and from
   /// a parked unit's release for another fix, a wait on you from an ask that
-  /// blocks to its answer. A hold ends the work or the review it takes,
-  /// which goes on from its release; `heldFrom` is where a hold not
-  /// released yet took it from, as the server keeps it.
+  /// blocks to its answer and, on its builder's lane, from a park to its
+  /// release, its drop or its land. A hold ends the work, the review or the
+  /// park it takes, which goes on from its release; `heldFrom` is where a
+  /// hold not released yet took it from, as the server keeps it.
   static ({List<TodaySpan> spans, UnitStatus? heldFrom}) _spansOf(
     StateUnit unit,
   ) {
@@ -1260,6 +1277,14 @@ class TodayTeam {
       if (wait case final open?) spans.add(open._endingAt(at));
       wait = null;
     }
+
+    TodaySpan parkedAt(DateTime at, int round) => TodaySpan(
+      unit: unit,
+      lane: builder,
+      work: TodayWork.wait,
+      from: at,
+      round: round,
+    );
 
     for (final (index, step) in unit.steps.indexed) {
       final at = step.at;
@@ -1300,8 +1325,11 @@ class TodayTeam {
         case UnitStepKind.passed:
           endReview(at, ReviewEnd.passed);
           stands = UnitStatus.passed;
+        // Parked, it waits on you on its builder's lane until its release.
         case UnitStepKind.parked:
           endWork(at);
+          endWait(at);
+          wait = parkedAt(at, step.round);
           stands = UnitStatus.parked;
         case UnitStepKind.blocked:
           endWait(at);
@@ -1313,16 +1341,20 @@ class TodayTeam {
           );
         case UnitStepKind.answered:
           endWait(at);
+        // Held, a parked unit waits on you no longer, as it reads Held.
         case UnitStepKind.held:
           heldFrom = stands;
           heldWork = review != null ? TodayWork.review : work?.work;
           endWork(at);
           endReview(at, ReviewEnd.stopped);
+          if (stands == UnitStatus.parked) endWait(at);
           stands = UnitStatus.held;
         // A held unit released goes on where it was held.
         case UnitStepKind.released when heldFrom != null:
           stands = heldFrom;
-          if (heldWork == TodayWork.review) {
+          if (heldFrom == UnitStatus.parked) {
+            wait = parkedAt(at, step.round);
+          } else if (heldWork == TodayWork.review) {
             review = TodaySpan(
               unit: unit,
               lane: reviewer,
@@ -1344,6 +1376,7 @@ class TodayTeam {
         // A parked unit released goes back to its builder for another fix,
         // unless its repeat is kept as a flag, which passes it at once.
         case UnitStepKind.released when stands == UnitStatus.parked:
+          endWait(at);
           final next = unit.steps.elementAtOrNull(index + 1);
           if (next?.kind != UnitStepKind.passed) {
             work = TodaySpan(
