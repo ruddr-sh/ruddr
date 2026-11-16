@@ -217,17 +217,21 @@ class AgentsEndpoint extends Endpoint {
   /// Its [images] are saved in the chat's folder, and the agent gets each
   /// one's path on a line of its own after the words (S72); one over 20 MB,
   /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
+  /// Taken, it clears the chat's draft on every device (§6), unless it
+  /// [keepsDraft], as a message the app sends for a note does (L156).
   Future<bool> sendToChat(
     Session session,
     int chatId,
     String text, {
     List<ChatImage>? images,
+    bool? keepsDraft,
   }) async {
     await RuddrServices.ownerVoice.check(session);
     return RuddrServices.agents.sendToChat(
       chatId,
       text,
       images: images ?? const [],
+      keepsDraft: keepsDraft ?? false,
     );
   }
 

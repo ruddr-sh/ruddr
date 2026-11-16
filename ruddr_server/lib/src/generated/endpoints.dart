@@ -630,6 +630,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'keepsDraft': _is.ParameterDescription(
+              name: 'keepsDraft',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -641,6 +646,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                     params['text'],
                     images: params['images'],
+                    keepsDraft: params['keepsDraft'],
                   ),
         ),
         'cancel': _is.MethodConnector(

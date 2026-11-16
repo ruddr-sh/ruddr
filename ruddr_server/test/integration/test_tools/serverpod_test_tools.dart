@@ -1117,6 +1117,7 @@ class _AgentsEndpoint {
     int chatId,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    bool? keepsDraft,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1133,6 +1134,7 @@ class _AgentsEndpoint {
             'chatId': chatId,
             'text': text,
             'images': images,
+            'keepsDraft': keepsDraft,
           }),
           serializationManager: _serializationManager,
         );

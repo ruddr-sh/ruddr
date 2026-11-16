@@ -414,10 +414,13 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Its [images] are saved in the chat's folder, and the agent gets each
   /// one's path on a line of its own after the words (S72); one over 20 MB,
   /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
+  /// Taken, it clears the chat's draft on every device (§6), unless it
+  /// [keepsDraft], as a message the app sends for a note does (L156).
   _ida.Future<bool> sendToChat(
     int chatId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    bool? keepsDraft,
   }) => caller.callServerEndpoint<bool>(
     'agents',
     'sendToChat',
@@ -425,6 +428,7 @@ class EndpointAgents extends _isc.EndpointRef {
       'chatId': chatId,
       'text': text,
       'images': images,
+      'keepsDraft': keepsDraft,
     },
   );
 

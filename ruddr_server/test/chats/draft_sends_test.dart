@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -11,11 +12,12 @@ import 'support/pause_world.dart';
 
 /// A send of yours the server takes for a chat, typed or held, clears its
 /// draft for every watcher; one it refuses leaves it, and so does another
-/// agent's send to the chat (SPEC §6, §12.3).
+/// agent's send to the chat, and the app's that keeps it, as for a note
+/// (SPEC §6, §12.3, L156).
 void main() {
   withServerpod(
     'Sends and a chat\'s draft',
-    (sessionBuilder, _) {
+    (sessionBuilder, endpoints) {
       /// [stream]'s events as they come, cancelled after the test or group.
       List<ChatEvent> collect(Stream<ChatEvent> stream) {
         final events = <ChatEvent>[];
@@ -65,6 +67,82 @@ void main() {
               await until(() => draftsIn(events).isNotEmpty);
 
               expect(draftsIn(events), [('', 2)]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat with the draft "Fix the parser", numbered 1, watched, and served to the app\'s calls,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late List<ChatEvent> events;
+
+          setUp(() async {
+            world = await PauseWorld.start(sessionBuilder);
+            RuddrServices.agents = world.agents;
+            addTearDown(() => RuddrServices.agents = null);
+            (agent, _) = await idleChat(world, 'draft-send-call');
+            await world.agents.setDraft(agent.chatId, 'Fix the parser');
+            events = collect(world.streams.watch(agent.chatId));
+            await until(() => events.isNotEmpty);
+          });
+
+          test(
+            'when the app sends "Fix the parser" through agents.sendToChat, '
+            'then its watcher gets the draft cleared, numbered 2.',
+            () async {
+              await endpoints.agents.sendToChat(
+                sessionBuilder,
+                agent.chatId,
+                'Fix the parser',
+              );
+              await until(() => draftsIn(events).isNotEmpty);
+
+              expect(draftsIn(events), [('', 2)]);
+            },
+          );
+
+          group(
+            'when the app sends "See the note" through agents.sendToChat keeping the draft, '
+            'and a device then writes "Fix the parser fast",',
+            () {
+              late ChatDraft left;
+              late ChatDraft answer;
+
+              setUp(() async {
+                await endpoints.agents.sendToChat(
+                  sessionBuilder,
+                  agent.chatId,
+                  'See the note',
+                  keepsDraft: true,
+                );
+                left = world.agents.draftOf(agent.chatId)!;
+                answer = await world.agents.setDraft(
+                  agent.chatId,
+                  'Fix the parser fast',
+                );
+                await until(() => draftsIn(events).isNotEmpty);
+              });
+
+              test('then the send leaves the draft "Fix the parser".', () {
+                expect(left.text, 'Fix the parser');
+              });
+
+              test(
+                'then the write is numbered 2, one more than the draft the send left.',
+                () {
+                  expect(answer.version, 2);
+                },
+              );
+
+              test(
+                'then its watcher gets that write alone, never an empty draft.',
+                () {
+                  expect(draftsIn(events), [('Fix the parser fast', 2)]);
+                },
+              );
             },
           );
         },
