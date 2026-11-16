@@ -102,7 +102,8 @@ final class HeldGit {
     final script = File('${folder.path}/git');
     await script.writeAsString(
       '#!/bin/sh\n'
-      '# git, but the first read of the blob "armed" names waits for "go".\n'
+      '# git, but the first call whose last argument "armed" names, as a\n'
+      '# blob\'s read or an archive\'s commit, waits for "go".\n'
       'for last; do :; done\n'
       'held=\$(cat "\$RUDDR_HOLD/armed" 2>/dev/null)\n'
       'if [ -n "\$held" ] && [ "\$last" = "\$held" ] &&\n'
@@ -128,6 +129,11 @@ final class HeldGit {
   /// Holds the next read of [path]'s text at [commit].
   Future<void> hold(String commit, String path) =>
       File('$_folder/armed').writeAsString('$commit:$path');
+
+  /// Holds the next export of [commit]'s files, as a review's base folder
+  /// is written (`git archive`, its last argument the commit).
+  Future<void> holdExport(String commit) =>
+      File('$_folder/armed').writeAsString(commit);
 
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();

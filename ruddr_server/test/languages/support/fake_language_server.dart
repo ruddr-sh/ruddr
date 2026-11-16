@@ -24,6 +24,10 @@
 // and the document's tokens and definitions none until then. With
 // `--analysis-gate <file>` too, an analysis ends only once that file is
 // there, so a test holds it for as long as it needs.
+// With `--tokens-held <text> <gate>`, a document's tokens, asked while it
+// holds <text>, are answered only once the file <gate> is there, as they
+// were when asked: it writes `held tokens <pid> <uri>` to the log as it
+// holds them.
 //
 // A definition is looked for in the workspace folder of the document
 // asked, as a real server resolves within its project: the document
@@ -37,6 +41,7 @@ late final String? _log;
 late final bool _deafToShutdown;
 late final int? _analyzes;
 late final String? _analysisGate;
+late final ({String text, String gate})? _tokensHeld;
 final _documents = <String, String>{};
 
 /// The documents opened whose analysis hasn't ended yet.
@@ -56,6 +61,8 @@ Future<void> main(List<String> args) async {
   _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
   final gate = args.indexOf('--analysis-gate');
   _analysisGate = gate >= 0 ? args[gate + 1] : null;
+  final held = args.indexOf('--tokens-held');
+  _tokensHeld = held >= 0 ? (text: args[held + 1], gate: args[held + 2]) : null;
   var bytes = Uint8List(0);
   await for (final chunk in stdin) {
     bytes =
@@ -186,9 +193,16 @@ Future<void> _handle(Map<String, Object?> message) async {
       final document = params!['textDocument'] as Map<String, Object?>;
       _documents.remove(document['uri']);
     case 'textDocument/semanticTokens/full':
-      _answer(id, {
-        'data': _analyzed(params!) ? _tokensOf(_textOf(params)) : <int>[],
-      });
+      final text = _textOf(params!);
+      final data = _analyzed(params) ? _tokensOf(text) : <int>[];
+      if (_tokensHeld case final held? when text.contains(held.text)) {
+        final uri = (params['textDocument'] as Map<String, Object?>)['uri'];
+        _logged('held tokens $pid $uri');
+        while (!File(held.gate).existsSync()) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+      _answer(id, {'data': data});
     case 'textDocument/documentSymbol':
       _answer(id, _symbolsOf(_textOf(params!)));
     case 'textDocument/definition':

@@ -104,6 +104,10 @@ final class ReviewService {
   /// ([_baseFolder]).
   final _bases = <int, Future<void>>{};
 
+  /// The reads under way in each base folder, by its path ([_baseFolder]):
+  /// one no longer its review's base goes once its last read ends.
+  final _baseReads = <String, int>{};
+
   /// Each review's last keep of its head's documents, as its head moved
   /// ([_keepHead]): its readers wait for it.
   final _keeping = <int, Future<void>>{};
@@ -1003,39 +1007,44 @@ final class ReviewService {
       }
       return;
     }
-    var failed = false;
-    for (final file in files) {
-      if (reading.stopped || _closed) return;
-      if (codes.files.containsKey(file.path)) continue;
-      final server = await _servers.of(
-        pageId,
-        file.path,
-        root: root,
-        also: [base],
-      );
-      if (reading.stopped || _closed) return;
-      if (server == null) continue;
-      try {
-        final code = await _codeOf(
+    try {
+      var failed = false;
+      for (final file in files) {
+        if (reading.stopped || _closed) return;
+        if (codes.files.containsKey(file.path)) continue;
+        final server = await _servers.of(
           pageId,
-          row.folder,
-          view,
-          file,
-          server,
-          (head: root, base: base),
+          file.path,
+          root: root,
+          also: [base],
         );
         if (reading.stopped || _closed) return;
-        codes.files[file.path] = code;
-        _tell(pageId, ReviewEvent(kind: ReviewEventKind.code, code: code));
-      } on Exception catch (error) {
-        if (reading.stopped || _closed) return;
-        failed = true;
-        _decisions._log(
-          'review $pageId: ${file.path}\'s code can\'t be read: $error',
-        );
+        if (server == null) continue;
+        try {
+          final code = await _codeOf(
+            pageId,
+            row.folder,
+            view,
+            file,
+            server,
+            (head: root, base: base),
+          );
+          // Null at a view no longer the review's: its next read follows.
+          if (code == null || reading.stopped || _closed) return;
+          codes.files[file.path] = code;
+          _tell(pageId, ReviewEvent(kind: ReviewEventKind.code, code: code));
+        } on Exception catch (error) {
+          if (reading.stopped || _closed) return;
+          failed = true;
+          _decisions._log(
+            'review $pageId: ${file.path}\'s code can\'t be read: $error',
+          );
+        }
       }
+      codes.done = !failed;
+    } finally {
+      _leftBase(pageId, base);
     }
-    codes.done = !failed;
   }
 
   /// [file]'s code at both ends of [view], read in [folder] and by
@@ -1044,8 +1053,11 @@ final class ReviewService {
   /// at another base or head meanwhile leaves it its own, and it leaves
   /// that end's text now ([_leftAt]): the tokens of the lines its changes
   /// show, by their numbers at each end, and each change's enclosing
-  /// symbol.
-  Future<ReviewCode> _codeOf(
+  /// symbol. Null once [view]'s base or head is no longer the review's,
+  /// asked as each text would go in ([LanguageServer.reading]'s
+  /// `current`), so an older head's text never goes in its head's folder
+  /// after a newer head's.
+  Future<ReviewCode?> _codeOf(
     int pageId,
     String folder,
     ReviewView view,
@@ -1063,7 +1075,7 @@ final class ReviewService {
     bool adds(ReviewChange change) =>
         change.lines.any((line) => line.kind == ReviewLineKind.added);
     const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
-    Future<({List<CodeToken> tokens, List<CodeSymbol> symbols})> read(
+    Future<({List<CodeToken> tokens, List<CodeSymbol> symbols})?> read(
       ReviewSide side,
       String path,
       String text, {
@@ -1087,10 +1099,11 @@ final class ReviewService {
           atBase ? view.base : view.head,
           text,
         ),
+        current: () => _isNow(pageId, view.base, view.head),
       );
     }
 
-    final (tokens: oldTokens, symbols: oldSymbols) = atBase == null
+    final atOld = atBase == null
         ? none
         : await read(
             ReviewSide.base,
@@ -1098,7 +1111,8 @@ final class ReviewService {
             atBase,
             symbols: !file.changes.every(adds),
           );
-    final (tokens: newTokens, symbols: newSymbols) = atHead == null
+    if (atOld == null) return null;
+    final atNew = atHead == null
         ? none
         : await read(
             ReviewSide.head,
@@ -1106,6 +1120,9 @@ final class ReviewService {
             atHead,
             symbols: file.changes.any(adds),
           );
+    if (atNew == null) return null;
+    final (tokens: oldTokens, symbols: oldSymbols) = atOld;
+    final (tokens: newTokens, symbols: newSymbols) = atNew;
     final oldComments = _commentLines(oldTokens);
     final newComments = _commentLines(newTokens);
     final symbols = <String, String>{};
@@ -1141,7 +1158,8 @@ final class ReviewService {
   /// cut there; a renamed file's base by its path there, as
   /// [ReviewFile.from]. Their tokens are [ReviewCode]'s, from its
   /// language's server, started for it when none runs; none for a file of
-  /// no language, or one its server can't read. It names the base and head
+  /// no language, one its server can't read, or one read at a base or
+  /// head the review left as it waited. It names the base and head
   /// it was read at. A definition outside the repository, as the SDK's,
   /// has none: its [ReviewPlace.text] is its one line.
   ///
@@ -1259,7 +1277,11 @@ final class ReviewService {
   /// text now ([_leftAt]); with the folders. Null for a file of no
   /// language, a base git can't write, or a [row] no longer the review's,
   /// its base or head moved since: what's read at it is never put in its
-  /// servers, whose documents the current one's resolve through.
+  /// servers, whose documents the current one's resolve through. That's
+  /// asked in the document's turn, as its text would go in, whatever the
+  /// read awaited before ([LanguageServer.reading]'s `current`); asked
+  /// first too, the base folder's guard, so a read at a base that moved
+  /// before it began exports none ([_baseFolder]).
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<({_Folders folders, T answer})?> _readingAt<T>(
@@ -1271,7 +1293,7 @@ final class ReviewService {
     Future<T> Function(LanguageServer server, String uri) ask,
   ) async {
     await _keeping[pageId];
-    if (!_isNow(pageId, row)) return null;
+    if (!_isNow(pageId, row.base, row.head)) return null;
     final _Folders folders;
     try {
       folders = (
@@ -1282,32 +1304,37 @@ final class ReviewService {
       _decisions._log('review $pageId: its base can\'t be read: $error');
       return null;
     }
-    final server = await _servers.of(
-      pageId,
-      path,
-      root: folders.head,
-      also: [folders.base],
-    );
-    if (server == null) return null;
-    final uri = Uri.file(
-      '${side == ReviewSide.base ? folders.base : folders.head}/$path',
-    ).toString();
-    final commit = side == ReviewSide.base ? row.base : row.head;
-    return (
-      folders: folders,
-      answer: await server.reading(
+    try {
+      final server = await _servers.of(
+        pageId,
+        path,
+        root: folders.head,
+        also: [folders.base],
+      );
+      if (server == null) return null;
+      final uri = Uri.file(
+        '${side == ReviewSide.base ? folders.base : folders.head}/$path',
+      ).toString();
+      final commit = side == ReviewSide.base ? row.base : row.head;
+      var current = true;
+      final answer = await server.reading(
         uri,
         text,
         () => ask(server, uri),
         leaving: () => _leftAt(pageId, side, path, commit, text),
-      ),
-    );
+        current: () => current = _isNow(pageId, row.base, row.head),
+      );
+      if (!current) return null;
+      return (folders: folders, answer: answer as T);
+    } finally {
+      _leftBase(pageId, folders.base);
+    }
   }
 
-  /// Whether [row] is review [pageId]'s now: its base and head are.
-  bool _isNow(int pageId, Review row) {
+  /// Whether [base] and [head] are review [pageId]'s now.
+  bool _isNow(int pageId, String base, String head) {
     final now = _rows[pageId];
-    return now != null && now.base == row.base && now.head == row.head;
+    return now != null && now.base == base && now.head == head;
   }
 
   /// What the document of [path] at [side], read at [commit] holding
@@ -1429,11 +1456,15 @@ final class ReviewService {
   /// files' imports are the base's: its files as git has them, written as
   /// `reviews/bases/<page>/<base>` in the server's data directory the first
   /// time it's needed ([ReviewGit.exportTo]), the folders of its other
-  /// bases removed then. For each of [paths], what its language's server
+  /// bases removed then: all but the review's base as it is at that
+  /// moment, whichever [base] the read carried in, and those a read is
+  /// under way in, each of which goes once its last read ends
+  /// ([_leftBase]). For each of [paths], what its language's server
   /// reads in its folder or one above it that git keeps none of
   /// ([Language.untracked]) is taken from [row]'s head's folder when
   /// there, as its language moves it. Nothing is written in the review's
-  /// repository. One review's at a time.
+  /// repository. One review's at a time. Its read is under way until its
+  /// reader calls [_leftBase].
   ///
   /// Throws [ReviewGitException] when git can't write it.
   Future<String> _baseFolder(
@@ -1449,8 +1480,15 @@ final class ReviewService {
       if (await part.exists()) await part.delete(recursive: true);
       await _git.exportTo(row.folder, base, part.path);
       await part.rename(folder);
+      // The review's base now stays, never the one an older read carried
+      // in, and so does a folder a read is under way in.
+      final now = _rows[pageId]?.base;
       await for (final other in Directory(bases).list()) {
-        if (other.path != folder) await other.delete(recursive: true);
+        if (other.path != folder &&
+            other.path != '$bases/$now' &&
+            !_baseReads.containsKey(other.path)) {
+          await other.delete(recursive: true);
+        }
       }
     }
     final head = row.worktree ?? row.folder;
@@ -1482,8 +1520,34 @@ final class ReviewService {
         dir = up(dir);
       }
     }
+    _baseReads[folder] = (_baseReads[folder] ?? 0) + 1;
     return folder;
   });
+
+  /// A read in review [pageId]'s base [folder], given by [_baseFolder],
+  /// ended: once none is under way in a folder no longer its base's, it
+  /// goes.
+  void _leftBase(int pageId, String folder) {
+    final left = (_baseReads[folder] ?? 1) - 1;
+    if (left > 0) {
+      _baseReads[folder] = left;
+      return;
+    }
+    _baseReads.remove(folder);
+    unawaited(
+      _inBase(pageId, () async {
+        final now = _rows[pageId]?.base;
+        if (_baseReads.containsKey(folder) ||
+            folder == '${_basesOf(pageId)}/$now') {
+          return;
+        }
+        final gone = Directory(folder);
+        if (await gone.exists()) await gone.delete(recursive: true);
+      }).catchError((Object error) {
+        _decisions._log('review $pageId: $folder not removed: $error');
+      }),
+    );
+  }
 
   /// Runs [work] after review [pageId]'s base's work before it.
   Future<T> _inBase<T>(int pageId, Future<T> Function() work) {

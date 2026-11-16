@@ -84,11 +84,17 @@ abstract interface class LanguageServer {
   /// older head's, leaves the current one, for the documents that read
   /// it. A document's opens, readings, keeps and close take their turns
   /// in the order they came.
-  Future<T> reading<T>(
+  ///
+  /// When [current] is given, it's asked in [read]'s turn, as [text]
+  /// would go in, after all it awaited: no puts nothing there, runs no
+  /// [read], and answers null, so a text that went stale while it waited,
+  /// as an older head's, never goes in for the documents that read it.
+  Future<T?> reading<T>(
     String uri,
     String text,
     Future<T> Function() read, {
     Future<String?> Function()? leaving,
+    bool Function()? current,
   });
 
   /// In its turn, gives the document at [uri] the text [text] gives then,
@@ -171,14 +177,15 @@ final class LspLanguageServer implements LanguageServer {
   List<String> get opened => [..._documents.keys];
 
   @override
-  Future<T> reading<T>(
+  Future<T?> reading<T>(
     String uri,
     String text,
     Future<T> Function() read, {
     Future<String?> Function()? leaving,
+    bool Function()? current,
   }) => _inTurn(uri, () async {
     try {
-      await _open(uri, text);
+      if (!await _open(uri, text, current: current)) return null;
       return await read();
     } finally {
       if (leaving != null) await _leave(uri, leaving);
@@ -215,10 +222,21 @@ final class LspLanguageServer implements LanguageServer {
     return done;
   }
 
-  Future<void> _open(String uri, String text) async {
+  /// Gives the document at [uri] [text], opened when it isn't, unless
+  /// [current] says no once its server runs: false then, with the
+  /// document untouched.
+  Future<bool> _open(
+    String uri,
+    String text, {
+    bool Function()? current,
+  }) async {
     final client = await _running();
+    if (current != null && !current()) return false;
     final had = _documents[uri];
-    if (had?.text == text) return _ready[uri];
+    if (had?.text == text) {
+      await _ready[uri];
+      return true;
+    }
     final version = (had?.version ?? 0) + 1;
     _documents[uri] = (text: text, version: version);
     if (had == null) {
@@ -235,6 +253,7 @@ final class LspLanguageServer implements LanguageServer {
         ],
       });
     }
+    return true;
   }
 
   @override

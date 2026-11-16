@@ -7,12 +7,14 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// [deafToShutdown], one that never answers `shutdown`; with [analyzes],
 /// one that analyzes each document it opens for that long, in the
 /// background, reporting its work, and with [analysisGate] too, on until
-/// that file is there.
+/// that file is there; with [tokensHeld], one that answers a document's
+/// tokens, asked while it holds that text, once the gate file is there.
 List<String> fakeServerCommand(
   String log, {
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
+  ({String text, String gate})? tokensHeld,
 }) => [
   Platform.resolvedExecutable,
   File('test/languages/support/fake_language_server.dart').absolute.path,
@@ -21,18 +23,26 @@ List<String> fakeServerCommand(
   if (deafToShutdown) '--deaf-to-shutdown',
   if (analyzes != null) ...['--analyzes', '${analyzes.inMilliseconds}'],
   if (analysisGate != null) ...['--analysis-gate', analysisGate],
+  if (tokensHeld != null) ...[
+    '--tokens-held',
+    tokensHeld.text,
+    tokensHeld.gate,
+  ],
 ];
 
 /// Sled, the tests' language: its `.sled` files served by the fake server,
 /// which writes its lines to [log]; with [deafToShutdown], one that never
 /// answers `shutdown`; with [analyzes], one that analyzes each document it
 /// opens for that long, in the background, reporting its work, and with
-/// [analysisGate] too, on until that file is there.
+/// [analysisGate] too, on until that file is there; with [tokensHeld], one
+/// that answers a document's tokens, asked while it holds that text, once
+/// the gate file is there.
 Language sledLanguage(
   String log, {
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
+  ({String text, String gate})? tokensHeld,
 }) => Language(
   id: 'sled',
   extensions: const ['.sled'],
@@ -41,6 +51,7 @@ Language sledLanguage(
     deafToShutdown: deafToShutdown,
     analyzes: analyzes,
     analysisGate: analysisGate,
+    tokensHeld: tokensHeld,
   ),
 );
 

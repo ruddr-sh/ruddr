@@ -383,8 +383,8 @@ void main() {
       );
       addTearDown(server.stop);
       final uri = Uri.file('${folder.path}/lib/sled.sled').toString();
-      List<String> typesIn(List<CodeToken> tokens) => [
-        for (final token in tokens) token.type,
+      List<String> typesIn(List<CodeToken>? tokens) => [
+        for (final token in tokens!) token.type,
       ];
 
       final first = server.reading(
