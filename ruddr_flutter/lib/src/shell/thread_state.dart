@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
@@ -36,9 +38,44 @@ class Thread {
     this.untold = const {},
     this.retryAt,
     this.reconnecting = false,
+    this.far = const {},
+    this.opening = false,
+    this.loadingNewer = false,
+    this.openings = 0,
   });
 
   final List<ThreadItem> items;
+
+  /// The ids of the items read from a part of the chat away from its foot,
+  /// which the thread opened at, as a day far up (A106), until what's read
+  /// reaches the foot again; empty while what it holds reaches the foot.
+  /// What it holds after the last of them is the foot's, which it keeps
+  /// following the chat at, and waits below.
+  final Set<String> far;
+
+  /// Whether the thread holds a part of the chat away from its foot
+  /// ([far]).
+  bool get away => far.isNotEmpty;
+
+  /// How many of [items] the thread draws: while [away], up to the last
+  /// read away from the foot, with what takes its time among them; else all
+  /// of them.
+  int get drawnEnd {
+    if (!away) return items.length;
+    return items.lastIndexWhere((item) => far.contains(item.id)) + 1;
+  }
+
+  /// Whether a part of the chat away from what's read is on its way, which
+  /// the thread opens at (A106).
+  final bool opening;
+
+  /// Whether the page after what's read away from the foot is on its way.
+  final bool loadingNewer;
+
+  /// How many times the thread opened at a part of the chat away from its
+  /// foot, or at its foot again from there: each time, what it draws is
+  /// another part of the chat, which takes the place of what it drew.
+  final int openings;
 
   /// When the newest page, which failed, is asked for again; null while
   /// none failed since the last that came (L100).
@@ -137,9 +174,17 @@ class Thread {
     Set<String>? untold,
     Object? retryAt = _asItWas,
     bool? reconnecting,
+    Set<String>? far,
+    bool? opening,
+    bool? loadingNewer,
+    int? openings,
   }) => Thread(
     retryAt: identical(retryAt, _asItWas) ? this.retryAt : retryAt as DateTime?,
     reconnecting: reconnecting ?? this.reconnecting,
+    far: far ?? this.far,
+    opening: opening ?? this.opening,
+    loadingNewer: loadingNewer ?? this.loadingNewer,
+    openings: openings ?? this.openings,
     items: items ?? this.items,
     arrived: arrived ?? this.arrived,
     loaded: loaded ?? this.loaded,
@@ -311,6 +356,29 @@ class ThreadNotifier extends Notifier<Thread> {
   /// When the older page, after it failed, may be asked for again.
   final _olderAgain = _Again();
 
+  /// The part of the chat the thread opens at away from what it holds, on
+  /// its way (A106). A later one drops its answer, and so does the jump back
+  /// to the foot.
+  _PageRead? _opening;
+
+  /// The page after what's read away from the foot, on its way, or the one
+  /// that failed while it waits to be asked for again.
+  _PageRead? _newer;
+
+  /// When the page after what's read away from the foot, after it failed,
+  /// may be asked for again.
+  final _newerAgain = _Again();
+
+  /// Where the foot stands in the chat's history while the thread holds a
+  /// part away from it ([Thread.far]): where the page before its oldest
+  /// item ends, and how its turns stand as it begins, as the thread held
+  /// them there, for when it opens the foot again.
+  _Foot? _foot;
+
+  /// The cursor of the newest stretch of the chat's map that the part away
+  /// from the foot read, which the page after it follows (A106).
+  String? _readTo;
+
   /// How long each of the queued messages the agent took has left to wait
   /// for its message, by id.
   final _waits = <String, Timer>{};
@@ -359,6 +427,10 @@ class ThreadNotifier extends Notifier<Thread> {
   Thread build() {
     _before = null;
     _older = null;
+    _opening = null;
+    _newer = null;
+    _foot = null;
+    _readTo = null;
     _gone.clear();
     _tookTo.clear();
     _sentAlone.clear();
@@ -387,6 +459,7 @@ class ThreadNotifier extends Notifier<Thread> {
     ref.onDispose(() {
       _newestAgain.reset();
       _olderAgain.reset();
+      _newerAgain.reset();
     });
     ref.onDispose(() {
       for (final landing in _landings.values) {
@@ -588,6 +661,7 @@ class ThreadNotifier extends Notifier<Thread> {
     if (change.ended case final ended?) {
       _newestAgain.stop();
       _olderAgain.stop();
+      _newerAgain.stop();
       state = state.copyWith(ended: ended);
       return;
     }
@@ -605,6 +679,7 @@ class ThreadNotifier extends Notifier<Thread> {
     } else if (_olderAgain.waiting) {
       _dropOlder();
     }
+    if (_newerAgain.waiting) _dropNewer();
   }
 
   /// Reads the newest page again, as after a dropped connection.
@@ -919,6 +994,15 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(loadingOlder: false);
   }
 
+  /// Drops the page after what's read away from the foot, if one is on its
+  /// way, as [_dropOlder] does the older one's.
+  void _dropNewer() {
+    _newerAgain.stop();
+    if (_newer == null) return;
+    _newer = null;
+    state = state.copyWith(loadingNewer: false);
+  }
+
   /// Reads the newest page and takes it in (SPEC §12.4), as the thread opens
   /// and again after a dropped connection. Its items take the place of what
   /// the thread had of them, in the page's order: each as the page has it,
@@ -999,6 +1083,14 @@ class ThreadNotifier extends Notifier<Thread> {
     final loaded = state.loaded;
     final reaches = page.before == null || known.any(holds);
     final restarts = loaded && !reaches;
+    // While the thread holds a part of the chat away from its foot, only the
+    // foot starts again from the page: what's read away from it stays as it
+    // is, and the foot below it begins where the page does (A106).
+    final keepsFar = restarts && state.away;
+    final far = <String>{
+      if (keepsFar)
+        for (final item in state.items.take(state.drawnEnd)) item.id,
+    };
     // What the thread read before the first item of it the page holds stays
     // before the page, in its order.
     final anchor = loaded && reaches ? known.indexWhere(holds) : -1;
@@ -1010,13 +1102,30 @@ class ThreadNotifier extends Notifier<Thread> {
     final rest = <ThreadItem>[];
     for (final item in state.items) {
       if (stands.contains(item.id) || _isLeft(item, left)) continue;
-      if (restarts && !_liveOnly(item) && !heard.contains(item.id)) continue;
+      if (restarts &&
+          !_liveOnly(item) &&
+          !heard.contains(item.id) &&
+          !far.contains(item.id)) {
+        continue;
+      }
       (before.contains(item.id) ? older : rest).add(
         heard.contains(item.id) ? item : answeredBy(item, _answers),
       );
     }
-    if (!loaded || restarts) _before = page.before;
-    final atStart = loaded && reaches
+    if (keepsFar) {
+      _foot = (
+        before: page.before,
+        atStart: page.before == null,
+        lead: page.lead,
+        untold: const {},
+        pagesWithoutStart: _startOf(page.items) == null ? 1 : 0,
+      );
+    } else if (!loaded || restarts) {
+      _before = page.before;
+    }
+    final atStart = keepsFar
+        ? state.atStart
+        : loaded && reaches
         ? state.atStart || page.before == null
         : page.before == null;
     final arrived = {
@@ -1060,7 +1169,9 @@ class ThreadNotifier extends Notifier<Thread> {
     // turns stand, one that says leads from its first item, and what the
     // thread read before it is read as K2 reads (A64).
     final adopts = loaded && reaches && state.lead == null && page.lead != null;
-    final untold = !loaded || !reaches
+    final untold = keepsFar
+        ? state.untold
+        : !loaded || !reaches
         ? const <String>{}
         : adopts
         ? before
@@ -1070,7 +1181,9 @@ class ThreadNotifier extends Notifier<Thread> {
     // K2 still waits. Once K2 stopped waiting, a start after what it drew as
     // yours tells nothing of it, which stays (A64).
     final start = _startOf(items);
-    final pagesWithoutStart = loaded && reaches
+    final pagesWithoutStart = keepsFar
+        ? state.pagesWithoutStart
+        : loaded && reaches
         ? (start == _startOf(state.items) || !state.waitsForStart
               ? state.pagesWithoutStart
               : 0)
@@ -1087,7 +1200,9 @@ class ThreadNotifier extends Notifier<Thread> {
       pages: state.pages + 1,
       // Where the turns stand as the items begin: as the page says when the
       // thread starts from it or had none, else as the thread had it.
-      lead: loaded && reaches && !adopts
+      lead: keepsFar
+          ? state.lead
+          : loaded && reaches && !adopts
           ? _joined(state.lead, page.lead)
           : page.lead,
       untold: untold,
@@ -1103,6 +1218,8 @@ class ThreadNotifier extends Notifier<Thread> {
     final heard = [for (final item in change.items) item.id, ...change.gone];
     _newest?.heard.addAll(heard);
     _older?.heard.addAll(heard);
+    _opening?.heard.addAll(heard);
+    _newer?.heard.addAll(heard);
     final gone = change.gone.toSet();
     // Those of them pulled back into the agent's input, which no message of
     // theirs comes to take the places of: they leave at once.
@@ -1409,7 +1526,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// as the page's results or those the thread took before say it, but a
   /// take the stream brought meanwhile.
   Future<void> loadOlder() async {
-    if (!state.loaded || state.atStart || state.loadingOlder) return;
+    if (!state.loaded || state.atStart || state.loadingOlder || state.opening) {
+      return;
+    }
     final read = _older = _PageRead();
     state = state.copyWith(loadingOlder: true);
     final ThreadPage page;
@@ -1428,51 +1547,18 @@ class ThreadNotifier extends Notifier<Thread> {
     _older = null;
     _olderAgain.reset();
     _before = page.before;
+    _takeOlder(page, read.heard);
+  }
+
+  /// Takes [page], which comes before what the thread holds, as [loadOlder]
+  /// reads it, or the stretches read at once that meet it ([openAt]), with
+  /// the ids of what the stream brought or took away while it was on its
+  /// way, [heard].
+  void _takeOlder(ThreadPage page, Set<String> heard) {
     _answers.addAll(page.answers);
-    final heard = read.heard;
-    // A page that moved from this chat since the chat took it leaves its
-    // card, whichever of the page and the stream brought its move's line;
-    // the page's take of that card is an old one, and a card the stream
-    // brought as the page came back stays where the thread holds it (S114).
-    final left = _leftIn([...page.items, ...state.items]);
-    final standing = [
-      for (final item in _once(page.items))
-        if (!_isLeft(item, left)) item,
-    ];
-    // Each call but the takes the stream brought while the page was on its
-    // way takes what its result answered it, on this page or another.
-    final had = {
-      for (final item in state.items)
-        if (item is! Asked && item is! Stopped && !_isLeft(item, left))
-          item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
-    };
-    final held = {for (final item in standing) item.id};
-    // The lines of Allow?s that went, and of pages that moved from this
-    // chat, which the thread holds and the page doesn't, take their places
-    // again by their time, among the page's items too: one the stream
-    // brought while the page was on its way belongs where its time puts it,
-    // whichever came first (SPEC §10, S114).
-    final lines = [
-      for (final item in had.values)
-        if (_placedByTime(item) && !held.contains(item.id)) item,
-    ]..sort((a, b) => a.at.compareTo(b.at));
-    final rest = [
-      for (final item in had.values)
-        if (!_placedByTime(item) && !held.contains(item.id)) item,
-    ];
-    final strays = rest.takeWhile(_liveOnly).length;
     final items = _place(
       _withLines(
-        _merge([
-          ..._merge([
-            for (final item in standing)
-              if (had[item.id] case final kept?)
-                kept
-              else if (!heard.contains(item.id))
-                answeredBy(item, _answers),
-          ], rest.sublist(0, strays)),
-          ...rest.skip(strays),
-        ], lines),
+        _pagedBefore(page.items, state.items, heard),
         atStart: page.before == null,
       ),
       _pieces,
@@ -1482,13 +1568,14 @@ class ThreadNotifier extends Notifier<Thread> {
     // where it held, past what such pages brought before what the thread
     // held, as a page that overlaps the one after it repeats some of it:
     // what was drawn from there stays as it was (A64).
+    final had = {for (final item in state.items) item.id};
     final keepsLead = page.lead == null && state.lead != null;
     final untold = keepsLead
         ? {
             ...state.untold,
             ...page.items
                 .map((item) => item.id)
-                .takeWhile((id) => !had.containsKey(id)),
+                .takeWhile((id) => !had.contains(id)),
           }
         : const <String>{};
     state = state.copyWith(
@@ -1509,7 +1596,368 @@ class ThreadNotifier extends Notifier<Thread> {
       untold: untold,
     );
   }
+
+  /// [page]'s items before [items], which a page newer than it began: each
+  /// the thread holds as the thread has it, which the stream keeps fresh,
+  /// and none the stream took away while the page was on its way, [heard].
+  /// The lines no page holds that start [items], kept as the newest page
+  /// started the thread again, take their time among the page's items, and
+  /// so do the lines of Allow?s that went and of pages that moved from this
+  /// chat, wherever [items] held them; such a page's card stays out (S114).
+  /// Each call, the page's and the thread's, takes what its result answered
+  /// it, as the page's results or those the thread took before say it, but
+  /// a take the stream brought meanwhile. The window's own pieces, which
+  /// [_place] puts back, are left out.
+  List<ThreadItem> _pagedBefore(
+    List<ThreadItem> page,
+    List<ThreadItem> items,
+    Set<String> heard,
+  ) {
+    // A page that moved from this chat since the chat took it leaves its
+    // card, whichever of the page and the stream brought its move's line;
+    // the page's take of that card is an old one, and a card the stream
+    // brought as the page came back stays where the thread holds it (S114).
+    final left = _leftIn([...page, ...items]);
+    final standing = [
+      for (final item in _once(page))
+        if (!_isLeft(item, left)) item,
+    ];
+    // Each call but the takes the stream brought while the page was on its
+    // way takes what its result answered it, on this page or another.
+    final had = {
+      for (final item in items)
+        if (item is! Asked && item is! Stopped && !_isLeft(item, left))
+          item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
+    };
+    final held = {for (final item in standing) item.id};
+    // The lines of Allow?s that went, and of pages that moved from this
+    // chat, which the thread holds and the page doesn't, take their places
+    // again by their time, among the page's items too: one the stream
+    // brought while the page was on its way belongs where its time puts it,
+    // whichever came first (SPEC §10, S114).
+    final lines = [
+      for (final item in had.values)
+        if (_placedByTime(item) && !held.contains(item.id)) item,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    final rest = [
+      for (final item in had.values)
+        if (!_placedByTime(item) && !held.contains(item.id)) item,
+    ];
+    final strays = rest.takeWhile(_liveOnly).length;
+    return _merge([
+      ..._merge([
+        for (final item in standing)
+          if (had[item.id] case final kept?)
+            kept
+          else if (!heard.contains(item.id))
+            answeredBy(item, _answers),
+      ], rest.sublist(0, strays)),
+      ...rest.skip(strays),
+    ], lines);
+  }
+
+  /// Opens the thread at the part of the chat around [at] (A106; scroll/p1
+  /// A), as a click on a day it doesn't draw does, or letting go of its
+  /// line further than what it draws: the stretch of the chat's map that
+  /// holds [at], read by its cursor, and the stretches on either side of
+  /// it, at once, and none between (SPEC §12.3, `chat.map`), the history's
+  /// line standing while they come ([Thread.opening]). What they bring
+  /// that meets what the thread holds at its foot joins it, as the pages
+  /// back to it would have; else the thread holds them away from its foot
+  /// ([Thread.far]), and the foot below them, which it keeps following the
+  /// chat at. A part away from the foot it held before goes; one the foot
+  /// holds opens the foot again ([toTheFoot]). One that fails leaves the
+  /// thread as it was, and is reported. Says whether the thread opened
+  /// there, or met it.
+  Future<bool> openAt(DateTime at) async {
+    final stretches = ref.read(chatMapProvider(chat))?.stretches ?? const [];
+    if (thread != null || !state.loaded || stretches.isEmpty) return false;
+    if (state.away) {
+      final foot = state.items.skip(state.drawnEnd).where(_paged).firstOrNull;
+      if (foot != null && !foot.at.isAfter(at)) {
+        toTheFoot();
+        return true;
+      }
+    }
+    final index = math.max(
+      0,
+      stretches.lastIndexWhere((each) => !each.from.isAfter(at)),
+    );
+    final last = stretches.length - 1;
+    // Each with its page's cursor, the newest with none.
+    final around = [
+      for (
+        var each = math.max(0, index - 1);
+        each <= math.min(last, index + 1);
+        each++
+      )
+        if (stretches[each].cursor != null || each == last) stretches[each],
+    ];
+    final read = _opening = _PageRead();
+    _dropOlder();
+    _dropNewer();
+    state = state.copyWith(opening: true);
+    final List<ThreadPage> pages;
+    try {
+      final backend = ref.read(backendProvider);
+      pages = await Future.wait([
+        for (final stretch in around) _pageOf(backend, before: stretch.cursor),
+      ]);
+    } catch (error, stack) {
+      if (ref.mounted && identical(_opening, read)) {
+        _opening = null;
+        state = state.copyWith(opening: false);
+        _failed(error, stack);
+      }
+      return false;
+    }
+    if (!ref.mounted || !identical(_opening, read)) return false;
+    _opening = null;
+    // The stretches read as one page, which says where its turns stand when
+    // its oldest does (K2).
+    final page = ThreadPage(
+      items: [for (final page in pages) ...page.items],
+      before: pages.first.before,
+      answers: {for (final page in pages) ...page.answers},
+      lead: pages.skip(1).fold(pages.first.lead, (lead, page) {
+        return _joined(lead, page.lead);
+      }),
+    );
+    _leaveFar();
+    // They meet the foot where they hold what it holds, or end where the
+    // page before what it holds does.
+    final held = {for (final item in state.items) _taken(item)};
+    if (around.last.cursor == null ||
+        around.last.cursor == _before ||
+        page.items.any((item) => held.contains(_taken(item)))) {
+      // They meet the foot: the thread reads back to them at once.
+      _before = page.before;
+      _takeOlder(page, read.heard);
+      state = state.copyWith(
+        opening: false,
+        pages: state.pages + pages.length - 1,
+      );
+      return true;
+    }
+    _foot = (
+      before: _before,
+      atStart: state.atStart,
+      lead: state.lead,
+      untold: state.untold,
+      pagesWithoutStart: state.pagesWithoutStart,
+    );
+    _before = page.before;
+    _readTo = around.last.cursor;
+    _answers.addAll(page.answers);
+    final onPage = {for (final item in page.items) item.id};
+    final items = _place(
+      _withLines(
+        _pagedBefore(page.items, state.items, read.heard),
+        atStart: page.before == null,
+      ),
+      _pieces,
+    );
+    final far = {
+      for (final item in items)
+        if (onPage.contains(item.id)) item.id,
+    };
+    if (far.isEmpty) {
+      state = state.copyWith(opening: false);
+      return false;
+    }
+    // What's read away from the foot is read as the thread reads its
+    // oldest page: the pages before a turn's start it tells count, from the
+    // oldest of them, as each read back to it would (K2).
+    final drawn = items.sublist(
+      0,
+      items.lastIndexWhere((item) => far.contains(item.id)) + 1,
+    );
+    final start = _startOf(drawn);
+    state = state.copyWith(
+      items: items,
+      far: far,
+      openings: state.openings + 1,
+      opening: false,
+      atStart: page.before == null,
+      loadingOlder: false,
+      loadingNewer: false,
+      pages: state.pages + pages.length,
+      lead: page.lead,
+      untold: const {},
+      pagesWithoutStart: start == null
+          ? pages.length
+          : math.max(
+              0,
+              pages.indexWhere(
+                (page) => page.items.any((item) => item.id == start),
+              ),
+            ),
+    );
+    return true;
+  }
+
+  /// Drops the part of the chat the thread opens at, if one is on its way,
+  /// as you go to one it draws meanwhile: it doesn't take that one's place
+  /// when it comes (A106).
+  void stopOpening() {
+    if (!ref.mounted || _opening == null) return;
+    _opening = null;
+    state = state.copyWith(opening: false);
+  }
+
+  /// Whether [item] is of what pages hold, which the window's own pieces and
+  /// what only the live tail brings are not.
+  static bool _paged(ThreadItem item) =>
+      !_liveOnly(item) && item is! Asked && item is! Stopped;
+
+  /// Reads the page after what's read away from the foot (A106), as you
+  /// scroll down to it: the next stretch of the chat's map, by its cursor,
+  /// the newest by none. Its items come after what's read there, each the
+  /// thread holds as it has it, and before the foot; once they meet the
+  /// foot, or it is the newest page, what's read reaches the foot again,
+  /// and the thread draws it and follows the chat there. One that fails
+  /// waits as an older page does ([_Again]), and is read again the next
+  /// time after that.
+  Future<void> loadNewer() async {
+    if (!state.away || state.loadingNewer || state.opening) return;
+    final stretches = ref.read(chatMapProvider(chat))?.stretches ?? const [];
+    final cursor = _cursorAfter(stretches);
+    final read = _newer = _PageRead();
+    state = state.copyWith(loadingNewer: true);
+    final ThreadPage page;
+    try {
+      page = await _pageOf(ref.read(backendProvider), before: cursor);
+    } catch (_) {
+      // It stays on its way, as the thread reads it, until its wait ends.
+      if (ref.mounted && identical(_newer, read)) {
+        _newerAgain.after(() {
+          if (identical(_newer, read)) _dropNewer();
+        });
+      }
+      rethrow;
+    }
+    if (!ref.mounted || !identical(_newer, read) || !state.away) return;
+    _newer = null;
+    _newerAgain.reset();
+    _answers.addAll(page.answers);
+    final end = state.drawnEnd;
+    final far = state.items.sublist(0, end);
+    final foot = state.items.sublist(end);
+    final inFar = {for (final item in far) item.id};
+    final fresh = [
+      for (final item in _once(page.items))
+        if (!inFar.contains(item.id)) item,
+    ];
+    final atFoot = {for (final item in foot) _taken(item)};
+    final meets =
+        cursor == null ||
+        cursor == _foot?.before ||
+        fresh.any((item) => atFoot.contains(_taken(item)));
+    // Each call read away from the foot takes what its result answered it
+    // on this page too, but a take the stream brought meanwhile.
+    final items = _place(
+      _withLines([
+        for (final item in far)
+          read.heard.contains(item.id) ? item : answeredBy(item, _answers),
+        ..._pagedBefore(fresh, foot, read.heard),
+      ], atStart: state.atStart),
+      _pieces,
+    );
+    if (meets) {
+      final footAt = _foot;
+      _foot = null;
+      _readTo = null;
+      state = state.copyWith(
+        items: items,
+        far: const {},
+        loadingNewer: false,
+        pages: state.pages + 1,
+        lead: _joined(_joined(state.lead, page.lead), footAt?.lead),
+      );
+      return;
+    }
+    _readTo = cursor;
+    final onPage = {for (final item in fresh) item.id};
+    state = state.copyWith(
+      items: items,
+      far: {
+        ...state.far,
+        for (final item in items)
+          if (onPage.contains(item.id)) item.id,
+      },
+      loadingNewer: false,
+      pages: state.pages + 1,
+      lead: _joined(state.lead, page.lead),
+    );
+  }
+
+  /// The cursor of the stretch after the newest that the part away from the
+  /// foot read, by the chat's [stretches]: as its cursor finds it, else the
+  /// first that began after the newest item read there; none for the
+  /// newest, whose page is the newest.
+  String? _cursorAfter(List<MapStretch> stretches) {
+    final read = _readTo == null
+        ? -1
+        : stretches.indexWhere((each) => each.cursor == _readTo);
+    final int next;
+    if (read >= 0) {
+      next = read + 1;
+    } else {
+      final newest = state.items
+          .take(state.drawnEnd)
+          .where(_paged)
+          .lastOrNull
+          ?.at;
+      next = newest == null
+          ? -1
+          : stretches.indexWhere((each) => each.from.isAfter(newest));
+    }
+    return next >= 0 && next < stretches.length ? stretches[next].cursor : null;
+  }
+
+  /// Opens the thread's foot again, as the jump to the latest does while
+  /// it holds a part of the chat away from it (A106): that part goes, and
+  /// the thread holds what it kept following at its foot, read as it was.
+  void toTheFoot() {
+    if (!ref.mounted) return;
+    _opening = null;
+    _leaveFar();
+    if (state.opening) state = state.copyWith(opening: false);
+  }
+
+  /// Leaves the part of the chat away from the foot that the thread holds,
+  /// if it holds one: it holds what it kept at its foot, which begins and
+  /// reads on as it did there ([_foot]).
+  void _leaveFar() {
+    if (!state.away) return;
+    final foot = _foot;
+    _foot = null;
+    _readTo = null;
+    _dropOlder();
+    _dropNewer();
+    if (foot != null) _before = foot.before;
+    state = state.copyWith(
+      items: _place(state.items.sublist(state.drawnEnd), _pieces),
+      far: const {},
+      openings: state.openings + 1,
+      atStart: foot?.atStart,
+      lead: foot == null ? state.lead : foot.lead,
+      untold: foot?.untold,
+      pagesWithoutStart: foot?.pagesWithoutStart,
+      pages: state.pages + 1,
+    );
+  }
 }
+
+/// Where the foot of a chat's thread stands in its history while the thread
+/// holds a part away from it (A106): as [Thread] has it there.
+typedef _Foot = ({
+  String? before,
+  bool atStart,
+  PageLead? lead,
+  Set<String> untold,
+  int pagesWithoutStart,
+});
 
 /// Where the turns stand as [lead]'s page begins, with the calls of yours
 /// that [newer]'s page names too, which hold for the whole thread; null when

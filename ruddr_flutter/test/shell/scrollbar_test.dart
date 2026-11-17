@@ -70,8 +70,9 @@ const _months = [
 ];
 
 /// [items]' map as the server cuts it (S119): a stretch a page of
-/// [pageSize], cut from the newest, the oldest first, each its bubbles;
-/// and where each day starts.
+/// [pageSize], cut from the newest, the oldest first, each its bubbles and
+/// its page's cursor as the fake backend reads it, the newest none; and
+/// where each day starts.
 ChatMap mapOf(List<ThreadItem> items, {int pageSize = 50}) {
   final stretches = <MapStretch>[];
   final cuts = <int>[];
@@ -84,7 +85,12 @@ ChatMap mapOf(List<ThreadItem> items, {int pageSize = 50}) {
     final page = items.sublist(start, end);
     starts.add(start);
     stretches.add(
-      MapStretch(from: page.first.at, to: page.last.at, messages: page.length),
+      MapStretch(
+        cursor: end == items.length ? null : '$end',
+        from: page.first.at,
+        to: page.last.at,
+        messages: page.length,
+      ),
     );
     start = end;
   }

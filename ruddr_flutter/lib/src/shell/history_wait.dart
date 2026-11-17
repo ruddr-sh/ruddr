@@ -13,7 +13,8 @@ import 'time.dart';
 /// Why a chat's history is still on its way, as the app tells it cheaply
 /// (L100).
 enum HistoryWait {
-  /// The newest page is on its way.
+  /// The newest page is on its way, or the part of the chat the thread
+  /// opens at (A106).
   reading,
 
   /// The newest page failed, and is asked for again at the thread's
@@ -36,8 +37,9 @@ const onItsWayAfter = Duration(milliseconds: 500);
 /// What, if anything, keeps [thread]'s history on its way, the first that
 /// holds of: its stream reconnecting, a failed read waiting to be asked
 /// again, the thread reading back while [readsBack], and its newest page on
-/// its way, or the page before what it holds while [readsOlder], as you
-/// scrolled up to its top for it (L104); none once it ended.
+/// its way, the part of the chat it opens at far from what it holds (A106),
+/// or the page before what it holds while [readsOlder], as you scrolled up
+/// to its top for it (L104); none once it ended.
 HistoryWait? historyWaitOf(
   Thread thread, {
   required bool readsBack,
@@ -47,7 +49,7 @@ HistoryWait? historyWaitOf(
   Thread(reconnecting: true) => HistoryWait.reconnecting,
   Thread(retryAt: _?) => HistoryWait.server,
   _ when readsBack => HistoryWait.readingBack,
-  Thread(loaded: false) => HistoryWait.reading,
+  Thread(loaded: false) || Thread(opening: true) => HistoryWait.reading,
   _ when readsOlder => HistoryWait.reading,
   _ => null,
 };

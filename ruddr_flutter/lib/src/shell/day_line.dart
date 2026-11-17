@@ -54,7 +54,9 @@ double _weightOf(int rank) => 1 / (rank + 1.4);
 /// keeps it, and a day underlines as you rest on it; a click on a day goes
 /// to it ([onDay]). Dragging the stretch on screen scrolls there ([onDrag]),
 /// the day and time beside it as [timeAt] tells them, and letting go opens
-/// the thread there ([onLetGo]). On the [phone], only a handle shows over
+/// the thread there ([onLetGo]): each told where the stretch stands in what
+/// the line measures, and when that is by the line's own days, where it
+/// stands among them. On the [phone], only a handle shows over
 /// it, as a fling brings it, and the line with its days while you drag it.
 class DayLine extends StatefulWidget {
   const DayLine({
@@ -76,12 +78,13 @@ class DayLine extends StatefulWidget {
 
   final DateTime now;
 
-  /// When the message at [at] in what the line measures came.
-  final DateTime? Function(double at) timeAt;
+  /// When the message at [at] in what the line measures came, [onTheLine]
+  /// by where it stands among the line's days.
+  final DateTime? Function(double at, DateTime? onTheLine) timeAt;
 
   final ValueChanged<LineDay> onDay;
   final ValueChanged<double> onDrag;
-  final ValueChanged<double> onLetGo;
+  final void Function(double at, DateTime? onTheLine) onLetGo;
   final bool phone;
 
   /// How far in from the thread's top and foot the line runs (`.tl`).
@@ -202,7 +205,13 @@ class _DayLineState extends State<DayLine> {
 
     // Beside the stretch you drag, the day and time it stands at; beside
     // the phone's handle, the day, as it comes (page 18, 2 on the phone).
-    final label = switch ((dragging || phone, widget.timeAt(at))) {
+    final label = switch ((
+      dragging || phone,
+      widget.timeAt(at, switch (dragLine) {
+        final line? => layout.timeOf(line, widget.now),
+        null => null,
+      }),
+    )) {
       (true, final time?) => _Label(
         day: phone ? dayNameLabel(time, widget.now) : null,
         time: phone ? null : buildLabel(time, widget.now),
@@ -250,6 +259,9 @@ class _DayLineState extends State<DayLine> {
             for (final (index, y) in layout.tops.indexed) name(index, y),
           if (shown > 0 || dragging)
             Positioned(
+              // Known by its key, so that the line coming in before it as
+              // the phone's handle is dragged leaves its drag alone (A106).
+              key: const ValueKey('stretch'),
               right: 0,
               width: phone ? 12 : DayLine.band,
               top:
@@ -306,7 +318,9 @@ class _DayLineState extends State<DayLine> {
     final layout = _layout;
     widget.edge.dragging = false;
     setState(() => _dragLine = null);
-    if (line != null && layout != null) widget.onLetGo(layout.atOf(line));
+    if (line != null && layout != null) {
+      widget.onLetGo(layout.atOf(line), layout.timeOf(line, widget.now));
+    }
   }
 }
 
@@ -375,6 +389,28 @@ class _Layout {
     final span = ends[index + 1] - ends[index];
     final share = span <= 0 ? 0.0 : (at - ends[index]) / span;
     return tops[index] + clampDouble(share, 0, 1) * rooms[index];
+  }
+
+  /// When what [line], from the line's top, stands for came, by the days:
+  /// its share of its unit's room, of the time from the unit's first day
+  /// to the next unit's, or to [now] in the last.
+  DateTime? timeOf(double line, DateTime now) {
+    if (units.isEmpty) return null;
+    final index = _unitOn(line);
+    final share = rooms[index] <= 0
+        ? 0.0
+        : clampDouble((line - tops[index]) / rooms[index], 0, 1);
+    final from = units[index].first.at;
+    final to = index + 1 < units.length ? units[index + 1].first.at : now;
+    return to.isAfter(from) ? from.add(to.difference(from) * share) : from;
+  }
+
+  /// The unit [line], from the line's top, stands in.
+  int _unitOn(double line) {
+    for (var at = units.length - 1; at >= 0; at--) {
+      if (line >= tops[at]) return at;
+    }
+    return 0;
   }
 
   /// What [line], from the line's top, stands for.

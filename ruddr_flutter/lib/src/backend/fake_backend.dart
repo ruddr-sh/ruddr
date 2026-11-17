@@ -159,6 +159,10 @@ class FakeBackend implements Backend {
   /// once taken.
   final threadReadsWait = <ChatId, Future<void>>{};
 
+  /// The cursor each read of a chat's thread was asked for with, in order,
+  /// by chat: null for its newest page.
+  final pagesAsked = <ChatId, List<String?>>{};
+
   /// The folders that are there besides the chats', where an agent can start.
   final Set<String> folders;
 
@@ -371,6 +375,7 @@ class FakeBackend implements Backend {
 
   @override
   Future<ThreadPage> page(ChatId chat, {String? before}) async {
+    (pagesAsked[chat] ??= []).add(before);
     if (threadReadsWait.remove(chat) case final wait?) await wait;
     // Queued messages are live only, never on a page, and so are the lines
     // only the live tail brings (SPEC §12.3).
