@@ -12,29 +12,37 @@ import 'team.dart';
 import 'time.dart';
 
 /// The dot a list row carries for [chat], as [ChatAvatar] draws it and the
-/// row's name is bold beside it: a stop or an Allow? in its team, once it
-/// reaches you, then news that needs you ([newsIn]); null when none.
-AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) =>
-    (chat.members.isEmpty
-        ? teamMarkOf(chat, const [])
-        : ref.watch(
-            chatsProvider.select(
-              (chats) =>
-                  teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
-            ),
-          )) ??
-    (ref.watch(chatNewsProvider(chat.id)) ? AvatarMark.need : null);
+/// row's name is bold beside it: a stop in its team, once it reaches you,
+/// for as long as its agent is stopped, then what came since you last saw
+/// the chat that needs you, an Allow? among it ([newsIn]), which seeing
+/// the chat clears whatever still waits (L158); null when none.
+AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
+  final stopped =
+      (chat.members.isEmpty
+          ? teamMarkOf(chat, const [])
+          : ref.watch(
+              chatsProvider.select(
+                (chats) =>
+                    teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
+              ),
+            )) ==
+      AvatarMark.stop;
+  if (stopped) return AvatarMark.stop;
+  return ref.watch(chatNewsProvider(chat.id)) ? AvatarMark.need : null;
+}
 
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while it works or runs a command it left in the background, quiet once
 /// it has worked 10 minutes with nothing new and nothing running, faded and
 /// still while it is paused (the shell page, pauseone, note 2), and, with
-/// [dot], marked when it needs you or stopped: an Allow? or a stop, and
-/// news that needs you, a decision waiting on you or an answer to a message
-/// of yours, until you see the chat (round 2 of design page 2, rlist 4 to
-/// 7; [newsIn]); a mere update marks nothing. A coordinator's dot speaks
-/// for its team too: a member's stop or Allow? once it reaches you, as
-/// Needs you lists it, or a member's news, marks it. Without [dot], [need]
+/// [dot], marked when it stopped, for as long as it is, or with news that
+/// needs you, until you see the chat, whatever still waits there: an
+/// Allow?, a decision waiting on you, an answer to a message of yours or a
+/// thread's reply that came since you last saw it (round 2 of design page
+/// 2, rlist 4 to 7; L158; [rowMarkOf], [newsIn]); a mere update marks
+/// nothing. A coordinator's dot speaks for its team too: a member's stop
+/// once it reaches you, as Needs you lists it, or a member's news since you
+/// saw its chat or the coordinator's, marks it. Without [dot], [need]
 /// marks it, as a row of Needs you whose count its agent changed, and,
 /// with [waits], a ring a pick of its model or effort waiting for its turn's
 /// end, as its header's avatar has (picker.md).

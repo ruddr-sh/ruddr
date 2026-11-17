@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/news.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -12,16 +13,22 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
+import '../support/thread_fixtures.dart';
 import 'chat_avatar_test.dart' show avatarOf;
+import 'needs_you_test.dart' show needsShown;
 
 // When you see a chat, for the list's dot, in round 2 of design page 2
 // (round2.html, rlist 4 and 5; A67b's review): a chat shows only while its
 // thread is on screen, in a window that has the focus or a phone in front,
 // and the server hears it as it shows and as it stops showing, however it
-// stops. News that comes while it doesn't show marks it.
+// stops. News that comes while it doesn't show marks it, and a sight
+// clears it, whatever still waits there, which Needs you holds (L158): an
+// Allow?, a decision, a thread's reply, a member's news; a stop keeps its
+// dot while its agent is stopped.
 
 /// A wide window, for a decision docked beside the chat.
 const wideWindow = Size(1600, 900);
@@ -36,6 +43,25 @@ List<Chat> briefAnswered(List<Chat> chats, DateTime at) => [
   for (final chat in chats)
     chat.id == DecisionsPage.brief.id ? chat.copyWith(answeredAt: at) : chat,
 ];
+
+/// [chats] with chat [id] as [change] makes it.
+List<Chat> changed(
+  List<Chat> chats,
+  ChatId id,
+  Chat Function(Chat chat) change,
+) => [for (final chat in chats) chat.id == id ? change(chat) : chat];
+
+/// Retry fix's second Allow?, asked at 14:35.
+final tagAllow = Approval(
+  id: 'tag',
+  summary: 'git push origin v1.2.0',
+  requestedAt: DateTime(2026, 11, 6, 14, 35),
+  tool: 'Bash',
+);
+
+/// The line Design pages' row says while A context with no window has
+/// news.
+const contextLine = 'Thread · A context with no window: coordinator replied';
 
 void main() {
   group('Given Brief open in the desktop window, which has the focus,', () {
@@ -276,4 +302,277 @@ void main() {
       expect(avatarOf(tester, 'Brief · herdr').mark, AvatarMark.need);
     },
   );
+
+  group(
+    'Given Retry fix in a desktop window, its agent asking an Allow? since 14:25, Retry fix never opened,',
+    () {
+      late DateTime now;
+      late FakeBackend backend;
+
+      setUp(() {
+        now = DateTime(2026, 11, 6, 14, 30);
+        backend = FakeBackend(
+          chats: [ChatState.retryFix, ChatState.triage],
+          clock: Clock(() => now),
+        );
+      });
+
+      Future<void> start(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+      }
+
+      testWidgets('when you open Retry fix at 14:30, and then Triage, '
+          "then Retry fix's avatar carries no dot.", (tester) async {
+        await start(tester);
+
+        await showChat(tester, ChatState.retryFix.id);
+        await showChat(tester, ChatState.triage.id);
+        await settle(tester);
+
+        expect(avatarOf(tester, 'Retry fix · pebble_sync').mark, isNull);
+      });
+
+      testWidgets('when you open Retry fix at 14:30, and then Triage, '
+          'then Needs you still lists its Allow?.', (tester) async {
+        await start(tester);
+
+        await showChat(tester, ChatState.retryFix.id);
+        await showChat(tester, ChatState.triage.id);
+        await settle(tester);
+
+        expect(needsShown(tester), [
+          'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
+        ]);
+      });
+
+      testWidgets(
+        'when you open Retry fix at 14:30, and then Triage, and its agent asks another Allow? at 14:35, '
+        "then Retry fix's avatar carries the dot of what needs you.",
+        (tester) async {
+          await start(tester);
+          await showChat(tester, ChatState.retryFix.id);
+          await showChat(tester, ChatState.triage.id);
+          await settle(tester);
+
+          now = DateTime(2026, 11, 6, 14, 35);
+          backend.chats = changed(
+            backend.chats,
+            ChatState.retryFix.id,
+            (chat) => chat.copyWith(approvals: [...chat.approvals, tagAllow]),
+          );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(
+            avatarOf(tester, 'Retry fix · pebble_sync').mark,
+            AvatarMark.need,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you open Retry fix at 14:30, and then Triage, its agent asks another Allow? at 14:35, '
+        'and you open Retry fix again at 14:40, and then Triage, '
+        "then Retry fix's avatar carries no dot.",
+        (tester) async {
+          await start(tester);
+          await showChat(tester, ChatState.retryFix.id);
+          await showChat(tester, ChatState.triage.id);
+          await settle(tester);
+          now = DateTime(2026, 11, 6, 14, 35);
+          backend.chats = changed(
+            backend.chats,
+            ChatState.retryFix.id,
+            (chat) => chat.copyWith(approvals: [...chat.approvals, tagAllow]),
+          );
+          await deliver(tester);
+          await settle(tester);
+
+          now = DateTime(2026, 11, 6, 14, 40);
+          await showChat(tester, ChatState.retryFix.id);
+          await showChat(tester, ChatState.triage.id);
+          await settle(tester);
+
+          expect(avatarOf(tester, 'Retry fix · pebble_sync').mark, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given P3 waiting on you in Brief in a desktop window, Brief never opened,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(decisions: [DecisionsPage.p3]),
+      );
+
+      Future<void> start(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+        await readDecisions(tester);
+      }
+
+      testWidgets('when you open Brief, and then Design pages, '
+          "then Brief's avatar carries no dot.", (tester) async {
+        await start(tester);
+
+        await showChat(tester, DecisionsPage.brief.id);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await settle(tester);
+
+        expect(avatarOf(tester, 'Brief · herdr').mark, isNull);
+      });
+
+      testWidgets('when you open Brief, and then Design pages, '
+          'then Needs you still lists P3.', (tester) async {
+        await start(tester);
+
+        await showChat(tester, DecisionsPage.brief.id);
+        await showChat(tester, DecisionsPage.designPages.id);
+        await settle(tester);
+
+        expect(
+          needsShown(tester),
+          contains(
+            'Brief · herdr | 4 h | Decision · ${DecisionsPage.p3Question} | 1',
+          ),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Design pages in a desktop window, its agent's reply in A context with no window at 15:21, Design pages never opened,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [
+            Threaded.chat.copyWith(newsThread: Threaded.context),
+            ChatState.triage,
+          ],
+          clock: Clock(() => Threaded.at(15, 30)),
+        ),
+      );
+
+      Future<void> start(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+      }
+
+      testWidgets('when you open Design pages at 15:30, and then Triage, '
+          "then Design pages' avatar carries no dot.", (tester) async {
+        await start(tester);
+
+        await showChat(tester, Threaded.chat.id);
+        await showChat(tester, ChatState.triage.id);
+        await settle(tester);
+
+        expect(avatarOf(tester, 'Design pages · herdr').mark, isNull);
+      });
+
+      testWidgets('when you open Design pages at 15:30, and then Triage, '
+          'then its row still says A context with no window has news.', (
+        tester,
+      ) async {
+        await start(tester);
+
+        await showChat(tester, Threaded.chat.id);
+        await showChat(tester, ChatState.triage.id);
+        await settle(tester);
+
+        expect(
+          find.descendant(
+            of: find.byType(ChatRow),
+            matching: find.text(contextLine),
+          ),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Search's team in a desktop window, its implementer answering a message of yours at 14:20, neither chat ever opened,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [
+            TeamState.teamOf(ChatState.search, [TeamState.implementer]),
+            TeamState.implementer.copyWith(
+              answeredAt: DateTime(2026, 11, 6, 14, 20),
+            ),
+            ChatState.triage,
+          ],
+          clock: Clock(() => DateTime(2026, 11, 6, 14, 30)),
+        ),
+      );
+
+      testWidgets('when you open Search at 14:30, and then Triage, '
+          "then Search's avatar carries no dot.", (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+        await showChat(tester, ChatState.search.id);
+        await showChat(tester, ChatState.triage.id);
+        await settle(tester);
+
+        expect(avatarOf(tester, 'Search · Larch').mark, isNull);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Search open in a desktop window, its team's implementer at rest, "
+    'when the implementer answers a message of yours, '
+    "then Search's avatar carries no dot while Search shows.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [
+          TeamState.teamOf(ChatState.search, [TeamState.implementer]),
+          TeamState.implementer,
+          ChatState.triage,
+        ],
+      );
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      backend.chats = changed(
+        backend.chats,
+        TeamState.implementer.id,
+        (chat) => chat.copyWith(answeredAt: ChatState.drawnAt),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(avatarOf(tester, 'Search · Larch').mark, isNull);
+    },
+  );
+
+  testWidgets('Given Search in a desktop window, its agent stopped, '
+      'when you open Search, and then Triage, '
+      "then Search's avatar still carries the dot of a stop.", (tester) async {
+    final backend = FakeBackend(
+      chats: [
+        ChatState.search.copyWith(state: AgentState.stopped),
+        ChatState.triage,
+      ],
+    );
+    setDesktopDrawingSize(tester);
+    await pumpApp(tester, backend: backend, frame: FakeFrame());
+
+    await showChat(tester, ChatState.search.id);
+    await showChat(tester, ChatState.triage.id);
+    await settle(tester);
+
+    expect(avatarOf(tester, 'Search · Larch').mark, AvatarMark.stop);
+  });
 }

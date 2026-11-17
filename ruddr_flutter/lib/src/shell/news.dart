@@ -180,11 +180,17 @@ final chatSeenProvider = Provider<void>((ref) {
 });
 
 /// Whether [chat]'s team has news that needs you as [chats] and [decisions]
-/// have it (round 2, rlist 4 to 7): for the chat or a member's, a decision
-/// waiting on you since after you last saw that chat, or an answer to a
-/// message of yours since then, or a thread's news until you read it
-/// (threads.md, *The list's dot*). A chat you never saw has news for any. The
-/// chat [shown], which you see, has none of its own. An Allow? or a stop
+/// have it (round 2, rlist 4 to 7): for the chat or a member's, since you
+/// last saw that chat, an answer to a message of yours, a decision that
+/// came to wait on you, an Allow? that came, once it reaches you, or its
+/// agent's message in the thread its row names (threads.md, *The list's
+/// dot*). Seeing the chat clears it, whatever still waits there, which
+/// Needs you holds (the owner, 2026-11-17; decisions.md; L158). A member's
+/// counts since the later of when you saw its chat and its coordinator's,
+/// so that seeing the coordinator's clears it; its Allow? counts from its
+/// request, as nothing tells when its forward came. A chat you never saw
+/// has news for any. The chat [shown], which you see, has none of its own,
+/// and while a coordinator's shows, its members' are none either. A stop
 /// marks a chat apart ([teamMarkOf]).
 bool newsIn(
   Chat chat,
@@ -192,18 +198,24 @@ bool newsIn(
   List<Decision>? decisions, {
   ChatId? shown,
 }) {
+  if (chat.id == shown) return false;
   final team = [chat, ...membersOf(chat, chats)];
   for (final each in team) {
     if (each.id == shown) continue;
-    bool after(DateTime? at) {
-      final seen = each.seenAt;
-      return seen == null || at == null || at.isAfter(seen);
-    }
+    final member = each.id != chat.id;
+    final seen = member ? _later(each.seenAt, chat.seenAt) : each.seenAt;
+    bool after(DateTime? at) => seen == null || at == null || at.isAfter(seen);
 
     if (each.answeredAt case final answered? when after(answered)) {
       return true;
     }
-    if (each.newsThread != null) return true;
+    if (each.newsThread case final thread? when after(thread.agentAt)) {
+      return true;
+    }
+    final approvals = member ? each.approvalsReachingYou : each.approvals;
+    if (approvals.any((approval) => after(approval.requestedAt))) {
+      return true;
+    }
     for (final decision in decisions ?? const <Decision>[]) {
       if (decision.chat == each.id &&
           decision.needsYou &&
@@ -213,6 +225,13 @@ bool newsIn(
     }
   }
   return false;
+}
+
+/// The later of [one] and [other], either when the other is null.
+DateTime? _later(DateTime? one, DateTime? other) {
+  if (one == null) return other;
+  if (other == null) return one;
+  return one.isAfter(other) ? one : other;
 }
 
 /// Whether chat [ChatId]'s team has news that needs you ([newsIn]), as the

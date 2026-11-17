@@ -59,11 +59,14 @@ String teamNameOf(Chat member, [Chat? coordinator]) =>
         ?.name ??
     member.name;
 
-/// The dot [chat]'s avatar carries for it and its [members]: the stop of any
-/// of them, else an Allow? any of them waits on. A member speaks for its
-/// team only once its stop or an Allow? of its reaches you, as Needs you
-/// lists it (shell.md, *Needs you is what blocks*); its own avatar, as the
-/// team strip draws it, shows it blocked either way.
+/// What blocks [chat] and its [members]: the stop of any of them, else an
+/// Allow? any of them waits on, for as long as it waits, as the team strip
+/// marks a member's avatar. A member speaks for its team only once its
+/// stop or an Allow? of its reaches you, as Needs you lists it (shell.md,
+/// *Needs you is what blocks*); its own avatar, as the team strip draws
+/// it, shows it blocked either way. A list row's dot takes only its stop
+/// from it: an Allow? dots the row as news, until you see the chat
+/// ([rowMarkOf], L158).
 AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
   final team = [
     chat,
