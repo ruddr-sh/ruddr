@@ -361,7 +361,12 @@ the chat ends; anything else is refused as `unauthorized`. A start makes a membe
 `coordinatorChatId` and `memberName`, launched as a child of its
 coordinator's terminal that outlives it, in the role's agent, model and
 effort, the role's body its own instructions and the task its first message
-(§19), in the coordinator's folder or the branch's worktree. Its name is
+(§19), typed as the coordinator's mail, from its terminal, as a send is
+(S120): its chat draws it as the coordinator's, and its answer is none to you.
+A chat you start keeps its first message as yours. A migration counted the
+answers members held from before as seen, once: each member's `seenAt` its
+`answeredAt` where it was older. It starts in the coordinator's folder or the
+branch's worktree. Its name is
 `--name`, else the role, numbered when taken (`implementer-2`), unique in the
 team, a start still pending included, and one whose answer hc lost until
 hc shows its terminal. Teams are one level: a member starts

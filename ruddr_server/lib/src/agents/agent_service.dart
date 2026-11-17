@@ -1743,12 +1743,17 @@ final class AgentService {
   /// Starts [request]'s agent as a member of [coordinatorChatId]'s team,
   /// named [name] there (SPEC §19, §20): a child of the coordinator's
   /// terminal, [parent], that outlives it, and of which hc types no notes
-  /// into it. Otherwise as [launch], whose refusals it shares.
+  /// into it. With [asMail], [request]'s task is the coordinator's mail
+  /// (S120): typed as from [parent], as `ruddr agent send` types one (§20),
+  /// so its chat draws it as the coordinator's and its answer is none to
+  /// you; without it, the task is yours. Otherwise as [launch], whose
+  /// refusals it shares.
   Future<AgentView> launchMember(
     LaunchRequest request, {
     required int coordinatorChatId,
     required String name,
     required String parent,
+    bool asMail = false,
   }) async => (await _launch(
     request,
     member: (
@@ -1757,6 +1762,7 @@ final class AgentService {
       parent: parent,
       role: null,
     ),
+    taskFrom: asMail ? parent : null,
   )).agent;
 
   /// Brings [request]'s session in as a member of [coordinatorChatId]'s
@@ -1941,12 +1947,14 @@ final class AgentService {
   /// [request]'s launch, or its session's bring-in: [onChat] hears of the
   /// chat once it stands, with how the session is coming; [waiting], a
   /// session that runs elsewhere comes in once it can, as [beginBringIn]
-  /// has it.
+  /// has it. [taskFrom] is the terminal its task comes from, for hc's
+  /// wrapper (§9.4); null for yours.
   Future<({BringInOutcome outcome, AgentView agent})> _launch(
     LaunchRequest request, {
     _Member? member,
     _OnChat? onChat,
     bool waiting = false,
+    String? taskFrom,
   }) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
@@ -2147,7 +2155,8 @@ final class AgentService {
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6), its images saved in the chat's folder,
-    // each path on a line of its own after its words (S72).
+    // each path on a line of its own after its words (S72); a coordinator's
+    // typed as its mail, as from its terminal (S120).
     if ((request.task?.isNotEmpty ?? false) || firstImages.isNotEmpty) {
       try {
         await _hold(
@@ -2156,6 +2165,7 @@ final class AgentService {
             request.task ?? '',
             firstImages.isEmpty ? const [] : _saveImages(chat.id!, firstImages),
           ),
+          caller: taskFrom,
         );
       } on Object {
         _launching.remove(chat.id);

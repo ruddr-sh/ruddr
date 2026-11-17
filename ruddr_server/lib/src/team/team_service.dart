@@ -69,8 +69,9 @@ final class TeamService {
   )).name;
 
   /// Starts a member of the caller's team in [role], on the role's agent
-  /// with its model and effort, with [task] as its first message, in the
-  /// caller's folder or in the worktree of [worktree]. Its name is [name],
+  /// with its model and effort, with [task] as its first message, the
+  /// caller's mail as [send] types one (S120), in the caller's folder or in
+  /// the worktree of [worktree]. Its name is [name],
   /// else the role, numbered when taken (`implementer-2`). Returns it, and
   /// the member's chat.
   ///
@@ -135,6 +136,8 @@ final class TeamService {
         coordinatorChatId: team,
         name: chosen,
         parent: caller.agent.id,
+        // Your coordinator's words, as `agent send` types them (S120).
+        asMail: true,
       );
       return (name: chosen, chatId: member.chatId);
     } finally {
