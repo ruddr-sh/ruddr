@@ -424,7 +424,8 @@ Object newThreadDraft(ChatId chat) => ('new thread', chat);
 /// page 11, lane B; threads.md, *The panel is a page's margin*): on the
 /// margin's ground, the cards in every list's three groups, a thread given
 /// the whole panel in their place; and the box that starts one at the
-/// foot.
+/// foot. A chat with no thread yet has the margin's ground alone over its
+/// box, no group's head on it (L159).
 class ChatThreads extends ConsumerWidget {
   const ChatThreads({super.key, required this.chat});
 
@@ -1381,7 +1382,9 @@ class _TitleField extends StatelessWidget {
 /// threads.md, *A thread starts from a message, or from nothing*): a title
 /// row you can leave empty over the one message box (A70); Enter in the
 /// title goes to the message, and Enter there starts the thread, titled,
-/// or named by your first words, which then shows whole in its card.
+/// or named by your first words, which then shows whole in its card. In a
+/// chat with no thread yet, it takes the cursor as it shows, since nothing
+/// else stands in the panel (threads/p8 A, L159).
 class NewThreadBox extends HookConsumerWidget {
   const NewThreadBox({super.key, required this.chat});
 
@@ -1393,6 +1396,18 @@ class NewThreadBox extends HookConsumerWidget {
     final title = useTextEditingController();
     final titleFocus = useFocusNode();
     final box = useFocusNode();
+    final none = ref.watch(
+      chatThreadsProvider(
+        chat,
+      ).select((threads) => threads.value?.isEmpty ?? false),
+    );
+    useEffect(() {
+      if (!none) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (box.context != null) box.requestFocus();
+      });
+      return null;
+    }, [chat, none]);
     final panel = ref.read(sidePanelProvider.notifier);
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),

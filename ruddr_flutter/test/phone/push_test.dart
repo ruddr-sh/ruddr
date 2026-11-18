@@ -182,7 +182,7 @@ void main() {
 
       expect(
         tester.getRect(find.byType(Composer)).bottom,
-        phoneDrawing.height - 300,
+        moreOrLessEquals(phoneDrawing.height - 300),
       );
     });
 

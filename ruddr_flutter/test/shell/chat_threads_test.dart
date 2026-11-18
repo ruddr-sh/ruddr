@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
@@ -15,6 +16,7 @@ import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import '../support/app.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
@@ -24,7 +26,8 @@ import 'reopen_view_test.dart' show clickReopen;
 
 // A chat's threads (design page 11, lane B; threads.md; A84): each one line
 // in the chat under what started it, its dot for a reply you haven't read;
-// the chat's third door counting those waiting on you; the panel as a
+// the chat's third door, in every chat, counting those waiting on you, and
+// with no thread yet opening on the box alone (L159); the panel as a
 // page's margin in three groups, Waiting on you open, Answered at its line
 // until rested on, a thread whole in its card or given the whole panel,
 // Resolve; a new thread from the panel's box or from a message's Reply in
@@ -58,7 +61,104 @@ Finder noteOf(String id) => find.byWidgetPredicate(
       widget is ThreadNote && widget.bubble.blocks.any((item) => item.id == id),
 );
 
+/// Design pages with no thread yet, its chat as [Threaded.backend] has it.
+FakeBackend noThreadYet() => FakeBackend(
+  chats: [Threaded.chat],
+  projects: Projects.all,
+  threads: {Threaded.chat.id: Threaded.items},
+);
+
+/// [thread] once its agent answered your first message in it at 16:02:
+/// waiting on you, its reply unread.
+ChatThread answered(ChatThread thread) => ChatThread(
+  id: thread.id,
+  chat: thread.chat,
+  number: thread.number,
+  topic: thread.topic,
+  openedAt: thread.openedAt,
+  replies: 1,
+  lastAt: Threaded.at(16, 2),
+  lastByAgent: true,
+  yoursIn: true,
+  agentAt: Threaded.at(16, 2),
+  waitsOnYou: true,
+  unread: true,
+);
+
 void main() {
+  group('Given Design pages with no thread yet,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = noThreadYet();
+    });
+
+    testWidgets('when the chat shows, '
+        'then its header has Threads, counting nothing.', (tester) async {
+      await startThreaded(tester, backend);
+
+      expect(
+        (
+          door: find
+              .descendant(
+                of: doorTo(PanelKind.threads),
+                matching: find.text('Threads'),
+              )
+              .evaluate()
+              .length,
+          read: find.bySemanticsLabel('Threads').evaluate().length,
+        ),
+        (door: 1, read: 1),
+      );
+    });
+
+    testWidgets('when its Threads is clicked, '
+        'then the panel holds no group, only its box, the cursor in it.', (
+      tester,
+    ) async {
+      await startThreaded(tester, backend);
+
+      await goThrough(tester, PanelKind.threads);
+
+      expect(
+        (
+          cards: find.byType(ThreadCard).evaluate().length,
+          heads: [
+            for (final group in ['Waiting on you', 'Answered', 'Settled'])
+              ...headingOf(group).evaluate(),
+          ].length,
+          focused: tester
+              .widget<EditableText>(fieldIn(newThreadBox))
+              .focusNode
+              .hasFocus,
+        ),
+        (cards: 0, heads: 0, focused: true),
+      );
+    });
+
+    testWidgets(
+      "when its Threads is clicked, a title and a message sent from the panel's box, and its agent answers, "
+      'then the thread stands under Waiting on you.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+        await writeNewThread(tester);
+        await ctrlEnter(tester);
+        await settle(tester);
+
+        final started = backend.threadsOf(Threaded.chat.id).single;
+        backend.tellThread(answered(started));
+        await deliver(tester);
+        await settle(tester);
+
+        expect(
+          tester.getTopLeft(cardOf(started)).dy,
+          greaterThan(tester.getBottomLeft(headingOf('Waiting on you')).dy),
+        );
+      },
+    );
+  });
+
   group('Given Design pages with its threads,', () {
     late FakeBackend backend;
 

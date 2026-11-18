@@ -1,9 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/thread_fixtures.dart';
@@ -12,7 +14,8 @@ import '../support/threads.dart';
 // A chat's threads on the phone (design page 11, *Phone*, lane B;
 // threads.md, *The phone*): a screen over the chat from its app bar's
 // Threads, Answered at its line until a tap opens it whole in its card;
-// Back folds it, then goes up to the chat.
+// Back folds it, then goes up to the chat. A chat with no thread yet has
+// its Threads too, opening on the box alone (L159).
 
 /// Presses the system's Back, as the phone's gesture does, and lets what
 /// it moves end.
@@ -22,6 +25,54 @@ Future<void> pressBack(WidgetTester tester) async {
 }
 
 void main() {
+  group('Given Design pages with no thread yet, on the phone,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: [Threaded.chat],
+        projects: Projects.all,
+        threads: {Threaded.chat.id: Threaded.items},
+      );
+    });
+
+    testWidgets('when the chat shows, '
+        'then its doors row holds Threads.', (tester) async {
+      await startThreadedPhone(tester, backend);
+
+      expect(doorTo(PanelKind.threads), findsOneWidget);
+    });
+
+    testWidgets('when its Threads is tapped, '
+        'then the Threads screen shows its box alone, the cursor in it.', (
+      tester,
+    ) async {
+      await startThreadedPhone(tester, backend);
+
+      await goThrough(tester, PanelKind.threads);
+      await settle(tester);
+
+      expect(
+        (
+          screen: find.byType(ThreadsScreen).evaluate().length,
+          cards: find.byType(ThreadCard).evaluate().length,
+          focused: tester
+              .widget<EditableText>(
+                find
+                    .descendant(
+                      of: newThreadBox,
+                      matching: find.byType(EditableText),
+                    )
+                    .last,
+              )
+              .focusNode
+              .hasFocus,
+        ),
+        (screen: 1, cards: 0, focused: true),
+      );
+    });
+  });
+
   group('Given Design pages with its threads, on the phone,', () {
     late FakeBackend backend;
 
