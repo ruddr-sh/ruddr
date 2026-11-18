@@ -176,6 +176,126 @@ void main() {
       expect(find.byType(ChatScreen), findsNothing);
       expect(p13sRow, findsOneWidget);
     });
+
+    testWidgets("when you tap its row, B's dot and then Android's Back, "
+        "then P13's question page shows, its dot marked.", (tester) async {
+      await showHome(tester, backend);
+      await tapAndSettle(tester, p13sRow);
+      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(
+        onDecision(find.text(PhoneDecisionPage.p13Question)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('The question')),
+        isSemantics(isSelected: true),
+      );
+    });
+
+    testWidgets("when you tap its row, B's dot and then Android's Back, "
+        "then midway the question's page is gliding in from the left.", (
+      tester,
+    ) async {
+      final question = onDecision(find.text(PhoneDecisionPage.p13Question));
+      await showHome(tester, backend);
+      await tapAndSettle(tester, p13sRow);
+      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+      await tester.binding.handlePopRoute();
+      // The shell's navigator hands Back on to the screen's a frame on,
+      // and the glide starts with the frame after.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(question).dx;
+      await settle(tester);
+
+      expect(
+        midway,
+        inExclusiveRange(-phoneDrawing.width, tester.getTopLeft(question).dx),
+      );
+    });
+
+    testWidgets("when you tap its row, B's dot and then Android's Back twice, "
+        "then Design pages' decisions show in P13's place.", (tester) async {
+      await showHome(tester, backend);
+      await tapAndSettle(tester, p13sRow);
+      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(find.byType(DecisionScreen), findsNothing);
+      expect(
+        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        DecisionsPage.designPages.id,
+      );
+    });
+
+    testWidgets("when you tap its row, B's dot and then ←, "
+        "then Design pages' decisions show in P13's place.", (tester) async {
+      await showHome(tester, backend);
+      await tapAndSettle(tester, p13sRow);
+      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+      await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
+
+      expect(find.byType(DecisionScreen), findsNothing);
+      expect(
+        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        DecisionsPage.designPages.id,
+      );
+    });
+
+    testWidgets(
+      "when you tap its row, B's dot, Choose B and then Android's Back, "
+      "then the answer sheet goes and B's page stays, its dot marked.",
+      (tester) async {
+        await showHome(tester, backend);
+        await tapAndSettle(tester, p13sRow);
+        await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+        await tapAndSettle(tester, onDecision(find.text('Choose B')));
+
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+
+        expect(find.byType(AnswerSheet), findsNothing);
+        expect(wordsOnDecision(bWords), findsOneWidget);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Option B')),
+          isSemantics(isSelected: true),
+        );
+      },
+    );
+  });
+
+  testWidgets("Given reduced motion, P13's screen on B's page, "
+      "when you go back with Android's Back, "
+      "then the question's page shows at once.", (tester) async {
+    setReducedMotion(tester);
+    await showPhoneDecision(
+      tester,
+      PhoneDecisionPage.backend(),
+      PhoneDecisionPage.p13.id,
+    );
+    await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+    await tester.binding.handlePopRoute();
+    // The shell's navigator hands Back on to the screen's a frame on.
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      onDecision(find.text(PhoneDecisionPage.p13Question)),
+      findsOneWidget,
+    );
+    expect(wordsOnDecision(bWords), findsNothing);
   });
 
   group(
@@ -404,7 +524,7 @@ void main() {
 
   testWidgets(
     "Given Design pages' chat on the phone, P13's card in it, and the server slow to take answers, "
-    "when you open P13 from its card, answer A, go back three times with Android's Back, up to the chat, and the server then takes the answer, "
+    "when you open P13 from its card, answer A, go back four times with Android's Back, from A's page up to the chat, and the server then takes the answer, "
     'then the chat stays.',
     (tester) async {
       final takes = Completer<void>();
@@ -419,7 +539,7 @@ void main() {
       await tapAndSettle(tester, find.text('Open decision'));
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
-      for (var back = 0; back < 3; back++) {
+      for (var back = 0; back < 4; back++) {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await settle(tester);

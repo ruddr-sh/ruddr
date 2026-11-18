@@ -74,21 +74,18 @@ class DecisionScreen extends HookConsumerWidget {
     useDecisionSeen(ref, id, versions: false, showing: showing);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
-    // Withdrawn, it shows as a settled one does (S83).
-    final settled = switch (decision?.state) {
-      DecisionState.settled ||
-      DecisionState.built ||
-      DecisionState.withdrawn => true,
-      _ => false,
-    };
+    final settled = _showsSettled(decision?.state);
     // An @ in its words and its thread names its chat's team first.
     final screen = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // ← leaves from any page, as ‹ does; the system's Back goes up
+          // a level, an option's page to the question's first ([_Pages];
+          // navigation.md, *Escape goes up one level; ‹ leaves*).
           PhoneAppBar(
-            onBack: () => Navigator.of(context).maybePop(),
+            onBack: () => Navigator.of(context).pop(),
             title: decision == null
                 ? const SizedBox.shrink()
                 : _Title(
@@ -130,6 +127,15 @@ class DecisionScreen extends HookConsumerWidget {
   }
 }
 
+/// Whether a decision in [state] shows how it was settled, with no pages.
+/// Withdrawn, it shows as a settled one does (S83).
+bool _showsSettled(DecisionState? state) => switch (state) {
+  DecisionState.settled ||
+  DecisionState.built ||
+  DecisionState.withdrawn => true,
+  _ => false,
+};
+
 /// Passes on from [answered]'s screen in [navigator], the one it shows in,
 /// once the server took your answer [answer] to it (design page 2's round
 /// 2, the phone's You answer): to the next one on you where you opened it,
@@ -158,7 +164,8 @@ void _passOn(
   }
   final panel = container.read(sidePanelProvider.notifier);
   if (panel.onPageShown(answered.id)) {
-    unawaited(navigator.maybePop());
+    // From an option's page too, which Back would take to the question's.
+    navigator.pop();
     panel.passOnPage(answered, answer);
     return;
   }
@@ -287,7 +294,10 @@ class _Title extends ConsumerWidget {
 /// following the finger, then settling on the page it leaves you nearest
 /// (motion.md's phone row); a tap on an option on the question's page, or
 /// on a dot, glides there. The dots under them say where you are, and the
-/// foot under those changes with the page.
+/// foot under those changes with the page. On an option's page, the
+/// system's Back glides to the question's, as its dot does, and on the
+/// question's it leaves (navigation.md, *Escape goes up one level*); once
+/// its agent settles it, as the pages fade out, Back leaves from any.
 class _Pages extends HookConsumerWidget {
   const _Pages({super.key, required this.decision, required this.view});
 
@@ -326,41 +336,57 @@ class _Pages extends HookConsumerWidget {
     }
 
     final at = page.value.clamp(0, options.length);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: PageView(
-            controller: controller,
-            physics: _Settling(instant: motion.medium == Duration.zero),
-            children: [
-              _QuestionPage(
-                key: const ValueKey('q'),
-                decision: decision,
-                view: view,
-                onOption: (index) => go(index + 1),
-              ),
-              for (final option in options)
-                _OptionPage(
-                  key: ValueKey(option.id),
+    final settled = ref.watch(
+      decisionsProvider.select(
+        (decisions) => _showsSettled(
+          decisions.value
+              ?.where((each) => each.id == decision.id)
+              .firstOrNull
+              ?.state,
+        ),
+      ),
+    );
+    return PopScope(
+      canPop: at == 0 || settled,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) go(0);
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: PageView(
+              controller: controller,
+              physics: _Settling(instant: motion.medium == Duration.zero),
+              children: [
+                _QuestionPage(
+                  key: const ValueKey('q'),
                   decision: decision,
                   view: view,
-                  option: option,
-                  read: captures.read,
-                  parts: captures.parts,
-                  shown: captures.shown,
-                  shape: captures.shape,
+                  onOption: (index) => go(index + 1),
                 ),
-            ],
+                for (final option in options)
+                  _OptionPage(
+                    key: ValueKey(option.id),
+                    decision: decision,
+                    view: view,
+                    option: option,
+                    read: captures.read,
+                    parts: captures.parts,
+                    shown: captures.shown,
+                    shape: captures.shape,
+                  ),
+              ],
+            ),
           ),
-        ),
-        if (options.isNotEmpty) _Dots(options: options, at: at, onTap: go),
-        _Foot(
-          decision: decision,
-          view: view,
-          option: at == 0 ? null : options[at - 1],
-        ),
-      ],
+          if (options.isNotEmpty) _Dots(options: options, at: at, onTap: go),
+          _Foot(
+            decision: decision,
+            view: view,
+            option: at == 0 ? null : options[at - 1],
+          ),
+        ],
+      ),
     );
   }
 }
