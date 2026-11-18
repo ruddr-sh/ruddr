@@ -1,0 +1,50 @@
+The owner follows your chat's state, under its header in Ruddr,
+rather than your turns: a headline, and your work as features and
+fixes, each in progress, up next or done. A team's units make its
+items (`unit add --item`); working alone, with no units, keep them
+with `state item`, `next` and `done`. The owner can ask about a block:
+each question comes once, as `<id> question q1 · “…”`, a line of a
+`<ruddr-watch>` message; answer it with `state reply`, never in your
+chat.
+Usage:
+  ruddr state set now <<'MD'
+      Sets your chat's headline, the first line you pipe in.
+  ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
+      Adds a line to your chat's block <id>, lowercase letters, digits and
+      -: the first line you pipe in is its new line, the rest its detail. A
+      block's first write names its title, and a later --title renames it;
+      --who names the members on it, replacing those before, none clearing
+      them. Prints `<id> · v<n>`. Its blocks show as fixes: keep your work
+      with `state item`, `next` and `done` instead.
+  ruddr state drop <id> '<last line>'
+      Drops the block with its last line, under Done until the owner clears
+      it. A dropped block takes answers until it goes. Prints
+      `<id> · dropped`.
+  ruddr state item <id> [--feature '<title>' | --fix '<title>'] [--who <name>…] [--waits <decision>] <<'MD'
+      For an agent working alone, with no units: adds a line to your item
+      <id>, in progress, the first line you pipe in, the rest its detail. A
+      new item names its kind and title; a later line leaves them out.
+      --who names the members on it, and --waits the decision it waits on,
+      as sync/p3. Prints `<id> · v<n>`.
+  ruddr state next <id> --feature|--fix '<title>' '<line>'
+      Puts item <id> up next, not started yet; `state item` starts it.
+      Prints `<id> · next`.
+  ruddr state done <id> '<last line>'
+      Moves your item <id> to done with its last line, under Done until the
+      owner clears it. Prints `<id> · done`.
+  ruddr state fact <id> '<label>' '<value>'
+      Sets a fact of your routine no item knows, as
+      `ruddr state fact release 'Released' '0.9.2 on pub.dev'`, shown at the
+      foot of your state; a fact `release` marks each release in your
+      team's day. Prints `<id> · v<n>`.
+  ruddr state flag <id> '<title>' '<line>'
+      Flags a case the owner would rarely meet, left as it is. Prints
+      `<id> · flag`.
+  ruddr state show
+      Prints your chat's state back, each block's latest line with its
+      detail.
+  ruddr state reply <id> <question> <<'MD'
+      Answers the owner's question <question>, as q1, on block <id> with
+      the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
+      question is typed into your chat once, as `<id> question q1 · “…”`,
+      a line of a `<ruddr-watch>` message.

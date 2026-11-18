@@ -1,17 +1,16 @@
 @Timeout(Duration(minutes: 3))
 library;
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
+import 'support/help_goldens.dart';
 
 // `ruddr review open` (S115): its request and printed line, against a fake
 // server. All data is synthetic.
 void main() {
   late CliHarness cli;
-  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+  final help = HelpGoldens();
 
   setUpAll(() async {
     cli = await CliHarness.build();
@@ -75,7 +74,7 @@ void main() {
   test(
     "Given two URLs, "
     "when review open is called, "
-    "then the usage is printed with exit code 2 and nothing is sent.",
+    "then the help of review open is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run([
         "review",
@@ -84,7 +83,12 @@ void main() {
         "https://github.com/acme/rocket-sled/pull/8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("review", "open"),
+        "requests": [],
+      });
     },
   );
 }

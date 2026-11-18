@@ -10,47 +10,156 @@ Set<String> callsIn(String text) => {
 };
 
 /// The skill Claude's plugin gives every agent the app launches (SPEC §20),
-/// `hooks/plugin/skills/ruddr/SKILL.md`, teaches the agents' CLI as it is:
-/// `ruddr_client/bin/ruddr.dart`, whose usage lists its calls.
+/// `hooks/plugin/skills/ruddr/SKILL.md`, and Codex's skills text with it,
+/// is a core (S122): what the CLI's help can't say, and each unit's calls
+/// in full, a member's and a reviewer's. The rest is in
+/// `ruddr_client/bin/ruddr.dart`'s help, by group and command.
 void main() {
-  group(
-    'Given the usage `ruddr` prints for a command line it has no verb for,',
-    () {
-      late Set<String> usage;
+  group('Given the ruddr skill,', () {
+    group('when it is read,', () {
+      late String skill;
 
       setUpAll(() async {
-        final client = '${Directory.current.parent.path}/ruddr_client';
-        final printed = await Process.run(
-          Platform.resolvedExecutable,
-          [
-            '--packages=$client/.dart_tool/package_config.json',
-            '$client/bin/ruddr.dart',
-          ],
-          environment: {},
-          includeParentEnvironment: false,
-          stderrEncoding: utf8,
-        );
-        usage = callsIn(printed.stderr as String);
+        skill = await File('hooks/plugin/skills/ruddr/SKILL.md').readAsString();
       });
 
-      group('when the skill is read,', () {
-        late Set<String> taught;
+      test(
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle and a thread\'s reply.',
+        () {
+          expect(callsIn(skill), {
+            'unit next',
+            'unit done',
+            'unit ask',
+            'unit findings',
+            'unit pass',
+            'agent send',
+            'decision settle',
+            'thread reply',
+          });
+        },
+      );
 
-        setUpAll(() async {
-          taught = callsIn(
-            await File('hooks/plugin/skills/ruddr/SKILL.md').readAsString(),
+      test(
+        'then a member asks its coordinator, never the owner, and opens no decisions or checks.',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains('A member asks its coordinator, never the owner'),
+              contains('A member opens no decisions or checks.'),
+            ),
           );
-        });
+        },
+      );
 
-        test(
-          'then it names every call the usage lists but agent fresh, which the usage alone teaches, and no other.',
-          () {
-            // A coordinator's Start fresh of its member (S101), in the
-            // usage alone, so no relaunch rides on it.
-            expect(taught, usage.difference({'agent fresh'}));
-          },
+      test(
+        'then a choice is a decision, something to do or look at a check, and an answer that ends in a choice ends its turn with `·` alone.',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains('a choice between ways to go is a decision'),
+              contains('something for them to do or look at'),
+              contains('end your turn with `·` alone, its code unsaid.'),
+            ),
+          );
+        },
+      );
+
+      test('then the owner\'s answer is settled in that turn.', () {
+        expect(
+          skill,
+          contains('On the owner\'s answer, settle it in that turn'),
         );
       });
-    },
-  );
+
+      test('then no agent sends through the app\'s own send.', () {
+        expect(
+          skill,
+          contains(
+            'Ruddr\'s own send, the app\'s, is the owner\'s voice: never send '
+            'through it.',
+          ),
+        );
+      });
+
+      test(
+        'then a thread\'s message comes tagged, and its tag is never written.',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains('`[thread t4 · <topic>] <their words>`'),
+              contains('Never write the tag yourself.'),
+            ),
+          );
+        },
+      );
+
+      test('then a done ends the turn, the next coming as a line.', () {
+        expect(
+          skill,
+          contains('then end your turn: your next comes as a line.'),
+        );
+      });
+
+      test(
+        'then Codex gives each unit\'s text and a message with --file.',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains('--patch <file> --file <note>'),
+              contains('`ruddr agent send <name> --file <message>`'),
+            ),
+          );
+        },
+      );
+
+      test('then it ends sending anything else to `ruddr --help`.', () {
+        expect(skill.trimRight(), endsWith('Anything else: `ruddr --help`.'));
+      });
+
+      test('then it stays a core, under 4 KB.', () {
+        expect(utf8.encode(skill).length, lessThan(4096));
+      });
+    });
+  });
+
+  group('Given the top list `ruddr --help` prints,', () {
+    late Set<String> listed;
+
+    setUpAll(() async {
+      final client = '${Directory.current.parent.path}/ruddr_client';
+      final printed = await Process.run(
+        Platform.resolvedExecutable,
+        [
+          '--packages=$client/.dart_tool/package_config.json',
+          '$client/bin/ruddr.dart',
+          '--help',
+        ],
+        environment: {},
+        includeParentEnvironment: false,
+        stdoutEncoding: utf8,
+      );
+      listed = {
+        for (final line in (printed.stdout as String).split('\n'))
+          if (line.startsWith('  ')) line.substring(2, 20).trim(),
+      };
+    });
+
+    group('when the skill is read,', () {
+      late Set<String> taught;
+
+      setUpAll(() async {
+        taught = callsIn(
+          await File('hooks/plugin/skills/ruddr/SKILL.md').readAsString(),
+        );
+      });
+
+      test('then each call it names is one the list has.', () {
+        expect(listed, containsAll(taught));
+      });
+    });
+  });
 }

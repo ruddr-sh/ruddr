@@ -1,0 +1,3 @@
+Usage:
+  ruddr worktree add <branch>
+      Makes the branch's worktree beside the repository, and prints its path.

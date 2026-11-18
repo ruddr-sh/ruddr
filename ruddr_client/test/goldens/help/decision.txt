@@ -1,0 +1,111 @@
+The owner answers in Ruddr, in Needs you and Not blocking, not in your
+chat. A choice between ways to go is a decision; something for them to
+do or look at, with nothing to choose, is a check. Their notes and
+answers come once each, as lines of a `<ruddr-watch>` message typed
+into your chat: `shell/p8 note n1 on A · “…”` or
+`shell/p8 answer n2: A · “…”`, with `at v1` when they saw an older
+version; a check's answer as its word, `shell/c2 answer n1: Approve`.
+Answer a note with `decision reply` or a patch; settle on their answer
+in that turn.
+Usage:
+  ruddr decision open --topic <topic> --waits [--several] <<'MD'
+  ruddr decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
+      Opens a decision in your project's topic, lowercase letters, digits
+      and -, from the Markdown you pipe in: the question as its `#` line,
+      block q; the context, ctx, up to the first `##`; then the options,
+      `## A. <title>` and on, or with --several, any of which can be
+      chosen, `## 1. <title>` and on. `{rec}` ends the heading of the one
+      you recommend: it shows as your recommendation and is never chosen
+      for them. In the context or an option, a line of its own
+      `[[<path>:<first>-<last>]]` or `[[<path>:<line>]]` shows those lines
+      of a file in your folder as it has them as you write; Markdown
+      tables and `mermaid` code blocks draw too. With --waits it waits for
+      the answer, in Needs you, when you can't go on without it; with
+      --goes-on-with you go on with that option meanwhile, usually the one
+      you recommend, and it waits under Not blocking. Prints its id and
+      state: `<topic>/p<n> · waiting · v1`. Codes are per topic and never
+      reused. When your answer ends in a choice, the decision is the
+      answer, its context holding the why, the numbers and the options:
+      end your turn with `·` alone, its code unsaid. For example:
+        ruddr decision open --topic shell --waits <<'MD'
+        # Where does the live app's window go?
+        It's a frameless WebView2 with its own title bar and size presets.
+        ## A. Docked, with Pop out {rec}
+        In the side panel, scaled to fit. Pop out gives it its own window.
+        ## B. Always its own window
+        Real size every time, snapped beside the app.
+        MD
+  ruddr decision open --topic <topic> --check [--waits] [--answer Approve] <<'MD'
+      Opens a check, something to do or look at, whose one answer is Done:
+      the Markdown is its `#` line and its context, with no options. With
+      --answer Approve, it asks leave to act, such as a merge or a push,
+      instead: its one answer is Approve, and you act once it comes. It
+      waits under Not blocking, or with --waits in Needs you. Prints
+      `<topic>/c<n> · not blocking`.
+  ruddr decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
+      Opens a question on your topic's page: pinned to the state its
+      address names, as '#d-card', and the element the selector finds;
+      --from starts its thread with that note of the page's, as n3. Keep
+      the page to drawings and their rules: its questions live in Ruddr.
+  ruddr decision show <id> [--version <n>]
+      Prints your project's decision <id>, as shell/p8, back: its state
+      and, while it's open, whom it waits on, `on the owner` or, once they
+      answered or wrote, `on you` until you reply (`on chat:<n>` for
+      another chat's); then the version's Markdown, the latest without
+      --version.
+  ruddr decision list --open
+      Lists your project's open decisions, one line each: id, state and
+      question.
+  ruddr decision find <text>
+      Prints the ids of your project's decisions that hold the text, the
+      newest first: in the latest version's question, context or options,
+      or in the thread's notes, answers and replies; a code, as p8, gives
+      every topic's.
+  ruddr decision patch <id> <block> <<'MD'
+      Replaces one block of the decision whole with the Markdown you pipe
+      in, in a new version, and never calls the owner: q, its `# ` line;
+      ctx, its context; or an option, its heading `## A. <title>` and its
+      text. The next letter or number appends an option. Prints
+      `<id> · v<n> · block <block>`.
+  ruddr decision capture <id> <png…>
+      Copies captures into the decision, each named
+      <option>.<state>.<width>.<theme>.png, as a.rest.1280.light.png, one
+      of a name it has replacing it. One screen takes the same state in
+      every option, as a.rest.1280.light.png beside b.rest.1280.light.png:
+      the capture bar shows each option at the state it's on, and one with
+      none there draws Missing. Prints how many it added, and across what,
+      or replaced, then each such gap, as
+      `b, c have none at rest · 1280 · light`.
+  ruddr decision wait <id>
+      Puts a decision that goes on without your answer in Needs you: you
+      wait for it now, as you can't go on without it.
+  ruddr decision settle <id> [<option>…]
+      Settles the decision on the owner's answer, in the turn it comes:
+      one option, any of several, or none for a check's Done. Fold their
+      words into the chosen option with `decision patch` first, when they
+      added any. It keeps the chosen options' captures and deletes the
+      rest; from then on it takes only notes, replies and links.
+  ruddr decision withdraw <id> <<'MD'
+      Takes back your chat's decision or check <id>, opened by mistake, such
+      as one that asks again what another asks, with the reason you pipe
+      in: it leaves Needs you and Not blocking, and reads Withdrawn, with
+      the reason, never as the owner's answer. Refused once the owner
+      answered it: settle it on their answer instead. Prints
+      `<id> · withdrawn`.
+  ruddr decision link <id> <sha…>
+      Links commits of your project's repository to a settled decision, as
+      they land; it is built once one of them is on main.
+  ruddr decision watch
+      Waits for your next notes and answers on your chat's decisions, then
+      prints each once, with what it's pinned to, as
+      `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
+      come while no watch waits are typed into your chat instead, once:
+      one message of these lines between `<ruddr-watch>` and
+      `</ruddr-watch>`. Answer either with `decision reply` or a patch. Run
+      it only when you have nothing else to do until they come, and never
+      in the background: a call left running keeps Ruddr from bringing you
+      to its new launches.
+  ruddr decision reply <id> <note> <<'MD'
+      Answers your note or answer <note>, as n1, in the decision's thread
+      with the Markdown you pipe in. On a decision that waits, it calls the
+      owner once. Prints the reply's id.

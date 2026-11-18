@@ -6,12 +6,15 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
+import 'support/help_goldens.dart';
 
 // Frozen against the pre-S92 executable. These contract expectations stay
-// unchanged when the dispatcher moves to cli_tools. All data is synthetic.
+// unchanged when the dispatcher moves to cli_tools, but for help: since
+// S122 a wrong command line prints the help of what it names, and
+// `--help` that help, by form (test/goldens/help). All data is synthetic.
 void main() {
   late CliHarness cli;
-  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+  final help = HelpGoldens();
   final bringInUsage = File(
     'test/goldens/bring_in_usage.txt',
   ).readAsStringSync();
@@ -880,11 +883,16 @@ void main() {
   );
 
   test(
-    "Given agent fresh with no name, when the command line is invalid, then the usage and exit code are printed.",
+    "Given agent fresh with no name, when the command line is invalid, then the help of agent fresh is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "fresh"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "fresh"),
+        "requests": [],
+      });
     },
   );
 
@@ -3664,61 +3672,76 @@ void main() {
   );
 
   test(
-    "Given no arguments, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given no arguments, when the command line is invalid, then the top list is printed with exit code 2.",
     () async {
       final result = await cli.run([], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {"code": 2, "out": "", "err": help.top, "requests": []});
     },
   );
 
   test(
-    "Given an unknown family, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an unknown family, when the command line is invalid, then it says the group is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownGroup("unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given root help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given root help, when it runs, then the top list is printed with exit code 0.",
     () async {
       final result = await cli.run(["--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {"code": 0, "out": help.top, "err": "", "requests": []});
     },
   );
 
   test(
-    "Given a help command, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a help command, when the command line is invalid, then it says the group is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownGroup("help"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given root short help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given root short help, when it runs, then the top list is printed with exit code 0.",
     () async {
       final result = await cli.run(["-h"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {"code": 0, "out": help.top, "err": "", "requests": []});
     },
   );
 
   test(
-    "Given agent start, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent start, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "start"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent bring-in missing name, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent bring-in missing name, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -3728,111 +3751,171 @@ void main() {
         "s",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent send, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent send, when the command line is invalid, then the help of agent send is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "send"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "send"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent deny, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent deny, when the command line is invalid, then the help of agent deny is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "deny", "review"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "deny"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent forward, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent forward, when the command line is invalid, then the help of agent forward is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "forward", "review"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "forward"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent list extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent list extra operand, when the command line is invalid, then the help of agent ls is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "ls", "extra"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "ls"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent stop, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent stop, when the command line is invalid, then the help of agent stop is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "stop"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "stop"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent detach, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent detach, when the command line is invalid, then the help of agent detach is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent", "detach"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "detach"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given worktree add, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given worktree add, when the command line is invalid, then the help of worktree add is printed with exit code 2.",
     () async {
       final result = await cli.run(["worktree", "add"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("worktree", "add"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision open, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision open, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "open"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision show, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision show, when the command line is invalid, then the help of decision show is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "show"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "show"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision list, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision list, when the command line is invalid, then the help of decision list is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "list"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "list"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision find, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision find, when the command line is invalid, then the help of decision find is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "find"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "find"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision patch, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision patch, when the command line is invalid, then the help of decision patch is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -3840,12 +3923,17 @@ void main() {
         "shell/p8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "patch"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision capture, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision capture, when the command line is invalid, then the help of decision capture is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -3853,39 +3941,59 @@ void main() {
         "shell/p8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "capture"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision wait, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision wait, when the command line is invalid, then the help of decision wait is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "wait"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "wait"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision settle, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision settle, when the command line is invalid, then the help of decision settle is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "settle"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "settle"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision withdraw, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision withdraw, when the command line is invalid, then the help of decision withdraw is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "withdraw"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "withdraw"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision link, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision link, when the command line is invalid, then the help of decision link is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -3893,21 +4001,31 @@ void main() {
         "shell/p8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "link"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision watch extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision watch extra operand, when the command line is invalid, then the help of decision watch is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision", "watch", "extra"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "watch"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision reply, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision reply, when the command line is invalid, then the help of decision reply is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -3915,102 +4033,152 @@ void main() {
         "shell/p8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "reply"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision ask extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision ask extra operand, when the command line is invalid, then the top list is printed with exit code 2, as it has no help.",
     () async {
       final result = await cli.run(["decision", "ask", "extra"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {"code": 2, "out": "", "err": help.top, "requests": []});
     },
   );
 
   test(
-    "Given page open, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page open, when the command line is invalid, then the help of page open is printed with exit code 2.",
     () async {
       final result = await cli.run(["page", "open"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given page publish, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page publish, when the command line is invalid, then the help of page publish is printed with exit code 2.",
     () async {
       final result = await cli.run(["page", "publish"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "publish"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given page drop, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page drop, when the command line is invalid, then the help of page drop is printed with exit code 2.",
     () async {
       final result = await cli.run(["page", "drop"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "drop"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note wait extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note wait extra operand, when the command line is invalid, then the help of note wait is printed with exit code 2.",
     () async {
       final result = await cli.run(["note", "wait", "extra"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("note", "wait"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note reply, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note reply, when the command line is invalid, then the help of note reply is printed with exit code 2.",
     () async {
       final result = await cli.run(["note", "reply"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("note", "reply"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note resolve, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note resolve, when the command line is invalid, then the help of note resolve is printed with exit code 2.",
     () async {
       final result = await cli.run(["note", "resolve"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("note", "resolve"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state set, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state set, when the command line is invalid, then the help of state set is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "set"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "set"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state item, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state item, when the command line is invalid, then the help of state item is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "item"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "item"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state done, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state done, when the command line is invalid, then the help of state done is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "done", "s24"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "done"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state next, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state next, when the command line is invalid, then the help of state next is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4020,12 +4188,17 @@ void main() {
         "Window",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "next"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state fact, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state fact, when the command line is invalid, then the help of state fact is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4034,12 +4207,17 @@ void main() {
         "Branch",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "fact"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state flag, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state flag, when the command line is invalid, then the help of state flag is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4048,201 +4226,311 @@ void main() {
         "Waiting",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "flag"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state drop, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state drop, when the command line is invalid, then the help of state drop is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "drop"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "drop"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state show extra operand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state show extra operand, when the command line is invalid, then the help of state show is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "show", "extra"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "show"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state reply, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state reply, when the command line is invalid, then the help of state reply is printed with exit code 2.",
     () async {
       final result = await cli.run(["state", "reply", "s24"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "reply"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent without a subcommand, when the command line is invalid, then the agent group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["agent"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("agent"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent help, when it runs, then the agent group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["agent", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("agent"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given agent unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given agent unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["agent", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("agent", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given worktree without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given worktree without a subcommand, when the command line is invalid, then the worktree group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["worktree"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("worktree"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given worktree help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given worktree help, when it runs, then the worktree group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["worktree", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("worktree"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given worktree unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given worktree unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["worktree", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("worktree", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision without a subcommand, when the command line is invalid, then the decision group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["decision"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("decision"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision help, when it runs, then the decision group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["decision", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("decision"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given decision unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given decision unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["decision", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("decision", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given page without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page without a subcommand, when the command line is invalid, then the page group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["page"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("page"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given page help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page help, when it runs, then the page group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["page", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("page"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given page unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given page unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["page", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("page", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note without a subcommand, when the command line is invalid, then the note group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["note"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("note"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note help, when it runs, then the note group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["note", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("note"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given note unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given note unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["note", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("note", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state without a subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state without a subcommand, when the command line is invalid, then the state group's help is printed with exit code 2.",
     () async {
       final result = await cli.run(["state"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("state"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state help, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state help, when it runs, then the state group's help is printed with exit code 0.",
     () async {
       final result = await cli.run(["state", "--help"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 0,
+        "out": help.group("state"),
+        "err": "",
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given state unknown subcommand, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given state unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
     () async {
       final result = await cli.run(["state", "unknown"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.unknownCommand("state", "unknown"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate start name, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate start name, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4254,12 +4542,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a missing start value, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a missing start value, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4268,12 +4561,17 @@ void main() {
         "--name",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given an unknown start flag, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an unknown start flag, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4282,12 +4580,17 @@ void main() {
         "--codex",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate worktree, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate worktree, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4299,12 +4602,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate session, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate session, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4318,12 +4626,17 @@ void main() {
         "t",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate codex, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate codex, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4337,12 +4650,17 @@ void main() {
         "--codex",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate stop, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate stop, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4356,12 +4674,17 @@ void main() {
         "--stop",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given bring-in worktree, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given bring-in worktree, when the command line is invalid, then the help of agent start is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "agent",
@@ -4375,12 +4698,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "start"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a zero version, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a zero version, when the command line is invalid, then the help of decision show is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4390,12 +4718,17 @@ void main() {
         "0",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "show"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a nonnumeric version, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a nonnumeric version, when the command line is invalid, then the help of decision show is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4405,12 +4738,17 @@ void main() {
         "new",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "show"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a misplaced version, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a misplaced version, when the command line is invalid, then the help of decision show is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4420,12 +4758,17 @@ void main() {
         "shell/p8",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "show"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given an empty answers flag, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an empty answers flag, when the command line is invalid, then the help of page publish is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "page",
@@ -4434,12 +4777,17 @@ void main() {
         "--answers",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "publish"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given two page files, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given two page files, when the command line is invalid, then the help of page open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "page",
@@ -4450,21 +4798,31 @@ void main() {
         "team",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a missing page topic, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a missing page topic, when the command line is invalid, then the help of page open is printed with exit code 2.",
     () async {
       final result = await cli.run(["page", "open", "one.html"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a duplicate page topic, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a duplicate page topic, when the command line is invalid, then the help of page open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "page",
@@ -4476,12 +4834,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a long option as a page file, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a long option as a page file, when the command line is invalid, then the help of page open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "page",
@@ -4491,12 +4854,17 @@ void main() {
         "team",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("page", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a conflicting decision kind, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a conflicting decision kind, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4507,12 +4875,17 @@ void main() {
         "--several",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate decision topic, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate decision topic, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4523,12 +4896,17 @@ void main() {
         "other",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate waits, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate waits, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4539,12 +4917,17 @@ void main() {
         "--waits",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a missing decision option value, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a missing decision option value, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4554,12 +4937,17 @@ void main() {
         "--on",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given an unknown decision option, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an unknown decision option, when the command line is invalid, then the help of decision open is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "decision",
@@ -4569,12 +4957,17 @@ void main() {
         "--unknown",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("decision", "open"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a duplicate block title, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a duplicate block title, when the command line is invalid, then the help of state set is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4586,12 +4979,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "set"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a missing block title, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a missing block title, when the command line is invalid, then the help of state set is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4600,12 +4998,17 @@ void main() {
         "--title",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "set"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate block members, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate block members, when the command line is invalid, then the help of state set is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4617,12 +5020,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "set"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given an unknown block flag, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an unknown block flag, when the command line is invalid, then the help of state set is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4631,12 +5039,17 @@ void main() {
         "--unknown",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "set"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a conflicting state item kind, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a conflicting state item kind, when the command line is invalid, then the help of state item is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4648,12 +5061,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "item"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given a missing state item title, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given a missing state item title, when the command line is invalid, then the help of state item is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4662,12 +5080,17 @@ void main() {
         "--fix",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "item"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate state waits, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate state waits, when the command line is invalid, then the help of state item is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4679,12 +5102,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "item"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given duplicate item members, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given duplicate item members, when the command line is invalid, then the help of state item is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4696,12 +5124,17 @@ void main() {
         "b",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "item"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given an unknown next kind, when the command line is invalid, then the original usage and exit code are printed.",
+    "Given an unknown next kind, when the command line is invalid, then the help of state next is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4712,7 +5145,12 @@ void main() {
         "Line",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("state", "next"),
+        "requests": [],
+      });
     },
   );
 
@@ -4720,19 +5158,23 @@ void main() {
     "Given a name beginning with dashes, when its command runs, then its original arguments and output are preserved.",
     () async {
       final result = await cli.run(
-        ["agent", "send", "--help"],
-        replies: ["sent to --help, chat 12"],
+        ["agent", "send", "--reviewer"],
+        replies: ["sent to --reviewer, chat 12"],
         input: "Hello",
       );
 
       expect(result, {
         "code": 0,
-        "out": "sent to --help, chat 12\n",
+        "out": "sent to --reviewer, chat 12\n",
         "err": "",
         "requests": [
           {
             "path": "/team/send",
-            "body": {"token": "test-token", "name": "--help", "text": "Hello"},
+            "body": {
+              "token": "test-token",
+              "name": "--reviewer",
+              "text": "Hello",
+            },
           },
         ],
       });
@@ -5016,7 +5458,7 @@ void main() {
   );
 
   test(
-    "Given savings --days week, when the command line is invalid, then the usage and exit code are printed.",
+    "Given savings --days week, when the command line is invalid, then the help of savings is printed with exit code 2.",
     () async {
       final result = await cli.run(
         ["savings", "--days", "week"],
@@ -5024,16 +5466,26 @@ void main() {
         token: null,
       );
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("savings"),
+        "requests": [],
+      });
     },
   );
 
   test(
-    "Given savings with an operand, when the command line is invalid, then the usage and exit code are printed.",
+    "Given savings with an operand, when the command line is invalid, then the help of savings is printed with exit code 2.",
     () async {
       final result = await cli.run(["savings", "7"], replies: [], token: null);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("savings"),
+        "requests": [],
+      });
     },
   );
 

@@ -1,0 +1,27 @@
+A page is an HTML file you draw in your repository, such as a design
+page. The owner reads it in Ruddr, pins notes to its elements, and
+answers its questions beside it. You edit the file; Ruddr shows them
+a version of it, so it never reloads under them while you work. Their
+notes come as decisions' do,
+`design page note n3 on <element> “<its text>” in <state> · “…”`, and
+their later words in its thread `design page note n5 in n3 · “…”`.
+Answer them with `note reply` and `note resolve`. A question on the
+page is a decision of its topic, pinned to it: `decision open --at`.
+Usage:
+  ruddr page open <file> --topic <topic>
+      Puts the HTML or Markdown file, in your repository, on your chat as
+      the topic's page, a Markdown one drawn as the chat draws Markdown,
+      and snapshots its v1: `<topic> · page · v1`. A topic has one page:
+      opening it again, the same file, moves it to your chat, with its
+      notes and questions.
+  ruddr page publish <topic> [--answers <note…>]
+      Ends a round: the page's next version, from the file as it is now,
+      resolving the notes it answers, as n3. Publish once per round, after
+      your edits. Prints `<topic> · v2 · resolved n3 · opened p9`.
+  ruddr page drop <topic>
+      Takes your chat's page on <topic>, opened by mistake, off your chat,
+      with a line there saying so, and withdraws its open questions; its
+      notes and versions stay. Refused while the owner's notes on it or on
+      its open questions wait for your answer, or once they answered one
+      of those questions: answer or settle first. Prints
+      `<topic> · dropped · withdrew p1 p2`.

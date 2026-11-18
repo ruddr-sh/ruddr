@@ -1,0 +1,83 @@
+A unit is one piece of work for a member: its brief, its reviewer and
+its rounds. Ruddr keeps each member's queue, hands a member its next
+once it rests, takes a done to its reviewer and the findings back, and
+wakes the coordinator only for what needs it: a pass, a light unit's
+done, a question, a block, a third round, a repeat's park or a stall.
+Each step for you comes once, a line of a `<ruddr-watch>` message, as
+`unit S79 is yours: <its title> · ruddr unit next`.
+Usage:
+  ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
+      Adds a unit for your member from the brief you pipe in, whose first
+      line names it, as `- **S79. Its title**`: in the member's lane, with
+      its reviewer, as the team's settings give them, else --review; queued
+      after its last, or the unit --after names, and started when the one
+      before it ends; built over a unit not landed yet with --over, whose
+      patch its review applies first; started once another lands with
+      --after-land; held until released with --hold; a fix with --fix,
+      else a feature. With --item, it goes under your state's item: the
+      first unit under one makes it, titled by its brief, and the item
+      stands where its units stand, up next while they all wait, done once
+      each has landed or gone, so you write no `state` call for it. Its
+      brief is a file in Ruddr's folder, units/<chat>/<unit>.md, yours to
+      edit. Prints `S79 · queued for <member> · 2nd`.
+  ruddr unit move <unit> --after <unit> | --first | --to <member>
+      Moves a unit not started yet in its member's queue, or to another
+      member's, last: `S79 · <member>'s 1st`.
+  ruddr unit drop <unit>
+      Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.
+  ruddr unit hold <unit>…
+      Holds units where they are: a member that has one in hand keeps its
+      work as a patch and takes it out of its tree, and none starts until
+      `unit release` hands it on again.
+  ruddr unit release <unit>… [--flag]
+      Hands held units on again. A unit parked on a repeat, released once
+      the owner allows another fix, goes back to its member with its
+      findings; with --flag, its repeat is kept as a flag and it passes.
+  ruddr unit answer <unit> <<'MD'
+      Answers the last question on the unit, to the member that asked.
+  ruddr unit land <unit>… [--check <command>] <<'MD'
+      Lands passed units as one commit, its message piped in, on your
+      project's branch, as the team's settings give it: in a scratch
+      worktree with their patches applied, the project's check, then
+      --check, under its guard; then the commit, the push, and the
+      project's after-land script. Prints `S80 · landing on <branch>` at
+      once, and the land runs on: a failure wakes you, and a land that
+      passes shows in the units' items.
+  ruddr unit show <unit>
+      Prints a unit of your team, for anyone in it: its status, its member
+      and reviewer, its steps and its brief.
+  ruddr unit next
+      Prints your unit: the one you work on, its findings first, else your
+      next, which you start; for a reviewer, the one to review, its
+      worktree made at the coordinator's HEAD with its patch applied, and
+      its round; then your queue after it. After a compaction, the same
+      call brings it back.
+  ruddr unit done <unit> --patch <file> <<'MD'
+  ruddr unit done <unit> --patch <file> --file <note>
+      Hands your unit on with its patch and the note you pipe in, its flags
+      too: to its reviewer, or to your coordinator for a light one. The
+      patch must apply on the coordinator's HEAD. Prints
+      `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn:
+      your next comes as a line. With --file, it reads the note from that
+      file in your folder instead: Codex's rule runs it with no approval
+      only so, never fed by a here-document, a redirect or a pipe.
+  ruddr unit ask <unit> [--block] <<'MD'
+  ruddr unit ask <unit> [--block] --file <question>
+      Asks your coordinator the question you pipe in, your default first;
+      with --block, one you can't go on without. Its answer comes as a
+      line. With --file, it reads the question from that file in your
+      folder instead, as `unit done` does.
+  ruddr unit findings <unit> [--repeats] <<'MD'
+  ruddr unit findings <unit> [--repeats] --file <findings>
+      Gives the findings you pipe in of a unit you review to its member. From
+      a third review on, --repeats says a blocker repeats what an earlier
+      round fixed, which parks the unit as the owner's question. With
+      --file, it reads them from that file in your folder instead, as
+      `unit done` does.
+      As the coordinator, a light unit's findings and pass are yours, at
+      your gate, and you give a passed unit back so, in either lane, as
+      after a land that failed: its next round goes as any round does. One
+      landing now is refused.
+  ruddr unit pass <unit>
+      Passes a unit you review, or a light one at your gate: it's ready to
+      land.

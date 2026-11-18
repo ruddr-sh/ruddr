@@ -106,10 +106,8 @@ void main() {
               () {
                 expect(
                   ruddrSkill.contains(
-                    '- When your answer ends in a choice, the decision is the '
-                    'answer: its context holds the why, the\n'
-                    '  numbers and the options. End your turn with `·` alone, '
-                    'its code unsaid.',
+                    'When your answer ends in a choice, the decision is the\n'
+                    '  answer: end your turn with `·` alone, its code unsaid.',
                   ),
                   isTrue,
                 );

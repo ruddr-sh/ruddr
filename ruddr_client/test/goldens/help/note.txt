@@ -1,0 +1,16 @@
+The owner's notes on your pages, reviews and decisions, each by its
+topic and number, as design/n3.
+Usage:
+  ruddr note wait
+      Waits for your next notes and writes on your pages, and notes and
+      answers on your decisions, then prints each once, as
+      `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
+      It is `decision watch`: one watch gives both. Notes sent together
+      come at once, a line each, in the order they were written.
+  ruddr note reply <note> <<'MD'
+      Answers the note <note>, as design/n3, in its thread with the
+      Markdown you pipe in. It never calls the owner. Prints the reply's
+      id.
+  ruddr note resolve <note>
+      Resolves the note <note>, as design/n3, with no change, as when you
+      answered it in its thread, as far as you had its words.

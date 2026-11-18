@@ -14,8 +14,10 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   merged in, as one JSON in its place, as Claude takes one `--settings`.
 - `plugin/` is the agents' plugin, which every Claude launch loads with
   `--plugin-dir`, for that session only. Its one skill,
-  `plugin/skills/ruddr/SKILL.md`, teaches the agents' CLI (SPEC §20): the team,
-  worktrees, decisions and the chat's state. A change to it, as to the
+  `plugin/skills/ruddr/SKILL.md`, is the agents' CLI's core (SPEC §20, S122):
+  what the CLI's help can't say, and each unit's calls, a member's and a
+  reviewer's; the rest is `ruddr --help`, by group and command, from
+  `ruddr_client/lib/src/cli/usage.dart`. A change to it, as to the
   settings, is a change to the launch, so it bumps `LaunchRecipe.version`
   (SPEC §8.6).
 - `quiet/` is the quiet skill's plugin (`docs/features/quiet.md`), which a

@@ -79,7 +79,7 @@ void main() {
             );
 
             test(
-              'then the skill it comes back with teaches every unit call, the coordinator\'s, a member\'s and a reviewer\'s.',
+              'then the skill it comes back with teaches each unit\'s calls, a member\'s and a reviewer\'s.',
               () {
                 expect(
                   {
@@ -89,14 +89,6 @@ void main() {
                       call[1],
                   },
                   {
-                    'add',
-                    'move',
-                    'drop',
-                    'hold',
-                    'release',
-                    'answer',
-                    'land',
-                    'show',
                     'next',
                     'done',
                     'ask',

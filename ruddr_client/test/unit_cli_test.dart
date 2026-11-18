@@ -6,12 +6,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
+import 'support/help_goldens.dart';
 
 // `ruddr unit` (S79): each command's request and printed line, against a
 // fake server. All data is synthetic.
 void main() {
   late CliHarness cli;
-  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+  final help = HelpGoldens();
 
   setUpAll(() async {
     cli = await CliHarness.build();
@@ -106,11 +107,16 @@ void main() {
   );
 
   test(
-    "Given no member, when unit add is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no member, when unit add is called, then the help of unit add is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "add"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "add"),
+        "requests": [],
+      });
     },
   );
 
@@ -143,7 +149,7 @@ void main() {
   );
 
   test(
-    "Given a unit, when unit move names both --first and --to, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given a unit, when unit move names both --first and --to, then the help of unit move is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run([
         "unit",
@@ -154,7 +160,12 @@ void main() {
         "app-implementer",
       ], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "move"),
+        "requests": [],
+      });
     },
   );
 
@@ -232,11 +243,16 @@ void main() {
   );
 
   test(
-    "Given no unit, when unit release is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no unit, when unit release is called, then the help of unit release is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "release"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "release"),
+        "requests": [],
+      });
     },
   );
 
@@ -336,11 +352,16 @@ void main() {
   );
 
   test(
-    "Given no patch, when unit done is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no patch, when unit done is called, then the help of unit done is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "done", "S79"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "done"),
+        "requests": [],
+      });
     },
   );
 
@@ -612,11 +633,16 @@ void main() {
   );
 
   test(
-    "Given no unit, when unit land is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no unit, when unit land is called, then the help of unit land is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "land"], replies: []);
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "land"),
+        "requests": [],
+      });
     },
   );
 

@@ -1,0 +1,71 @@
+Your team: the members you start, each in a role, and the chats you
+reach. What your team sends you arrives in your chat as a message.
+Usage:
+  ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
+      Starts a member of your team in the role, such as implementer or
+      reviewer, with the task you pipe in, and prints its name and chat:
+      `started <name>, chat <id>`. Its name is --name, else the role,
+      numbered when taken. With --worktree, it runs in that branch's
+      worktree, made if missing. Only a coordinator starts members.
+  ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
+      Brings a session from outside Ruddr in as a member of your team, named
+      <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
+      own folder with its own model, effort and context, and no first
+      message. With --stop, a Claude session that runs is stopped there once
+      it's idle, then comes in; a Codex session open elsewhere, as in Codex
+      Desktop, is refused: close it there first. It's in once its agent
+      loaded the session: a resume that fails is refused with the agent's
+      words, and its chat goes. Prints `brought in <name>, chat <id>`; a
+      session it brought in already prints `<name> is in already, chat <id>`.
+  ruddr agent send <name> <<'MD'
+  ruddr agent send <name> --file <message>
+      Sends the member the message you pipe in, and prints
+      `sent to <name>, chat <id>`. A member names its own coordinator
+      `coordinator`, whatever that chat's role or name, and its siblings by
+      their names. A paused member resumes for it, except while your team
+      is pausing: then the message waits for the member's next resume. A
+      member stopped at an action waiting to be allowed refuses it as
+      `not sent`, and so does one that has ended; one waiting on a decision
+      of its own (--waits) takes it as usual.
+      Any other chat goes by its number, as `chat:5`: the message goes in
+      from your terminal, so that chat's agent reads it as from your chat,
+      never as the owner's. A paused chat resumes for it; one waiting on the
+      owner refuses it as `not sent`. Ruddr's own send, the app's, is the
+      owner's voice: never send through it.
+      With --file, it sends the text of that file in your folder instead:
+      Codex's rule runs a send with no approval only so, never fed by a
+      here-document, a redirect or a pipe.
+  ruddr agent deny <name> <approval> <<'MD'
+      Denies your member's Allow? with the reason you pipe in, which it
+      reads: `denied <name>'s <approval>`. One another answer came to first,
+      or that went, prints `<approval> went: <its end>`.
+      A member's Allow?s, the actions it waits for leave to take, and its
+      stops come to you first, each once, as a line of a `<ruddr-watch>`
+      message: `<name> asks to use <tool>: <what> (approval <id>)` or
+      `<name> stopped: <why> (stop <id>)`, then the commands that answer it.
+      No one but the owner allows an action: there is no command for it.
+      While you're paused or not running, they go to the owner on their own.
+  ruddr agent forward <name> <item> <<'MD'
+      Puts your member's Allow?, by its id, or its stop, by the id its line
+      gave, in the owner's Needs you, with the note you pipe in on why it
+      needs them, where it calls: `forwarded <name>'s <item>`. Allowing is
+      the owner's alone. Forward only what needs the owner: handle what you
+      can yourself, telling the member another way with `agent send` once
+      it's free.
+  ruddr agent ls
+      Lists your team, one line each: name, role, agent, state, then, when
+      known, its unit in hand, `unit:S79`, its queue after it,
+      `queue:S80,S93`, and its context, `context:182k`, then its message.
+  ruddr agent stop <name>
+      Stops a member of yours. Only a coordinator stops members.
+  ruddr agent detach <name>
+      Makes a member of yours a chat of its own, out of your team, in its
+      own folder's project, with its session, history, model and effort:
+      `detached <name>, chat <id>`. It goes on as it runs, and its next
+      launch is a chat's own; a stopped one resumes as one. Only a
+      coordinator detaches members.
+  ruddr agent fresh <name>
+      Starts a member of yours fresh: a new session in its chat, its name,
+      role, model and effort kept, from its role's instructions alone,
+      ended at once if it works. Its earlier session stays, and the owner
+      can undo it: `started <name> fresh, chat <id>`.

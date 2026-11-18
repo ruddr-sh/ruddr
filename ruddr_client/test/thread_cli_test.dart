@@ -1,17 +1,16 @@
 @Timeout(Duration(minutes: 3))
 library;
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
+import 'support/help_goldens.dart';
 
 // `ruddr thread` (S94): each command's request and printed line, against a
 // fake server. All data is synthetic.
 void main() {
   late CliHarness cli;
-  final usage = File('test/goldens/ruddr_usage.txt').readAsStringSync();
+  final help = HelpGoldens();
 
   setUpAll(() async {
     cli = await CliHarness.build();
@@ -49,7 +48,7 @@ void main() {
   );
 
   test(
-    "Given no topic, when thread open is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no topic, when thread open is called, then the help of thread open is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(
         ["thread", "open"],
@@ -57,14 +56,19 @@ void main() {
         input: "A first message\n",
       );
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("thread", "open"),
+        "requests": [],
+      });
     },
   );
 
   // More than a pipe holds: the CLI exits on its usage before it all goes
   // in, as a short message can when the machine is busy.
   test(
-    "Given no topic and a first message longer than a pipe holds, when thread open is called, then the usage is printed with exit code 2 and nothing is sent.",
+    "Given no topic and a first message longer than a pipe holds, when thread open is called, then the help of thread open is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(
         ["thread", "open"],
@@ -72,7 +76,12 @@ void main() {
         input: "A first message\n" * 65536,
       );
 
-      expect(result, {"code": 2, "out": "", "err": usage, "requests": []});
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("thread", "open"),
+        "requests": [],
+      });
     },
   );
 

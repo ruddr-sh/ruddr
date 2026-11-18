@@ -1,0 +1,59 @@
+Usage: ruddr <group> <command> …, a line each below.
+`ruddr <group> --help` prints a group's commands in full, and
+`ruddr <group> <command> --help` one command's.
+  agent start       Starts a member in a role with your task, or brings one in.
+  agent send        Sends a member, or another chat, the message you pipe in.
+  agent deny        Denies your member's Allow? with the reason you pipe in.
+  agent forward     Puts your member's Allow? or stop in the owner's Needs you.
+  agent ls          Lists your team, one line each.
+  agent stop        Stops a member of yours.
+  agent detach      Makes a member of yours a chat of its own.
+  agent fresh       Starts a member of yours fresh, in a new session.
+  worktree add      Makes a branch's worktree beside the repository.
+  unit add          Adds a unit for your member from the brief you pipe in.
+  unit move         Moves a unit not started yet in a queue.
+  unit drop         Drops a unit from its member's queue.
+  unit hold         Holds units where they are.
+  unit release      Hands held units on again.
+  unit answer       Answers a unit's last question, to the member that asked.
+  unit land         Lands passed units as one commit on your project's branch.
+  unit show         Prints a unit of your team.
+  unit next         Prints your unit, its findings first, else your next.
+  unit done         Hands your unit on with its patch and your note.
+  unit ask          Asks your coordinator about your unit.
+  unit findings     Gives a unit's findings to its member.
+  unit pass         Passes a unit you review: it's ready to land.
+  decision open     Opens a decision or a check, or a question on a page.
+  decision show     Prints a decision back, its state and a version.
+  decision list     Lists your project's open decisions.
+  decision find     Finds your project's decisions that hold a text.
+  decision patch    Replaces one block of a decision, in a new version.
+  decision capture  Adds screenshots of a decision's options.
+  decision wait     Puts a decision you went on without in Needs you.
+  decision settle   Settles a decision on the owner's answer.
+  decision withdraw Takes back a decision or check opened by mistake.
+  decision link     Links the commits that build a settled decision.
+  decision watch    Waits for the owner's next notes and answers.
+  decision reply    Answers a note or answer in a decision's thread.
+  page open         Puts a file on your chat as a topic's page.
+  page publish      Ends a round: the page's next version.
+  page drop         Takes a page opened by mistake off your chat.
+  note wait         Waits for the owner's next notes, on pages and decisions.
+  note reply        Answers a note in its thread.
+  note resolve      Resolves a note with no change.
+  review open       Opens a review of your branch or a PR on your chat.
+  thread open       Starts a thread in your chat on a topic.
+  thread reply      Answers in a thread of your chat.
+  thread resolve    Resolves a thread of your chat.
+  state set         Sets your headline, or adds a line to a block.
+  state drop        Drops a block with its last line.
+  state item        Adds a line to an item of yours, working alone.
+  state next        Puts an item up next.
+  state done        Moves an item to done.
+  state fact        Sets a fact of your routine.
+  state flag        Flags a case the owner would rarely meet.
+  state show        Prints your chat's state back.
+  state reply       Answers the owner's question on a block.
+  savings           How often the owner opened where things stand.
+Only an agent the app started can call, but for savings: it carries
+RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.

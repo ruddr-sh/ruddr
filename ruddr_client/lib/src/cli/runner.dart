@@ -44,10 +44,51 @@ final class RuddrCommandRunner
   }
 
   @override
-  String get usage => ruddrUsage;
+  String get usage => topHelp();
 
   @override
   void printUsage() => stderr.writeln(usage);
+
+  /// The help `--help`, or `-h`, asks for right after the words that name
+  /// a group or a command (S122): the top list after none, a group's
+  /// commands in full after a group's, a command's alone after its; the
+  /// top list for a hidden command, which has none. None when it comes
+  /// anywhere else, where it stays a value, as `--title --help`.
+  String? _asked(List<String> raw) {
+    bool asks(int at) => raw.length > at && _helpFlags.contains(raw[at]);
+    if (asks(0)) return topHelp();
+    return switch (raw.isEmpty ? null : commands[raw[0]]) {
+      RuddrAction() when asks(1) => _helpOfCall(raw[0]),
+      RuddrFamily() when asks(1) => groupHelp(raw[0]),
+      final RuddrFamily family
+          when asks(2) && family.subcommands[raw[1]] is RuddrAction =>
+        _helpOfCall(raw[0], raw[1]),
+      _ => null,
+    };
+  }
+
+  /// What a wrong command line prints: the help of what its words name, or
+  /// for a group or a command there is none of, the top list after it
+  /// says so.
+  String _wrong(List<String> raw) => raw.isEmpty
+      ? topHelp()
+      : switch (commands[raw[0]]) {
+          RuddrAction() => _helpOfCall(raw[0]),
+          RuddrFamily() when raw.length == 1 => groupHelp(raw[0]),
+          final RuddrFamily family
+              when family.subcommands[raw[1]] is RuddrAction =>
+            _helpOfCall(raw[0], raw[1]),
+          RuddrFamily() => 'Unknown command: ${raw[0]} ${raw[1]}\n${topHelp()}',
+          _ => 'Unknown group: ${raw[0]}\n${topHelp()}',
+        };
+
+  static String _helpOfCall(String group, [String? name]) =>
+      switch (helpOf(group, name)) {
+        final help? => commandHelp(help),
+        null => topHelp(),
+      };
+
+  static const _helpFlags = {'--help', '-h'};
 
   /// A family's action, as `state show`, or an action of its own, as
   /// `savings`, with its operands.
@@ -79,12 +120,19 @@ final class RuddrCommandRunner
     return parsed;
   }
 
+  /// Runs the command line: help asked for goes to stdout, a call's line
+  /// out, a wrong command line's help to stderr, exit 2.
   @override
   Future<int> run(Iterable<String> args) async {
+    final raw = args.toList();
+    if (_asked(raw) case final help?) {
+      stdout.writeln(help);
+      return 0;
+    }
     try {
-      return (await super.run(args))!;
+      return (await super.run(raw))!;
     } on UsageException {
-      printUsage();
+      stderr.writeln(_wrong(raw));
       return 2;
     }
   }

@@ -32,7 +32,6 @@ void main() {
           group('when the server starts with launch 12 or a later one,', () {
             late List<String> resumed;
             late String? launch;
-            late String skill;
 
             setUpAll(() async {
               final after = await PauseWorld.start(
@@ -54,10 +53,6 @@ void main() {
                   .gateway
                   .terminals[after.resumedAgentOf(old)!.id]
                   ?.labels['ruddr.launch'];
-              final plugin = resumed[resumed.indexOf('--plugin-dir') + 1];
-              skill = await File(
-                '$plugin/skills/ruddr/SKILL.md',
-              ).readAsString();
             });
 
             test(
@@ -74,19 +69,6 @@ void main() {
                     '--resume',
                     's83-old',
                   ]),
-                );
-              },
-            );
-
-            test(
-              'then the skill it comes back with teaches `decision withdraw` and `page drop`.',
-              () {
-                expect(
-                  (
-                    skill.contains("`ruddr decision withdraw <id> <<'MD'`"),
-                    skill.contains('`ruddr page drop <topic>`'),
-                  ),
-                  (true, true),
                 );
               },
             );

@@ -2,14 +2,134 @@
 /// PATH (`~/.local/bin/ruddr`).
 const cliName = 'ruddr';
 
-const ruddrUsage =
+/// One command's help (S122, SPEC §20): where the agents' CLI says what
+/// each call takes, does and prints, beside its parser, and nowhere else.
+/// The ruddr skill keeps only what help can't say, and sends an agent here
+/// for anything else.
+final class CommandHelp {
+  const CommandHelp(this.group, this.name, this.line, this.text);
+
+  /// Its group, as `unit`; none for a command of its own, as `savings`.
+  final String? group;
+  final String name;
+
+  /// Its line in the top list, `ruddr --help`'s.
+  final String line;
+
+  /// Each form of its command line, then what it does and prints, as its
+  /// own help and its group's print it.
+  final String text;
+
+  /// The words that call it, as `unit done`.
+  String get call => group == null ? name : '$group $name';
+}
+
+/// What `ruddr --help` prints: one line per command.
+String topHelp() => [
+  'Usage: $cliName <group> <command> …, a line each below.',
+  '`$cliName <group> --help` prints a group\'s commands in full, and',
+  '`$cliName <group> <command> --help` one command\'s.',
+  for (final help in commandHelps) '  ${help.call.padRight(18)}${help.line}',
+  'Only an agent the app started can call, but for savings: it carries',
+  'RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.',
+].join('\n');
+
+/// What `ruddr <group> --help` prints: its intro, then each of its
+/// commands in full.
+String groupHelp(String group) => [
+  if (groupIntros[group] case final intro?) intro,
+  'Usage:',
+  for (final help in commandHelps)
+    if (help.group == group) help.text,
+].join('\n');
+
+/// What `ruddr <group> <command> --help` prints: that command's alone.
+String commandHelp(CommandHelp help) => 'Usage:\n${help.text}';
+
+/// The help of the command [group] [name] calls, or of the command of its
+/// own [group] names with no [name]; none for one with no help, as a
+/// hidden one.
+CommandHelp? helpOf(String group, [String? name]) {
+  for (final help in commandHelps) {
+    if (name == null ? help.call == group : help.call == '$group $name') {
+      return help;
+    }
+  }
+  return null;
+}
+
+/// What a group's commands share, first in its help.
+const groupIntros = {
+  'agent':
+      'Your team: the members you start, each in a role, and the chats you\n'
+      'reach. What your team sends you arrives in your chat as a message.',
+  'unit':
+      'A unit is one piece of work for a member: its brief, its reviewer and\n'
+      'its rounds. Ruddr keeps each member\'s queue, hands a member its next\n'
+      'once it rests, takes a done to its reviewer and the findings back, and\n'
+      'wakes the coordinator only for what needs it: a pass, a light unit\'s\n'
+      'done, a question, a block, a third round, a repeat\'s park or a stall.\n'
+      'Each step for you comes once, a line of a `<ruddr-watch>` message, as\n'
+      '`unit S79 is yours: <its title> · $cliName unit next`.',
+  'decision':
+      'The owner answers in Ruddr, in Needs you and Not blocking, not in your\n'
+      'chat. A choice between ways to go is a decision; something for them to\n'
+      'do or look at, with nothing to choose, is a check. Their notes and\n'
+      'answers come once each, as lines of a `<ruddr-watch>` message typed\n'
+      'into your chat: `shell/p8 note n1 on A · “…”` or\n'
+      '`shell/p8 answer n2: A · “…”`, with `at v1` when they saw an older\n'
+      'version; a check\'s answer as its word, `shell/c2 answer n1: Approve`.\n'
+      'Answer a note with `decision reply` or a patch; settle on their answer\n'
+      'in that turn.',
+  'page':
+      'A page is an HTML file you draw in your repository, such as a design\n'
+      'page. The owner reads it in Ruddr, pins notes to its elements, and\n'
+      'answers its questions beside it. You edit the file; Ruddr shows them\n'
+      'a version of it, so it never reloads under them while you work. Their\n'
+      'notes come as decisions\' do,\n'
+      '`design page note n3 on <element> “<its text>” in <state> · “…”`, and\n'
+      'their later words in its thread `design page note n5 in n3 · “…”`.\n'
+      'Answer them with `note reply` and `note resolve`. A question on the\n'
+      'page is a decision of its topic, pinned to it: `decision open --at`.',
+  'note':
+      'The owner\'s notes on your pages, reviews and decisions, each by its\n'
+      'topic and number, as design/n3.',
+  'review':
+      'A review is a page of your chat with no file: a branch\'s or a PR\'s\n'
+      'changes, read from git and gh, which the owner reads, marks and notes\n'
+      'in Ruddr.',
+  'thread':
+      'The owner can start a thread in your chat on one topic, from one of\n'
+      'its messages or from nothing, and so can you. Its messages stay in the\n'
+      'thread; the chat shows its line alone. Their message in one reaches\n'
+      'you tagged `[thread t4 · <topic>] <their words>`: the turn it starts\n'
+      'answers in the thread, and what it says and runs lands there. Never\n'
+      'write the tag yourself. A question for the owner that comes out of a\n'
+      'thread is a decision as any other, and comes in the chat.',
+  'state':
+      'The owner follows your chat\'s state, under its header in Ruddr,\n'
+      'rather than your turns: a headline, and your work as features and\n'
+      'fixes, each in progress, up next or done. A team\'s units make its\n'
+      'items (`unit add --item`); working alone, with no units, keep them\n'
+      'with `state item`, `next` and `done`. The owner can ask about a block:\n'
+      'each question comes once, as `<id> question q1 · “…”`, a line of a\n'
+      '`<ruddr-watch>` message; answer it with `state reply`, never in your\n'
+      'chat.',
+};
+
+/// Every command's help, in the order `ruddr --help` lists them.
+const commandHelps = [
+  CommandHelp(
+    'agent',
+    'start',
+    'Starts a member in a role with your task, or brings one in.',
     '''
-Usage:
   $cliName agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
-      Starts a member of your team in the role, with the task you pipe in,
-      and prints its name and chat: `started <name>, chat <id>`. Its name is
-      --name, else the role, numbered when taken. With --worktree, it runs
-      in that branch's worktree, made if missing.
+      Starts a member of your team in the role, such as implementer or
+      reviewer, with the task you pipe in, and prints its name and chat:
+      `started <name>, chat <id>`. Its name is --name, else the role,
+      numbered when taken. With --worktree, it runs in that branch's
+      worktree, made if missing. Only a coordinator starts members.
   $cliName agent start <role> --name <name> --session <id> [--codex] [--stop]
       Brings a session from outside Ruddr in as a member of your team, named
       <name> in <role>: Claude's, or Codex's with --codex. It resumes in its
@@ -19,68 +139,155 @@ Usage:
       Desktop, is refused: close it there first. It's in once its agent
       loaded the session: a resume that fails is refused with the agent's
       words, and its chat goes. Prints `brought in <name>, chat <id>`; a
-      session it brought in already prints `<name> is in already, chat <id>`.
+      session it brought in already prints `<name> is in already, chat <id>`.''',
+  ),
+  CommandHelp(
+    'agent',
+    'send',
+    'Sends a member, or another chat, the message you pipe in.',
+    '''
   $cliName agent send <name> <<'MD'
   $cliName agent send <name> --file <message>
       Sends the member the message you pipe in, and prints
       `sent to <name>, chat <id>`. A member names its own coordinator
-      `coordinator`, whatever that chat's role or name. Any other chat goes
-      by its number, as `chat:5`: it reads the message as from your chat,
-      never as the owner's. With --file, it sends the text of that file in
-      your folder instead: Codex's rule runs a send with no approval only
-      so, never fed by a here-document, a redirect or a pipe.
+      `coordinator`, whatever that chat's role or name, and its siblings by
+      their names. A paused member resumes for it, except while your team
+      is pausing: then the message waits for the member's next resume. A
+      member stopped at an action waiting to be allowed refuses it as
+      `not sent`, and so does one that has ended; one waiting on a decision
+      of its own (--waits) takes it as usual.
+      Any other chat goes by its number, as `chat:5`: the message goes in
+      from your terminal, so that chat's agent reads it as from your chat,
+      never as the owner's. A paused chat resumes for it; one waiting on the
+      owner refuses it as `not sent`. Ruddr's own send, the app's, is the
+      owner's voice: never send through it.
+      With --file, it sends the text of that file in your folder instead:
+      Codex's rule runs a send with no approval only so, never fed by a
+      here-document, a redirect or a pipe.''',
+  ),
+  CommandHelp(
+    'agent',
+    'deny',
+    'Denies your member\'s Allow? with the reason you pipe in.',
+    '''
   $cliName agent deny <name> <approval> <<'MD'
       Denies your member's Allow? with the reason you pipe in, which it
       reads: `denied <name>'s <approval>`. One another answer came to first,
       or that went, prints `<approval> went: <its end>`.
+      A member's Allow?s, the actions it waits for leave to take, and its
+      stops come to you first, each once, as a line of a `<ruddr-watch>`
+      message: `<name> asks to use <tool>: <what> (approval <id>)` or
+      `<name> stopped: <why> (stop <id>)`, then the commands that answer it.
+      No one but the owner allows an action: there is no command for it.
+      While you're paused or not running, they go to the owner on their own.''',
+  ),
+  CommandHelp(
+    'agent',
+    'forward',
+    'Puts your member\'s Allow? or stop in the owner\'s Needs you.',
+    '''
   $cliName agent forward <name> <item> <<'MD'
       Puts your member's Allow?, by its id, or its stop, by the id its line
-      gave, in the owner's Needs you, with the note you pipe in, where it
-      calls: `forwarded <name>'s <item>`. Allowing is the owner's alone.
+      gave, in the owner's Needs you, with the note you pipe in on why it
+      needs them, where it calls: `forwarded <name>'s <item>`. Allowing is
+      the owner's alone. Forward only what needs the owner: handle what you
+      can yourself, telling the member another way with `agent send` once
+      it's free.''',
+  ),
+  CommandHelp('agent', 'ls', 'Lists your team, one line each.', '''
   $cliName agent ls
       Lists your team, one line each: name, role, agent, state, then, when
       known, its unit in hand, `unit:S79`, its queue after it,
-      `queue:S80,S93`, and its context, `context:182k`, then its message.
+      `queue:S80,S93`, and its context, `context:182k`, then its message.'''),
+  CommandHelp('agent', 'stop', 'Stops a member of yours.', '''
   $cliName agent stop <name>
-      Stops a member of yours.
+      Stops a member of yours. Only a coordinator stops members.'''),
+  CommandHelp(
+    'agent',
+    'detach',
+    'Makes a member of yours a chat of its own.',
+    '''
   $cliName agent detach <name>
       Makes a member of yours a chat of its own, out of your team, in its
       own folder's project, with its session, history, model and effort:
       `detached <name>, chat <id>`. It goes on as it runs, and its next
-      launch is a chat's own; a stopped one resumes as one.
+      launch is a chat's own; a stopped one resumes as one. Only a
+      coordinator detaches members.''',
+  ),
+  CommandHelp(
+    'agent',
+    'fresh',
+    'Starts a member of yours fresh, in a new session.',
+    '''
   $cliName agent fresh <name>
       Starts a member of yours fresh: a new session in its chat, its name,
       role, model and effort kept, from its role's instructions alone,
       ended at once if it works. Its earlier session stays, and the owner
-      can undo it: `started <name> fresh, chat <id>`.
+      can undo it: `started <name> fresh, chat <id>`.''',
+  ),
+  CommandHelp(
+    'worktree',
+    'add',
+    'Makes a branch\'s worktree beside the repository.',
+    '''
   $cliName worktree add <branch>
-      Makes the branch's worktree beside the repository, and prints its path.
+      Makes the branch's worktree beside the repository, and prints its path.''',
+  ),
+  CommandHelp(
+    'unit',
+    'add',
+    'Adds a unit for your member from the brief you pipe in.',
+    '''
   $cliName unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
       Adds a unit for your member from the brief you pipe in, whose first
       line names it, as `- **S79. Its title**`: in the member's lane, with
       its reviewer, as the team's settings give them, else --review; queued
-      after its last, or the unit --after names; built over a unit not
-      landed yet with --over, whose patch its review applies first; started
-      once another lands with --after-land; held until released with
-      --hold; under your state's item --item, which the first unit under
-      it makes, titled by its brief, and which stands where its units
-      stand; a fix with --fix, else a feature. Its brief is a file in
-      Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints
-      `S79 · queued for <member> · 2nd`.
+      after its last, or the unit --after names, and started when the one
+      before it ends; built over a unit not landed yet with --over, whose
+      patch its review applies first; started once another lands with
+      --after-land; held until released with --hold; a fix with --fix,
+      else a feature. With --item, it goes under your state's item: the
+      first unit under one makes it, titled by its brief, and the item
+      stands where its units stand, up next while they all wait, done once
+      each has landed or gone, so you write no `state` call for it. Its
+      brief is a file in Ruddr's folder, units/<chat>/<unit>.md, yours to
+      edit. Prints `S79 · queued for <member> · 2nd`.''',
+  ),
+  CommandHelp(
+    'unit',
+    'move',
+    'Moves a unit not started yet in a queue.',
+    '''
   $cliName unit move <unit> --after <unit> | --first | --to <member>
       Moves a unit not started yet in its member's queue, or to another
-      member's, last: `S79 · <member>'s 1st`.
+      member's, last: `S79 · <member>'s 1st`.''',
+  ),
+  CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
   $cliName unit drop <unit>
-      Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.
+      Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.'''),
+  CommandHelp('unit', 'hold', 'Holds units where they are.', '''
   $cliName unit hold <unit>…
-  $cliName unit release <unit>… [--flag]
       Holds units where they are: a member that has one in hand keeps its
       work as a patch and takes it out of its tree, and none starts until
-      released, which hands it on again. A parked unit, released once the
-      owner allows another fix, goes back to its member with its findings;
-      with --flag, its repeat is kept as a flag and it passes.
+      `unit release` hands it on again.'''),
+  CommandHelp('unit', 'release', 'Hands held units on again.', '''
+  $cliName unit release <unit>… [--flag]
+      Hands held units on again. A unit parked on a repeat, released once
+      the owner allows another fix, goes back to its member with its
+      findings; with --flag, its repeat is kept as a flag and it passes.'''),
+  CommandHelp(
+    'unit',
+    'answer',
+    'Answers a unit\'s last question, to the member that asked.',
+    '''
   $cliName unit answer <unit> <<'MD'
-      Answers the last question on the unit, to the member that asked.
+      Answers the last question on the unit, to the member that asked.''',
+  ),
+  CommandHelp(
+    'unit',
+    'land',
+    'Lands passed units as one commit on your project\'s branch.',
+    '''
   $cliName unit land <unit>… [--check <command>] <<'MD'
       Lands passed units as one commit, its message piped in, on your
       project's branch, as the team's settings give it: in a scratch
@@ -88,192 +295,405 @@ Usage:
       --check, under its guard; then the commit, the push, and the
       project's after-land script. Prints `S80 · landing on <branch>` at
       once, and the land runs on: a failure wakes you, and a land that
-      passes shows in the units' items.
+      passes shows in the units' items.''',
+  ),
+  CommandHelp('unit', 'show', 'Prints a unit of your team.', '''
   $cliName unit show <unit>
-      Prints the unit: its status, its member and reviewer, its steps and
-      its brief.
+      Prints a unit of your team, for anyone in it: its status, its member
+      and reviewer, its steps and its brief.'''),
+  CommandHelp(
+    'unit',
+    'next',
+    'Prints your unit, its findings first, else your next.',
+    '''
   $cliName unit next
       Prints your unit: the one you work on, its findings first, else your
       next, which you start; for a reviewer, the one to review, its
       worktree made at the coordinator's HEAD with its patch applied, and
       its round; then your queue after it. After a compaction, the same
-      call brings it back.
+      call brings it back.''',
+  ),
+  CommandHelp(
+    'unit',
+    'done',
+    'Hands your unit on with its patch and your note.',
+    '''
   $cliName unit done <unit> --patch <file> <<'MD'
   $cliName unit done <unit> --patch <file> --file <note>
       Hands your unit on with its patch and the note you pipe in, its flags
       too: to its reviewer, or to your coordinator for a light one. The
       patch must apply on the coordinator's HEAD. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn:
-      your next comes as a line.
+      your next comes as a line. With --file, it reads the note from that
+      file in your folder instead: Codex's rule runs it with no approval
+      only so, never fed by a here-document, a redirect or a pipe.''',
+  ),
+  CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'
   $cliName unit ask <unit> [--block] --file <question>
       Asks your coordinator the question you pipe in, your default first;
-      with --block, one you can't go on without. Its answer comes as a line.
+      with --block, one you can't go on without. Its answer comes as a
+      line. With --file, it reads the question from that file in your
+      folder instead, as `unit done` does.'''),
+  CommandHelp('unit', 'findings', 'Gives a unit\'s findings to its member.', '''
   $cliName unit findings <unit> [--repeats] <<'MD'
   $cliName unit findings <unit> [--repeats] --file <findings>
       Gives the findings you pipe in of a unit you review to its member. From
       a third review on, --repeats says a blocker repeats what an earlier
-      round fixed, which parks the unit as the owner's question. As the
-      coordinator, you give a passed unit back so, as after a land that
-      failed: its next round goes as any round does.
-      With --file, done, ask and findings read the text from that file in
-      your folder instead: Codex's rule runs them with no approval only so,
-      never fed by a here-document, a redirect or a pipe.
+      round fixed, which parks the unit as the owner's question. With
+      --file, it reads them from that file in your folder instead, as
+      `unit done` does.
+      As the coordinator, a light unit's findings and pass are yours, at
+      your gate, and you give a passed unit back so, in either lane, as
+      after a land that failed: its next round goes as any round does. One
+      landing now is refused.'''),
+  CommandHelp(
+    'unit',
+    'pass',
+    'Passes a unit you review: it\'s ready to land.',
+    '''
   $cliName unit pass <unit>
-      Passes a unit you review: it's ready to land.
+      Passes a unit you review, or a light one at your gate: it's ready to
+      land.''',
+  ),
+  CommandHelp(
+    'decision',
+    'open',
+    'Opens a decision or a check, or a question on a page.',
+    '''
   $cliName decision open --topic <topic> --waits [--several] <<'MD'
   $cliName decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
       Opens a decision in your project's topic, lowercase letters, digits
       and -, from the Markdown you pipe in: the question as its `#` line,
-      the context, then the options, `## A. <title>` and on, or with
-      --several, any of which can be chosen, `## 1. <title>` and on; `{rec}`
-      ends the heading of the one you recommend. A line of its own
-      `[[<path>:<first>-<last>]]` shows those lines of a file in your
-      folder, as it has them as you write it. With --waits it waits for
-      the answer, in Needs you; with --goes-on-with you go on with that
-      option meanwhile, and it waits under Not blocking. Prints its id and
-      state: `<topic>/p<n> · waiting · v1`.
+      block q; the context, ctx, up to the first `##`; then the options,
+      `## A. <title>` and on, or with --several, any of which can be
+      chosen, `## 1. <title>` and on. `{rec}` ends the heading of the one
+      you recommend: it shows as your recommendation and is never chosen
+      for them. In the context or an option, a line of its own
+      `[[<path>:<first>-<last>]]` or `[[<path>:<line>]]` shows those lines
+      of a file in your folder as it has them as you write; Markdown
+      tables and `mermaid` code blocks draw too. With --waits it waits for
+      the answer, in Needs you, when you can't go on without it; with
+      --goes-on-with you go on with that option meanwhile, usually the one
+      you recommend, and it waits under Not blocking. Prints its id and
+      state: `<topic>/p<n> · waiting · v1`. Codes are per topic and never
+      reused. When your answer ends in a choice, the decision is the
+      answer, its context holding the why, the numbers and the options:
+      end your turn with `·` alone, its code unsaid. For example:
+        $cliName decision open --topic shell --waits <<'MD'
+        # Where does the live app's window go?
+        It's a frameless WebView2 with its own title bar and size presets.
+        ## A. Docked, with Pop out {rec}
+        In the side panel, scaled to fit. Pop out gives it its own window.
+        ## B. Always its own window
+        Real size every time, snapped beside the app.
+        MD
   $cliName decision open --topic <topic> --check [--waits] [--answer Approve] <<'MD'
       Opens a check, something to do or look at, whose one answer is Done:
       the Markdown is its `#` line and its context, with no options. With
-      --answer Approve, it asks leave to act instead: its one answer is
-      Approve, and you act once it comes. It waits under Not blocking, or
-      with --waits in Needs you. Prints `<topic>/c<n> · not blocking`.
+      --answer Approve, it asks leave to act, such as a merge or a push,
+      instead: its one answer is Approve, and you act once it comes. It
+      waits under Not blocking, or with --waits in Needs you. Prints
+      `<topic>/c<n> · not blocking`.
+  $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
+      Opens a question on your topic's page: pinned to the state its
+      address names, as '#d-card', and the element the selector finds;
+      --from starts its thread with that note of the page's, as n3. Keep
+      the page to drawings and their rules: its questions live in Ruddr.''',
+  ),
+  CommandHelp(
+    'decision',
+    'show',
+    'Prints a decision back, its state and a version.',
+    '''
   $cliName decision show <id> [--version <n>]
       Prints your project's decision <id>, as shell/p8, back: its state
       and, while it's open, whom it waits on, `on the owner` or, once they
       answered or wrote, `on you` until you reply (`on chat:<n>` for
       another chat's); then the version's Markdown, the latest without
-      --version.
+      --version.''',
+  ),
+  CommandHelp('decision', 'list', 'Lists your project\'s open decisions.', '''
   $cliName decision list --open
       Lists your project's open decisions, one line each: id, state and
-      question.
+      question.'''),
+  CommandHelp(
+    'decision',
+    'find',
+    'Finds your project\'s decisions that hold a text.',
+    '''
   $cliName decision find <text>
       Prints the ids of your project's decisions that hold the text, the
-      newest first: in its question, context or options, or in its thread;
-      a code, as p8, gives every topic's.
+      newest first: in the latest version's question, context or options,
+      or in the thread's notes, answers and replies; a code, as p8, gives
+      every topic's.''',
+  ),
+  CommandHelp(
+    'decision',
+    'patch',
+    'Replaces one block of a decision, in a new version.',
+    '''
   $cliName decision patch <id> <block> <<'MD'
       Replaces one block of the decision whole with the Markdown you pipe
-      in, in a new version: q, its `# ` line; ctx, its context; or an
-      option, its heading `## A. <title>` and its text. The next letter or
-      number appends an option. Prints `<id> · v<n> · block <block>`.
+      in, in a new version, and never calls the owner: q, its `# ` line;
+      ctx, its context; or an option, its heading `## A. <title>` and its
+      text. The next letter or number appends an option. Prints
+      `<id> · v<n> · block <block>`.''',
+  ),
+  CommandHelp(
+    'decision',
+    'capture',
+    'Adds screenshots of a decision\'s options.',
+    '''
   $cliName decision capture <id> <png…>
       Copies captures into the decision, each named
-      <option>.<state>.<width>.<theme>.png, one of a name it has replacing
-      it. Prints how many it added, and across what, or replaced.
+      <option>.<state>.<width>.<theme>.png, as a.rest.1280.light.png, one
+      of a name it has replacing it. One screen takes the same state in
+      every option, as a.rest.1280.light.png beside b.rest.1280.light.png:
+      the capture bar shows each option at the state it's on, and one with
+      none there draws Missing. Prints how many it added, and across what,
+      or replaced, then each such gap, as
+      `b, c have none at rest · 1280 · light`.''',
+  ),
+  CommandHelp(
+    'decision',
+    'wait',
+    'Puts a decision you went on without in Needs you.',
+    '''
   $cliName decision wait <id>
       Puts a decision that goes on without your answer in Needs you: you
-      wait for it now.
+      wait for it now, as you can't go on without it.''',
+  ),
+  CommandHelp(
+    'decision',
+    'settle',
+    'Settles a decision on the owner\'s answer.',
+    '''
   $cliName decision settle <id> [<option>…]
-      Settles the decision on the answer: one option, any of several, or
-      none for a check's Done. It keeps the chosen options' captures and
-      deletes the rest; from then on it takes only notes, replies and links.
+      Settles the decision on the owner's answer, in the turn it comes:
+      one option, any of several, or none for a check's Done. Fold their
+      words into the chosen option with `decision patch` first, when they
+      added any. It keeps the chosen options' captures and deletes the
+      rest; from then on it takes only notes, replies and links.''',
+  ),
+  CommandHelp(
+    'decision',
+    'withdraw',
+    'Takes back a decision or check opened by mistake.',
+    '''
   $cliName decision withdraw <id> <<'MD'
-      Takes back your chat's decision or check <id>, opened by mistake,
-      with the reason you pipe in: it leaves Needs you and Not blocking,
-      and reads Withdrawn, with the reason, never as the owner's answer.
-      Refused once the owner answered it. Prints `<id> · withdrawn`.
+      Takes back your chat's decision or check <id>, opened by mistake, such
+      as one that asks again what another asks, with the reason you pipe
+      in: it leaves Needs you and Not blocking, and reads Withdrawn, with
+      the reason, never as the owner's answer. Refused once the owner
+      answered it: settle it on their answer instead. Prints
+      `<id> · withdrawn`.''',
+  ),
+  CommandHelp(
+    'decision',
+    'link',
+    'Links the commits that build a settled decision.',
+    '''
   $cliName decision link <id> <sha…>
-      Links commits of your project's repository to a settled decision; it
-      is built once one of them is on main.
+      Links commits of your project's repository to a settled decision, as
+      they land; it is built once one of them is on main.''',
+  ),
+  CommandHelp(
+    'decision',
+    'watch',
+    'Waits for the owner\'s next notes and answers.',
+    '''
   $cliName decision watch
       Waits for your next notes and answers on your chat's decisions, then
       prints each once, with what it's pinned to, as
       `shell/p8 note n1 on A · “…”` or `shell/p8 answer n2: A`. Those that
       come while no watch waits are typed into your chat instead, once:
       one message of these lines between `<ruddr-watch>` and
-      `</ruddr-watch>`. Answer either with `decision reply` or a patch.
+      `</ruddr-watch>`. Answer either with `decision reply` or a patch. Run
+      it only when you have nothing else to do until they come, and never
+      in the background: a call left running keeps Ruddr from bringing you
+      to its new launches.''',
+  ),
+  CommandHelp(
+    'decision',
+    'reply',
+    'Answers a note or answer in a decision\'s thread.',
+    '''
   $cliName decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
-      with the Markdown you pipe in. Prints the reply's id.
-  $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
-      Opens a question on your topic's page: pinned to the state its
-      address names, as '#d-card', and the element the selector finds;
-      --from starts its thread with that note of the page's, as n3.
+      with the Markdown you pipe in. On a decision that waits, it calls the
+      owner once. Prints the reply's id.''',
+  ),
+  CommandHelp(
+    'page',
+    'open',
+    'Puts a file on your chat as a topic\'s page.',
+    '''
   $cliName page open <file> --topic <topic>
       Puts the HTML or Markdown file, in your repository, on your chat as
       the topic's page, a Markdown one drawn as the chat draws Markdown,
-      and prints `<topic> · page · v1`. Opening a topic's page again, the
-      same file, moves it to your chat, with its notes and questions.
+      and snapshots its v1: `<topic> · page · v1`. A topic has one page:
+      opening it again, the same file, moves it to your chat, with its
+      notes and questions.''',
+  ),
+  CommandHelp(
+    'page',
+    'publish',
+    'Ends a round: the page\'s next version.',
+    '''
   $cliName page publish <topic> [--answers <note…>]
       Ends a round: the page's next version, from the file as it is now,
-      resolving the notes it answers, as n3. Prints
-      `<topic> · v2 · resolved n3 · opened p9`.
+      resolving the notes it answers, as n3. Publish once per round, after
+      your edits. Prints `<topic> · v2 · resolved n3 · opened p9`.''',
+  ),
+  CommandHelp(
+    'page',
+    'drop',
+    'Takes a page opened by mistake off your chat.',
+    '''
   $cliName page drop <topic>
       Takes your chat's page on <topic>, opened by mistake, off your chat,
       with a line there saying so, and withdraws its open questions; its
       notes and versions stay. Refused while the owner's notes on it or on
       its open questions wait for your answer, or once they answered one
-      of those questions. Prints `<topic> · dropped · withdrew p1 p2`.
+      of those questions: answer or settle first. Prints
+      `<topic> · dropped · withdrew p1 p2`.''',
+  ),
+  CommandHelp(
+    'note',
+    'wait',
+    'Waits for the owner\'s next notes, on pages and decisions.',
+    '''
   $cliName note wait
       Waits for your next notes and writes on your pages, and notes and
       answers on your decisions, then prints each once, as
       `<topic> page note n3 on <element> “<its text>” in <state> · “…”`.
       It is `decision watch`: one watch gives both. Notes sent together
-      come at once, a line each, in the order they were written.
+      come at once, a line each, in the order they were written.''',
+  ),
+  CommandHelp('note', 'reply', 'Answers a note in its thread.', '''
   $cliName note reply <note> <<'MD'
-      Answers the note <note>, as decisions/n3, in its thread with the
-      Markdown you pipe in. Prints the reply's id.
+      Answers the note <note>, as design/n3, in its thread with the
+      Markdown you pipe in. It never calls the owner. Prints the reply's
+      id.'''),
+  CommandHelp('note', 'resolve', 'Resolves a note with no change.', '''
   $cliName note resolve <note>
-      Resolves the note <note>, as decisions/n3, with no change, as far as
-      you had its words.
+      Resolves the note <note>, as design/n3, with no change, as when you
+      answered it in its thread, as far as you had its words.'''),
+  CommandHelp(
+    'review',
+    'open',
+    'Opens a review of your branch or a PR on your chat.',
+    '''
   $cliName review open [<PR URL>]
       Opens a review on your chat, a page of it: of the PR at the URL, or
       with none of your branch against your repository's default branch,
       once it has a commit beyond it. Prints `<topic> · review`, as
-      `review-picker` or `pr-rocket-sled-7`. The owner's notes on its lines
-      come as a page's notes do; answer them with `note reply`.
+      `review-picker` or `pr-rocket-sled-7`; opening it again brings it
+      back. The owner's notes on its lines come as a page's notes do, on
+      lines at a commit:
+      `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`.
+      Answer them with `note reply review-picker/n3`; a review has no
+      versions to publish. Each commit that lands on its branch comes into
+      your chat as a line of its own.''',
+  ),
+  CommandHelp('thread', 'open', 'Starts a thread in your chat on a topic.', '''
   $cliName thread open --topic <topic> <<'MD'
-      Starts a thread in your chat on <topic>, its first message the
-      Markdown you pipe in: the chat shows its line, the owner its message.
-      Prints `t4 · <topic>`.
+      Starts a thread in your chat on <topic>, for a side topic that would
+      bury the chat, its first message the Markdown you pipe in: the chat
+      shows its line, the owner its message. Prints `t4 · <topic>`.'''),
+  CommandHelp('thread', 'reply', 'Answers in a thread of your chat.', '''
   $cliName thread reply <thread> <<'MD'
       Answers in your chat's thread <thread>, as t4, with the Markdown you
       pipe in, outside the turn the owner's message there started: that
-      turn answers there itself. A resolved thread opens again. Prints
-      `t4 · replied`.
+      turn answers there itself. A tagged message that comes while you work
+      on something else is the thread's: finish that work, then reply. A
+      resolved thread opens again. Prints `t4 · replied`.'''),
+  CommandHelp('thread', 'resolve', 'Resolves a thread of your chat.', '''
   $cliName thread resolve <thread>
-      Resolves your chat's thread <thread>, as t4. Prints `t4 · resolved`.
+      Resolves your chat's thread <thread>, as t4, whose topic is closed. A
+      message in it, theirs or yours, opens it again. Prints
+      `t4 · resolved`.'''),
+  CommandHelp(
+    'state',
+    'set',
+    'Sets your headline, or adds a line to a block.',
+    '''
   $cliName state set now <<'MD'
       Sets your chat's headline, the first line you pipe in.
   $cliName state set <id> [--title <title>] [--who <name>…] <<'MD'
       Adds a line to your chat's block <id>, lowercase letters, digits and
       -: the first line you pipe in is its new line, the rest its detail. A
-      block's first write names its title; --who names the members on it,
-      replacing those before, none clearing them. Prints `<id> · v<n>`.
+      block's first write names its title, and a later --title renames it;
+      --who names the members on it, replacing those before, none clearing
+      them. Prints `<id> · v<n>`. Its blocks show as fixes: keep your work
+      with `state item`, `next` and `done` instead.''',
+  ),
+  CommandHelp('state', 'drop', 'Drops a block with its last line.', '''
   $cliName state drop <id> '<last line>'
       Drops the block with its last line, under Done until the owner clears
-      it. Prints `<id> · dropped`.
+      it. A dropped block takes answers until it goes. Prints
+      `<id> · dropped`.'''),
+  CommandHelp(
+    'state',
+    'item',
+    'Adds a line to an item of yours, working alone.',
+    '''
   $cliName state item <id> [--feature '<title>' | --fix '<title>'] [--who <name>…] [--waits <decision>] <<'MD'
       For an agent working alone, with no units: adds a line to your item
       <id>, in progress, the first line you pipe in, the rest its detail. A
-      new item names its kind and title; --who names the members on it,
-      and --waits the decision it waits on, as sync/p3. Prints
-      `<id> · v<n>`.
+      new item names its kind and title; a later line leaves them out.
+      --who names the members on it, and --waits the decision it waits on,
+      as sync/p3. Prints `<id> · v<n>`.''',
+  ),
+  CommandHelp('state', 'next', 'Puts an item up next.', '''
   $cliName state next <id> --feature|--fix '<title>' '<line>'
-      Puts item <id> up next, not started yet. Prints `<id> · next`.
+      Puts item <id> up next, not started yet; `state item` starts it.
+      Prints `<id> · next`.'''),
+  CommandHelp('state', 'done', 'Moves an item to done.', '''
   $cliName state done <id> '<last line>'
       Moves your item <id> to done with its last line, under Done until the
-      owner clears it. Prints `<id> · done`.
+      owner clears it. Prints `<id> · done`.'''),
+  CommandHelp('state', 'fact', 'Sets a fact of your routine.', '''
   $cliName state fact <id> '<label>' '<value>'
-      Sets a fact of your routine, as `Released` · `0.9.2 on pub.dev`,
-      shown at the foot of your state. Prints `<id> · v<n>`.
+      Sets a fact of your routine no item knows, as
+      `$cliName state fact release 'Released' '0.9.2 on pub.dev'`, shown at the
+      foot of your state; a fact `release` marks each release in your
+      team's day. Prints `<id> · v<n>`.'''),
+  CommandHelp(
+    'state',
+    'flag',
+    'Flags a case the owner would rarely meet.',
+    '''
   $cliName state flag <id> '<title>' '<line>'
       Flags a case the owner would rarely meet, left as it is. Prints
-      `<id> · flag`.
+      `<id> · flag`.''',
+  ),
+  CommandHelp('state', 'show', 'Prints your chat\'s state back.', '''
   $cliName state show
       Prints your chat's state back, each block's latest line with its
-      detail.
+      detail.'''),
+  CommandHelp(
+    'state',
+    'reply',
+    'Answers the owner\'s question on a block.',
+    '''
   $cliName state reply <id> <question> <<'MD'
       Answers the owner's question <question>, as q1, on block <id> with
       the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
       question is typed into your chat once, as `<id> question q1 · “…”`,
-      a line of a `<ruddr-watch>` message.
+      a line of a `<ruddr-watch>` message.''',
+  ),
+  CommandHelp(
+    null,
+    'savings',
+    'How often the owner opened where things stand.',
+    '''
   $cliName savings [--days <n>]
       Prints how often the owner opened where things stand over the last
       <n> days, 7 without --days, today's included, up to 366: the opens
       per day and per chat, the items each read, and the context tokens a
       question to the agent would have had it read again. Read-only, for
-      the owner and an agent alike: it needs no RUDDR_TOKEN.
-Only an agent the app started can call, but for savings: it carries
-RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.''';
+      the owner and an agent alike: it needs no RUDDR_TOKEN.''',
+  ),
+];

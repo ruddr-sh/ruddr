@@ -1,0 +1,15 @@
+A review is a page of your chat with no file: a branch's or a PR's
+changes, read from git and gh, which the owner reads, marks and notes
+in Ruddr.
+Usage:
+  ruddr review open [<PR URL>]
+      Opens a review on your chat, a page of it: of the PR at the URL, or
+      with none of your branch against your repository's default branch,
+      once it has a commit beyond it. Prints `<topic> · review`, as
+      `review-picker` or `pr-rocket-sled-7`; opening it again brings it
+      back. The owner's notes on its lines come as a page's notes do, on
+      lines at a commit:
+      `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`.
+      Answer them with `note reply review-picker/n3`; a review has no
+      versions to publish. Each commit that lands on its branch comes into
+      your chat as a line of its own.

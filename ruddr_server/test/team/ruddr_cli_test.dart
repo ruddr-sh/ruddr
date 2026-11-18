@@ -1634,12 +1634,17 @@ void main() {
   test(
     'Given a command line the CLI has no verb for, '
     'when it is called, '
-    'then it prints its usage and exits 2.',
+    'then it says the command is unknown, prints the top list, and exits 2.',
     () async {
       final result = await ruddr(['agent', 'pause', 'x'], token: 'any');
 
       expect(
-        (result.exitCode, (result.stderr as String).startsWith('Usage:')),
+        (
+          result.exitCode,
+          (result.stderr as String).startsWith(
+            'Unknown command: agent pause\nUsage: ruddr <group> <command> …',
+          ),
+        ),
         (2, true),
       );
     },

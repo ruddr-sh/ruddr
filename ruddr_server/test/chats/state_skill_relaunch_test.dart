@@ -33,7 +33,6 @@ void main() {
           group('when the server starts with launch 17 or a later one,', () {
             late List<String> resumed;
             late String? launch;
-            late String skill;
 
             setUpAll(() async {
               final after = await PauseWorld.start(
@@ -55,10 +54,6 @@ void main() {
                   .gateway
                   .terminals[after.resumedAgentOf(old)!.id]
                   ?.labels['ruddr.launch'];
-              final plugin = resumed[resumed.indexOf('--plugin-dir') + 1];
-              skill = await File(
-                '$plugin/skills/ruddr/SKILL.md',
-              ).readAsString();
             });
 
             test(
@@ -73,34 +68,6 @@ void main() {
                     '--resume',
                     's102-old',
                   ]),
-                );
-              },
-            );
-
-            test(
-              'then the skill it comes back with teaches the state\'s own calls: item, next, done, fact and flag.',
-              () {
-                expect(
-                  {
-                    for (final call in RegExp(
-                      r'`ruddr state ([a-z]+)',
-                    ).allMatches(skill))
-                      call[1],
-                  },
-                  containsAll(['item', 'next', 'done', 'fact', 'flag']),
-                );
-              },
-            );
-
-            test(
-              'then that skill teaches a unit\'s --fix and the item its units make.',
-              () {
-                expect(
-                  skill,
-                  allOf(
-                    contains('`--fix` makes it a fix, a feature without it.'),
-                    contains('the first unit under one makes it'),
-                  ),
                 );
               },
             );

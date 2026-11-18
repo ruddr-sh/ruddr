@@ -48,7 +48,8 @@
       "Bash(ruddr note:*)",
       "Bash(ruddr review:*)",
       "Bash(ruddr thread:*)",
-      "Bash(ruddr state:*)"
+      "Bash(ruddr state:*)",
+      "Bash(ruddr --help)"
     ]
   }
 }

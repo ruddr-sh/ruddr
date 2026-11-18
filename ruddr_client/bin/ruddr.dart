@@ -6,49 +6,12 @@
 // and the state's opens for `savings`, and exits 0; a refused one prints
 // why and exits 1.
 //
-//   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
-//   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
-//   ruddr agent send <name> <<'MD'
-//   ruddr agent send <name> --file <message>
-//   ruddr agent send chat:<n> <<'MD'
-//   ruddr agent deny <name> <approval> <<'MD'
-//   ruddr agent forward <name> <item> <<'MD'
-//   ruddr agent ls
-//   ruddr agent stop <name>
-//   ruddr agent detach <name>
-//   ruddr worktree add <branch>
-//   ruddr decision open --topic <topic> (--waits | --goes-on-with <option>)
-//       [--several | --check [--answer Done|Approve]] [--at <state>]
-//       [--on <selector>] [--from <note>] <<'MD'
-//   ruddr decision show <id> [--version <n>]
-//   ruddr decision list --open
-//   ruddr decision find <text>
-//   ruddr decision patch <id> <block> <<'MD'
-//   ruddr decision capture <id> <png…>
-//   ruddr decision wait <id>
-//   ruddr decision settle <id> [<option>…]
-//   ruddr decision withdraw <id> <<'MD'
-//   ruddr decision link <id> <sha…>
-//   ruddr decision watch
-//   ruddr decision reply <id> <note> <<'MD'
-//   ruddr page open <file> --topic <topic>
-//   ruddr page publish <topic> [--answers <note…>]
-//   ruddr page drop <topic>
-//   ruddr note wait
-//   ruddr note reply <note> <<'MD'
-//   ruddr note resolve <note>
-//   ruddr state set now <<'MD'
-//   ruddr state set <id> [--title <title>] [--who <name>…] <<'MD'
-//   ruddr state item <id> (--feature | --fix) <title> [--who <name>…]
-//       [--waits <decision>] <<'MD'
-//   ruddr state done <id> '<line>'
-//   ruddr state next <id> (--feature | --fix) <title> '<line>'
-//   ruddr state fact <id> '<label>' '<value>'
-//   ruddr state flag <id> '<title>' '<line>'
-//   ruddr state drop <id> ['<last line>']
-//   ruddr state show
-//   ruddr state reply <id> <question> <<'MD'
-//   ruddr savings [--days <n>]
+// Its help is by form (S122), from lib/src/cli/usage.dart, where each
+// call's syntax lives alone: `ruddr --help` a line per command,
+// `ruddr <group> --help` that group's commands in full, and
+// `ruddr <group> <command> --help` that command's. A wrong command line
+// prints the help of what it names, an unknown group or command the top
+// list after saying so, on stderr with exit 2.
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts; `ruddr savings`, read-only, is the owner's too,
@@ -58,12 +21,8 @@
 // `ruddr decision ask`, Claude's AskUserQuestion hook's own call
 // (ruddr_server/hooks/on-ask.sh), opens a decision for each question of
 // the call's input piped in and prints what the hook tells the agent, as
-// the server words it. It stays out of the usage, which the agents' skill
-// teaches whole: no agent calls it.
-//
-// `ruddr state item`, `done`, `next`, `fact` and `flag` stay out of the
-// usage too, until the skill teaches them, with the app's half of the
-// state's items (design page 8).
+// the server words it. It has no help, and its own `--help` prints the
+// top list: no agent calls it.
 import 'dart:io';
 
 import 'package:ruddr_client/src/cli/runner.dart';

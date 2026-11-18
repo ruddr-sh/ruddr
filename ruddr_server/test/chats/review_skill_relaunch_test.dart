@@ -34,7 +34,6 @@ void main() {
           group('when the server starts with launch 21 or a later one,', () {
             late List<String> resumed;
             late String? launch;
-            late String skill;
             late Object? allowed;
 
             setUpAll(() async {
@@ -57,10 +56,6 @@ void main() {
                   .gateway
                   .terminals[after.resumedAgentOf(old)!.id]
                   ?.labels['ruddr.launch'];
-              final plugin = resumed[resumed.indexOf('--plugin-dir') + 1];
-              skill = await File(
-                '$plugin/skills/ruddr/SKILL.md',
-              ).readAsString();
               final settings = resumed[resumed.indexOf('--settings') + 1];
               allowed = switch (jsonDecode(
                 await File(settings).readAsString(),
@@ -84,31 +79,6 @@ void main() {
                     '--resume',
                     's115-old',
                   ]),
-                );
-              },
-            );
-
-            test(
-              'then the skill it comes back with teaches a review\'s open, with a PR\'s URL or none.',
-              () {
-                expect(
-                  [
-                    skill.contains('`ruddr review open` opens'),
-                    skill.contains('`ruddr review open <PR URL>`'),
-                  ],
-                  [true, true],
-                );
-              },
-            );
-
-            test(
-              'then that skill shows the watch line a note on a review\'s lines comes as.',
-              () {
-                expect(
-                  skill,
-                  contains(
-                    '`review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`',
-                  ),
                 );
               },
             );

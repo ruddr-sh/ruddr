@@ -16,7 +16,7 @@ void main() {
     (builder, _) {
       group(
         'Given a chat\'s own Codex on gpt-6-astra at effort xhigh launched under launch 17, reporting thread "s107-codex", its turn ended, '
-        'and a Claude launched under launch 21, its turn ended,',
+        'and a Claude launched under launch 23, its turn ended,',
         () {
           late PauseWorld before;
           late AgentView codex;
@@ -37,7 +37,7 @@ void main() {
               state: 'done',
             );
             asLaunchedUnder(before, codex, 17);
-            asLaunchedUnder(before, claude, 21);
+            asLaunchedUnder(before, claude, 23);
             await before.close();
           });
 

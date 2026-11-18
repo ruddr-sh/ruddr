@@ -88,7 +88,7 @@ void main() {
             );
 
             test(
-              'then the skill it comes back with teaches every thread call.',
+              'then the skill it comes back with teaches a thread\'s reply.',
               () {
                 expect(
                   {
@@ -97,7 +97,7 @@ void main() {
                     ).allMatches(skill))
                       call[1],
                   },
-                  {'open', 'reply', 'resolve'},
+                  {'reply'},
                 );
               },
             );

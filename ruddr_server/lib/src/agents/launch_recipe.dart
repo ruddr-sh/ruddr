@@ -144,21 +144,24 @@ final class LaunchRecipe {
   /// (S115), which changes Claude's launch: an agent asked for a review
   /// knows no call that opens one; 22 is Codex's again, the members' rule
   /// for their sends, `ruddr agent send` to any target, with its `--file`
-  /// in the CLI's skill (L161).
-  static const version = 22;
+  /// in the CLI's skill (L161); 23 the CLI's skill a core, what help can't
+  /// say and each unit's calls, the rest in `ruddr --help` by group and
+  /// command (S122), which changes Claude's launch.
+  static const version = 23;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 22, the
   /// members' rule for their sends (L161), as 18 was for their `ruddr unit`
-  /// verbs (S107): 4 to 17 and 21 changed only Claude's plugins and
+  /// verbs (S107): 4 to 17, 21 and 23 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch. Claude's is 21, a review's calls (S115): 18's
-  /// and 22's `--file` only add a way its here-documents already have, its
-  /// settings allowing `ruddr agent` already, and 19's and 20's sentences
-  /// come with the lines that need them (S110, L131b).
+  /// (S45) with no relaunch. Claude's is 23, the CLI's skill a core (S122),
+  /// as 21 was a review's calls (S115): 18's and 22's `--file` only add a
+  /// way its here-documents already have, its settings allowing
+  /// `ruddr agent` already, and 19's and 20's sentences come with the lines
+  /// that need them (S110, L131b).
   static int latestFor(AgentKind kind) => switch (kind) {
     AgentKind.codex => 22,
-    AgentKind.claude || AgentKind.unknown => 21,
+    AgentKind.claude || AgentKind.unknown => 23,
   };
 
   /// The label that carries the version an agent was launched under.

@@ -1,0 +1,7 @@
+Usage:
+  ruddr savings [--days <n>]
+      Prints how often the owner opened where things stand over the last
+      <n> days, 7 without --days, today's included, up to 366: the opens
+      per day and per chat, the items each read, and the context tokens a
+      question to the agent would have had it read again. Read-only, for
+      the owner and an agent alike: it needs no RUDDR_TOKEN.
