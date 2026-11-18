@@ -21,10 +21,14 @@ Usage:
       words, and its chat goes. Prints `brought in <name>, chat <id>`; a
       session it brought in already prints `<name> is in already, chat <id>`.
   $cliName agent send <name> <<'MD'
+  $cliName agent send <name> --file <message>
       Sends the member the message you pipe in, and prints
-      `sent to <name>, chat <id>`. A member names its coordinator
-      `coordinator`. Any other chat goes by its number, as `chat:5`: it
-      reads the message as from your chat, never as the owner's.
+      `sent to <name>, chat <id>`. A member names its own coordinator
+      `coordinator`, whatever that chat's role or name. Any other chat goes
+      by its number, as `chat:5`: it reads the message as from your chat,
+      never as the owner's. With --file, it sends the text of that file in
+      your folder instead: Codex's rule runs a send with no approval only
+      so, never fed by a here-document, a redirect or a pipe.
   $cliName agent deny <name> <approval> <<'MD'
       Denies your member's Allow? with the reason you pipe in, which it
       reads: `denied <name>'s <approval>`. One another answer came to first,

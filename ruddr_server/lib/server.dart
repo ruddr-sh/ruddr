@@ -126,20 +126,20 @@ Future<Serverpod> run(List<String> args) async {
       (home == null ? null : '$home/.claude');
   final codexHome =
       environment['CODEX_HOME'] ?? (home == null ? null : '$home/.codex');
-  // Ruddr's own rule beside yours, for a Codex member's `ruddr unit` verbs
-  // (S107): written before the server starts any Codex, as Codex reads its
+  // Ruddr's own rules beside yours, for a Codex member's `ruddr unit` verbs
+  // and its sends (S107, L161): written before the server starts any Codex, as Codex reads its
   // rules only as it starts, and only when it differs.
   if (codexHome != null) {
     try {
       if (await installCodexUnitRule(codexHome: codexHome)) {
         stderr.writeln(
           'codex: wrote $codexHome/rules/ruddr.rules: a Codex member runs '
-          'its `ruddr unit` verbs with no approval',
+          'its `ruddr unit` verbs and its sends with no approval',
         );
       }
     } on FileSystemException catch (error) {
       stderr.writeln(
-        'codex: no rule for the members\' `ruddr unit` verbs: '
+        'codex: no rule for the members\' `ruddr unit` verbs and sends: '
         '${error.message}, ${error.path}',
       );
     }

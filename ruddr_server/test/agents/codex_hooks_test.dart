@@ -336,7 +336,7 @@ void main() {
       });
 
       test(
-        'then ruddr.rules beside it holds one rule, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass.',
+        'then ruddr.rules beside it holds two rules, for a member\'s verbs of `ruddr unit`: next, show, done, ask, findings and pass, and for `ruddr agent send` to any target.',
         () {
           expect(
             (changed, rule),
@@ -344,6 +344,8 @@ void main() {
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
                   '["next", "show", "done", "ask", "findings", "pass"]], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n',
             ),
           );
@@ -392,6 +394,51 @@ void main() {
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
                   '["next", "show", "done", "ask", "findings", "pass"]], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "send"], '
+                  'decision="allow")\n',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex home whose ruddr.rules holds the rule from before sends, for the members\' verbs of `ruddr unit` alone,',
+    () {
+      late Directory codexHome;
+
+      setUpAll(() async {
+        codexHome = await Directory.systemTemp.createTemp('codex.');
+        addTearDown(() => codexHome.delete(recursive: true));
+        await Directory('${codexHome.path}/rules').create();
+        await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
+          'prefix_rule(pattern=["ruddr", "unit", '
+          '["next", "show", "done", "ask", "findings", "pass"]], '
+          'decision="allow")\n',
+        );
+      });
+
+      test(
+        'when the members\' rules are installed, '
+        'then the file holds both rules, the send\'s with no target after it.',
+        () async {
+          final changed = await installCodexUnitRule(
+            codexHome: codexHome.path,
+          );
+          final rule = await File(
+            '${codexHome.path}/rules/ruddr.rules',
+          ).readAsString();
+
+          expect(
+            (changed, rule),
+            (
+              true,
+              'prefix_rule(pattern=["ruddr", "unit", '
+                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  'decision="allow")\n'
+                  'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n',
             ),
           );
@@ -414,6 +461,8 @@ void main() {
         await file.writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
           '["next", "show", "done", "ask", "findings", "pass"]], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n',
         );
         await file.setLastModified(dated);

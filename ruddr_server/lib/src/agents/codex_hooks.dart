@@ -120,17 +120,21 @@ Future<CodexHookInstall> installCodexSessionStartHook({
   return replacing ? CodexHookInstall.replaced : CodexHookInstall.installed;
 }
 
-/// The one rule a Codex member needs for the team through Ruddr (S79,
-/// S107; team/p9 A): a member's verbs of `ruddr unit`, `next`, `show`,
-/// `done`, `ask`, `findings` and `pass`, run with no approval and outside
-/// its sandbox, beside `team.rules`' rule for mail. Codex matches a
-/// command's own words only: one fed by a here-document, a redirect or a
-/// pipe is off the rule, so `done`, `ask` and `findings` read their text
-/// from `--file` too (docs/probes/s107-probe.txt).
+/// The rules a Codex member needs for the team through Ruddr (S79, S107,
+/// L161; team/p9 A), run with no approval and outside its sandbox: a
+/// member's verbs of `ruddr unit`, `next`, `show`, `done`, `ask`,
+/// `findings` and `pass`, and `ruddr agent send` to any of its targets,
+/// `coordinator`, the member's own by their tie whatever its role or name,
+/// a sibling's name or `chat:<n>`, so the rule names none. The rest of
+/// `ruddr agent` still asks. Codex matches a command's own words only: one
+/// fed by a here-document, a redirect or a pipe is off the rule, so
+/// `done`, `ask`, `findings` and `send` read their text from `--file` too
+/// (docs/probes/s107-probe.txt).
 const codexUnitRule =
     'prefix_rule(pattern=["ruddr", "unit", '
     '["next", "show", "done", "ask", "findings", "pass"]], '
-    'decision="allow")\n';
+    'decision="allow")\n'
+    'prefix_rule(pattern=["ruddr", "agent", "send"], decision="allow")\n';
 
 /// Writes [codexUnitRule] as `rules/ruddr.rules` in [codexHome], the file
 /// of Ruddr's own beside the owner's, as the server starts (S107): whole,

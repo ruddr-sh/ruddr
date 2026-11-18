@@ -7,7 +7,8 @@ import 'package:test/test.dart';
 
 import '../server_start_test.dart' show StartedServer;
 
-/// Ruddr's own rule for a Codex member's `ruddr unit` verbs (S107),
+/// Ruddr's own rules for a Codex member's `ruddr unit` verbs and its
+/// sends (S107, L161),
 /// `rules/ruddr.rules` in Codex's home, written by the server as it
 /// starts, beside the owner's rules.
 void main() {
@@ -44,12 +45,14 @@ void main() {
         });
 
         test(
-          'then ruddr.rules holds the members\' rule, for next, show, done, ask, findings and pass.',
+          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, and for agent send to any target.',
           () {
             expect(
               rule,
               'prefix_rule(pattern=["ruddr", "unit", '
               '["next", "show", "done", "ask", "findings", "pass"]], '
+              'decision="allow")\n'
+              'prefix_rule(pattern=["ruddr", "agent", "send"], '
               'decision="allow")\n',
             );
           },
@@ -69,7 +72,7 @@ void main() {
   group('Given a scratch HOME and no CODEX_HOME,', () {
     test(
       'when the server starts, '
-      'then ~/.codex/rules/ruddr.rules under that HOME holds the members\' rule.',
+      'then ~/.codex/rules/ruddr.rules under that HOME holds the members\' rules.',
       () async {
         final server = await StartedServer.start();
         addTearDown(server.stop);
@@ -82,6 +85,8 @@ void main() {
           rule,
           'prefix_rule(pattern=["ruddr", "unit", '
           '["next", "show", "done", "ask", "findings", "pass"]], '
+          'decision="allow")\n'
+          'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n',
         );
       },

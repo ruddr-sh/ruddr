@@ -9,6 +9,7 @@
 //   ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
 //   ruddr agent start <role> --name <name> --session <id> [--codex] [--stop]
 //   ruddr agent send <name> <<'MD'
+//   ruddr agent send <name> --file <message>
 //   ruddr agent send chat:<n> <<'MD'
 //   ruddr agent deny <name> <approval> <<'MD'
 //   ruddr agent forward <name> <item> <<'MD'

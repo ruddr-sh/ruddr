@@ -16,8 +16,8 @@ exits 0; a refused one prints why and exits 1. Pipe Markdown in with a quoted he
   `started <name>, chat <id>`. Its name is `--name`, else the role, numbered when taken. With
   `--worktree`, it works in that branch's worktree, made if missing. Only a coordinator starts
   members.
-- `ruddr agent send <name> <<'MD'` sends a member the message you pipe in. A member names its
-  coordinator `coordinator`, and its siblings by their names. A paused member resumes for it,
+- `ruddr agent send <name> <<'MD'` sends a member the message you pipe in. A member names its own
+  coordinator `coordinator`, whatever that chat's role or name, and its siblings by their names. A paused member resumes for it,
   except while your team is pausing: then the message waits for the member's next resume. A
   member stopped at an action waiting to be allowed refuses it as `not sent`, and so does one
   that has ended. A member waiting on a decision of its own (`--waits`) takes the message as
@@ -108,11 +108,11 @@ A member's:
   your turn: your next comes as a line.
 - `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator the question you pipe in, your
   default first; with `--block`, one you can't go on without. Its answer comes as a line.
-- As Codex, write the note, the question or the findings to a file in your folder first, and give
-  it with `--file <file>` in place of the here-document: `ruddr unit done <unit> --patch <file>
-  --file <note>`, `ruddr unit ask <unit> --file <question>`, `ruddr unit findings <unit> --file
-  <findings>`. Your rule runs a `ruddr unit` call with no approval only by its own words, never one
-  a here-document, a redirect or a pipe feeds.
+- As Codex, write the note, the question, the findings or the message to a file in your folder
+  first, and give it with `--file <file>` in place of the here-document: `ruddr unit done <unit>
+  --patch <file> --file <note>`, `ruddr unit ask <unit> --file <question>`, `ruddr unit findings
+  <unit> --file <findings>`, `ruddr agent send <name> --file <message>`. Your rule runs those calls
+  with no approval only by their own words, never one a here-document, a redirect or a pipe feeds.
 
 A reviewer's:
 

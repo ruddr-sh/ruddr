@@ -55,11 +55,19 @@ final class AgentCommand extends RuddrFamily {
           ? const Duration(hours: 24)
           : const Duration(minutes: 2),
     );
+    // send takes its message piped in or from --file, as a unit's done,
+    // ask and findings do (S107): a Codex member's way under its rule.
     action(
       'send',
-      const ArgumentShape(positional: ['name']),
-      (client, token, args) async =>
-          client.team.send(token, args[0], await context.piped()),
+      const ArgumentShape(
+        positional: ['name'],
+        options: {'file': CliOption.value},
+      ),
+      (client, token, args) async => client.team.send(
+        token,
+        args[0],
+        await context.textOf(args.value('file')),
+      ),
       sending: true,
     );
     action(
