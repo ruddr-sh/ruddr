@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:yaml/yaml.dart';
@@ -27,8 +28,21 @@ typedef RoleFile = ({AgentRole role, String body});
 /// ```
 ///
 /// `agent` is `claude` or `codex`; `model` and `effort` may be left out, and
-/// other keys are ignored. The files are read at each call, so an edit
-/// counts from the next launch, with no restart.
+/// other keys are ignored. Three more say what its agents leave out on
+/// Claude (S121), and a role without them leaves out nothing:
+///
+/// ```md
+/// skills-off: dataviz, pdf, xlsx
+/// tools-off: Workflow, Artifact
+/// connectors: off
+/// ```
+///
+/// `skills-off` and `tools-off` name skills and tools, comma-separated;
+/// `connectors: off` leaves out the claude.ai connectors (LeftOut). A Codex
+/// launch ignores them. The files are read at each call, so an edit counts
+/// from the next launch, with no restart; one to those three keys
+/// relaunches who runs in the role at their next idle moment (§8.6), at
+/// once for one already idle when Roles and teams wrote it ([written]).
 final class Roles {
   Roles({
     required this.directory,
@@ -43,6 +57,15 @@ final class Roles {
   /// keeps none of yours.
   final String? teams;
   final void Function(String message) _log;
+
+  final _written = StreamController<String>.broadcast();
+
+  /// The name of each role this server wrote or moved, as Roles and teams
+  /// saves, duplicates and moves them (S121): Relaunches looks at the
+  /// role's running agents at once, so one already idle whose role's three
+  /// keys changed relaunches then. A hand edit of a file comes on none: it
+  /// counts at the agent's next event.
+  Stream<String> get written => _written.stream;
 
   /// A role's name, an hc name, since members are named after their role
   /// (§20): 1 to 32 of a-z 0-9 - _. A team template's name alike.
@@ -116,9 +139,11 @@ final class Roles {
   }
 
   /// Writes [template] where its role's place says, a new role or one
-  /// changed: what it runs on in its frontmatter, then its body. It
-  /// reaches who runs in the role at their next launch. Returns it as its
-  /// file holds it now.
+  /// changed: what it runs on in its frontmatter, then its body. What its
+  /// agents leave out (S121) is [template]'s role's, and for each key it
+  /// leaves null, as an app from before S121 does, the file's there. It
+  /// reaches who runs in the role at their next launch, and its name goes
+  /// on [written]. Returns it as its file holds it now.
   ///
   /// Throws [AgentException] `invalid` for a name that isn't a role's, an
   /// agent that's neither Claude nor Codex, a place that's neither, or the
@@ -131,15 +156,30 @@ final class Roles {
     }
     final place = role.place ?? TemplatePlace.yours;
     final folder = _rolesOf(place, project);
+    AgentRole? kept;
+    try {
+      kept = (await _roleIn(folder, place, role.name))?.role;
+    } on AgentException {
+      // A file that can't be read as a role keeps nothing.
+    }
     await _writeWhole(
       '$folder/${role.name}.md',
-      roleText(role, template.body),
+      roleText(
+        role.copyWith(
+          skillsOff: role.skillsOff ?? kept?.skillsOff,
+          toolsOff: role.toolsOff ?? kept?.toolsOff,
+          connectorsOff: role.connectorsOff ?? kept?.connectorsOff,
+        ),
+        template.body,
+      ),
     );
+    _written.add(role.name);
     return this.template(role.name, place, project: project);
   }
 
   /// Moves role [name] from [from] to [to], its file and its path with it
-  /// (agents.md, A role: a chip that moves the file). Returns it as it
+  /// (agents.md, A role: a chip that moves the file), its name going on
+  /// [written], as which file its agents read may change. Returns it as it
   /// stands there.
   ///
   /// Throws [AgentException] `invalid` for a name that isn't a role's, no
@@ -159,6 +199,7 @@ final class Roles {
       to: to,
       folderOf: (place) => _rolesOf(place, project),
     );
+    _written.add(name);
     return template(name, to, project: project);
   }
 
@@ -451,23 +492,41 @@ RoleFile parseRole(String name, String text) {
     final value? when value.isNotEmpty => value,
     _ => null,
   };
+  // What its agents leave out (S121): names, comma-separated, none for a
+  // key left out or empty.
+  List<String>? names(String key) => switch ([
+    for (final name in (given(key) ?? '').split(','))
+      if (name.trim().isNotEmpty) name.trim(),
+  ]) {
+    final names when names.isNotEmpty => names,
+    _ => null,
+  };
   return (
     role: AgentRole(
       name: name,
       agent: agent,
       model: given('model'),
       effort: given('effort'),
+      skillsOff: names('skills-off'),
+      toolsOff: names('tools-off'),
+      connectorsOff: given('connectors')?.toLowerCase() == 'off' ? true : null,
     ),
     body: body,
   );
 }
 
-/// [role]'s file, its frontmatter what it runs on, then [body].
+/// [role]'s file, its frontmatter what it runs on and what its agents
+/// leave out (S121), then [body].
 String roleText(AgentRole role, String body) => [
   '---',
   'agent: ${role.agent.name}',
   if (role.model case final model?) 'model: ${_quoted(model)}',
   if (role.effort case final effort?) 'effort: ${_quoted(effort)}',
+  if (role.skillsOff case final skills? when skills.isNotEmpty)
+    'skills-off: ${skills.join(', ')}',
+  if (role.toolsOff case final tools? when tools.isNotEmpty)
+    'tools-off: ${tools.join(', ')}',
+  if (role.connectorsOff ?? false) 'connectors: off',
   '---',
   if (body.trim().isNotEmpty) body.trim(),
   '',

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import '../generated/protocol.dart';
+import 'left_out.dart';
 
 /// How a chat's agent starts in hc (SPEC §8): its argv, environment and
 /// labels for `terminal.run`.
@@ -22,6 +25,12 @@ final class LaunchRecipe {
   /// and the [token] its calls of the agents' CLI carry, in RUDDR_TOKEN
   /// (§20); Codex's [codexSkills], the skills' text (CodexSkills), go in its
   /// developer instructions after the role's body, as it has no plugins.
+  /// What Claude's role leaves out ([leftOut], S121): its skills and tools
+  /// in the hooks' settings, [hooksSettings] as read from their file,
+  /// passed whole as one JSON in the file's place, as Claude takes one
+  /// `--settings`; its connectors in its environment. Without
+  /// [hooksSettings], the file goes as it is, leaving out the connectors
+  /// alone.
   /// Its terminal is labelled with the recipe's [version] (§8.6).
   /// Throws [ArgumentError] for an unknown kind.
   ///
@@ -40,13 +49,19 @@ final class LaunchRecipe {
     String? token,
     bool quiet = false,
     String? codexSkills,
+    LeftOut leftOut = const LeftOut(),
+    Map<String, Object?>? hooksSettings,
   }) {
     final developer = [?instructions, ?codexSkills].join('\n\n');
+    final claude = kind == AgentKind.claude;
     final program = switch (kind) {
       AgentKind.claude => [
         'claude',
         '--settings',
-        '$hooksDirectory/claude-settings.json',
+        if (leftOut.changesSettings && hooksSettings != null)
+          jsonEncode(leftOut.settingsWith(hooksSettings))
+        else
+          '$hooksDirectory/$settingsFile',
         '--plugin-dir',
         '$hooksDirectory/plugin',
         if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
@@ -78,6 +93,7 @@ final class LaunchRecipe {
         'RUDDR_AGENT': '1',
         'RUDDR_HOOKS': hooksDirectory,
         'RUDDR_TOKEN': ?token,
+        if (claude) ...leftOut.env,
       },
       labels: {
         'app': 'ruddr',
@@ -87,6 +103,10 @@ final class LaunchRecipe {
       },
     );
   }
+
+  /// The hooks' settings every Claude launch loads, in the hooks' folder
+  /// (§8.1): their hooks, allow rules and status line.
+  static const settingsFile = 'claude-settings.json';
 
   /// The launch's version (SPEC §8.6): one more with each change that gives
   /// an agent something its launch didn't, a variable, a flag, a settings

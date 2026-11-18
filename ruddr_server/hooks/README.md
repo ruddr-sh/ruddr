@@ -9,7 +9,9 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   also lets the agent call the agents' CLI, `ruddr agent …`,
   `ruddr worktree …`, `ruddr decision …` and `ruddr state …` (SPEC §20),
   without asking you each time, and sets its status line,
-  `statusline.sh`.
+  `statusline.sh`. A launch in a role that leaves out skills or tools
+  (S121; the server README's roles) passes this file whole with them
+  merged in, as one JSON in its place, as Claude takes one `--settings`.
 - `plugin/` is the agents' plugin, which every Claude launch loads with
   `--plugin-dir`, for that session only. Its one skill,
   `plugin/skills/ruddr/SKILL.md`, teaches the agents' CLI (SPEC §20): the team,

@@ -22,3 +22,13 @@ fields:
   ### that project, as the list strikes it (S101): yours only, listed for
   ### a project.
   replaced: bool, default=false
+  ### What its agents leave out on Claude, as its file's frontmatter says
+  ### (S121, SPEC §19; LeftOut): the skills `skills-off:` names, each turned
+  ### off, the tools `tools-off:` names, denied, and with `connectors: off`
+  ### the claude.ai connectors. Null for a key its file leaves out, which
+  ### leaves out nothing. The app shows none of them yet, and carries them
+  ### as it reads them into what it writes, a duplicate's included; a role
+  ### written with one null keeps its file's there (Roles.write).
+  skillsOff: List<String>?
+  toolsOff: List<String>?
+  connectorsOff: bool?

@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../roles/template_place.dart' as _ixveml4a;
@@ -28,6 +29,9 @@ abstract class AgentRole
     this.place,
     this.path,
     bool? replaced,
+    this.skillsOff,
+    this.toolsOff,
+    this.connectorsOff,
   }) : replaced = replaced ?? false;
 
   factory AgentRole({
@@ -38,6 +42,9 @@ abstract class AgentRole
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    List<String>? skillsOff,
+    List<String>? toolsOff,
+    bool? connectorsOff,
   }) = _AgentRoleImpl;
 
   factory AgentRole.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -57,6 +64,19 @@ abstract class AgentRole
       replaced: jsonSerialization['replaced'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['replaced']),
+      skillsOff: jsonSerialization['skillsOff'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['skillsOff'],
+            ),
+      toolsOff: jsonSerialization['toolsOff'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['toolsOff'],
+            ),
+      connectorsOff: jsonSerialization['connectorsOff'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['connectorsOff']),
     );
   }
 
@@ -85,6 +105,19 @@ abstract class AgentRole
   /// a project.
   bool replaced;
 
+  /// What its agents leave out on Claude, as its file's frontmatter says
+  /// (S121, SPEC §19; LeftOut): the skills `skills-off:` names, each turned
+  /// off, the tools `tools-off:` names, denied, and with `connectors: off`
+  /// the claude.ai connectors. Null for a key its file leaves out, which
+  /// leaves out nothing. The app shows none of them yet, and carries them
+  /// as it reads them into what it writes, a duplicate's included; a role
+  /// written with one null keeps its file's there (Roles.write).
+  List<String>? skillsOff;
+
+  List<String>? toolsOff;
+
+  bool? connectorsOff;
+
   /// Returns a shallow copy of this [AgentRole]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -96,6 +129,9 @@ abstract class AgentRole
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    List<String>? skillsOff = const _isc.$UndefinedList<String>(),
+    List<String>? toolsOff = const _isc.$UndefinedList<String>(),
+    bool? connectorsOff,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -108,6 +144,9 @@ abstract class AgentRole
       if (place != null) 'place': place?.toJson(),
       if (path != null) 'path': path,
       'replaced': replaced,
+      if (skillsOff != null) 'skillsOff': skillsOff?.toJson(),
+      if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
+      if (connectorsOff != null) 'connectorsOff': connectorsOff,
     };
   }
 
@@ -122,6 +161,9 @@ abstract class AgentRole
       if (place != null) 'place': place?.toJson(),
       if (path != null) 'path': path,
       'replaced': replaced,
+      if (skillsOff != null) 'skillsOff': skillsOff?.toJson(),
+      if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
+      if (connectorsOff != null) 'connectorsOff': connectorsOff,
     };
   }
 
@@ -142,6 +184,9 @@ class _AgentRoleImpl extends AgentRole {
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    List<String>? skillsOff,
+    List<String>? toolsOff,
+    bool? connectorsOff,
   }) : super._(
          name: name,
          agent: agent,
@@ -150,6 +195,9 @@ class _AgentRoleImpl extends AgentRole {
          place: place,
          path: path,
          replaced: replaced,
+         skillsOff: skillsOff,
+         toolsOff: toolsOff,
+         connectorsOff: connectorsOff,
        );
 
   /// Returns a shallow copy of this [AgentRole]
@@ -164,6 +212,9 @@ class _AgentRoleImpl extends AgentRole {
     Object? place = _Undefined,
     Object? path = _Undefined,
     bool? replaced,
+    List<String>? skillsOff = const _isc.$UndefinedList<String>(),
+    List<String>? toolsOff = const _isc.$UndefinedList<String>(),
+    Object? connectorsOff = _Undefined,
   }) {
     return AgentRole(
       name: name ?? this.name,
@@ -173,6 +224,15 @@ class _AgentRoleImpl extends AgentRole {
       place: place is _ixveml4a.TemplatePlace? ? place : this.place,
       path: path is String? ? path : this.path,
       replaced: replaced ?? this.replaced,
+      skillsOff: skillsOff is _isc.UndefinedSentinel
+          ? this.skillsOff?.map((e0) => e0).toList()
+          : skillsOff,
+      toolsOff: toolsOff is _isc.UndefinedSentinel
+          ? this.toolsOff?.map((e0) => e0).toList()
+          : toolsOff,
+      connectorsOff: connectorsOff is bool?
+          ? connectorsOff
+          : this.connectorsOff,
     );
   }
 }

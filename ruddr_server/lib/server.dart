@@ -439,11 +439,13 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     decisions: decisions,
   );
-  // Each agent launched before the launch now follows it (§8.6).
+  // Each agent launched before the launch now follows it (§8.6), and so
+  // does one whose role's file changed what it leaves out (S121).
   final relaunches = Relaunches(
     agents: agents,
     compactor: compactor,
     backgroundRunning: transcripts.backgroundRunning,
+    rolesWritten: roles.written,
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );
   // Your picks of what an agent runs on, typed into its session (S85).

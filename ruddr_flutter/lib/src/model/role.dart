@@ -30,6 +30,9 @@ class Role {
     this.place,
     this.path,
     this.replaced = false,
+    this.skillsOff,
+    this.toolsOff,
+    this.connectorsOff,
   });
 
   /// The coordinator's name: the role a new chat starts in unless you choose
@@ -67,6 +70,15 @@ class Role {
   /// project it was listed for, as the list strikes it: yours only.
   final bool replaced;
 
+  /// What its agents leave out on Claude, as its file says (S121, SPEC
+  /// §19): the skills its `skills-off:` names, the tools its `tools-off:`
+  /// names, and with `connectors: off` the claude.ai connectors; null for
+  /// a key its file leaves out. The app shows none of them yet: it carries
+  /// them as it reads them into what it writes, a duplicate included.
+  final List<String>? skillsOff;
+  final List<String>? toolsOff;
+  final bool? connectorsOff;
+
   /// Where it lives, yours when the server doesn't say.
   TemplatePlace get placed => place ?? TemplatePlace.yours;
 
@@ -97,6 +109,9 @@ class Role {
     place: place ?? this.place,
     path: identical(path, _same) ? this.path : path as String?,
     replaced: replaced ?? this.replaced,
+    skillsOff: skillsOff,
+    toolsOff: toolsOff,
+    connectorsOff: connectorsOff,
   );
 
   @override
@@ -108,11 +123,24 @@ class Role {
       other.effort == effort &&
       other.place == place &&
       other.path == path &&
-      other.replaced == replaced;
+      other.replaced == replaced &&
+      listEquals(other.skillsOff, skillsOff) &&
+      listEquals(other.toolsOff, toolsOff) &&
+      other.connectorsOff == connectorsOff;
 
   @override
-  int get hashCode =>
-      Object.hash(name, agent, model, effort, place, path, replaced);
+  int get hashCode => Object.hash(
+    name,
+    agent,
+    model,
+    effort,
+    place,
+    path,
+    replaced,
+    Object.hashAll(skillsOff ?? const []),
+    Object.hashAll(toolsOff ?? const []),
+    connectorsOff,
+  );
 
   @override
   String toString() =>

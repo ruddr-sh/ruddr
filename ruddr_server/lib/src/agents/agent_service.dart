@@ -26,6 +26,7 @@ import '../transcripts/thread_routing.dart'
 import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
+import 'left_out.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'queue_pulls.dart' show claudeBox;
@@ -2002,6 +2003,13 @@ final class AgentService {
       final body? when body.isNotEmpty => body,
       _ => null,
     };
+    // What it leaves out (S121): its role's, and a member's brought in,
+    // the one it's recorded in, as its later launches read it.
+    final leaving = await _leavingOut(
+      request.kind,
+      role?.role ??
+          await _recordedRole(member?.role, member?.coordinatorChatId),
+    );
     // The role's model and effort mean something to its own agent only.
     final onRoleAgent = role != null && role.role.agent == request.kind;
     // A model by its name in its agent's list, as a new chat's card picks
@@ -2097,9 +2105,11 @@ final class AgentService {
             model: model,
             effort: effort,
             launchKept: true,
+            // A Codex session's skills, a Claude one's hash of what it
+            // leaves out (S121).
             skillsHash: session == null && skills != null
                 ? CodexSkills.hashOf(skills)
-                : null,
+                : leaving.leftOut.hash,
           ),
         ),
       );
@@ -2152,6 +2162,8 @@ final class AgentService {
       // The quiet skill for the agent you talk to, never a member.
       quiet: chat.coordinatorChatId == null,
       codexSkills: skills,
+      leftOut: leaving.leftOut,
+      hooksSettings: leaving.hooksSettings,
     );
     // The first task goes in once the agent is ready, not in argv (§8.3),
     // kept on disk until then (§6), its images saved in the chat's folder,
@@ -2547,6 +2559,23 @@ final class AgentService {
     );
   }
 
+  /// The role [name] a member brought in is recorded in (S54), as its file
+  /// holds it now, its coordinator's project's own when it has one: what
+  /// it leaves out from its first launch (S121), its instructions coming
+  /// from its next. Null for none, or a file that can't be read, which is
+  /// logged.
+  Future<AgentRole?> _recordedRole(String? name, int? coordinatorChatId) async {
+    try {
+      return (await _roleFileOf(
+        name,
+        coordinatorChatId == null ? null : _chats[coordinatorChatId]?.projectId,
+      ))?.role;
+    } on Object catch (error) {
+      _log('could not read role $name: $error');
+      return null;
+    }
+  }
+
   /// The project that holds [cwd], none made for it; null for none, or
   /// when it can't be found, which is logged.
   Future<int?> _projectHolding(String cwd) async {
@@ -2808,6 +2837,12 @@ final class AgentService {
           'chat $chatId\'s launch of session $session had no answer and hc '
               'shows nothing of it: launching it again',
     );
+    // What it leaves out as its role's file says now (S121), read before
+    // its token is made.
+    final leaving = await _leavingOut(
+      chat.agentKind,
+      (await _roleNow(chat)).role,
+    );
     // A token of its own, made with the secret the row has kept since its
     // insert or its load, so it holds on disk before its agent can call,
     // with nothing awaited; the first launch's holds as well, should hc run
@@ -2836,6 +2871,8 @@ final class AgentService {
       token: token,
       quiet: chat.coordinatorChatId == null,
       codexSkills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
+      leftOut: leaving.leftOut,
+      hooksSettings: leaving.hooksSettings,
     );
     final HcTerminal terminal;
     try {
@@ -2851,18 +2888,23 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
-        // One that loads it is coming in until it has (S100).
+        // One that loads it is coming in until it has (S100); a Claude
+        // one's hash is of what it left out (S121).
         revived: (chat, address) => chat.copyWith(
           hcAddress: address,
           launchUnanswered: false,
           endedAt: null,
           comingIn: loads ? ComingIn.loading : null,
+          skillsHash: chat.agentKind == AgentKind.claude
+              ? leaving.leftOut.hash
+              : chat.skillsHash,
         ),
         columns: (t) => [
           t.hcAddress,
           t.launchUnanswered,
           t.endedAt,
           t.comingIn,
+          t.skillsHash,
         ],
         // Loaded, it comes no longer, and its agent joins the fleet as hc
         // reports it now.
@@ -4140,27 +4182,100 @@ final class AgentService {
     }
   }
 
-  /// [chat]'s role's instructions as its file holds them now, its
-  /// project's own when it has one (S101; agents.md, A role: an edit
-  /// reaches who runs in the role at their next launch): what each launch
-  /// after its first gives it, a resume's, a relaunch's and a fresh
-  /// start's. As it last launched with them when it has no role, or its
+  /// [chat]'s role as its file holds it now, its project's own when it has
+  /// one (S101; agents.md, A role: an edit reaches who runs in the role at
+  /// their next launch): its instructions, what each launch after its
+  /// first gives it, a resume's, a relaunch's and a fresh start's; and the
+  /// role, with what its agents leave out (S121). As it last launched with
+  /// its instructions, and leaving out nothing, when it has no role, or its
   /// role's file can't be read, which is logged.
-  Future<String?> _roleBodyNow(Chat chat) async {
-    final role = chat.role;
-    final roles = this.roles;
-    if (role == null || roles == null) return chat.roleBody;
+  Future<({String? body, AgentRole? role})> _roleNow(Chat chat) async {
     try {
-      final projectId = chat.projectId;
-      final file = await roles.read(
-        role,
-        project: projectId == null ? null : await templatesOf(projectId),
-      );
-      return file.body.isEmpty ? null : file.body;
+      final file = await _roleFileOf(chat.role, chat.projectId);
+      if (file == null) return (body: chat.roleBody, role: null);
+      return (body: file.body.isEmpty ? null : file.body, role: file.role);
     } on Object catch (error) {
       _log('chat ${chat.id} launches on the role it had: $error');
-      return chat.roleBody;
+      return (body: chat.roleBody, role: null);
     }
+  }
+
+  /// The role [name] as its file holds it now, project [projectId]'s own
+  /// when it has one, else yours; null for no role, or a server that keeps
+  /// none. Throws as Roles.read does.
+  Future<RoleFile?> _roleFileOf(String? name, int? projectId) async {
+    final roles = this.roles;
+    if (name == null || roles == null) return null;
+    return roles.read(
+      name,
+      project: projectId == null ? null : await templatesOf(projectId),
+    );
+  }
+
+  /// What a launch of [kind] in [role] leaves out (S121; LeftOut), and the
+  /// hooks' settings as their file holds them now, which it passes merged
+  /// when it leaves out skills or tools; null otherwise. When the file
+  /// can't be read, logged unless [quiet], that launch leaves out its
+  /// connectors alone, and that is what it gives, so its chat's hash says
+  /// what the launch did and a launch once the file reads again takes the
+  /// rest (leftOutChanged).
+  Future<({LeftOut leftOut, Map<String, Object?>? hooksSettings})> _leavingOut(
+    AgentKind kind,
+    AgentRole? role, {
+    bool quiet = false,
+  }) async {
+    final leftOut = LeftOut.of(role, kind);
+    if (!leftOut.changesSettings) {
+      return (leftOut: leftOut, hooksSettings: null);
+    }
+    final path = '$hooksDirectory/${LaunchRecipe.settingsFile}';
+    try {
+      return (
+        leftOut: leftOut,
+        hooksSettings: (jsonDecode(await File(path).readAsString()) as Map)
+            .cast<String, Object?>(),
+      );
+    } on Object catch (error) {
+      if (!quiet) {
+        _log(
+          'could not read $path, so the launch leaves out the connectors '
+          'alone: $error',
+        );
+      }
+      return (
+        leftOut: LeftOut(connectors: leftOut.connectors),
+        hooksSettings: null,
+      );
+    }
+  }
+
+  /// Whether [chatId]'s live Claude agent launched leaving out other than a
+  /// launch would now (S121, §8.6): a change to its role's `skills-off`,
+  /// `tools-off` or `connectors` since, which its chat's hash of what it
+  /// left out tells from one to the body alone; or the hooks' settings
+  /// readable again after a launch that couldn't merge them. Never for a
+  /// chat in no role, a Codex one, or a role whose file can't be read; nor
+  /// while the hooks' settings still can't be, which a relaunch wouldn't
+  /// mend.
+  Future<bool> leftOutChanged(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        chat.agentKind != AgentKind.claude ||
+        chat.role == null ||
+        _liveAgentOf(chatId) == null) {
+      return false;
+    }
+    final RoleFile? file;
+    try {
+      file = await _roleFileOf(chat.role, chat.projectId);
+    } on Object {
+      return false;
+    }
+    if (file == null) return false;
+    final kept = _chats[chatId]?.skillsHash;
+    if (LeftOut.of(file.role, chat.agentKind).hash == kept) return false;
+    final now = await _leavingOut(chat.agentKind, file.role, quiet: true);
+    return now.leftOut.hash != kept;
   }
 
   /// Writes [change] of [chatId]'s row, its [columns], then keeps it.
@@ -5169,8 +5284,9 @@ final class AgentService {
   Future<AgentView> _runResume(int chatId, String? session) async {
     await _keepLaunchOf(chatId);
     // Its role as its file holds it now, which the row keeps from here
-    // (S101; agents.md, A role).
-    final body = await _roleBodyNow(_chats[chatId]!);
+    // (S101; agents.md, A role), and what it leaves out (S121).
+    final (:body, :role) = await _roleNow(_chats[chatId]!);
+    final leaving = await _leavingOut(_chats[chatId]!.agentKind, role);
     _chats[chatId] = _chats[chatId]!.copyWith(roleBody: body);
     final chat = _chats[chatId]!;
     final fresh = chat.freshing;
@@ -5199,6 +5315,8 @@ final class AgentService {
       // instructions, and is typed the skills it lacks once ready. A fresh
       // one takes them, as a new chat's does.
       codexSkills: skills,
+      leftOut: leaving.leftOut,
+      hooksSettings: leaving.hooksSettings,
     );
     _log(
       fresh
@@ -5225,7 +5343,8 @@ final class AgentService {
         // all's (S95); on your pick, which is what it runs on from here,
         // kept as its launch's, the pick waiting gone, unless you made
         // another meanwhile (S85). Started fresh, its mark goes, an ended
-        // one runs again, and a Codex session holds its skills (S101).
+        // one runs again, and a Codex session holds its skills (S101); a
+        // Claude one's hash is of what it left out (S121).
         revived: (chat, address) {
           final taken = pick != null && _waitingOf(chat) == pick;
           return chat.copyWith(
@@ -5241,9 +5360,11 @@ final class AgentService {
             pickEffort: taken ? null : chat.pickEffort,
             freshing: fresh ? false : chat.freshing,
             endedAt: fresh ? null : chat.endedAt,
-            skillsHash: fresh && skills != null
-                ? CodexSkills.hashOf(skills)
-                : chat.skillsHash,
+            skillsHash: switch (chat.agentKind) {
+              AgentKind.claude => leaving.leftOut.hash,
+              _ when fresh && skills != null => CodexSkills.hashOf(skills),
+              _ => chat.skillsHash,
+            },
           );
         },
         columns: (t) => [
@@ -5258,7 +5379,8 @@ final class AgentService {
           t.pickModel,
           t.pickEffort,
           t.roleBody,
-          if (fresh) ...[t.freshing, t.endedAt, t.skillsHash],
+          t.skillsHash,
+          if (fresh) ...[t.freshing, t.endedAt],
         ],
         joined: (_) async {
           await _resumedNow(chatId);

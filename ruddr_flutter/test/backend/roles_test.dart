@@ -37,6 +37,51 @@ void main() {
     },
   );
 
+  test(
+    "Given the server's implementer, whose file leaves out pdf, Workflow and the connectors, "
+    'when the app reads it and writes its duplicate, implementer-copy, as Roles and teams does, '
+    'then what it sends the server leaves out the same three.',
+    () async {
+      final api = FakeApi()
+        ..roleTemplate = wire.RoleTemplate(
+          role: wire.AgentRole(
+            name: 'implementer',
+            agent: wire.AgentKind.claude,
+            place: wire.TemplatePlace.yours,
+            path: '/srv/ruddr/roles/implementer.md',
+            skillsOff: ['pdf'],
+            toolsOff: ['Workflow'],
+            connectorsOff: true,
+          ),
+          body: 'You implement the task.',
+        );
+      final backend = ServerBackend(api);
+
+      final file = await backend.roleFile('implementer', TemplatePlace.yours);
+      await backend.saveRole(
+        file.copyWith(
+          role: file.role.copyWith(
+            name: 'implementer-copy',
+            place: TemplatePlace.yours,
+            path: null,
+            replaced: false,
+          ),
+        ),
+      );
+
+      final sent = (api.calls.last[1]! as wire.RoleTemplate).role;
+      expect(
+        [sent.name, sent.skillsOff, sent.toolsOff, sent.connectorsOff],
+        [
+          'implementer-copy',
+          ['pdf'],
+          ['Workflow'],
+          true,
+        ],
+      );
+    },
+  );
+
   test('Given a new chat as its reviewer, '
       'when its agent starts, '
       'then the server starts it in the reviewer\'s role.', () async {

@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -81,6 +83,105 @@ void main() {
         '--plugin-dir',
         '/srv/ruddr/hooks/quiet',
       ]);
+    },
+  );
+
+  group(
+    'Given Claude for chat 12, in a role leaving out dataviz, Workflow and the connectors, and the hooks\' settings read from /srv/ruddr/hooks,',
+    () {
+      const settings = {
+        'statusLine': {'type': 'command', 'command': 'statusline.sh'},
+      };
+
+      group('when its recipe is built,', () {
+        late LaunchRecipe recipe;
+
+        setUpAll(() {
+          recipe = LaunchRecipe.forAgent(
+            kind: AgentKind.claude,
+            chatId: 12,
+            hooksDirectory: '/srv/ruddr/hooks',
+            leftOut: const LeftOut(
+              skills: ['dataviz'],
+              tools: ['Workflow'],
+              connectors: true,
+            ),
+            hooksSettings: settings,
+          );
+        });
+
+        test(
+          'then argv passes the hooks\' settings merged with it, as one JSON in their file\'s place.',
+          () {
+            expect(recipe.argv.sublist(3, 5), ['claude', '--settings']);
+            expect(jsonDecode(recipe.argv[5]), {
+              'statusLine': {'type': 'command', 'command': 'statusline.sh'},
+              'permissions': {
+                'deny': ['Workflow'],
+              },
+              'skillOverrides': {'dataviz': 'off'},
+            });
+          },
+        );
+
+        test(
+          'then the environment also leaves out the claude.ai connectors.',
+          () {
+            expect(recipe.env, {
+              'RUDDR_AGENT': '1',
+              'RUDDR_HOOKS': '/srv/ruddr/hooks',
+              'ENABLE_CLAUDEAI_MCP_SERVERS': 'false',
+            });
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given Claude for chat 12, in a role leaving out dataviz, and no hooks\' settings read, '
+    'when its recipe is built, '
+    'then argv names the hooks\' file as it is.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        leftOut: const LeftOut(skills: ['dataviz']),
+      );
+
+      expect(recipe.argv.sublist(3, 6), [
+        'claude',
+        '--settings',
+        '/srv/ruddr/hooks/claude-settings.json',
+      ]);
+    },
+  );
+
+  test(
+    'Given Codex for chat 3, given what a role leaves out, and the hooks\' settings, '
+    'when its recipe is built, '
+    'then its argv and environment are any Codex chat\'s.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        leftOut: const LeftOut(
+          skills: ['dataviz'],
+          tools: ['Workflow'],
+          connectors: true,
+        ),
+        hooksSettings: const {'statusLine': <String, Object?>{}},
+      );
+
+      expect(
+        [recipe.argv.skip(3), recipe.env],
+        [
+          ['codex', '--no-daemon', '-c', 'check_for_update_on_startup=false'],
+          {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': '/srv/ruddr/hooks'},
+        ],
+      );
     },
   );
 

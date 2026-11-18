@@ -61,7 +61,10 @@ final class PauseWorld {
   /// [outside] the sessions that ran outside the app; [recordedLines] the
   /// extra records merged into the chat's history, such as decisions. With
   /// [relaunching], agents launched under an older launch follow the
-  /// launch now (SPEC §8.6), as the server's do; [backgroundRunning] tells
+  /// launch now (SPEC §8.6), as the server's do, and so do agents whose
+  /// role's keys changed (S121), looked at as [roles] writes them, at a
+  /// turn's end, and at each of [roleLooks], none unless given;
+  /// [backgroundRunning] tells
   /// them whether a chat's agent's background task runs, the transcripts'
   /// by default. With [waitForCore] false, startup can finish while hc is
   /// unavailable, as the real server's can.
@@ -86,6 +89,7 @@ final class PauseWorld {
     WithSession? agentSessions,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     bool relaunching = false,
+    Stream<Object?> roleLooks = const Stream.empty(),
     bool waitForCore = true,
     Future<bool> Function(int chatId)? backgroundRunning,
     ModelLists? models,
@@ -170,6 +174,8 @@ final class PauseWorld {
               compactor: compactor,
               backgroundRunning:
                   backgroundRunning ?? transcripts.backgroundRunning,
+              rolesWritten: roles?.written,
+              roleLooks: roleLooks,
               logLine: logLines.add,
             )
           : null,

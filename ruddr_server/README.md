@@ -265,6 +265,31 @@ list and launch, so an edit counts from the next one. The checkout ships
 `coordinator`, `implementer` and `reviewer`, whose words are yours to
 change.
 
+A role's frontmatter can also say what its agents leave out on Claude
+(S121; `LeftOut`): `skills-off:` names skills, comma-separated, each turned
+off in Claude's `skillOverrides`; `tools-off:` names tools, denied in its
+`permissions.deny`; and `connectors: off` sets
+`ENABLE_CLAUDEAI_MCP_SERVERS=false`. A role without them leaves out
+nothing, and so does a chat in no role; a Codex launch ignores them. Claude
+takes one `--settings`, the last, so such a launch, a member's or not,
+reads `hooks/claude-settings.json` and passes it whole with the role's
+skills and tools merged in, as one JSON in the file's place: nothing is
+kept on disk, and the hooks, the allow rules and the status line stay in
+the one file. Every launch reads the role again, a brought-in member's the
+one it's recorded in, and the chat keeps a hash of what it left out
+(`chat.skillsHash`, Codex's skills' hash on a Codex chat): a change to the
+three keys relaunches its agent at its idle moment (§8.6), on its own
+session with its model and effort, and one to the body alone waits for its
+next launch. A role the server writes, as Roles and teams saves, duplicates
+or moves it, has its running agents looked at at once (`Roles.written`), so
+one already idle relaunches then; a hand edit of its file reaches them
+within a minute (`Relaunches.roleLooks`). An agent working when its role
+changed relaunches at its turn's end, as an agent behind the launch does. A launch that can't read the
+hooks' settings leaves out the connectors alone, and its hash says so: once
+the file reads again, the agent relaunches for the rest. The app shows none
+of the three yet; it carries them as it reads them into what it writes, a
+duplicate's too, and a role written with one null keeps its file's.
+
 Roles live in two places (S101; agents.md, Templates): yours everywhere, in
 `roles/`, and a project's own, in its repository's `.agents/roles/`, beside
 the skills its agents share (not `.ruddr/`, which every repository's
