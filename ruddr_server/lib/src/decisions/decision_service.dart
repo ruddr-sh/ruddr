@@ -1310,7 +1310,11 @@ final class DecisionService {
   /// app's Find shows them (S46; the decisions page's find state). A code
   /// jumps: [text] that is a code, as `p8`, finds that code's decisions in
   /// every topic, and an id, as `shell/p8`, its decision, each by its code
-  /// with no line, and nothing else. Any other text finds each decision by
+  /// with no line, and nothing else. A text that names a topic, as `scroll`,
+  /// or as the app writes it, `Review page` for `review-page`, finds that
+  /// topic's decisions first, each by its code with no line (decisions/p4
+  /// A, L164), then the others that hold it. Any other text, and that one
+  /// past its topic, finds each decision by
   /// the first line that holds it, in reading order: its latest version's
   /// question, its context, each option's title then its text, then the
   /// notes, answers and replies of its thread, in the order they came.
@@ -1329,17 +1333,28 @@ final class DecisionService {
   }) async {
     final wanted = text.trim().toLowerCase();
     if (wanted.isEmpty) throw _invalid('find needs the text to look for');
-    final byCode = _code.hasMatch(wanted) || _id.hasMatch(wanted);
-    final found = <DecisionMatch>[];
-    for (final row in _rows.values.toList().reversed) {
-      if (projectId != null && row.projectId != projectId) continue;
-      if (byCode) {
-        if (row.code == wanted || _idOf(row) == wanted) {
-          found.add(DecisionMatch(decisionId: row.id!, where: MatchedIn.code));
-        }
-      } else if (await _matchIn(row, wanted) case final match?) {
-        found.add(match);
-      }
+    final rows = [
+      for (final row in _rows.values.toList().reversed)
+        if (projectId == null || row.projectId == projectId) row,
+    ];
+    DecisionMatch byItsCode(Decision row) =>
+        DecisionMatch(decisionId: row.id!, where: MatchedIn.code);
+    if (_code.hasMatch(wanted) || _id.hasMatch(wanted)) {
+      return [
+        for (final row in rows)
+          if (row.code == wanted || _idOf(row) == wanted) byItsCode(row),
+      ];
+    }
+    // A topic's name finds its decisions first, by their codes, as no chip
+    // narrows the view to a topic (decisions/p4 A, L164).
+    final topic = wanted.replaceAll(RegExp(r'\s+'), '-');
+    final found = [
+      for (final row in rows)
+        if (row.topic == topic) byItsCode(row),
+    ];
+    for (final row in rows) {
+      if (row.topic == topic) continue;
+      if (await _matchIn(row, wanted) case final match?) found.add(match);
     }
     return found;
   }

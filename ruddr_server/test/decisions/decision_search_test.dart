@@ -40,9 +40,30 @@ const siteFont =
     '## A. Inter\n'
     '## B. The system font';
 
+/// Whether the scrollbar shows its track: scroll/p1.
+const track =
+    '# Does the scrollbar show its track?\n## A. The thumb alone\n## B. Its track too';
+
+/// Where a chat's thread stops as a message comes, naming the scroll in its
+/// question: chat/p1.
+const stop =
+    '# Where does the scroll stop as a message comes?\n'
+    '## A. At the foot\n'
+    '## B. Where you left it';
+
+/// How wide the scrollbar's thumb is: scroll/p2.
+const thumb = "# How wide is the scrollbar's thumb?\n## A. 6 px\n## B. 8 px";
+
+/// How your notes reach the agent: review-page/p1.
+const notesReach =
+    '# How do your notes reach the agent?\n'
+    '## A. As one message\n'
+    '## B. Each as it comes';
+
 /// Find (S46; decisions.md, S46's answers; the decisions page's find
 /// state): the app's `decisions.search` and `ruddr decision find` find a
-/// decision, its case aside, by its code in every topic, or by the first
+/// decision, its case aside, by its code in every topic, a topic's by its
+/// name first (L164), or by the first
 /// line that holds the text, in its latest version's question, context and
 /// options, then in its thread's notes, answers and replies; the app's in
 /// one project or all, each with where it matched and that line.
@@ -423,6 +444,111 @@ void main() {
               final found = await world.decisions.find(app.token, 'window');
 
               expect(found, 'shell/p1');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given, in the project "ui", scroll/p1 "Does the scrollbar show its track?", '
+        'chat/p1 "Where does the scroll stop as a message comes?", '
+        'scroll/p2 "How wide is the scrollbar\'s thumb?" '
+        'and review-page/p1 "How do your notes reach the agent?", opened in that order,',
+        () {
+          late DecisionWorld world;
+          late Teammate ui;
+          late Map<int, String> names;
+
+          /// [found], each as its decision's id, where it matched, its
+          /// option and its line.
+          List<List<Object?>> named(List<DecisionMatch> found) => [
+            for (final match in found)
+              [names[match.decisionId], match.where, match.option, match.line],
+          ];
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            ui = await world.coordinatorOf('ui');
+            for (final (topic, markdown) in [
+              ('scroll', track),
+              ('chat', stop),
+              ('scroll', thumb),
+              ('review-page', notesReach),
+            ]) {
+              await world.decisions.open(
+                ui.token,
+                topic: topic,
+                kind: DecisionKind.one,
+                waits: true,
+                markdown: markdown,
+              );
+            }
+            names = {
+              for (final row in await world.rowsOf(ui))
+                row.id!: '${row.topic}/${row.code}',
+            };
+          });
+
+          test(
+            'when the app finds "Scroll" in "ui", '
+            "then it finds scroll's decisions first, by their codes with no line, the newest opened first, "
+            'then chat/p1, whose question holds it.',
+            () async {
+              final found = await world.decisions.search(
+                'Scroll',
+                projectId: world.projectOf(ui),
+              );
+
+              expect(named(found), [
+                ['scroll/p2', MatchedIn.code, null, null],
+                ['scroll/p1', MatchedIn.code, null, null],
+                [
+                  'chat/p1',
+                  MatchedIn.question,
+                  null,
+                  'Where does the scroll stop as a message comes?',
+                ],
+              ]);
+            },
+          );
+
+          test(
+            'when the app finds "Review page" in "ui", as the app names review-page, '
+            'then it finds review-page/p1 by its code, with no line.',
+            () async {
+              final found = await world.decisions.search(
+                'Review page',
+                projectId: world.projectOf(ui),
+              );
+
+              expect(named(found), [
+                ['review-page/p1', MatchedIn.code, null, null],
+              ]);
+            },
+          );
+
+          test(
+            'when the app finds "scroll/p2" in "ui", '
+            'then it finds scroll/p2 alone, by its code: not its topic\'s other decisions.',
+            () async {
+              final found = await world.decisions.search(
+                'scroll/p2',
+                projectId: world.projectOf(ui),
+              );
+
+              expect(named(found), [
+                ['scroll/p2', MatchedIn.code, null, null],
+              ]);
+            },
+          );
+
+          test(
+            'when the coordinator in "ui" finds "scroll", '
+            "then it prints scroll's decisions, then chat/p1.",
+            () async {
+              final found = await world.decisions.find(ui.token, 'scroll');
+
+              expect(found, 'scroll/p2 · scroll/p1 · chat/p1');
             },
           );
         },

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
@@ -278,29 +279,47 @@ void main() {
       expect(inView(find.text('4 more in Review page')), findsOneWidget);
     });
 
+    testWidgets("when herdr's Decisions view shows, "
+        'then no row of topics stands over its list: its tabs alone.', (
+      tester,
+    ) async {
+      await showDecisionsView(tester, backend, Projects.herdr.id);
+
+      expect(
+        (
+          allTopics: inView(find.text('All topics')).evaluate().length,
+          topics: inView(find.bySemanticsLabel('Topics')).evaluate().length,
+          tabs: [
+            for (final tab in ['All', 'Open', 'Settled', 'Built'])
+              if (inView(find.text(tab)).evaluate().isNotEmpty) tab,
+          ].join(', '),
+        ),
+        (allTopics: 0, topics: 0, tabs: 'All, Open, Settled, Built'),
+      );
+    });
+
     testWidgets(
       "when herdr's Decisions view shows, "
-      "then its topics' chips count each topic's decisions, the topic with the newest first.",
+      "then Settled goes by topic, each topic's row closed, the topic with the newest first.",
       (tester) async {
         await showDecisionsView(tester, backend, Projects.herdr.id);
 
-        expect(wordsIn(tester, topicChips), [
-          'All topics',
-          'Review page',
-          '7',
-          'Github page',
-          '15',
-          'Decisions page',
-          '12',
-          'Shell',
-          '18',
-          'Interview',
-          '20',
-          'Brief',
-          '2',
-          'Prototypes',
-          '3',
-        ]);
+        expect(
+          [
+            for (final row in tester.widgetList<GroupRow>(
+              inView(find.byType(GroupRow)),
+            ))
+              (row.label, row.open),
+          ],
+          [
+            ('Review page', false),
+            ('Github page', false),
+            ('Decisions page', false),
+            ('Shell', false),
+            ('Interview', false),
+            ('Prototypes', false),
+          ],
+        );
       },
     );
 
@@ -453,33 +472,6 @@ void main() {
         inExclusiveRange(0, 1),
       );
     });
-
-    testWidgets("when you click Brief's chip in herdr's Decisions view, "
-        "then the list holds Brief's two decisions alone, the oldest first.", (
-      tester,
-    ) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
-
-      await clickChip(tester, 'Brief');
-
-      expect(rowsShown(tester, herdrQuestions), [
-        'Does the review screen edit code?',
-        "Where does the first design's analysis run?",
-      ]);
-    });
-
-    testWidgets(
-      "when you click the Review page's chip in herdr's Decisions view, "
-      'then Settled lists its seven rows, with no topic row over them.',
-      (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
-
-        await clickChip(tester, 'Review page');
-
-        expect(rowsShown(tester, reviewQuestions), reviewQuestions);
-        expect(inView(find.text('7 · 02:20')), findsNothing);
-      },
-    );
 
     testWidgets(
       "when Brief's agent opens P3 in herdr's Decisions view, waiting on you, "

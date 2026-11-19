@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/state_panel.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decisions_view.dart' show clickRow;
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -85,12 +86,15 @@ Future<void> openTwelveNotes(WidgetTester tester) async {
   await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 }
 
-/// Opens herdr's Decisions in a [shortWindow].
+/// Opens herdr's Decisions in a [shortWindow], its Review page topic open
+/// under Settled, so that the list runs past the window's foot: with no
+/// row of topics over it (L164), it fits within 5 px otherwise.
 Future<void> openHerdrsDecisions(WidgetTester tester) async {
   setWindowSize(tester, shortWindow);
   await pumpApp(tester, backend: DecisionsView.backend());
   await readDecisions(tester);
   await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+  await clickRow(tester, 'Review page');
 }
 
 /// Twenty pages of Design pages', each opened a minute after the one before.
@@ -199,41 +203,44 @@ void main() {
     });
   });
 
-  group("Given herdr's Decisions, in a window 480 high,", () {
-    testWidgets('when a notch of the wheel scrolls them 30 down, '
-        'then midway they have glided part of the way.', (tester) async {
-      await openHerdrsDecisions(tester);
-      final decisions = find.byType(ProjectDecisions);
+  group(
+    "Given herdr's Decisions, its Review page topic open, in a window 480 high,",
+    () {
+      testWidgets('when a notch of the wheel scrolls them 30 down, '
+          'then midway they have glided part of the way.', (tester) async {
+        await openHerdrsDecisions(tester);
+        final decisions = find.byType(ProjectDecisions);
 
-      await turnWheel(tester, tester.getCenter(decisions), 30);
-      await tester.pump(midMotion);
+        await turnWheel(tester, tester.getCenter(decisions), 30);
+        await tester.pump(midMotion);
 
-      expect(scrolledIn(tester, decisions), inExclusiveRange(0, 30));
-    });
+        expect(scrolledIn(tester, decisions), inExclusiveRange(0, 30));
+      });
 
-    testWidgets('when a notch of the wheel scrolls them 30 down, '
-        'then within the limit they rest 30 down.', (tester) async {
-      await openHerdrsDecisions(tester);
-      final decisions = find.byType(ProjectDecisions);
+      testWidgets('when a notch of the wheel scrolls them 30 down, '
+          'then within the limit they rest 30 down.', (tester) async {
+        await openHerdrsDecisions(tester);
+        final decisions = find.byType(ProjectDecisions);
 
-      await turnWheel(tester, tester.getCenter(decisions), 30);
-      await tester.pump(motionLimit);
+        await turnWheel(tester, tester.getCenter(decisions), 30);
+        await tester.pump(motionLimit);
 
-      expect(scrolledIn(tester, decisions), 30);
-    });
+        expect(scrolledIn(tester, decisions), 30);
+      });
 
-    testWidgets("the system's animations off, "
-        'when a notch of the wheel scrolls them 30 down, '
-        'then at the next frame they rest 30 down.', (tester) async {
-      setReducedMotion(tester);
-      await openHerdrsDecisions(tester);
-      final decisions = find.byType(ProjectDecisions);
+      testWidgets("the system's animations off, "
+          'when a notch of the wheel scrolls them 30 down, '
+          'then at the next frame they rest 30 down.', (tester) async {
+        setReducedMotion(tester);
+        await openHerdrsDecisions(tester);
+        final decisions = find.byType(ProjectDecisions);
 
-      await turnWheel(tester, tester.getCenter(decisions), 30);
+        await turnWheel(tester, tester.getCenter(decisions), 30);
 
-      expect(scrolledIn(tester, decisions), 30);
-    });
-  });
+        expect(scrolledIn(tester, decisions), 30);
+      });
+    },
+  );
 
   group(
     "Given Design pages' Pages holding twenty pages, all shown, in a window 480 high,",

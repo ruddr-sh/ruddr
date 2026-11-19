@@ -16,7 +16,6 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
@@ -133,15 +132,16 @@ class DecisionsFind extends HookConsumerWidget {
 }
 
 /// A project's Decisions view under its header (the decisions page's view
-/// and built states, How it behaves 2 to 5): its tabs and its topics' chips,
-/// then its decisions in the three groups, Waiting on you, Answered and
-/// Settled (navigation.md, *Every list in three groups*), and Settled by
-/// topic, each closed until a click opens it. While Find looks, what it
-/// found, in the same groups, and in place of the tabs and chips, where it
-/// looks. A row opens its decision in the side panel, beside the list (the
-/// view state's last rule), which narrows its rows to two lines (the built
-/// state). Another tab or topic, or Find, cross-fades the list in, and
-/// within it rows open in, fold away and glide (motion.md).
+/// and built states, How it behaves 2 to 5): its tabs, then its decisions
+/// in the three groups, Waiting on you, Answered and Settled (navigation.md,
+/// *Every list in three groups*), and Settled by topic, each closed until a
+/// click opens it. No chip narrows it to a topic (decisions/p4 A, L164):
+/// Find finds one by its name. While Find looks, what it found, in the same
+/// groups, and in place of the tabs, where it looks. A row opens its
+/// decision in the side panel, beside the list (the view state's last
+/// rule), which narrows its rows to two lines (the built state). Another
+/// tab, or Find, cross-fades the list in, and within it rows open in, fold
+/// away and glide (motion.md).
 class ProjectDecisions extends HookConsumerWidget {
   const ProjectDecisions({super.key, required this.project});
 
@@ -188,11 +188,17 @@ class ProjectDecisions extends HookConsumerWidget {
             labelOf: (everywhere) => everywhere ? 'All projects' : project.name,
             onChosen: views.lookEverywhere,
           )
-        : _Filters(
+        : Tabs<DecisionsTab>(
             key: const ValueKey('filters'),
-            decisions: decisions,
-            shown: shown,
-            views: views,
+            values: DecisionsTab.values,
+            chosen: shown.tab,
+            labelOf: (tab) => switch (tab) {
+              DecisionsTab.all => 'All',
+              DecisionsTab.open => 'Open',
+              DecisionsTab.settled => 'Settled',
+              DecisionsTab.built => 'Built',
+            },
+            onChosen: views.choose,
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -248,12 +254,7 @@ class ProjectDecisions extends HookConsumerWidget {
                   children: [...previous, ?current],
                 ),
                 child: KeyedSubtree(
-                  key: ValueKey((
-                    shown.tab,
-                    shown.topic,
-                    shown.finding,
-                    shown.everywhere,
-                  )),
+                  key: ValueKey((shown.tab, shown.finding, shown.everywhere)),
                   child: GlideScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
                     child: shown.finding
@@ -382,155 +383,6 @@ int _laterFirst(DateTime? a, DateTime? b) => switch ((a, b)) {
   (_, null) => -1,
 };
 
-/// The view's tabs and its topics' chips (the decisions page's `.dv-f`):
-/// All, Open, Settled and Built, then All topics and each topic with how
-/// many decisions it holds, the topic with the newest first (How it behaves
-/// 4). One topic narrows the list at a time.
-class _Filters extends StatelessWidget {
-  const _Filters({
-    super.key,
-    required this.decisions,
-    required this.shown,
-    required this.views,
-  });
-
-  final List<Decision> decisions;
-  final DecisionsShown shown;
-  final DecisionsShownNotifier views;
-
-  @override
-  Widget build(BuildContext context) {
-    final topics = <String, int>{};
-    for (final decision in _newestFirst(decisions)) {
-      topics[decision.topic] = (topics[decision.topic] ?? 0) + 1;
-    }
-    return Wrap(
-      spacing: 14,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Tabs<DecisionsTab>(
-          values: DecisionsTab.values,
-          chosen: shown.tab,
-          labelOf: (tab) => switch (tab) {
-            DecisionsTab.all => 'All',
-            DecisionsTab.open => 'Open',
-            DecisionsTab.settled => 'Settled',
-            DecisionsTab.built => 'Built',
-          },
-          onChosen: views.choose,
-        ),
-        if (topics.isNotEmpty)
-          Semantics(
-            container: true,
-            label: 'Topics',
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _TopicChip(
-                  label: 'All topics',
-                  on: shown.topic == null,
-                  onTap: () => views.narrow(null),
-                ),
-                for (final MapEntry(key: topic, value: count) in topics.entries)
-                  _TopicChip(
-                    label: topicLabelOf(topic),
-                    count: count,
-                    on: shown.topic == topic,
-                    onTap: () => views.narrow(topic),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// A topic's chip (the decisions page's `.tchip`): its name and how many
-/// decisions it holds, on the surface, raised while it is the one chosen
-/// or under the pointer.
-class _TopicChip extends HookWidget {
-  const _TopicChip({
-    required this.label,
-    this.count,
-    required this.on,
-    required this.onTap,
-  });
-
-  final String label;
-  final int? count;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final hovered = useState(false);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        selected: on,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: on || hovered.value,
-              builder: (context, raised, _) => StateFade(
-                on: on,
-                builder: (context, chosen, _) => Container(
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: Color.lerp(
-                      palette.surface,
-                      palette.hoverRaised,
-                      raised,
-                    ),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          fontWeight: chosen > .5
-                              ? FontWeight.w500
-                              : FontWeight.w400,
-                          height: 1,
-                          color: Color.lerp(palette.ink2, palette.ink, chosen),
-                        ),
-                      ),
-                      if (count case final count?)
-                        Text(
-                          '$count',
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: 11,
-                            height: 1,
-                            color: palette.ink3,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// How the list draws its rows: narrowed to two lines or not, against what
 /// time, which decision the side panel shows, what Find looks for, and the
 /// project the view is of, beside every project's name.
@@ -566,14 +418,14 @@ class _RowLook {
   final Map<ProjectId, String> projects;
 }
 
-/// The view's decisions as its tab and topic show them, in the three groups
+/// The view's decisions as its tab shows them, in the three groups
 /// (navigation.md, *Every list in three groups*), each while it holds any:
 /// Waiting on you, the oldest first, Not blocking ones among them; Answered,
 /// waiting on its agent; and Settled, built ones among them; each but the
 /// first newest first. The tabs narrow them: Open to the first two,
 /// Settled to the settled, and Built to the built, under Settled. A list
 /// with nothing at all has its one line: that nothing waits on you, or
-/// under Built that nothing is built. With every topic shown, Settled goes
+/// under Built that nothing is built. Settled goes
 /// by topic, the latest first, each closed until a click opens it with its
 /// three newest rows, and the rest of its rows a click away (design page
 /// 14). A page's questions stand under their page, in page order, where its
@@ -593,17 +445,15 @@ class _DecisionList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final topic = shown.topic;
     final tab = shown.tab;
     final listed = _newestFirst([
       for (final decision in decisions)
-        if ((topic == null || decision.topic == topic) &&
-            switch (tab) {
-              DecisionsTab.all => true,
-              DecisionsTab.open => decision.open,
-              DecisionsTab.settled => decision.state == DecisionState.settled,
-              DecisionsTab.built => decision.state == DecisionState.built,
-            })
+        if (switch (tab) {
+          DecisionsTab.all => true,
+          DecisionsTab.open => decision.open,
+          DecisionsTab.settled => decision.state == DecisionState.settled,
+          DecisionsTab.built => decision.state == DecisionState.built,
+        })
           decision,
     ]);
     Widget row(Decision decision, {double indent = 0}) => _DecisionRow(
@@ -631,9 +481,7 @@ class _DecisionList extends ConsumerWidget {
           ref,
           listed,
           row: row,
-          settled: (settled) => topic != null
-              ? [for (final decision in settled) row(decision)]
-              : _byTopic(settled, row, shown, views, look.now),
+          settled: (settled) => _byTopic(settled, row, shown, views, look.now),
         ),
       ],
     );
@@ -647,21 +495,26 @@ const _firstRows = 3;
 /// while it holds any (navigation.md, *Every list in three groups*): what
 /// waits on you the oldest first, then what you answered, waiting on its
 /// agent, each page's questions in either under their page ([_byPage]); and
-/// Settled as [settled] lays it out.
+/// Settled as [settled] lays it out. Those [first] takes lead each group, in
+/// its order, as a find's topic does (L164).
 List<Widget> _grouped(
   WidgetRef ref,
   List<Decision> listed, {
   required Widget Function(Decision decision, {double indent}) row,
   required List<Widget> Function(List<Decision> settled) settled,
+  bool Function(Decision decision)? first,
 }) {
   final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
+  List<Decision> leading(List<Decision> group) => first == null
+      ? group
+      : [...group.where(first), ...group.where((each) => !first(each))];
   List<Decision> under(Standing standing) => [
     for (final decision in listed)
       if (standingOf(decision) == standing) decision,
   ];
-  final waiting = under(Standing.waiting).reversed.toList();
-  final answered = under(Standing.answered);
-  final done = under(Standing.settled);
+  final waiting = leading(under(Standing.waiting).reversed.toList());
+  final answered = leading(under(Standing.answered));
+  final done = leading(under(Standing.settled));
   return [
     if (waiting.isNotEmpty) ...[
       ListSection(
@@ -797,7 +650,9 @@ String _rowStamp(DateTime at, DateTime now) =>
 /// What Find found (the decisions page's find state), in the list's three
 /// groups as the list without Find has them ([_grouped]), but whole: what
 /// it found under Settled shows, newest first, with no topic folding it.
-/// Nothing found is said so.
+/// A topic's name finds its decisions first in each group, then the
+/// others that hold the word (decisions/p4 A, L164), as the server tells
+/// them by their codes, with no line. Nothing found is said so.
 class _FoundList extends ConsumerWidget {
   const _FoundList({
     required this.found,
@@ -836,6 +691,9 @@ class _FoundList extends ConsumerWidget {
           _newestFirst([for (final (decision, _) in found) decision]),
           row: row,
           settled: (settled) => [for (final decision in settled) row(decision)],
+          first: (decision) =>
+              matches[decision.id]?.where == MatchedIn.code &&
+              matches[decision.id]?.line == null,
         ),
       ],
     );

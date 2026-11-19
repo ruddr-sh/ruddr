@@ -1715,14 +1715,14 @@ class CaptureChoiceNotifier extends Notifier<CaptureChoice> {
 enum DecisionsTab { all, open, settled, built }
 
 /// What a project's Decisions view shows (the decisions page's view and
-/// find states; decisions-app.md, A38's answers 6 to 8): its tab, the topic
-/// its chips narrow it to, what Find looks for and where, and the topics of
-/// Settled you opened, closed or showed whole.
+/// find states; decisions-app.md, A38's answers 6 to 8): its tab, what Find
+/// looks for and where, and the topics of Settled you opened, closed or
+/// showed whole. No chip narrows it to a topic (decisions/p4 A, L164): Find
+/// finds one by its name.
 @immutable
 class DecisionsShown {
   const DecisionsShown({
     this.tab = DecisionsTab.all,
-    this.topic,
     this.find = '',
     this.everywhere = false,
     this.opened = const {},
@@ -1730,9 +1730,6 @@ class DecisionsShown {
   });
 
   final DecisionsTab tab;
-
-  /// The topic its chips narrow it to; null for every topic.
-  final String? topic;
 
   /// What Find looks for, as you typed it; empty while it doesn't look.
   final String find;
@@ -1753,14 +1750,12 @@ class DecisionsShown {
 
   DecisionsShown copyWith({
     DecisionsTab? tab,
-    String? Function()? topic,
     String? find,
     bool? everywhere,
     Set<String>? opened,
     Set<String>? whole,
   }) => DecisionsShown(
     tab: tab ?? this.tab,
-    topic: topic == null ? this.topic : topic(),
     find: find ?? this.find,
     everywhere: everywhere ?? this.everywhere,
     opened: opened ?? this.opened,
@@ -1771,7 +1766,6 @@ class DecisionsShown {
   bool operator ==(Object other) =>
       other is DecisionsShown &&
       other.tab == tab &&
-      other.topic == topic &&
       other.find == find &&
       other.everywhere == everywhere &&
       setEquals(other.opened, opened) &&
@@ -1780,7 +1774,6 @@ class DecisionsShown {
   @override
   int get hashCode => Object.hash(
     tab,
-    topic,
     find,
     everywhere,
     Object.hashAllUnordered(opened),
@@ -1809,9 +1802,6 @@ class DecisionsShownNotifier extends Notifier<DecisionsShown> {
   DecisionsShown build() => const DecisionsShown();
 
   void choose(DecisionsTab tab) => state = state.copyWith(tab: tab);
-
-  /// Narrows the list to [topic], or widens it to every topic with null.
-  void narrow(String? topic) => state = state.copyWith(topic: () => topic);
 
   /// Looks for [text] as you type it.
   void look(String text) => state = state.copyWith(find: text);

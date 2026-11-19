@@ -22,7 +22,55 @@ const threadQuestions = [
   'What should a decision be?',
 ];
 
+/// What Find finds for `brief` in herdr: Brief's two by their codes, as
+/// the server finds a topic by its name (L164), and Prototypes' P1 in its
+/// context, which names the brief.
+final briefFound = [
+  DecisionMatch(decision: DecisionsView.reviewScreen.id, where: MatchedIn.code),
+  DecisionMatch(decision: DecisionsView.knot.id, where: MatchedIn.code),
+  DecisionMatch(
+    decision: DecisionsView.kinds.id,
+    where: MatchedIn.context,
+    line: 'The brief names the kinds it needs.',
+  ),
+];
+
 void main() {
+  group(
+    "Given the view state's decisions, Find finding Brief's two by their codes for 'brief', "
+    "then Prototypes' P1, opened before them, in its context,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsView.backend(
+          finds: {('brief', Projects.herdr.id): briefFound},
+        ),
+      );
+
+      testWidgets(
+        "when you type 'brief' in herdr's Find, "
+        "then the list holds Brief's two first, the oldest first, then Prototypes' P1.",
+        (tester) async {
+          await showDecisionsView(tester, backend, Projects.herdr.id);
+
+          await typeInFind(tester, 'brief');
+
+          expect(
+            rowsShown(tester, [
+              for (final decision in DecisionsView.herdr) decision.question,
+            ]),
+            [
+              'Does the review screen edit code?',
+              "Where does the first design's analysis run?",
+              'Which kinds does Larch prototype with?',
+            ],
+          );
+        },
+      );
+    },
+  );
+
   group(
     "Given the view state's decisions, Find finding four of herdr's for 'thread',",
     () {
@@ -137,20 +185,18 @@ void main() {
         ]);
       });
 
-      testWidgets(
-        "when you type 'thread' in herdr's Find, "
-        'then the tabs and the topics give way to where it looks, herdr or all projects.',
-        (tester) async {
-          await showDecisionsView(tester, backend, Projects.herdr.id);
+      testWidgets("when you type 'thread' in herdr's Find, "
+          'then the tabs give way to where it looks, herdr or all projects.', (
+        tester,
+      ) async {
+        await showDecisionsView(tester, backend, Projects.herdr.id);
 
-          await typeInFind(tester, 'thread');
+        await typeInFind(tester, 'thread');
 
-          expect(inView(find.text('herdr')), findsOneWidget);
-          expect(inView(find.text('All projects')), findsOneWidget);
-          expect(inView(find.text('Open')), findsNothing);
-          expect(topicChips, findsNothing);
-        },
-      );
+        expect(inView(find.text('herdr')), findsOneWidget);
+        expect(inView(find.text('All projects')), findsOneWidget);
+        expect(inView(find.text('Open')), findsNothing);
+      });
 
       testWidgets("when you type 'thread' in herdr's Find, "
           'then midway the list is cross-fading to what it found.', (

@@ -95,21 +95,9 @@ Future<void> clickRow(WidgetTester tester, String label) async {
   await settle(tester);
 }
 
-/// Clicks the topic's chip that reads [label] in the view, and waits out
-/// what it moves.
-Future<void> clickChip(WidgetTester tester, String label) async {
-  await tester.tap(find.descendant(of: topicChips, matching: find.text(label)));
-  await tester.pump();
-  await settle(tester);
-}
-
 /// What [finder] finds in the view's row [label].
 Finder inRow(String label, Finder finder) =>
     find.descendant(of: rowOf(label), matching: finder);
-
-/// The words of the view's topics' chips, in reading order: each name, and
-/// the count after it.
-Finder get topicChips => inView(find.bySemanticsLabel('Topics'));
 
 /// The questions of the view's rows that show, top to bottom, among
 /// [questions].
