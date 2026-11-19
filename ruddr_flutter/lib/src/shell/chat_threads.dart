@@ -42,6 +42,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'thread_state.dart';
 import 'thread_view.dart' show ThreadNote;
+import 'chat_name.dart' show NameInPlace, foldedName;
 import 'warm_chat.dart' show WarmScope;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -126,6 +127,115 @@ class HeldWaiting extends Notifier<Set<ChatThreadId>> {
 /// How many replies [thread] has, as its line and its card say it.
 String repliesLabel(ChatThread thread) =>
     thread.replies == 1 ? '1 reply' : '${thread.replies} replies';
+
+/// The titles you gave chat [ChatId]'s threads, by thread, which their
+/// cards show in place of their topics (threads.md, *A title that holds its
+/// first message whole stands alone*; L165): one shows from its save until
+/// the thread's stream brings it, or the server's answer where that came
+/// first, and goes back on a refusal. A blank one keeps none: the thread's
+/// first words come with its stream.
+final keptTitlesProvider = NotifierProvider.autoDispose
+    .family<KeptTitles, Map<ChatThreadId, String>, ChatId>(KeptTitles.new);
+
+class KeptTitles extends Notifier<Map<ChatThreadId, String>> {
+  KeptTitles(this.chat);
+
+  final ChatId chat;
+
+  /// Each thread's latest save, the latest the highest.
+  final _latest = <ChatThreadId, int>{};
+  var _saves = 0;
+
+  @override
+  Map<ChatThreadId, String> build() {
+    ref.listen(chatThreadsProvider(chat), (_, threads) {
+      if (threads.value case final rows?) _brought(rows);
+    });
+    return const {};
+  }
+
+  /// Titles [thread] [title], folded, or back to its first words when it
+  /// is blank.
+  void keep(ChatThreadId thread, String title) {
+    final save = ++_saves;
+    _latest[thread] = save;
+    _show(thread, title.isEmpty ? null : title);
+    unawaited(
+      ref
+          .read(backendProvider)
+          .retitleThread(thread, title.isEmpty ? null : title)
+          .then(
+            (row) {
+              if (!ref.mounted || _latest[thread] != save) return;
+              // What the server took shows until the stream brings it.
+              _show(thread, _topicOf(thread) == row.topic ? null : row.topic);
+            },
+            onError: (Object _) {
+              if (ref.mounted && _latest[thread] == save) _show(thread, null);
+            },
+          ),
+    );
+  }
+
+  String? _topicOf(ChatThreadId thread) => ref
+      .read(chatThreadsProvider(chat))
+      .value
+      ?.where((each) => each.id == thread)
+      .firstOrNull
+      ?.topic;
+
+  /// A kept title the thread's row now shows goes: the row's shows.
+  void _brought(List<ChatThread> rows) {
+    for (final row in rows) {
+      if (state[row.id] == row.topic) _show(row.id, null);
+    }
+  }
+
+  void _show(ChatThreadId thread, String? title) {
+    if (state[thread] == title) return;
+    final shown = {...state}..remove(thread);
+    if (title != null) shown[thread] = title;
+    state = shown;
+  }
+}
+
+/// [thread]'s title as it stands: yours until the server took it
+/// ([keptTitlesProvider]), else its topic.
+String titleOf(WidgetRef ref, ChatId chat, ChatThread thread) =>
+    ref.watch(keptTitlesProvider(chat).select((kept) => kept[thread.id])) ??
+    thread.topic;
+
+/// [thread]'s title, chat [chat]'s, in [style], which a click or a tap
+/// turns into a field in its place, as a chat's name does ([NameInPlace];
+/// threads.md, *A title that holds its first message whole stands
+/// alone*): Enter keeps it, Escape leaves it as it was, and kept blank it
+/// goes back to its first message's first words. Its number, which its tag
+/// and its agent's calls name it by, stays.
+class ThreadTitle extends ConsumerWidget {
+  const ThreadTitle({
+    super.key,
+    required this.chat,
+    required this.thread,
+    required this.style,
+  });
+
+  final ChatId chat;
+  final ChatThread thread;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = titleOf(ref, chat, thread);
+    final id = thread.id;
+    return NameInPlace(
+      name: title,
+      opening: title,
+      style: style,
+      onKeep: (typed) =>
+          ref.read(keptTitlesProvider(chat).notifier).keep(id, typed),
+    );
+  }
+}
 
 /// The first words of [text], as a new thread's title holds them until you
 /// give it one (threads.md, *Reply in thread*): its first line, up to the
@@ -886,15 +996,16 @@ class _CardHead extends ConsumerWidget {
               color: palette.ink3,
             ),
             Expanded(
-              child: Text(
-                thread.topic,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ThreadTitle(
+                  chat: chat,
+                  thread: thread,
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w500,
+                    color: palette.ink,
+                  ),
                 ),
               ),
             ),
@@ -982,7 +1093,7 @@ class _CardBody extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notes = useThreadNotes(ref, chat, thread.id);
+    final notes = useThreadNotes(ref, chat, thread);
     final palette = Palette.of(context);
     final shown = whole || notes.length <= 2
         ? notes
@@ -1143,15 +1254,21 @@ bool drawsLatest(ChatThread thread, Thread items) {
       );
 }
 
-/// [thread]'s messages, chat [chat]'s, as its cards and its whole panel
+/// [titled]'s messages, chat [chat]'s, as its cards and its whole panel
 /// draw them: the chat's own in a page note's look ([ThreadNote]), yours
 /// as you wrote them, its agent's led by its face, its name and when, and
 /// what its turns ran folded as the chat folds a run ([InfoRun]), each
 /// known by its first item, as it was first drawn. Reads the thread's
-/// pages back to its start, the message it started from.
-List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
+/// pages back to its start, the message it started from. Its first message
+/// doesn't show while its words are its title as it stands ([titleOf]),
+/// their runs of whitespace one space (threads.md, *A title that holds its
+/// first message whole stands alone*; L165): retitled, it opens in under
+/// it, and titled by it again, it folds away.
+List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThread titled) {
+  final thread = titled.id;
   final of = (chat, thread);
   final items = ref.watch(chatThreadItemsProvider(of));
+  final title = foldedName(titleOf(ref, chat, titled));
   final more = items.loaded && !items.atStart && !items.loadingOlder;
   useEffect(() {
     if (!more) return null;
@@ -1179,8 +1296,10 @@ List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
     }
     return soonest;
   });
+  final entries = entriesOf(items.items, fromStart: items.atStart);
+  final hidden = items.atStart && _isTitle(entries.firstOrNull, title);
   return [
-    for (final entry in entriesOf(items.items, fromStart: items.atStart))
+    for (final entry in hidden ? entries.skip(1) : entries)
       if (entry.items.firstOrNull case final first?)
         switch (entry) {
           final Bubble bubble => ThreadNote(
@@ -1202,6 +1321,14 @@ List<Widget> useThreadNotes(WidgetRef ref, ChatId chat, ChatThreadId thread) {
         },
   ].nonNulls.toList();
 }
+
+/// Whether [entry], a thread's first, is a message of words alone that
+/// are [title], folded.
+bool _isTitle(ThreadEntry? entry, String title) => switch (entry) {
+  Bubble(blocks: [YourMessage(:final text, images: [])]) ||
+  Bubble(blocks: [AgentMessage(:final text)]) => foldedName(text) == title,
+  _ => false,
+};
 
 /// The line at the top of [thread]'s messages, chat [chat]'s, while they
 /// are on their way, the one where a chat's history will stand (L100), its
@@ -1567,7 +1694,7 @@ class ThreadWhole extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
-    final notes = useThreadNotes(ref, chat, thread.id);
+    final notes = useThreadNotes(ref, chat, thread);
     final onItsWay = useThreadOnItsWay(ref, chat, thread.id);
     // Read once it shows its agent's words up to its latest, never before
     // you could see them.
@@ -1625,15 +1752,16 @@ class ThreadWhole extends HookConsumerWidget {
                       onTap: () => panel.openThread(chat, thread.id),
                     ),
                     Expanded(
-                      child: Text(
-                        thread.topic,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.m,
-                          fontWeight: FontWeight.w600,
-                          color: palette.ink,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ThreadTitle(
+                          chat: chat,
+                          thread: thread,
+                          style: TextStyle(
+                            fontSize: FontSizes.m,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
                         ),
                       ),
                     ),

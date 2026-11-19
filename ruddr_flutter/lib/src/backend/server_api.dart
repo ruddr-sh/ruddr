@@ -410,6 +410,9 @@ abstract interface class ServerApi {
   /// `threads.read(threadId)`.
   Future<wire.ChatThread> readThread(int threadId);
 
+  /// `threads.retitle(threadId, title)`.
+  Future<wire.ChatThread> retitleThread(int threadId, String title);
+
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
@@ -913,6 +916,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatThread> readThread(int threadId) =>
       client.threads.read(threadId);
+
+  @override
+  Future<wire.ChatThread> retitleThread(int threadId, String title) =>
+      client.threads.retitle(threadId, title);
 
   @override
   Stream<wire.MachineEvent> watchMachine() => client.machine.watch();

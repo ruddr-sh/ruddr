@@ -369,6 +369,26 @@ final class ThreadService implements ThreadIndex {
     });
   }
 
+  /// Your [title] for thread [threadId] (threads.retitle), its runs of
+  /// whitespace one space: blank, its first message's first words again,
+  /// as a thread started with no title has them (threads.md, *A title that
+  /// holds its first message whole stands alone*). Its number stays, which
+  /// its tag and its agent's calls name it by. Returns it.
+  ///
+  /// Throws [AgentException] `notFound` for no such thread.
+  Future<ChatThread> retitle(int threadId, String title) async {
+    await _read.future;
+    final typed = oneLine(title.replaceAll(RegExp(r'\s+'), ' '), max: 120);
+    final topic = typed.isNotEmpty
+        ? typed
+        : _firstWords(await _firstMessageOf(_rowOf(threadId)));
+    return _write(() async {
+      final row = _rowOf(threadId);
+      if (row.topic == topic) return _view(row);
+      return _view(await _update(row.copyWith(topic: topic)));
+    });
+  }
+
   /// `ruddr thread open`: starts a thread on [topic] in the caller's chat
   /// with its first message, [markdown]. Returns the CLI's line, as
   /// `t4 · the release notes`.
@@ -646,6 +666,24 @@ final class ThreadService implements ThreadIndex {
           .where((row) => row.chatId == chatId)
           .fold(0, (last, row) => row.number > last ? row.number : last) +
       1;
+
+  /// The words of [row]'s first message, as its pages read back to its
+  /// start: the chat's message it started from, else its first; none for
+  /// one of pictures alone.
+  Future<String> _firstMessageOf(ChatThread row) async {
+    var page = await this.page(row.id!);
+    for (var before = page.before; before != null; before = page.before) {
+      page = await this.page(row.id!, before: before);
+    }
+    final first = page.items
+        .where(
+          (item) =>
+              item.kind == ChatItemKind.userText ||
+              item.kind == ChatItemKind.assistantText,
+        )
+        .firstOrNull;
+    return first?.text ?? '';
+  }
 
   /// A thread's topic from your words: their first line's start.
   static String _firstWords(String words) {

@@ -97,10 +97,15 @@ class ListScreen extends HookWidget {
     this.leading,
     this.find,
     this.actions = const [],
+    this.named,
     required this.child,
   });
 
   final String title;
+
+  /// What stands in its title's place, in the title's type
+  /// ([PhoneBarTitle.named]).
+  final Widget Function(TextStyle style)? named;
 
   /// What it is of, such as the chat's name; none while it isn't known.
   final String? detail;
@@ -130,7 +135,11 @@ class ListScreen extends HookWidget {
     }, const []);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final widens = written.value || (focused.value && keyboard);
-    final words = PhoneBarTitle(title: this.title, detail: detail);
+    final words = PhoneBarTitle(
+      title: this.title,
+      detail: detail,
+      named: named,
+    );
     final title = switch (leading) {
       final leading? => Row(
         children: [

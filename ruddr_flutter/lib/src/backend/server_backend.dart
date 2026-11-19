@@ -1504,6 +1504,11 @@ final class ServerBackend implements Backend {
   Future<ChatThread> readThread(ChatThreadId thread) =>
       _thread(() => _api.readThread(thread.value));
 
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<ChatThread> retitleThread(ChatThreadId thread, String? title) =>
+      _thread(() => _api.retitleThread(thread.value, title ?? ''));
+
   /// The thread [call] gives back, its refusal as [Refused].
   static Future<ChatThread> _thread(
     Future<wire.ChatThread> Function() call,

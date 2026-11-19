@@ -659,6 +659,11 @@ abstract interface class Backend {
   /// every device. Returns the thread.
   Future<ChatThread> readThread(ChatThreadId thread);
 
+  /// Your [title] for [thread], or none for its first message's first
+  /// words again (L165): its watchers are told, and its number stays.
+  /// Returns the thread. One the server refuses is [Refused].
+  Future<ChatThread> retitleThread(ChatThreadId thread, String? title);
+
   /// The machine and each vendor's remaining (SPEC §23), as the server read
   /// them last, then again at each change: Windows' CPU, RAM and C:, WSL's
   /// use, and each vendor's windows.

@@ -2605,6 +2605,22 @@ class EndpointThreads extends _isc.EndpointRef {
         {'threadId': threadId},
       );
 
+  /// Your [title] for thread [threadId]; blank, its first message's first
+  /// words again (L165). Its watchers are told; its number, which its tag
+  /// and its agent's calls name it by, stays. Returns it. An agent's
+  /// process is refused (§20).
+  _ida.Future<_imjp6pcz.ChatThread> retitle(
+    int threadId,
+    String title,
+  ) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'threads',
+    'retitle',
+    {
+      'threadId': threadId,
+      'title': title,
+    },
+  );
+
   /// `ruddr thread open`: starts a thread on [topic] in the caller's chat,
   /// its first message [markdown]. Returns the CLI's line, as
   /// `t4 · the release notes`.

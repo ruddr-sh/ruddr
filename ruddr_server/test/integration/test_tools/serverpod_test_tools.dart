@@ -5804,6 +5804,41 @@ class _ThreadsEndpoint {
     });
   }
 
+  _ida.Future<_ism7id8u.ChatThread> retitle(
+    _ist.TestSessionBuilder sessionBuilder,
+    int threadId,
+    String title,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'threads',
+            method: 'retitle',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'threads',
+          methodName: 'retitle',
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'title': title,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> open(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

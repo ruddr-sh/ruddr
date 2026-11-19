@@ -4175,6 +4175,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['threadId'],
                   ),
         ),
+        'retitle': _is.MethodConnector(
+          name: 'retitle',
+          params: {
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).retitle(
+                    session,
+                    params['threadId'],
+                    params['title'],
+                  ),
+        ),
         'open': _is.MethodConnector(
           name: 'open',
           params: {

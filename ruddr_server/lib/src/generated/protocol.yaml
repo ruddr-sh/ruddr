@@ -165,6 +165,7 @@ threads:
   - write:
   - resolve:
   - read:
+  - retitle:
   - open:
   - reply:
   - resolveByAgent:

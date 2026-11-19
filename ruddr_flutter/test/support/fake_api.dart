@@ -1119,8 +1119,8 @@ class FakeApi implements ServerApi {
     return threadPages[(threadId, before)] ?? wire.ChatPage(items: const []);
   }
 
-  /// What [startThread], [writeInThread], [resolveThread] and
-  /// [readThread] answer: [threadRefusal] when set, as the server
+  /// What [startThread], [writeInThread], [resolveThread], [readThread]
+  /// and [retitleThread] answer: [threadRefusal] when set, as the server
   /// refusing them; else [thread].
   Object? threadRefusal;
   late wire.ChatThread thread;
@@ -1168,6 +1168,12 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.ChatThread> readThread(int threadId) {
     calls.add(['readThread', threadId]);
+    return _thread();
+  }
+
+  @override
+  Future<wire.ChatThread> retitleThread(int threadId, String title) {
+    calls.add(['retitleThread', threadId, title]);
     return _thread();
   }
 

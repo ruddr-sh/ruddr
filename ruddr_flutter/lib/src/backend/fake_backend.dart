@@ -464,6 +464,10 @@ class FakeBackend implements Backend {
   final threadsResolved = <ChatThreadId>[];
   final threadsRead = <ChatThreadId>[];
 
+  /// The titles you gave threads, in order, each by its thread: null for
+  /// its first words again.
+  final threadsRetitled = <(ChatThreadId, String?)>[];
+
   /// Why the server refuses what you start or write in a thread, in its
   /// words; none is refused unless set.
   String? threadRefusal;
@@ -700,6 +704,48 @@ class FakeBackend implements Backend {
     );
     tellThread(read);
     return read;
+  }
+
+  /// Titles [thread] [title], its runs of whitespace one space, or by its
+  /// first message's first words for none, as the server does, and tells
+  /// its stream.
+  @override
+  Future<ChatThread> retitleThread(ChatThreadId thread, String? title) async {
+    threadsRetitled.add((thread, title));
+    if (threadRefusal case final reason?) throw Refused(reason);
+    final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    final typed = (title ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    final first = threadItemsOf(thread)
+        .map(
+          (item) => switch (item) {
+            YourMessage(:final text) || AgentMessage(:final text) => text,
+            _ => null,
+          },
+        )
+        .nonNulls
+        .firstOrNull;
+    final retitled = ChatThread(
+      id: row.id,
+      chat: row.chat,
+      number: row.number,
+      topic: typed.isNotEmpty ? typed : _firstWords(first ?? ''),
+      openedAt: row.openedAt,
+      fromItem: row.fromItem,
+      fromAt: row.fromAt,
+      byAgent: row.byAgent,
+      replies: row.replies,
+      lastAt: row.lastAt,
+      lastByAgent: row.lastByAgent,
+      yoursIn: row.yoursIn,
+      agentAt: row.agentAt,
+      readAt: row.readAt,
+      resolvedAt: row.resolvedAt,
+      resolvedByAgent: row.resolvedByAgent,
+      waitsOnYou: row.waitsOnYou,
+      unread: row.unread,
+    );
+    tellThread(retitled);
+    return retitled;
   }
 
   /// Ends the call [callId] in [chat]'s thread as its result comes, as the

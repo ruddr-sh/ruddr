@@ -40,15 +40,13 @@ class KeptNames extends KeptChoices<String> {
 }
 
 /// A chat's name in its header, which a click or a tap turns into a field
-/// in its place that renames the chat (shell.md, *Names are yours to
-/// change*). Enter, a click or a touch elsewhere keeps what you typed, and
-/// Esc leaves the name as it was; what was in the field as it opened, kept
-/// as it was, changes nothing. Kept blank, the chat goes back to its agent's
-/// latest title. A name kept shows at once, until the server took it and
-/// the chat's row brought it ([keptNamesProvider]), and goes back if the
-/// server refuses it. On the desktop the name's tip says Rename. Rename in
-/// the chat's menu opens the field as a click does ([renameAskProvider]).
-class ChatName extends HookConsumerWidget {
+/// in its place that renames the chat ([NameInPlace]; shell.md, *Names are
+/// yours to change*). Kept blank, the chat goes back to its agent's latest
+/// title. A name kept shows at once, until the server took it and the
+/// chat's row brought it ([keptNamesProvider]), and goes back if the server
+/// refuses it. Rename in the chat's menu opens the field as a click does
+/// ([renameAskProvider]).
+class ChatName extends ConsumerWidget {
   const ChatName({
     super.key,
     required this.chat,
@@ -67,47 +65,102 @@ class ChatName extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final editing = useState(false);
-    final field = useTextEditingController();
-    final focus = useFocusNode(debugLabel: 'Chat name');
-    // The chat the field renames, and what was in it as it opened.
-    final renaming = useRef(chat.id);
-    final opened = useRef('');
     final pending = ref.watch(
       keptNamesProvider.select((kept) => kept[chat.id]),
     );
-    // What the field starts with: the name shown, or nothing for a chat its
-    // agent hasn't titled, whose name stands in for one.
-    final shownName = pending ?? (chat.titled ? chat.name : '');
+    final id = chat.id;
+    return NameInPlace(
+      name: pending ?? chat.name,
+      // Nothing for a chat its agent hasn't titled, whose name stands in
+      // for one.
+      opening: pending ?? (chat.titled ? chat.name : ''),
+      style: style,
+      shownStyle: pending == null && !chat.titled
+          ? style.copyWith(color: untitled)
+          : null,
+      onKeep: (typed) => ref.read(keptNamesProvider.notifier).keep(id, typed),
+      asked: ref.watch(renameAskProvider.select((ask) => ask == chat.id)),
+      onAskTaken: () => ref.read(renameAskProvider.notifier).taken(id),
+    );
+  }
+}
+
+/// A name that a click or a tap turns into a field in its place
+/// ([NameField]) to rename what it names: a chat's in its header
+/// ([ChatName]), a thread's in its card's head. Enter, a click or a touch
+/// elsewhere keeps what you typed, and Esc leaves the name as it was; what
+/// was in the field as it opened, kept as it was, changes nothing. On the
+/// desktop its tip says Rename. [asked] opens the field as a click does,
+/// once the name shows, not warming out of sight, and tells [onAskTaken].
+class NameInPlace extends HookWidget {
+  const NameInPlace({
+    super.key,
+    required this.name,
+    required this.opening,
+    required this.style,
+    required this.onKeep,
+    this.shownStyle,
+    this.asked = false,
+    this.onAskTaken,
+  });
+
+  /// The name shown.
+  final String name;
+
+  /// What the field starts with as it opens.
+  final String opening;
+
+  /// The name's type, which the field keeps.
+  final TextStyle style;
+
+  /// The name's type while it shows, when it differs.
+  final TextStyle? shownStyle;
+
+  /// Keeps what you typed, its runs of whitespace one space and trimmed,
+  /// when it isn't what the field opened with: the one given as the field
+  /// opened, so that it renames what it named then.
+  final ValueChanged<String> onKeep;
+
+  final bool asked;
+  final VoidCallback? onAskTaken;
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = useState(false);
+    final field = useTextEditingController();
+    final focus = useFocusNode(debugLabel: 'Name');
+    // What the field renames, and what was in it as it opened.
+    final renaming = useRef(onKeep);
+    final opened = useRef('');
 
     void keep() {
       if (!editing.value) return;
       editing.value = false;
       final typed = foldedName(field.text);
       if (typed == foldedName(opened.value)) return;
-      ref.read(keptNamesProvider.notifier).keep(renaming.value, typed);
+      renaming.value(typed);
     }
 
     void startEditing() {
-      renaming.value = chat.id;
-      opened.value = shownName;
+      renaming.value = onKeep;
+      opened.value = opening;
       field.value = TextEditingValue(
-        text: shownName,
-        selection: TextSelection(baseOffset: 0, extentOffset: shownName.length),
+        text: opening,
+        selection: TextSelection(baseOffset: 0, extentOffset: opening.length),
       );
       editing.value = true;
     }
 
-    // Rename in the chat's menu opens it as the click does, the chat shown,
-    // not warming out of sight.
-    final asked = ref.watch(renameAskProvider.select((ask) => ask == chat.id));
+    // An ask opens it as the click does, the name shown, not warming out of
+    // sight.
     final warm = WarmScope.of(context) != null;
     final starting = useRef(startEditing)..value = startEditing;
+    final taking = useRef(onAskTaken)..value = onAskTaken;
     useEffect(() {
       if (!asked || warm) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        ref.read(renameAskProvider.notifier).taken(chat.id);
+        taking.value?.call();
         starting.value();
       });
       return null;
@@ -134,27 +187,25 @@ class ChatName extends HookConsumerWidget {
       );
     }
 
-    final name = TouchTarget(
+    final shown = TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.text,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: startEditing,
           child: Text(
-            pending ?? chat.name,
+            name,
             maxLines: 1,
             softWrap: false,
             overflow: TextOverflow.ellipsis,
-            style: pending == null && !chat.titled
-                ? style.copyWith(color: untitled)
-                : style,
+            style: shownStyle ?? style,
           ),
         ),
       ),
     );
     return FormFactor.of(context) == FormFactor.phone
-        ? name
-        : Tooltip(message: 'Rename', child: name);
+        ? shown
+        : Tooltip(message: 'Rename', child: shown);
   }
 }
 

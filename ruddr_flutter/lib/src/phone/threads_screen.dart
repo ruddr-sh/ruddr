@@ -12,8 +12,9 @@ import 'page_screen.dart';
 /// desktop's cards on the margin's ground, Answered at its line until a tap
 /// opens it whole in its card, the box at the foot; a long thread on a
 /// screen of its own from its card's head, its topic over its chat in the
-/// app bar. Back goes up one level, as ‹ does: a thread back into its card,
-/// a card back among the others, then the chat.
+/// app bar, where a tap on it edits it in place ([ThreadTitle]). Back goes
+/// up one level, as ‹ does: a thread back into its card, a card back among
+/// the others, then the chat.
 class ThreadsScreen extends ConsumerWidget {
   const ThreadsScreen({super.key, required this.chat});
 
@@ -41,6 +42,14 @@ class ThreadsScreen extends ConsumerWidget {
       },
       child: ListScreen(
         title: whole?.topic ?? PanelKind.threads.label,
+        named: switch (whole) {
+          final whole? => (style) => ThreadTitle(
+            chat: chat,
+            thread: whole,
+            style: style,
+          ),
+          null => null,
+        },
         detail: whole == null ? name : 'Thread · ${name ?? ''}',
         child: whole == null
             ? ChatThreads(chat: chat)

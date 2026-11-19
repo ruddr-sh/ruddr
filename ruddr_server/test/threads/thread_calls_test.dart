@@ -10,12 +10,13 @@ import 'support/thread_world.dart';
 DateTime at(int minute) => DateTime.utc(2026, 11, 14, 9, minute);
 
 /// A chat's threads' calls (S94; threads.md): the app's watch, start from
-/// a message or from nothing, write, resolve and read; its agent's `ruddr
-/// thread open`, `reply` and `resolve`. A thread waits on you, as the
+/// a message or from nothing, write, resolve, read and retitle; its agent's
+/// `ruddr thread open`, `reply` and `resolve`. A thread waits on you, as the
 /// Threads door counts it, once you wrote in it and its agent's word is
 /// its last; its agent's message in a thread you wrote in, or one it
 /// started, is its chat's news, its row naming the thread until you read it
-/// (p4 B). Writing in a resolved thread opens it again.
+/// (p4 B). Writing in a resolved thread opens it again. Retitled, it keeps
+/// its number, and blank, it takes its first message's first words again.
 void main() {
   withServerpod(
     'A chat\'s threads\' calls',
@@ -286,6 +287,23 @@ void main() {
           () async {
             await expectLater(
               world.threads.reply(chat.token, 't9', 'Done.'),
+              throwsA(
+                isA<AgentException>().having(
+                  (error) => error.kind,
+                  'kind',
+                  AgentErrorKind.notFound,
+                ),
+              ),
+            );
+          },
+        );
+
+        test(
+          'when you retitle a thread 999, '
+          'then it is refused as not found.',
+          () async {
+            await expectLater(
+              world.threads.retitle(999, 'Fixed list'),
               throwsA(
                 isA<AgentException>().having(
                   (error) => error.kind,
@@ -624,6 +642,163 @@ void main() {
                   (at(3), true),
                 );
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your thread "Release notes", started with "Shall the notes list the fixes?", which the app watches,',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+          late List<ThreadEvent> events;
+
+          setUp(() async {
+            world = await ThreadWorld.start(builder, now: () => at(0));
+            chat = await world.claudeChat();
+            thread = await world.threads.begin(
+              chat.chatId,
+              'Shall the notes list the fixes?',
+              topic: 'Release notes',
+            );
+            events = [];
+            final watching = world.threads
+                .watch(chat.chatId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            await until(() => events.isNotEmpty);
+          });
+
+          group('when you retitle it "  Fixed   list ",', () {
+            late ChatThread retitled;
+
+            setUp(() async {
+              retitled = await world.threads.retitle(
+                thread.id!,
+                '  Fixed   list ',
+              );
+              await until(() => events.length >= 2);
+            });
+
+            test(
+              'then it is titled "Fixed list", its runs of whitespace one space, '
+              'and t1 still.',
+              () {
+                expect((retitled.topic, retitled.number), ('Fixed list', 1));
+              },
+            );
+
+            test('then the watch tells it with its new title.', () {
+              expect(
+                (events.last.kind, events.last.thread?.topic),
+                (ThreadEventKind.changed, 'Fixed list'),
+              );
+            });
+          });
+
+          test(
+            'when you retitle it "Fixed list" and its agent replies "Listed." in t1, '
+            'then the CLI prints t1 replied, and the thread holds its reply.',
+            () async {
+              await world.threads.retitle(thread.id!, 'Fixed list');
+
+              final printed = await world.threads.reply(
+                chat.token,
+                't1',
+                'Listed.',
+              );
+
+              expect(
+                (printed, (await world.threadItems(thread.id!)).last.text),
+                ('t1 · replied', 'Listed.'),
+              );
+            },
+          );
+
+          test(
+            'when you retitle it "Fixed list" and write "One more thing" in it, '
+            'then its agent gets your words tagged t1 with its new title.',
+            () async {
+              await world.threads.retitle(thread.id!, 'Fixed list');
+
+              await world.threads.write(thread.id!, 'One more thing');
+
+              expect(
+                world.typedInto(chat).last,
+                '[thread t1 · Fixed list] One more thing',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your thread "Parser", started with "Is the parser done?", which its Claude took,',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+
+          setUpAll(() async {
+            world = await ThreadWorld.start(builder, now: () => at(0));
+            chat = await world.claudeChat();
+            thread = await world.threads.begin(
+              chat.chatId,
+              'Is the parser done?',
+              topic: 'Parser',
+            );
+            await world.write(chat, [
+              claudePrompt(
+                'p1',
+                '[thread t1 · Parser] Is the parser done?',
+                at(1),
+              ),
+            ], read: () => world.toldSpanOf(chat, thread.id!));
+          });
+
+          test(
+            'when you retitle it blank, '
+            'then it is titled by its first words, "Is the parser done?".',
+            () async {
+              final retitled = await world.threads.retitle(thread.id!, '  ');
+
+              expect(retitled.topic, 'Is the parser done?');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your thread "Docs" from its agent\'s answer "They do, under Fixed.", your words "And the docs?",',
+        () {
+          late ThreadWorld world;
+          late ChatThread thread;
+
+          setUpAll(() async {
+            world = await ThreadWorld.start(builder, now: () => at(5));
+            final chat = await world.claudeChat();
+            await world.write(chat, [
+              claudePrompt('p1', 'Shall the notes list the fixes?', at(1)),
+              claudeReply('r1', 'They do, under Fixed.', at(2), tokens: 9),
+              claudeTurnEnd('e1', at(3)),
+            ], read: () => world.latestIs(chat, 'They do, under Fixed.'));
+            thread = await world.threads.begin(
+              chat.chatId,
+              'And the docs?',
+              topic: 'Docs',
+              fromItem: 'r1',
+            );
+          });
+
+          test(
+            'when you retitle it blank, '
+            'then it is titled by the first words of the answer it started from.',
+            () async {
+              final retitled = await world.threads.retitle(thread.id!, '');
+
+              expect(retitled.topic, 'They do, under Fixed.');
             },
           );
         },
