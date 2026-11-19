@@ -696,7 +696,7 @@ class FakeBackend implements Backend {
       readAt: row.agentAt,
       resolvedAt: row.resolvedAt,
       resolvedByAgent: row.resolvedByAgent,
-      waitsOnYou: row.waitsOnYou,
+      // Read, it's answered, as the server has it (L163).
     );
     tellThread(read);
     return read;

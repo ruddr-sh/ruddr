@@ -99,6 +99,42 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when its Threads and A context with no window are tapped, its reply read, '
+      'then its card stands under Waiting on you while the screen shows it.',
+      (tester) async {
+        await startThreadedPhone(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+
+        await tapThenSettle(tester, cardOf(Threaded.context));
+
+        expect(
+          (
+            read: backend.threadsRead.single,
+            group: groupOf(tester, Threaded.context),
+          ),
+          (read: Threaded.context.id, group: 'Waiting on you'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its Threads and A context with no window are tapped, Back twice and its Threads again, '
+      'then its card stands under Answered.',
+      (tester) async {
+        await startThreadedPhone(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+        await tapThenSettle(tester, cardOf(Threaded.context));
+
+        await pressBack(tester);
+        await pressBack(tester);
+        await goThrough(tester, PanelKind.threads);
+        await settle(tester);
+
+        expect(groupOf(tester, Threaded.context), 'Answered');
+      },
+    );
+
     testWidgets('when its Threads and Pause beside the name are tapped, '
         'then its card shows whole.', (tester) async {
       await startThreadedPhone(tester, backend);

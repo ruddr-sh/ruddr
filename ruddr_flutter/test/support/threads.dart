@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show Standing;
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -111,6 +112,27 @@ Finder get replyInThread => find.byWidgetPredicate(
 /// What [thread] shows of itself in its card: its line, open or whole.
 ThreadCardLook lookOf(WidgetTester tester, ChatThread thread) =>
     tester.widget<ThreadCard>(cardOf(thread)).look;
+
+/// The group [thread]'s card stands under in the Threads list, in the
+/// panel or on the phone's screen: the nearest group's head above it.
+String groupOf(WidgetTester tester, ChatThread thread) {
+  final top = tester.getTopLeft(cardOf(thread)).dy;
+  String? group;
+  var at = double.negativeInfinity;
+  for (final standing in Standing.values) {
+    final head = find.descendant(
+      of: find.byType(ChatThreads),
+      matching: find.text(standing.label.toUpperCase()),
+    );
+    if (head.evaluate().isEmpty) continue;
+    final y = tester.getTopLeft(head.first).dy;
+    if (y < top && y > at) {
+      at = y;
+      group = standing.label;
+    }
+  }
+  return group ?? 'none';
+}
 
 /// The side panel's state, as the window holds it.
 SidePanel panelOf(WidgetTester tester) =>

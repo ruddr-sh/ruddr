@@ -76,13 +76,52 @@ final chatThreadProvider = Provider.autoDispose
 
 /// Where [thread] stands in its list (A77; navigation.md, *Every list in
 /// three groups*): waiting while the agent wrote last in a thread you wrote
-/// in, as the server says, answered while it is open otherwise, and
-/// settled once resolved.
-Standing threadStanding(ChatThread thread) => !thread.open
+/// in, a reply you haven't read, as the server says (L163), answered while
+/// it is open otherwise, and settled once resolved. One [held] still waits
+/// once read, its agent's still the last word: the panel keeps a card you
+/// read in its place while it shows it ([heldWaitingProvider]).
+Standing threadStanding(ChatThread thread, {bool held = false}) => !thread.open
     ? Standing.settled
-    : thread.waitsOnYou
+    : thread.waitsOnYou || (held && thread.yoursIn && thread.lastByAgent)
     ? Standing.waiting
     : Standing.answered;
+
+/// The threads of chat [ChatId] that have waited on you while its Threads
+/// shows them, in the side panel or on the phone's screen, until it no
+/// longer does (threads.md, *The panel is a page's margin*; L163): a card
+/// read as it shows whole keeps its group, and doesn't fold into
+/// Answered's line under your eyes; leave the panel or the chat, and it
+/// stands under Answered when you come back. The door counts it no more
+/// at once.
+final heldWaitingProvider =
+    NotifierProvider.family<HeldWaiting, Set<ChatThreadId>, ChatId>(
+      HeldWaiting.new,
+    );
+
+class HeldWaiting extends Notifier<Set<ChatThreadId>> {
+  HeldWaiting(this.chat);
+
+  final ChatId chat;
+
+  @override
+  Set<ChatThreadId> build() {
+    final showing = ref.watch(
+      sidePanelProvider.select(
+        (panel) => panel.open && panel.threadsShown == chat,
+      ),
+    );
+    if (!showing) return const {};
+    Set<ChatThreadId> waitingIn(AsyncValue<List<ChatThread>> threads) => {
+      for (final thread in threads.value ?? const <ChatThread>[])
+        if (threadStanding(thread) == Standing.waiting) thread.id,
+    };
+    ref.listen(chatThreadsProvider(chat), (_, threads) {
+      final waiting = waitingIn(threads);
+      if (!state.containsAll(waiting)) state = {...state, ...waiting};
+    });
+    return waitingIn(ref.read(chatThreadsProvider(chat)));
+  }
+}
 
 /// How many replies [thread] has, as its line and its card say it.
 String repliesLabel(ChatThread thread) =>
@@ -502,11 +541,17 @@ class ChatThreads extends ConsumerWidget {
   }
 }
 
-/// [threads] by where they stand, the latest moved first in each.
-Map<Standing, List<ChatThread>> _grouped(List<ChatThread> threads) {
+/// [threads] by where they stand, those [held] still waiting, the latest
+/// moved first in each.
+Map<Standing, List<ChatThread>> _grouped(
+  List<ChatThread> threads,
+  Set<ChatThreadId> held,
+) {
   final groups = <Standing, List<ChatThread>>{};
   for (final thread in threads) {
-    (groups[threadStanding(thread)] ??= []).add(thread);
+    (groups[threadStanding(thread, held: held.contains(thread.id))] ??= []).add(
+      thread,
+    );
   }
   for (final group in groups.values) {
     group.sort((a, b) => b.movedAt.compareTo(a.movedAt));
@@ -519,11 +564,15 @@ Map<Standing, List<ChatThread>> _grouped(List<ChatThread> threads) {
 enum ThreadCardLook { line, open, whole }
 
 /// The look of [thread]'s card in its group: Waiting on you stands open,
-/// the others at their line, and the one focused, rested on or given the
-/// whole card shows whole (L116).
-ThreadCardLook _lookOf(ChatThread thread, {required bool whole}) => whole
+/// one [held] there too, the others at their line, and the one focused,
+/// rested on or given the whole card shows whole (L116).
+ThreadCardLook _lookOf(
+  ChatThread thread, {
+  required bool whole,
+  required Set<ChatThreadId> held,
+}) => whole
     ? ThreadCardLook.whole
-    : threadStanding(thread) == Standing.waiting
+    : threadStanding(thread, held: held.contains(thread.id)) == Standing.waiting
     ? ThreadCardLook.open
     : ThreadCardLook.line;
 
@@ -552,7 +601,8 @@ class _MarginThreads extends HookConsumerWidget {
     useEffect(() => rects.dispose, [rects]);
     final settledOpen = useState(false);
     final panel = ref.read(sidePanelProvider.notifier);
-    final groups = _grouped(threads);
+    final held = ref.watch(heldWaitingProvider(chat));
+    final groups = _grouped(threads, held);
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
@@ -567,7 +617,11 @@ class _MarginThreads extends HookConsumerWidget {
       (resting) => ThreadCard(
         chat: chat,
         thread: thread,
-        look: _lookOf(thread, whole: thread.id == focused || resting),
+        look: _lookOf(
+          thread,
+          whole: thread.id == focused || resting,
+          held: held,
+        ),
         focused: thread.id == focused,
         raised: resting && thread.id != focused,
       ),
@@ -643,7 +697,8 @@ class _PhoneCards extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settledOpen = useState(false);
-    final groups = _grouped(threads);
+    final held = ref.watch(heldWaitingProvider(chat));
+    final groups = _grouped(threads, held);
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
@@ -678,7 +733,11 @@ class _PhoneCards extends HookConsumerWidget {
                     key: ValueKey(thread.id),
                     chat: chat,
                     thread: thread,
-                    look: _lookOf(thread, whole: thread.id == focused),
+                    look: _lookOf(
+                      thread,
+                      whole: thread.id == focused,
+                      held: held,
+                    ),
                     focused: thread.id == focused,
                   ),
             ],

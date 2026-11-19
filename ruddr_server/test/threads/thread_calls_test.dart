@@ -385,8 +385,71 @@ void main() {
                 expect((read.unread, read.readAt), (false, at(10)));
               });
 
+              test(
+                'then it waits on you no more, answered and still open, as the Threads door no longer counts it.',
+                () {
+                  expect(
+                    (read.waitsOnYou, read.resolvedAt),
+                    (false, null),
+                  );
+                },
+              );
+
               test('then the chat\'s row names no thread.', () {
                 expect(row.newsThread, isNull);
+              });
+            },
+          );
+
+          group(
+            'when its agent replies at 09:10, you read the thread at 09:11, and its agent replies "One more fix." at 09:12,',
+            () {
+              late ChatThread again;
+
+              setUp(() async {
+                clock = at(10);
+                await world.threads.reply(
+                  chat.token,
+                  't1',
+                  'Fixed are listed.',
+                );
+                clock = at(11);
+                await world.threads.read(thread.id!);
+                clock = at(12);
+                await world.threads.reply(chat.token, 't1', 'One more fix.');
+                again = world.threadOf(chat, 1);
+              });
+
+              test(
+                'then it waits on you again, its new reply unread.',
+                () {
+                  expect((again.waitsOnYou, again.unread), (true, true));
+                },
+              );
+            },
+          );
+
+          group(
+            'when its agent replies at 09:10, and you resolve it at 09:20 without reading it,',
+            () {
+              late ChatThread resolved;
+
+              setUp(() async {
+                clock = at(10);
+                await world.threads.reply(
+                  chat.token,
+                  't1',
+                  'Fixed are listed.',
+                );
+                clock = at(20);
+                resolved = await world.threads.resolve(thread.id!);
+              });
+
+              test('then it waits on you no more, resolved.', () {
+                expect(
+                  (resolved.waitsOnYou, resolved.resolvedAt),
+                  (false, at(20)),
+                );
               });
             },
           );

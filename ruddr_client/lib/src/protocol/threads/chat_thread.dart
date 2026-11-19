@@ -173,8 +173,9 @@ abstract class ChatThread
   bool? resolvedByAgent;
 
   /// Whether it waits on you, as the Threads door counts it: open, you
-  /// wrote in it, and its latest message is its agent's. Read from the
-  /// row each time it is sent, never kept.
+  /// wrote in it, and its latest message is its agent's, one you haven't
+  /// read ([unread]; L163). Read from the row each time it is sent, never
+  /// kept.
   bool? waitsOnYou;
 
   /// Whether a message of its agent's in it is newer than [readAt]. Read

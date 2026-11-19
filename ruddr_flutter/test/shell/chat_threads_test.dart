@@ -293,6 +293,70 @@ void main() {
       },
     );
 
+    testWidgets("when A context with no window's line is clicked, "
+        'then its reply is read, and its Threads door counts none.', (
+      tester,
+    ) async {
+      await startThreaded(tester, backend);
+
+      await tapThenSettle(tester, lineOf(Threaded.context));
+
+      expect(
+        (
+          read: backend.threadsRead.single,
+          waiting: tester.widget<ChatDoor>(doorTo(PanelKind.threads)).waiting,
+        ),
+        (read: Threaded.context.id, waiting: 0),
+      );
+    });
+
+    testWidgets(
+      "when A context with no window's line is clicked, its reply read, "
+      'then its card stands under Waiting on you while the panel shows it.',
+      (tester) async {
+        await startThreaded(tester, backend);
+
+        await tapThenSettle(tester, lineOf(Threaded.context));
+
+        expect(
+          (
+            read: backend.threadsRead.single,
+            group: groupOf(tester, Threaded.context),
+          ),
+          (read: Threaded.context.id, group: 'Waiting on you'),
+        );
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's line is clicked, the panel closed and its Threads clicked again, "
+      'then its card stands under Answered.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await tapThenSettle(tester, lineOf(Threaded.context));
+
+        await tapThenSettle(tester, iconNamed('Close the panel'));
+        await goThrough(tester, PanelKind.threads);
+
+        expect(groupOf(tester, Threaded.context), 'Answered');
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's line is clicked, Sync v2 opened and Design pages again, "
+      'then its card stands under Answered.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await tapThenSettle(tester, lineOf(Threaded.context));
+
+        await showChat(tester, Threaded.syncV2Id);
+        await showChat(tester, Threaded.chat.id);
+        await settle(tester);
+
+        expect(groupOf(tester, Threaded.context), 'Answered');
+      },
+    );
+
     testWidgets('when the chat shows, '
         'then its Threads door counts the one thread waiting on you.', (
       tester,

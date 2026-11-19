@@ -653,15 +653,21 @@ final class ThreadService implements ThreadIndex {
     return line.isEmpty ? 'Thread' : line;
   }
 
-  /// [row] as it is sent: whether it waits on you, open with your word in
-  /// it and its agent's the last, and whether its agent's latest is
-  /// unread.
-  static ChatThread _view(ChatThread row) => row.copyWith(
-    waitsOnYou: row.resolvedAt == null && row.yoursIn && row.lastByAgent,
-    unread:
+  /// [row] as it is sent: whether its agent's latest is unread, and whether
+  /// it waits on you, open with your word in it and its agent's the last,
+  /// unread (threads.md, *The panel is a page's margin*; L163): read, it's
+  /// answered, open until resolved, and its agent's next reply makes it
+  /// wait again.
+  static ChatThread _view(ChatThread row) {
+    final unread =
         row.agentAt != null &&
-        (row.readAt == null || row.agentAt!.isAfter(row.readAt!)),
-  );
+        (row.readAt == null || row.agentAt!.isAfter(row.readAt!));
+    return row.copyWith(
+      waitsOnYou:
+          row.resolvedAt == null && row.yoursIn && row.lastByAgent && unread,
+      unread: unread,
+    );
+  }
 
   /// [row]'s line in its chat.
   static ChatItem _lineOf(ChatThread row) => ChatItem(
