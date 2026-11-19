@@ -865,7 +865,8 @@ class _PhoneCards extends HookConsumerWidget {
 /// head's Resolve and Open in the panel shown; or its line alone. Its
 /// messages are drawn as a page's notes are ([YourNote], [AgentNote]), what
 /// its turns ran folded as the chat folds a run. A pointer down on it
-/// shows it whole, focused, ringed while you're in it ([CardGround]);
+/// shows it whole, focused, ringed while you're in it ([CardGround]), and
+/// on the desktop a click on its head, whole, folds it (L170);
 /// [raised] alone, as the pointer rests on it, it rises over the others.
 /// Showing whole, its replies are read.
 class ThreadCard extends HookConsumerWidget {
@@ -914,11 +915,24 @@ class ThreadCard extends HookConsumerWidget {
       if (!focused) panel.openThread(chat, thread.id);
     }
 
+    // On the desktop, a click on its head, whole, outside its title and
+    // icons, folds it to the form it rests in, as Escape does, and it stays
+    // folded under the pointer (L170). A pointer down there doesn't focus
+    // it first.
+    final headDown = useRef(false);
+    final foldsByHead = whole && FormFactor.of(context) != FormFactor.phone;
+    void fold() {
+      if (focused) panel.showThreads(const ThreadList());
+      MarginCards.foldCard(context);
+    }
+
     final head = _CardHead(
       chat: chat,
       thread: thread,
       look: look,
       actions: whole,
+      onFold: foldsByHead ? fold : null,
+      onFoldDown: () => headDown.value = true,
     );
     final Widget shown = switch (look) {
       ThreadCardLook.line => Padding(
@@ -940,7 +954,13 @@ class ThreadCard extends HookConsumerWidget {
       label: 'Thread ${thread.topic}',
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => focus(),
+        onPointerDown: (_) {
+          if (headDown.value) {
+            headDown.value = false;
+            return;
+          }
+          focus();
+        },
         child: MouseRegion(
           cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
           child: DefaultTextStyle.merge(
@@ -960,18 +980,24 @@ class ThreadCard extends HookConsumerWidget {
 /// A card's head (`.tc-h`): its thread's icon, a check once resolved, its
 /// topic, and how many replies and when, a dot before them while one is
 /// unread; with [actions], Resolve while it is open and Open in the panel.
+/// With [onFold], a click on it outside its title and icons folds its card
+/// ([FoldingHead]; L170), a pointer down there telling [onFoldDown].
 class _CardHead extends ConsumerWidget {
   const _CardHead({
     required this.chat,
     required this.thread,
     required this.look,
     required this.actions,
+    this.onFold,
+    required this.onFoldDown,
   });
 
   final ChatId chat;
   final ChatThread thread;
   final ThreadCardLook look;
   final bool actions;
+  final VoidCallback? onFold;
+  final VoidCallback onFoldDown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -982,75 +1008,85 @@ class _CardHead extends ConsumerWidget {
         ? stampLabel(at, now)
         : '${repliesLabel(thread)} · ${stampLabel(at, now)}';
     final phone = FormFactor.of(context) == FormFactor.phone;
-    Widget tipped(String tip, Widget button) =>
-        phone ? button : Tooltip(message: tip, child: button);
+    Widget tipped(String tip, Widget button) => OwnClick(
+      child: phone ? button : Tooltip(message: tip, child: button),
+    );
     final panel = ref.read(sidePanelProvider.notifier);
     return Unselected(
-      child: SizedBox(
-        height: 20,
-        child: Row(
-          spacing: 8,
-          children: [
-            Glyph(
-              thread.open ? Glyphs.thread : Glyphs.check,
-              size: 13,
-              color: palette.ink3,
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ThreadTitle(
-                  chat: chat,
-                  thread: thread,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink,
-                  ),
-                ),
+      child: FoldingHead(
+        onFold: onFold,
+        onDown: onFoldDown,
+        child: SizedBox(
+          height: 20,
+          child: Row(
+            spacing: 8,
+            children: [
+              Glyph(
+                thread.open ? Glyphs.thread : Glyphs.check,
+                size: 13,
+                color: palette.ink3,
               ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (thread.unread) ...[
-                  const UnreadDot(),
-                  const SizedBox(width: UnreadDot.gap),
-                ],
-                Text(
-                  count,
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                ),
-              ],
-            ),
-            // Its actions, as an item's are: shown only rested on, clicked or
-            // tapped (shell.md, *An item's actions are icons*).
-            if (actions) ...[
-              if (thread.open)
-                tipped(
-                  'Resolve',
-                  IconButtonGhost(
-                    glyph: Glyphs.check,
-                    label: 'Resolve',
-                    onPressed: () => unawaited(
-                      resolveThread(
-                        ProviderScope.containerOf(context, listen: false),
-                        thread.id,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OwnClick(
+                    child: ThreadTitle(
+                      chat: chat,
+                      thread: thread,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        fontWeight: FontWeight.w500,
+                        color: palette.ink,
                       ),
                     ),
                   ),
                 ),
-              tipped(
-                'Open in the panel',
-                IconButtonGhost(
-                  glyph: Glyphs.expand,
-                  label: 'Open in the panel',
-                  onPressed: () =>
-                      panel.openThread(chat, thread.id, panel: true),
-                ),
               ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (thread.unread) ...[
+                    const UnreadDot(),
+                    const SizedBox(width: UnreadDot.gap),
+                  ],
+                  Text(
+                    count,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ],
+              ),
+              // Its actions, as an item's are: shown only rested on, clicked or
+              // tapped (shell.md, *An item's actions are icons*).
+              if (actions) ...[
+                if (thread.open)
+                  tipped(
+                    'Resolve',
+                    IconButtonGhost(
+                      glyph: Glyphs.check,
+                      label: 'Resolve',
+                      onPressed: () => unawaited(
+                        resolveThread(
+                          ProviderScope.containerOf(context, listen: false),
+                          thread.id,
+                        ),
+                      ),
+                    ),
+                  ),
+                tipped(
+                  'Open in the panel',
+                  IconButtonGhost(
+                    glyph: Glyphs.expand,
+                    label: 'Open in the panel',
+                    onPressed: () =>
+                        panel.openThread(chat, thread.id, panel: true),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

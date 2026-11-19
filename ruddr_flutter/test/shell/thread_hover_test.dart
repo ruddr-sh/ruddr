@@ -19,9 +19,10 @@ import 'chat_threads_test.dart' show headingOf, longReply;
 // line*; threads/p9 B; A110): while the pointer is in the panel, the card
 // under it never moves. A card rested on for Motion.cardRest opens whole
 // where it stands, down, and up only from the margin's foot; the one the
-// pointer leaves folds, its room left as a gap, until the pointer leaves
-// the panel and the cards glide into their order; passing over cards opens
-// none; and nothing is drawn over a card, whose box always shows.
+// pointer leaves folds toward the pointer, the cards past it following it
+// in (L170; thread_fold_test.dart), and the cards glide into their order
+// once the pointer leaves the panel; passing over cards opens none; and
+// nothing is drawn over a card, whose box always shows.
 
 /// Starts on Design pages, on [backend], with its Threads open in the
 /// panel, in a window [size] big, and waits out what that moves.
@@ -175,14 +176,14 @@ void main() {
 
     testWidgets(
       "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
-      "then Pause beside the name's card stays where the open card pushed it, its room left as a gap.",
+      "then Pause beside the name's card rises after Done until Clear all's as it folds, back under its line.",
       (tester) async {
         await showThreads(tester, Threaded.backend());
+        final under = tester.getTopLeft(cardOf(Threaded.pause)).dy;
         final mouse = await mouseIn(tester);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
         await tester.pump(Motion.cardRest);
         await settle(tester);
-        final pushed = tester.getTopLeft(cardOf(Threaded.pause)).dy;
 
         await mouse.moveTo(tester.getCenter(headingOf('Answered')));
         await settle(tester);
@@ -192,14 +193,14 @@ void main() {
             done: lookOf(tester, Threaded.done),
             pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
           ),
-          (done: ThreadCardLook.line, pause: pushed),
+          (done: ThreadCardLook.line, pause: under),
         );
       },
     );
 
     testWidgets(
-      "when the pointer rests on Done until Clear all's card, moves on to the Answered head and leaves the panel, "
-      "then Pause beside the name's card glides back under Done until Clear all's line, on its way midway and there by motion.md's limit.",
+      "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
+      "then Pause beside the name's card rises after Done until Clear all's, on its way midway and there by motion.md's limit.",
       (tester) async {
         await showThreads(tester, Threaded.backend());
         final under = tester.getTopLeft(cardOf(Threaded.pause)).dy;
@@ -207,11 +208,9 @@ void main() {
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
         await tester.pump(Motion.cardRest);
         await settle(tester);
-        await mouse.moveTo(tester.getCenter(headingOf('Answered')));
-        await settle(tester);
         final pushed = tester.getTopLeft(cardOf(Threaded.pause)).dy;
 
-        await mouse.moveTo(outsideThePanel(tester));
+        await mouse.moveTo(tester.getCenter(headingOf('Answered')));
         await tester.pump();
         await tester.pump(midMotion);
         final midway = tester.getTopLeft(cardOf(Threaded.pause)).dy;
@@ -263,7 +262,7 @@ void main() {
 
   testWidgets(
     "Given the system turns animations off, and Design pages' threads in the panel, "
-    "when the pointer rests on Done until Clear all's card, moves on to the Answered head and leaves the panel, "
+    "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
     "then one frame takes Pause beside the name's card back under Done until Clear all's line.",
     (tester) async {
       setReducedMotion(tester);
@@ -273,10 +272,8 @@ void main() {
       await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
       await tester.pump(Motion.cardRest);
       await settle(tester);
-      await mouse.moveTo(tester.getCenter(headingOf('Answered')));
-      await settle(tester);
 
-      await mouse.moveTo(outsideThePanel(tester));
+      await mouse.moveTo(tester.getCenter(headingOf('Answered')));
       await tester.pump();
 
       expect(tester.getTopLeft(cardOf(Threaded.pause)).dy, under);

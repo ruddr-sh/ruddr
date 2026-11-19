@@ -33,9 +33,11 @@ import '../widgets/unselected.dart';
 // margin's top or foot. While the pointer is in the margin, the card under
 // it never moves (threads/p9 B; A110): a card it rests on for 150 ms opens
 // whole where it stands, the cards below sliding down and, once it meets
-// the margin's foot, those above sliding up; the card it leaves folds,
-// its room left as a gap; and only once the pointer leaves do the cards
-// settle into their order and their piles.
+// the margin's foot, those above sliding up; the card it leaves folds
+// toward its edge nearest the pointer, the cards past its other edge
+// following it in, so that none is left far away and none jumps (L170);
+// and only once the pointer leaves do the cards settle into their order
+// and their piles.
 
 /// How far in from a margin's sides its cards stand (page 9's `.card`), and
 /// apart.
@@ -73,9 +75,12 @@ class MarginCard {
 /// [MarginCard.rests] for [Motion.cardRest] opens it, as its builder says,
 /// raised over the others, where it stands, the cards below sliding down
 /// and, once it meets the margin's foot, those above sliding up; the one
-/// the pointer leaves folds, its room left as a gap; a card that grows
-/// pushes those beside it at once, so that none is drawn over another.
-/// Once the pointer leaves, they glide into their order and their piles.
+/// the pointer leaves folds toward its edge nearest the pointer, and the
+/// one a click on its head folds ([foldCard]) to its top, the cards past
+/// the other edge following it in, so that it leaves no gap (L170); a card
+/// that grows pushes those beside it at once, so that none is drawn over
+/// another. Once the pointer leaves, they glide into their order and their
+/// piles.
 /// The card [whole] and the one you write in never go into a pile's hidden
 /// part; those [held], folding away, keep the top they stood at. [rects]
 /// tells where each card went, as the margin last laid them out, and
@@ -124,8 +129,102 @@ class MarginCards extends StatefulWidget {
   final Widget Function(double maxHeight)? foot;
   final ValueNotifier<String?>? resting;
 
+  /// Folds the card [context] stands in, as a click on its head does
+  /// (threads.md, *A thread opens whole in its card*; L170): resting on it
+  /// no longer opens it, nor will until the pointer leaves it, and it folds
+  /// to its top, where the pointer is, the cards below following its foot
+  /// up as it shrinks, so that the next is right under it.
+  static void foldCard(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_CardFold>()?.fold();
+
   @override
   State<MarginCards> createState() => _MarginCardsState();
+}
+
+/// What a margin's card folds itself by ([MarginCards.foldCard]).
+class _CardFold extends InheritedWidget {
+  const _CardFold({required this.fold, required super.child});
+
+  final VoidCallback fold;
+
+  @override
+  bool updateShouldNotify(_CardFold oldWidget) => false;
+}
+
+/// A margin card's head that a click folds its card by (threads.md, *A
+/// thread opens whole in its card*; L170): a click on [child] outside the
+/// parts that take their own ([OwnClick]), as a title that renames and its
+/// icons, calls [onFold], and a pointer down there [onDown] first, before
+/// the card hears it. With no [onFold], a click on it does nothing of its
+/// own.
+class FoldingHead extends HookWidget {
+  const FoldingHead({
+    super.key,
+    required this.onFold,
+    required this.onDown,
+    required this.child,
+  });
+
+  final VoidCallback? onFold;
+  final VoidCallback onDown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Whether the pointer went down on a part with its own clicks, as the
+    // part tells first, and whether the last one did.
+    final own = useRef(false);
+    final ownDown = useRef(false);
+    final onFold = this.onFold;
+    // The same wrapping with no [onFold], so that what [child] holds stays.
+    return _OwnClicks(
+      mark: () => own.value = true,
+      child: Listener(
+        onPointerDown: (_) {
+          ownDown.value = own.value;
+          own.value = false;
+          if (onFold != null && !ownDown.value) onDown();
+        },
+        child: MouseRegion(
+          cursor: onFold == null ? MouseCursor.defer : SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onFold == null
+                ? null
+                : () {
+                    if (!ownDown.value) onFold();
+                  },
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A part of a [FoldingHead] that takes its own clicks, [child]: a click
+/// on it never folds the card.
+class OwnClick extends StatelessWidget {
+  const OwnClick({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) =>
+        context.getInheritedWidgetOfExactType<_OwnClicks>()?.mark(),
+    child: child,
+  );
+}
+
+/// What a [FoldingHead]'s parts with their own clicks tell it by.
+class _OwnClicks extends InheritedWidget {
+  const _OwnClicks({required this.mark, required super.child});
+
+  final VoidCallback mark;
+
+  @override
+  bool updateShouldNotify(_OwnClicks oldWidget) => false;
 }
 
 class _MarginCardsState extends State<MarginCards>
@@ -190,6 +289,7 @@ class _MarginCardsState extends State<MarginCards>
   void _pointerIn(PointerEvent event) {
     _hold.pointer = event.localPosition;
     if (_holding) return;
+    _hold.folding = null;
     _moving.stop();
     setState(() => _holding = true);
   }
@@ -200,7 +300,9 @@ class _MarginCardsState extends State<MarginCards>
     _hold
       ..pointer = null
       ..fit = null
-      ..rooms = {};
+      ..rooms = {}
+      ..folding = null;
+    _kept = null;
     if (!_holding) return;
     setState(() {
       _holding = false;
@@ -272,6 +374,10 @@ class _MarginCardsState extends State<MarginCards>
   String? _resting;
   String? _raised;
 
+  /// The card a click on its head folded, which the pointer's rest on it
+  /// doesn't open again until the pointer leaves it (L170).
+  String? _kept;
+
   /// The pointer comes onto [card]: once it has rested there
   /// [Motion.cardRest], the card opens, so that passing over cards opens
   /// none (threads/p9 B).
@@ -279,7 +385,7 @@ class _MarginCardsState extends State<MarginCards>
     _rest?.cancel();
     _over = card.key;
     _rest = Timer(Motion.cardRest, () {
-      if (!mounted || _over != card.key) return;
+      if (!mounted || _over != card.key || _kept == card.key) return;
       setState(() {
         _resting = card.key;
         _raised = card.key;
@@ -288,11 +394,35 @@ class _MarginCardsState extends State<MarginCards>
     });
   }
 
-  /// The pointer leaves [card]: its rest stops, and once open, it folds.
-  void _off(MarginCard card) {
+  /// The pointer leaves [card], at [at] in its own points: its rest stops,
+  /// and once open, it folds toward the edge nearest [at], those past its
+  /// other edge following it in (L170).
+  void _off(MarginCard card, Offset at) {
     if (_over == card.key) {
       _rest?.cancel();
       _over = null;
+    }
+    if (_kept == card.key) _kept = null;
+    if (_resting != card.key) return;
+    if (widget.rects.value[card.key] case final rect?) {
+      _hold.folding = (
+        key: card.key,
+        toTop: at.dy <= rect.height - at.dy,
+        foot: rect.bottom,
+      );
+    }
+    setState(() => _resting = null);
+    widget.resting?.value = null;
+  }
+
+  /// A click on [card]'s head folds it ([MarginCards.foldCard]): it stops
+  /// resting, stays folded under the pointer until it leaves, and folds to
+  /// its top, where the pointer is, the cards below following it up.
+  void _fold(MarginCard card) {
+    _rest?.cancel();
+    _kept = card.key;
+    if (widget.rects.value[card.key] case final rect?) {
+      _hold.folding = (key: card.key, toTop: true, foot: rect.bottom);
     }
     if (_resting != card.key) return;
     setState(() => _resting = null);
@@ -309,8 +439,11 @@ class _MarginCardsState extends State<MarginCards>
     clipper: _PileClip(card: card.key, cards: widget.rects, piles: _piles),
     child: MouseRegion(
       onEnter: card.rests ? (_) => _onto(card) : null,
-      onExit: card.rests ? (_) => _off(card) : null,
-      child: card.build(card.rests && _resting == card.key),
+      onExit: card.rests ? (event) => _off(card, event.localPosition) : null,
+      child: _CardFold(
+        fold: () => _fold(card),
+        child: card.build(card.rests && _resting == card.key),
+      ),
     ),
   );
 
@@ -919,14 +1052,24 @@ class _Piles {
 /// keeps as a gap; and, as the margin last laid them out, what each card's
 /// place followed, its element or where you write, and the margin's size
 /// and ends, [bounds]: once either changes, as the page scrolls, the cards
-/// follow at once, and hold again from there.
+/// follow at once, and hold again from there. The card folding last as
+/// the pointer left it or a click on its head folded it, [folding], folds
+/// toward the edge nearest the pointer, its top or, with [_Folding.toTop]
+/// false, its foot at [_Folding.foot], and the cards past its other edge
+/// follow it in, so that it leaves no gap (L170).
 class _Hold {
   Offset? pointer;
   Map<String, double>? fit;
   Map<String, double> rooms = {};
   Map<String, Object?> levels = const {};
   (Size, double, double)? bounds;
+  _Folding? folding;
 }
+
+/// A card folding toward the pointer ([_Hold.folding]): its [key], whether
+/// it folds to its top, and where its foot stood as it began, which it
+/// keeps when it folds to its foot.
+typedef _Folding = ({String key, bool toTop, double foot});
 
 /// A pile's measure as the margin lays it out (L113): the [row] at its far
 /// edge, how far it can step, [most], the step it stands at, the cards it
@@ -1493,9 +1636,12 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   /// only from the margin's foot, so that it stays under the pointer and
   /// inside the margin; those below it are pushed down, past it, and those
   /// above it up, its pile's with it. With none under the pointer, a card
-  /// that grows pushes those below it. One that shrinks leaves its room as
-  /// a gap, in a pile too, so that nothing moves under the pointer, and
-  /// nothing is drawn over another.
+  /// that grows pushes those below it. The one that folds last, as the
+  /// pointer left it or a click on its head folded it, folds toward the
+  /// edge nearest the pointer, which stays, and the cards past its other
+  /// edge follow it in, so that it leaves no gap (L170). Another that
+  /// shrinks leaves its room as a gap, in a pile too, so that nothing moves
+  /// under the pointer; and nothing is drawn over another.
   ({Map<String, Rect> laid, _Piles told}) _held(
     Map<String, Size> sizes,
     double foot,
@@ -1521,8 +1667,12 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     // Each piled card takes the most room it was tall in the hold, at the
     // top of it: one that shrinks leaves the rest as a gap, so that nothing
     // in its pile moves under the pointer, as between the piles.
+    // But for the one folding toward the pointer, which gives its room up
+    // as it shrinks (L170).
     for (final key in piled) {
-      hold.rooms[key] = math.max(hold.rooms[key] ?? fit(key), tall(key));
+      hold.rooms[key] = key == hold.folding?.key
+          ? tall(key)
+          : math.max(hold.rooms[key] ?? fit(key), tall(key));
     }
     double room(String key) => hold.rooms[key] ?? tall(key);
     final topMeasure = _measure(topNearest, topPile, third, fit, room);
@@ -1576,8 +1726,47 @@ class _MarginLayout extends MultiChildLayoutDelegate {
             (part) =>
                 part.was != null && part.was!.top <= y && y < part.was!.bottom,
           );
+    // The card folding toward the pointer (L170): to its top, it keeps its
+    // top and those below follow its foot up; to its foot, it keeps its
+    // foot and those above follow its top down. No room is left as a gap.
     final tops = List<double>.filled(column.length, 0);
-    if (under >= 0) {
+    final folding = hold.folding;
+    final folds = folding == null
+        ? -1
+        : column.indexWhere((part) => part.key == folding.key);
+    final toTop = folding?.toTop ?? true;
+    // Whether the part at [i] follows the folding card in, on its far side:
+    // a card, or a pile with the cards it shows (L170).
+    bool follows(int i) => folds >= 0 && (toTop ? i > folds : i < folds);
+    double below(int i) {
+      final pushed = tops[i - 1] + column[i - 1].tall + _gap;
+      if (i == folds && !toTop) {
+        return math.max(folding!.foot - column[i].tall, pushed);
+      }
+      return follows(i) ? pushed : math.max(column[i].top, pushed);
+    }
+
+    double above(int i) {
+      final pushed = tops[i + 1] - _gap - column[i].tall;
+      if (i == folds && !toTop) {
+        return math.min(folding!.foot - column[i].tall, pushed);
+      }
+      return follows(i) ? pushed : math.min(column[i].top, pushed);
+    }
+
+    if (under < 0 && folds >= 0) {
+      // With none under the pointer, from the folding card's edge that
+      // stays.
+      tops[folds] = toTop
+          ? column[folds].top
+          : folding!.foot - column[folds].tall;
+      for (var i = folds + 1; i < column.length; i++) {
+        tops[i] = below(i);
+      }
+      for (var i = folds - 1; i >= 0; i--) {
+        tops[i] = above(i);
+      }
+    } else if (under >= 0) {
       final it = column[under];
       // The card under the pointer, a pile's own when it stands in one: how
       // far down its part it stands now, how tall it is, and where it
@@ -1615,11 +1804,10 @@ class _MarginLayout extends MultiChildLayoutDelegate {
           : was.top;
       tops[under] = itsTop - inner;
       for (var i = under + 1; i < column.length; i++) {
-        final above = column[i - 1];
-        tops[i] = math.max(column[i].top, tops[i - 1] + above.tall + _gap);
+        tops[i] = below(i);
       }
       for (var i = under - 1; i >= 0; i--) {
-        tops[i] = math.min(column[i].top, tops[i + 1] - _gap - column[i].tall);
+        tops[i] = above(i);
       }
     } else {
       for (var i = 0; i < column.length; i++) {

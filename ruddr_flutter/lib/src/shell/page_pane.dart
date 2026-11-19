@@ -4789,6 +4789,13 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                       : pinned.contains(key)
                       ? () => panel.showOnPage(PageNoteShows(note.id))
                       : () => panel.focusOnPage(PageNoteShows(note.id)),
+                  // Folded by a click on its head, it lets its focus go,
+                  // as Escape does.
+                  onFold: () {
+                    if (note.id == focused) {
+                      panel.focusOnPage(const PageList());
+                    }
+                  },
                   onShowVersion: onShowVersion,
                 ),
               ),
@@ -4939,8 +4946,10 @@ class _ResolvedFoot extends HookConsumerWidget {
 /// replies are read. Focused, it stands out in
 /// its ring; [raised] alone, as the pointer rests on it, its shadow rises
 /// over the others, the cards below gliding down as it opens (L113). A
-/// pointer down anywhere on it calls [onFocus]. Folding and opening, it
-/// glides to its new height as what it shows cross-fades.
+/// pointer down anywhere on it calls [onFocus], but on its head, whole,
+/// which stays at its top as its thread scrolls: there, on the desktop, a
+/// click outside Resolve folds it, calling [onFold] (L170). Folding and
+/// opening, it glides to its new height as what it shows cross-fades.
 class _NoteCard extends HookConsumerWidget {
   const _NoteCard({
     super.key,
@@ -4951,6 +4960,7 @@ class _NoteCard extends HookConsumerWidget {
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
+    this.onFold,
     this.raised = false,
     this.answers = true,
     this.on,
@@ -4969,6 +4979,11 @@ class _NoteCard extends HookConsumerWidget {
   final bool focused;
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
+
+  /// What a click on its head, whole, does besides folding it in its
+  /// margin, as letting its focus go; with none, the click does nothing.
+  final VoidCallback? onFold;
+
   final bool raised;
   final String? on;
 
@@ -4981,22 +4996,46 @@ class _NoteCard extends HookConsumerWidget {
     final replies = standsOf(note, row);
     final unread = _useReplies(ref, page, note, shows: whole, active: active);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    // On the desktop, a click on its head, whole, outside Resolve, folds
+    // it, as Escape does, and it stays folded under the pointer (L170). A
+    // pointer down there doesn't focus it first.
+    final headDown = useRef(false);
+    final onFold = this.onFold;
+    final folds =
+        whole && onFold != null && FormFactor.of(context) != FormFactor.phone;
     final Widget shown = whole
         ? Column(
             key: const ValueKey('whole'),
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Its head stays at its top as its thread scrolls, as a
+              // thread's card's does (L170).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
+                child: _NoteHead(
+                  page: page,
+                  note: note,
+                  onFold: folds
+                      ? () {
+                          onFold();
+                          MarginCards.foldCard(context);
+                        }
+                      : null,
+                  onFoldDown: () => headDown.value = true,
+                ),
+              ),
               Flexible(
                 // At its foot, it follows what comes in (L69).
                 child: FollowsFoot(
                   entries: note.thread.length,
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: _CardThread(
                     page: page,
                     note: note,
                     unread: unread,
                     onShowVersion: onShowVersion,
+                    headed: false,
                   ),
                 ),
               ),
@@ -5061,7 +5100,13 @@ class _NoteCard extends HookConsumerWidget {
       label: 'Your note on ${noteOnOf(ref, page, note).element}',
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => onFocus(),
+        onPointerDown: (_) {
+          if (headDown.value) {
+            headDown.value = false;
+            return;
+          }
+          onFocus();
+        },
         child: MouseRegion(
           cursor: whole ? MouseCursor.defer : SystemMouseCursors.click,
           child: CardGround(
@@ -5076,6 +5121,61 @@ class _NoteCard extends HookConsumerWidget {
   }
 }
 
+/// A note's head in its thread (design page 9, *A thread focused*): what
+/// it's on at which state, and when, with Resolve while it is open
+/// ([_Resolve]). With [onFold], a click on it outside Resolve folds its
+/// card ([FoldingHead]; L170), a pointer down there telling [onFoldDown].
+class _NoteHead extends HookConsumerWidget {
+  const _NoteHead({
+    super.key,
+    required this.page,
+    required this.note,
+    this.onFold,
+    this.onFoldDown,
+  });
+
+  final PageId page;
+  final PageNote note;
+  final VoidCallback? onFold;
+  final VoidCallback? onFoldDown;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final at = note.first.at;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(at, now),
+    );
+    return FoldingHead(
+      onFold: onFold,
+      onDown: onFoldDown ?? () {},
+      child: Row(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: switch (noteOnOf(ref, page, note)) {
+              (:final element, :final rest) => CardOn(
+                element: element,
+                rest: [
+                  if (rest.isNotEmpty) rest,
+                  stampLabel(at, now),
+                ].join(' · '),
+              ),
+            },
+          ),
+          // Its action, as an item's are: the thread shows only rested
+          // on, clicked or tapped (shell.md, *An item's actions are
+          // icons*; L117).
+          if (note.open)
+            OwnClick(
+              child: _Resolve(page: page, note: note.id),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// A note's thread in its card (design page 9, *A thread focused*, How it
 /// behaves 2): what it's on at which state, and when, with Resolve while
 /// it is open ([_Resolve]); your note and what
@@ -5084,13 +5184,16 @@ class _NoteCard extends HookConsumerWidget {
 /// agent (L96), a write deleted folding away; its
 /// agent's replies, each with its face, its name and
 /// when, and a dot before each [unread] names; and each version that
-/// answered it, and what resolved it.
+/// answered it, and what resolved it. Not [headed], it leaves out its
+/// head, what it's on ([_NoteHead]), which its card keeps over it as it
+/// scrolls (L170).
 class _CardThread extends HookConsumerWidget {
   const _CardThread({
     required this.page,
     required this.note,
     required this.unread,
     required this.onShowVersion,
+    this.headed = true,
   });
 
   final PageId page;
@@ -5100,6 +5203,7 @@ class _CardThread extends HookConsumerWidget {
   final Set<String> unread;
 
   final VoidCallback onShowVersion;
+  final bool headed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -5135,27 +5239,8 @@ class _CardThread extends HookConsumerWidget {
     return GlideColumn(
       gap: 8,
       children: [
-        Row(
-          key: const ValueKey('on'),
-          spacing: 6,
-          children: [
-            Expanded(
-              child: switch (noteOnOf(ref, page, note)) {
-                (:final element, :final rest) => CardOn(
-                  element: element,
-                  rest: [
-                    if (rest.isNotEmpty) rest,
-                    stampLabel(note.first.at, now),
-                  ].join(' · '),
-                ),
-              },
-            ),
-            // Its action, as an item's are: the thread shows only rested
-            // on, clicked or tapped (shell.md, *An item's actions are
-            // icons*; L117).
-            if (note.open) _Resolve(page: page, note: note.id),
-          ],
-        ),
+        if (headed)
+          _NoteHead(key: const ValueKey('on'), page: page, note: note),
         // Each by its own, so that a write deleted leaves alone.
         for (final entry in entries)
           KeyedSubtree(
