@@ -5,10 +5,19 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
-/// What a role's agents leave out (S121, SPEC §19): three keys of its
+/// What a role's agents leave out (S121, S124, SPEC §19): four keys of its
 /// file's frontmatter, beside `agent`, `model` and `effort`, which its file
 /// keeps when the app writes it.
 void main() {
+  const reviewer =
+      '---\n'
+      'agent: codex\n'
+      'skills-off: dataviz\n'
+      'connectors: off\n'
+      'features-off: plugins, image_generation, multi_agent\n'
+      '---\n'
+      'You review the change.\n';
+
   const lean =
       '---\n'
       'agent: claude\n'
@@ -53,8 +62,69 @@ void main() {
     },
   );
 
+  group(
+    'Given a reviewer\'s file on Codex leaving out dataviz, the connectors, and the features plugins, image_generation and multi_agent,',
+    () {
+      group('when it is read,', () {
+        late RoleFile file;
+
+        setUpAll(() {
+          file = parseRole('reviewer', reviewer);
+        });
+
+        test('then its role names the three features.', () {
+          expect(file.role.featuresOff, [
+            'plugins',
+            'image_generation',
+            'multi_agent',
+          ]);
+        });
+
+        test(
+          'then its role and body written again are the file as it was, the features comma-separated.',
+          () {
+            expect(roleText(file.role, file.body), reviewer);
+          },
+        );
+      });
+
+      test(
+        'when the app reads it over the wire, '
+        'then what it gets names the three features, for it to carry into what it writes.',
+        () {
+          final role = parseRole('reviewer', reviewer).role;
+
+          final read = AgentRole.fromJson(
+            jsonDecode(jsonEncode(role.toJsonForProtocol()))
+                as Map<String, Object?>,
+          );
+
+          expect(read.featuresOff, [
+            'plugins',
+            'image_generation',
+            'multi_agent',
+          ]);
+        },
+      );
+    },
+  );
+
   test(
-    'Given a role file with none of the three keys, '
+    'Given a role file whose features-off has spaces and an empty name, '
+    'when it is read, '
+    'then its role names each feature trimmed.',
+    () {
+      final file = parseRole(
+        'reviewer',
+        '---\nagent: codex\nfeatures-off: " plugins ,, apps ,"\n---\n',
+      );
+
+      expect(file.role.featuresOff, ['plugins', 'apps']);
+    },
+  );
+
+  test(
+    'Given a role file with none of the four keys, '
     'when it is read, '
     'then its role leaves out nothing.',
     () {
@@ -64,8 +134,59 @@ void main() {
       );
 
       expect(
-        [file.role.skillsOff, file.role.toolsOff, file.role.connectorsOff],
-        [null, null, null],
+        [
+          file.role.skillsOff,
+          file.role.toolsOff,
+          file.role.connectorsOff,
+          file.role.featuresOff,
+        ],
+        [null, null, null, null],
+      );
+    },
+  );
+
+  group(
+    'Given your reviewer\'s file on Codex leaving out dataviz, the connectors, and the features plugins, image_generation and multi_agent,',
+    () {
+      late String folder;
+      late Roles roles;
+
+      setUpAll(() async {
+        final made = await Directory.systemTemp.createTemp('roles.');
+        addTearDown(() => made.delete(recursive: true));
+        folder = made.path;
+        await File('$folder/reviewer.md').writeAsString(reviewer);
+        roles = Roles(directory: folder);
+      });
+
+      test(
+        'when the app saves it on gpt-6-luna with new instructions, its role naming none of the four keys, '
+        'then its file keeps them.',
+        () async {
+          await roles.write(
+            RoleTemplate(
+              role: AgentRole(
+                name: 'reviewer',
+                agent: AgentKind.codex,
+                model: 'gpt-6-luna',
+                place: TemplatePlace.yours,
+              ),
+              body: 'You review it.',
+            ),
+          );
+
+          expect(
+            await File('$folder/reviewer.md').readAsString(),
+            '---\n'
+            'agent: codex\n'
+            'model: gpt-6-luna\n'
+            'skills-off: dataviz\n'
+            'connectors: off\n'
+            'features-off: plugins, image_generation, multi_agent\n'
+            '---\n'
+            'You review it.\n',
+          );
+        },
       );
     },
   );

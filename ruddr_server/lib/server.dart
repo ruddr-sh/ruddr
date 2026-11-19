@@ -443,7 +443,8 @@ Future<Serverpod> run(List<String> args) async {
     decisions: decisions,
   );
   // Each agent launched before the launch now follows it (§8.6), and so
-  // does one whose role's file changed what it leaves out (S121).
+  // does one whose role's file changed what it leaves out, on Claude or
+  // Codex (S121, S124).
   final relaunches = Relaunches(
     agents: agents,
     compactor: compactor,

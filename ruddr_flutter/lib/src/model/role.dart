@@ -33,6 +33,7 @@ class Role {
     this.skillsOff,
     this.toolsOff,
     this.connectorsOff,
+    this.featuresOff,
   });
 
   /// The coordinator's name: the role a new chat starts in unless you choose
@@ -70,14 +71,17 @@ class Role {
   /// project it was listed for, as the list strikes it: yours only.
   final bool replaced;
 
-  /// What its agents leave out on Claude, as its file says (S121, SPEC
-  /// §19): the skills its `skills-off:` names, the tools its `tools-off:`
-  /// names, and with `connectors: off` the claude.ai connectors; null for
-  /// a key its file leaves out. The app shows none of them yet: it carries
-  /// them as it reads them into what it writes, a duplicate included.
+  /// What its agents leave out, as its file says (S121, S124, SPEC §19):
+  /// the skills its `skills-off:` names, the tools its `tools-off:` names,
+  /// Claude's alone, with `connectors: off` Claude's claude.ai connectors
+  /// or Codex's apps, and the features its `features-off:` names, Codex's
+  /// alone; null for a key its file leaves out. The app shows none of them
+  /// yet: it carries them as it reads them into what it writes, a
+  /// duplicate included.
   final List<String>? skillsOff;
   final List<String>? toolsOff;
   final bool? connectorsOff;
+  final List<String>? featuresOff;
 
   /// Where it lives, yours when the server doesn't say.
   TemplatePlace get placed => place ?? TemplatePlace.yours;
@@ -112,6 +116,7 @@ class Role {
     skillsOff: skillsOff,
     toolsOff: toolsOff,
     connectorsOff: connectorsOff,
+    featuresOff: featuresOff,
   );
 
   @override
@@ -126,7 +131,8 @@ class Role {
       other.replaced == replaced &&
       listEquals(other.skillsOff, skillsOff) &&
       listEquals(other.toolsOff, toolsOff) &&
-      other.connectorsOff == connectorsOff;
+      other.connectorsOff == connectorsOff &&
+      listEquals(other.featuresOff, featuresOff);
 
   @override
   int get hashCode => Object.hash(
@@ -140,6 +146,7 @@ class Role {
     Object.hashAll(skillsOff ?? const []),
     Object.hashAll(toolsOff ?? const []),
     connectorsOff,
+    Object.hashAll(featuresOff ?? const []),
   );
 
   @override

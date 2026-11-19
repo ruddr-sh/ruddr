@@ -8,11 +8,12 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/templates.dart';
 
-/// What a role's agents leave out (S121, SPEC §19): Roles and teams shows
-/// none of it yet, and carries it into what it writes, a duplicate's too.
+/// What a role's agents leave out (S121, S124, SPEC §19): Roles and teams
+/// shows none of it yet, and carries it into what it writes, a duplicate's
+/// too.
 void main() {
   group(
-    "Given Design pages open in herdr, whose reviewer's file leaves out pdf, Workflow and the connectors,",
+    "Given Design pages open in herdr, whose reviewer's file leaves out pdf, Workflow, the connectors, and the features plugins and multi_agent,",
     () {
       late FakeBackend backend;
 
@@ -30,12 +31,13 @@ void main() {
             skillsOff: const ['pdf'],
             toolsOff: const ['Workflow'],
             connectorsOff: true,
+            featuresOff: const ['plugins', 'multi_agent'],
           ),
         ];
       });
 
       testWidgets('when you click Duplicate and keep the name it offers, '
-          'then reviewer-copy is written leaving out the same three.', (
+          'then reviewer-copy is written leaving out the same four.', (
         tester,
       ) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
@@ -53,12 +55,14 @@ void main() {
             file.role.skillsOff,
             file.role.toolsOff,
             file.role.connectorsOff,
+            file.role.featuresOff,
           ],
           [
             'reviewer-copy',
             ['pdf'],
             ['Workflow'],
             true,
+            ['plugins', 'multi_agent'],
           ],
         );
       });

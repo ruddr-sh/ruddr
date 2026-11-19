@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/codex_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -15,13 +16,15 @@ import 'support/relaunch_fixtures.dart';
 /// session runs in one chat alone (§8.5).
 var _runs = 0;
 
-/// Agents follow their role's file (S121, SPEC §8.6): a change to what it
-/// leaves out, its `skills-off`, `tools-off` or `connectors`, relaunches
-/// who runs in it at their idle moment, on their own session with their
-/// model and effort: at its turn's end for one working when it changed, at
-/// once for one already idle when Roles and teams writes the role, and at
-/// the server's look, each minute, for a hand edit while it rests. A change
-/// to its body alone waits for their next launch, as before.
+/// Agents follow their role's file (S121, S124, SPEC §8.6): a change to
+/// what it leaves out, its `skills-off` or `connectors`, Claude's
+/// `tools-off` or Codex's `features-off`, relaunches who runs in it at
+/// their idle moment, on their own session with their model and effort: at
+/// its turn's end for one working when it changed, at once for one already
+/// idle when Roles and teams writes the role, and at the server's look,
+/// each minute, for a hand edit while it rests. A change to its body alone
+/// waits for their next launch, as before, and a Codex session keeps the
+/// skills it was taught, which a change to them types in as before (S45).
 ///
 /// Each trigger is the only one that can come: the looks come as each test
 /// tells them, and before a resting agent's trigger, every wake of it from
@@ -410,10 +413,216 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given an idle chat on Codex in the reviewer role, which leaves out the feature plugins, its session taught the server\'s skills, launched by a server whose looks at its chats in a role come as told, reporting thread "s124-lean",',
+        () {
+          late PauseWorld world;
+          late String role;
+          late StreamController<Object?> looks;
+          late _Held held;
+          late AgentView old;
+
+          setUpAll(() async {
+            role = await _codexRoleFile(
+              featuresOff: 'plugins',
+              body: 'You review.',
+            );
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
+            held = _Held();
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: File(role).parent.path),
+              relaunching: true,
+              roleLooks: looks.stream,
+              backgroundRunning: held.call,
+            );
+            world.agents.codexSkills = _skills;
+            old = await codexIn(
+              world,
+              session: 's124-lean',
+              role: 'reviewer',
+              state: 'done',
+            );
+          });
+
+          group(
+            'when its role\'s file is edited by hand to leave out image_generation too, its wakes from before are spent, a look comes, and its agent is back and ready,',
+            () {
+              late List<String> resumed;
+              late String? skillsHash;
+              late AgentView back;
+
+              setUpAll(() async {
+                await File(role).writeAsString(
+                  _codexText(
+                    featuresOff: 'plugins, image_generation',
+                    body: 'You review.',
+                  ),
+                );
+                await held.spend(() => looks.add(null));
+                looks.add(null);
+                await until(
+                  () =>
+                      world.resumedAgentOf(old) != null &&
+                      world.chatOf(old.chatId).hcAddress ==
+                          world.resumedAgentOf(old)!.id,
+                );
+                resumed = world.runsOf(old.chatId).last;
+                // As it came back, before anything could be typed into it.
+                skillsHash = world.chatOf(old.chatId).skillsHash;
+                back = await world.readyResumed(old);
+                // A round trip after readiness: anything typed at once is in.
+                await world.agents.gateway.get(back.id);
+              });
+
+              test(
+                'then its agent comes back on its thread, with plugins and image_generation off.',
+                () {
+                  expect(resumed.sublist(resumed.length - 6), [
+                    '-c',
+                    'features.plugins=false',
+                    '-c',
+                    'features.image_generation=false',
+                    'resume',
+                    's124-lean',
+                  ]);
+                },
+              );
+
+              test(
+                'then its chat comes back keeping the hash of the skills its session holds.',
+                () {
+                  expect(
+                    skillsHash,
+                    CodexSkills.hashOf(_skills.textFor(quiet: true)),
+                  );
+                },
+              );
+
+              test('then the skills aren\'t typed into it again.', () {
+                expect(
+                  [
+                    for (final text in world.typedInto(back.id))
+                      if (text.contains('<ruddr-skills>')) text,
+                  ],
+                  isEmpty,
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat on Codex in the reviewer role, which leaves out the feature plugins, its session taught the server\'s skills, launched by a server with its own hooks, its turn ended,',
+        () {
+          late PauseWorld world;
+          late String role;
+          late AgentView agent;
+
+          setUp(() async {
+            role = await _codexRoleFile(
+              featuresOff: 'plugins',
+              body: 'You review.',
+            );
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: File(role).parent.path),
+            );
+            world.agents.codexSkills = _skills;
+            agent = await codexIn(
+              world,
+              session: 's124-keys-${++_runs}',
+              role: 'reviewer',
+              state: 'done',
+            );
+          });
+
+          test(
+            'when its role\'s file comes to leave out image_generation too, '
+            'then its agent is owed a relaunch.',
+            () async {
+              await File(role).writeAsString(
+                _codexText(
+                  featuresOff: 'plugins, image_generation',
+                  body: 'You review.',
+                ),
+              );
+
+              expect(await world.agents.leftOutChanged(agent.chatId), isTrue);
+            },
+          );
+
+          test(
+            'when its role\'s file comes to deny Workflow too, '
+            'then its agent isn\'t owed a relaunch, as Codex takes no tools.',
+            () async {
+              await File(role).writeAsString(
+                _codexText(
+                  featuresOff: 'plugins',
+                  toolsOff: 'Workflow',
+                  body: 'You review.',
+                ),
+              );
+
+              expect(await world.agents.leftOutChanged(agent.chatId), isFalse);
+            },
+          );
+
+          test(
+            'when the server\'s skills change, '
+            'then its agent isn\'t owed a relaunch, as they are typed into its session.',
+            () async {
+              world.agents.codexSkills = const CodexSkills(
+                ruddr: '## ruddr: Run your team through Ruddr.\n\nUse it.',
+                quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
+              );
+
+              expect(await world.agents.leftOutChanged(agent.chatId), isFalse);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
 }
+
+/// The skills of a test's server: the ruddr skill's section and the quiet
+/// skill's.
+const _skills = CodexSkills(
+  ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
+  quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
+);
+
+/// A reviewer role's file on Codex, in a roles folder of its own, as
+/// [_codexText] writes it; returns its path.
+Future<String> _codexRoleFile({
+  required String featuresOff,
+  required String body,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('roles.');
+  addTearDown(() => folder.delete(recursive: true));
+  final path = '${folder.path}/reviewer.md';
+  await File(
+    path,
+  ).writeAsString(_codexText(featuresOff: featuresOff, body: body));
+  return path;
+}
+
+/// A reviewer role on Codex leaving out the features [featuresOff], and
+/// with [toolsOff] denying those tools, its instructions [body].
+String _codexText({
+  required String featuresOff,
+  String? toolsOff,
+  required String body,
+}) =>
+    '---\nagent: codex\nfeatures-off: $featuresOff\n'
+    '${toolsOff == null ? '' : 'tools-off: $toolsOff\n'}---\n$body\n';
 
 /// A resting agent's background task, as Relaunches asks of it
 /// (backgroundRunning), which orders a test's wakes: [spend] holds the

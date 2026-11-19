@@ -976,11 +976,12 @@ Role roleOf(wire.AgentRole role) => Role(
   place: placeOf(role.place),
   path: role.path,
   replaced: role.replaced,
-  // What its agents leave out (S121), carried untouched into what the app
-  // writes of it, a duplicate included.
+  // What its agents leave out (S121, S124), carried untouched into what
+  // the app writes of it, a duplicate included.
   skillsOff: role.skillsOff,
   toolsOff: role.toolsOff,
   connectorsOff: role.connectorsOff,
+  featuresOff: role.featuresOff,
 );
 
 /// [role] as the server writes it.
@@ -995,6 +996,7 @@ wire.AgentRole wireRoleOf(Role role) => wire.AgentRole(
   skillsOff: role.skillsOff,
   toolsOff: role.toolsOff,
   connectorsOff: role.connectorsOff,
+  featuresOff: role.featuresOff,
 );
 
 /// Where a template lives, as the server says it; null where it doesn't.

@@ -32,6 +32,7 @@ abstract class AgentRole
     this.skillsOff,
     this.toolsOff,
     this.connectorsOff,
+    this.featuresOff,
   }) : replaced = replaced ?? false;
 
   factory AgentRole({
@@ -45,6 +46,7 @@ abstract class AgentRole
     List<String>? skillsOff,
     List<String>? toolsOff,
     bool? connectorsOff,
+    List<String>? featuresOff,
   }) = _AgentRoleImpl;
 
   factory AgentRole.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -77,6 +79,11 @@ abstract class AgentRole
       connectorsOff: jsonSerialization['connectorsOff'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['connectorsOff']),
+      featuresOff: jsonSerialization['featuresOff'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['featuresOff'],
+            ),
     );
   }
 
@@ -105,18 +112,22 @@ abstract class AgentRole
   /// a project.
   bool replaced;
 
-  /// What its agents leave out on Claude, as its file's frontmatter says
-  /// (S121, SPEC §19; LeftOut): the skills `skills-off:` names, each turned
-  /// off, the tools `tools-off:` names, denied, and with `connectors: off`
-  /// the claude.ai connectors. Null for a key its file leaves out, which
-  /// leaves out nothing. The app shows none of them yet, and carries them
-  /// as it reads them into what it writes, a duplicate's included; a role
+  /// What its agents leave out, as its file's frontmatter says (S121,
+  /// S124, SPEC §19; LeftOut): the skills `skills-off:` names, each turned
+  /// off, on Claude and Codex; the tools `tools-off:` names, denied, on
+  /// Claude alone; with `connectors: off`, Claude's claude.ai connectors
+  /// or Codex's apps; and the features `features-off:` names, each turned
+  /// off, on Codex alone. Null for a key its file leaves out, which leaves
+  /// out nothing. The app shows none of them yet, and carries them as it
+  /// reads them into what it writes, a duplicate's included; a role
   /// written with one null keeps its file's there (Roles.write).
   List<String>? skillsOff;
 
   List<String>? toolsOff;
 
   bool? connectorsOff;
+
+  List<String>? featuresOff;
 
   /// Returns a shallow copy of this [AgentRole]
   /// with some or all fields replaced by the given arguments.
@@ -132,6 +143,7 @@ abstract class AgentRole
     List<String>? skillsOff = const _isc.$UndefinedList<String>(),
     List<String>? toolsOff = const _isc.$UndefinedList<String>(),
     bool? connectorsOff,
+    List<String>? featuresOff = const _isc.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -147,6 +159,7 @@ abstract class AgentRole
       if (skillsOff != null) 'skillsOff': skillsOff?.toJson(),
       if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
+      if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
     };
   }
 
@@ -164,6 +177,7 @@ abstract class AgentRole
       if (skillsOff != null) 'skillsOff': skillsOff?.toJson(),
       if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
+      if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
     };
   }
 
@@ -187,6 +201,7 @@ class _AgentRoleImpl extends AgentRole {
     List<String>? skillsOff,
     List<String>? toolsOff,
     bool? connectorsOff,
+    List<String>? featuresOff,
   }) : super._(
          name: name,
          agent: agent,
@@ -198,6 +213,7 @@ class _AgentRoleImpl extends AgentRole {
          skillsOff: skillsOff,
          toolsOff: toolsOff,
          connectorsOff: connectorsOff,
+         featuresOff: featuresOff,
        );
 
   /// Returns a shallow copy of this [AgentRole]
@@ -215,6 +231,7 @@ class _AgentRoleImpl extends AgentRole {
     List<String>? skillsOff = const _isc.$UndefinedList<String>(),
     List<String>? toolsOff = const _isc.$UndefinedList<String>(),
     Object? connectorsOff = _Undefined,
+    List<String>? featuresOff = const _isc.$UndefinedList<String>(),
   }) {
     return AgentRole(
       name: name ?? this.name,
@@ -233,6 +250,9 @@ class _AgentRoleImpl extends AgentRole {
       connectorsOff: connectorsOff is bool?
           ? connectorsOff
           : this.connectorsOff,
+      featuresOff: featuresOff is _isc.UndefinedSentinel
+          ? this.featuresOff?.map((e0) => e0).toList()
+          : featuresOff,
     );
   }
 }

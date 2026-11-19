@@ -30,7 +30,13 @@ final class LaunchRecipe {
   /// passed whole as one JSON in the file's place, as Claude takes one
   /// `--settings`; its connectors in its environment. Without
   /// [hooksSettings], the file goes as it is, leaving out the connectors
-  /// alone.
+  /// alone. What Codex's leaves out (S124), before its resume: its skills,
+  /// each off in one `-c skills.config=[…]`, which adds to what Codex's
+  /// own config turns off; and its apps for the connectors, then its
+  /// features, each a `-c features.<name>=false`. That is what Codex's
+  /// `--disable` sets, but a name Codex doesn't know passes, where
+  /// `--disable` refuses the launch, so a mistyped name in a role never
+  /// stops its agents.
   /// Its terminal is labelled with the recipe's [version] (§8.6).
   /// Throws [ArgumentError] for an unknown kind.
   ///
@@ -82,6 +88,14 @@ final class LaunchRecipe {
         if (developer.isNotEmpty) ...[
           '-c',
           'developer_instructions=${tomlString(developer)}',
+        ],
+        if (leftOut.skills.isNotEmpty) ...[
+          '-c',
+          'skills.config=[${[for (final skill in leftOut.skills) '{name=${tomlString(skill)},enabled=false}'].join(',')}]',
+        ],
+        for (final feature in leftOut.codexFeatures) ...[
+          '-c',
+          'features.$feature=false',
         ],
         if (session != null) ...['resume', session],
       ],

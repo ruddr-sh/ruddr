@@ -2,9 +2,10 @@ import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-/// What a role's agents leave out on Claude (S121, SPEC §8.1, §19): its
-/// skills off and its tools denied in the hooks' settings, passed whole,
-/// and its connectors out of the environment.
+/// What a role's agents leave out (S121, S124, SPEC §8.1, §19): on
+/// Claude, its skills off and its tools denied in the hooks' settings,
+/// passed whole, and its connectors out of the environment; on Codex, its
+/// skills, connectors and features, and no tools.
 void main() {
   const settings = {
     'hooks': {'SessionStart': <Object?>[]},
@@ -93,9 +94,9 @@ void main() {
   );
 
   test(
-    'Given a role leaving out dataviz, Workflow and the connectors, '
+    'Given a role leaving out dataviz, Workflow, the connectors, and the features plugins and image_generation, '
     'when its agent launches on Codex, '
-    'then it leaves out nothing, as Codex has no such settings.',
+    'then it leaves out dataviz, the connectors and the two features, but not Workflow, as Codex has no switch for one tool.',
     () {
       final leftOut = LeftOut.of(
         AgentRole(
@@ -104,11 +105,97 @@ void main() {
           skillsOff: ['dataviz'],
           toolsOff: ['Workflow'],
           connectorsOff: true,
+          featuresOff: ['plugins', 'image_generation'],
         ),
         AgentKind.codex,
       );
 
+      expect(
+        [leftOut.skills, leftOut.tools, leftOut.connectors, leftOut.features],
+        [
+          ['dataviz'],
+          <String>[],
+          true,
+          ['plugins', 'image_generation'],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a role on Codex whose features-off names plugins, Plugins and apps=true, '
+    'when what its agents leave out is read, '
+    'then its features are plugins alone, as the other two aren\'t a feature\'s names.',
+    () {
+      final leftOut = LeftOut.of(
+        AgentRole(
+          name: 'reviewer',
+          agent: AgentKind.codex,
+          featuresOff: ['plugins', 'Plugins', 'apps=true'],
+        ),
+        AgentKind.codex,
+      );
+
+      expect(leftOut.features, ['plugins']);
+    },
+  );
+
+  test(
+    'Given a role on Codex leaving out the connectors and the features apps and plugins, '
+    'when the features its launch turns off are read, '
+    'then they are apps, then plugins, each once.',
+    () {
+      final leftOut = LeftOut.of(
+        AgentRole(
+          name: 'reviewer',
+          agent: AgentKind.codex,
+          connectorsOff: true,
+          featuresOff: ['apps', 'plugins'],
+        ),
+        AgentKind.codex,
+      );
+
+      expect(leftOut.codexFeatures, ['apps', 'plugins']);
+    },
+  );
+
+  test(
+    'Given a role leaving out the feature plugins alone, '
+    'when its agent launches on Claude, '
+    'then it leaves out nothing, with no hash, as Claude takes no features.',
+    () {
+      final leftOut = LeftOut.of(
+        AgentRole(
+          name: 'implementer',
+          agent: AgentKind.claude,
+          featuresOff: ['plugins'],
+        ),
+        AgentKind.claude,
+      );
+
       expect([leftOut.isEmpty, leftOut.hash], [true, null]);
+    },
+  );
+
+  test(
+    'Given a role on Claude leaving out dataviz and pdf, and Workflow, '
+    'when the hash its chat keeps is read, '
+    'then it is the one S121 kept, so no Claude chat reads as changed.',
+    () {
+      final leftOut = LeftOut.of(
+        AgentRole(
+          name: 'implementer',
+          agent: AgentKind.claude,
+          skillsOff: ['pdf', 'dataviz'],
+          toolsOff: ['Workflow'],
+        ),
+        AgentKind.claude,
+      );
+
+      expect(
+        leftOut.hash,
+        '7768c8e2a4fbab1cb6f33be2cad191c97c804793608d76dec418931adfe0c078',
+      );
     },
   );
 
@@ -151,6 +238,18 @@ void main() {
           expect(hashes[2], isNot(hashes[0]));
         });
       });
+    },
+  );
+
+  test(
+    'Given what a Codex role leaves out, dataviz, and the same with the feature plugins more, '
+    'when their hashes are read, '
+    'then they hash otherwise.',
+    () {
+      const first = LeftOut(skills: ['dataviz']);
+      const more = LeftOut(skills: ['dataviz'], features: ['plugins']);
+
+      expect(more.hash, isNot(first.hash));
     },
   );
 }

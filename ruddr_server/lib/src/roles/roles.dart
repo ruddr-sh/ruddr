@@ -28,21 +28,24 @@ typedef RoleFile = ({AgentRole role, String body});
 /// ```
 ///
 /// `agent` is `claude` or `codex`; `model` and `effort` may be left out, and
-/// other keys are ignored. Three more say what its agents leave out on
-/// Claude (S121), and a role without them leaves out nothing:
+/// other keys are ignored. Four more say what its agents leave out (S121,
+/// S124), and a role without them leaves out nothing:
 ///
 /// ```md
 /// skills-off: dataviz, pdf, xlsx
 /// tools-off: Workflow, Artifact
 /// connectors: off
+/// features-off: plugins, image_generation, multi_agent
 /// ```
 ///
-/// `skills-off` and `tools-off` name skills and tools, comma-separated;
-/// `connectors: off` leaves out the claude.ai connectors (LeftOut). A Codex
-/// launch ignores them. The files are read at each call, so an edit counts
-/// from the next launch, with no restart; one to those three keys
-/// relaunches who runs in the role at their next idle moment (§8.6), at
-/// once for one already idle when Roles and teams wrote it ([written]).
+/// `skills-off`, `tools-off` and `features-off` name skills, tools and
+/// Codex's features, comma-separated; `connectors: off` leaves out
+/// Claude's claude.ai connectors and Codex's apps (LeftOut). Claude takes
+/// no features, and Codex no tools: a key its agent doesn't take stays in
+/// the file. The files are read at each call, so an edit counts from the
+/// next launch, with no restart; one to those keys relaunches who runs in
+/// the role at their next idle moment (§8.6), at once for one already idle
+/// when Roles and teams wrote it ([written]).
 final class Roles {
   Roles({
     required this.directory,
@@ -62,8 +65,9 @@ final class Roles {
 
   /// The name of each role this server wrote or moved, as Roles and teams
   /// saves, duplicates and moves them (S121): Relaunches looks at the
-  /// role's running agents at once, so one already idle whose role's three
-  /// keys changed relaunches then. A hand edit of a file comes on none: it
+  /// role's running agents at once, so one already idle whose role's keys
+  /// changed what it leaves out relaunches then. A hand edit of a file comes
+  /// on none: it
   /// counts at the agent's next event.
   Stream<String> get written => _written.stream;
 
@@ -140,8 +144,9 @@ final class Roles {
 
   /// Writes [template] where its role's place says, a new role or one
   /// changed: what it runs on in its frontmatter, then its body. What its
-  /// agents leave out (S121) is [template]'s role's, and for each key it
-  /// leaves null, as an app from before S121 does, the file's there. It
+  /// agents leave out (S121, S124) is [template]'s role's, and for each key
+  /// it leaves null, as an app from before S121 or S124 does, the file's
+  /// there. It
   /// reaches who runs in the role at their next launch, and its name goes
   /// on [written]. Returns it as its file holds it now.
   ///
@@ -169,6 +174,7 @@ final class Roles {
           skillsOff: role.skillsOff ?? kept?.skillsOff,
           toolsOff: role.toolsOff ?? kept?.toolsOff,
           connectorsOff: role.connectorsOff ?? kept?.connectorsOff,
+          featuresOff: role.featuresOff ?? kept?.featuresOff,
         ),
         template.body,
       ),
@@ -492,8 +498,8 @@ RoleFile parseRole(String name, String text) {
     final value? when value.isNotEmpty => value,
     _ => null,
   };
-  // What its agents leave out (S121): names, comma-separated, none for a
-  // key left out or empty.
+  // What its agents leave out (S121, S124): names, comma-separated, none
+  // for a key left out or empty.
   List<String>? names(String key) => switch ([
     for (final name in (given(key) ?? '').split(','))
       if (name.trim().isNotEmpty) name.trim(),
@@ -510,13 +516,14 @@ RoleFile parseRole(String name, String text) {
       skillsOff: names('skills-off'),
       toolsOff: names('tools-off'),
       connectorsOff: given('connectors')?.toLowerCase() == 'off' ? true : null,
+      featuresOff: names('features-off'),
     ),
     body: body,
   );
 }
 
 /// [role]'s file, its frontmatter what it runs on and what its agents
-/// leave out (S121), then [body].
+/// leave out (S121, S124), then [body].
 String roleText(AgentRole role, String body) => [
   '---',
   'agent: ${role.agent.name}',
@@ -527,6 +534,8 @@ String roleText(AgentRole role, String body) => [
   if (role.toolsOff case final tools? when tools.isNotEmpty)
     'tools-off: ${tools.join(', ')}',
   if (role.connectorsOff ?? false) 'connectors: off',
+  if (role.featuresOff case final features? when features.isNotEmpty)
+    'features-off: ${features.join(', ')}',
   '---',
   if (body.trim().isNotEmpty) body.trim(),
   '',

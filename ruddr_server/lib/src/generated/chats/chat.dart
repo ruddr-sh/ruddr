@@ -68,6 +68,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.deletedAt,
     this.archivedAt,
     this.staged,
+    this.leftOutHash,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -125,6 +126,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? deletedAt,
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    String? leftOutHash,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -233,6 +235,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
               jsonSerialization['staged'],
             ),
+      leftOutHash: jsonSerialization['leftOutHash'] as String?,
     );
   }
 
@@ -386,10 +389,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// developer instructions, and once hc takes them typed in. A session
   /// whose hash isn't the skills' now is owed them, typed once its agent is
   /// ready, as Codex's resume keeps a session's first instructions. Null
-  /// for none. A Claude chat's, whose plugins load at every launch: the
-  /// hash of what its latest launch left out as its role said (S121;
-  /// LeftOut.hash), null for nothing, so a change to the role's three keys
-  /// relaunches it (§8.6).
+  /// for none, and for a Claude chat, whose plugins load at every launch.
   String? skillsHash;
 
   /// When you last saw it (S82; chats.seen): the server's clock as the
@@ -473,6 +473,14 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// migration adds its column.
   List<_ib7n3y56.StagedMessage>? staged;
 
+  /// The hash of what its latest launch left out as its role said (S121,
+  /// S124; LeftOut.hash), Claude's and Codex's, null for nothing, so a
+  /// change to the role's keys relaunches it (§8.6). Kept apart from
+  /// [skillsHash], so a change to the skills' text is typed into a Codex
+  /// session as before, and neither reads as the other. Last, as a
+  /// migration adds its column.
+  String? leftOutHash;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -529,6 +537,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    String? leftOutHash,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -583,6 +592,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
+      if (leftOutHash != null) 'leftOutHash': leftOutHash,
     };
   }
 
@@ -707,6 +717,7 @@ class _ChatImpl extends Chat {
     DateTime? deletedAt,
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    String? leftOutHash,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -754,6 +765,7 @@ class _ChatImpl extends Chat {
          deletedAt: deletedAt,
          archivedAt: archivedAt,
          staged: staged,
+         leftOutHash: leftOutHash,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -810,6 +822,7 @@ class _ChatImpl extends Chat {
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    Object? leftOutHash = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -884,6 +897,7 @@ class _ChatImpl extends Chat {
       staged: staged is _is.UndefinedSentinel
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
+      leftOutHash: leftOutHash is String? ? leftOutHash : this.leftOutHash,
     );
   }
 }
@@ -1134,6 +1148,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.staged,
     value,
   );
+
+  _is.ColumnValue<String, String> leftOutHash(String? value) => _is.ColumnValue(
+    table.leftOutHash,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1330,6 +1349,10 @@ class ChatTable extends _is.Table<int?> {
       'staged',
       this,
     );
+    leftOutHash = _is.ColumnString(
+      'leftOutHash',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -1477,10 +1500,7 @@ class ChatTable extends _is.Table<int?> {
   /// developer instructions, and once hc takes them typed in. A session
   /// whose hash isn't the skills' now is owed them, typed once its agent is
   /// ready, as Codex's resume keeps a session's first instructions. Null
-  /// for none. A Claude chat's, whose plugins load at every launch: the
-  /// hash of what its latest launch left out as its role said (S121;
-  /// LeftOut.hash), null for nothing, so a change to the role's three keys
-  /// relaunches it (§8.6).
+  /// for none, and for a Claude chat, whose plugins load at every launch.
   late final _is.ColumnString skillsHash;
 
   /// When you last saw it (S82; chats.seen): the server's clock as the
@@ -1564,6 +1584,14 @@ class ChatTable extends _is.Table<int?> {
   /// migration adds its column.
   late final _is.ColumnSerializable<List<_ib7n3y56.StagedMessage>> staged;
 
+  /// The hash of what its latest launch left out as its role said (S121,
+  /// S124; LeftOut.hash), Claude's and Codex's, null for nothing, so a
+  /// change to the role's keys relaunches it (§8.6). Kept apart from
+  /// [skillsHash], so a change to the skills' text is typed into a Codex
+  /// session as before, and neither reads as the other. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnString leftOutHash;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1612,6 +1640,7 @@ class ChatTable extends _is.Table<int?> {
     deletedAt,
     archivedAt,
     staged,
+    leftOutHash,
   ];
 }
 

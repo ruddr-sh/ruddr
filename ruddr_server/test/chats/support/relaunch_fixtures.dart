@@ -54,14 +54,15 @@ Future<AgentView> claudeIn(
   return agent;
 }
 
-/// Launches Codex with [model] and [effort] in a folder of its own,
-/// reporting thread [session], its rollout's one turn that ended, hc
-/// saying [state]; returns its agent.
+/// Launches Codex with [model] and [effort], in [role] when given, in a
+/// folder of its own, reporting thread [session], its rollout's one turn
+/// that ended, hc saying [state]; returns its agent.
 Future<AgentView> codexIn(
   PauseWorld world, {
   required String session,
   String? model,
   String? effort,
+  String? role,
   required String state,
 }) async {
   final folder = await Directory.systemTemp.createTemp('work.');
@@ -72,6 +73,7 @@ Future<AgentView> codexIn(
       cwd: folder.path,
       model: model,
       effort: effort,
+      role: role,
     ),
   );
   await until(() => world.agents.agents.containsKey(agent.id));

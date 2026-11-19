@@ -8,9 +8,10 @@ import 'compactions.dart';
 /// older launch than the server's is relaunched under this one at its next
 /// idle moment, in its own chat, the same session coming back with the same
 /// model, effort and permission mode (AgentService.relaunch). A coordinator
-/// goes once its members behind went. So does a Claude agent whose role's
-/// file now leaves out other than its launch did (S121; LeftOut): a change
-/// to its `skills-off`, `tools-off` or `connectors`, never its body alone.
+/// goes once its members behind went. So does an agent whose role's file
+/// now leaves out other than its launch did (S121, S124; LeftOut): a change
+/// to its `skills-off` or `connectors`, Claude's `tools-off` or Codex's
+/// `features-off`, never its body alone.
 ///
 /// The idle moment: its turn ended, as hc says (`idle` or `done`; an
 /// approval waiting is a turn hc says is `blocked`); nothing waits on it,
@@ -43,7 +44,7 @@ final class Relaunches {
 
   /// The roles the server writes, by name (Roles.written, S121): their
   /// chats are looked at once each is written, so one already idle whose
-  /// role's three keys changed relaunches then.
+  /// role's keys changed what it leaves out relaunches then.
   final Stream<String>? rolesWritten;
 
   /// When each chat in a role is looked at with nothing else to wake it
@@ -97,13 +98,11 @@ final class Relaunches {
     }
   }
 
-  /// Looks at each chat in [role], or in any role for none (S121): only a
-  /// Claude chat's role leaves anything out.
+  /// Looks at each chat in [role], or in any role for none (S121), Claude's
+  /// and Codex's (S124).
   void _lookInRoles(String? role) {
     for (final chat in agents.chats.values.toList()) {
-      if (chat.agentKind == AgentKind.claude &&
-          chat.role != null &&
-          (role == null || chat.role == role)) {
+      if (chat.role != null && (role == null || chat.role == role)) {
         unawaited(_consider(chat.id!));
       }
     }

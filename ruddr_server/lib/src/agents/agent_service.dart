@@ -2105,11 +2105,12 @@ final class AgentService {
             model: model,
             effort: effort,
             launchKept: true,
-            // A Codex session's skills, a Claude one's hash of what it
-            // leaves out (S121).
+            // A Codex session's skills (S45), and what its launch leaves
+            // out (S121, S124).
             skillsHash: session == null && skills != null
                 ? CodexSkills.hashOf(skills)
-                : leaving.leftOut.hash,
+                : null,
+            leftOutHash: leaving.leftOut.hash,
           ),
         ),
       );
@@ -2888,23 +2889,21 @@ final class AgentService {
           noNotify: coordinator != null,
           timeout: runTimeout,
         ),
-        // One that loads it is coming in until it has (S100); a Claude
-        // one's hash is of what it left out (S121).
+        // One that loads it is coming in until it has (S100); its hash is
+        // of what it left out (S121, S124).
         revived: (chat, address) => chat.copyWith(
           hcAddress: address,
           launchUnanswered: false,
           endedAt: null,
           comingIn: loads ? ComingIn.loading : null,
-          skillsHash: chat.agentKind == AgentKind.claude
-              ? leaving.leftOut.hash
-              : chat.skillsHash,
+          leftOutHash: leaving.leftOut.hash,
         ),
         columns: (t) => [
           t.hcAddress,
           t.launchUnanswered,
           t.endedAt,
           t.comingIn,
-          t.skillsHash,
+          t.leftOutHash,
         ],
         // Loaded, it comes no longer, and its agent joins the fleet as hc
         // reports it now.
@@ -4212,10 +4211,11 @@ final class AgentService {
     );
   }
 
-  /// What a launch of [kind] in [role] leaves out (S121; LeftOut), and the
-  /// hooks' settings as their file holds them now, which it passes merged
-  /// when it leaves out skills or tools; null otherwise. When the file
-  /// can't be read, logged unless [quiet], that launch leaves out its
+  /// What a launch of [kind] in [role] leaves out (S121, S124; LeftOut),
+  /// and for Claude the hooks' settings as their file holds them now, which
+  /// it passes merged when it leaves out skills or tools; null otherwise,
+  /// and for Codex, whose command line takes what it leaves out. When the
+  /// file can't be read, logged unless [quiet], that launch leaves out its
   /// connectors alone, and that is what it gives, so its chat's hash says
   /// what the launch did and a launch once the file reads again takes the
   /// rest (leftOutChanged).
@@ -4225,7 +4225,7 @@ final class AgentService {
     bool quiet = false,
   }) async {
     final leftOut = LeftOut.of(role, kind);
-    if (!leftOut.changesSettings) {
+    if (kind != AgentKind.claude || !leftOut.changesSettings) {
       return (leftOut: leftOut, hooksSettings: null);
     }
     final path = '$hooksDirectory/${LaunchRecipe.settingsFile}';
@@ -4249,20 +4249,19 @@ final class AgentService {
     }
   }
 
-  /// Whether [chatId]'s live Claude agent launched leaving out other than a
-  /// launch would now (S121, §8.6): a change to its role's `skills-off`,
-  /// `tools-off` or `connectors` since, which its chat's hash of what it
-  /// left out tells from one to the body alone; or the hooks' settings
-  /// readable again after a launch that couldn't merge them. Never for a
-  /// chat in no role, a Codex one, or a role whose file can't be read; nor
-  /// while the hooks' settings still can't be, which a relaunch wouldn't
-  /// mend.
+  /// Whether [chatId]'s live agent launched leaving out other than a launch
+  /// would now (S121, S124, §8.6): a change to what its role's keys leave
+  /// out on its agent since, Claude's `skills-off`, `tools-off` and
+  /// `connectors`, Codex's `skills-off`, `connectors` and `features-off`,
+  /// which its chat's hash of what it left out tells from one to the body
+  /// alone, and from one to the skills' text a Codex session is typed
+  /// (S45); or, on Claude, the hooks' settings readable again after a
+  /// launch that couldn't merge them. Never for a chat in no role, or a
+  /// role whose file can't be read; nor while the hooks' settings still
+  /// can't be, which a relaunch wouldn't mend.
   Future<bool> leftOutChanged(int chatId) async {
     final chat = _chats[chatId];
-    if (chat == null ||
-        chat.agentKind != AgentKind.claude ||
-        chat.role == null ||
-        _liveAgentOf(chatId) == null) {
+    if (chat == null || chat.role == null || _liveAgentOf(chatId) == null) {
       return false;
     }
     final RoleFile? file;
@@ -4272,7 +4271,7 @@ final class AgentService {
       return false;
     }
     if (file == null) return false;
-    final kept = _chats[chatId]?.skillsHash;
+    final kept = _chats[chatId]?.leftOutHash;
     if (LeftOut.of(file.role, chat.agentKind).hash == kept) return false;
     final now = await _leavingOut(chat.agentKind, file.role, quiet: true);
     return now.leftOut.hash != kept;
@@ -5343,8 +5342,8 @@ final class AgentService {
         // all's (S95); on your pick, which is what it runs on from here,
         // kept as its launch's, the pick waiting gone, unless you made
         // another meanwhile (S85). Started fresh, its mark goes, an ended
-        // one runs again, and a Codex session holds its skills (S101); a
-        // Claude one's hash is of what it left out (S121).
+        // one runs again, and a Codex session holds its skills (S101); its
+        // hash is of what it left out (S121, S124).
         revived: (chat, address) {
           final taken = pick != null && _waitingOf(chat) == pick;
           return chat.copyWith(
@@ -5360,11 +5359,10 @@ final class AgentService {
             pickEffort: taken ? null : chat.pickEffort,
             freshing: fresh ? false : chat.freshing,
             endedAt: fresh ? null : chat.endedAt,
-            skillsHash: switch (chat.agentKind) {
-              AgentKind.claude => leaving.leftOut.hash,
-              _ when fresh && skills != null => CodexSkills.hashOf(skills),
-              _ => chat.skillsHash,
-            },
+            skillsHash: fresh && skills != null
+                ? CodexSkills.hashOf(skills)
+                : chat.skillsHash,
+            leftOutHash: leaving.leftOut.hash,
           );
         },
         columns: (t) => [
@@ -5379,8 +5377,8 @@ final class AgentService {
           t.pickModel,
           t.pickEffort,
           t.roleBody,
-          t.skillsHash,
-          if (fresh) ...[t.freshing, t.endedAt],
+          t.leftOutHash,
+          if (fresh) ...[t.freshing, t.endedAt, t.skillsHash],
         ],
         joined: (_) async {
           await _resumedNow(chatId);

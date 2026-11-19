@@ -310,10 +310,7 @@ abstract class Chat
   /// developer instructions, and once hc takes them typed in. A session
   /// whose hash isn't the skills' now is owed them, typed once its agent is
   /// ready, as Codex's resume keeps a session's first instructions. Null
-  /// for none. A Claude chat's, whose plugins load at every launch: the
-  /// hash of what its latest launch left out as its role said (S121;
-  /// LeftOut.hash), null for nothing, so a change to the role's three keys
-  /// relaunches it (§8.6).
+  /// for none, and for a Claude chat, whose plugins load at every launch.
   String? skillsHash;
 
   /// When you last saw it (S82; chats.seen): the server's clock as the

@@ -14,8 +14,9 @@ import 'support/team_support.dart';
 /// an agent's Claude launch in it, a member's or not, passes the hooks'
 /// settings whole with the role's skills off and tools denied, as one JSON
 /// in the file's place, and leaves the connectors out of its environment.
-/// A role without the keys, a chat in no role and a Codex launch leave
-/// out nothing.
+/// A Codex launch in it turns its skills and apps off on its command line,
+/// and denies no tool (S124). A role without the keys and a chat in no
+/// role leave out nothing.
 void main() {
   withServerpod('A role\'s left out', (sessionBuilder, _) {
     group(
@@ -160,7 +161,68 @@ void main() {
 
         test(
           'when you start a chat in the reviewer role on Codex, '
-          'then its launch passes no settings, and keeps the connectors in.',
+          'then its launch passes no settings, turns dataviz and pdf off in its skills config and its apps off, and denies no tool.',
+          () async {
+            final run = runOf(
+              world.core,
+              (await _launchIn(
+                world,
+                'reviewer',
+                kind: AgentKind.codex,
+              )).chatId,
+            );
+
+            final argv = (run['argv']! as List).cast<String>();
+            expect(
+              [
+                argv.contains('--settings'),
+                [
+                  for (final arg in argv)
+                    if (arg.startsWith('skills.') ||
+                        arg.startsWith('features.') ||
+                        arg.contains('Workflow'))
+                      arg,
+                ],
+                (run['env']! as Map).containsKey('ENABLE_CLAUDEAI_MCP_SERVERS'),
+              ],
+              [
+                false,
+                [
+                  'skills.config=[{name="dataviz",enabled=false},'
+                      '{name="pdf",enabled=false}]',
+                  'features.apps=false',
+                ],
+                false,
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a server whose hooks\' folder holds no settings yet, and a reviewer role on Codex leaving out dataviz,',
+      () {
+        late ChatWorld world;
+
+        setUpAll(() async {
+          final hooks = await Directory.systemTemp.createTemp('hooks.');
+          addTearDown(() => hooks.delete(recursive: true));
+          final folder = await Directory.systemTemp.createTemp('roles.');
+          addTearDown(() => folder.delete(recursive: true));
+          await File('${folder.path}/reviewer.md').writeAsString(
+            '---\nagent: codex\nskills-off: dataviz\n---\nYou review.\n',
+          );
+          world = await ChatWorld.start(
+            sessionBuilder,
+            hooksDirectory: hooks.path,
+            roles: Roles(directory: folder.path),
+          );
+        });
+
+        test(
+          'when you start a chat in the reviewer role on Codex, '
+          'then its launch turns dataviz off all the same, as Codex reads no hooks\' settings.',
           () async {
             final run = runOf(
               world.core,
@@ -172,11 +234,8 @@ void main() {
             );
 
             expect(
-              [
-                (run['argv']! as List).contains('--settings'),
-                (run['env']! as Map).containsKey('ENABLE_CLAUDEAI_MCP_SERVERS'),
-              ],
-              [false, false],
+              (run['argv']! as List).cast<String>(),
+              contains('skills.config=[{name="dataviz",enabled=false}]'),
             );
           },
         );

@@ -158,30 +158,201 @@ void main() {
     },
   );
 
+  group(
+    'Given Codex for chat 3 on gpt-6-luna at high effort with approval never, resuming thread t-124, in a role leaving out the skills dataviz and pdf, Workflow, the connectors, and the features plugins, image_generation and multi_agent, and the hooks\' settings,',
+    () {
+      group('when its recipe is built,', () {
+        late LaunchRecipe recipe;
+
+        setUpAll(() {
+          recipe = LaunchRecipe.forAgent(
+            kind: AgentKind.codex,
+            chatId: 3,
+            hooksDirectory: '/srv/ruddr/hooks',
+            model: 'gpt-6-luna',
+            effort: 'high',
+            permissionMode: 'never',
+            session: 't-124',
+            leftOut: LeftOut.of(
+              AgentRole(
+                name: 'reviewer',
+                agent: AgentKind.codex,
+                skillsOff: ['dataviz', 'pdf'],
+                toolsOff: ['Workflow'],
+                connectorsOff: true,
+                featuresOff: ['plugins', 'image_generation', 'multi_agent'],
+              ),
+              AgentKind.codex,
+            ),
+            hooksSettings: const {'statusLine': <String, Object?>{}},
+          );
+        });
+
+        test(
+          'then argv turns dataviz and pdf off in its skills config, then its apps and each feature off, before its resume.',
+          () {
+            expect(recipe.argv.skip(3), [
+              'codex',
+              '--no-daemon',
+              '-c',
+              'check_for_update_on_startup=false',
+              '-m',
+              'gpt-6-luna',
+              '-c',
+              'model_reasoning_effort=high',
+              '-a',
+              'never',
+              '-c',
+              'skills.config=[{name="dataviz",enabled=false},'
+                  '{name="pdf",enabled=false}]',
+              '-c',
+              'features.apps=false',
+              '-c',
+              'features.plugins=false',
+              '-c',
+              'features.image_generation=false',
+              '-c',
+              'features.multi_agent=false',
+              'resume',
+              't-124',
+            ]);
+          },
+        );
+
+        test(
+          'then its environment is any Codex chat\'s, the connectors\' variable Claude\'s alone.',
+          () {
+            expect(recipe.env, {
+              'RUDDR_AGENT': '1',
+              'RUDDR_HOOKS': '/srv/ruddr/hooks',
+            });
+          },
+        );
+
+        test(
+          'then the model, effort and approval read from its argv are gpt-6-luna, high and never.',
+          () {
+            final choices = LaunchRecipe.choicesIn(
+              AgentKind.codex,
+              recipe.argv,
+            );
+
+            expect(
+              (choices.model, choices.effort, choices.permissionMode),
+              ('gpt-6-luna', 'high', 'never'),
+            );
+          },
+        );
+      });
+    },
+  );
+
   test(
-    'Given Codex for chat 3, given what a role leaves out, and the hooks\' settings, '
+    'Given Codex for chat 3 leaving out the skill dataviz alone, '
     'when its recipe is built, '
-    'then its argv and environment are any Codex chat\'s.',
+    'then argv ends turning dataviz off in its skills config.',
     () {
       final recipe = LaunchRecipe.forAgent(
         kind: AgentKind.codex,
         chatId: 3,
         hooksDirectory: '/srv/ruddr/hooks',
-        leftOut: const LeftOut(
-          skills: ['dataviz'],
-          tools: ['Workflow'],
-          connectors: true,
-        ),
-        hooksSettings: const {'statusLine': <String, Object?>{}},
+        leftOut: const LeftOut(skills: ['dataviz']),
+      );
+
+      expect(recipe.argv.sublist(7), [
+        '-c',
+        'skills.config=[{name="dataviz",enabled=false}]',
+      ]);
+    },
+  );
+
+  test(
+    'Given Codex for chat 3 leaving out the connectors alone, '
+    'when its recipe is built, '
+    'then argv ends turning its apps off.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        leftOut: const LeftOut(connectors: true),
+      );
+
+      expect(recipe.argv.sublist(7), ['-c', 'features.apps=false']);
+    },
+  );
+
+  test(
+    'Given Codex for chat 3 leaving out the feature plugins alone, '
+    'when its recipe is built, '
+    'then argv ends turning plugins off.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        leftOut: const LeftOut(features: ['plugins']),
+      );
+
+      expect(recipe.argv.sublist(7), ['-c', 'features.plugins=false']);
+    },
+  );
+
+  test(
+    'Given Codex for chat 3 leaving out a skill named my "best" skill, '
+    'when its recipe is built, '
+    'then its skills config names it as a TOML string.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        leftOut: const LeftOut(skills: ['my "best" skill']),
       );
 
       expect(
-        [recipe.argv.skip(3), recipe.env],
-        [
-          ['codex', '--no-daemon', '-c', 'check_for_update_on_startup=false'],
-          {'RUDDR_AGENT': '1', 'RUDDR_HOOKS': '/srv/ruddr/hooks'},
-        ],
+        recipe.argv.last,
+        r'skills.config=[{name="my \"best\" skill",enabled=false}]',
       );
+    },
+  );
+
+  test(
+    'Given Codex for chat 3 on gpt-6-luna at high effort with approval never, resuming thread t-124, in a role that leaves out nothing, '
+    'when its recipe is built, '
+    'then argv is a Codex launch\'s as it was before a role could leave anything out.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'gpt-6-luna',
+        effort: 'high',
+        permissionMode: 'never',
+        session: 't-124',
+        leftOut: LeftOut.of(
+          AgentRole(name: 'reviewer', agent: AgentKind.codex),
+          AgentKind.codex,
+        ),
+      );
+
+      expect(recipe.argv, [
+        '/bin/bash',
+        '-lic',
+        r'exec "$0" "$@"',
+        'codex',
+        '--no-daemon',
+        '-c',
+        'check_for_update_on_startup=false',
+        '-m',
+        'gpt-6-luna',
+        '-c',
+        'model_reasoning_effort=high',
+        '-a',
+        'never',
+        'resume',
+        't-124',
+      ]);
     },
   );
 

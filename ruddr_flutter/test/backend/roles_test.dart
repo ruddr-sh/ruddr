@@ -38,9 +38,9 @@ void main() {
   );
 
   test(
-    "Given the server's implementer, whose file leaves out pdf, Workflow and the connectors, "
+    "Given the server's implementer, whose file leaves out pdf, Workflow, the connectors, and the features plugins and image_generation, "
     'when the app reads it and writes its duplicate, implementer-copy, as Roles and teams does, '
-    'then what it sends the server leaves out the same three.',
+    'then what it sends the server leaves out the same four.',
     () async {
       final api = FakeApi()
         ..roleTemplate = wire.RoleTemplate(
@@ -52,6 +52,7 @@ void main() {
             skillsOff: ['pdf'],
             toolsOff: ['Workflow'],
             connectorsOff: true,
+            featuresOff: ['plugins', 'image_generation'],
           ),
           body: 'You implement the task.',
         );
@@ -71,12 +72,19 @@ void main() {
 
       final sent = (api.calls.last[1]! as wire.RoleTemplate).role;
       expect(
-        [sent.name, sent.skillsOff, sent.toolsOff, sent.connectorsOff],
+        [
+          sent.name,
+          sent.skillsOff,
+          sent.toolsOff,
+          sent.connectorsOff,
+          sent.featuresOff,
+        ],
         [
           'implementer-copy',
           ['pdf'],
           ['Workflow'],
           true,
+          ['plugins', 'image_generation'],
         ],
       );
     },
