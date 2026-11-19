@@ -1146,13 +1146,18 @@ class BackButtonGhost extends ConsumerWidget {
 /// A decision's ‹ in the side panel, in its header, its history's or a
 /// version's: Back to Decisions, which leaves it for its chat's decisions
 /// from any of them (navigation.md, *‹ goes up one level*; A79, L115),
-/// where Escape goes up one level at a time. With no list to go back to,
-/// [step], the panel's Back up one level, its tip saying where, or none.
+/// where Escape goes up one level at a time; given the window, it first
+/// brings the panel back to its width, the decision still showing (L167).
+/// With no list to go back to, [step], the panel's Back up one level, its
+/// tip saying where, or none.
 Widget? decisionBackOf(WidgetRef ref, {String? step}) {
   if (ref.watch(decisionsBackProvider) != null) {
     return BackButtonGhost(
       label: 'Back to Decisions',
-      onPressed: ref.read(sidePanelProvider.notifier).backToDecisions,
+      onPressed: () {
+        final panel = ref.read(sidePanelProvider.notifier);
+        panel.collapseOr(panel.backToDecisions);
+      },
     );
   }
   return step == null ? null : BackButtonGhost(label: step);

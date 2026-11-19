@@ -1608,7 +1608,7 @@ class _PagesShows extends ConsumerWidget {
               shows: shown.pageShows,
               goes: shown.pageGoes,
               active: active,
-              onBack: pagesBack ? panel.leave : null,
+              onBack: pagesBack ? () => panel.collapseOr(panel.leave) : null,
             ),
           ),
         (final page?, _) => KeyedSubtree(
@@ -1622,8 +1622,8 @@ class _PagesShows extends ConsumerWidget {
             goes: shown.pageGoes,
             active: active,
             // A page's ‹ leaves it from any depth, where Escape steps
-            // (L115).
-            onBack: pagesBack ? panel.leave : null,
+            // (L115), once the panel is back to its width (L167).
+            onBack: pagesBack ? () => panel.collapseOr(panel.leave) : null,
             spot: shown.spot,
           ),
         ),
@@ -1835,7 +1835,9 @@ class _PanelHead extends ConsumerWidget {
                     alone: alone,
                     // A new page alone has no page to leave: Escape gives
                     // the panel back.
-                    onPages: pagesBack && !alone ? panel.leave : null,
+                    onPages: pagesBack && !alone
+                        ? () => panel.collapseOr(panel.leave)
+                        : null,
                     // Alone, Expand or Collapse moves the panel with the
                     // field still open, which a click anywhere else
                     // closes, giving the panel back.

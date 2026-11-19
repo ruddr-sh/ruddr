@@ -183,7 +183,7 @@ void main() {
 
       testWidgets(
         "when P8's Open decision is clicked, the panel is given the window, P8's thread column opens and Escape is pressed, "
-        "then the panel lists Design pages' decisions, still given the window.",
+        'then the panel is back to its width, P8 still showing.',
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openP8FromItsCard(tester);
@@ -199,11 +199,12 @@ void main() {
 
           await pressEscape(tester);
 
-          expect(decisionsList, findsOneWidget);
+          expect(find.byType(DecisionPane), findsOneWidget);
+          expect(decisionsList, findsNothing);
           expect(
             find.descendant(
               of: sidePanel,
-              matching: find.bySemanticsLabel('Collapse'),
+              matching: find.bySemanticsLabel('Expand'),
             ),
             findsOneWidget,
           );
@@ -359,7 +360,7 @@ void main() {
 
       testWidgets(
         "when P9 opens in the margin beside its page given the window, as wide as a full-HD screen's, and the page bar's back arrow is clicked, "
-        "then the panel lists Design pages' pages in the page's place, still given the window.",
+        'then the panel is back to its width, the page still showing.',
         (tester) async {
           await startWithPage(
             tester,
@@ -379,12 +380,12 @@ void main() {
           await tester.tap(pageBarBack);
           await letPageSettle(tester);
 
-          expect(find.byType(ChatPagesList), findsOneWidget);
-          expect(find.byType(PagePane), findsNothing);
+          expect(find.byType(PagePane), findsOneWidget);
+          expect(find.byType(ChatPagesList), findsNothing);
           expect(
             find.descendant(
               of: sidePanel,
-              matching: find.bySemanticsLabel('Collapse'),
+              matching: find.bySemanticsLabel('Expand'),
             ),
             findsOneWidget,
           );
@@ -657,16 +658,21 @@ void main() {
 
       testWidgets(
         'when the panel is given the window, over the state, and Escape is pressed, '
-        "then the panel lists Design pages' decisions in P8's place.",
+        'then the panel is back to its width, P8 still showing.',
         (tester) async {
           await openP8AndThenTheState(tester);
           await givePanelTheWindow(tester);
 
           await pressEscape(tester);
 
+          expect(find.byType(DecisionPane), findsOneWidget);
+          expect(decisionsList, findsNothing);
           expect(
-            tester.widget<ChatDecisions>(decisionsList).chat,
-            PagesPage.chat.id,
+            find.descendant(
+              of: sidePanel,
+              matching: find.bySemanticsLabel('Expand'),
+            ),
+            findsOneWidget,
           );
         },
       );

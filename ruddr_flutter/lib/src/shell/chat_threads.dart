@@ -1749,7 +1749,9 @@ class ThreadWhole extends HookConsumerWidget {
                   spacing: 8,
                   children: [
                     BackToThreads(
-                      onTap: () => panel.openThread(chat, thread.id),
+                      onTap: () => panel.collapseOr(
+                        () => panel.openThread(chat, thread.id),
+                      ),
                     ),
                     Expanded(
                       child: Align(

@@ -1043,14 +1043,21 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// question or a focused thread in the margin to its cards, the cards to
   /// the page, and the page, as a web page, to its chat's pages; and a
   /// list, or what has none to go back to, to the chat, the panel closing
-  /// as ✕ closes it.
+  /// as ✕ closes it. Expanded, a step that would take away what it shows
+  /// (the decision, the page, the thread given the whole panel or its card,
+  /// a list) first brings the panel back to its width, keeping it, as its ‹
+  /// does ([collapseOr]; shell.md, *Expand the panel*; L167); a step inside
+  /// it (a version, the history, the margin and what it focuses) stays
+  /// expanded.
   void up() {
     final shown = state;
     if (!shown.open) return;
     switch (shown.shows) {
       case PanelKind.decisions when shown.decision != null:
         if (shown.page != PanelPage.decision) return back();
-        if (!backToDecisions()) close();
+        collapseOr(() {
+          if (!backToDecisions()) close();
+        });
       case PanelKind.pages when shown.agentPage != null:
         switch (pageUpOf(shown.pageShows, threads: shown.pageThreads)) {
           case PageUp.toThreads:
@@ -1058,24 +1065,28 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           case PageUp.toPage:
             closePageThreads();
           case PageUp.toPages:
-            if (!backToPages()) close();
+            collapseOr(() {
+              if (!backToPages()) close();
+            });
         }
       case PanelKind.pages when shown.webPage != null:
-        if (!backToPages()) close();
+        collapseOr(() {
+          if (!backToPages()) close();
+        });
       // ‹ Threads and Escape go up one level: a thread given the whole
       // panel back into its card, a card back among the others
       // (threads.md).
       case PanelKind.threads:
         switch (shown.threadShows) {
           case ThreadFocus(:final thread, panel: true):
-            showThreads(ThreadFocus(thread));
+            collapseOr(() => showThreads(ThreadFocus(thread)));
           case ThreadFocus() || ThreadReply():
-            showThreads(const ThreadList());
+            collapseOr(() => showThreads(const ThreadList()));
           case ThreadList():
-            close();
+            collapseOr(close);
         }
       case _:
-        close();
+        collapseOr(close);
     }
   }
 
@@ -1151,6 +1162,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Docks the panel beside the chat again.
   void collapse() => _panel = state._showing(expanded: false);
+
+  /// What a ‹ or Escape that would take away what the panel shows does:
+  /// expanded, it first brings the panel back to its width, keeping what it
+  /// shows, as Collapse does; at its width, [go] (shell.md, *Expand the
+  /// panel*; L167; the owner, 2026-11-19: "the back button should first
+  /// return to non-expanded mode"). A step inside what it shows calls none.
+  void collapseOr(VoidCallback go) {
+    if (state.open && state.expanded) return collapse();
+    go();
+  }
 
   /// Opens the expanded decision's thread column, or closes it.
   void toggleThread() => _panel = state._showing(thread: !state.thread);

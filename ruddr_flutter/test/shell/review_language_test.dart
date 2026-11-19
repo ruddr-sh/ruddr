@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewHeadRow;
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -740,7 +741,7 @@ void main() {
 
       testWidgets(
         'when model on line 42 is clicked with Ctrl held, picker_test.dart is picked, and Esc is pressed, '
-        'then the review goes, the definition left behind with the picker taking no Esc.',
+        'then the panel is back to its width, the review still showing, the definition left behind with the picker taking no Esc.',
         (tester) async {
           await openPicker(tester, backend);
           await ctrlClickWord(tester, line42, 'model');
@@ -750,7 +751,19 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
 
-          expect(theReview, findsNothing);
+          expect(
+            (
+              review: theReview.evaluate().length,
+              atItsWidth: find
+                  .descendant(
+                    of: find.byType(SidePanelView),
+                    matching: find.bySemanticsLabel('Expand'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (review: 1, atItsWidth: 1),
+          );
         },
       );
 
