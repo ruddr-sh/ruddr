@@ -29,7 +29,9 @@ import 'outside_sessions.dart';
 /// Orca's worktrees are kept as last read, as its CLI takes seconds to
 /// answer and Bring in never waits on it (S123): read in the background
 /// from the server's start ([readWorktrees]), and again when a listing
-/// finds them more than [worktreesFor] old.
+/// finds them more than [worktreesFor] old. New project's folders are kept
+/// so too (S126), read from the start ([readFolders]) and again at each
+/// listing.
 final class FoundAgents {
   FoundAgents({
     required this.agents,
@@ -43,6 +45,17 @@ final class FoundAgents {
       this.orca.list,
       initial: const {},
       maxAge: worktreesFor,
+    );
+    _folders = LastRead(_readFolders, initial: const [], maxAge: Duration.zero);
+    projects?.made.listen(
+      (made) => _folders.edit(
+        (kept) => [
+          for (final each in kept)
+            if (!each.tops.contains(made.project.folder) &&
+                !each.remotes.any(made.clonesName.contains))
+              each,
+        ],
+      ),
     );
   }
 
@@ -58,6 +71,11 @@ final class FoundAgents {
   /// Orca's worktrees as last read, none before the first read ends.
   late final LastRead<Map<String, String>> _worktrees;
 
+  /// New project's folders as last read, each with the main tops and the
+  /// remotes of the repositories it stands for; none before the first read
+  /// ends.
+  late final LastRead<List<_Folder>> _folders;
+
   /// How long Orca's worktrees as read stand before a listing reads them
   /// again.
   static const worktreesFor = Duration(minutes: 1);
@@ -69,7 +87,10 @@ final class FoundAgents {
   /// then the latest written. While the server starts, it waits for the
   /// chat rows and hc's first snapshot, as [AgentService.sessions] does.
   /// Orca's worktrees are as last read, and never waited on.
-  Future<List<FoundRepository>> list() => _list(places: true);
+  Future<List<FoundRepository>> list() async => [
+    for (final (:repository, tops: _, remotes: _) in await _list(places: true))
+      repository,
+  ];
 
   /// Reads Orca's worktrees again, or joins the read that runs, and ends
   /// with it: the server's start reads them in the background.
@@ -79,16 +100,45 @@ final class FoundAgents {
   /// repositories [list] finds with no project yet, each by its name and
   /// its folder, in [list]'s order; a folder in no repository is left out,
   /// for Another folder…. Where the running ones run isn't read.
+  ///
+  /// They come at once (S126; agents.md, They come at once): as the last
+  /// read found them, while each listing starts a read in the background,
+  /// one at a time, whose folders replace them as it ends. Before the
+  /// first read ended, a listing waits for it. A project made, by New
+  /// project or a chat's start, leaves out at once the folder that stands
+  /// for its repository, the repository's own or that of a clone of it
+  /// [list] stands it with, and each folder of a clone of it, as the
+  /// project then holds them; the read that runs then leaves them out too.
   Future<List<ProjectFolder>> folders() async => [
-    for (final repository in await _list(places: false))
+    for (final (:folder, tops: _, remotes: _) in await _folders.kept()) folder,
+  ];
+
+  /// Reads New project's folders again, or joins the read that runs, and
+  /// ends with it: the server's start reads them in the background.
+  Future<void> readFolders() => _folders.read();
+
+  /// New project's folders as [_list] finds them now.
+  Future<List<_Folder>> _readFolders() async => [
+    for (final (:repository, :tops, :remotes) in await _list(places: false))
       if (repository.projectId == null &&
           repository.agents.first.via != FoundVia.folder)
-        ProjectFolder(name: repository.name, folder: repository.folder),
+        (
+          folder: ProjectFolder(
+            name: repository.name,
+            folder: repository.folder,
+          ),
+          tops: tops,
+          remotes: remotes,
+        ),
   ];
 
   /// [list], reading where the sessions run or are kept only with
-  /// [places].
-  Future<List<FoundRepository>> _list({required bool places}) async {
+  /// [places]; each repository with the main tops of the repositories its
+  /// sessions are in, and their remotes for one of no project.
+  Future<
+    List<({FoundRepository repository, Set<String> tops, Set<String> remotes})>
+  >
+  _list({required bool places}) async {
     await agents.untilRead();
     final held = await agents.heldSessions();
     final sessions = [
@@ -122,16 +172,16 @@ final class FoundAgents {
     // with, or whose folder is a remote of the other's, as a local clone's
     // is: joined by their common git folders.
     final joined = _Joined();
+    final remotesFor = <String, Set<String>>{};
     final keysOf = <String, Set<String>>{};
     for (final folder in folders) {
       final repository = repositoryOf[folder];
       if (repository == null || projectOf[folder] != null) continue;
       final gitDir = repository.gitDir;
       if (keysOf.containsKey(gitDir)) continue;
-      keysOf[gitDir] = {
-        repository.top,
-        ...await repositories.remotesOf(repository.top),
-      };
+      final remotes = await repositories.remotesOf(repository.top);
+      remotesFor[gitDir] = remotes;
+      keysOf[gitDir] = {repository.top, ...remotes};
       joined.add(gitDir);
     }
     final byKey = <String, String>{};
@@ -198,22 +248,32 @@ final class FoundAgents {
       };
       final group = groups[key] ??= _Group(name, groupFolder, projectId);
       group.agents.add(_agentOf(session, via, runs, codexHeld, where));
+      if (repository != null) {
+        group.tops.add(repository.top);
+        group.remotes.addAll(remotesFor[repository.gitDir] ?? const {});
+      }
     }
     final listed = [
       for (final group in groups.values)
-        FoundRepository(
-          name: group.name,
-          folder: group.folder,
-          projectId: group.projectId,
-          agents: group.agents..sort(_byRunningThenLatest),
+        (
+          repository: FoundRepository(
+            name: group.name,
+            folder: group.folder,
+            projectId: group.projectId,
+            agents: group.agents..sort(_byRunningThenLatest),
+          ),
+          tops: group.tops,
+          remotes: group.remotes,
         ),
     ];
     listed.sort((a, b) {
-      final running = _runs(b.agents.first) - _runs(a.agents.first);
-      if (running != 0) return running;
-      return b.agents.first.lastActivityAt.compareTo(
-        a.agents.first.lastActivityAt,
+      final (first, second) = (
+        a.repository.agents.first,
+        b.repository.agents.first,
       );
+      final running = _runs(second) - _runs(first);
+      if (running != 0) return running;
+      return second.lastActivityAt.compareTo(first.lastActivityAt);
     });
     return listed;
   }
@@ -362,7 +422,23 @@ final class _Group {
   final String folder;
   final int? projectId;
   final agents = <FoundAgent>[];
+
+  /// The main tops of the repositories its sessions are in.
+  final tops = <String>{};
+
+  /// Their remotes, for a group of no project.
+  final remotes = <String>{};
 }
+
+/// One of New project's folders, with the main tops and the remotes of the
+/// repositories it stands for: a project made of one of them leaves it out,
+/// and so does a project one of them is a clone of, whose folder or remote
+/// one of the remotes names (S126, S100).
+typedef _Folder = ({
+  ProjectFolder folder,
+  Set<String> tops,
+  Set<String> remotes,
+});
 
 /// Sets joined into one, by a member each: the repositories that are
 /// clones of one another.

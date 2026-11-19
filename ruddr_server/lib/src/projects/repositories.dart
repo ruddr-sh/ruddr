@@ -9,7 +9,9 @@ typedef Repository = ({String gitDir, String top, String worktree});
 /// What git says of folders' repositories (SPEC §19; S100): which one a
 /// folder is in, and the remotes by which a clone finds the repository it
 /// was cloned from. Read with [git] in [environment]; nothing is written.
-final class Repositories {
+///
+/// A test may answer for git in its place, as FoundAgents takes any.
+interface class Repositories {
   Repositories({
     this.git = 'git',
     this.environment,

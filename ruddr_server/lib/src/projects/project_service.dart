@@ -9,6 +9,12 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import 'repositories.dart';
 
+/// A project as it's made (S126; [ProjectService.made]), and what a
+/// clone's remotes name when it's a clone of the project's repository
+/// (S100): the project's folder and its repository's remotes, none outside
+/// git.
+typedef MadeProject = ({Project project, Set<String> clonesName});
+
 /// The projects and their notes (SPEC §6, §19).
 ///
 /// A project is a folder its chats run in. A chat in a git repository
@@ -67,6 +73,13 @@ final class ProjectService {
   /// Each project made and each colour picked, told to [watch]'s listeners
   /// as it's kept.
   final _changes = StreamController<ProjectEvent>.broadcast(sync: true);
+
+  /// Each project made, by New project or a chat's start, told at once as
+  /// it's kept, before the call that made it answers (S126): New project's
+  /// folders leave it out from then on (`FoundAgents.folders`), its
+  /// clones' too.
+  Stream<MadeProject> get made => _made.stream;
+  final _made = StreamController<MadeProject>.broadcast(sync: true);
 
   /// How many folders [complete] answers at most.
   static const completions = 30;
@@ -305,8 +318,17 @@ final class ProjectService {
       }
       // A clone, where its remote's repository is (S100; agents.md, By
       // repository): the project whose repository it was cloned from.
-      if (await _cloneOf(top) case final project?) return project.id!;
-      return make ? _make(top, gitDir: gitDir, name: name, color: color) : null;
+      final remotes = await repositories.remotesOf(top);
+      if (await _cloneOf(remotes) case final project?) return project.id!;
+      return make
+          ? _make(
+              top,
+              gitDir: gitDir,
+              remotes: remotes,
+              name: name,
+              color: color,
+            )
+          : null;
     }
     Project? holder;
     for (final project in _projects) {
@@ -319,14 +341,13 @@ final class ProjectService {
         (make ? await _make(folder, name: name, color: color) : null);
   }
 
-  /// The project whose repository the repository at [top] was cloned from,
-  /// or from whose remote both were (S100): one of [top]'s remotes names
+  /// The project whose repository a repository of [remotes] was cloned
+  /// from, or from whose remote both were (S100): one of [remotes] names
   /// the project's folder, or one of its remotes. The earliest project
   /// first; none for a repository with no remote. A project made of a
   /// folder in no repository counts once its folder is a repository's top
   /// (S106), which it then keeps as its own.
-  Future<Project?> _cloneOf(String top) async {
-    final remotes = await repositories.remotesOf(top);
+  Future<Project?> _cloneOf(Set<String> remotes) async {
     if (remotes.isEmpty) return null;
     for (var project in [..._projects]) {
       if (project.gitDir == null) {
@@ -394,11 +415,12 @@ final class ProjectService {
   final _remotes = <int, ({String? stamp, Set<String> keys})>{};
 
   /// A new project of [folder], named [name], or after the folder when
-  /// that's blank or none, in [color] or none; told to [watch]'s
-  /// listeners once kept.
+  /// that's blank or none, in [color] or none, its repository's [remotes]
+  /// for one in git; told to [made] and [watch]'s listeners once kept.
   Future<int> _make(
     String folder, {
     String? gitDir,
+    Set<String> remotes = const {},
     String? name,
     String? color,
   }) async {
@@ -425,6 +447,10 @@ final class ProjectService {
     );
     _projects.add(project);
     _log('made project ${project.id}, $named, of $folder');
+    _made.add((
+      project: project,
+      clonesName: gitDir == null ? const {} : {folder, ...remotes},
+    ));
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
