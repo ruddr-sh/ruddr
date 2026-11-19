@@ -428,6 +428,17 @@ abstract final class StatePage {
     steps: [step(UnitStepKind.added, 9, 35, 'coordinator')],
   );
 
+  /// A unit up next whose title is long, as this repository's A110 is
+  /// (L166): its block, as a bar, cuts it short.
+  static final cardsAroundUnit = unit(
+    'A110',
+    'A card opens around your pointer, and the cards settle only once it '
+        "leaves: the threads' panel and a page's margin",
+    status: UnitStatus.queued,
+    place: 1,
+    steps: [step(UnitStepKind.added, 12, 7, 'coordinator')],
+  );
+
   /// Retry backoff's item, done as its unit landed.
   static final retryToday = StateBlock(
     id: 'backoff',

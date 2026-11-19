@@ -205,13 +205,12 @@ void main() {
           [
             for (final words in [
               'Crash on an empty table',
-              'a fix',
-              'In review',
+              'In review · a fix',
               "First in the reviewer's order",
             ])
               onCard(find.text(words)).evaluate().length,
           ],
-          [1, 1, 1, 1],
+          [1, 1, 1],
         );
       },
     );

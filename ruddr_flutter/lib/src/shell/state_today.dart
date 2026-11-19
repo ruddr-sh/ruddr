@@ -737,6 +737,24 @@ class _NextLook {
   );
 }
 
+/// How tall a line of words in [style] is drawn under [context].
+double _lineOf(BuildContext context, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: ' ',
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  try {
+    return painter.height;
+  } finally {
+    painter.dispose();
+  }
+}
+
 Duration _minutes(double minutes) =>
     Duration(microseconds: (minutes * 60e6).round());
 
@@ -1473,8 +1491,11 @@ String unitStatusWords(StateUnit unit, DateTime now) {
 }
 
 /// A unit's card, as a rest on its bar, its block or its mark shows it
-/// (design page 8's `.qcard`): its marker, its title and its kind, where it
-/// stands, and its place in its member's order while it waits there. As
+/// (design page 8's `.qcard`): its marker and its title whole, wrapped over
+/// as many lines as it takes, where it stands and its kind, and its place
+/// in its member's order while it waits there. It keeps its width and
+/// grows down, or opens over what it's of where there's no room under it
+/// (L166). As
 /// the phone's sheet, its words are at the phone's sizes, and its item's
 /// [history] follows them, as a click opens it on the desktop.
 class UnitCard extends StatelessWidget {
@@ -1507,43 +1528,47 @@ class UnitCard extends StatelessWidget {
     final sheet = Popover.inSheet(context);
     final stands = unitStatusWords(unit, now);
     final history = this.history;
+    final kind = unit.kind == StateKind.feature ? 'a feature' : 'a fix';
     return PopPanel(
       width: width,
       children: [
-        Row(
-          spacing: _gap,
-          children: [
-            StateMarker(kind: unit.kind, stand: _standOf(unit)),
-            Expanded(
-              child: Text(
-                unit.title,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: sheet ? SheetSizes.words : FontSizes.s,
-                  fontWeight: sheet ? FontWeight.w600 : FontWeight.w500,
-                  color: palette.ink,
+        // The title whole, over as many lines as it takes: it's where a
+        // bar cut short can be read (L166). Its marker stands level with
+        // its first line.
+        Builder(
+          builder: (context) {
+            final style = TextStyle(
+              fontSize: sheet ? SheetSizes.words : FontSizes.s,
+              fontWeight: sheet ? FontWeight.w600 : FontWeight.w500,
+              color: palette.ink,
+            );
+            final rise = (_lineOf(context, style) - StateMarker.size) / 2;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: _gap,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: math.max(0, rise)),
+                  child: StateMarker(kind: unit.kind, stand: _standOf(unit)),
                 ),
-              ),
-            ),
-            Text(
-              unit.kind == StateKind.feature ? 'a feature' : 'a fix',
-              style: TextStyle(
-                fontSize: sheet ? 13 : FontSizes.xs,
-                color: palette.ink3,
-              ),
-            ),
-          ],
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: math.max(0, -rise)),
+                    child: Text(unit.title, style: style),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        if (stands.isNotEmpty)
-          Text(
-            stands,
-            style: TextStyle(
-              fontSize: sheet ? 13.5 : FontSizes.s,
-              color: palette.ink3,
-            ),
+        // Where it stands, then its kind: "Up next · a feature".
+        Text(
+          stands.isEmpty ? kind : '$stands · $kind',
+          style: TextStyle(
+            fontSize: sheet ? 13.5 : FontSizes.s,
+            color: palette.ink3,
           ),
+        ),
         if (place case final place?)
           Text(
             place,
@@ -1574,6 +1599,9 @@ Widget _ofUnit({
   required Widget child,
 }) => Popover(
   hover: true,
+  // Its card grows down with its title, and over it near the window's foot
+  // (L166).
+  orAbove: true,
   anchor: (context, toggle) {
     final sheet = FormFactor.of(context) == FormFactor.phone;
     return TouchTarget(

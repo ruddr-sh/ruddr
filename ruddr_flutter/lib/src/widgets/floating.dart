@@ -67,8 +67,8 @@ abstract class FloatPlace {
   Size room(Rect anchor, Size window, double margin);
 
   /// Where what floats, [size] large, stands at its anchor at [anchor], in a
-  /// [window] that large.
-  Offset at(Rect anchor, Size size, Size window);
+  /// [window] that large, [margin] kept to its edges.
+  Offset at(Rect anchor, Size size, Size window, double margin);
 
   /// The anchor's corner what floats stands at, which it grows from.
   Offset home(Rect anchor);
@@ -88,7 +88,7 @@ class FloatBeside extends FloatPlace {
   );
 
   @override
-  Offset at(Rect anchor, Size size, Size window) =>
+  Offset at(Rect anchor, Size size, Size window, double margin) =>
       Offset(anchor.right + gap, anchor.top);
 
   @override
@@ -105,13 +105,15 @@ class FloatBeside extends FloatPlace {
 /// of the anchor's, or with [toEnd] its right edge [outdent] right of the
 /// anchor's, no taller than the room down to [gap] over [foot] (the
 /// keyboard's top, or the system's bar at the screen's foot) or the window's
-/// margin, whichever is higher. What doesn't fit scrolls (MenuPanel).
+/// margin, whichever is higher. What doesn't fit scrolls (MenuPanel), or
+/// with [orAbove] stands over the anchor.
 class FloatBelow extends FloatPlace {
   const FloatBelow({
     required this.gap,
     this.outdent = 0,
     this.foot = double.infinity,
     this.toEnd = false,
+    this.orAbove = false,
   });
 
   final double gap;
@@ -123,20 +125,40 @@ class FloatBelow extends FloatPlace {
   /// bottom right corner then.
   final bool toEnd;
 
+  /// Whether, needing more room than there is under the anchor, it stands
+  /// [gap] over it instead, where there is more, as a unit's card over its
+  /// bar near the window's foot (L166). It grows from the corner of its
+  /// foot nearest the anchor's then.
+  final bool orAbove;
+
+  /// The room under the anchor.
+  double _below(Rect anchor, Size window, double margin) => math.max(
+    0,
+    math.min(foot - gap, window.height - margin) - (anchor.bottom + gap),
+  );
+
+  /// The room over the anchor.
+  double _above(Rect anchor, double margin) =>
+      math.max(0, anchor.top - gap - margin);
+
   @override
   Size room(Rect anchor, Size window, double margin) => Size(
     double.infinity,
-    math.max(
-      0,
-      math.min(foot - gap, window.height - margin) - (anchor.bottom + gap),
-    ),
+    orAbove
+        ? math.max(_below(anchor, window, margin), _above(anchor, margin))
+        : _below(anchor, window, margin),
   );
 
   @override
-  Offset at(Rect anchor, Size size, Size window) => Offset(
-    toEnd ? anchor.right + outdent - size.width : anchor.left - outdent,
-    anchor.bottom + gap,
-  );
+  Offset at(Rect anchor, Size size, Size window, double margin) {
+    final below = _below(anchor, window, margin);
+    final over =
+        orAbove && size.height > below && _above(anchor, margin) > below;
+    return Offset(
+      toEnd ? anchor.right + outdent - size.width : anchor.left - outdent,
+      over ? anchor.top - gap - size.height : anchor.bottom + gap,
+    );
+  }
 
   @override
   Offset home(Rect anchor) => toEnd ? anchor.bottomRight : anchor.bottomLeft;
@@ -147,10 +169,11 @@ class FloatBelow extends FloatPlace {
       other.gap == gap &&
       other.outdent == outdent &&
       other.foot == foot &&
-      other.toEnd == toEnd;
+      other.toEnd == toEnd &&
+      other.orAbove == orAbove;
 
   @override
-  int get hashCode => Object.hash(gap, outdent, foot, toEnd);
+  int get hashCode => Object.hash(gap, outdent, foot, toEnd, orAbove);
 }
 
 /// Stands what floats [gap] over its anchor, against the window's end, which
@@ -168,7 +191,7 @@ class FloatOverEnd extends FloatPlace {
       Size(double.infinity, math.max(0, anchor.top - gap - margin));
 
   @override
-  Offset at(Rect anchor, Size size, Size window) =>
+  Offset at(Rect anchor, Size size, Size window, double margin) =>
       Offset(window.width - size.width, anchor.top - gap - size.height);
 
   @override
@@ -201,7 +224,7 @@ class FloatAbove extends FloatPlace {
   );
 
   @override
-  Offset at(Rect anchor, Size size, Size window) =>
+  Offset at(Rect anchor, Size size, Size window, double margin) =>
       Offset(anchor.left, anchor.top - gap - size.height);
 
   @override
@@ -329,7 +352,7 @@ class _RenderFloat extends RenderShiftedBox {
       parentUsesSize: true,
     );
     final grown = child.size;
-    final at = _place.at(_anchor, grown, size);
+    final at = _place.at(_anchor, grown, size, _margin);
     final stands = Offset(
       _inside(at.dx, grown.width, size.width),
       _inside(at.dy, grown.height, size.height),

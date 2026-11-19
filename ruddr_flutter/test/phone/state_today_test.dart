@@ -205,7 +205,9 @@ void main() {
                   )
                   .evaluate()
                   .length,
-              inReview: onCard(find.text('In review')).evaluate().length,
+              inReview: onCard(
+                find.text('In review · a feature'),
+              ).evaluate().length,
               history: onCard(
                 find.text(
                   'Designed: per-field merges, as you chose',

@@ -498,13 +498,12 @@ void main() {
           [
             for (final words in [
               'Batch retries',
-              'a feature',
-              'Up next',
+              'Up next · a feature',
               "First in the implementer's order",
             ])
               onCard(find.text(words)).evaluate().length,
           ],
-          [1, 1, 1, 1],
+          [1, 1, 1],
         );
       },
     );
@@ -518,7 +517,7 @@ void main() {
         barOf('Conflict resolution', TodayWork.review).last,
       );
 
-      expect(onCard(find.text('In review')), findsOneWidget);
+      expect(onCard(find.text('In review · a feature')), findsOneWidget);
     });
 
     testWidgets("when the mouse rests on Retry backoff's landing, "
@@ -534,7 +533,7 @@ void main() {
         ),
       );
 
-      expect(onCard(find.text('Landed at 16:50')), findsOneWidget);
+      expect(onCard(find.text('Landed at 16:50 · a fix')), findsOneWidget);
     });
 
     testWidgets("when the mouse rests a second on Batch uploads' wait, "
@@ -1629,7 +1628,10 @@ void main() {
 
         await restMouseOn(tester, barOf('The repeat', TodayWork.wait));
 
-        expect(onCard(find.text('Parked, waits on you')), findsOneWidget);
+        expect(
+          onCard(find.text('Parked, waits on you · a feature')),
+          findsOneWidget,
+        );
       });
     },
   );

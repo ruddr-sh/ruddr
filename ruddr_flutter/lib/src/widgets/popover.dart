@@ -48,6 +48,7 @@ class Popover extends StatefulWidget {
     this.over = false,
     this.overLeft = false,
     this.toEnd = false,
+    this.orAbove = false,
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
@@ -65,6 +66,11 @@ class Popover extends StatefulWidget {
   /// control's, rather than its left, as under Reopen near the window's
   /// end: it grows from its top right corner then, and folds back into it.
   final bool toEnd;
+
+  /// Whether, needing more room than there is under the control, it floats
+  /// over it instead, where there is more, as a unit's card over its bar
+  /// near the window's foot (L166): it grows from its foot then.
+  final bool orAbove;
 
   /// Whether, on the desktop, it floats as a sheet instead, [sheetWidth]
   /// wide (app.css's `.sheet` over its `.scrim`): across the window's
@@ -526,6 +532,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         gap: widget.gap,
         outdent: widget.outdent,
         toEnd: widget.toEnd,
+        orAbove: widget.orAbove,
         foot:
             MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom -
