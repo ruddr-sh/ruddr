@@ -90,7 +90,8 @@ abstract class FoundAgent
   /// Whether it runs, and how: idle or busy for Claude, open for Codex.
   _iz4hbxke.SessionState state;
 
-  /// Where it runs, read from its process; null while it doesn't.
+  /// Where it runs, read from its process; while it doesn't, Orca for one
+  /// whose folder is in one of Orca's worktrees (S123), else null.
   _i1gq2s0s.FoundPlace? place;
 
   /// The place's own name: herdr's terminal's, Orca's worktree's.

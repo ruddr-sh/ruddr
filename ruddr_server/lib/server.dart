@@ -206,9 +206,11 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('team: $message'),
   );
   // Your sessions by repository, for the app's Bring in (S100): read from
-  // the agents' homes, git and Orca's CLI, never written.
+  // the agents' homes, git and Orca's CLI, never written. Orca's worktrees
+  // are read in the background from the start, so that Bring in never
+  // waits on its CLI (S123).
   if (agents.outside case final outside?) {
-    RuddrServices.found = FoundAgents(
+    final found = RuddrServices.found = FoundAgents(
       agents: agents,
       outside: outside,
       projects: projects,
@@ -216,6 +218,7 @@ Future<Serverpod> run(List<String> args) async {
         log: (message) => stderr.writeln('found: $message'),
       ),
     );
+    found.readWorktrees().ignore();
   }
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside

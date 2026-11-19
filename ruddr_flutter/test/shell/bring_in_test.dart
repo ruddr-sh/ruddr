@@ -943,6 +943,51 @@ void main() {
     expect(bringInShown, findsNothing);
   });
 
+  testWidgets(
+    "Given a first start, pebble_sync's Sync v2 running and one of its sessions not running in Orca's worktree radar, "
+    "when you click pebble_sync's 1 more, "
+    'then the one not running says Orca, worktree radar, and when it was last written.',
+    (tester) async {
+      await showBringInPage(
+        tester,
+        BringInPage.backend(
+          found: [
+            FoundRepository(
+              name: Projects.pebbleSync.name,
+              folder: Projects.pebbleSync.folder,
+              projectId: Projects.pebbleSync.id,
+              agents: [
+                BringInPage.syncV2,
+                FoundAgent(
+                  kind: AgentKind.claude,
+                  session: 'radar-layer',
+                  folder: '~/orca/worktrees/radar',
+                  via: FoundVia.worktree,
+                  title: 'Draw the radar layer',
+                  lastActivityAt: BringInPage.drawnAt.subtract(
+                    const Duration(days: 2),
+                  ),
+                  state: FoundState.notRunning,
+                  place: FoundPlace.orca,
+                  placeName: 'radar',
+                  seed: 'a7rd',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      await tester.tap(find.text('1 more'));
+      await letBringInCome(tester);
+
+      expect(
+        foundLineOf(tester, 'Draw the radar layer'),
+        'Claude · Orca, worktree radar · 2 days ago',
+      );
+    },
+  );
+
   group("Given chats at rest and page 17's sessions found,", () {
     late FakeBackend backend;
 

@@ -145,6 +145,8 @@ void main() {
               ]),
             ),
           );
+          // The server's start reads Orca's worktrees (S123).
+          await found.readWorktrees();
         });
 
         group('when they are listed twice,', () {

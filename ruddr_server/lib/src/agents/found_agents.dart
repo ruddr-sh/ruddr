@@ -8,6 +8,7 @@ import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import 'agent_service.dart';
 import 'agent_views.dart';
+import 'last_read.dart';
 import 'outside_sessions.dart';
 
 /// Your sessions, found where Claude and Codex keep them, by repository
@@ -21,7 +22,14 @@ import 'outside_sessions.dart';
 /// how it stands, idle or busy for Claude, open for Codex, and where it
 /// runs, read from its process: a terminal of herdr's, which hc runs and
 /// the app didn't launch; Codex Desktop, whose daemon holds the thread; an
-/// Orca worktree, as Orca's CLI lists them; else a terminal of yours.
+/// Orca worktree, as Orca's CLI lists them; else a terminal of yours. One
+/// that doesn't run says Orca too, by the worktree's name, when its folder
+/// is in one of Orca's worktrees (S123): Orca keeps it, running or not.
+///
+/// Orca's worktrees are kept as last read, as its CLI takes seconds to
+/// answer and Bring in never waits on it (S123): read in the background
+/// from the server's start ([readWorktrees]), and again when a listing
+/// finds them more than [worktreesFor] old.
 final class FoundAgents {
   FoundAgents({
     required this.agents,
@@ -30,7 +38,13 @@ final class FoundAgents {
     Repositories? repositories,
     OrcaWorktrees? orca,
   }) : repositories = repositories ?? projects?.repositories ?? Repositories(),
-       orca = orca ?? OrcaWorktrees();
+       orca = orca ?? OrcaWorktrees() {
+    _worktrees = LastRead(
+      this.orca.list,
+      initial: const {},
+      maxAge: worktreesFor,
+    );
+  }
 
   final AgentService agents;
   final OutsideSessions outside;
@@ -41,13 +55,25 @@ final class FoundAgents {
   final Repositories repositories;
   final OrcaWorktrees orca;
 
+  /// Orca's worktrees as last read, none before the first read ends.
+  late final LastRead<Map<String, String>> _worktrees;
+
+  /// How long Orca's worktrees as read stand before a listing reads them
+  /// again.
+  static const worktreesFor = Duration(minutes: 1);
+
   /// How many folders are asked of git at once.
   static const _gitAtOnce = 8;
 
   /// The repositories and their sessions, those with a running one first,
   /// then the latest written. While the server starts, it waits for the
   /// chat rows and hc's first snapshot, as [AgentService.sessions] does.
+  /// Orca's worktrees are as last read, and never waited on.
   Future<List<FoundRepository>> list() => _list(places: true);
+
+  /// Reads Orca's worktrees again, or joins the read that runs, and ends
+  /// with it: the server's start reads them in the background.
+  Future<void> readWorktrees() => _worktrees.read();
 
   /// New project's folders (S106; agents.md, A project of your own): the
   /// repositories [list] finds with no project yet, each by its name and
@@ -60,7 +86,8 @@ final class FoundAgents {
         ProjectFolder(name: repository.name, folder: repository.folder),
   ];
 
-  /// [list], reading where the running ones run only with [places].
+  /// [list], reading where the sessions run or are kept only with
+  /// [places].
   Future<List<FoundRepository>> _list({required bool places}) async {
     await agents.untilRead();
     final held = await agents.heldSessions();
@@ -131,13 +158,14 @@ final class FoundAgents {
       if (kept == null || top.compareTo(kept) < 0) mainOf[root] = top;
     }
 
-    // Where the running ones run, read only when one runs.
+    // herdr's terminals, read only when one runs; Orca's worktrees, where
+    // the others are kept too, as last read.
     final running =
         places &&
         sessions.any((session) => _pidsOf(session, runs, codexHeld).isNotEmpty);
     final where = (
       herdr: running ? await _herdrTerminals() : const <HcTerminal>[],
-      worktrees: running ? await orca.list() : const <String, String>{},
+      worktrees: places ? _worktrees.now : const <String, String>{},
     );
     final groups = <String, _Group>{};
     for (final session in sessions) {
@@ -205,7 +233,9 @@ final class FoundAgents {
             : SessionState.notRunning,
     };
     final pids = _pidsOf(session, runs, codexHeld);
-    final place = pids.isEmpty ? null : _placeOf(session, pids, places);
+    final place = pids.isEmpty
+        ? _keptIn(session, places)
+        : _placeOf(session, pids, places);
     return FoundAgent(
       kind: session.kind,
       session: session.id,
@@ -269,12 +299,21 @@ final class FoundAgents {
         )) {
       return (place: FoundPlace.codexDesktop, name: null);
     }
+    return _keptIn(session, places) ?? (place: FoundPlace.terminal, name: null);
+  }
+
+  /// The worktree of Orca's [session]'s folder is in, by that one's name;
+  /// null for none.
+  static ({FoundPlace place, String? name})? _keptIn(
+    OutsideSession session,
+    _Places places,
+  ) {
     for (final MapEntry(key: path, value: name) in places.worktrees.entries) {
       if (session.folder == path || session.folder.startsWith('$path/')) {
         return (place: FoundPlace.orca, name: name);
       }
     }
-    return (place: FoundPlace.terminal, name: null);
+    return null;
   }
 
   /// Whether the app launched [terminal]: it's a chat's.
@@ -311,7 +350,7 @@ final class FoundAgents {
   static const _powers = [1, 36, 1296];
 }
 
-/// Where running sessions may run, as one listing reads it: herdr's
+/// Where sessions may run or be kept, as one listing reads it: herdr's
 /// terminals, and Orca's worktrees by their folders.
 typedef _Places = ({List<HcTerminal> herdr, Map<String, String> worktrees});
 
@@ -355,60 +394,95 @@ final class _Joined {
 }
 
 /// The worktrees Orca keeps, as its CLI lists them (S100): `orca worktree
-/// list --json`, read only, by their folders here. None when [orca] isn't
-/// there or doesn't answer within [timeout]. A folder Orca names in
-/// Windows' way into WSL, `\\wsl.localhost\<distro>\home\me`, reads as the
-/// folder it is here.
-final class OrcaWorktrees {
+/// list --json`, read only, by their folders here, its linked worktrees
+/// alone (S123): a main one is its repository's own folder, where any tool
+/// runs. None when [orca] can't be found, and no answer, null, when it
+/// can't be read now: it doesn't run, exits with an error, doesn't answer
+/// within [timeout] or answers no list, or the login shell that looks for
+/// it doesn't answer within [timeout] either. The log says the first three
+/// once, and a timeout each time. A folder Orca names in Windows' way into
+/// WSL, `\\wsl.localhost\<distro>\home\me`, reads as the folder it is here.
+///
+/// Orca's CLI is found as your login shell would find it (S123): the
+/// server runs as a service, whose PATH lacks the `~/.local/bin` where
+/// Orca puts its CLI in WSL, and agents launch through a login shell for
+/// the same reason (D12, `LaunchRecipe.loginShell`).
+///
+/// A test may read its own worktrees in its place, as FoundAgents takes
+/// any.
+interface class OrcaWorktrees {
   OrcaWorktrees({
     this.orca = 'orca',
     this.environment,
-    this.timeout = const Duration(seconds: 10),
+    this.timeout = const Duration(seconds: 30),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
-  /// Orca's CLI, and the environment it runs in.
+  /// Orca's CLI, a path or a name to find, and what the environment it
+  /// runs in has over the server's.
   final String orca;
   final Map<String, String>? environment;
+
+  /// How long a read may take: no listing waits on it (S123), so it bounds
+  /// only a CLI that hangs, well past the 9 s Orca's took here when it
+  /// hadn't run for a minute, and 3.5 s when it had.
   final Duration timeout;
   final void Function(String message) _log;
 
-  /// Each worktree's folder, and its name: its display name, else its
-  /// folder's.
-  Future<Map<String, String>> list() async {
-    final Process process;
+  /// What went wrong and was logged already: a failure is said once.
+  final _said = <String>{};
+
+  /// Each linked worktree's folder, and its name: its display name, else
+  /// its folder's; null when they can't be read now.
+  Future<Map<String, String>?> list() async {
+    final String? cli;
     try {
-      process = await Process.start(orca, [
-        'worktree',
-        'list',
-        '--json',
-        '--limit',
-        '1000',
-      ], environment: environment);
-    } on ProcessException {
-      return const {};
-    }
-    final out = process.stdout.transform(utf8.decoder).join();
-    final drained = process.stderr.drain<void>();
-    final int code;
-    try {
-      code = await process.exitCode.timeout(timeout);
+      cli = await _cli();
     } on TimeoutException {
-      process.kill();
-      _log('orca worktree list didn\'t answer within ${timeout.inSeconds} s');
+      _log(
+        'the login shell didn\'t answer within ${timeout.inSeconds} s, '
+        'looking for orca',
+      );
+      return null;
+    }
+    if (cli == null) {
+      _once(
+        'missing',
+        'no orca on the server\'s PATH or the login shell\'s, nor in '
+            '~/.local/bin: Orca\'s worktrees go unread',
+      );
       return const {};
     }
-    await drained;
-    if (code != 0) return const {};
+    final ({int code, String out, String err})? ran;
+    try {
+      ran = await _run(cli, ['worktree', 'list', '--json', '--limit', '1000']);
+    } on ProcessException catch (error) {
+      _once('missing', '$cli didn\'t start: ${error.message}');
+      return null;
+    }
+    if (ran == null) {
+      _log('orca worktree list didn\'t answer within ${timeout.inSeconds} s');
+      return null;
+    }
+    if (ran.code != 0) {
+      final why = ran.err.trim().split('\n').first;
+      _once(
+        'failed',
+        '$cli worktree list exited ${ran.code}'
+            '${why.isEmpty ? '' : ': $why'}',
+      );
+      return null;
+    }
     final Object? json;
     try {
-      json = jsonDecode(await out);
+      json = jsonDecode(ran.out);
     } on FormatException {
-      return const {};
+      return null;
     }
-    final worktrees = <String, String>{};
     if (json case {'result': {'worktrees': final List<Object?> rows}}) {
+      final worktrees = <String, String>{};
       for (final row in rows) {
+        if (row case {'isMainWorktree': true}) continue;
         if (row case {'path': final String path}) {
           final folder = folderOf(path);
           if (folder == null) continue;
@@ -418,8 +492,101 @@ final class OrcaWorktrees {
           };
         }
       }
+      return worktrees;
     }
-    return worktrees;
+    return null;
+  }
+
+  /// Orca's CLI as a path: [orca] itself when it names one, else the first
+  /// on the server's PATH, else the login shell's, else in `~/.local/bin`;
+  /// null when none is there.
+  ///
+  /// Throws [TimeoutException] when the login shell didn't answer within
+  /// [timeout] and `~/.local/bin` holds none: whether Orca's CLI is there
+  /// isn't known, so the read fails, and what was read before stands.
+  Future<String?> _cli() async {
+    if (orca.contains('/')) return orca;
+    final env = {...Platform.environment, ...?environment};
+    for (final folder in (env['PATH'] ?? '').split(':')) {
+      if (folder.isNotEmpty && _runnable('$folder/$orca')) {
+        return '$folder/$orca';
+      }
+    }
+    // The login shell's PATH, through `-lc` and never `-lic`: what an
+    // interactive shell's `.bashrc` prints would spoil the answer. What a
+    // profile prints comes before the path, its last line.
+    var unanswered = false;
+    try {
+      final shell = await _run('/bin/bash', [
+        '-lc',
+        r'command -v -- "$0"',
+        orca,
+      ]);
+      final lines = [
+        for (final line in shell?.out.split('\n') ?? const <String>[])
+          if (line.trim().isNotEmpty) line.trim(),
+      ];
+      unanswered = shell == null;
+      if (shell?.code == 0 &&
+          lines.isNotEmpty &&
+          lines.last.startsWith('/') &&
+          _runnable(lines.last)) {
+        return lines.last;
+      }
+    } on ProcessException {
+      // No bash: ~/.local/bin still is.
+    }
+    if (env['HOME'] case final home? when _runnable('$home/.local/bin/$orca')) {
+      return '$home/.local/bin/$orca';
+    }
+    if (unanswered) {
+      throw TimeoutException('the login shell didn\'t answer', timeout);
+    }
+    return null;
+  }
+
+  /// [executable] run with [arguments], its exit code and what it printed;
+  /// null when it didn't end and close its output within [timeout], and
+  /// was stopped. Its output counts in the time: a child it leaves running,
+  /// as a profile may start, can hold the output open past its exit, and
+  /// what it printed is left unread then.
+  Future<({int code, String out, String err})?> _run(
+    String executable,
+    List<String> arguments,
+  ) async {
+    final process = await Process.start(
+      executable,
+      arguments,
+      environment: environment,
+    );
+    const text = Utf8Decoder(allowMalformed: true);
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final outRead = process.stdout.transform(text).listen(out.write);
+    final errRead = process.stderr.transform(text).listen(err.write);
+    try {
+      final (code, _, _) = await (
+        process.exitCode,
+        outRead.asFuture<void>(),
+        errRead.asFuture<void>(),
+      ).wait.timeout(timeout);
+      return (code: code, out: '$out', err: '$err');
+    } on TimeoutException {
+      process.kill();
+      await (outRead.cancel(), errRead.cancel()).wait;
+      return null;
+    }
+  }
+
+  /// Whether [path] is a file that runs: any of its execute bits (0o111).
+  static bool _runnable(String path) {
+    final stat = FileStat.statSync(path);
+    return stat.type == FileSystemEntityType.file && (stat.mode & 0x49) != 0;
+  }
+
+  /// Logs [message] the first time [failure] happens.
+  void _once(String failure, String message) {
+    if (_said.add(failure)) _log(message);
   }
 
   /// [path], as Orca names a folder, as the folder it is here: a POSIX

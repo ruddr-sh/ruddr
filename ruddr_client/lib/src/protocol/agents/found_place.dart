@@ -13,12 +13,14 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// Where a found session runs, read from its process (S100; agents.md, A
-/// first start shows your running agents).
+/// first start shows your running agents), or Orca's worktree it's kept
+/// in, running or not (S123).
 enum FoundPlace implements _isc.SerializableModel {
   /// A terminal of herdr's, one hc runs that the app didn't launch.
   herdr,
 
-  /// A worktree Orca keeps, as its CLI lists them.
+  /// A worktree Orca keeps, as its CLI lists them: a linked one, where it
+  /// runs or not (S123).
   orca,
 
   /// Codex Desktop, whose daemon holds the thread.

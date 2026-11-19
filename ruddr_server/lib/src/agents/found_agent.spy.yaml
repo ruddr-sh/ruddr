@@ -16,7 +16,8 @@ fields:
   lastActivityAt: DateTime
   ### Whether it runs, and how: idle or busy for Claude, open for Codex.
   state: SessionState
-  ### Where it runs, read from its process; null while it doesn't.
+  ### Where it runs, read from its process; while it doesn't, Orca for one
+  ### whose folder is in one of Orca's worktrees (S123), else null.
   place: FoundPlace?
   ### The place's own name: herdr's terminal's, Orca's worktree's.
   placeName: String?

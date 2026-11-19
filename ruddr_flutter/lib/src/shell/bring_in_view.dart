@@ -873,7 +873,14 @@ class FoundRow extends HookConsumerWidget {
       if (isIn) {
         add(at.isEmpty ? how : 'came in from $at · $how');
       } else if (stands == null) {
-        add([?via, archivedAgoLabel(agent.lastActivityAt, now)].join(' · '));
+        // Where it's kept, as one in Orca's worktree is, else how its
+        // folder stands (S123).
+        add(
+          [
+            if (at.isNotEmpty) at,
+            archivedAgoLabel(agent.lastActivityAt, now),
+          ].join(' · '),
+        );
       } else if (member) {
         add(at.isEmpty ? stands : '$stands in $at');
       } else {
