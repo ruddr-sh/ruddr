@@ -8,11 +8,25 @@ import 'dart:io';
 /// listens on the loopback only: Windows reaches it through WSL's localhost
 /// forwarding and the phone through `tailscale serve` (SPEC §14).
 ///
-/// Sockets bound to a specific address keep it.
+/// Sockets bound to a specific address keep it. Everything else in `dart:io`
+/// answers as it does outside, the async file-type checks too (S127).
 Future<T> onLoopbackOnly<T>(Future<T> Function() body) =>
     IOOverrides.runWithIOOverrides(body, _LoopbackOnly());
 
 final class _LoopbackOnly extends IOOverrides {
+  /// The type of what's at [path], as [FileSystemEntity.typeSync] tells it:
+  /// what `FileSystemEntity.type`, `isDirectory`, `isFile`, `isLink` and
+  /// `Link.exists` answer in the server.
+  ///
+  /// Under any override, as of Dart 3.12.2, the base answers `notFound`
+  /// for every path, a folder and a file too: it hands the path's bytes to
+  /// the IO service without the NUL they end in outside an override.
+  @override
+  Future<FileSystemEntityType> fseGetType(
+    String path,
+    bool followLinks,
+  ) async => super.fseGetTypeSync(path, followLinks);
+
   @override
   Future<ServerSocket> serverSocketBind(
     dynamic address,
