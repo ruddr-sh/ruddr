@@ -31,6 +31,10 @@ import '../theme/motion.dart';
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
 ///   address it goes to, with the state's name: the text of the page's tab
 ///   for it (`[role=tab]`), as design pages mark them.
+/// - **Ctrl+T:** goes to the app, which asks for a new page as it does
+///   anywhere in the chat (live.md, *A new page*; A109), as a site's page
+///   hands it the head's keys ([siteKeys]): `ruddrKey` with `t`. The page
+///   never sees it.
 /// - **As rendered:** `rendered()`, each element in document order, for
 ///   comparing two versions.
 /// - **A touchpad's pans:** `pan(x, y, dx, dy)` scrolls what is under the
@@ -458,6 +462,14 @@ const _script = r'''
   }, true);
   addEventListener('keyup', (e) => { if (e.key === 'Control') ctrlHeld(false, false); }, true);
   addEventListener('blur', () => ctrlHeld(false, false));
+  // Ctrl+T is the app's: a new page, as anywhere in the chat (siteKeys').
+  addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    if (e.key.toLowerCase() !== 't') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    send('ruddrKey', 't');
+  }, true);
 
   // ---- Where the page is.
 

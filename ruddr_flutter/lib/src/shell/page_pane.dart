@@ -72,6 +72,7 @@ import 'side_widths.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 import 'warm_chat.dart';
+import 'web_page_pane.dart' show askNewPageHere;
 import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/unselected.dart';
@@ -603,6 +604,10 @@ class _PagePaneState extends ConsumerState<PagePane>
         _compose(event);
       case PageNoteClick():
         break;
+      // Ctrl+T in the page asks for a new page, as anywhere in its chat on
+      // the desktop (live.md, *A new page*).
+      case PageNewPage():
+        if (!_phone) askNewPageHere(ref);
       case PageRect(:final rect, :final viewport):
         setState(() {
           if (rect != null) _at = rect;

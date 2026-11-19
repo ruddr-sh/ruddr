@@ -23,6 +23,7 @@ import '../widgets/whole_or_none.dart';
 import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
+import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
 
@@ -37,7 +38,8 @@ import 'project_decisions.dart';
 /// null while the chat has none of it, and so no door to it. Pages counts
 /// the chat's pages under Waiting on you in its list ([PageStanding]):
 /// with a question or a thread waiting on you, or notes of yours to send;
-/// a chat with artifacts and no page has it too, counting none;
+/// a chat with artifacts or an open live page and no page has it too,
+/// counting none;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
 /// ones and a page's questions among them. Threads, its threads waiting
 /// on you, once it has one, as Pages and Decisions: a thread from nothing
@@ -61,8 +63,13 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
                 false,
           ),
         );
+        // So does one with a live page open, until its last closes, as
+        // Ctrl+T opens a first one (A109); links alone give none.
+        final live = ref.watch(
+          livePagesProvider.select((pages) => pages.of(chat).isNotEmpty),
+        );
         return _pagesWaiting(ref, (page) => page.chat == chat) ??
-            (artifacts ? 0 : null);
+            (artifacts || live ? 0 : null);
       case PanelKind.decisions:
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;

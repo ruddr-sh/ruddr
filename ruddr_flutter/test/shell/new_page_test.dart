@@ -1,29 +1,44 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show EditableText, SizedBox;
+import 'package:flutter/material.dart' show EditableText, Image, SizedBox;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_doors.dart' show ChatDoor;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart' show ListedRow;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show SiteKey;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show PageAt, PageNewPage, SiteKey;
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show SiteIcon;
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
+import '../support/app.dart';
+import '../support/decision_fixtures.dart';
+import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/system.dart';
 import 'copy_test.dart' show selectWithMouse;
+import 'side_panel_test.dart' show bodyOf, panelOf;
 
-// A new page (live.md, *A new page*; page 19 v6; L119): Ctrl+T, + at the
-// strip's end, or New page in the title's list puts a field in the head's
-// title's place, which takes words or an address: an address goes straight
-// there, and words search with your search engine, Google unless you
-// choose another, which this machine keeps. Words you select in a chat
-// offer Search beside Copy, the results a live page in the panel.
+// A new page (live.md, *A new page*; page 19 v6; L119): Ctrl+T anywhere in
+// a chat, + at the strip's end, New page in the title's list, or + in the
+// head of the chat's Pages puts a field in the head's title's place, which
+// takes words or an address: an address goes straight there, and words
+// search with your search engine, Google unless you choose another, which
+// this machine keeps. Where the panel shows none of the chat's live pages,
+// the field stands alone, the panel opening on it, and Escape gives the
+// panel back as it was (A109). Words you select in a chat offer Search
+// beside Copy, the results a live page in the panel.
 
 /// The drift package's page on pub.dev, a live page of Design pages'.
 final drift = Uri.parse('https://pub.dev/packages/drift');
@@ -92,12 +107,66 @@ Finder get footWords => inWebPage(
 );
 
 /// Design pages' live pages, by address, in order.
-List<Uri> livePagesOf(WidgetTester tester) => [
+List<Uri> livePagesOf(WidgetTester tester) =>
+    livePagesIn(tester, PagesPage.chat.id);
+
+/// Chat [chat]'s live pages, by address, in order.
+List<Uri> livePagesIn(WidgetTester tester, ChatId chat) => [
   for (final page in ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
-  ).read(livePagesProvider).of(PagesPage.chat.id))
+  ).read(livePagesProvider).of(chat))
     page.url,
 ];
+
+/// Brief, a chat of herdr's with no page, artifact or live page.
+final brief = DecisionsPage.brief.id;
+
+/// Google's results for drift, as a new page searches for them.
+final googleDrift = Uri.parse('https://www.google.com/search?q=drift');
+
+/// Starts on Design pages, with no live page, and opens Brief, its panel
+/// closed.
+Future<FakePageWeb> openBrief(WidgetTester tester) async {
+  final web = await openPages(tester, const []);
+  await showChat(tester, brief);
+  return web;
+}
+
+/// Presses Ctrl+T where the keys are.
+Future<void> pressCtrlT(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+}
+
+/// Clicks the open chat's composer, which takes the keys, and presses
+/// Ctrl+T there.
+Future<void> ctrlTInComposer(WidgetTester tester) async {
+  await tester.tap(composerField);
+  await tester.pump();
+  await pressCtrlT(tester);
+}
+
+/// Whether the new page's field holds the keys.
+bool fieldHasKeys(WidgetTester tester) =>
+    tester.widget<EditableText>(newPageField).focusNode.hasFocus;
+
+/// What the new page's field holds.
+String fieldWords(WidgetTester tester) =>
+    tester.widget<EditableText>(newPageField).controller.text;
+
+/// How wide the panel stands docked as drawn, in a window with no frame,
+/// which draws at its own size.
+const dockedWidth = SideWidths.drawnPanel;
+
+/// A live page's own view under the panel's head, the site's still.
+Finder get siteUnder => inWebPage(find.byType(Image));
+
+/// + in the head of the chat's Pages, by its tip.
+Finder get plusInPages => find.descendant(
+  of: find.byType(SidePanelView),
+  matching: find.byTooltip('New page · Ctrl+T'),
+);
 
 void main() {
   group("Given drift's page live in Design pages' panel,", () {
@@ -237,6 +306,549 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'when Ctrl+L is pressed in it and Ctrl+T in the address it gives, '
+      "then the head holds the new page's field, drift's page under it.",
+      (tester) async {
+        final web = await openPages(tester, [drift]);
+        web.shownSite.press(SiteKey.address);
+        await letPageSettle(tester);
+
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        expect(newPageField, findsOneWidget);
+        expect(siteUnder, findsOneWidget);
+      },
+    );
+
+    testWidgets("when Ctrl+T is pressed in Design pages' composer, "
+        "then the head holds the new page's field, drift's page under it.", (
+      tester,
+    ) async {
+      await openPages(tester, [drift]);
+
+      await ctrlTInComposer(tester);
+      await letPageSettle(tester);
+
+      expect(newPageField, findsOneWidget);
+      expect(siteUnder, findsOneWidget);
+    });
+
+    testWidgets(
+      "when Ctrl+T is pressed in Design pages' composer and Escape pressed, "
+      "then the head shows drift's title again, its page on screen.",
+      (tester) async {
+        await openPages(tester, [drift]);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(inLiveHead(find.byType(SiteIcon)), findsOneWidget);
+        expect(siteUnder, findsOneWidget);
+      },
+    );
+  });
+
+  group("Given drift's page live in Design pages, its panel closed,", () {
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, '
+      "then the panel opens on a new page's field, with no page under it and no ⋯ for one.",
+      (tester) async {
+        await openPages(tester, [drift]);
+        await tester.tap(find.bySemanticsLabel('Close the panel'));
+        await letPageSettle(tester);
+
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        expect(newPageField, findsOneWidget);
+        expect(siteUnder, findsNothing);
+        expect(inLiveHead(find.byTooltip('More')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, an address typed and Enter pressed, '
+      "then the chat has a new live page there after drift's, on screen.",
+      (tester) async {
+        final web = await openPages(tester, [drift]);
+        await tester.tap(find.bySemanticsLabel('Close the panel'));
+        await letPageSettle(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await typeAndGo(tester, 'docs.flutter.dev/testing');
+
+        expect(livePagesOf(tester), [drift, testing]);
+        expect(web.shownSite.loads, [testing]);
+      },
+    );
+  });
+
+  group('Given Brief open, a chat with no page, its panel closed,', () {
+    testWidgets('when Ctrl+T is pressed in its composer, '
+        "then the panel opens on a new page's field, which holds the keys.", (
+      tester,
+    ) async {
+      await openBrief(tester);
+
+      await ctrlTInComposer(tester);
+      await letPageSettle(tester);
+
+      expect(newPageField, findsOneWidget);
+      expect(fieldHasKeys(tester), isTrue);
+    });
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, '
+      'then the field stands alone, with no page under it and no Back to Pages.',
+      (tester) async {
+        await openBrief(tester);
+
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        expect(newPageField, findsOneWidget);
+        expect(siteUnder, findsNothing);
+        expect(inLiveHead(find.byTooltip('Back to Pages')), findsNothing);
+      },
+    );
+
+    testWidgets('when Ctrl+T is pressed in its composer, '
+        "then the new page's field opens, its header with no Pages door yet.", (
+      tester,
+    ) async {
+      await openBrief(tester);
+
+      await ctrlTInComposer(tester);
+      await letPageSettle(tester);
+
+      expect(newPageField, findsOneWidget);
+      expect(pagesButton, findsNothing);
+    });
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift typed and Enter pressed, '
+      "then Brief has a live page of Google's results for drift, on screen.",
+      (tester) async {
+        final web = await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await typeAndGo(tester, 'drift');
+
+        expect(livePagesIn(tester, brief), [googleDrift]);
+        expect(web.shownSite.loads, [googleDrift]);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift typed and Enter pressed, '
+      'then its header has the Pages door, counting none.',
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await typeAndGo(tester, 'drift');
+
+        expect(tester.widget<ChatDoor>(pagesButton).waiting, 0);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift searched and its page closed by its own Ctrl+W, '
+      'then its header has no Pages door again.',
+      (tester) async {
+        final web = await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+        await typeAndGo(tester, 'drift');
+
+        web.shownSite.press(SiteKey.close);
+        await letPageSettle(tester);
+
+        expect(pagesButton, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when words are written in its composer and Ctrl+T pressed there, '
+      "then the new page's field opens, the composer keeping the words as written.",
+      (tester) async {
+        await openBrief(tester);
+        await writeInComposer(tester, 'Look at the queue');
+        await tester.pump();
+
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        expect(newPageField, findsOneWidget);
+        expect(
+          tester.widget<EditableText>(composerField).controller.text,
+          'Look at the queue',
+        );
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer and half a short motion passes, '
+      "then the panel is sliding in from the window's right.",
+      (tester) async {
+        await openBrief(tester);
+        final right = bodyOf(tester).right;
+
+        await ctrlTInComposer(tester);
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          panelOf(tester).left,
+          inExclusiveRange(right - dockedWidth, right),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Ctrl+T is pressed in its composer and motion.md's limit passes, "
+      "then the panel stands at the window's right.",
+      (tester) async {
+        await openBrief(tester);
+
+        await ctrlTInComposer(tester);
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(
+          (panelOf(tester).right, panelOf(tester).width),
+          (bodyOf(tester).right, dockedWidth),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer under reduced motion and a frame passes, '
+      "then the panel stands at the window's right.",
+      (tester) async {
+        setReducedMotion(tester);
+        await openBrief(tester);
+
+        await ctrlTInComposer(tester);
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          (panelOf(tester).right, panelOf(tester).width),
+          (bodyOf(tester).right, dockedWidth),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift typed, Escape pressed and half a short motion passes, '
+      'then the panel sliding out still holds the field with drift in it.',
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+        await tester.enterText(newPageField, 'drift');
+        await tester.pump();
+        final right = bodyOf(tester).right;
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          panelOf(tester).left,
+          inExclusiveRange(right - dockedWidth, right),
+        );
+        expect(fieldWords(tester), 'drift');
+        expect(inWebPage(find.text('Search for drift')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when Ctrl+T is pressed in its composer, drift typed, Escape pressed and motion.md's limit passes, "
+      'then the panel is closed again, and no page opened.',
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+        await tester.enterText(newPageField, 'drift');
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(find.byType(SidePanelView), findsNothing);
+        expect(livePagesIn(tester, brief), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer under reduced motion, Escape pressed and a frame passes, '
+      'then the panel is closed again.',
+      (tester) async {
+        setReducedMotion(tester);
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byType(SidePanelView), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer and the composer clicked again, '
+      'then the panel is closed again.',
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await tester.tap(composerField);
+        await letPageSettle(tester);
+
+        expect(find.byType(SidePanelView), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer and Expand clicked, '
+      "then the panel has the window, the new page's field still holding the keys.",
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+
+        await tester.tap(find.bySemanticsLabel('Expand'));
+        await letPageSettle(tester);
+
+        expect(panelOf(tester).width, bodyOf(tester).width);
+        expect(fieldHasKeys(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift typed, Escape pressed and Ctrl+T pressed again as the panel slides out, '
+      "then the new page's field opens again with nothing in it, holding the keys.",
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+        await tester.enterText(newPageField, 'drift');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        expect(fieldWords(tester), isEmpty);
+        expect(fieldHasKeys(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+T is pressed in its composer, drift typed, Escape pressed, Ctrl+T pressed again as the panel slides out, drift typed again and Enter pressed, '
+      "then Brief has a live page of Google's results for drift.",
+      (tester) async {
+        await openBrief(tester);
+        await ctrlTInComposer(tester);
+        await letPageSettle(tester);
+        await tester.enterText(newPageField, 'drift');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        await typeAndGo(tester, 'drift');
+
+        expect(livePagesIn(tester, brief), [googleDrift]);
+      },
+    );
+  });
+
+  group(
+    "Given Design pages' page in its panel, gone on to its Try it state, 300 px down,",
+    () {
+      Future<FakePageWeb> standAtTryIt(WidgetTester tester) async {
+        final web = await openPages(tester, const []);
+        await openPageIn(tester);
+        web.shown
+          ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
+          ..scrollBy(300);
+        await letPageSettle(tester);
+        return web;
+      }
+
+      testWidgets('when Ctrl+T is pressed in the page, as its script tells, '
+          "then a new page's field takes the page's place, holding the keys.", (
+        tester,
+      ) async {
+        final web = await standAtTryIt(tester);
+
+        web.shown.tell(const PageNewPage());
+        await letPageSettle(tester);
+
+        expect(find.byType(PagePane), findsNothing);
+        expect(fieldHasKeys(tester), isTrue);
+      });
+
+      group('when Ctrl+T is pressed in its composer and Escape pressed,', () {
+        Future<FakePageWeb> cancel(WidgetTester tester) async {
+          final web = await standAtTryIt(tester);
+          await ctrlTInComposer(tester);
+          await letPageSettle(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          return web;
+        }
+
+        testWidgets('then its page loads again at its Try it state.', (
+          tester,
+        ) async {
+          final web = await cancel(tester);
+
+          expect(web.shown.loads.last.fragment, 'd-tryit');
+        });
+
+        testWidgets('then its page stands 300 px down again, as it stood.', (
+          tester,
+        ) async {
+          final web = await cancel(tester);
+
+          expect(web.shown.scrolledTo, [300]);
+        });
+      });
+    },
+  );
+
+  group('Given Design pages open, its page among its Pages, its panel closed,', () {
+    testWidgets(
+      "when the agent's line in its thread is clicked and Ctrl+T pressed, "
+      "then the panel opens on a new page's field, which holds the keys.",
+      (tester) async {
+        await openPages(tester, const []);
+        await tester.tap(find.text(said));
+        await tester.pump();
+
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        expect(fieldHasKeys(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'when its composer is clicked, its Decisions door clicked with the mouse and Ctrl+T pressed, '
+      "then a new page's field takes the place of its Decisions, holding the keys.",
+      (tester) async {
+        await openPages(tester, const []);
+        await tester.tap(composerField);
+        await tester.pump();
+        await tester.tap(
+          doorTo(PanelKind.decisions),
+          kind: PointerDeviceKind.mouse,
+        );
+        await letPageSettle(tester);
+
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        expect(panelNamed('Decisions'), findsNothing);
+        expect(fieldHasKeys(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'when its Decisions door is clicked, Ctrl+T pressed and Escape pressed, '
+      'then the panel shows its Decisions again.',
+      (tester) async {
+        await openPages(tester, const []);
+        await goThrough(tester, PanelKind.decisions);
+        await pressCtrlT(tester);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(panelNamed('Decisions'), findsOneWidget);
+        expect(newPageField, findsNothing);
+      },
+    );
+
+    testWidgets('when its Pages door is clicked, '
+        'then the head of its list has +, its tip "New page · Ctrl+T".', (
+      tester,
+    ) async {
+      await openPages(tester, const []);
+
+      await goThrough(tester, PanelKind.pages);
+
+      expect(plusInPages, findsOneWidget);
+    });
+
+    testWidgets(
+      'when its Pages door is clicked and + in the head of its list clicked, '
+      "then a new page's field takes the list's place, holding the keys.",
+      (tester) async {
+        await openPages(tester, const []);
+        await goThrough(tester, PanelKind.pages);
+
+        await tester.tap(plusInPages);
+        await letPageSettle(tester);
+
+        expect(pagesList, findsNothing);
+        expect(fieldHasKeys(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'when its Pages door is clicked, + in the head of its list clicked, drift typed and Enter pressed, '
+      "then the panel holds a live page of Google's results for drift.",
+      (tester) async {
+        final web = await openPages(tester, const []);
+        await goThrough(tester, PanelKind.pages);
+        await tester.tap(plusInPages);
+        await letPageSettle(tester);
+
+        await typeAndGo(tester, 'drift');
+
+        expect(livePagesOf(tester), [googleDrift]);
+        expect(web.shownSite.loads, [googleDrift]);
+      },
+    );
+
+    testWidgets(
+      'when its Pages door is clicked, + in the head of its list clicked and Escape pressed, '
+      'then the panel shows its list of pages again.',
+      (tester) async {
+        await openPages(tester, const []);
+        await goThrough(tester, PanelKind.pages);
+        await tester.tap(plusInPages);
+        await letPageSettle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(pagesList, findsOneWidget);
+        expect(newPageField, findsNothing);
+      },
+    );
   });
 
   group(

@@ -26,10 +26,12 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
+import 'decisions_state.dart';
 import 'list_groups.dart' show ListSection;
 import 'live_pages.dart';
 import 'message_text.dart';
 import 'page_web.dart';
+import 'pages_state.dart' show pageSpotsProvider;
 import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
@@ -45,13 +47,23 @@ import 'time.dart';
 /// leave its chat, within limits ([LivePagesNotifier]), the same view
 /// showing again as you come back.
 class WebPagePane extends ConsumerStatefulWidget {
-  const WebPagePane({super.key, required this.chat, required this.expanded});
+  const WebPagePane({
+    super.key,
+    required this.chat,
+    required this.expanded,
+    this.alone = false,
+  });
 
   /// The chat whose live page it shows, its current one.
   final ChatId? chat;
 
   /// Whether it has the whole window.
   final bool expanded;
+
+  /// Whether it holds a new page asked for alone in [chat], its options on
+  /// the page's ground with none of the chat's live pages under them
+  /// ([SidePanel.newPageOf]).
+  final bool alone;
 
   @override
   ConsumerState<WebPagePane> createState() => _WebPagePaneState();
@@ -60,6 +72,10 @@ class WebPagePane extends ConsumerStatefulWidget {
 class _WebPagePaneState extends ConsumerState<WebPagePane> {
   late final StreamSubscription<(int, SiteKey)> _keys;
 
+  /// The new page last asked for in its chat, whose options a new page
+  /// alone keeps as the panel slides out once it closes.
+  NewPageAsked? _asked;
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +83,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
     _keys = ref.read(livePagesProvider.notifier).keys.listen((pressed) {
       final (id, key) = pressed;
       final page = ref.read(livePagesProvider).currentOf(widget.chat);
-      if (mounted && page?.id == id) liveKey(ref, page!, key);
+      if (mounted && !widget.alone && page?.id == id) {
+        liveKey(ref, page!, key);
+      }
     });
   }
 
@@ -81,16 +99,19 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final expanded = widget.expanded;
-    final page = ref.watch(
-      livePagesProvider.select((pages) => pages.currentOf(widget.chat)),
-    );
+    final page = widget.alone
+        ? null
+        : ref.watch(
+            livePagesProvider.select((pages) => pages.currentOf(widget.chat)),
+          );
     final surface = page == null
         ? null
         : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
     // A new page's options stand over the page, which stays as it is
-    // under them (live.md, *A new page*).
+    // under them (live.md, *A new page*), or alone on the page's ground.
     final asked = ref.watch(liveNewPageProvider);
-    final newing = asked != null && asked.chat == widget.chat;
+    if (asked != null && asked.chat == widget.chat) _asked = asked;
+    final newing = widget.alone || (asked != null && asked.chat == widget.chat);
     return LiveShortcuts(
       page: page,
       child: ColoredBox(
@@ -137,7 +158,10 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                           ),
                         ),
                       ),
-                      if (newing) _NewPageOptions(asked: asked),
+                      if (newing)
+                        _NewPageOptions(
+                          asked: _asked ?? NewPageAsked(widget.chat),
+                        ),
                     ],
                   );
                 },
@@ -189,14 +213,49 @@ final liveNewPageProvider = NotifierProvider<LiveNewPage, NewPageAsked?>(
 );
 
 class LiveNewPage extends Notifier<NewPageAsked?> {
+  /// The panel a new page asked for alone took the place of, and whose it
+  /// is, for closing it to give back ([ask]); null for one asked for in a
+  /// live page's head.
+  ({Object? owner, SidePanel panel})? _back;
+
   @override
   NewPageAsked? build() => null;
 
-  /// Asks for a new page in [chat]'s head, as Ctrl+T, + and New page do,
-  /// in place of an address typed there.
+  /// Asks for a new page in [chat]'s head, as a live page's Ctrl+T, + in
+  /// its strip and New page do, in place of an address typed there; the
+  /// panel one asked for alone before it took is given back first.
   void open(ChatId? chat) {
+    _giveBack();
     ref.read(liveAddressProvider.notifier).edit(null);
     state = NewPageAsked(chat);
+  }
+
+  /// Asks for a new page from anywhere in [chat], as Ctrl+T there and + in
+  /// the head of its Pages do (live.md, *A new page*): in the head of its
+  /// live page while the panel shows one ([open]), else alone under Pages,
+  /// in place of what the panel held, the panel opening on it if it was
+  /// closed ([SidePanelNotifier.askNewPage]). Closing it gives the panel
+  /// back as it was.
+  void ask(ChatId chat) {
+    final shown = ref.read(sidePanelProvider);
+    final there =
+        shown.webFrom == chat &&
+        (shown.webShown != null || shown.newPageOf != null);
+    // Its field is there already, with what you typed in it.
+    if (there && state?.chat == chat) return;
+    open(chat);
+    if (there) return;
+    // A page in the panel comes back where it stood, its state and as far
+    // down, as when the chat area leaves it (A60).
+    final spot = switch (shown.agentPage) {
+      final page? => ref.read(pageSpotsProvider).here(page),
+      null => null,
+    };
+    _back = (
+      owner: ref.read(panelOwnerProvider),
+      panel: spot == null ? shown : shown.at(spot),
+    );
+    ref.read(sidePanelProvider.notifier).askNewPage(chat);
   }
 
   /// What its field holds now.
@@ -205,15 +264,29 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     if (asked != null) state = NewPageAsked(asked.chat, typed);
   }
 
-  /// Gives the head its title back.
-  void close() => state = null;
+  /// Gives the head its title back, and a new page asked for alone the
+  /// panel it took the place of, as it was ([ask]).
+  void close() {
+    state = null;
+    _giveBack();
+  }
+
+  /// Gives back the panel a new page asked for alone took the place of.
+  void _giveBack() {
+    final back = _back;
+    _back = null;
+    if (back == null) return;
+    ref.read(sidePanelProvider.notifier).giveBack(back.owner, back.panel);
+  }
 
   /// Opens what its field took, and gives the head its title back
-  /// ([openNewPage]).
+  /// ([openNewPage]); with nothing in it, closes as Escape does.
   void go() {
     final asked = state;
     if (asked == null) return;
+    if (asked.typed.trim().isEmpty) return close();
     state = null;
+    _back = null;
     openNewPage(ref.read, asked.typed, chat: asked.chat);
   }
 
@@ -223,7 +296,59 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     final asked = state;
     if (asked == null) return;
     state = null;
+    _back = null;
     openLivePage(ref.read, url, from: asked.chat);
+  }
+}
+
+/// + in the head of a chat's Pages (live.md, *A new page*): an icon button,
+/// its tip naming its key, which asks for a new page in [chat] as Ctrl+T
+/// does ([LiveNewPage.ask]).
+class NewPageButton extends ConsumerWidget {
+  const NewPageButton({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
+    message: 'New page · Ctrl+T',
+    child: IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: 'New page',
+      onPressed: () => ref.read(liveNewPageProvider.notifier).ask(chat),
+    ),
+  );
+}
+
+/// Ctrl+T anywhere in a chat on the desktop, from its composer, its thread,
+/// its header or its side panel (live.md, *A new page*; the owner,
+/// 2026-11-19: "CTRL+T is not working from the chat"), which asks for a new
+/// page in it as + in the head of its Pages does ([LiveNewPage.ask]). What
+/// has the focus takes it first, as a live page's head does
+/// ([LiveShortcuts]); a field takes no Ctrl+T as a character. The focus a
+/// field gives up, as a click away from it does, stays under it, in a scope
+/// of its own, for the key to be heard wherever you clicked.
+class NewPageKeys extends ConsumerWidget {
+  const NewPageKeys({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
+          askNewPageHere(ref),
+    },
+    child: FocusScope(autofocus: true, child: child),
+  );
+}
+
+/// Asks for a new page in the chat the window shows, as Ctrl+T anywhere in
+/// it does, an agent's page included ([LiveNewPage.ask]); with none, as in
+/// a project's view, nothing.
+void askNewPageHere(WidgetRef ref) {
+  if (ref.read(panelOwnerProvider) case final ChatId chat) {
+    ref.read(liveNewPageProvider.notifier).ask(chat);
   }
 }
 
@@ -397,13 +522,16 @@ class _LineLink extends StatelessWidget {
 /// chat, its tabs; its address in their place while you type one, or a new
 /// page's field while you ask for one ([NewPageAsked]); then
 /// Back, dimmed with nowhere to go, Reload and ⋯ for the rest, and what
-/// [trailing] holds, as the panel's Expand and ✕.
+/// [trailing] holds, as the panel's Expand and ✕. A new page asked for
+/// alone ([alone]) has its field, and Back and Reload dimmed, with no page
+/// under it to take them.
 class LiveHead extends ConsumerWidget {
   const LiveHead({
     super.key,
     required this.chat,
     required this.onPages,
     required this.trailing,
+    this.alone = false,
   });
 
   final ChatId? chat;
@@ -413,10 +541,14 @@ class LiveHead extends ConsumerWidget {
 
   final List<Widget> trailing;
 
+  /// Whether it holds a new page asked for alone in [chat], none of the
+  /// chat's live pages under it ([SidePanel.newPageOf]).
+  final bool alone;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pages = ref.watch(livePagesProvider);
-    final page = pages.currentOf(chat);
+    final page = alone ? null : pages.currentOf(chat);
     final editing = ref.watch(liveAddressProvider);
     final asked = ref.watch(liveNewPageProvider);
     SiteSurface? surface() => page == null
@@ -430,7 +562,7 @@ class LiveHead extends ConsumerWidget {
           if (onPages case final onPages?)
             _HeadButton(Glyphs.back, 'Back to Pages', onPages),
           Expanded(
-            child: asked != null && asked.chat == chat
+            child: alone || (asked != null && asked.chat == chat)
                 ? _NewPageField(key: ValueKey(('new', chat)), chat: chat)
                 : page != null && editing == page.id
                 ? LiveAddressField(key: ValueKey(page.id), page: page)
@@ -1445,9 +1577,10 @@ class LiveAddressField extends HookConsumerWidget {
   }
 }
 
-/// What a new page's field and its options tap within: a tap anywhere else
-/// gives the head its title back.
-const _newPageGroup = NewPageAsked;
+/// What a new page's field and its options tap within, and, while it
+/// stands alone, the panel's Expand or Collapse: a tap anywhere else gives
+/// the head its title back, and the panel a new page alone took.
+const newPageGroup = NewPageAsked;
 
 /// A new page's field in place of the head's title (design page 19's `.wh
 /// .fld`; live.md, *A new page*): the search glyph and what you type, words
@@ -1470,9 +1603,16 @@ class _NewPageField extends HookConsumerWidget {
       typing.requestFocus();
       return null;
     }, const []);
+    // It holds what the ask does: a new one, as when one is asked for again
+    // while a new page alone slides out, starts it again, the keys in it.
+    ref.listen(liveNewPageProvider, (was, now) {
+      if (now == null || now.chat != chat) return;
+      if (now.typed != typed.text) typed.text = now.typed;
+      if (was == null) typing.requestFocus();
+    });
     final ring = BorderRadius.circular(Radii.control);
     return TapRegion(
-      groupId: _newPageGroup,
+      groupId: newPageGroup,
       onTapOutside: (_) => asked.close(),
       child: CallbackShortcuts(
         bindings: {
@@ -1497,7 +1637,7 @@ class _NewPageField extends HookConsumerWidget {
                   child: TextField(
                     controller: typed,
                     focusNode: typing,
-                    groupId: _newPageGroup,
+                    groupId: newPageGroup,
                     maxLines: 1,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.go,
@@ -1550,7 +1690,7 @@ class _NewPageOptions extends ConsumerWidget {
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final words = TextStyle(fontSize: FontSizes.m, color: palette.ink);
     return TapRegion(
-      groupId: _newPageGroup,
+      groupId: newPageGroup,
       child: ColoredBox(
         color: palette.page,
         child: Padding(
@@ -1694,7 +1834,7 @@ class _EngineChip extends ConsumerWidget {
         onTap: toggle,
       ),
       panel: (context, close) => TapRegion(
-        groupId: _newPageGroup,
+        groupId: newPageGroup,
         child: MenuPanel(
           width: 200,
           children: [

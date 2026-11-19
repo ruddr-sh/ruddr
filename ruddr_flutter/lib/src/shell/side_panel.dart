@@ -1581,9 +1581,16 @@ class _PagesShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((agentPage, pagesOf)) {
-        _ when webPage != null => KeyedSubtree(
+        // A new page asked for alone stands where its page will, which
+        // takes its place under its options as it opens (live.md, *A new
+        // page*).
+        _ when webPage != null || shown.newPageOf != null => KeyedSubtree(
           key: const ValueKey(WebPagePane),
-          child: WebPagePane(chat: shown.webFrom, expanded: shown.expanded),
+          child: WebPagePane(
+            chat: shown.webFrom,
+            expanded: shown.expanded,
+            alone: webPage == null,
+          ),
         ),
         // A review is a page of its own kind, its code drawn natively
         // (A101).
@@ -1807,7 +1814,8 @@ class _PanelHead extends ConsumerWidget {
         onPressed: panel.close,
       ),
     ];
-    final live = shown.webShown != null;
+    final alone = kind == PanelKind.pages && shown.newPageOf != null;
+    final live = shown.webShown != null || alone;
     return WindowDrag(
       child: Container(
         height: WindowBody.panelHead,
@@ -1824,8 +1832,19 @@ class _PanelHead extends ConsumerWidget {
             child: live
                 ? LiveHead(
                     chat: shown.webFrom,
-                    onPages: pagesBack ? panel.leave : null,
-                    trailing: ends,
+                    alone: alone,
+                    // A new page alone has no page to leave: Escape gives
+                    // the panel back.
+                    onPages: pagesBack && !alone ? panel.leave : null,
+                    // Alone, Expand or Collapse moves the panel with the
+                    // field still open, which a click anywhere else
+                    // closes, giving the panel back.
+                    trailing: alone
+                        ? [
+                            TapRegion(groupId: newPageGroup, child: ends.first),
+                            ends.last,
+                          ]
+                        : ends,
                   )
                 : CutRow(
                     spacing: 8,
@@ -1862,9 +1881,10 @@ class _PanelHead extends ConsumerWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // The style button, while the chat's pages show
-                          // (design page 15), coming and going with them,
-                          // its room opening and closing as it does.
+                          // + and the style button, while the chat's pages
+                          // show (design page 15; live.md, *A new page*),
+                          // coming and going with them, their room opening
+                          // and closing as they do.
                           GlideSize(
                             alignment: Alignment.centerRight,
                             child: AnimatedSwitcher(
@@ -1880,13 +1900,23 @@ class _PanelHead extends ConsumerWidget {
                                   ?current,
                                 ],
                               ),
-                              child: shown.pagesShown == null
-                                  ? const SizedBox.shrink(key: ValueKey(false))
-                                  : const Padding(
-                                      key: ValueKey(true),
-                                      padding: EdgeInsets.only(right: 8),
-                                      child: PagesStyleButton(),
-                                    ),
+                              child: switch (shown.pagesShown) {
+                                null => const SizedBox.shrink(
+                                  key: ValueKey(false),
+                                ),
+                                final chat => Padding(
+                                  key: const ValueKey(true),
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: 8,
+                                    children: [
+                                      NewPageButton(chat: chat),
+                                      const PagesStyleButton(),
+                                    ],
+                                  ),
+                                ),
+                              },
                             ),
                           ),
                           ends.first,

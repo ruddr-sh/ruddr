@@ -66,6 +66,12 @@ final class PageNoteClick extends PageEvent {
   final String? question;
 }
 
+/// Ctrl+T was pressed in the page, which asks for a new page as anywhere
+/// in its chat (live.md, *A new page*; A109).
+final class PageNewPage extends PageEvent {
+  const PageNewPage();
+}
+
 /// The page went to [address], as its own links and tabs take it.
 final class PageAt extends PageEvent {
   const PageAt({required this.address, this.name});
@@ -773,6 +779,16 @@ class _WebSurface implements PageSurface {
       ),
     );
     on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
+    // Ctrl+T, which the script hands the app as a site's page does.
+    controller.addJavaScriptHandler(
+      handlerName: siteKeysHandler,
+      callback: (args) {
+        if (args.firstOrNull == 't' && !_events.isClosed) {
+          _events.add(const PageNewPage());
+        }
+        return null;
+      },
+    );
     on('ruddrPlaces', (json) {
       Map<String, Rect?> rects(Object? json) => {
         if (json is Map)

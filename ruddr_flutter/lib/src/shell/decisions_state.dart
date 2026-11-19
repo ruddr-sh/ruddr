@@ -342,7 +342,8 @@ class SidePanel {
   final Uri? webPage;
 
   /// The chat [webPage] was opened from, which the panel's head names, as
-  /// it names a page's; null for none.
+  /// it names a page's; with no [webPage], the chat a new page is asked for
+  /// in, alone ([newPageOf]); null for none.
   final ChatId? webFrom;
 
   /// The chat whose threads Threads holds (threads.md), and what it shows
@@ -350,8 +351,20 @@ class SidePanel {
   final ChatId? threadsOf;
   final ThreadShows threadShows;
 
-  /// Whether Pages has something: a page, a web page, or a chat's list.
-  bool get hasPages => agentPage != null || webPage != null || pagesOf != null;
+  /// The chat a new page is asked for in alone under Pages, with none of
+  /// the chat's live pages under it, as Ctrl+T asks for one where the panel
+  /// shows none ([SidePanelNotifier.askNewPage]; live.md, *A new page*):
+  /// [webFrom], while it holds no page or web page.
+  ChatId? get newPageOf =>
+      agentPage == null && webPage == null ? webFrom : null;
+
+  /// Whether Pages has something: a page, a web page, a new page asked for
+  /// alone, or a chat's list.
+  bool get hasPages =>
+      agentPage != null ||
+      webPage != null ||
+      newPageOf != null ||
+      pagesOf != null;
 
   /// Whether Decisions has something: a decision, or a chat's list.
   bool get hasDecisions => decision != null || decisionsOf != null;
@@ -804,7 +817,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// window already; [from], the chat it was opened from, names where it
   /// comes from. It shows [from]'s current live page ([openLivePage]),
   /// the one at [url] once none is (L105).
-  void openWeb(Uri url, {ChatId? from}) => _panel = SidePanel(
+  void openWeb(Uri url, {ChatId? from}) => _web(url, from);
+
+  /// Asks for a new page in [chat] alone under Pages ([SidePanel.newPageOf]),
+  /// in place of what it held, as a web page opens, its field in the
+  /// panel's head with none of the chat's live pages under it (live.md, *A
+  /// new page*; [LiveNewPage.ask]).
+  void askNewPage(ChatId chat) => _web(null, chat);
+
+  /// Shows [owner]'s panel as [panel] again, as it was before a new page
+  /// was asked for alone in it ([LiveNewPage.close]).
+  void giveBack(Object? owner, SidePanel panel) =>
+      ref.read(sidePanelsProvider.notifier)._put(owner, panel);
+
+  /// Pages holding the web page at [url] from [from], or with no [url], a
+  /// new page asked for alone in [from], what Decisions and Threads hold
+  /// kept.
+  void _web(Uri? url, ChatId? from) => _panel = SidePanel(
     decision: state.decision,
     expanded: state.expanded,
     thread: state.thread,
