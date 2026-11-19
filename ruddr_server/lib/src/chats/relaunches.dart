@@ -23,6 +23,14 @@ import 'compactions.dart';
 /// before the mark; a chat in a role, too, as the server writes the role
 /// ([rolesWritten]), for one already idle at once, and at each of
 /// [roleLooks], for a hand edit of its file while its agent rests.
+///
+/// A chat whose role starts its agents fresh on a skills change, and
+/// whose session lacks the skills (S125; AgentService.waitsForFresh),
+/// starts fresh at that same idle moment instead, by Start fresh's own
+/// path (AgentService.startFreshByRole), its role's file read again
+/// then; one whose role says otherwise by then, or that fails to
+/// start, is typed its skills (AgentService.skillsInstead). Looked at
+/// too as it starts to wait.
 final class Relaunches {
   Relaunches({
     required this.agents,
@@ -53,8 +61,15 @@ final class Relaunches {
   final Stream<Object?> roleLooks;
   final void Function(String message) _logLine;
 
-  /// The chats looked at now: one look at a time each.
+  /// The chats looked at now: one look at a time each; and those that
+  /// started to wait for their fresh start meanwhile, looked at again
+  /// once it ends.
   final _looking = <int>{};
+  final _again = <int>{};
+
+  /// The chats waiting for their fresh start whose wait for an idle
+  /// moment was logged, once each.
+  final _toldWaiting = <int>{};
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   /// Follows the fleet once the chat rows are read: hc's first report of
@@ -82,6 +97,15 @@ final class Relaunches {
       ..add(
         agents.lanesAnswered.listen((agentId) {
           if (agents.agents[agentId]?.chatId case final chatId?) {
+            unawaited(_consider(chatId));
+          }
+        }),
+      )
+      ..add(
+        agents.freshesOwed.listen((chatId) {
+          if (_looking.contains(chatId)) {
+            _again.add(chatId);
+          } else {
             unawaited(_consider(chatId));
           }
         }),
@@ -136,13 +160,24 @@ final class Relaunches {
   /// leaves out other than it did (S121, AgentService.leftOutChanged), and
   /// at its idle moment, its members behind gone first; never one Pause
   /// all holds, whose resume takes the launch then (S95). Its role's file
-  /// is read only at an idle moment.
+  /// is read only at an idle moment. One waiting for its fresh start
+  /// (S125) starts fresh then instead ([_startFresh]), its wait logged
+  /// once.
   Future<void> _consider(int chatId) async {
     if (agents.chat(chatId)?.inPauseAll ?? false) return;
+    final fresh = agents.waitsForFresh(chatId);
+    if (!fresh) _toldWaiting.remove(chatId);
     final behind = agents.behind(chatId);
-    if (!behind && !compactor.settled(chatId)) return;
+    if ((fresh || !behind) && !compactor.settled(chatId)) {
+      if (fresh && _toldWaiting.add(chatId)) {
+        _logLine('chat $chatId starts fresh at its next idle moment');
+      }
+      return;
+    }
     if (!_looking.add(chatId)) return;
     try {
+      // A fresh start takes the launch now too.
+      if (fresh) return await _startFresh(chatId);
       if (!behind && !await agents.leftOutChanged(chatId)) return;
       if (!_ready(chatId)) {
         // Its turn ended, but a member of its team is away.
@@ -152,6 +187,10 @@ final class Relaunches {
         return;
       }
       if (await backgroundRunning(chatId)) return;
+      // Its fresh start came due meanwhile, as its role was read: it takes
+      // the launch in the relaunch's place. Nothing is awaited from here to
+      // the relaunch's mark, so none comes due after.
+      if (agents.waitsForFresh(chatId)) return await _startFresh(chatId);
       if (await agents.relaunch(chatId, ready: () => _ready(chatId))) {
         _logLine('chat $chatId relaunched under the launch now');
       } else {
@@ -161,6 +200,32 @@ final class Relaunches {
       _logLine('could not relaunch chat $chatId: $error');
     } finally {
       _looking.remove(chatId);
+      if (_again.remove(chatId)) unawaited(_consider(chatId));
+    }
+  }
+
+  /// Starts chat [chatId]'s agent fresh for the skills its session lacks,
+  /// as its role says, read again now, at its idle moment ([_ready]),
+  /// which its mark checks again; else, when its role says otherwise
+  /// now or it fails to start, its skills are typed in.
+  Future<void> _startFresh(int chatId) async {
+    if (await agents.startsFresh(chatId) != StartsFresh.onSkillsChange) {
+      _toldWaiting.remove(chatId);
+      agents.skillsInstead(chatId);
+      return;
+    }
+    if (!_ready(chatId) || await backgroundRunning(chatId)) return;
+    try {
+      if (await agents.startFreshByRole(
+        chatId,
+        ready: () => _ready(chatId),
+      )) {
+        _toldWaiting.remove(chatId);
+        _logLine('chat $chatId started fresh for its skills');
+      }
+    } on Object catch (error) {
+      _toldWaiting.remove(chatId);
+      agents.skillsInstead(chatId, error: error);
     }
   }
 

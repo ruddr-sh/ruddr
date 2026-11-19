@@ -1,0 +1,14 @@
+### When a role's agents start fresh (S125, SPEC §19; agents.md, Starts
+### fresh), as its file's `starts-fresh:` says: `never`, as an agent
+### starts, its session resuming as it ran (§8.6); `on-skills-change`, on
+### Codex, where its skills would be typed into it (S45), which reads as
+### never on Claude; or `between-units`, before a unit's first review
+### reaches it, or a unit it starts.
+enum: StartsFresh
+serialized: byName
+default: unknown
+values:
+  - never
+  - onSkillsChange
+  - betweenUnits
+  - unknown

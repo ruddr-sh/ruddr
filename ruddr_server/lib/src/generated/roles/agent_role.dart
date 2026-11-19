@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../roles/starts_fresh.dart' as _iez4c1ug;
 import '../roles/template_place.dart' as _ixveml4a;
 
 /// A role a new chat's agent can start in (SPEC §19): a Markdown file
@@ -33,6 +34,7 @@ abstract class AgentRole
     this.toolsOff,
     this.connectorsOff,
     this.featuresOff,
+    this.startsFresh,
   }) : replaced = replaced ?? false;
 
   factory AgentRole({
@@ -47,6 +49,7 @@ abstract class AgentRole
     List<String>? toolsOff,
     bool? connectorsOff,
     List<String>? featuresOff,
+    _iez4c1ug.StartsFresh? startsFresh,
   }) = _AgentRoleImpl;
 
   factory AgentRole.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -83,6 +86,11 @@ abstract class AgentRole
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['featuresOff'],
+            ),
+      startsFresh: jsonSerialization['startsFresh'] == null
+          ? null
+          : _iez4c1ug.StartsFresh.fromJson(
+              (jsonSerialization['startsFresh'] as String),
             ),
     );
   }
@@ -129,6 +137,13 @@ abstract class AgentRole
 
   List<String>? featuresOff;
 
+  /// When its agents start fresh, as its file's `starts-fresh:` says
+  /// (S125, SPEC §19; StartsFresh): null for a file that leaves it out,
+  /// which is never. The app carries it as it reads it into what it
+  /// writes, a duplicate's included; a role written with it null, or
+  /// unknown, keeps its file's (Roles.write).
+  _iez4c1ug.StartsFresh? startsFresh;
+
   /// Returns a shallow copy of this [AgentRole]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -144,6 +159,7 @@ abstract class AgentRole
     List<String>? toolsOff = const _is.$UndefinedList<String>(),
     bool? connectorsOff,
     List<String>? featuresOff = const _is.$UndefinedList<String>(),
+    _iez4c1ug.StartsFresh? startsFresh,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -160,6 +176,7 @@ abstract class AgentRole
       if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
       if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
+      if (startsFresh != null) 'startsFresh': startsFresh?.toJson(),
     };
   }
 
@@ -178,6 +195,7 @@ abstract class AgentRole
       if (toolsOff != null) 'toolsOff': toolsOff?.toJson(),
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
       if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
+      if (startsFresh != null) 'startsFresh': startsFresh?.toJson(),
     };
   }
 
@@ -202,6 +220,7 @@ class _AgentRoleImpl extends AgentRole {
     List<String>? toolsOff,
     bool? connectorsOff,
     List<String>? featuresOff,
+    _iez4c1ug.StartsFresh? startsFresh,
   }) : super._(
          name: name,
          agent: agent,
@@ -214,6 +233,7 @@ class _AgentRoleImpl extends AgentRole {
          toolsOff: toolsOff,
          connectorsOff: connectorsOff,
          featuresOff: featuresOff,
+         startsFresh: startsFresh,
        );
 
   /// Returns a shallow copy of this [AgentRole]
@@ -232,6 +252,7 @@ class _AgentRoleImpl extends AgentRole {
     List<String>? toolsOff = const _is.$UndefinedList<String>(),
     Object? connectorsOff = _Undefined,
     List<String>? featuresOff = const _is.$UndefinedList<String>(),
+    Object? startsFresh = _Undefined,
   }) {
     return AgentRole(
       name: name ?? this.name,
@@ -253,6 +274,9 @@ class _AgentRoleImpl extends AgentRole {
       featuresOff: featuresOff is _is.UndefinedSentinel
           ? this.featuresOff?.map((e0) => e0).toList()
           : featuresOff,
+      startsFresh: startsFresh is _iez4c1ug.StartsFresh?
+          ? startsFresh
+          : this.startsFresh,
     );
   }
 }

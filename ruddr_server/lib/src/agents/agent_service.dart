@@ -296,6 +296,17 @@ final class AgentService {
   /// The chats whose agent was ready again while their skills went in.
   final _readyWhileTaught = <int>{};
 
+  /// The chats in a role whose owed skills wait on what their role says of
+  /// a fresh start (S125), and those ready again meanwhile.
+  final _askingRole = <int>{};
+  final _readyWhileAsked = <int>{};
+
+  /// The chats whose role starts them fresh for the skills they lack
+  /// (S125), at their idle moment ([waitsForFresh]): told nothing until
+  /// then.
+  final _freshForSkills = <int>{};
+  final _freshesOwed = StreamController<int>.broadcast();
+
   /// Each agent's newest pull of its queue (S57), by agent id: its end,
   /// which what the server types into the agent after it waits for.
   final _pulls = <String, Future<void>>{};
@@ -696,6 +707,7 @@ final class AgentService {
     await _linesGone.close();
     await _lanesAnswered.close();
     await _readyChats.close();
+    await _freshesOwed.close();
     await _yoursIn.close();
     await _chatChanges.close();
     await _draftChanges.close();
@@ -3757,11 +3769,101 @@ final class AgentService {
 
   /// Tells [readyChats] [chatId] when its agent takes typing now.
   /// Its skills go first, if its session lacks them (S45), ahead of what
-  /// the decisions and the state type for it then.
+  /// the decisions and the state type for it then. In a role, they wait on
+  /// what its file says of a fresh start ([_owedInRole], S125).
   void _tellReady(int chatId) {
+    if (!takesTyping(chatId)) return;
+    if (_owesSkills(chatId) && _chats[chatId]?.role != null) {
+      unawaited(_owedInRole(chatId));
+      return;
+    }
+    _taught(chatId);
+  }
+
+  /// [chatId]'s skills its session lacks, in a role (S125): when its role
+  /// starts its agents fresh on a skills change, it waits for that fresh
+  /// start, told nothing, so nothing goes into a session about to be
+  /// replaced: Relaunches starts it fresh at its idle moment, as a
+  /// relaunch goes ([waitsForFresh], [startFreshByRole]), its new session
+  /// given them once, in its developer instructions, their hash kept, and
+  /// ready in its turn. Else they're typed in as S45 types them, and then
+  /// it's told ready. One look at a time each; a ready meanwhile is looked
+  /// at after it.
+  Future<void> _owedInRole(int chatId) async {
+    if (_freshForSkills.contains(chatId)) return;
+    if (!_askingRole.add(chatId)) {
+      _readyWhileAsked.add(chatId);
+      return;
+    }
+    try {
+      if (await startsFresh(chatId) == StartsFresh.onSkillsChange &&
+          _owesSkills(chatId)) {
+        _freshForSkills.add(chatId);
+        if (!_freshesOwed.isClosed) _freshesOwed.add(chatId);
+        return;
+      }
+      _taught(chatId);
+    } finally {
+      _askingRole.remove(chatId);
+      if (_readyWhileAsked.remove(chatId)) _tellReady(chatId);
+    }
+  }
+
+  /// Types [chatId]'s skills in, if its session lacks them, as S45 types
+  /// them, then tells it ready, when its agent takes typing now.
+  void _taught(int chatId) {
     if (!takesTyping(chatId)) return;
     if (_owesSkills(chatId)) unawaited(_teachSkills(chatId));
     if (!_readyChats.isClosed) _readyChats.add(chatId);
+  }
+
+  /// Whether [chatId] waits for the fresh start its role gives it for the
+  /// skills its session lacks (S125), told nothing meanwhile: Relaunches
+  /// starts it at its idle moment ([startFreshByRole]), else gives it
+  /// them typed ([skillsInstead]).
+  bool waitsForFresh(int chatId) {
+    if (!_freshForSkills.contains(chatId)) return false;
+    if (_owesSkills(chatId)) return true;
+    _freshForSkills.remove(chatId);
+    return false;
+  }
+
+  /// Each chat, by its id, as it starts to wait for its fresh start
+  /// ([waitsForFresh]).
+  Stream<int> get freshesOwed => _freshesOwed.stream;
+
+  /// [chatId]'s skills typed in after all, as S45 types them, then it's
+  /// told ready, when the fresh start it waited for ([waitsForFresh])
+  /// doesn't come: its role says otherwise now, or that start failed, as
+  /// [error] says, which is logged.
+  void skillsInstead(int chatId, {Object? error}) {
+    if (error != null) {
+      _log('chat $chatId didn\'t start fresh for its skills: $error');
+    }
+    _freshForSkills.remove(chatId);
+    _taught(chatId);
+  }
+
+  /// When [chatId]'s agent starts fresh, as its role's file says now
+  /// (S125; StartsFresh): never for a chat in no role, or one whose file
+  /// can't be read, which is logged; on Claude, a skills change's reads as
+  /// never, as Claude's skills come with each launch.
+  Future<StartsFresh> startsFresh(int chatId) async {
+    final chat = _chats[chatId];
+    if (chat == null || chat.role == null) return StartsFresh.never;
+    final RoleFile? file;
+    try {
+      file = await _roleFileOf(chat.role, chat.projectId);
+    } on Object catch (error) {
+      _log('chat $chatId never starts fresh, its role unread: $error');
+      return StartsFresh.never;
+    }
+    return switch (file?.role.startsFresh) {
+      StartsFresh.onSkillsChange when chat.agentKind == AgentKind.codex =>
+        StartsFresh.onSkillsChange,
+      StartsFresh.betweenUnits => StartsFresh.betweenUnits,
+      _ => StartsFresh.never,
+    };
   }
 
   /// The skills' text an agent of [kind] gets in its developer instructions
@@ -4055,7 +4157,30 @@ final class AgentService {
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one pausing, coming back, coming in or starting
   /// fresh already, or whose agent has reported no session yet.
-  Future<AgentView> startFresh(int chatId) async {
+  Future<AgentView> startFresh(int chatId) async =>
+      (await _startFresh(chatId, ready: null))!;
+
+  /// [chatId]'s agent started fresh as its role's `starts-fresh:` says
+  /// (S125), by [startFresh]'s path, at a rest [ready] says: checked first,
+  /// and again as its mark goes in, as [relaunch] checks it, so a turn
+  /// begun meanwhile, as on your message, is never cut off. Its line shows
+  /// as any Start fresh's, but its coordinator is owed none, and it keeps
+  /// no session for [undoFresh], so the earlier one never resumes. Returns
+  /// whether it started: false when its agent doesn't rest, or isn't live,
+  /// with its row as it was.
+  ///
+  /// Throws what [startFresh] throws.
+  Future<bool> startFreshByRole(
+    int chatId, {
+    required bool Function() ready,
+  }) async => await _startFresh(chatId, ready: ready) != null;
+
+  /// [startFresh], or with [ready] [startFreshByRole]: null when that one
+  /// doesn't start.
+  Future<AgentView?> _startFresh(
+    int chatId, {
+    required bool Function()? ready,
+  }) async {
     await _readBoth();
     final chat = _chats[chatId];
     if (chat == null) {
@@ -4082,23 +4207,47 @@ final class AgentService {
             'fresh once it has',
       );
     }
+    final byRole = ready != null;
+    if (byRole && (live == null || !ready())) {
+      _log('chat $chatId didn\'t rest to start fresh: it goes on');
+      return null;
+    }
     if (ended) await _keepChoices(chatId);
+    // A role's keeps no session to go back to: that's how it's told from
+    // yours, across a restart too ([_freshNow]).
+    final kept = _chats[chatId]!.freshFrom;
     await _keepFreshMark(
       chatId,
-      (chat) => chat.copyWith(freshing: true, freshFrom: earlier),
+      (chat) =>
+          chat.copyWith(freshing: true, freshFrom: byRole ? null : earlier),
       (t) => [t.freshing, t.freshFrom],
     );
-    _log('starting chat $chatId fresh, its session $earlier kept');
+    _log(
+      byRole
+          ? 'starting chat $chatId fresh, as its role says'
+          : 'starting chat $chatId fresh, its session $earlier kept',
+    );
     if (live != null) {
-      await _markPausing(
+      if (!await _markPausing(
         chatId,
         earlier!,
-        ready: () => true,
+        ready: ready ?? () => true,
         relaunching: true,
-      );
+      )) {
+        // A turn began as its mark was written: its next rest looks again.
+        await _keepFreshMark(
+          chatId,
+          (chat) => chat.copyWith(freshing: false, freshFrom: kept),
+          (t) => [t.freshing, t.freshFrom],
+        );
+        _log('chat $chatId didn\'t rest to start fresh: it goes on');
+        return null;
+      }
       // Its end resumes it at once, fresh (§8.6 as a relaunch's).
       await endForPause(chatId);
     }
+    // The fresh session takes the skills it waited for ([waitsForFresh]).
+    _freshForSkills.remove(chatId);
     return resume(chatId);
   }
 
@@ -4290,11 +4439,15 @@ final class AgentService {
   }
 
   /// Records [chatId]'s Start fresh, its agent in, and tells its watchers,
-  /// and its coordinator's, of it (S101). A failed write is logged, and no
-  /// line shows.
+  /// and its coordinator's, of it (S101). One its role started (S125),
+  /// which kept no session to go back to, is kept told as it's recorded:
+  /// its coordinator, whose team's role says so, is owed no line of it,
+  /// after a restart too. A failed write is logged, and no line shows.
   Future<void> _freshNow(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
+    final byRole = chat.freshFrom == null;
+    final at = _now().toUtc();
     final ChatFresh fresh;
     try {
       fresh = await withSession(
@@ -4302,8 +4455,9 @@ final class AgentService {
           db,
           ChatFresh(
             chatId: chatId,
-            at: _now().toUtc(),
+            at: at,
             fromSession: chat.freshFrom,
+            toldAt: byRole ? at : null,
           ),
         ),
       );
@@ -4316,7 +4470,7 @@ final class AgentService {
     for (final (:chatId, :line) in _freshLines(fresh)) {
       _liveLines.add((chatId: chatId, line: line));
     }
-    if (chat.coordinatorChatId case final coordinator?) {
+    if (chat.coordinatorChatId case final coordinator? when !byRole) {
       _freshOwed.add(coordinator);
     }
   }

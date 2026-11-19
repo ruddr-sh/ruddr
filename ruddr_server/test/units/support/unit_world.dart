@@ -18,7 +18,7 @@ import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
-    show claudeReply, claudeTurnEnd;
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
@@ -324,13 +324,16 @@ final class UnitWorld {
   }
 
   /// Gives [teammate]'s session its transcript, whose one turn ended now,
-  /// after its first message, and waits for its row to read it.
+  /// after its first message, which it holds, as Claude's does, so what
+  /// was typed went in; and waits for its row to read it.
   Future<void> _sessionOf(Teammate teammate) async {
     final folder = await Directory('/dev/shm').createTemp('session.');
     addTearDown(() => folder.delete(recursive: true));
     final path = '${folder.path}/session.jsonl';
     final at = DateTime.now().toUtc();
+    final first = typedInto(teammate).firstOrNull;
     await writeLines(path, [
+      if (first != null) claudePrompt('prompt-0', first, at),
       claudeReply('reply-0', 'Ready.', at, tokens: 20000),
       claudeTurnEnd('end-0', at),
     ]);

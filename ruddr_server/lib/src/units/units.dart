@@ -723,7 +723,8 @@ final class Units implements OwedLines {
   /// applied. After a compaction, the same call brings it back. One the
   /// team's settings compact the caller before isn't handed here, as the
   /// caller's turn runs: it comes as a line once the caller rests and is
-  /// compacted.
+  /// compacted. Nor is one its role starts it fresh before (S125): it comes
+  /// as a line in the fresh session.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a coordinator.
@@ -735,6 +736,10 @@ final class Units implements OwedLines {
     if (inHand != null) return _nextOf(inHand);
     final waiting = _nextToHand(teamId, name);
     if (waiting == null) return _nothingFor(teamId, name);
+    if (await _freshFirst(caller.id!, waiting)) {
+      return 'unit ${waiting.name} is your next, in a fresh session, as your '
+          'role says: end your turn, and it comes there as a line';
+    }
     if (_compactsFirst(caller.id!, waiting)) {
       return 'unit ${waiting.name} is your next, after your compaction: end '
           'your turn, and it comes as a line once you\'re compacted';
@@ -1640,19 +1645,23 @@ final class Units implements OwedLines {
   }
 
   /// Hands [unit] to member chat [chatId]: for a review, its worktree made
-  /// and its patches applied, then its compaction if the settings say so,
-  /// then, with [line], its line, written with it. Without [line], as
-  /// `ruddr unit next` asks within the member's turn, a unit it compacts
-  /// before isn't handed. A patch that no longer applies goes back to its
-  /// member. Returns the unit handed, or null when it went back, waits for
-  /// a compaction, or changed meanwhile: another status, round or holder.
+  /// and its patches applied, then its fresh start if its role says so
+  /// (S125), else its compaction if the settings say so, then, with [line],
+  /// its line, written with it. Without [line], as `ruddr unit next` asks
+  /// within the member's turn, a unit it starts fresh or compacts before
+  /// isn't handed. A patch that no longer applies goes back to its member.
+  /// Returns the unit handed, or null when it went back, waits for a fresh
+  /// start or a compaction, or changed meanwhile: another status, round or
+  /// holder.
   Future<TeamUnit?> _hand(
     int chatId,
     TeamUnit unit, {
     required bool line,
   }) async {
-    final compacts = _compactsFirst(chatId, unit);
-    if (compacts && !line) return null;
+    // A session about to be replaced isn't compacted first.
+    final fresh = await _freshFirst(chatId, unit);
+    final compacts = !fresh && _compactsFirst(chatId, unit);
+    if ((fresh || compacts) && !line) return null;
     final review = unit.status == UnitStatus.review;
     final teamId = unit.coordinatorChatId;
     if (review) {
@@ -1668,6 +1677,7 @@ final class Units implements OwedLines {
         return null;
       }
     }
+    if (fresh && !await _startFresh(chatId)) return null;
     if (compacts && !await _compact(chatId)) return null;
     return _locked(() async {
       final current = _units[unit.id];
@@ -1724,6 +1734,57 @@ final class Units implements OwedLines {
       UnitStatus.queued => workflow.compactImplementer,
       _ => null,
     };
+  }
+
+  /// Whether member chat [chatId] starts fresh before it's handed [unit]
+  /// (S125): its role says `between-units`, [unit] is one it hasn't held,
+  /// a unit's first review or one it starts, the moments [_thresholdFor]
+  /// compacts at, and it has had a turn. A unit's later rounds come into
+  /// the session as it stands.
+  Future<bool> _freshFirst(int chatId, TeamUnit unit) async {
+    final first = switch (unit.status) {
+      UnitStatus.review => unit.round == 1,
+      UnitStatus.queued => true,
+      _ => false,
+    };
+    if (!first || compactor?.list.rowOf(chatId)?.lastTurnEndedAt == null) {
+      return false;
+    }
+    return await agents.startsFresh(chatId) == StartsFresh.betweenUnits;
+  }
+
+  /// Starts member chat [chatId]'s agent fresh before its next unit, as its
+  /// role says (S125), by Start fresh's own path, at its rest
+  /// ([AgentService.startFreshByRole], [_rests]), as [_compact] goes in at
+  /// it: then waits until the fresh agent rests, as [_compact] waits for a
+  /// compaction's end. Returns whether its unit goes on now: not when its
+  /// agent no longer rests, as when your message began a turn while its
+  /// role was read or its worktree made, which waits for its next rest. One
+  /// that fails to start is logged, and its unit is handed on the session
+  /// as it stands.
+  Future<bool> _startFresh(int chatId) async {
+    try {
+      if (!await agents.startFreshByRole(chatId, ready: () => _rests(chatId))) {
+        _log(
+          'chat $chatId didn\'t rest to start fresh: its unit waits for its '
+          'next rest',
+        );
+        return false;
+      }
+    } on Object catch (error) {
+      _log('chat $chatId didn\'t start fresh before its unit: $error');
+      return true;
+    }
+    final compactor = this.compactor;
+    if (compactor == null) return true;
+    final rested = await compactor.until(
+      () => _rests(chatId),
+      timeout: compactWait,
+    );
+    if (!rested) {
+      _log('chat $chatId didn\'t rest in time once fresh: its unit goes on');
+    }
+    return true;
   }
 
   /// Whether member chat [chatId] compacts before it's handed [unit]: the

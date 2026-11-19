@@ -35,3 +35,9 @@ fields:
   toolsOff: List<String>?
   connectorsOff: bool?
   featuresOff: List<String>?
+  ### When its agents start fresh, as its file's `starts-fresh:` says
+  ### (S125, SPEC §19; StartsFresh): null for a file that leaves it out,
+  ### which is never. The app carries it as it reads it into what it
+  ### writes, a duplicate's included; a role written with it null, or
+  ### unknown, keeps its file's (Roles.write).
+  startsFresh: StartsFresh?

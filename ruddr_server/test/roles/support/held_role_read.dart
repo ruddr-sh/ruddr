@@ -1,0 +1,63 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// Holds the next read of one role's file, once [arm]ed with its path,
+/// until [release]: a read by what [run]'s body starts, a server's too,
+/// through [IOOverrides] (mechanics only).
+final class HeldRoleRead {
+  final _outside = Zone.current;
+  final _release = Completer<void>();
+  String? _path;
+
+  /// Whether the held read has begun, its file's text read and not yet
+  /// given back.
+  bool reached = false;
+
+  /// Holds the next read of the file at [path].
+  void arm(String path) => _path = path;
+
+  /// Gives the held read its text: it, and every read after it, goes on.
+  void release() {
+    if (!_release.isCompleted) _release.complete();
+  }
+
+  /// Runs [body] with the file at the armed path's next read held.
+  Future<T> run<T>(Future<T> Function() body) => IOOverrides.runZoned(
+    body,
+    createFile: (name) {
+      final file = _outside.run(() => File(name));
+      return name == _path ? _HeldFile(file, _hold) : file;
+    },
+  );
+
+  Future<void> _hold() async {
+    if (_path == null) return;
+    _path = null;
+    reached = true;
+    await _release.future;
+  }
+}
+
+/// A role's file whose read waits for [hold] once its text is read: the
+/// only use a role's read makes of it.
+final class _HeldFile implements File {
+  _HeldFile(this._file, this._hold);
+
+  final File _file;
+  final Future<void> Function() _hold;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async {
+    final text = await _file.readAsString(encoding: encoding);
+    await _hold();
+    return text;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('a held role file only reads its text');
+}

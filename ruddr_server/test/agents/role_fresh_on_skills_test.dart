@@ -1,0 +1,941 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/codex_skills.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../chats/support/pause_world.dart';
+import '../chats/support/relaunch_fixtures.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../projects/support/folders.dart';
+import '../roles/support/held_role_read.dart';
+import '../team/support/team_support.dart' show tokenOf;
+import '../chats/support/compaction_world.dart'
+    show codexPrompt, codexReply, codexTurnEnd;
+import '../transcripts/support/fixtures.dart' show appendLines, writeLines;
+
+/// The skills of a test's server: the ruddr skill's section and the quiet
+/// skill's.
+const _skills = CodexSkills(
+  ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
+  quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
+);
+
+/// The skills a chat's own Codex agent is taught, typed in (S45).
+const _taught =
+    '<ruddr-skills>\n'
+    '## ruddr: Run your team through Ruddr.\n'
+    '\n'
+    'Use `ruddr agent ls`.\n'
+    '\n'
+    '## quiet: Work quietly in Ruddr.\n'
+    '\n'
+    'Work quietly.\n'
+    '</ruddr-skills>';
+
+/// A role starting its agents fresh on a skills change (S125; agents.md,
+/// Starts fresh): where S45 would type the skills a resumed Codex session
+/// lacks, at its idle moment, its agent starts fresh instead, by Start
+/// fresh's own path, its new session given them once, in its developer
+/// instructions, and their hash kept; never resuming the earlier session.
+/// One that can't start fresh is typed them, as a role that never starts
+/// fresh is. On Claude, whose skills come with each launch, it reads as
+/// never.
+void main() {
+  withServerpod(
+    'A role starting fresh on a skills change',
+    (builder, _) {
+      group(
+        'Given Codex in the role reviewer, "You review the change.", whose file starts its agents fresh on a skills change, launched before its server had the skills "## ruddr: …" and "## quiet: …", reporting thread "s125-a", working,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+            );
+            old = await codexIn(
+              world,
+              session: 's125-a',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.agents.codexSkills = _skills;
+          });
+
+          group('when its agent is ready,', () {
+            late AgentView fresh;
+            late List<String> run;
+            late Chat row;
+
+            setUpAll(() async {
+              world.terminals.status(old.id, 'idle');
+              await until(
+                () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+              );
+              fresh = world.agents.agents.values.singleWhere(
+                (agent) => agent.chatId == old.chatId && agent.id != old.id,
+              );
+              run = world.runsOf(old.chatId).last;
+              row = (await Chat.db.findById(builder.build(), old.chatId))!;
+            });
+
+            test(
+              'then a new agent runs in its chat, on a new thread, given its role\'s body, then the ruddr and quiet skills, in its developer instructions.',
+              () {
+                expect(
+                  [
+                    fresh.id != old.id,
+                    run.contains('resume'),
+                    _developerIn(run),
+                  ],
+                  [
+                    true,
+                    false,
+                    [
+                      'developer_instructions='
+                          '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its earlier agent is typed nothing, its skills none.',
+              () {
+                expect(world.typedInto(old.id), <String>[]);
+              },
+            );
+
+            test(
+              'then its chat shows the Start fresh line, and keeps no session for Undo.',
+              () {
+                expect(
+                  [
+                    [
+                      for (final line in world.agents.freshLinesOf(old.chatId))
+                        line.kind,
+                    ],
+                    row.freshFrom,
+                  ],
+                  [
+                    [ChatItemKind.startedFresh],
+                    null,
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its chat keeps the hash of the skills it was given.',
+              () {
+                expect(
+                  row.skillsHash,
+                  CodexSkills.hashOf(_skills.textFor(quiet: true)),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file never starts its agents fresh, launched before its server had skills, reporting thread "s125-b", working,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'never',
+                implementer: 'never',
+              ),
+            );
+            agent = await codexIn(
+              world,
+              session: 's125-b',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.agents.codexSkills = _skills;
+          });
+
+          test(
+            'when its agent is ready, '
+            'then its skills are typed into it, in the session it ran, as S45 types them.',
+            () async {
+              world.terminals.status(agent.id, 'idle');
+              await until(() => world.typedInto(agent.id).isNotEmpty);
+
+              expect(
+                [world.typedInto(agent.id), world.runsOf(agent.chatId).length],
+                [
+                  [_taught],
+                  1,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, and reporting no thread yet,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+            );
+            agent = await world.agents.launch(
+              LaunchRequest(
+                kind: AgentKind.codex,
+                cwd: await scratchFolder('s125-no-thread'),
+                role: 'reviewer',
+              ),
+            );
+            await until(() => world.agents.agents.containsKey(agent.id));
+            world.agents.codexSkills = _skills;
+          });
+
+          test(
+            'when its agent is ready, '
+            'then it can\'t start fresh, which is logged, and its skills are typed into it.',
+            () async {
+              world.terminals.status(agent.id, 'idle');
+              await until(() => world.typedInto(agent.id).isNotEmpty);
+
+              expect(
+                [
+                  world.typedInto(agent.id),
+                  world.logLines.any(
+                    (line) => line.startsWith(
+                      'chat ${agent.chatId} didn\'t start fresh for its '
+                      'skills:',
+                    ),
+                  ),
+                ],
+                [
+                  [_taught],
+                  true,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-d", working, and its role\'s file\'s next read held,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+          late HeldRoleRead read;
+
+          setUpAll(() async {
+            read = HeldRoleRead();
+            addTearDown(read.release);
+            final roles = await _rolesSaying(
+              reviewer: 'on-skills-change',
+              implementer: 'never',
+            );
+            world = await read.run(
+              () => PauseWorld.start(builder, roles: roles, relaunching: true),
+            );
+            old = await codexIn(
+              world,
+              session: 's125-d',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.agents.codexSkills = _skills;
+            read.arm('${roles.directory}/reviewer.md');
+          });
+
+          group(
+            'when its agent is ready, your message "Review the new patch." goes in and its agent works before that read ends, and its turn ends after,',
+            () {
+              late _Ended ended;
+
+              setUpAll(() async {
+                ended = _endedOf(world, old);
+                world.terminals.status(old.id, 'idle');
+                await until(() => read.reached);
+                await world.agents.sendToChat(
+                  old.chatId,
+                  'Review the new patch.',
+                );
+                await world.status(old.id, 'working');
+                read.release();
+                await until(() => _lookEnded(world, old.chatId));
+                await _turnEnds(world, old, 'Review the new patch.', ended);
+                world.terminals.status(old.id, 'idle');
+                await until(
+                  () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+                );
+              });
+
+              test(
+                'then its earlier agent is ended only once that turn ended in its transcript.',
+                () {
+                  expect(ended.afterTurnEnd, isTrue);
+                },
+              );
+
+              test(
+                'then a fresh agent runs, given the skills in its developer instructions, the earlier one typed your message alone.',
+                () {
+                  expect(
+                    [
+                      _developerIn(world.runsOf(old.chatId).last),
+                      world.typedInto(old.id),
+                    ],
+                    [
+                      [
+                        'developer_instructions='
+                            '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                      ],
+                      ['Review the new patch.'],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-e", working, your message "Review the patch." typed in, and its prompt in its transcript,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+            );
+            old = await codexIn(
+              world,
+              session: 's125-e',
+              role: 'reviewer',
+              state: 'working',
+            );
+            await world.agents.sendToChat(old.chatId, 'Review the patch.');
+            await appendLines(transcriptOf(world, old), [
+              codexPrompt(
+                'prompt-review',
+                'Review the patch.',
+                DateTime.now().toUtc(),
+              ),
+            ]);
+            world.agents.codexSkills = _skills;
+          });
+
+          group(
+            'when hc says it\'s idle before its transcript marks that turn\'s end, and the transcript marks it after,',
+            () {
+              late _Ended ended;
+
+              setUpAll(() async {
+                ended = _endedOf(world, old);
+                world.terminals.status(old.id, 'idle');
+                await until(() => _lookEnded(world, old.chatId));
+                await _turnEnds(world, old, null, ended);
+                await until(
+                  () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+                );
+              });
+
+              test(
+                'then its earlier agent is ended only once that turn ended in its transcript.',
+                () {
+                  expect(ended.afterTurnEnd, isTrue);
+                },
+              );
+
+              test('then its earlier agent was typed your message alone.', () {
+                expect(world.typedInto(old.id), ['Review the patch.']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-j", waiting for its fresh start while it works on your message "Review the patch.",',
+        () {
+          late PauseWorld world;
+          late Roles roles;
+          late AgentView old;
+
+          setUpAll(() async {
+            roles = await _rolesSaying(
+              reviewer: 'on-skills-change',
+              implementer: 'never',
+            );
+            world = await PauseWorld.start(
+              builder,
+              roles: roles,
+              relaunching: true,
+            );
+            old = await codexIn(
+              world,
+              session: 's125-j',
+              role: 'reviewer',
+              state: 'working',
+            );
+            await world.agents.sendToChat(old.chatId, 'Review the patch.');
+            world.agents.codexSkills = _skills;
+            world.terminals.status(old.id, 'idle');
+            await until(() => _lookEnded(world, old.chatId));
+          });
+
+          test(
+            'when its role\'s file says never by the time its turn ends, '
+            'then its skills are typed into it after your message, in the session it ran.',
+            () async {
+              await File('${roles.directory}/reviewer.md').writeAsString(
+                '---\nagent: codex\nstarts-fresh: never\n---\n'
+                'You review the change.\n',
+              );
+              await _turnEnds(world, old, 'Review the patch.', _Ended());
+              await until(() => world.typedInto(old.id).length > 1);
+
+              expect(
+                [world.typedInto(old.id), world.runsOf(old.chatId).length],
+                [
+                  ['Review the patch.', _taught],
+                  1,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched under the launch before this one, before its server had skills, reporting thread "s125-k", working, its role\'s file\'s next read held, and the next look at its background tasks,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+          late HeldRoleRead read;
+          final looking = Completer<void>();
+          final looked = Completer<void>();
+
+          setUpAll(() async {
+            var armed = false;
+            addTearDown(() {
+              if (!looked.isCompleted) looked.complete();
+            });
+            read = HeldRoleRead();
+            addTearDown(read.release);
+            final roles = await _rolesSaying(
+              reviewer: 'on-skills-change',
+              implementer: 'never',
+            );
+            world = await read.run(
+              () => PauseWorld.start(
+                builder,
+                roles: roles,
+                relaunching: true,
+                backgroundRunning: (_) async {
+                  if (armed) {
+                    armed = false;
+                    looking.complete();
+                    await looked.future;
+                  }
+                  return false;
+                },
+              ),
+            );
+            old = await codexIn(
+              world,
+              session: 's125-k',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.terminals.label(old.id, {
+              'ruddr.launch': '${LaunchRecipe.latestFor(AgentKind.codex) - 1}',
+            });
+            await until(() => world.agents.behind(old.chatId));
+            world.agents.codexSkills = _skills;
+            armed = true;
+            read.arm('${roles.directory}/reviewer.md');
+          });
+
+          group(
+            'when its agent is ready, its relaunch looks at its background tasks, and its role\'s file is read before that look ends,',
+            () {
+              setUpAll(() async {
+                world.terminals.status(old.id, 'idle');
+                await until(() => looking.isCompleted);
+                await until(() => read.reached);
+                read.release();
+                await until(() => world.agents.waitsForFresh(old.chatId));
+                looked.complete();
+                await until(() => world.runsOf(old.chatId).length > 1);
+              });
+
+              test(
+                'then its next agent runs on a new thread, the earlier session never resumed.',
+                () {
+                  expect(
+                    [
+                      world.runsOf(old.chatId).length,
+                      world.runsOf(old.chatId)[1].contains('resume'),
+                    ],
+                    [2, false],
+                  );
+                },
+              );
+
+              test(
+                'then that agent is given the skills in its developer instructions.',
+                () {
+                  expect(_developerIn(world.runsOf(old.chatId)[1]), [
+                    'developer_instructions='
+                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, reporting thread "s125-i", idle, still running while its server stopped,',
+        () {
+          late PauseWorld after;
+          late AgentView old;
+
+          setUpAll(() async {
+            final roles = await _rolesSaying(
+              reviewer: 'on-skills-change',
+              implementer: 'never',
+            );
+            final before = await PauseWorld.start(builder, roles: roles);
+            old = await codexIn(
+              before,
+              session: 's125-i',
+              role: 'reviewer',
+              state: 'idle',
+            );
+            await before.close();
+            await before.core.down();
+            after = await PauseWorld.start(
+              builder,
+              roles: roles,
+              core: before.core,
+              terminals: before.terminals,
+              waitForCore: false,
+              relaunching: true,
+            );
+            after.agents.codexSkills = _skills;
+          });
+
+          test(
+            'when the server comes back with the skills, and hc lists that agent idle, '
+            'then it starts fresh, given the skills in its developer instructions.',
+            () async {
+              await after.core.listen();
+              await until(
+                () => after.agents.freshLinesOf(old.chatId).isNotEmpty,
+              );
+
+              expect(
+                [
+                  after.agents.freshLinesOf(old.chatId).length,
+                  _developerIn(after.runsOf(old.chatId).last),
+                ],
+                [
+                  1,
+                  [
+                    'developer_instructions='
+                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                  ],
+                ],
+              );
+            },
+          );
+        },
+      );
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-f", working, and its mark to start fresh held once written,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+          final marked = Completer<void>();
+          final goOn = Completer<void>();
+
+          setUpAll(() async {
+            addTearDown(() {
+              if (!goOn.isCompleted) goOn.complete();
+            });
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+              agentSessions: <T>(Future<T> Function(Session) action) async {
+                final written = await action(builder.build());
+                if (written is Chat &&
+                    written.freshing &&
+                    !marked.isCompleted) {
+                  marked.complete();
+                  await goOn.future;
+                }
+                return written;
+              },
+            );
+            old = await codexIn(
+              world,
+              session: 's125-f',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.agents.codexSkills = _skills;
+          });
+
+          group(
+            'when its agent is ready, and your message "Review the new patch." goes in and its agent works before that mark\'s write ends,',
+            () {
+              late List<Object?> after;
+              late Chat row;
+
+              setUpAll(() async {
+                world.terminals.status(old.id, 'idle');
+                await until(() => marked.isCompleted);
+                await world.agents.sendToChat(
+                  old.chatId,
+                  'Review the new patch.',
+                );
+                await world.status(old.id, 'working');
+                goOn.complete();
+                await until(
+                  () =>
+                      world.logLines.contains(
+                        'chat ${old.chatId} didn\'t rest to start fresh: it goes '
+                        'on',
+                      ) ||
+                      world.runsOf(old.chatId).length > 1,
+                );
+                after = [
+                  world.typedInto(old.id),
+                  world.runsOf(old.chatId).length,
+                  world.agents.agentOf(old.chatId)?.id,
+                ];
+                row = (await Chat.db.findById(builder.build(), old.chatId))!;
+              });
+
+              test(
+                'then its agent goes on in the session it ran, typed your message alone.',
+                () {
+                  expect(after, [
+                    ['Review the new patch.'],
+                    1,
+                    old.id,
+                  ]);
+                },
+              );
+
+              test('then its chat isn\'t marked to start fresh.', () {
+                expect(row.freshing, isFalse);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator\'s Codex member in the role reviewer, whose file starts its agents fresh on a skills change, started with its task "Review the change" before its server had skills, reporting thread "s125-h",',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+            );
+            final coordinator = await world.launch();
+            await world.status(coordinator.id, 'idle');
+            final name = await world.team.start(
+              tokenOf(world.core, coordinator.chatId),
+              role: 'reviewer',
+              name: 'reviewer',
+              task: 'Review the change',
+            );
+            final member = world.agents.chats.values.singleWhere(
+              (chat) =>
+                  chat.coordinatorChatId == coordinator.chatId &&
+                  chat.memberName == name,
+            );
+            await until(() => world.agentOf(member.id!) != null);
+            agent = world.agentOf(member.id!)!;
+            final path = '${await scratchFolder('s125-h')}/s125-h.jsonl';
+            await writeLines(path, []);
+            await world.labelSession(agent.id, sessionId: 's125-h', path: path);
+            world.agents.codexSkills = _skills;
+          });
+
+          test(
+            'when its agent is first ready, its task going in then, '
+            'then its agent goes on in the session it ran, typed its task alone.',
+            () async {
+              world.terminals.status(agent.id, 'idle');
+              await until(() => _lookEnded(world, agent.chatId));
+
+              expect(
+                [
+                  world.typedInto(agent.id),
+                  world.runsOf(agent.chatId).length,
+                  world.agents.agentOf(agent.chatId)?.id,
+                ],
+                [
+                  ['Review the change'],
+                  1,
+                  agent.id,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator\'s Codex member in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-g", whose fresh start for them hc refused, and the server restarted since,',
+        () {
+          late PauseWorld after;
+          late AgentView coordinator;
+          late int member;
+
+          setUpAll(() async {
+            final roles = await _rolesSaying(
+              reviewer: 'on-skills-change',
+              implementer: 'never',
+            );
+            final before = await PauseWorld.start(
+              builder,
+              roles: roles,
+              relaunching: true,
+            );
+            coordinator = await before.launch();
+            await before.status(coordinator.id, 'idle');
+            final name = await before.team.start(
+              tokenOf(before.core, coordinator.chatId),
+              role: 'reviewer',
+              name: 'reviewer',
+              task: 'Review the change',
+            );
+            member = before.agents.chats.values
+                .singleWhere(
+                  (chat) =>
+                      chat.coordinatorChatId == coordinator.chatId &&
+                      chat.memberName == name,
+                )
+                .id!;
+            await until(() => before.agentOf(member) != null);
+            final agent = before.agentOf(member)!;
+            await before.status(agent.id, 'idle');
+            await until(() => before.agents.waitingCount(member) == 0);
+            final path = '${await scratchFolder('s125-g')}/s125-g.jsonl';
+            final at = DateTime.now().toUtc();
+            await writeLines(path, [
+              codexPrompt('task', 'Review the change', at),
+              codexReply('reviewed', 'Reviewed.', at),
+              codexTurnEnd(at),
+            ]);
+            await before.labelSession(
+              agent.id,
+              sessionId: 's125-g',
+              path: path,
+            );
+            await before.status(agent.id, 'working');
+            before.agents.codexSkills = _skills;
+            before.terminals.refuseRun = 'spawn_failed';
+            before.terminals.status(agent.id, 'idle');
+            await until(
+              () => before.logLines.any(
+                (line) => line.startsWith(
+                  'chat $member didn\'t start fresh for its skills:',
+                ),
+              ),
+            );
+            await before.close();
+            before.terminals.refuseRun = null;
+            after = await PauseWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+              roles: roles,
+              relaunching: true,
+            );
+            after.agents.codexSkills = _skills;
+          });
+
+          group('when it resumes,', () {
+            setUpAll(() async {
+              await after.agents.resume(member);
+              await until(() => after.agents.freshLinesOf(member).isNotEmpty);
+            });
+
+            test(
+              'then its coordinator is owed no line of its fresh start.',
+              () {
+                expect(after.agents.freshOwedTo(coordinator.chatId), isEmpty);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Claude in the role implementer, whose file starts its agents fresh on a skills change, reporting session "s125-c", its turn ended,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'never',
+                implementer: 'on-skills-change',
+              ),
+            );
+            agent = await claudeIn(
+              world,
+              session: 's125-c',
+              role: 'implementer',
+              state: 'idle',
+            );
+          });
+
+          test(
+            'when the server asks when its agent starts fresh, '
+            'then it never does, as Claude\'s skills come with each launch.',
+            () async {
+              expect(
+                await world.agents.startsFresh(agent.chatId),
+                StartsFresh.never,
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
+
+/// The roles a test's chats take, in a folder of their own: the reviewer on
+/// Codex, "You review the change.", and the implementer on Claude, "You
+/// implement the task.", each starting its agents fresh as its file's
+/// `starts-fresh:` says, [reviewer] and [implementer].
+Future<Roles> _rolesSaying({
+  required String reviewer,
+  required String implementer,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('roles.');
+  addTearDown(() => folder.delete(recursive: true));
+  await File('${folder.path}/reviewer.md').writeAsString(
+    '---\nagent: codex\nstarts-fresh: $reviewer\n---\nYou review the change.\n',
+  );
+  await File('${folder.path}/implementer.md').writeAsString(
+    '---\nagent: claude\nstarts-fresh: $implementer\n---\n'
+    'You implement the task.\n',
+  );
+  return Roles(directory: folder.path);
+}
+
+/// Whether [chatId]'s look at its role's fresh start ended: it waits for
+/// its idle moment, or didn't rest for it as its mark went in, each as
+/// logged, or a new agent ran.
+bool _lookEnded(PauseWorld world, int chatId) =>
+    world.logLines.contains(
+      'chat $chatId starts fresh at its next idle moment',
+    ) ||
+    world.logLines.contains(
+      'chat $chatId didn\'t rest to start fresh: it goes on',
+    ) ||
+    world.runsOf(chatId).length > 1;
+
+/// Whether an agent's turn's end was in its transcript ([_turnEnds]) as
+/// hc was asked to end its terminal ([_endedOf]); null until it was.
+final class _Ended {
+  bool turnEnded = false;
+  bool? afterTurnEnd;
+}
+
+/// Watches hc asked to end [agent]'s terminal from now on (mechanics
+/// only).
+_Ended _endedOf(PauseWorld world, AgentView agent) {
+  final ended = _Ended();
+  final calls = world.core.onCall;
+  world.core.onCall = (method, params) {
+    if (method == 'terminal.kill' && params['terminal'] == agent.id) {
+      ended.afterTurnEnd ??= ended.turnEnded;
+    }
+    return calls(method, params);
+  };
+  return ended;
+}
+
+/// Ends [agent]'s turn in its transcript, after [prompt]'s line when
+/// given: its reply, then its turn's end, as Codex writes them; noted in
+/// [ended] once written.
+Future<void> _turnEnds(
+  PauseWorld world,
+  AgentView agent,
+  String? prompt,
+  _Ended ended,
+) async {
+  final at = DateTime.now().toUtc();
+  await appendLines(transcriptOf(world, agent), [
+    if (prompt != null) codexPrompt('prompt-$at', prompt, at),
+    codexReply('reply-$at', 'Reviewed.', at),
+    codexTurnEnd(at),
+  ]);
+  ended.turnEnded = true;
+}
+
+/// The developer instructions in a Codex launch's [argv], as it passes
+/// them.
+List<String> _developerIn(List<String> argv) => [
+  for (final arg in argv)
+    if (arg.startsWith('developer_instructions=')) arg,
+];

@@ -46,6 +46,18 @@ typedef RoleFile = ({AgentRole role, String body});
 /// next launch, with no restart; one to those keys relaunches who runs in
 /// the role at their next idle moment (§8.6), at once for one already idle
 /// when Roles and teams wrote it ([written]).
+///
+/// One more says when its agents start fresh (S125; StartsFresh), and a
+/// role without it never does:
+///
+/// ```md
+/// starts-fresh: between-units
+/// ```
+///
+/// `never`, `on-skills-change`, Codex's, which stays in a Claude role's
+/// file and reads as never there, or `between-units`. It's read where it
+/// counts, as a skills change or a unit reaches the agent, so an edit
+/// counts from then, with no relaunch.
 final class Roles {
   Roles({
     required this.directory,
@@ -144,9 +156,10 @@ final class Roles {
 
   /// Writes [template] where its role's place says, a new role or one
   /// changed: what it runs on in its frontmatter, then its body. What its
-  /// agents leave out (S121, S124) is [template]'s role's, and for each key
-  /// it leaves null, as an app from before S121 or S124 does, the file's
-  /// there. It
+  /// agents leave out (S121, S124), and when they start fresh (S125), is
+  /// [template]'s role's, and for each key it leaves null, as an app from
+  /// before S121, S124 or S125 does, the file's there; an unknown
+  /// [AgentRole.startsFresh], one an older app couldn't read, too. It
   /// reaches who runs in the role at their next launch, and its name goes
   /// on [written]. Returns it as its file holds it now.
   ///
@@ -175,6 +188,10 @@ final class Roles {
           toolsOff: role.toolsOff ?? kept?.toolsOff,
           connectorsOff: role.connectorsOff ?? kept?.connectorsOff,
           featuresOff: role.featuresOff ?? kept?.featuresOff,
+          startsFresh: switch (role.startsFresh) {
+            null || StartsFresh.unknown => kept?.startsFresh,
+            final given => given,
+          },
         ),
         template.body,
       ),
@@ -517,13 +534,20 @@ RoleFile parseRole(String name, String text) {
       toolsOff: names('tools-off'),
       connectorsOff: given('connectors')?.toLowerCase() == 'off' ? true : null,
       featuresOff: names('features-off'),
+      startsFresh: switch (given('starts-fresh')?.toLowerCase()) {
+        'never' => StartsFresh.never,
+        'on-skills-change' => StartsFresh.onSkillsChange,
+        'between-units' => StartsFresh.betweenUnits,
+        // Left out, or what no Ruddr says: never.
+        _ => null,
+      },
     ),
     body: body,
   );
 }
 
-/// [role]'s file, its frontmatter what it runs on and what its agents
-/// leave out (S121, S124), then [body].
+/// [role]'s file, its frontmatter what it runs on, what its agents leave
+/// out (S121, S124) and when they start fresh (S125), then [body].
 String roleText(AgentRole role, String body) => [
   '---',
   'agent: ${role.agent.name}',
@@ -536,6 +560,12 @@ String roleText(AgentRole role, String body) => [
   if (role.connectorsOff ?? false) 'connectors: off',
   if (role.featuresOff case final features? when features.isNotEmpty)
     'features-off: ${features.join(', ')}',
+  ?switch (role.startsFresh) {
+    StartsFresh.never => 'starts-fresh: never',
+    StartsFresh.onSkillsChange => 'starts-fresh: on-skills-change',
+    StartsFresh.betweenUnits => 'starts-fresh: between-units',
+    null || StartsFresh.unknown => null,
+  },
   '---',
   if (body.trim().isNotEmpty) body.trim(),
   '',

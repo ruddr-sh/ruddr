@@ -90,6 +90,70 @@ void main() {
     },
   );
 
+  test(
+    "Given the server's reviewer, whose file starts its agents fresh on a skills change, "
+    'when the app reads it and writes its duplicate, reviewer-copy, as Roles and teams does, '
+    'then what it sends the server starts fresh on a skills change.',
+    () async {
+      final api = FakeApi()
+        ..roleTemplate = wire.RoleTemplate(
+          role: wire.AgentRole(
+            name: 'reviewer',
+            agent: wire.AgentKind.codex,
+            place: wire.TemplatePlace.yours,
+            path: '/srv/ruddr/roles/reviewer.md',
+            startsFresh: wire.StartsFresh.onSkillsChange,
+          ),
+          body: 'You review the change.',
+        );
+      final backend = ServerBackend(api);
+
+      final file = await backend.roleFile('reviewer', TemplatePlace.yours);
+      await backend.saveRole(
+        file.copyWith(
+          role: file.role.copyWith(
+            name: 'reviewer-copy',
+            place: TemplatePlace.yours,
+            path: null,
+            replaced: false,
+          ),
+        ),
+      );
+
+      final sent = (api.calls.last[1]! as wire.RoleTemplate).role;
+      expect(
+        [sent.name, sent.startsFresh],
+        ['reviewer-copy', wire.StartsFresh.onSkillsChange],
+      );
+    },
+  );
+
+  test(
+    "Given a newer server's reviewer, whose file starts its agents fresh in a way this app can't read, "
+    'when the app reads it and writes it back, '
+    'then what it sends says nothing of it, which the server keeps as its file has it.',
+    () async {
+      final api = FakeApi()
+        ..roleTemplate = wire.RoleTemplate(
+          role: wire.AgentRole(
+            name: 'reviewer',
+            agent: wire.AgentKind.codex,
+            place: wire.TemplatePlace.yours,
+            path: '/srv/ruddr/roles/reviewer.md',
+            startsFresh: wire.StartsFresh.unknown,
+          ),
+          body: 'You review the change.',
+        );
+      final backend = ServerBackend(api);
+
+      final file = await backend.roleFile('reviewer', TemplatePlace.yours);
+      await backend.saveRole(file);
+
+      final sent = (api.calls.last[1]! as wire.RoleTemplate).role;
+      expect(sent.startsFresh, isNull);
+    },
+  );
+
   test('Given a new chat as its reviewer, '
       'when its agent starts, '
       'then the server starts it in the reviewer\'s role.', () async {

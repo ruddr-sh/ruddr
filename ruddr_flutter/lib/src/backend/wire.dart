@@ -982,6 +982,8 @@ Role roleOf(wire.AgentRole role) => Role(
   toolsOff: role.toolsOff,
   connectorsOff: role.connectorsOff,
   featuresOff: role.featuresOff,
+  // When its agents start fresh (S125), carried so too.
+  startsFresh: startsFreshOf(role.startsFresh),
 );
 
 /// [role] as the server writes it.
@@ -997,7 +999,23 @@ wire.AgentRole wireRoleOf(Role role) => wire.AgentRole(
   toolsOff: role.toolsOff,
   connectorsOff: role.connectorsOff,
   featuresOff: role.featuresOff,
+  startsFresh: switch (role.startsFresh) {
+    StartsFresh.never => wire.StartsFresh.never,
+    StartsFresh.onSkillsChange => wire.StartsFresh.onSkillsChange,
+    StartsFresh.betweenUnits => wire.StartsFresh.betweenUnits,
+    null => null,
+  },
 );
+
+/// When a role's agents start fresh, as the server says it (S125); null
+/// where it doesn't, or says what this app can't read, which the server
+/// then keeps as its file has it.
+StartsFresh? startsFreshOf(wire.StartsFresh? fresh) => switch (fresh) {
+  wire.StartsFresh.never => StartsFresh.never,
+  wire.StartsFresh.onSkillsChange => StartsFresh.onSkillsChange,
+  wire.StartsFresh.betweenUnits => StartsFresh.betweenUnits,
+  wire.StartsFresh.unknown || null => null,
+};
 
 /// Where a template lives, as the server says it; null where it doesn't.
 TemplatePlace? placeOf(wire.TemplatePlace? place) => switch (place) {

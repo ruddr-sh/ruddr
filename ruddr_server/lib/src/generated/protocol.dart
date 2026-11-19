@@ -162,6 +162,7 @@ import 'reviews/review_token_kind.dart' as _iqz0giyj;
 import 'reviews/review_view.dart' as _i5q8ky6w;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'roles/role_template.dart' as _iqirpgzr;
+import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
@@ -329,6 +330,7 @@ export 'reviews/review_token_kind.dart';
 export 'reviews/review_view.dart';
 export 'roles/agent_role.dart';
 export 'roles/role_template.dart';
+export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
@@ -510,6 +512,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5q8ky6w.ReviewView>,
           _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_iqirpgzr.RoleTemplate>,
+          _is.getType<_iwi6nf2z.StartsFresh>,
           _is.getType<_ipqpvh1p.TeamTemplate>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent>,
           _is.getType<_ilkcx22a.TemplatePlace>,
@@ -677,6 +680,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5q8ky6w.ReviewView?>,
           _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_iqirpgzr.RoleTemplate?>,
+          _is.getType<_iwi6nf2z.StartsFresh?>,
           _is.getType<_ipqpvh1p.TeamTemplate?>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent?>,
           _is.getType<_ilkcx22a.TemplatePlace?>,
@@ -929,6 +933,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewView',
           'AgentRole',
           'RoleTemplate',
+          'StartsFresh',
           'TeamTemplate',
           'TeamTemplateAgent',
           'TemplatePlace',
@@ -4043,6 +4048,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iqirpgzr.RoleTemplate) {
       return _iqirpgzr.RoleTemplate.fromJson(data) as T;
     }
+    if (t == _iwi6nf2z.StartsFresh) {
+      return _iwi6nf2z.StartsFresh.fromJson(data) as T;
+    }
     if (t == _ipqpvh1p.TeamTemplate) {
       return _ipqpvh1p.TeamTemplate.fromJson(data) as T;
     }
@@ -4591,6 +4599,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iqirpgzr.RoleTemplate?>()) {
       return (data != null ? _iqirpgzr.RoleTemplate.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwi6nf2z.StartsFresh?>()) {
+      return (data != null ? _iwi6nf2z.StartsFresh.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ipqpvh1p.TeamTemplate?>()) {
       return (data != null ? _ipqpvh1p.TeamTemplate.fromJson(data) : null) as T;
@@ -5395,6 +5406,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5q8ky6w.ReviewView => 'ReviewView',
       _i06nx1t9.AgentRole => 'AgentRole',
       _iqirpgzr.RoleTemplate => 'RoleTemplate',
+      _iwi6nf2z.StartsFresh => 'StartsFresh',
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
@@ -5701,6 +5713,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'AgentRole';
       case _iqirpgzr.RoleTemplate():
         return 'RoleTemplate';
+      case _iwi6nf2z.StartsFresh():
+        return 'StartsFresh';
       case _ipqpvh1p.TeamTemplate():
         return 'TeamTemplate';
       case _ie4w1wxq.TeamTemplateAgent():
@@ -6173,6 +6187,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'RoleTemplate') {
       return deserialize<_iqirpgzr.RoleTemplate>(data['data']);
+    }
+    if (dataClassName == 'StartsFresh') {
+      return deserialize<_iwi6nf2z.StartsFresh>(data['data']);
     }
     if (dataClassName == 'TeamTemplate') {
       return deserialize<_ipqpvh1p.TeamTemplate>(data['data']);

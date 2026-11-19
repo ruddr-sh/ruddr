@@ -7,6 +7,11 @@ import 'chat.dart';
 /// folder.
 enum TemplatePlace { project, yours }
 
+/// When a role's agents start fresh, as its file's `starts-fresh:` says
+/// (S125, SPEC §19; agents.md, *Starts fresh*): never, as an agent starts;
+/// on a skills change, Codex's; or between units.
+enum StartsFresh { never, onSkillsChange, betweenUnits }
+
 /// The roles an agent can take in a project, as New chat's and New team's
 /// menus offer them: the project's own, then yours that none of them
 /// replaces, each by name.
@@ -34,6 +39,7 @@ class Role {
     this.toolsOff,
     this.connectorsOff,
     this.featuresOff,
+    this.startsFresh,
   });
 
   /// The coordinator's name: the role a new chat starts in unless you choose
@@ -83,6 +89,13 @@ class Role {
   final bool? connectorsOff;
   final List<String>? featuresOff;
 
+  /// When its agents start fresh, as its file's `starts-fresh:` says
+  /// (S125); null for a file that leaves it out, which is never, and for
+  /// one the app can't read. The app shows it nowhere yet: it carries it as
+  /// it reads it into what it writes, a duplicate included, and the server
+  /// keeps the file's for a null.
+  final StartsFresh? startsFresh;
+
   /// Where it lives, yours when the server doesn't say.
   TemplatePlace get placed => place ?? TemplatePlace.yours;
 
@@ -117,6 +130,7 @@ class Role {
     toolsOff: toolsOff,
     connectorsOff: connectorsOff,
     featuresOff: featuresOff,
+    startsFresh: startsFresh,
   );
 
   @override
@@ -132,7 +146,8 @@ class Role {
       listEquals(other.skillsOff, skillsOff) &&
       listEquals(other.toolsOff, toolsOff) &&
       other.connectorsOff == connectorsOff &&
-      listEquals(other.featuresOff, featuresOff);
+      listEquals(other.featuresOff, featuresOff) &&
+      other.startsFresh == startsFresh;
 
   @override
   int get hashCode => Object.hash(
@@ -147,6 +162,7 @@ class Role {
     Object.hashAll(toolsOff ?? const []),
     connectorsOff,
     Object.hashAll(featuresOff ?? const []),
+    startsFresh,
   );
 
   @override
