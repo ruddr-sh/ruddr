@@ -1916,9 +1916,30 @@ class MenuItem extends StatefulWidget {
     this.trailing,
     this.negative = false,
     this.place = false,
-  });
+  }) : lead = null,
+       _line = false;
+
+  /// A line among the items that says what the menu can't offer yet, as
+  /// New project's folders while they're on their way (agents.md): [lead]
+  /// where an item's glyph stands, at its size, and its words muted. It
+  /// takes no tap.
+  const MenuItem.line({super.key, required this.label, this.lead})
+    : detail = null,
+      chosen = false,
+      glyph = null,
+      onTap = null,
+      trailing = null,
+      negative = false,
+      place = false,
+      _line = true;
 
   final String label;
+
+  /// What a line draws where an item's glyph stands, as big as [size].
+  final Widget Function(double size)? lead;
+
+  /// Whether it is a line that says something rather than an item.
+  final bool _line;
 
   /// What it does, in a line of its own under [label], muted.
   final String? detail;
@@ -1964,6 +1985,8 @@ class _MenuItemState extends State<MenuItem> {
             ? palette.ink4
             : widget.negative
             ? palette.negative
+            : widget._line
+            ? palette.ink3
             : null,
       ),
     );
@@ -2015,15 +2038,17 @@ class _MenuItemState extends State<MenuItem> {
                   child: SizedBox.square(
                     dimension: glyphSize,
                     child: switch ((
+                      widget.lead,
                       widget.chosen && !widget.place,
                       widget.glyph,
                     )) {
-                      (true, _) => Glyph(
+                      (final lead?, _, _) => lead(glyphSize),
+                      (_, true, _) => Glyph(
                         Glyphs.check,
                         size: glyphSize,
                         color: palette.ink,
                       ),
-                      (false, final glyph?) => Glyph(
+                      (_, false, final glyph?) => Glyph(
                         glyph,
                         size: glyphSize,
                         color: off

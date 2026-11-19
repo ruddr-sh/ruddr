@@ -2213,11 +2213,12 @@ class FakeBackend implements Backend {
   /// from a server slow to read its folders.
   bool completionsWait = false;
 
-  /// What each next project made and colour kept waits for before it is
-  /// answered, in order, as from a slow server: a future that fails fails
-  /// it, as a dropped connection does.
+  /// What each next project made, colour kept and list of New project's
+  /// folders waits for before it is answered, in order, as from a slow
+  /// server: a future that fails fails it, as a dropped connection does.
   final makesWait = <Future<void>>[];
   final coloursWait = <Future<void>>[];
+  final foldersWait = <Future<void>>[];
   Completer<void>? _completed;
 
   /// Lets the completions that wait answer, and the next answer at once.
@@ -2228,13 +2229,16 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<List<ProjectFolder>> projectFolders() async => [
-    for (final folder in _newProjectFolders)
-      if (!_projects.any(
-        (project) => _underHome(project.folder) == _underHome(folder.folder),
-      ))
-        folder,
-  ];
+  Future<List<ProjectFolder>> projectFolders() async {
+    if (foldersWait.isNotEmpty) await foldersWait.removeAt(0);
+    return [
+      for (final folder in _newProjectFolders)
+        if (!_projects.any(
+          (project) => _underHome(project.folder) == _underHome(folder.folder),
+        ))
+          folder,
+    ];
+  }
 
   /// [typed] with `~` read as [home].
   String _underHome(String typed) => typed == '~' || typed.startsWith('~/')

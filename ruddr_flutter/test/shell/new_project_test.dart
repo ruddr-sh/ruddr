@@ -5,16 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/history_wait.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/new_project.dart';
 import 'package:ruddr_flutter/src/shell/project_colour.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/fold.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
+import '../support/avatars.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -149,6 +154,110 @@ Future<void> typePath(WidgetTester tester, String path) async {
   );
 }
 
+/// The words each item of the menu that shows says, in order, the chosen
+/// one checked.
+List<String> checkedLabels(WidgetTester tester) => [
+  for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
+    '${item.label}${item.chosen ? ' ✓' : ''}',
+];
+
+/// The ink [text] is drawn in.
+Color? inkOf(WidgetTester tester, Finder text) =>
+    tester.widget<Text>(text).style?.color;
+
+/// The line of New project's folder that shows [words].
+Finder folderLine(String words) =>
+    find.ancestor(of: inNewProject(words), matching: find.byType(Row)).first;
+
+/// The face in New project's folder, beside [words].
+Finder faceBeside(String words) =>
+    find.descendant(of: folderLine(words), matching: find.byType(Avatar));
+
+/// The folder's icon in New project's folder, beside [words].
+Finder folderIconBeside(String words) => find.descendant(
+  of: folderLine(words),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Glyph && widget.data == Glyphs.folder,
+  ),
+);
+
+/// The seeds of the faces in New project's row of them.
+Set<String> seedsInFaces(WidgetTester tester) => {
+  for (final face in tester.widget<Row>(faceRows.last).children)
+    (face as Avatar).seed,
+};
+
+/// How high [face] stands every half second, as a whole beat of its rise
+/// and fall passes.
+Future<List<double>> risesOver(WidgetTester tester, Finder face) async {
+  const step = Duration(milliseconds: 500);
+  final rises = <double>[];
+  for (
+    var passed = Duration.zero;
+    passed <= Motion.full.bob * 2;
+    passed += step
+  ) {
+    await tester.pump(step);
+    rises.add(riseOf(tester, face));
+  }
+  return rises;
+}
+
+/// How [rises] change from each to the next.
+List<double> changesIn(List<double> rises) => [
+  for (var i = 1; i < rises.length; i++) rises[i] - rises[i - 1],
+];
+
+/// Whether [rises] go up somewhere, and down somewhere.
+bool rose(List<double> rises) => changesIn(rises).any((change) => change > 0);
+bool fell(List<double> rises) => changesIn(rises).any((change) => change < 0);
+
+/// Whether [rises] stand still where a still face rests.
+bool stillIn(List<double> rises) => rises.every((rise) => rise == 0);
+
+/// Lets New project's folders be on their way half a second, after which
+/// it says so (L100's hold), and lets the words come in.
+Future<void> waitOutTheHold(WidgetTester tester) async {
+  await tester.pump(onItsWayAfter);
+  await settle(tester);
+}
+
+/// The chevron that opens New project's folder list.
+Finder get folderChevron => find.descendant(
+  of: find.byType(NewProjectSheet),
+  matching: findGlyph(Glyphs.chevronDown),
+);
+
+/// Lets the folders [looked] holds back come: their answer lands as one
+/// pump ends, and the next draws it.
+Future<void> letCome(WidgetTester tester, Completer<void> looked) async {
+  looked.complete();
+  await tester.pump();
+  await tester.pump();
+}
+
+/// How tall the line of New project's folder that shows [words] is.
+double lineHeight(WidgetTester tester, String words) =>
+    tester.getSize(folderLine(words)).height;
+
+/// Whether [opacity] is between none and whole, as midway through a fade.
+bool fading(double opacity) => opacity > 0 && opacity < 1;
+
+/// What the folders' rows open in, in New project's open list.
+Finder get foldersFold => find
+    .ancestor(of: itemSaying('weather_app'), matching: find.byType(Fold))
+    .first;
+
+/// How far the folders' rows in New project's open list have opened, of
+/// their height.
+double foldersOpened(WidgetTester tester) =>
+    tester.getSize(foldersFold).height /
+    tester
+        .getSize(
+          find.descendant(of: foldersFold, matching: find.byType(Column)).first,
+        )
+        .height;
+
 void main() {
   group('Given three folders with no project yet, and the owner\'s five projects,', () {
     late FakeBackend backend;
@@ -278,15 +387,12 @@ void main() {
         await tester.tap(inNewProject('weather_app'));
         await settle(tester);
 
-        expect(
-          [
-            for (final item in tester.widgetList<MenuItem>(
-              find.byType(MenuItem),
-            ))
-              '${item.label}${item.chosen ? ' ✓' : ''}',
-          ],
-          ['weather_app ✓', 'sketchbook', 'dotfiles', 'Another folder…'],
-        );
+        expect(checkedLabels(tester), [
+          'weather_app ✓',
+          'sketchbook',
+          'dotfiles',
+          'Another folder…',
+        ]);
       },
     );
 
@@ -1035,4 +1141,715 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given three folders with no project yet, on their way from a server slow to look for them, and the owner's five projects,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ProjectOfYourOwn.backend());
+
+      testWidgets(
+        "when you choose New project… in + and motion.md's limit passes, "
+        'then its folder says nothing yet, and no face works in it.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await chooseInPlus(tester, 'New project…');
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              inNewProject('Looking for your repositories…').evaluate().length,
+              facesOf(tester).length,
+            ),
+            (0, 6),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in + and they come within motion.md's limit, "
+        'then its folder never says "Looking for your repositories…" on its way to weather_app.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+
+          await chooseInPlus(tester, 'New project…');
+          final said = <int>[];
+          Future<void> look(Duration passing) async {
+            await tester.pump(passing);
+            said.add(
+              inNewProject('Looking for your repositories…').evaluate().length,
+            );
+          }
+
+          await look(Duration.zero);
+          await look(motionLimit);
+          await letCome(tester, looked);
+          for (var step = 0; step < 8; step++) {
+            await look(midMotion);
+          }
+          await settle(tester);
+
+          expect(said, everyElement(0));
+          expect(inNewProject('weather_app'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in +, half a second passes and half a short motion more, '
+        'then "Looking for your repositories…" is fading in.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await chooseInPlus(tester, 'New project…');
+          await tester.pump();
+          await tester.pump(onItsWayAfter);
+          await tester.pump(midMotion);
+
+          expect(
+            fading(
+              opacityOf(tester, inNewProject('Looking for your repositories…')),
+            ),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +, half a second passes and motion.md's limit more, "
+        'then "Looking for your repositories…" stands whole.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await chooseInPlus(tester, 'New project…');
+          await tester.pump();
+          await tester.pump(onItsWayAfter);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          expect(
+            opacityOf(tester, inNewProject('Looking for your repositories…')),
+            1.0,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in + under reduced motion, half a second passes and a frame more, '
+        'then "Looking for your repositories…" stands whole.',
+        (tester) async {
+          setReducedMotion(tester);
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await chooseInPlus(tester, 'New project…');
+          await tester.pump();
+          await tester.pump(onItsWayAfter);
+          await tester.pump();
+
+          expect(
+            opacityOf(tester, inNewProject('Looking for your repositories…')),
+            1.0,
+          );
+        },
+      );
+
+      testWidgets('when you choose New project… in + and half a second passes, '
+          'then its folder says "Looking for your repositories…", muted.', (
+        tester,
+      ) async {
+        backend.foldersWait.add(Completer<void>().future);
+        await showAgentsPage(tester, backend);
+
+        await openNewProject(tester);
+        await waitOutTheHold(tester);
+
+        expect(
+          inkOf(tester, inNewProject('Looking for your repositories…')),
+          Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+        );
+      });
+
+      testWidgets(
+        'when you choose New project… in + and half a second passes, '
+        'then one of its faces stands beside the words, rising and falling.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final face = faceBeside('Looking for your repositories…');
+          final rises = await risesOver(tester, face);
+
+          expect(
+            (
+              seedsInFaces(tester).contains(tester.widget<Avatar>(face).seed),
+              rose(rises),
+              fell(rises),
+            ),
+            (true, true, true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in +, half a second passes and they come, '
+        "then the folder's icon stands where the face stood.",
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final face = tester.getCenter(
+            faceBeside('Looking for your repositories…'),
+          );
+          final faceLine = tester.getCenter(
+            folderLine('Looking for your repositories…'),
+          );
+
+          looked.complete();
+          await settle(tester);
+          final icon = tester.getCenter(folderIconBeside('weather_app'));
+          final iconLine = tester.getCenter(folderLine('weather_app'));
+
+          expect(icon.dx, moreOrLessEquals(face.dx));
+          expect(
+            icon.dy - iconLine.dy,
+            moreOrLessEquals(face.dy - faceLine.dy),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in +, half a second passes and they come, '
+        'then weather_app is chosen where the words stood, at ~/code/weather_app.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final words = tester
+              .getTopLeft(inNewProject('Looking for your repositories…'))
+              .dx;
+
+          looked.complete();
+          await settle(tester);
+
+          expect(
+            (
+              inNewProject('Looking for your repositories…').evaluate().length,
+              tester.getTopLeft(inNewProject('weather_app')).dx,
+              inNewProject('~/code/weather_app').evaluate().length,
+            ),
+            (0, words, 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in +, half a second passes, they come and half a short motion passes, '
+        'then the words are fading out as weather_app fades in over them.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await letCome(tester, looked);
+          await tester.pump(midMotion);
+
+          expect(
+            (
+              fading(
+                opacityOf(
+                  tester,
+                  inNewProject('Looking for your repositories…'),
+                ),
+              ),
+              fading(opacityOf(tester, inNewProject('weather_app'))),
+            ),
+            (true, true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +, half a second passes, they come and motion.md's limit passes, "
+        'then weather_app stands whole, and the words are gone.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await letCome(tester, looked);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          expect(
+            (
+              opacityOf(tester, inNewProject('weather_app')),
+              inNewProject('Looking for your repositories…').evaluate().length,
+            ),
+            (1.0, 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in + under reduced motion, half a second passes, they come and a frame passes, '
+        'then weather_app stands whole, and the words are gone.',
+        (tester) async {
+          setReducedMotion(tester);
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await letCome(tester, looked);
+
+          expect(
+            (
+              opacityOf(tester, inNewProject('weather_app')),
+              inNewProject('Looking for your repositories…').evaluate().length,
+            ),
+            (1.0, 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in +, half a second passes, they come and half a short motion passes, '
+        "then its folder's line is growing from the words' height to weather_app's two lines.",
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final words = lineHeight(tester, 'Looking for your repositories…');
+
+          await letCome(tester, looked);
+          await tester.pump(midMotion);
+          final growing = lineHeight(tester, 'weather_app');
+          await settle(tester);
+          final grown = lineHeight(tester, 'weather_app');
+
+          expect(words < growing && growing < grown, isTrue);
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +, half a second passes, they come and motion.md's limit passes, "
+        "then its folder's line stands as tall as weather_app's two lines.",
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await letCome(tester, looked);
+          await tester.pump(motionLimit);
+          await tester.pump();
+          final atLimit = lineHeight(tester, 'weather_app');
+          await settle(tester);
+          final grown = lineHeight(tester, 'weather_app');
+
+          expect(atLimit, grown);
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in + under reduced motion, half a second passes, they come and a frame passes, '
+        "then its folder's line stands as tall as weather_app's two lines.",
+        (tester) async {
+          setReducedMotion(tester);
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await letCome(tester, looked);
+          final drawn = lineHeight(tester, 'weather_app');
+          await settle(tester);
+          final grown = lineHeight(tester, 'weather_app');
+
+          expect(drawn, grown);
+        },
+      );
+
+      testWidgets(
+        'when you choose New project… in + under reduced motion and half a second passes, '
+        'then the face beside "Looking for your repositories…" holds still in its ring.',
+        (tester) async {
+          setReducedMotion(tester);
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final face = faceBeside('Looking for your repositories…');
+          final rises = await risesOver(tester, face);
+
+          expect(
+            (stillIn(rises), opacityOf(tester, inkRingOn(tester, face))),
+            (true, 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when half a second passes and you open its folder, '
+        'then "Looking for your repositories…" stands above Another folder…, and nothing else.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+
+          expect(menuLabels(tester), [
+            'Looking for your repositories…',
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when half a second passes and you open its folder, '
+        'then the face beside "Looking for your repositories…" in it rises and falls.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+          final rises = await risesOver(
+            tester,
+            find.descendant(
+              of: itemSaying('Looking for your repositories…'),
+              matching: find.byType(Avatar),
+            ),
+          );
+
+          expect((rose(rises), fell(rises)), (true, true));
+        },
+      );
+
+      testWidgets(
+        'when half a second passes, you open its folder, they come and half a short motion passes, '
+        'then the three folders are opening in place, above Another folder….',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+
+          await letCome(tester, looked);
+          await tester.pump(midMotion);
+
+          expect(
+            (
+              fading(foldersOpened(tester)),
+              tester.getRect(foldersFold).bottom <=
+                  tester.getTopLeft(itemSaying('Another folder…')).dy,
+            ),
+            (true, true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when half a second passes, you open its folder, they come and motion.md's limit passes, "
+        'then it lists the three folders whole, weather_app checked, and Another folder… after them.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+
+          await letCome(tester, looked);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          expect(foldersOpened(tester), 1.0);
+          expect(checkedLabels(tester), [
+            'weather_app ✓',
+            'sketchbook',
+            'dotfiles',
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when half a second passes, you open its folder under reduced motion, they come and a frame passes, '
+        'then it lists the three folders whole, weather_app checked, and Another folder… after them.',
+        (tester) async {
+          setReducedMotion(tester);
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+
+          await letCome(tester, looked);
+
+          expect(foldersOpened(tester), 1.0);
+          expect(checkedLabels(tester), [
+            'weather_app ✓',
+            'sketchbook',
+            'dotfiles',
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets('when you type ~/Codes/sk in Another folder… and they come, '
+          'then the path stays as you typed it.', (tester) async {
+        final looked = Completer<void>();
+        backend.foldersWait.add(looked.future);
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await tester.tap(folderChevron);
+        await settle(tester);
+        await tester.tap(itemSaying('Another folder…'));
+        await settle(tester);
+        await tester.enterText(pathField, '~/Codes/sk');
+        await settle(tester);
+
+        looked.complete();
+        await settle(tester);
+
+        expect(
+          tester.widget<TextField>(pathField).controller!.text,
+          '~/Codes/sk',
+        );
+      });
+
+      testWidgets(
+        'when you choose New project… in + and the server fails to look for them, '
+        'then its folder says "Couldn\'t look for your repositories", muted.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+
+          looked.completeError(TimeoutException('projectFolders'));
+          await settle(tester);
+
+          expect(
+            inkOf(tester, inNewProject("Couldn't look for your repositories")),
+            Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server fails to look for them and you open its folder, '
+        'then "Couldn\'t look for your repositories" stands above Another folder…, and nothing else.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          looked.completeError(TimeoutException('projectFolders'));
+          await settle(tester);
+
+          await tester.tap(inNewProject("Couldn't look for your repositories"));
+          await settle(tester);
+
+          expect(menuLabels(tester), [
+            "Couldn't look for your repositories",
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when the server fails to look for them and you choose Another folder… in its folder, '
+        'then its folder is a path to type.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+          looked.completeError(TimeoutException('projectFolders'));
+          await settle(tester);
+
+          await tester.tap(inNewProject("Couldn't look for your repositories"));
+          await settle(tester);
+          await tester.tap(itemSaying('Another folder…'));
+          await settle(tester);
+
+          expect(
+            tester.widget<TextField>(pathField).decoration!.hintText,
+            "A folder's path, ~ for your home",
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three folders with no project yet, on their way from a server slow to look for them, on the phone,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ProjectOfYourOwn.backend());
+
+      testWidgets(
+        "when you choose New project… in +'s sheet and half a second passes, "
+        'then its folder says "Looking for your repositories…", muted.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPageOnPhone(tester, backend);
+
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          expect(
+            inkOf(tester, inNewProject('Looking for your repositories…')),
+            Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +'s sheet and half a second passes, "
+        'then one of its faces stands beside the words, rising and falling.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPageOnPhone(tester, backend);
+
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final face = faceBeside('Looking for your repositories…');
+          final rises = await risesOver(tester, face);
+
+          expect(
+            (
+              seedsInFaces(tester).contains(tester.widget<Avatar>(face).seed),
+              rose(rises),
+              fell(rises),
+            ),
+            (true, true, true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +'s sheet under reduced motion and half a second passes, "
+        'then the face beside "Looking for your repositories…" holds still in its ring.',
+        (tester) async {
+          setReducedMotion(tester);
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPageOnPhone(tester, backend);
+
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final face = faceBeside('Looking for your repositories…');
+          final rises = await risesOver(tester, face);
+
+          expect(
+            (stillIn(rises), opacityOf(tester, inkRingOn(tester, face))),
+            (true, 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when half a second passes and you open its folder, '
+        'then "Looking for your repositories…" stands above Another folder…, and nothing else.',
+        (tester) async {
+          backend.foldersWait.add(Completer<void>().future);
+          await showAgentsPageOnPhone(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+
+          await tester.tap(inNewProject('Looking for your repositories…'));
+          await settle(tester);
+
+          expect(menuLabels(tester), [
+            'Looking for your repositories…',
+            'Another folder…',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +'s sheet, half a second passes and they come, "
+        'then weather_app is chosen where the words stood, at ~/code/weather_app.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPageOnPhone(tester, backend);
+          await openNewProject(tester);
+          await waitOutTheHold(tester);
+          final words = tester
+              .getTopLeft(inNewProject('Looking for your repositories…'))
+              .dx;
+
+          looked.complete();
+          await settle(tester);
+
+          expect(
+            (
+              inNewProject('Looking for your repositories…').evaluate().length,
+              tester.getTopLeft(inNewProject('weather_app')).dx,
+              inNewProject('~/code/weather_app').evaluate().length,
+            ),
+            (0, words, 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you choose New project… in +'s sheet and the server fails to look for them, "
+        'then its folder says "Couldn\'t look for your repositories", muted.',
+        (tester) async {
+          final looked = Completer<void>();
+          backend.foldersWait.add(looked.future);
+          await showAgentsPageOnPhone(tester, backend);
+          await openNewProject(tester);
+
+          looked.completeError(TimeoutException('projectFolders'));
+          await settle(tester);
+
+          expect(
+            inkOf(tester, inNewProject("Couldn't look for your repositories")),
+            Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+          );
+        },
+      );
+    },
+  );
 }

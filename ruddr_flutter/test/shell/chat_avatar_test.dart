@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/avatars.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -75,34 +76,6 @@ Offset beamLayerOf(WidgetTester tester, Finder avatar) {
   }
   layer.applyTransform(layer.firstChild, toWindow);
   return MatrixUtils.transformPoint(toWindow, Offset.zero);
-}
-
-/// How high the beam of [avatar] stands above where a still one rests.
-double riseOf(WidgetTester tester, Finder avatar) {
-  final rise = tester.widget<Transform>(
-    find.descendant(
-      of: avatar,
-      matching: find.byType(Transform, skipOffstage: false),
-      skipOffstage: false,
-    ),
-  );
-  return -rise.transform.getTranslation().y;
-}
-
-/// The ink ring around [avatar], which a working one wears while it stands
-/// still.
-Finder inkRingOn(WidgetTester tester, Finder avatar) {
-  final ink = Palette.of(tester.element(avatar)).ink3;
-  return find.descendant(
-    of: avatar,
-    matching: find.byWidgetPredicate(
-      (widget) => switch (widget) {
-        DecoratedBox(decoration: BoxDecoration(boxShadow: [final ring, ...])) =>
-          ring.color == ink,
-        _ => false,
-      },
-    ),
-  );
 }
 
 /// Where [avatar] stands in its loops: how high it has risen, and its face.

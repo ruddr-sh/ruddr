@@ -16,11 +16,14 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
+import 'history_wait.dart' show onItsWayAfter;
 import 'new_team.dart' show steadySeed;
 import 'project_colour.dart';
 import 'project_view.dart' show homeShortened;
@@ -37,6 +40,8 @@ class NewProject {
     required this.colour,
     required this.draw,
     this.folders,
+    this.lookingLong = false,
+    this.couldntLook = false,
     this.folder,
     this.typing = false,
     this.typed = '',
@@ -49,8 +54,32 @@ class NewProject {
   });
 
   /// The repositories on this machine with no project yet, as the server
-  /// lists them: null until they come.
+  /// lists them: null while they're on their way, and none once the server
+  /// [couldntLook].
   final List<ProjectFolder>? folders;
+
+  /// Whether they've been on their way for [onItsWayAfter], as a history's
+  /// line waits before it says so (L100): a list that comes sooner, as most
+  /// do from the list the server keeps, says nothing of its wait.
+  final bool lookingLong;
+
+  /// Whether the server failed to list them.
+  final bool couldntLook;
+
+  /// What the folder's field and its list say where the repositories will
+  /// stand while there are none to choose (agents.md, *While they're on
+  /// their way*): that they're on their way, once they've been
+  /// [lookingLong], or that the server couldn't look for them; null
+  /// otherwise.
+  String? get unlisted => switch ((folders, couldntLook)) {
+    (_, true) => "Couldn't look for your repositories",
+    (null, _) when lookingLong => 'Looking for your repositories…',
+    _ => null,
+  };
+
+  /// Whether a face works where the folder's icon will stand: while they've
+  /// been [lookingLong].
+  bool get looking => folders == null && lookingLong;
 
   /// The folder chosen, the list's first as it comes; null for none yet.
   final ProjectFolder? folder;
@@ -115,6 +144,8 @@ class NewProject {
 
   NewProject copyWith({
     List<ProjectFolder>? folders,
+    bool? lookingLong,
+    bool? couldntLook,
     Object? folder = _same,
     bool? typing,
     String? typed,
@@ -128,6 +159,8 @@ class NewProject {
     Object? refusal = _same,
   }) => NewProject(
     folders: folders ?? this.folders,
+    lookingLong: lookingLong ?? this.lookingLong,
+    couldntLook: couldntLook ?? this.couldntLook,
     folder: identical(folder, _same) ? this.folder : folder as ProjectFolder?,
     typing: typing ?? this.typing,
     typed: typed ?? this.typed,
@@ -153,8 +186,15 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   var _opened = 0;
   var _asked = 0;
 
+  /// What says the folders have been [NewProject.lookingLong], until they
+  /// come.
+  Timer? _looking;
+
   @override
-  NewProject? build() => null;
+  NewProject? build() {
+    ref.onDispose(() => _looking?.cancel());
+    return null;
+  }
 
   /// Opens it: its folder the list's first as the list comes, or a path to
   /// type when there is none; its colour the first swatch no project
@@ -162,18 +202,32 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   void open() {
     final projects = ref.read(projectsProvider).value ?? const <Project>[];
     state = NewProject(colour: firstFreeSwatch(projects), draw: 0);
-    unawaited(_readFolders(++_opened));
+    final opened = ++_opened;
+    _looking?.cancel();
+    _looking = Timer(onItsWayAfter, () {
+      final now = state;
+      if (opened != _opened || now == null || now.folders != null) return;
+      state = now.copyWith(lookingLong: true);
+    });
+    unawaited(_readFolders(opened));
   }
 
+  /// Reads the folders to offer. One the server fails to list leaves none,
+  /// the field saying so, with Another folder… still in its list.
   Future<void> _readFolders(int opened) async {
-    var folders = const <ProjectFolder>[];
+    List<ProjectFolder>? folders;
     try {
       folders = await ref.read(backendProvider).projectFolders();
     } catch (_) {
-      // None to offer: the field takes a path.
+      // Said in the field and its list.
     }
     final now = state;
     if (!ref.mounted || opened != _opened || now == null) return;
+    _looking?.cancel();
+    if (folders == null) {
+      state = now.copyWith(folders: const [], couldntLook: true);
+      return;
+    }
     state = now.folder != null || now.typing
         ? now.copyWith(folders: folders)
         : now.copyWith(
@@ -354,6 +408,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   void leave() {
     _opened++;
     _asked++;
+    _looking?.cancel();
     state = null;
   }
 }
@@ -564,14 +619,8 @@ class NewProjectSheet extends ConsumerWidget {
                     // New faces cross-fade in over the old with each pick,
                     // in one row, as many as fit ([facesIn]).
                     child: LayoutBuilder(
-                      builder: (context, room) => AnimatedSwitcher(
-                        duration: Motion.of(context).short,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.topLeft,
-                          children: [...previous, ?current],
-                        ),
+                      builder: (context, room) => _CrossFade(
+                        alignment: Alignment.topLeft,
                         child: Row(
                           key: ValueKey(shown.draw),
                           spacing: _faceGap,
@@ -672,10 +721,51 @@ class _Field extends StatelessWidget {
   }
 }
 
+/// [child], cross-fading in over the one before it as its key changes, as
+/// a small change of state does (motion.md), both at [alignment].
+class _CrossFade extends StatelessWidget {
+  const _CrossFade({required this.alignment, required this.child});
+
+  final Alignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Motion.of(context).short,
+    switchInCurve: Motion.curve,
+    switchOutCurve: Motion.reverseCurve,
+    layoutBuilder: (current, previous) =>
+        Stack(alignment: alignment, children: [...previous, ?current]),
+    child: child,
+  );
+}
+
+/// The first of New project's faces, [size] big, working as a working
+/// agent's avatar does while its folders are on their way (agents.md): it
+/// rises and falls, blinks and glances, or under reduced motion stands
+/// still in its ring.
+class _LookingFace extends StatelessWidget {
+  const _LookingFace({super.key, required this.shown, required this.size});
+
+  final NewProject shown;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Avatar(
+    seed: shown.faces.first,
+    colors: AvatarPalettes.familyOf(shown.shown),
+    size: size,
+    working: true,
+  );
+}
+
 /// The folder chosen (`.fsel`): its icon, its name over its path, and a
 /// chevron, in a line that takes the accent while its list is open. A
 /// click opens the others (`.fmenu`), each a name and a path, the chosen
-/// one checked, Another folder… at their foot.
+/// one checked, Another folder… at their foot. While there are none to
+/// choose, it says why, muted ([NewProject.unlisted]): once they've been
+/// on their way half a second, one of the faces working where the folder's
+/// icon will stand. As the first comes, it cross-fades in over them.
 class _FolderField extends HookConsumerWidget {
   const _FolderField({required this.shown});
 
@@ -686,6 +776,8 @@ class _FolderField extends HookConsumerWidget {
     final palette = Palette.of(context);
     final open = useState(false);
     final folder = shown.folder;
+    final unlisted = folder == null ? shown.unlisted : null;
+    final looking = folder == null && shown.looking;
     final notifier = ref.read(newProjectProvider.notifier);
     return LayoutBuilder(
       builder: (context, room) => Popover(
@@ -695,7 +787,7 @@ class _FolderField extends HookConsumerWidget {
             button: true,
             expanded: open.value,
             label: 'Folder',
-            value: folder?.name,
+            value: folder?.name ?? unlisted,
             onTap: toggle,
             excludeSemantics: true,
             child: MouseRegion(
@@ -721,14 +813,48 @@ class _FolderField extends HookConsumerWidget {
                     child: Row(
                       spacing: 10,
                       children: [
-                        Glyph(Glyphs.folder, size: 16, color: palette.ink3),
+                        _CrossFade(
+                          alignment: Alignment.center,
+                          child: looking
+                              ? _LookingFace(
+                                  key: const ValueKey('face'),
+                                  shown: shown,
+                                  size: 16,
+                                )
+                              : Glyph(
+                                  key: const ValueKey('icon'),
+                                  Glyphs.folder,
+                                  size: 16,
+                                  color: palette.ink3,
+                                ),
+                        ),
                         Expanded(
-                          child: folder == null
-                              ? const SizedBox.shrink()
-                              : _NameOverPath(
+                          // A folder changes in place, as you choose
+                          // another; the line glides to its two lines as
+                          // the first comes over the words.
+                          child: GlideSize(
+                            child: _CrossFade(
+                              alignment: Alignment.centerLeft,
+                              child: switch ((folder, unlisted)) {
+                                (final folder?, _) => _NameOverPath(
+                                  key: const ValueKey('folder'),
                                   name: folder.name,
                                   path: homeShortened(folder.folder),
                                 ),
+                                (null, final words?) => Text(
+                                  words,
+                                  key: ValueKey(words),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    color: palette.ink3,
+                                  ),
+                                ),
+                                (null, null) => const SizedBox.shrink(),
+                              },
+                            ),
+                          ),
                         ),
                         Glyph(
                           Glyphs.chevronDown,
@@ -761,7 +887,7 @@ class _FolderField extends HookConsumerWidget {
 
 /// A folder's name over its path, in the mono type, muted.
 class _NameOverPath extends StatelessWidget {
-  const _NameOverPath({required this.name, required this.path});
+  const _NameOverPath({super.key, required this.name, required this.path});
 
   final String name;
   final String path;
@@ -798,7 +924,9 @@ class _NameOverPath extends StatelessWidget {
 
 /// The folders to choose from (`.fmenu`), as wide as the field: the
 /// repositories with no project yet, the chosen one checked, then Another
-/// folder…. It reads them itself, as they come.
+/// folder…. It reads them itself, as they come. While there are none to
+/// choose, a line above Another folder… says why, as the field does; as
+/// they come, it folds away while their rows open in place (motion.md).
 class _FolderMenu extends ConsumerWidget {
   const _FolderMenu({
     required this.width,
@@ -814,19 +942,46 @@ class _FolderMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(newProjectProvider);
     final folders = shown?.folders ?? const <ProjectFolder>[];
+    Widget group(List<Widget> items) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [...items, const MenuDivider()],
+    );
     return MenuPanel(
       width: width,
       children: [
-        for (final folder in folders)
-          MenuItem(
-            place: true,
-            glyph: Glyphs.folder,
-            label: folder.name,
-            detail: homeShortened(folder.folder),
-            chosen: folder == shown?.folder,
-            onTap: () => onChosen(folder),
-          ),
-        if (folders.isNotEmpty) const MenuDivider(),
+        Fold(
+          child: switch (shown) {
+            NewProject(unlisted: final words?) => group([
+              _CrossFade(
+                alignment: Alignment.centerLeft,
+                child: MenuItem.line(
+                  key: ValueKey(words),
+                  label: words,
+                  lead: shown.looking
+                      ? (size) => _LookingFace(shown: shown, size: size)
+                      : null,
+                ),
+              ),
+            ]),
+            _ => null,
+          },
+        ),
+        Fold(
+          child: folders.isEmpty
+              ? null
+              : group([
+                  for (final folder in folders)
+                    MenuItem(
+                      place: true,
+                      glyph: Glyphs.folder,
+                      label: folder.name,
+                      detail: homeShortened(folder.folder),
+                      chosen: folder == shown?.folder,
+                      onTap: () => onChosen(folder),
+                    ),
+                ]),
+        ),
         MenuItem(
           glyph: Glyphs.plus,
           label: 'Another folder…',

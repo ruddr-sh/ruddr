@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/history_wait.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/new_project.dart';
 import 'package:ruddr_flutter/src/shell/project_colour.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
@@ -96,6 +99,49 @@ Future<void> showPath(WidgetTester tester) async {
         .first,
     '~/Codes/sk',
   );
+  await settle(tester);
+}
+
+/// New project's sheet once its folders have been on their way half a
+/// second, from a server slow to look for them (agents.md, *While they're
+/// on their way*).
+Future<void> showLooking(WidgetTester tester) async {
+  final backend = ProjectOfYourOwn.backend();
+  backend.foldersWait.add(Completer<void>().future);
+  await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+  await openNewProject(tester);
+  await tester.pump(onItsWayAfter);
+  await settle(tester);
+}
+
+/// The same, its folder's list open.
+Future<void> showLookingFolders(WidgetTester tester) async {
+  await showLooking(tester);
+  await tester.tap(inNewProject('Looking for your repositories…'));
+  await settle(tester);
+}
+
+/// The same on the phone.
+Future<void> showPhoneLooking(WidgetTester tester) async {
+  final backend = ProjectOfYourOwn.backend();
+  backend.foldersWait.add(Completer<void>().future);
+  await showAgentsPageOnPhone(tester, backend);
+  await openNewProject(tester);
+  await tester.pump(onItsWayAfter);
+  await settle(tester);
+}
+
+/// New project's sheet once the server failed to look for its folders,
+/// its folder's list open.
+Future<void> showCouldntLook(WidgetTester tester) async {
+  final backend = ProjectOfYourOwn.backend();
+  final looked = Completer<void>();
+  backend.foldersWait.add(looked.future);
+  await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+  await openNewProject(tester);
+  looked.completeError(TimeoutException('projectFolders'));
+  await settle(tester);
+  await tester.tap(inNewProject("Couldn't look for your repositories"));
   await settle(tester);
 }
 
@@ -263,4 +309,110 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets('Given the sheet in the light theme, its folders on their way, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showLooking(tester);
+
+    final size = await captureWindow(tester, 'project-looking.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given the sheet in the dark theme, its folders on their way, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showLooking(tester);
+
+    final size = await captureWindow(tester, 'project-looking.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    "Given the sheet in the light theme, its folders on their way and its folder's list open, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showLookingFolders(tester);
+
+      final size = await captureWindow(tester, 'project-looking-folders.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the sheet in the dark theme, its folders on their way and its folder's list open, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showLookingFolders(tester);
+
+      final size = await captureWindow(tester, 'project-looking-folders.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the sheet on the phone in the light theme, its folders on their way, '
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneLooking(tester);
+
+      final size = await captureWindow(tester, 'project-looking-phone.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the sheet on the phone in the dark theme, its folders on their way, '
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneLooking(tester);
+
+      final size = await captureWindow(tester, 'project-looking-phone.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the sheet in the light theme, the server failing to look for its folders, and its folder's list open, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showCouldntLook(tester);
+
+      final size = await captureWindow(tester, 'project-couldnt-look.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the sheet in the dark theme, the server failing to look for its folders, and its folder's list open, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showCouldntLook(tester);
+
+      final size = await captureWindow(tester, 'project-couldnt-look.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 }
