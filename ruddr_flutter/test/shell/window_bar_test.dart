@@ -338,11 +338,11 @@ void main() {
   );
 
   group(
-    'Given Design pages open with a page of its own and P8, its Threads ending its header row after Pages and Decisions, in a desktop window as wide as a drawing,',
+    'Given Design pages open with a page of its own and P8, its Decisions ending its header row, in a desktop window as wide as a drawing,',
     () {
       testWidgets(
         'when P8 opens in the side panel beside it, '
-        "then the chat's Threads stays clear of the window's buttons as the panel comes.",
+        "then the chat's Decisions stays clear of the window's buttons as the panel comes.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(
@@ -359,7 +359,7 @@ void main() {
           for (var frame = 0; frame < 20; frame++) {
             await tester.pump(motionLimit ~/ 20);
             clear.add(
-              tester.getRect(doorTo(PanelKind.threads)).right <
+              tester.getRect(doorTo(PanelKind.decisions)).right <
                   buttonsOf(tester).left,
             );
           }
@@ -370,7 +370,7 @@ void main() {
 
       testWidgets(
         'when P8 opens in the side panel beside it, '
-        "then the chat's Threads keeps before its header row's end the room it kept before the window's buttons.",
+        "then the chat's Decisions keeps before its header row's end the room it kept before the window's buttons.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(
@@ -380,15 +380,12 @@ void main() {
           );
           await readDecisions(tester);
           await showChat(tester, DecisionsPage.designPages.id);
-          Rect threads() => tester.getRect(doorTo(PanelKind.threads));
-          final beforeButtons = buttonsOf(tester).left - threads().right;
+          Rect decisions() => tester.getRect(doorTo(PanelKind.decisions));
+          final beforeButtons = buttonsOf(tester).left - decisions().right;
 
           await showP8(tester);
 
-          expect(
-            headerRowOf(tester).right - threads().right,
-            moreOrLessEquals(beforeButtons),
-          );
+          expect(headerRowOf(tester).right - decisions().right, beforeButtons);
         },
       );
     },

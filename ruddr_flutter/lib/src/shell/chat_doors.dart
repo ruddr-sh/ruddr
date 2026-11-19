@@ -27,10 +27,10 @@ import 'pages_state.dart';
 import 'project_decisions.dart';
 
 // A chat's doors in its header (navigation.md, *One door per kind*; design
-// page 14, state 1): Pages and Decisions, each once the chat has one, and
-// Threads in every chat, each counting what waits on you, each opening
-// what it holds in the side panel, and on the phone its list on a screen
-// of its own.
+// page 14, state 1): Pages, Decisions and Threads, each once the chat has
+// one, each counting what waits on you, each opening what it holds in the
+// side panel, and on the phone its list on a screen of its own. A first
+// thread starts from the chat's menu, New thread (L162).
 
 /// Chat [ChatId]'s door to [PanelKind] (navigation.md, *One door per
 /// kind*): how many of what it holds wait on you, as its count says, or
@@ -40,9 +40,10 @@ import 'project_decisions.dart';
 /// a chat with artifacts and no page has it too, counting none;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
 /// ones and a page's questions among them. Threads, its threads waiting
-/// on you, a door every chat has, with a thread or none, so that one can
-/// start from nothing (threads.md, *Threads is the chat's third door*;
-/// threads/p8 A, L159).
+/// on you, once it has one, as Pages and Decisions: a thread from nothing
+/// starts from the chat's menu's New thread instead (threads.md, *Threads
+/// is the chat's third door*; L162, which took back L159's door in every
+/// chat).
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -69,6 +70,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
       case PanelKind.threads:
         final threads =
             ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+        if (threads.isEmpty) return null;
         return threads
             .where((thread) => threadStanding(thread) == Standing.waiting)
             .length;
@@ -100,9 +102,9 @@ int? _pagesWaiting(Ref ref, bool Function(AgentPage page) holds) {
 }
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
-/// phone's doors row: one for each kind the chat has, Threads always, in
-/// the drawing's order, Pages, Decisions and Threads on the desktop, and
-/// Pages, Threads and Decisions on the phone (page 21, phone.md).
+/// phone's doors row: one for each kind the chat has, in the drawing's
+/// order, Pages, Decisions and Threads on the desktop, and Pages, Threads
+/// and Decisions on the phone (page 21, phone.md).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
   for (final kind
       in phone

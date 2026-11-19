@@ -10,12 +10,16 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import '../support/app.dart';
+import '../support/calls.dart' show containerOf;
+import '../support/chat_menu.dart'
+    show chooseInChatMenu, menuItem, railRowOf, rightClick;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
@@ -26,8 +30,9 @@ import 'reopen_view_test.dart' show clickReopen;
 
 // A chat's threads (design page 11, lane B; threads.md; A84): each one line
 // in the chat under what started it, its dot for a reply you haven't read;
-// the chat's third door, in every chat, counting those waiting on you, and
-// with no thread yet opening on the box alone (L159); the panel as a
+// the chat's third door once it has one, counting those waiting on you,
+// and New thread in the chat's menu opening on its box, with no thread
+// yet on the box alone (L162); the panel as a
 // page's margin in three groups, Waiting on you open, Answered at its line
 // until rested on, a thread whole in its card or given the whole panel,
 // Resolve; a new thread from the panel's box or from a message's Reply in
@@ -94,54 +99,44 @@ void main() {
     });
 
     testWidgets('when the chat shows, '
-        'then its header has Threads, counting nothing.', (tester) async {
+        'then its header has no Threads.', (tester) async {
       await startThreaded(tester, backend);
 
-      expect(
-        (
-          door: find
-              .descendant(
-                of: doorTo(PanelKind.threads),
-                matching: find.text('Threads'),
-              )
-              .evaluate()
-              .length,
-          read: find.bySemanticsLabel('Threads').evaluate().length,
-        ),
-        (door: 1, read: 1),
-      );
-    });
-
-    testWidgets('when its Threads is clicked, '
-        'then the panel holds no group, only its box, the cursor in it.', (
-      tester,
-    ) async {
-      await startThreaded(tester, backend);
-
-      await goThrough(tester, PanelKind.threads);
-
-      expect(
-        (
-          cards: find.byType(ThreadCard).evaluate().length,
-          heads: [
-            for (final group in ['Waiting on you', 'Answered', 'Settled'])
-              ...headingOf(group).evaluate(),
-          ].length,
-          focused: tester
-              .widget<EditableText>(fieldIn(newThreadBox))
-              .focusNode
-              .hasFocus,
-        ),
-        (cards: 0, heads: 0, focused: true),
-      );
+      expect(doorTo(PanelKind.threads), findsNothing);
     });
 
     testWidgets(
-      "when its Threads is clicked, a title and a message sent from the panel's box, and its agent answers, "
+      "when New thread is chosen in its header's ⋯, "
+      'then the panel holds Threads with no group, only its box, the cursor in it.',
+      (tester) async {
+        await startThreaded(tester, backend);
+
+        await chooseInChatMenu(tester, 'New thread');
+
+        expect(
+          (
+            threads: find.byType(ChatThreads).evaluate().length,
+            cards: find.byType(ThreadCard).evaluate().length,
+            heads: [
+              for (final group in ['Waiting on you', 'Answered', 'Settled'])
+                ...headingOf(group).evaluate(),
+            ].length,
+            focused: tester
+                .widget<EditableText>(fieldIn(newThreadBox))
+                .focusNode
+                .hasFocus,
+          ),
+          (threads: 1, cards: 0, heads: 0, focused: true),
+        );
+      },
+    );
+
+    testWidgets(
+      "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, and its agent answers, "
       'then the thread stands under Waiting on you.',
       (tester) async {
         await startThreaded(tester, backend);
-        await goThrough(tester, PanelKind.threads);
+        await chooseInChatMenu(tester, 'New thread');
         await writeNewThread(tester);
         await ctrlEnter(tester);
         await settle(tester);
@@ -154,6 +149,64 @@ void main() {
         expect(
           tester.getTopLeft(cardOf(started)).dy,
           greaterThan(tester.getBottomLeft(headingOf('Waiting on you')).dy),
+        );
+      },
+    );
+
+    testWidgets(
+      "when New thread is chosen in its header's ⋯ and a message sent from the panel's box, "
+      'then its header has Threads.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await chooseInChatMenu(tester, 'New thread');
+        await writeNewThread(tester);
+        await ctrlEnter(tester);
+        await settle(tester);
+
+        expect(doorTo(PanelKind.threads), findsOneWidget);
+      },
+    );
+  });
+
+  group('Given Design pages with no thread yet, and Sync v2 open,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: [Threaded.chat, Threaded.syncV2],
+        projects: Projects.all,
+        threads: {Threaded.chat.id: Threaded.items},
+      );
+    });
+
+    testWidgets(
+      "when New thread is chosen in Design pages' row's menu, "
+      'then Design pages shows with Threads in the panel, the cursor in its box.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await showChat(tester, Threaded.syncV2Id);
+
+        await rightClick(tester, railRowOf(Threaded.chat.name));
+        await settle(tester);
+        await tester.tap(menuItem('New thread'));
+        await settle(tester);
+
+        final box = find.descendant(
+          of: find.byWidgetPredicate(
+            (widget) =>
+                widget is ChatThreads && widget.chat == Threaded.chat.id,
+          ),
+          matching: newThreadBox,
+        );
+        expect(
+          (
+            open: containerOf(tester).read(openChatIdProvider),
+            focused: tester
+                .widget<EditableText>(fieldIn(box))
+                .focusNode
+                .hasFocus,
+          ),
+          (open: Threaded.chat.id, focused: true),
         );
       },
     );
@@ -212,6 +265,30 @@ void main() {
         expect(
           tester.getRect(lineOf(Threaded.done)).top,
           greaterThanOrEqualTo(started.bottom),
+        );
+      },
+    );
+
+    testWidgets(
+      "when A context with no window is given the whole panel and New thread is chosen in its header's ⋯, "
+      'then the panel holds its cards under their groups, the cursor in the box at its foot.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await tapThenSettle(tester, lineOf(Threaded.context));
+        await tapThenSettle(tester, iconNamed('Open in the panel'));
+
+        await chooseInChatMenu(tester, 'New thread');
+
+        expect(
+          (
+            whole: find.byType(ThreadWhole).evaluate().length,
+            waiting: headingOf('Waiting on you').evaluate().length,
+            focused: tester
+                .widget<EditableText>(fieldIn(newThreadBox))
+                .focusNode
+                .hasFocus,
+          ),
+          (whole: 0, waiting: 1, focused: true),
         );
       },
     );

@@ -12,25 +12,20 @@ import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
-import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../shell/chat_doors_test.dart' show drawnInDoor;
-import '../shell/new_chat_test.dart' show SlowStarts;
 import '../support/app.dart';
 import '../support/chat_menu.dart';
-import '../support/fixtures.dart' show ChatState;
 import '../support/motion.dart';
 import '../support/pages.dart' show doorTo;
-import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/phone_head_fixtures.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'compaction_test.dart' show openOnPhone;
 
 // A chat's head in two rows on the phone (A95; design page 21, Two rows and
 // A long team; phone/p1 A): its name, project and ⋮, Pause in ⋮, and its
-// doors in a row of their own under it, Threads in every chat (L159), the
-// row opening as a new chat's agent starts.
+// doors in a row of their own under it.
 
 /// Opens Conflict resolution v2 on the phone, on [backend].
 Future<void> openTheChat(WidgetTester tester, FakeBackend backend) =>
@@ -146,7 +141,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        'then its menu holds Pause with Rename, Save as a template…, Start fresh, Archive and, past a line, Delete.',
+        'then its menu holds Pause with New thread, Rename, Save as a template…, Start fresh, Archive and, past a line, Delete.',
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -155,7 +150,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'Rename, Save as a template…, Start fresh, Pause, Archive, —, Delete…',
+            'New thread, Rename, Save as a template…, Start fresh, Pause, Archive, —, Delete…',
           );
         },
       );
@@ -244,9 +239,9 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 on the phone, with no team and a decision waiting on you, '
+    'Given Conflict resolution v2 on the phone, with no team and a decision waiting on you, its only door, '
     'when it opens, '
-    'then the row under its app bar holds Threads and Decisions.',
+    'then the row under its app bar holds Decisions alone.',
     (tester) async {
       await openTheChat(
         tester,
@@ -258,7 +253,7 @@ void main() {
           doors: doorsOf(tester),
           team: onScreen(find.byType(TeamButton)).evaluate().length,
         ),
-        (doors: 'Threads, Decisions', team: 0),
+        (doors: 'Decisions', team: 0),
       );
     },
   );
@@ -266,82 +261,60 @@ void main() {
   testWidgets(
     'Given Conflict resolution v2 on the phone, with no team, page, thread or decision, '
     'when it opens, '
-    'then the row under its app bar holds Threads alone.',
+    'then no row of doors stands under its app bar.',
     (tester) async {
       await openTheChat(tester, PhoneHead.backend(team: 0, doors: const {}));
 
-      expect(doorsOf(tester), 'Threads');
-    },
-  );
-
-  testWidgets(
-    'Given Conflict resolution v2 on the phone, with no team, page, thread or decision, '
-    'when its first decision comes, '
-    'then Decisions joins Threads in the row under its app bar, its thread standing where it stood.',
-    (tester) async {
-      final backend = PhoneHead.backend(team: 0, doors: const {});
-      await openTheChat(tester, backend);
-      final before = threadTopOf(tester);
-
-      backend.decisions = [PhoneHead.restart];
-      await deliver(tester);
-      await settle(tester);
-
-      expect(
-        (doors: doorsOf(tester), top: threadTopOf(tester)),
-        (doors: 'Threads, Decisions', top: before),
-      );
+      expect(onScreen(find.byType(NameAndDoors)), findsNothing);
     },
   );
 
   group(
-    'Given a new chat on the phone, its first message sent and its agent starting,',
+    'Given Conflict resolution v2 on the phone, with no team, page, thread or decision,',
     () {
-      // Each test makes its own, inside its own time: the start it holds
-      // goes on once the test lets it, in the test's fake time.
-      testWidgets('when its agent starts and half a short motion passes, '
-          'then the row of doors is opening under its app bar.', (
-        tester,
-      ) async {
-        final backend = SlowStarts(chats: ChatState.atRest);
-        await sendNewChat(tester, backend);
-        final before = doorsRowHeightOf(tester);
+      late FakeBackend backend;
 
-        backend.letThrough();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        final midway = doorsRowHeightOf(tester);
-        await settle(tester);
-        final after = doorsRowHeightOf(tester);
-
-        expect(
-          (
-            before: before,
-            between: midway > before && midway < after,
-            doors: doorsOf(tester),
-          ),
-          (before: 0.0, between: true, doors: 'Threads'),
-        );
-      });
+      setUp(() => backend = PhoneHead.backend(team: 0, doors: const {}));
 
       testWidgets(
-        "when its agent starts and motion.md's limit passes, "
-        'then the row of doors stands open under its app bar, gliding no more.',
+        'when its first decision comes and half a short motion passes, '
+        'then the row of doors is opening under its app bar, its thread gliding down under it.',
         (tester) async {
-          final backend = SlowStarts(chats: ChatState.atRest);
-          await sendNewChat(tester, backend);
+          await openTheChat(tester, backend);
+          final before = threadTopOf(tester);
 
-          backend.letThrough();
+          backend.decisions = [PhoneHead.restart];
+          await deliver(tester);
+          await tester.pump(midMotion);
+          final midway = threadTopOf(tester);
+          await settle(tester);
+          final after = threadTopOf(tester);
+
+          expect(
+            (moves: after > before, between: midway > before && midway < after),
+            (moves: true, between: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its first decision comes and motion.md's limit passes, "
+        'then the row of doors stands open under its app bar, its thread under it gliding no more.',
+        (tester) async {
+          await openTheChat(tester, backend);
+          final before = threadTopOf(tester);
+
+          backend.decisions = [PhoneHead.restart];
           await deliver(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          final atLimit = doorsRowHeightOf(tester);
+          final atLimit = threadTopOf(tester);
           await settle(tester);
-          final later = doorsRowHeightOf(tester);
+          final later = threadTopOf(tester);
 
           expect(
-            (open: atLimit > 0, still: atLimit == later),
-            (open: true, still: true),
+            (moved: atLimit > before, still: atLimit == later),
+            (moved: true, still: true),
           );
         },
       );
@@ -349,43 +322,103 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone, its first message sent and its agent starting, and reduced motion, '
-    'when its agent starts, '
+    'Given Conflict resolution v2 on the phone, with no team, page, thread or decision, and reduced motion, '
+    'when its first decision comes, '
     'then the row of doors stands open under its app bar at once.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = SlowStarts(chats: ChatState.atRest);
-      await sendNewChat(tester, backend);
+      final backend = PhoneHead.backend(team: 0, doors: const {});
+      await openTheChat(tester, backend);
+      final before = threadTopOf(tester);
 
-      backend.letThrough();
+      backend.decisions = [PhoneHead.restart];
       await deliver(tester);
-      final atOnce = doorsRowHeightOf(tester);
+      final atOnce = threadTopOf(tester);
       await settle(tester);
-      final later = doorsRowHeightOf(tester);
+      final later = threadTopOf(tester);
 
       expect(
-        (open: atOnce > 0, still: atOnce == later),
-        (open: true, still: true),
+        (moved: atOnce > before, still: atOnce == later),
+        (moved: true, still: true),
+      );
+    },
+  );
+
+  group(
+    'Given Conflict resolution v2 on the phone, with no team and three pages, its only door,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PhoneHead.backend(team: 0, doors: {PanelKind.pages}),
+      );
+
+      testWidgets(
+        'when its pages are dropped and half a short motion passes, '
+        'then the row of doors is folding away under its app bar, its thread gliding up after it.',
+        (tester) async {
+          await openTheChat(tester, backend);
+          final before = threadTopOf(tester);
+
+          backend.agentPages = droppedPagesOf(backend);
+          await deliver(tester);
+          await tester.pump(midMotion);
+          final midway = threadTopOf(tester);
+          await settle(tester);
+          final after = threadTopOf(tester);
+
+          expect(
+            (moves: after < before, between: midway < before && midway > after),
+            (moves: true, between: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its pages are dropped and motion.md's limit passes, "
+        'then the row of doors is gone from under its app bar, its thread in its place gliding no more.',
+        (tester) async {
+          await openTheChat(tester, backend);
+          final before = threadTopOf(tester);
+
+          backend.agentPages = droppedPagesOf(backend);
+          await deliver(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
+          final atLimit = threadTopOf(tester);
+          final rows = onScreen(find.byType(NameAndDoors)).evaluate().length;
+          await settle(tester);
+          final later = threadTopOf(tester);
+
+          expect(
+            (moved: atLimit < before, still: atLimit == later, rows: rows),
+            (moved: true, still: true, rows: 0),
+          );
+        },
       );
     },
   );
 
   testWidgets(
-    'Given Conflict resolution v2 on the phone, with no team and three pages, '
+    'Given Conflict resolution v2 on the phone, with no team and three pages, its only door, and reduced motion, '
     'when its pages are dropped, '
-    'then the row under its app bar keeps Threads alone, its thread standing where it stood.',
+    'then the row of doors is gone from under its app bar at once.',
     (tester) async {
+      setReducedMotion(tester);
       final backend = PhoneHead.backend(team: 0, doors: {PanelKind.pages});
       await openTheChat(tester, backend);
       final before = threadTopOf(tester);
 
       backend.agentPages = droppedPagesOf(backend);
       await deliver(tester);
+      final atOnce = threadTopOf(tester);
+      final rows = onScreen(find.byType(NameAndDoors)).evaluate().length;
       await settle(tester);
+      final later = threadTopOf(tester);
 
       expect(
-        (doors: doorsOf(tester), top: threadTopOf(tester)),
-        (doors: 'Threads', top: before),
+        (moved: atOnce < before, still: atOnce == later, rows: rows),
+        (moved: true, still: true, rows: 0),
       );
     },
   );
@@ -550,27 +583,6 @@ void main() {
 /// Where the open chat's thread starts, under its head.
 double threadTopOf(WidgetTester tester) =>
     tester.getTopLeft(onScreen(find.byType(ChatBody))).dy;
-
-/// How tall the open chat's doors row stands under its app bar, as its
-/// fold has it: none while there is none.
-double doorsRowHeightOf(WidgetTester tester) {
-  final row = onScreen(find.byType(NameAndDoors));
-  if (row.evaluate().isEmpty) return 0;
-  return tester
-      .getSize(find.ancestor(of: row, matching: find.byType(Fold)).first)
-      .height;
-}
-
-/// Opens a new chat on the phone on [backend] and sends its first message,
-/// its agent starting as [backend] lets it.
-Future<void> sendNewChat(WidgetTester tester, SlowStarts backend) async {
-  setPhoneDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
-  await chooseNewChat(tester);
-  await settle(tester);
-  await sendFromComposer(tester, 'Next: the empty state for Search.');
-  await settle(tester);
-}
 
 /// Where the open chat's Pages stands along its doors row.
 double pagesLeftOf(WidgetTester tester) =>

@@ -25,6 +25,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
+import 'chat_threads.dart' show newThreadAskProvider;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
@@ -36,8 +37,9 @@ import 'team.dart';
 import 'time.dart';
 
 // A chat's menu and what it does (agents.md, *A chat's menu*; design page
-// 17): Rename, Start fresh with its toast, Pause, Archive and Delete with its
-// sheet, and the archived chats at the list's foot, each with Reopen.
+// 17): New thread, Rename, Start fresh with its toast, Pause, Archive and
+// Delete with its sheet, and the archived chats at the list's foot, each
+// with Reopen.
 
 /// Asks a chat's name to open as its field, as Rename in its menu does: the
 /// chat, until its name in its header takes the ask ([ChatName]).
@@ -114,6 +116,16 @@ class ChatActions {
   void delete(ChatId chat) =>
       _ask((backend) => backend.deleteChat(chat), 'while deleting a chat');
 
+  /// New thread (threads.md, *Threads is the chat's third door*; L162):
+  /// shows [chat], then its Threads at the list, as its door opens it, the
+  /// box at the foot asked to take the cursor; on the phone, the chat's
+  /// threads screen. With no thread yet, the list is empty over the box.
+  void newThread(ChatId chat) {
+    _ref.read(openChatIdProvider.notifier).open(chat);
+    _ref.read(sidePanelProvider.notifier).listThreads(chat);
+    _ref.read(newThreadAskProvider.notifier).ask(chat);
+  }
+
   /// Review (A101; review.md, *A page of its chat*): opens the review of
   /// [chat]'s branch in its Pages, given the window, the chat shown first;
   /// one the server refuses, as a branch with no commit beyond its base,
@@ -185,7 +197,8 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
     chats?.where((each) => each.id == chat).firstOrNull;
 
 /// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
-/// menu*), from its row, its header and the phone's ⋮ alike: Rename, Save
+/// menu*), from its row, its header and the phone's ⋮ alike: New thread
+/// (threads.md, L162), Rename, Save
 /// as a template… for a coordinator with members, which asks in its sheet
 /// ([onSaveAsTemplate]), Start fresh, Pause or Resume as its header's
 /// Pause offers them, Archive, and Delete… in red, which asks in Delete's
@@ -283,6 +296,11 @@ class ChatMenuPanel extends ConsumerWidget {
     return MenuPanel(
       sheetTitle: title,
       children: [
+        MenuItem(
+          glyph: Glyphs.thread,
+          label: 'New thread',
+          onTap: then(() => actions.newThread(chat.id)),
+        ),
         MenuItem(
           glyph: Glyphs.rename,
           label: 'Rename',

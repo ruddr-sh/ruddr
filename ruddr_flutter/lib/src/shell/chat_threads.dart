@@ -42,6 +42,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'thread_state.dart';
 import 'thread_view.dart' show ThreadNote;
+import 'warm_chat.dart' show WarmScope;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
@@ -419,6 +420,26 @@ class _Ring extends CustomPainter {
 
 /// What the box a new thread of [chat] is written in is known by.
 Object newThreadDraft(ChatId chat) => ('new thread', chat);
+
+/// Asks a chat's new thread's box to take the cursor, as New thread in its
+/// menu does: the chat, until its box at the Threads' foot takes the ask
+/// ([NewThreadBox]), as Rename's ask is its name's ([RenameAsk]).
+final newThreadAskProvider = NotifierProvider<NewThreadAsk, ChatId?>(
+  NewThreadAsk.new,
+);
+
+class NewThreadAsk extends Notifier<ChatId?> {
+  @override
+  ChatId? build() => null;
+
+  /// Asks [chat]'s new thread's box to take the cursor.
+  void ask(ChatId chat) => state = chat;
+
+  /// [chat]'s box took the ask.
+  void taken(ChatId chat) {
+    if (state == chat) state = null;
+  }
+}
 
 /// Chat [chat]'s threads in the panel or on the phone's screen (design
 /// page 11, lane B; threads.md, *The panel is a page's margin*): on the
@@ -1382,9 +1403,10 @@ class _TitleField extends StatelessWidget {
 /// threads.md, *A thread starts from a message, or from nothing*): a title
 /// row you can leave empty over the one message box (A70); Enter in the
 /// title goes to the message, and Enter there starts the thread, titled,
-/// or named by your first words, which then shows whole in its card. In a
-/// chat with no thread yet, it takes the cursor as it shows, since nothing
-/// else stands in the panel (threads/p8 A, L159).
+/// or named by your first words, which then shows whole in its card. New
+/// thread in the chat's menu has it take the cursor as it shows
+/// ([newThreadAskProvider]; threads.md, *Threads is the chat's third
+/// door*; L162), with threads or none; not where it warms out of sight.
 class NewThreadBox extends HookConsumerWidget {
   const NewThreadBox({super.key, required this.chat});
 
@@ -1396,18 +1418,17 @@ class NewThreadBox extends HookConsumerWidget {
     final title = useTextEditingController();
     final titleFocus = useFocusNode();
     final box = useFocusNode();
-    final none = ref.watch(
-      chatThreadsProvider(
-        chat,
-      ).select((threads) => threads.value?.isEmpty ?? false),
-    );
+    final asked = ref.watch(newThreadAskProvider.select((ask) => ask == chat));
+    final warm = WarmScope.of(context) != null;
     useEffect(() {
-      if (!none) return null;
+      if (!asked || warm) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (box.context != null) box.requestFocus();
+        if (!context.mounted) return;
+        ref.read(newThreadAskProvider.notifier).taken(chat);
+        box.requestFocus();
       });
       return null;
-    }, [chat, none]);
+    }, [asked, warm]);
     final panel = ref.read(sidePanelProvider.notifier);
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),

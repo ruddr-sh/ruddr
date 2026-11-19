@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
+import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
@@ -15,7 +16,8 @@ import '../support/threads.dart';
 // threads.md, *The phone*): a screen over the chat from its app bar's
 // Threads, Answered at its line until a tap opens it whole in its card;
 // Back folds it, then goes up to the chat. A chat with no thread yet has
-// its Threads too, opening on the box alone (L159).
+// no Threads, and New thread in its ⋮ opens the screen on the box alone
+// (L162).
 
 /// Presses the system's Back, as the phone's gesture does, and lets what
 /// it moves end.
@@ -37,20 +39,19 @@ void main() {
     });
 
     testWidgets('when the chat shows, '
-        'then its doors row holds Threads.', (tester) async {
+        'then no Threads stands under its app bar.', (tester) async {
       await startThreadedPhone(tester, backend);
 
-      expect(doorTo(PanelKind.threads), findsOneWidget);
+      expect(doorTo(PanelKind.threads), findsNothing);
     });
 
-    testWidgets('when its Threads is tapped, '
+    testWidgets('when New thread is chosen in its ⋮, '
         'then the Threads screen shows its box alone, the cursor in it.', (
       tester,
     ) async {
       await startThreadedPhone(tester, backend);
 
-      await goThrough(tester, PanelKind.threads);
-      await settle(tester);
+      await chooseInChatMenu(tester, 'New thread');
 
       expect(
         (

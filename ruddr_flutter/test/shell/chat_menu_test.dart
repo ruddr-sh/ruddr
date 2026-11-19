@@ -55,7 +55,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      'then its menu holds Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -64,7 +64,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -378,7 +378,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      'then its menu holds Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -387,7 +387,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -1101,7 +1101,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds Rename, Start fresh, Pause, Archive and Delete…, a line before Delete… alone.',
+      'then its sheet holds New thread, Rename, Start fresh, Pause, Archive and Delete…, a line before Delete… alone.',
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1116,7 +1116,8 @@ void main() {
           (sheet: menuInSheet(tester), items: menuOf(tester)),
           (
             sheet: true,
-            items: 'Rename, Start fresh, Pause, Archive, —, Delete…',
+            items:
+                'New thread, Rename, Start fresh, Pause, Archive, —, Delete…',
           ),
         );
       },

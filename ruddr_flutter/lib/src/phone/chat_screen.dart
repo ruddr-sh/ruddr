@@ -118,8 +118,8 @@ class ChatScreen extends ConsumerWidget {
                 _TeamSheet(coordinator: chat.id, onOpened: close),
           )
         : null;
-    // A new chat, before its agent starts, has no doors row, nor one on a
-    // single line; every other chat has Threads at least (L159).
+    // A chat with neither a team nor a door has no doors row, and one on a
+    // single line none either.
     final doorsRow =
         !oneLine && draft == null && (members.isNotEmpty || doors.isNotEmpty);
     final doorsHeight = doorsRow ? _doorsHeight : 0.0;
@@ -225,9 +225,9 @@ class ChatScreen extends ConsumerWidget {
             // start, which open its team as a sheet, and Pages, Threads and
             // Decisions at its end, their words turning into icons where
             // the faces leave them too little room (page 21), and gliding
-            // there and back. Threads stands in every chat (L159), so it
-            // comes only as a new chat's agent starts, opening as a Fold
-            // does (motion.md). On a single line, as the phone turns sideways, it
+            // there and back. It opens as a chat gains its first door and
+            // folds away as it loses its last, the thread gliding under it
+            // (motion.md). On a single line, as the phone turns sideways, it
             // goes at once, as its doors move up onto the line, and comes
             // back at once as it turns upright.
             if (!oneLine)
