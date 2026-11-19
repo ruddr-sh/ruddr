@@ -94,31 +94,6 @@ class WholeChat {
     return weighed * _scaleFor(read);
   }
 
-  /// Where [at], a time after what the thread draws away from its foot,
-  /// stands in the whole chat, below what's read: its stretch's share of
-  /// the height below by its time, by [read] laid out.
-  double belowAt(DateTime at, double read) {
-    final scale = _scaleFor(read);
-    var y = unread(read) + read;
-    for (final stretch in map.stretches) {
-      final share = _belowShare(stretch);
-      if (share <= 0) continue;
-      final height = _weighed(stretch) * share * scale;
-      final from = stretch.to.subtract(
-        stretch.to.difference(stretch.from) * share,
-      );
-      if (stretch.to.isAfter(at)) {
-        final span = stretch.to.difference(from).inMilliseconds;
-        final part = span <= 0
-            ? 0.0
-            : at.difference(from).inMilliseconds / span;
-        return y + height * part.clamp(0, 1);
-      }
-      y += height;
-    }
-    return y;
-  }
-
   /// How tall what the thread hasn't read is, about, above [read] laid out.
   double unread(double read) {
     if (atStart) return 0;
@@ -145,27 +120,6 @@ class WholeChat {
   double toPixels(ScrollMetrics metrics, double at) {
     final read = ScrollPlace.of(metrics);
     return pixelsAt(metrics, math.max(0, at - unread(read.whole)));
-  }
-
-  /// Where [at], a time before what's read, stands in the whole chat, its
-  /// stretch's share of the unread height by its time, above [read] laid
-  /// out.
-  double unreadAt(DateTime at, double read) {
-    final scale = _scaleFor(read);
-    var y = 0.0;
-    for (final stretch in map.stretches) {
-      final height = _weighed(stretch) * scale;
-      if (stretch.to.isAfter(at)) {
-        final span = stretch.to.difference(stretch.from).inMilliseconds;
-        final share = span <= 0
-            ? 0.0
-            : at.difference(stretch.from).inMilliseconds / span;
-        y += height * share.clamp(0, 1);
-        break;
-      }
-      y += height;
-    }
-    return math.min(y, unread(read));
   }
 
   /// When the message at [at] in the whole chat came, about, by the

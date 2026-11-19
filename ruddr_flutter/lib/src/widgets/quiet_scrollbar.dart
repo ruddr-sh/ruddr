@@ -15,9 +15,12 @@ import '../theme/palette.dart';
 // fades in as you scroll, or point at what scrolls, and out a second after
 // you stop, empty at rest; widened over a faint track as you reach for it,
 // where a click pages there; and still while what it measures changes,
-// gliding where it belongs. On the phone, thinner, and never taking a
-// touch. Every scroll view takes it ([AppScrollBehavior]); a chat's thread
-// draws its line of days in its place ([QuietScrollbar.line]).
+// gliding where it belongs. As you drag it, what its scroll says of where
+// you'd land rides beside it, as a chat's thread names the day and time
+// (scroll.md, *The thumb alone*). On the phone, while it shows, a touch
+// near it at the edge takes it, and it widens as you hold it (*The
+// phone*). Every scroll view takes it ([AppScrollBehavior]), and nothing
+// else stands beside it: no other bar, and no handle.
 
 /// Where a scroll's view stands in what its scrollbar measures: the whole,
 /// [whole] long, and the view, [view] long, its top [at] from the whole's.
@@ -113,65 +116,15 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
-/// What a scrollbar's line in place of its thumb holds of it, as
-/// [QuietScrollbar.line] draws it: whether it shows, where the view
-/// stands in what it measures, as the bar draws it, and what moves it.
-class ScrollEdge extends ChangeNotifier {
-  ScrollEdge._(this._bar);
-
-  final _QuietScrollbarState _bar;
-
-  /// How far it has faded in, from 0 at rest.
-  Animation<double> get shown => _bar._showing;
-
-  /// Where the view stands, gliding as a correction does.
-  ScrollPlace get place => _bar._shownPlace;
-
-  /// Where the view stands, without the glide: as the scroll stands now.
-  ScrollPlace get target => _bar._target ?? ScrollPlace.none;
-
-  /// How far the latest correction has glided, from 0 as it starts to 1,
-  /// where it rests: what's drawn in the thumb's place glides as far from
-  /// where it stood toward [target].
-  double get correction => _bar._gliding.value;
-
-  /// How many corrections have started: a new one glides from where what's
-  /// drawn stands then.
-  int get corrections => _bar._corrections;
-
-  /// Whether the phone's handle shows, as a fling in a long scroll brings
-  /// it (scroll.md, *The phone*).
-  bool get handle => _bar._handle;
-
-  /// Whether you drag it.
-  bool get dragging => _bar._dragging;
-
-  /// Keeps it while [on], as resting on it does, and fades it a second
-  /// after.
-  void keep(bool on) => _bar._keep(on);
-
-  /// Shows it, and fades it a second after, as a scroll does.
-  void wake() => _bar._wake();
-
-  /// Whether you drag it, which keeps it while you do.
-  set dragging(bool on) => _bar._drag(on);
-
-  /// Scrolls the view's top to [at] in what it measures, at once.
-  void scrollTo(double at) => _bar._scrollTo(at);
-
-  void _changed() => notifyListeners();
-}
-
 /// [child], a scroll on [controller], with the app's one scrollbar at its
 /// end, or its foot across (scroll.md). By default it measures what the
 /// scroll holds, and follows it at once; [measure] can measure more, as a
 /// chat's thread measures the whole chat from its map ([toPixels] going
 /// back the other way), and a change to what it measures under a still
-/// view then glides, as an estimate that was off does. Where [line]
-/// draws in place of the thumb, it shows while you scroll and stays while
-/// you rest on it, and pointing at the scroll alone doesn't show it; on the
-/// phone, the thin thumb shows as you scroll, and a fling in a long scroll
-/// brings [line]'s handle in its place.
+/// view then glides, as an estimate that was off does. As you drag its
+/// thumb, [label] rides beside it, and [onHold] and [onLetGo] tell the
+/// scroll's owner, as a chat's thread opens where its scroll can't stand.
+/// [over] stands over the scroll and its thumb, and under the label.
 class QuietScrollbar extends StatefulWidget {
   const QuietScrollbar({
     super.key,
@@ -180,7 +133,10 @@ class QuietScrollbar extends StatefulWidget {
     this.axis = Axis.vertical,
     this.measure,
     this.toPixels,
-    this.line,
+    this.label,
+    this.onHold,
+    this.onLetGo,
+    this.over,
     this.follows = false,
   });
 
@@ -195,8 +151,23 @@ class QuietScrollbar extends StatefulWidget {
   /// measures; [pixelsAt] by default.
   final double Function(ScrollMetrics metrics, double at)? toPixels;
 
-  /// What is drawn in place of the thumb, along the scroll's end.
-  final Widget Function(BuildContext context, ScrollEdge edge)? line;
+  /// What rides beside the thumb down a scroll as you drag it, for the
+  /// view's top at [at] in what it measures, as a [ThumbLabel] says it; none
+  /// while it gives none.
+  final Widget? Function(BuildContext context, double at)? label;
+
+  /// Told that you take the thumb, true, and let it go, false.
+  final ValueChanged<bool>? onHold;
+
+  /// Told, after [onHold], where in what it measures the view's top stands
+  /// as you let go of the thumb: where its scroll can't stand there, as a
+  /// chat's thread above what it has read, its owner can open there.
+  final ValueChanged<double>? onLetGo;
+
+  /// What stands over the scroll and its thumb, a [Positioned], as a
+  /// thread's buttons to the latest: a touch on it is its own, though it
+  /// stand where the phone's thumb would take one.
+  final Widget? over;
 
   /// Whether its scroll follows another that you scroll, as the page's bar
   /// beside its margin follows the page: each move of it shows the bar, as
@@ -210,16 +181,14 @@ class QuietScrollbar extends StatefulWidget {
   /// the scroll's top and foot it runs, and its shortest.
   static const band = 16.0, inset = 6.0, shortest = 36.0;
 
-  /// The phone's band: narrower, as its thumb is.
-  static const phoneBand = 12.0;
+  /// How near a touch takes the phone's thumb while it shows (scroll.md,
+  /// *The phone*): within this of the edge, and along it, on the thumb or
+  /// this long at the least about its middle, however short the thumb.
+  static const phoneReach = 48.0;
 
-  /// How fast a touch's fling goes, in pixels a second, for a long
-  /// scroll's handle to come on the phone.
-  static const flingFrom = 1500.0;
-
-  /// How many views long a scroll is, at the least, for a fling to bring
-  /// its handle.
-  static const longFrom = 4.0;
+  /// How far in from the edge the label beside the dragged thumb ends
+  /// (page 18's `.lab`), and on the phone, clear of the finger holding it.
+  static const labelIn = 22.0, phoneLabelIn = 64.0;
 
   @override
   State<QuietScrollbar> createState() => _QuietScrollbarState();
@@ -234,7 +203,8 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     reverseCurve: Motion.reverseCurve,
   );
 
-  /// How far the thumb has widened, as you reach for it.
+  /// How far the thumb has widened, as you reach for it, or hold it on the
+  /// phone.
   late final _wide = AnimationController(vsync: this);
   late final _widening = Motion.curved(_wide);
 
@@ -242,11 +212,18 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   late final _held = AnimationController(vsync: this);
   late final _holding = Motion.curved(_held);
 
+  /// How far the label beside the thumb has faded in: in as you take the
+  /// thumb, out as you let it go, as the thumb itself fades.
+  late final _labelIn = AnimationController(vsync: this);
+  late final _labelShowing = CurvedAnimation(
+    parent: _labelIn,
+    curve: Motion.curve,
+    reverseCurve: Motion.reverseCurve,
+  );
+
   /// The glide of a correction, from [_off] away to none.
   late final _glide = AnimationController(vsync: this, value: 1);
   late final _gliding = Motion.curved(_glide);
-
-  late final _edge = ScrollEdge._(this);
 
   /// Each time where the view stands changed, for the thumb to be drawn
   /// again, and nothing else to be built.
@@ -257,9 +234,6 @@ class _QuietScrollbarState extends State<QuietScrollbar>
 
   /// How far from [_target] the bar stood as its correction began.
   var _off = ScrollPlace.none;
-
-  /// How many corrections have started.
-  var _corrections = 0;
 
   /// Whether you scroll it, by a drag, a wheel or a fling, rather than
   /// the app, as a landing does: only yours shows the bar.
@@ -274,27 +248,48 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   var _keeps = 0;
   var _reaching = false;
   var _dragging = false;
-  var _handle = false;
 
   /// Where on the thumb you took it, along it.
   double _grab = 0;
 
-  final _fling = <int, VelocityTracker>{};
+  /// While you drag the thumb, how far through its track you hold it: it
+  /// stays under your pointer however what it measures changes meanwhile,
+  /// as a thread lays out what it scrolls to, or where its scroll can't
+  /// follow, above what a thread has read.
+  double? _dragThrough;
 
-  ScrollPlace get _shownPlace =>
-      (_target ?? ScrollPlace.none).shifted(_off, 1 - _gliding.value);
+  /// What the label beside the thumb says as you drag it, which fades out
+  /// as it last was once you let go, and goes once it has.
+  final _words = ValueNotifier<Widget?>(null);
 
-  /// Whether what's drawn in the thumb's place shows, or is held.
-  bool get _seen => _show.value > 0 || _dragging || _handle;
+  /// Whether what the label says is told again once this frame is done.
+  var _saying = false;
+
+  /// Where the view stands as the thumb is drawn: gliding as a correction
+  /// does, and where you hold it as you drag it.
+  ScrollPlace get _shownPlace {
+    final place = (_target ?? ScrollPlace.none).shifted(
+      _off,
+      1 - _gliding.value,
+    );
+    final through = _dragThrough;
+    if (through == null) return place;
+    return ScrollPlace(
+      whole: place.whole,
+      at: through * (place.whole - place.view),
+      view: place.view,
+    );
+  }
+
+  /// Whether the thumb shows, or is held.
+  bool get _seen => _show.value > 0 || _dragging;
 
   @override
   void initState() {
     super.initState();
     _glide.addListener(_changed);
-    _show.addStatusListener((status) {
-      if (status.isDismissed && _handle && mounted) {
-        setState(() => _handle = false);
-      }
+    _labelIn.addStatusListener((status) {
+      if (status.isDismissed) _words.value = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
@@ -308,6 +303,9 @@ class _QuietScrollbarState extends State<QuietScrollbar>
       ..reverseDuration = motion.long;
     _wide.duration = motion.short;
     _held.duration = motion.short;
+    _labelIn
+      ..duration = motion.short
+      ..reverseDuration = motion.long;
     _glide.duration = motion.correction;
   }
 
@@ -322,15 +320,17 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   @override
   void dispose() {
     _fade?.cancel();
-    _edge.dispose();
     _placed.dispose();
+    _words.dispose();
     _showing.dispose();
     _widening.dispose();
     _holding.dispose();
+    _labelShowing.dispose();
     _gliding.dispose();
     _show.dispose();
     _wide.dispose();
     _held.dispose();
+    _labelIn.dispose();
     _glide.dispose();
     super.dispose();
   }
@@ -342,14 +342,23 @@ class _QuietScrollbarState extends State<QuietScrollbar>
       ? widget.controller.position
       : null;
 
-  /// Where the view stands changed: while the bar shows, the thumb is
-  /// drawn again and what's drawn in its place is told. At rest nothing is
-  /// drawn, and nothing asks for a frame: the bar fading in draws where
-  /// the view stands then.
+  /// Where the view stands changed: while the bar shows, the thumb, and
+  /// the label beside it, are drawn again, and as you drag the thumb, what
+  /// the label says is told again once the frame is done, as what it
+  /// measures can change while the scroll lays out. At rest nothing is
+  /// drawn, and nothing asks for a frame: the bar fading in draws where the
+  /// view stands then.
   void _changed() {
     if (!_seen) return;
     _placed.value++;
-    _edge._changed();
+    if (!_dragging || widget.label == null || _saying) return;
+    _saying = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _saying = false;
+      if (mounted && _dragging) {
+        _words.value = widget.label?.call(context, _shownPlace.at);
+      }
+    });
   }
 
   /// Measures the scroll as it stands, a change under a still view gliding.
@@ -372,14 +381,15 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     final was = _target;
     // Only what measures more than the scroll holds, as a chat's whole
     // history does, glides: what the scroll holds changes as you see it.
+    // Held, the thumb stays under your pointer.
     if (was != null &&
         next != was &&
         widget.measure != null &&
         !scrolled &&
         !_scrolling &&
+        !_dragging &&
         _seen) {
       _off = _shownPlace.from(next);
-      _corrections++;
       _glide.forward(from: 0);
     } else if (!_seen && _glide.isAnimating) {
       _glide.value = 1;
@@ -416,9 +426,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// it.
   void _wake() {
     if (!(_target?.scrolls ?? false)) return;
-    final hidden = !_seen;
     _showUp();
-    if (hidden) _edge._changed();
     _fade?.cancel();
     _fade = Timer(QuietScrollbar.stays, _fadeOut);
   }
@@ -444,11 +452,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     if (on) {
       _fade?.cancel();
       _fade = null;
-      if (_target?.scrolls ?? false) {
-        final hidden = !_seen;
-        _showUp();
-        if (hidden) _edge._changed();
-      }
+      if (_target?.scrolls ?? false) _showUp();
     } else if (_keeps == 0) {
       _fade?.cancel();
       _fade = Timer(QuietScrollbar.stays, _fadeOut);
@@ -459,8 +463,50 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     if (_dragging == on) return;
     _dragging = on;
     on ? _held.forward() : _held.reverse();
+    on ? _labelIn.forward() : _labelIn.reverse();
+    // Held on the phone, it widens as reaching for it does on the desktop.
+    if (_phone) on ? _wide.forward() : _wide.reverse();
     _keep(on);
-    _edge._changed();
+  }
+
+  /// You take the thumb at [along] its track, [length] long: what scrolls
+  /// stops where it stands, as a fling's glide does under a touch, and
+  /// where you took the thumb, it stays under your pointer, or its middle
+  /// does when you took the track beside it.
+  void _take(double along, double length) {
+    final place = _target;
+    if (place == null) return;
+    if (_position case final position?) position.jumpTo(position.pixels);
+    final (size, start) = _thumbIn(length, place);
+    _grab = along >= start && along <= start + size ? along - start : size / 2;
+    _dragThrough = place.through;
+    _drag(true);
+    widget.onHold?.call(true);
+    _changed();
+  }
+
+  /// You drag the thumb to [along] its track, [length] long: the view goes
+  /// where it then stands, as far as its scroll can.
+  void _move(double along, double length) {
+    final place = _target;
+    if (place == null || _dragThrough == null) return;
+    final (size, _) = _thumbIn(length, place);
+    final room = length - size;
+    if (room <= 0) return;
+    final through = _dragThrough = clampDouble((along - _grab) / room, 0, 1);
+    _scrollTo(through * (place.whole - place.view));
+    _changed();
+  }
+
+  /// You let go of the thumb: its scroll's owner is told where.
+  void _letGo() {
+    if (!_dragging) return;
+    final at = _shownPlace.at;
+    _dragThrough = null;
+    _drag(false);
+    _changed();
+    widget.onHold?.call(false);
+    widget.onLetGo?.call(at);
   }
 
   void _reach(bool on) {
@@ -496,75 +542,42 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     unawaited(position.animateTo(to, duration: glide, curve: Motion.curve));
   }
 
-  // A touch's fling, on the phone, in a long scroll with a line, brings
-  // its handle.
-  void _down(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.touch) return;
-    _fling[event.pointer] = VelocityTracker.withKind(event.kind)
-      ..addPosition(event.timeStamp, event.position);
-  }
-
-  void _moveOn(PointerMoveEvent event) =>
-      _fling[event.pointer]?.addPosition(event.timeStamp, event.position);
-
-  void _up(PointerUpEvent event) {
-    final tracker = _fling.remove(event.pointer);
-    final place = _target;
-    if (tracker == null || place == null || widget.line == null) return;
-    final velocity = tracker.getVelocity().pixelsPerSecond;
-    final along = widget.axis == Axis.vertical ? velocity.dy : velocity.dx;
-    if (along.abs() < QuietScrollbar.flingFrom ||
-        place.whole < QuietScrollbar.longFrom * place.view) {
-      return;
-    }
-    setState(() => _handle = true);
-    _wake();
-    _edge._changed();
-  }
-
   @override
   Widget build(BuildContext context) {
     final phone = _phone;
-    Widget child = NotificationListener<ScrollMetricsNotification>(
-      onNotification: _onMetrics,
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: widget.child,
-      ),
-    );
-    final line = widget.line;
-    final flings = phone && line != null;
-    // The same wrappers whatever it draws, so that a line coming, as a
-    // chat's map does, keeps what scrolls as it was.
-    child = Listener(
-      // A touch's fling, on the phone, in a long chat, brings its handle.
-      onPointerDown: flings ? _down : null,
-      onPointerMove: flings ? _moveOn : null,
-      onPointerUp: flings ? _up : null,
-      onPointerCancel: flings ? (event) => _fling.remove(event.pointer) : null,
-      child: MouseRegion(
-        // Pointing at what scrolls shows the thumb.
-        onHover: !phone && line == null ? (_) => _wake() : null,
-        child: child,
-      ),
-    );
+    final over = widget.over;
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        child,
-        if (line != null && (!phone || _handle))
-          Positioned.fill(child: line(context, _edge))
-        else
-          _band(phone: phone),
+        MouseRegion(
+          // Pointing at what scrolls shows the thumb.
+          onHover: phone ? null : (_) => _wake(),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: widget.child,
+            ),
+          ),
+        ),
+        _band(phone: phone),
+        ?over,
+        if (widget.label != null && widget.axis == Axis.vertical)
+          _beside(phone: phone),
       ],
     );
   }
 
   /// The thumb's band along the scroll's end, or its foot across: drawn
-  /// as the scroll moves, and built once.
+  /// as the scroll moves, and built once. On the desktop, it takes the
+  /// pointer while the thumb shows, or as you reach for it; on the phone,
+  /// a touch within [QuietScrollbar.phoneReach] of the edge, around the
+  /// thumb, while it shows, before the scroll under it can (scroll.md, *The
+  /// phone*). At rest, the pointer and the touch go through it to what's
+  /// under it.
   Widget _band({required bool phone}) {
     final down = widget.axis == Axis.vertical;
-    final band = phone ? QuietScrollbar.phoneBand : QuietScrollbar.band;
+    final band = phone ? QuietScrollbar.phoneReach : QuietScrollbar.band;
     const inset = QuietScrollbar.inset;
     Widget thumb = CustomPaint(
       size: Size.infinite,
@@ -582,51 +595,35 @@ class _QuietScrollbarState extends State<QuietScrollbar>
         ]),
       ),
     );
-    if (phone) {
-      // On the phone it never takes a touch: the thread is under your
-      // thumb.
-      thumb = IgnorePointer(child: thumb);
-    } else {
-      // It takes the pointer while it shows, or as you reach for it, and
-      // lets it through to what's under it at rest.
+    thumb = _Gate(
+      open: phone
+          ? _touches
+          : (_, _) =>
+                (_target?.scrolls ?? false) && (_show.value > 0 || _reaching),
+      child: _Takes(
+        down: down,
+        atOnce: phone,
+        onTrack: phone
+            ? null
+            : (along, length) {
+                final place = _target;
+                if (place == null) return;
+                final (size, start) = _thumbIn(length, place);
+                if (along < start) return _page(true);
+                if (along > start + size) return _page(false);
+              },
+        onDragStart: _take,
+        onDrag: _move,
+        onDragEnd: _letGo,
+        child: thumb,
+      ),
+    );
+    if (!phone) {
       thumb = MouseRegion(
         hitTestBehavior: HitTestBehavior.translucent,
         onEnter: (_) => _reach(true),
         onExit: (_) => _reach(false),
-        child: _Gate(
-          open: () =>
-              (_target?.scrolls ?? false) && (_show.value > 0 || _reaching),
-          child: _Takes(
-            down: down,
-            onTrack: (along, length) {
-              final place = _target;
-              if (place == null) return;
-              final (size, start) = _thumbIn(length, place);
-              if (along < start) return _page(true);
-              if (along > start + size) return _page(false);
-            },
-            onDragStart: (along, length) {
-              final place = _target;
-              if (place == null) return;
-              final (size, start) = _thumbIn(length, place);
-              _grab = along >= start && along <= start + size
-                  ? along - start
-                  : size / 2;
-              _drag(true);
-            },
-            onDrag: (along, length) {
-              final place = _target;
-              if (place == null) return;
-              final (size, _) = _thumbIn(length, place);
-              final room = length - size;
-              if (room <= 0) return;
-              final through = clampDouble((along - _grab) / room, 0, 1);
-              _scrollTo(through * (place.whole - place.view));
-            },
-            onDragEnd: () => _drag(false),
-            child: thumb,
-          ),
-        ),
+        child: thumb,
       );
     }
     return down
@@ -645,6 +642,83 @@ class _QuietScrollbarState extends State<QuietScrollbar>
             child: thumb,
           );
   }
+
+  /// Whether a touch at [local] in the phone's band, [size] big, takes the
+  /// thumb: while it shows, on it, or within [QuietScrollbar.phoneReach]
+  /// along the edge about its middle, however short it is.
+  bool _touches(Offset local, Size size) {
+    if (!(_target?.scrolls ?? false) || !(_show.value > 0 || _dragging)) {
+      return false;
+    }
+    final down = widget.axis == Axis.vertical;
+    final (length, start) = _thumbIn(
+      down ? size.height : size.width,
+      _shownPlace,
+    );
+    final reach = math.max(length, QuietScrollbar.phoneReach);
+    final along = down ? local.dy : local.dx;
+    return (along - (start + length / 2)).abs() <= reach / 2;
+  }
+
+  /// The label beside the thumb as you drag it, level with its middle,
+  /// placed as the thumb is painted: fading in as you take it, and out, as
+  /// it last was, as you let go.
+  Widget _beside({required bool phone}) => Positioned.fill(
+    child: IgnorePointer(
+      child: Flow(
+        delegate: _BesideThumb(
+          this,
+          right: phone ? QuietScrollbar.phoneLabelIn : QuietScrollbar.labelIn,
+          repaint: _placed,
+        ),
+        children: [
+          FadeTransition(
+            opacity: _labelShowing,
+            child: ValueListenableBuilder(
+              valueListenable: _words,
+              builder: (context, words, _) => words ?? const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Places the label beside the thumb, [right] in from the scroll's end,
+/// its middle level with the thumb's, each time the thumb is painted.
+class _BesideThumb extends FlowDelegate {
+  _BesideThumb(this._bar, {required this.right, required super.repaint});
+
+  final _QuietScrollbarState _bar;
+  final double right;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final label = context.getChildSize(0);
+    if (label == null) return;
+    const inset = QuietScrollbar.inset;
+    final (length, start) = _thumbIn(
+      context.size.height - 2 * inset,
+      _bar._shownPlace,
+    );
+    context.paintChild(
+      0,
+      transform: Matrix4.translationValues(
+        context.size.width - right - label.width,
+        inset + start + length / 2 - label.height / 2,
+        0,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BesideThumb oldDelegate) =>
+      oldDelegate._bar != _bar || oldDelegate.right != right;
 }
 
 /// The thumb's length and where it starts along a [track] long, for the
@@ -660,12 +734,12 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   return (length, (track - length) * place.through);
 }
 
-/// [child], hit only while [open] says so, as it's asked: at rest, the
-/// pointer goes through it to what's under it.
+/// [child], hit only where [open] says so, of a point in it, [size] big,
+/// as it's asked: at rest, the pointer goes through it to what's under it.
 class _Gate extends SingleChildRenderObjectWidget {
   const _Gate({required this.open, super.child});
 
-  final bool Function() open;
+  final bool Function(Offset position, Size size) open;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderGate(open);
@@ -678,18 +752,20 @@ class _Gate extends SingleChildRenderObjectWidget {
 class _RenderGate extends RenderProxyBox {
   _RenderGate(this.open);
 
-  bool Function() open;
+  bool Function(Offset position, Size size) open;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) =>
-      open() && super.hitTest(result, position: position);
+      open(position, size) && super.hitTest(result, position: position);
 }
 
 /// The band's clicks and drags, along it, [length] long: a click on the
-/// track pages, and a drag takes the thumb.
+/// track pages, and a drag takes the thumb, [atOnce] as a touch comes
+/// down, before the scroll under it can take it.
 class _Takes extends StatelessWidget {
   const _Takes({
     required this.down,
+    required this.atOnce,
     required this.onTrack,
     required this.onDragStart,
     required this.onDrag,
@@ -698,7 +774,8 @@ class _Takes extends StatelessWidget {
   });
 
   final bool down;
-  final void Function(double along, double length) onTrack;
+  final bool atOnce;
+  final void Function(double along, double length)? onTrack;
   final void Function(double along, double length) onDragStart;
   final void Function(double along, double length) onDrag;
   final VoidCallback onDragEnd;
@@ -709,35 +786,61 @@ class _Takes extends StatelessWidget {
     builder: (context, room) {
       final length = down ? room.maxHeight : room.maxWidth;
       double along(Offset local) => down ? local.dy : local.dx;
-      return GestureDetector(
+      void drags(DragGestureRecognizer drag) => drag
+        ..onStart = ((details) =>
+            onDragStart(along(details.localPosition), length))
+        ..onUpdate = ((details) => onDrag(along(details.localPosition), length))
+        ..onEnd = ((_) => onDragEnd())
+        ..onCancel = onDragEnd;
+      return RawGestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: (details) => onTrack(along(details.localPosition), length),
-        onVerticalDragStart: down
-            ? (details) => onDragStart(along(details.localPosition), length)
-            : null,
-        onVerticalDragUpdate: down
-            ? (details) => onDrag(along(details.localPosition), length)
-            : null,
-        onVerticalDragEnd: down ? (_) => onDragEnd() : null,
-        onVerticalDragCancel: down ? onDragEnd : null,
-        onHorizontalDragStart: down
-            ? null
-            : (details) => onDragStart(along(details.localPosition), length),
-        onHorizontalDragUpdate: down
-            ? null
-            : (details) => onDrag(along(details.localPosition), length),
-        onHorizontalDragEnd: down ? null : (_) => onDragEnd(),
-        onHorizontalDragCancel: down ? null : onDragEnd,
+        gestures: {
+          if (onTrack case final onTrack?)
+            TapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new,
+                  (tap) =>
+                      tap.onTapUp = (details) =>
+                          onTrack(along(details.localPosition), length),
+                ),
+          if (down)
+            _DownDrag: GestureRecognizerFactoryWithHandlers<_DownDrag>(
+              _DownDrag.new,
+              (drag) => drags(drag..atOnce = atOnce),
+            )
+          else
+            _AcrossDrag: GestureRecognizerFactoryWithHandlers<_AcrossDrag>(
+              _AcrossDrag.new,
+              (drag) => drags(drag..atOnce = atOnce),
+            ),
+        },
         child: child,
       );
     },
   );
 }
 
+/// A drag that, [atOnce], takes its pointer as it comes down, as the
+/// phone's thumb takes a touch over the scroll's own drag under it.
+mixin _AtOnce on OneSequenceGestureRecognizer {
+  bool atOnce = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (atOnce) resolvePointer(event.pointer, GestureDisposition.accepted);
+  }
+}
+
+class _DownDrag extends VerticalDragGestureRecognizer with _AtOnce {}
+
+class _AcrossDrag extends HorizontalDragGestureRecognizer with _AtOnce {}
+
 /// The thumb (page 18's `.sb .th`), over its track (`.tr`), drawn along
 /// its band: 6 px wide and round, the ink at a quarter, 5 px in from the
 /// edge; reaching for it, 10 px over the track, the ink at 6 %, 3 px in,
-/// darker; darker again as you drag it. The phone's, 4 px, 3 px in.
+/// darker; darker again as you drag it. The phone's, 6 px, 3 px in, and
+/// as you hold it, as the desktop's dragged (scroll.md, *The phone*).
 class ScrollThumbPainter extends CustomPainter {
   ScrollThumbPainter._(
     this._bar, {
@@ -752,9 +855,9 @@ class ScrollThumbPainter extends CustomPainter {
   final bool phone;
   final Color ink;
 
-  /// How thick it's drawn (page 18's `.th`): at rest, reached for, and on
-  /// the phone.
-  static const thin = 6.0, reached = 10.0, phoneThin = 4.0;
+  /// How thick it's drawn (page 18's `.th`): at rest, reached for, or
+  /// held on the phone, and on the phone.
+  static const thin = 6.0, reached = 10.0, phoneThin = 6.0;
 
   /// How far in from the edge it's drawn: at rest, and reached for, as on
   /// the phone, where its track stands.
@@ -766,11 +869,14 @@ class ScrollThumbPainter extends CustomPainter {
   /// Whether what it measures scrolls: else it draws no thumb.
   bool get scrolls => _bar._target?.scrolls ?? false;
 
-  /// How far it has widened, as you reach for it.
-  double get wide => phone ? 0 : _bar._widening.value;
+  /// Where the view stands in what it measures, as the thumb is drawn.
+  ScrollPlace get place => _bar._shownPlace;
+
+  /// How far it has widened, as you reach for it, or hold it on the phone.
+  double get wide => _bar._widening.value;
 
   /// How thick it's drawn, and how far in from the edge.
-  double get thickness => phone ? phoneThin : lerpDouble(thin, reached, wide)!;
+  double get thickness => lerpDouble(phone ? phoneThin : thin, reached, wide)!;
   double get fromEdge =>
       phone ? reachedIn : lerpDouble(restsIn, reachedIn, wide)!;
 
@@ -822,4 +928,65 @@ class ScrollThumbPainter extends CustomPainter {
       oldDelegate.ink != ink ||
       oldDelegate.down != down ||
       oldDelegate.phone != phone;
+}
+
+/// What rides beside the thumb as you drag it (page 18's `.lab`): the
+/// ink's ground, the page's words, the time lighter, its figures even.
+class ThumbLabel extends StatelessWidget {
+  const ThumbLabel({super.key, this.day, this.time});
+
+  /// The day alone, as the phone says it, or the day and its time, the time
+  /// last, as `buildLabel` says them.
+  final String? day;
+  final String? time;
+
+  /// What it says, its day, then its time.
+  String get words => time ?? day ?? '';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final words = this.words;
+    final split = words.lastIndexOf(' ');
+    final timed = time != null && split > 0;
+    final style = TextStyle(
+      fontSize: 12,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+      color: palette.page,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.ink,
+        borderRadius: BorderRadius.circular(7),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1F000000),
+            blurRadius: 3,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: timed ? words.substring(0, split) : words),
+              if (timed)
+                TextSpan(
+                  text: '  ${words.substring(split + 1)}',
+                  style: TextStyle(
+                    color: palette.page.withValues(alpha: palette.page.a * .72),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+          style: style,
+          maxLines: 1,
+        ),
+      ),
+    );
+  }
 }

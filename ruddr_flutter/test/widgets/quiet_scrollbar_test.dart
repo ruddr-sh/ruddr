@@ -12,8 +12,10 @@ import '../support/system.dart';
 // design page 18, 1 to 3): at rest the edge is empty; as you scroll, or
 // point at what scrolls, a slim thumb fades in, and out a second after you
 // stop; reaching for it widens it over a faint track, where a click pages
-// there; on the phone, thinner, never taking a touch. Its sizes are the
-// painter's own (`ScrollThumbPainter`), as page 18 draws them.
+// there. On the phone (*The phone*), while it shows, a touch on it takes it
+// over the list's own drag, and holding it widens and darkens it; at rest,
+// the list takes the touch. Its sizes are the painter's own
+// (`ScrollThumbPainter`), as page 18 draws them.
 
 /// A list of a hundred 40 px rows on [controller], in the app's theme and
 /// scroll behavior, as every list and panel of the app takes it, in the
@@ -56,10 +58,15 @@ Finder bandOf([Finder? within]) {
 ScrollThumbPainter thumbOf(WidgetTester tester, [Finder? within]) =>
     tester.widget<CustomPaint>(bandOf(within)).painter! as ScrollThumbPainter;
 
-/// The thumb, where it's drawn on the screen, in [within] if given.
-Rect thumbRect(WidgetTester tester, [Finder? within]) => thumbOf(tester, within)
-    .thumbIn(tester.getSize(bandOf(within)))
-    .shift(tester.getTopLeft(bandOf(within)));
+/// The thumb, where it's drawn on the screen, in [within] if given, as
+/// the window draws it, bigger by the app's zoom.
+Rect thumbRect(WidgetTester tester, [Finder? within]) {
+  final band = tester.renderObject<RenderBox>(bandOf(within));
+  return MatrixUtils.transformRect(
+    band.getTransformTo(null),
+    thumbOf(tester, within).thumbIn(band.size),
+  );
+}
 
 /// A mouse resting where nothing is until it moves.
 Future<TestGesture> aMouse(WidgetTester tester) async {
@@ -282,20 +289,129 @@ void main() {
       },
     );
 
-    testWidgets('when you drag on its thumb, '
-        'then the list takes the touch and scrolls the way your finger goes.', (
-      tester,
-    ) async {
-      final controller = ScrollController();
-      await showList(tester, controller, formFactor: FormFactor.phone);
+    testWidgets(
+      'when you scroll it and drag its thumb down, '
+      'then the thumb takes the touch, the list going down with it, against your finger.',
+      (tester) async {
+        final controller = ScrollController();
+        await showList(tester, controller, formFactor: FormFactor.phone);
+        await dragList(tester);
+        await settle(tester);
+        final was = controller.offset;
+
+        await tester.dragFrom(thumbRect(tester).center, const Offset(0, 100));
+        await tester.pump();
+
+        expect(controller.offset, greaterThan(was));
+      },
+    );
+
+    testWidgets(
+      'when you scroll it, let its thumb fade, and drag down where it was, '
+      'then the list takes the touch and scrolls the way your finger goes.',
+      (tester) async {
+        final controller = ScrollController();
+        await showList(tester, controller, formFactor: FormFactor.phone);
+        await dragList(tester);
+        await settle(tester);
+        final where = thumbRect(tester).center;
+        await tester.pump(QuietScrollbar.stays);
+        await tester.pump(motionLimit);
+        final was = controller.offset;
+
+        await tester.dragFrom(where, const Offset(0, 100));
+        await tester.pump();
+
+        expect(controller.offset, lessThan(was));
+      },
+    );
+
+    testWidgets('when you scroll it and hold its thumb, '
+        'then midway the thumb is widening.', (tester) async {
+      await showList(tester, ScrollController(), formFactor: FormFactor.phone);
       await dragList(tester);
       await settle(tester);
-      final was = controller.offset;
 
-      await tester.dragFrom(thumbRect(tester).center, const Offset(0, 100));
-      await settle(tester);
+      final touch = await tester.startGesture(thumbRect(tester).center);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final width = thumbRect(tester).width;
+      await touch.up();
 
-      expect(controller.offset, lessThan(was));
+      expect(
+        width,
+        inExclusiveRange(
+          ScrollThumbPainter.phoneThin,
+          ScrollThumbPainter.reached,
+        ),
+      );
     });
+
+    testWidgets(
+      'when you scroll it and hold its thumb, '
+      "then by motion.md's limit the thumb is as wide as reached for, and darker than before.",
+      (tester) async {
+        await showList(
+          tester,
+          ScrollController(),
+          formFactor: FormFactor.phone,
+        );
+        await dragList(tester);
+        await settle(tester);
+        final before = thumbOf(tester).darkness;
+
+        final touch = await tester.startGesture(thumbRect(tester).center);
+        await tester.pump();
+        await tester.pump(motionLimit);
+        final held = (
+          width: thumbRect(tester).width,
+          darker: thumbOf(tester).darkness > before,
+        );
+        await touch.up();
+
+        expect(held, (width: ScrollThumbPainter.reached, darker: true));
+      },
+    );
   });
+
+  testWidgets(
+    "Given a list longer than the phone's screen, still gliding after a fling, "
+    'when you take its thumb and hold it still, '
+    'then the list stands where it was as you took it.',
+    (tester) async {
+      final controller = ScrollController();
+      await showList(tester, controller, formFactor: FormFactor.phone);
+      await tester.fling(find.text('Row 2'), const Offset(0, -200), 1500);
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      final touch = await tester.startGesture(thumbRect(tester).center);
+      await tester.pump();
+      final taken = controller.offset;
+      await tester.pump(motionLimit);
+      final held = controller.offset;
+      await touch.up();
+
+      expect(held, taken);
+    },
+  );
+
+  testWidgets(
+    "Given a list longer than the phone's screen, the system asking for no animations, "
+    'when you scroll it and hold its thumb, '
+    'then one frame after, the thumb is as wide as reached for, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await showList(tester, ScrollController(), formFactor: FormFactor.phone);
+      await dragList(tester);
+      await tester.pump();
+
+      final touch = await tester.startGesture(thumbRect(tester).center);
+      await tester.pump();
+      final held = (width: thumbRect(tester).width, still: !moving(tester));
+      await touch.up();
+
+      expect(held, (width: ScrollThumbPainter.reached, still: true));
+    },
+  );
 }

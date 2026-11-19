@@ -6,10 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_map.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/day_line.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/app.dart';
@@ -22,17 +19,16 @@ import '../widgets/quiet_scrollbar_test.dart'
     show aMouse, bandOf, thumbOf, thumbRect;
 import 'thread_view_test.dart' show inThread;
 
-// A chat's thread and its one scrollbar (scroll.md; design page 18; A105):
-// it measures the whole chat from the chat's map from the first frame, a
-// page that comes in above changes nothing you see, and an estimate that
-// was off glides to its place. As you scroll, the chat's days line up at
-// the edge in place of the thumb, on a log scale, the day you're in darker
-// and the stretch on screen thicker. Resting on the line keeps it, a day
-// underlines, and a click goes to the day's first message, reading the
-// pages back to it. Dragging the thicker part scrolls, the day and time
-// beside it, and letting go opens the thread there. On the phone, a thin
-// thumb that never takes a touch, and in a long chat, a fling brings a
-// handle, the line along the edge as you drag it.
+// A chat's thread and its one scrollbar, its thumb alone (scroll.md;
+// design page 18; A105, A107): it measures the whole chat from the chat's
+// map from the first frame, a page that comes in above changes nothing you
+// see, and an estimate that was off glides to its place. Before the map
+// comes and after, the one thumb, and nothing beside it. Dragging it
+// scrolls, the day and time you'd land on beside it, fading in as you take
+// it and out as you let go. On the phone, while it shows, a touch within
+// its reach of the edge, around it, takes it, the day alone beside it,
+// clear of your finger; a touch further in, or at rest, scrolls the
+// thread.
 
 /// The drawing's day, which the thread's newest message is on.
 final today = DateTime(2026, 11, 6);
@@ -146,58 +142,106 @@ Future<void> scrollThreadUp(WidgetTester tester, [double by = 200]) async {
   await tester.pump();
 }
 
-/// The open thread's line of days.
-DayLine lineOf(WidgetTester tester) =>
-    tester.widget<DayLine>(find.byType(DayLine));
+/// The open thread's thumb, where it's drawn on the screen.
+Rect threadThumb(WidgetTester tester) =>
+    thumbRect(tester, find.byType(ThreadView));
 
-/// What the open thread's bar measures, as it draws it.
-ScrollPlace placeOf(WidgetTester tester) => lineOf(tester).edge.place;
+/// What the open thread's bar measures, as its thumb is drawn.
+ScrollPlace placeOf(WidgetTester tester) =>
+    thumbOf(tester, find.byType(ThreadView)).place;
 
-/// What drags the line: the stretch on screen on the desktop, the
-/// handle on the phone.
-Finder get stretchOnTheLine => find.descendant(
-  of: find.byType(DayLine),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is GestureDetector && widget.onVerticalDragStart != null,
-  ),
-);
+/// The label beside the thread's thumb as you drag it.
+Finder get theLabel => find.byType(ThumbLabel);
 
-/// What the line draws along the edge, its dots and the stretch on screen;
-/// null while it draws none, as the phone's at rest.
-DayLinePainter? lineDrawn(WidgetTester tester) => [
-  for (final paint in tester.widgetList<CustomPaint>(
-    find.descendant(
-      of: find.byType(DayLine),
-      matching: find.byType(CustomPaint),
-    ),
-  ))
-    if (paint.painter case final DayLinePainter painter) painter,
-].firstOrNull;
+/// What the label beside the thumb says, as it's drawn; nothing while
+/// none shows.
+String labelSays(WidgetTester tester) => switch (find
+    .descendant(of: theLabel, matching: find.byType(RichText))
+    .evaluate()
+    .firstOrNull
+    ?.widget) {
+  final RichText text => text.text.toPlainText(),
+  _ => '',
+};
 
-/// How dark the day [name] is named, from 0 as the line's other days to 1
-/// as the ink.
-double darknessOf(WidgetTester tester, String name) {
-  final palette = Palette.of(tester.element(find.byType(DayLine)));
-  final color = tester.widget<Text>(dayName(name)).style!.color!;
-  return (color.r - palette.ink3.r) / (palette.ink.r - palette.ink3.r);
+/// How far the label beside the thumb has faded in.
+double labelShown(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find.ancestor(of: theLabel, matching: find.byType(FadeTransition)).first,
+    )
+    .opacity
+    .value;
+
+/// A mouse that took the open thread's thumb, reaching for it first, and
+/// moved it a little so that it holds it.
+Future<TestGesture> takeTheThumb(WidgetTester tester) async {
+  final mouse = await aMouse(tester);
+  await mouse.moveTo(threadThumb(tester).center);
+  await tester.pump();
+  await mouse.down(threadThumb(tester).center);
+  await mouse.moveBy(const Offset(0, -2));
+  await tester.pump();
+  return mouse;
 }
 
-/// Scrolls the open thread up from Today into Yesterday, as you do.
-Future<void> scrollIntoYesterday(WidgetTester tester) async {
-  await tester.drag(find.byType(ThreadView), const Offset(0, 700));
+/// A touch that took the open thread's thumb on the phone, at its middle.
+Future<TestGesture> holdTheThumb(WidgetTester tester) async {
+  final touch = await tester.startGesture(threadThumb(tester).center);
+  await tester.pump();
+  return touch;
+}
+
+/// [rect], where the window draws it, in the open thread's own pixels,
+/// which the app's zoom draws bigger.
+Rect inThreadPixels(WidgetTester tester, Rect rect) {
+  final thread = tester.renderObject<RenderBox>(find.byType(ThreadView));
+  return Rect.fromPoints(
+    thread.globalToLocal(rect.topLeft),
+    thread.globalToLocal(rect.bottomRight),
+  );
+}
+
+/// The open thread's thumb, in the thread's own pixels.
+Rect thumbInThread(WidgetTester tester) =>
+    inThreadPixels(tester, threadThumb(tester));
+
+/// Scrolls the open thread up on the phone until its thumb stands in the
+/// thread's upper half, clear of the buttons to the latest, then a little
+/// more, so that the thumb shows.
+Future<void> scrollUpOnThePhone(WidgetTester tester) async {
+  final height = tester.getSize(find.byType(ThreadView)).height;
+  for (
+    var drag = 0;
+    drag < 40 && thumbInThread(tester).center.dy > height / 2;
+    drag++
+  ) {
+    await tester.drag(find.byType(ThreadView), const Offset(0, 1500));
+    await settle(tester);
+  }
+  await tester.drag(find.byType(ThreadView), const Offset(0, 40));
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// A touch [x] in from the open thread's right edge, level with [y] down
+/// it, both in its own pixels, dragged up [by] on the phone, and lifted.
+Future<void> dragUpFrom(
+  WidgetTester tester, {
+  required double x,
+  required double y,
+  double by = 120,
+}) async {
+  final thread = tester.renderObject<RenderBox>(find.byType(ThreadView));
+  final touch = await tester.startGesture(
+    thread.localToGlobal(Offset(thread.size.width - x, y)),
+  );
+  for (var step = 0; step < 6; step++) {
+    await touch.moveBy(Offset(0, -by / 6));
+    await tester.pump();
+  }
+  await touch.up();
   await tester.pump();
 }
-
-/// The name of the day [name] on the line.
-Finder dayName(String name) =>
-    find.descendant(of: find.byType(DayLine), matching: find.text(name));
-
-/// How opaque the line is drawn.
-double lineShown(WidgetTester tester) => tester
-    .widget<Opacity>(
-      find.descendant(of: find.byType(DayLine), matching: find.byType(Opacity)),
-    )
-    .opacity;
 
 /// The thread's scroll position.
 ScrollPosition threadScroll(WidgetTester tester) => tester
@@ -223,7 +267,7 @@ void main() {
 
           // Its newest page of 50 read, of the 144 messages the map counts.
           expect(
-            lineOf(tester).edge.target.whole,
+            placeOf(tester).whole,
             moreOrLessEquals(
               ScrollPlace.of(threadScroll(tester)).whole * 144 / 50,
             ),
@@ -231,80 +275,8 @@ void main() {
         },
       );
 
-      testWidgets(
-        'when you scroll up a little, '
-        'then midway its line of days is fading in, at the edge in place of the thumb.',
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-
-          await scrollThreadUp(tester);
-          await tester.pump(midMotion);
-
-          expect(lineShown(tester), inExclusiveRange(0, 1));
-          expect(bandOf(find.byType(ThreadView)), findsNothing);
-        },
-      );
-
-      testWidgets(
-        'when you scroll up a little, '
-        'then the line names each of its twelve days, the oldest at its top.',
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-
-          await scrollThreadUp(tester);
-          await settle(tester);
-
-          final names = [
-            for (final text in tester.widgetList<Text>(
-              find.descendant(
-                of: find.byType(DayLine),
-                matching: find.byType(Text),
-              ),
-            ))
-              (text.data!, tester.getTopLeft(find.byWidget(text)).dy),
-          ]..sort((a, b) => a.$2.compareTo(b.$2));
-          expect(
-            [for (final (name, _) in names) name],
-            [
-              'Oct 26',
-              'Oct 27',
-              'Oct 28',
-              'Oct 29',
-              'Oct 30',
-              'Oct 31',
-              'Nov 1',
-              'Nov 2',
-              'Nov 3',
-              'Nov 4',
-              'Yesterday',
-              'Today',
-            ],
-          );
-        },
-      );
-
-      testWidgets(
-        'when you scroll up a little, '
-        'then on the log scale, today takes as much more room than yesterday as their ranks give.',
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-
-          await scrollThreadUp(tester);
-          await settle(tester);
-
-          final foot =
-              tester.getRect(find.byType(DayLine)).bottom - DayLine.inset;
-          final todayAt = tester.getCenter(dayName('Today')).dy;
-          final yesterdayAt = tester.getCenter(dayName('Yesterday')).dy;
-          expect(
-            (foot - todayAt) / (todayAt - yesterdayAt),
-            moreOrLessEquals((1 / 1.4) / (1 / 2.4), epsilon: .02),
-          );
-        },
-      );
-
       testWidgets('when you scroll up a little, '
-          'then the day you are in is named darker and bolder.', (
+          'then its one thumb shows at the edge, and nothing beside it.', (
         tester,
       ) async {
         await openSearch(tester, searchOver(12));
@@ -312,198 +284,221 @@ void main() {
         await scrollThreadUp(tester);
         await settle(tester);
 
-        final todays = tester.widget<Text>(dayName('Today'));
-        expect(
-          (todays.style!.fontWeight, darknessOf(tester, 'Today')),
-          (FontWeight.w600, 1),
-        );
+        expect(bandOf(find.byType(ThreadView)), findsOneWidget);
+        expect(thumbOf(tester, find.byType(ThreadView)).shown, 1);
+        expect(theLabel, findsNothing);
+      });
+
+      testWidgets('when you drag its thumb up, '
+          'then the thread scrolls up with it.', (tester) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
+        await settle(tester);
+        final pixels = threadScroll(tester).pixels;
+
+        final mouse = await takeTheThumb(tester);
+        await mouse.moveBy(const Offset(0, -20));
+        await tester.pump();
+        final scrolled = threadScroll(tester).pixels;
+        await mouse.up();
+
+        expect(scrolled, greaterThan(pixels));
       });
 
       testWidgets(
-        'when you scroll up a little and stop, '
-        "then a second and motion.md's limit after, the line has faded out.",
+        'when you drag its thumb up to the top of its track, '
+        "then beside it the label says the chat's first day and time, Oct 26 09:00.",
         (tester) async {
           await openSearch(tester, searchOver(12));
           await scrollThreadUp(tester);
           await settle(tester);
 
-          await tester.pump(QuietScrollbar.stays);
+          final mouse = await takeTheThumb(tester);
+          await mouse.moveBy(const Offset(0, -2000));
+          await tester.pump();
           await tester.pump(motionLimit);
-
-          expect(lineShown(tester), 0);
-        },
-      );
-
-      testWidgets(
-        'when you scroll up a little and rest on Yesterday, '
-        'then a second after, the line is still there, and Yesterday underlined.',
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-          await scrollThreadUp(tester);
-          await settle(tester);
-          final mouse = await aMouse(tester);
-
-          await mouse.moveTo(tester.getCenter(dayName('Yesterday')));
-          await tester.pump();
-          await tester.pump(QuietScrollbar.stays);
-          await tester.pump(motionLimit);
-
-          expect(lineShown(tester), 1);
-          expect(
-            tester.widget<Text>(dayName('Yesterday')).style!.decoration,
-            TextDecoration.underline,
-          );
-        },
-      );
-
-      testWidgets(
-        'when you click Yesterday on the line, '
-        "then Yesterday's first message lands just under the thread's fade.",
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-          await scrollThreadUp(tester);
-          await settle(tester);
-          final mouse = await aMouse(tester);
-          await mouse.moveTo(tester.getCenter(dayName('Yesterday')));
-          await tester.pump();
-
-          await mouse.down(tester.getCenter(dayName('Yesterday')));
+          final says = labelSays(tester);
           await mouse.up();
-          await settle(tester);
 
-          expect(
-            tester.getRect(inThread('Nov 5, message 1')).top,
-            inInclusiveRange(
-              tester.getRect(find.byType(ThreadView)).top,
-              tester.getRect(find.byType(ThreadView)).top + 3 * threadFade,
-            ),
-          );
+          expect(says, 'Oct 26  09:00');
         },
       );
 
-      testWidgets(
-        'when you drag the stretch on screen up the line, '
-        'then the thread scrolls up with it, the day and the time beside it.',
-        (tester) async {
-          await openSearch(tester, searchOver(12));
-          await scrollThreadUp(tester);
-          await settle(tester);
-          final pixels = threadScroll(tester).pixels;
-          final here = tester.getCenter(stretchOnTheLine);
-          final mouse = await aMouse(tester);
-          await mouse.moveTo(here);
-          await tester.pump();
-
-          await mouse.down(here);
-          await mouse.moveBy(const Offset(0, -2));
-          await tester.pump();
-          await mouse.moveBy(const Offset(0, -20));
-          await tester.pump();
-
-          expect(threadScroll(tester).pixels, greaterThan(pixels));
-          expect(
-            find.descendant(
-              of: find.byType(DayLine),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is RichText &&
-                    RegExp(
-                      r'^(Today|Yesterday|[A-Z][a-z]{2} \d+)  \d\d:\d\d$',
-                    ).hasMatch(widget.text.toPlainText()),
-              ),
-            ),
-            findsOneWidget,
-          );
-          await mouse.up();
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, '
-    'when you click Oct 27, which no page read holds yet, '
-    "then the thread reads back to it, the history's line above while it does, and lands on its first message.",
-    (tester) async {
-      final backend = searchOver(12);
-      await openSearch(tester, backend);
-      await scrollThreadUp(tester);
-      await settle(tester);
-      final held = Completer<void>();
-      backend.threadReadsWait[ChatState.search.id] = held.future;
-      final mouse = await aMouse(tester);
-      await mouse.moveTo(tester.getCenter(dayName('Oct 27')));
-      await tester.pump();
-
-      await mouse.down(tester.getCenter(dayName('Oct 27')));
-      await mouse.up();
-      await tester.pump();
-      await tester.pump(onItsWayAfter);
-      await tester.pump(motionLimit);
-      final waits = find.byType(HistoryOnItsWay).evaluate().isNotEmpty;
-      held.complete();
-      for (var page = 0; page < 6; page++) {
-        await deliver(tester);
+      testWidgets('when you drag its thumb up to the top of its track, '
+          'then the label stands left of the thumb, level with its middle.', (
+        tester,
+      ) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
         await settle(tester);
-      }
 
-      expect(waits, isTrue);
-      expect(
-        tester.getRect(inThread('Oct 27, message 1')).top,
-        inInclusiveRange(
-          tester.getRect(find.byType(ThreadView)).top,
-          tester.getRect(find.byType(ThreadView)).top + 3 * threadFade,
-        ),
-      );
+        final mouse = await takeTheThumb(tester);
+        await mouse.moveBy(const Offset(0, -2000));
+        await settle(tester);
+        final label = tester.getRect(theLabel);
+        final thumb = threadThumb(tester);
+        await mouse.up();
+
+        expect(label.center.dy, moreOrLessEquals(thumb.center.dy));
+        expect(label.right, lessThan(thumb.left));
+      });
+
+      testWidgets('when you take its thumb, '
+          'then midway the label is fading in.', (tester) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
+        await settle(tester);
+
+        final mouse = await takeTheThumb(tester);
+        await tester.pump(midMotion);
+        final midway = labelShown(tester);
+        await mouse.up();
+
+        expect(midway, inExclusiveRange(0, 1));
+      });
+
+      testWidgets('when you take its thumb, '
+          "then by motion.md's limit the label is whole.", (tester) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
+        await settle(tester);
+
+        final mouse = await takeTheThumb(tester);
+        await tester.pump(motionLimit);
+        final shown = labelShown(tester);
+        await mouse.up();
+
+        expect(shown, 1);
+      });
+
+      testWidgets('when you take its thumb and let it go, '
+          'then midway the label is fading out.', (tester) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
+        await settle(tester);
+        final mouse = await takeTheThumb(tester);
+        await tester.pump(motionLimit);
+
+        await mouse.up();
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(labelShown(tester), inExclusiveRange(0, 1));
+      });
+
+      testWidgets('when you take its thumb and let it go, '
+          "then by motion.md's limit the label is gone.", (tester) async {
+        await openSearch(tester, searchOver(12));
+        await scrollThreadUp(tester);
+        await settle(tester);
+        final mouse = await takeTheThumb(tester);
+        await tester.pump(motionLimit);
+
+        await mouse.up();
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(theLabel, findsNothing);
+      });
     },
   );
 
   testWidgets(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, '
-    'when you drag the stretch on screen up to the middle of Oct 28 on the line and let go, '
-    'then the thread reads back to Oct 28, and opens there, a message of Oct 28 under its fade.',
+    'Given Search open on the desktop, twelve days of messages, scrolled up a little, the system asking for no animations, '
+    'when you take its thumb, '
+    'then one frame after, the label beside it is whole, and nothing moves.',
     (tester) async {
+      setReducedMotion(tester);
       await openSearch(tester, searchOver(12));
       await scrollThreadUp(tester);
       await settle(tester);
-      final here = tester.getCenter(stretchOnTheLine);
-      final top = tester.getTopLeft(stretchOnTheLine).dy + 6;
-      final to =
-          (tester.getCenter(dayName('Oct 28')).dy +
-              tester.getCenter(dayName('Oct 29')).dy) /
-          2;
-      final mouse = await aMouse(tester);
-      await mouse.moveTo(here);
-      await tester.pump();
 
-      await mouse.down(here);
-      await mouse.moveBy(Offset(0, to - top));
+      final mouse = await takeTheThumb(tester);
       await tester.pump();
+      final shown = labelShown(tester);
+      final still = !moving(tester);
       await mouse.up();
-      for (var page = 0; page < 6; page++) {
-        await deliver(tester);
-        await settle(tester);
-      }
 
-      final thread = tester.getRect(find.byType(ThreadView));
-      expect(
-        [
-          for (final message
-              in find
-                  .descendant(
-                    of: find.byType(ThreadView),
-                    matching: find.textContaining(', message '),
-                  )
-                  .evaluate())
-            if (tester.getRect(find.byWidget(message.widget)).top case final at
-                when at >= thread.top && at <= thread.top + 3 * threadFade)
-              switch (message.widget) {
-                Text(:final data?) => data,
-                Text(:final textSpan?) => textSpan.toPlainText(),
-                _ => '',
-              }.split(',').first,
-        ],
-        ['Oct 28'],
+      expect((shown: shown, still: still), (shown: 1, still: true));
+    },
+  );
+
+  group(
+    "Given Search opening on the desktop, twelve days of messages, its map's read held,",
+    () {
+      testWidgets(
+        'when you scroll up a little before its map comes, '
+        'then its thread shows one thumb at the edge, and nothing beside it.',
+        (tester) async {
+          final backend = searchOver(12);
+          final map = Completer<void>();
+          backend.chatMapWaits[ChatState.search.id] = map.future;
+          await openSearch(tester, backend);
+
+          await scrollThreadUp(tester);
+          await settle(tester);
+          final bands = bandOf(find.byType(ThreadView)).evaluate().length;
+          final shown = thumbOf(tester, find.byType(ThreadView)).shown;
+          final labels = theLabel.evaluate().length;
+          map.complete();
+          await deliver(tester);
+
+          expect(
+            (bands: bands, shown: shown, labels: labels),
+            (bands: 1, shown: 1.0, labels: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you scroll up a little and drag its thumb to the top of its track before its map comes, '
+        'then beside it the label names the oldest message read, Nov 2 14:00.',
+        (tester) async {
+          final backend = searchOver(12);
+          final map = Completer<void>();
+          backend.chatMapWaits[ChatState.search.id] = map.future;
+          await openSearch(tester, backend);
+
+          await scrollThreadUp(tester);
+          await settle(tester);
+          final mouse = await takeTheThumb(tester);
+          await mouse.moveBy(const Offset(0, -2000));
+          await tester.pump();
+          await tester.pump(motionLimit);
+          final says = labelSays(tester);
+          await mouse.up();
+          map.complete();
+          await deliver(tester);
+
+          expect(says, 'Nov 2  14:00');
+        },
+      );
+
+      testWidgets(
+        'when its map comes and you scroll up a little, '
+        'then its thread shows the same one thumb, measuring the whole chat.',
+        (tester) async {
+          final backend = searchOver(12);
+          final map = Completer<void>();
+          backend.chatMapWaits[ChatState.search.id] = map.future;
+          await openSearch(tester, backend);
+
+          map.complete();
+          await deliver(tester);
+          await settle(tester);
+          await scrollThreadUp(tester);
+          await settle(tester);
+
+          expect(bandOf(find.byType(ThreadView)), findsOneWidget);
+          expect(thumbOf(tester, find.byType(ThreadView)).shown, 1);
+          expect(theLabel, findsNothing);
+          expect(
+            placeOf(tester).whole,
+            moreOrLessEquals(
+              ScrollPlace.of(threadScroll(tester)).whole * 144 / 50,
+            ),
+          );
+        },
       );
     },
   );
@@ -511,8 +506,8 @@ void main() {
   group(
     'Given Search open on the desktop, twelve days of messages, those before Nov 2 three lines tall, which its map counts as one, scrolled up to the top of its newest page, the page before on its way,',
     () {
-      // Returns the page's hold, what you read, and where the stretch on
-      // screen is drawn on the line.
+      // Returns the page's hold, what you read, and where the thumb is
+      // drawn.
       Future<(Completer<void>, Rect, double)> upToThePageBefore(
         WidgetTester tester,
       ) async {
@@ -532,7 +527,7 @@ void main() {
         return (
           held,
           tester.getRect(inThread('Nov 3, message 8')),
-          tester.getTopLeft(stretchOnTheLine).dy,
+          threadThumb(tester).top,
         );
       }
 
@@ -547,26 +542,20 @@ void main() {
         expect(tester.getRect(inThread('Nov 3, message 8')), read);
       });
 
-      testWidgets(
-        'when the page comes, '
-        'then at first the stretch on screen stands on the line where it was drawn.',
-        (tester) async {
-          final (held, _, was) = await upToThePageBefore(tester);
+      testWidgets('when the page comes, '
+          'then at first the thumb stands where it was drawn.', (tester) async {
+        final (held, _, was) = await upToThePageBefore(tester);
 
-          held.complete();
-          await deliver(tester);
-          await tester.pump();
+        held.complete();
+        await deliver(tester);
+        await tester.pump();
 
-          expect(
-            tester.getTopLeft(stretchOnTheLine).dy,
-            moreOrLessEquals(was, epsilon: .5),
-          );
-        },
-      );
+        expect(threadThumb(tester).top, moreOrLessEquals(was, epsilon: .5));
+      });
 
       testWidgets(
         'when the page comes, '
-        'then midway the stretch on screen is gliding along the line from where it was to where it rests.',
+        'then midway the thumb is gliding from where it was to where it rests.',
         (tester) async {
           final (held, _, was) = await upToThePageBefore(tester);
 
@@ -574,9 +563,9 @@ void main() {
           await deliver(tester);
           await tester.pump();
           await tester.pump(midMotion);
-          final midway = tester.getTopLeft(stretchOnTheLine).dy;
+          final midway = threadThumb(tester).top;
           await tester.pump(motionLimit);
-          final rests = tester.getTopLeft(stretchOnTheLine).dy;
+          final rests = threadThumb(tester).top;
 
           expect(rests, isNot(moreOrLessEquals(was, epsilon: 2)));
           expect(
@@ -588,7 +577,7 @@ void main() {
 
       testWidgets(
         'when the page comes, '
-        "then by motion.md's limit the stretch on screen rests where the measure now puts it.",
+        "then by motion.md's limit the thumb rests where the measure now puts it.",
         (tester) async {
           final (held, _, _) = await upToThePageBefore(tester);
 
@@ -596,253 +585,172 @@ void main() {
           await deliver(tester);
           await tester.pump();
           await tester.pump(motionLimit);
-          final atTheLimit = tester.getTopLeft(stretchOnTheLine).dy;
+          final atTheLimit = threadThumb(tester).top;
           await tester.pump(midMotion);
 
-          expect(lineOf(tester).edge.correction, 1);
-          expect(tester.getTopLeft(stretchOnTheLine).dy, atTheLimit);
+          expect(threadThumb(tester).top, atTheLimit);
         },
       );
-    },
-  );
-
-  group(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, its line naming Today the day you are in,',
-    () {
-      Future<void> onToday(WidgetTester tester) async {
-        await openSearch(tester, searchOver(12));
-        await scrollThreadUp(tester);
-        await settle(tester);
-      }
-
-      testWidgets('when you scroll up into Yesterday, '
-          'then midway Yesterday is named bolder, and darkening.', (
-        tester,
-      ) async {
-        await onToday(tester);
-
-        await scrollIntoYesterday(tester);
-        await tester.pump(midMotion);
-
-        expect(
-          tester.widget<Text>(dayName('Yesterday')).style!.fontWeight,
-          FontWeight.w600,
-        );
-        expect(darknessOf(tester, 'Yesterday'), inExclusiveRange(0, 1));
-      });
-
-      testWidgets(
-        'when you scroll up into Yesterday, '
-        "then by motion.md's limit Yesterday is named as dark as the ink, and Today as the other days.",
-        (tester) async {
-          await onToday(tester);
-
-          await scrollIntoYesterday(tester);
-          await tester.pump(motionLimit);
-
-          expect(
-            (darknessOf(tester, 'Yesterday'), darknessOf(tester, 'Today')),
-            (1, 0),
-          );
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, the system asking for no animations, '
-    'when you scroll up into Yesterday, '
-    'then one frame after, Yesterday is named as dark as the ink.',
-    (tester) async {
-      setReducedMotion(tester);
-      await openSearch(tester, searchOver(12));
-      await scrollThreadUp(tester);
-      await settle(tester);
-
-      await scrollIntoYesterday(tester);
-
-      expect(darknessOf(tester, 'Yesterday'), 1);
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, twelve days of messages, the system asking for no animations, '
-    'when you scroll up a little, '
-    'then one frame after, the line of days is whole, and nothing moves.',
-    (tester) async {
-      setReducedMotion(tester);
-      await openSearch(tester, searchOver(12));
-
-      await scrollThreadUp(tester);
-      await tester.pump();
-
-      expect(lineShown(tester), 1);
-      expect(moving(tester), isFalse);
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, sixty days of two messages each, '
-    'when you scroll up a little, '
-    'then the older days fold up into the top by week, no two names nearer than a day needs.',
-    (tester) async {
-      await openSearch(tester, searchOver(60, perDay: 2));
-
-      await scrollThreadUp(tester);
-      await settle(tester);
-
-      final tops = [
-        for (final text in tester.widgetList<Text>(
-          find.descendant(
-            of: find.byType(DayLine),
-            matching: find.byType(Text),
-          ),
-        ))
-          tester.getCenter(find.byWidget(text)).dy,
-      ]..sort();
-      expect(tops.length, lessThan(60));
-      for (var at = 1; at < tops.length; at++) {
-        expect(
-          tops[at] - tops[at - 1],
-          greaterThanOrEqualTo(DayLine.minRoom - .5),
-        );
-      }
-      expect(dayName('Today'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, its server keeping no map of it, '
-    'when you scroll up a little, '
-    'then its thread shows the thumb, measuring what is read.',
-    (tester) async {
-      final backend = searchOver(12)..chatMaps.remove(ChatState.search.id);
-      await openSearch(tester, backend);
-
-      await scrollThreadUp(tester);
-      await settle(tester);
-
-      expect(find.byType(DayLine), findsNothing);
-      expect(thumbOf(tester, find.byType(ThreadView)).shown, 1);
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the desktop, a new chat with nothing in it yet, its map empty, '
-    'when its first twenty messages come, and its map with them, and you scroll up a little, '
-    'then its line of days names Today.',
-    (tester) async {
-      final backend = FakeBackend(
-        chats: ChatState.atRest,
-        threads: {ChatState.search.id: []},
-        clock: drawingClock(),
-      );
-      await openSearch(tester, backend);
-
-      final items = daysOfMessages(1, perDay: 20);
-      backend.write(ChatState.search.id, items);
-      backend.mapGrows(ChatState.search.id, 0, mapOf(items));
-      await deliver(tester);
-      await settle(tester);
-      await scrollThreadUp(tester);
-      await settle(tester);
-
-      expect(dayName('Today'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    "Given Search opening on the desktop, twelve days of messages, its map's read answering with the map as it was before today, "
-    'when its stream tells of today before that answer comes, and you scroll up a little, '
-    'then its line of days still names Today.',
-    (tester) async {
-      final items = daysOfMessages(12);
-      final held = Completer<void>();
-      final backend =
-          FakeBackend(
-              chats: ChatState.atRest,
-              threads: {ChatState.search.id: items},
-              clock: drawingClock(),
-            )
-            ..chatMaps[ChatState.search.id] = mapOf(items.take(132).toList())
-            ..chatMapWaits[ChatState.search.id] = held.future;
-      await openSearch(tester, backend);
-
-      backend.mapGrows(ChatState.search.id, 0, mapOf(items));
-      await deliver(tester);
-      held.complete();
-      await deliver(tester);
-      await scrollThreadUp(tester);
-      await settle(tester);
-
-      expect(dayName('Today'), findsOneWidget);
     },
   );
 
   group('Given Search open on the phone, twelve days of messages,', () {
     testWidgets('when you scroll it up, '
-        "then the phone's thin thumb shows at the edge.", (tester) async {
+        "then the phone's thumb shows at the edge.", (tester) async {
       await openOnThePhone(tester);
 
       await tester.drag(find.byType(ThreadView), const Offset(0, 200));
       await settle(tester);
 
       expect(
-        thumbRect(tester, find.byType(ThreadView)).width,
+        thumbOf(tester, find.byType(ThreadView)).thickness,
         ScrollThumbPainter.phoneThin,
       );
       expect(thumbOf(tester, find.byType(ThreadView)).shown, 1);
     });
 
-    testWidgets('when you fling it up, '
-        "then the long chat's handle comes in the thumb's place.", (
-      tester,
-    ) async {
-      await openOnThePhone(tester);
-
-      await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-      await tester.pump();
-
-      expect(find.byType(DayLine), findsOneWidget);
-    });
-
     testWidgets(
-      "when you fling it up and drag the handle, "
-      "then the line draws its days' dots and the stretch on screen along the edge, and names only the day beside the handle.",
+      'when you scroll it up and touch it 40 px in from the edge, level with the thumb, and drag up, '
+      'then the thumb takes the touch, the thread going up toward its oldest.',
       (tester) async {
         await openOnThePhone(tester);
-        await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
+        await scrollUpOnThePhone(tester);
+        final pixels = threadScroll(tester).pixels;
+
+        await dragUpFrom(tester, x: 40, y: thumbInThread(tester).center.dy);
+
+        expect(threadScroll(tester).pixels, greaterThan(pixels));
+      },
+    );
+
+    testWidgets(
+      'when you scroll it up and touch it 60 px in from the edge, level with the thumb, and drag up, '
+      'then the thread takes the touch, going down toward its latest with your finger.',
+      (tester) async {
+        await openOnThePhone(tester);
+        await scrollUpOnThePhone(tester);
+        final pixels = threadScroll(tester).pixels;
+
+        await dragUpFrom(tester, x: 60, y: thumbInThread(tester).center.dy);
+
+        expect(threadScroll(tester).pixels, lessThan(pixels));
+      },
+    );
+
+    testWidgets(
+      'when you scroll it up, let its thumb fade, and touch it 40 px in from the edge, where the thumb was, and drag up, '
+      'then the thread takes the touch, going down toward its latest with your finger.',
+      (tester) async {
+        await openOnThePhone(tester);
+        await scrollUpOnThePhone(tester);
+        final y = thumbInThread(tester).center.dy;
+        await tester.pump(QuietScrollbar.stays);
+        await tester.pump(motionLimit);
+        final pixels = threadScroll(tester).pixels;
+
+        await dragUpFrom(tester, x: 40, y: y);
+
+        expect(threadScroll(tester).pixels, lessThan(pixels));
+      },
+    );
+
+    testWidgets(
+      'when you scroll it up, hold its thumb and drag it to the top of its track, '
+      "then beside it the label says the chat's first day alone, Oct 26.",
+      (tester) async {
+        await openOnThePhone(tester);
+        await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+        await settle(tester);
+
+        final touch = await holdTheThumb(tester);
+        await touch.moveBy(const Offset(0, -2000));
         await tester.pump();
         await tester.pump(motionLimit);
+        final says = labelSays(tester);
+        await touch.up();
 
-        final handle = await tester.startGesture(
-          tester.getCenter(stretchOnTheLine),
+        expect(says, 'Oct 26');
+      },
+    );
+
+    testWidgets(
+      'when you scroll it up, hold its thumb and drag it to the top of its track, '
+      'then the label stands clear of your finger, its right edge as far in from the edge as the phone keeps it, level with the thumb.',
+      (tester) async {
+        await openOnThePhone(tester);
+        await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+        await settle(tester);
+
+        final touch = await holdTheThumb(tester);
+        await touch.moveBy(const Offset(0, -2000));
+        await settle(tester);
+        final label = inThreadPixels(tester, tester.getRect(theLabel));
+        final thumb = thumbInThread(tester);
+        final width = tester.getSize(find.byType(ThreadView)).width;
+        await touch.up();
+
+        expect(
+          width - label.right,
+          moreOrLessEquals(QuietScrollbar.phoneLabelIn),
         );
-        await handle.moveBy(const Offset(0, -30));
-        await tester.pump();
-        await handle.moveBy(const Offset(0, -30));
-        await tester.pump();
-
-        final line = lineDrawn(tester)!;
-        final named = [
-          for (final text in tester.widgetList<Text>(
-            find.descendant(
-              of: find.byType(DayLine),
-              matching: find.byType(Text),
-            ),
-          ))
-            text.data ?? text.textSpan!.toPlainText(),
-        ];
-        await handle.up();
-
-        expect((line.tops.length, line.here != null), (12, true));
-        expect(named, hasLength(1));
+        expect(label.center.dy, moreOrLessEquals(thumb.center.dy));
       },
     );
   });
 
-  // Captures beside page 18's states (`design/scroll/index.html`): its
-  // thumb's on a thread without a map, as every other list draws it.
+  group(
+    'Given Search open on the phone, twenty days of thirty messages, its thumb at its shortest,',
+    () {
+      testWidgets(
+        "when you scroll it up and touch it 40 px in from the edge, just within half the reach above the thumb's middle, and drag up, "
+        'then the thumb takes the touch, the thread going up toward its oldest.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(tester, backend: searchOver(20, perDay: 30));
+          await showChat(tester, ChatState.search.id);
+          await settle(tester);
+          await scrollUpOnThePhone(tester);
+          final thumb = thumbInThread(tester);
+          final pixels = threadScroll(tester).pixels;
+
+          await dragUpFrom(
+            tester,
+            x: 40,
+            y: thumb.center.dy - QuietScrollbar.phoneReach / 2 + 1,
+          );
+
+          expect(thumb.height, lessThan(QuietScrollbar.phoneReach));
+          expect(threadScroll(tester).pixels, greaterThan(pixels));
+        },
+      );
+
+      testWidgets(
+        "when you scroll it up and touch it 40 px in from the edge, just within half the reach below the thumb's middle, and drag up, "
+        'then the thumb takes the touch, the thread going up toward its oldest.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(tester, backend: searchOver(20, perDay: 30));
+          await showChat(tester, ChatState.search.id);
+          await settle(tester);
+          await scrollUpOnThePhone(tester);
+          final thumb = thumbInThread(tester);
+          final pixels = threadScroll(tester).pixels;
+
+          await dragUpFrom(
+            tester,
+            x: 40,
+            y: thumb.center.dy + QuietScrollbar.phoneReach / 2 - 1,
+          );
+
+          expect(thumb.height, lessThan(QuietScrollbar.phoneReach));
+          expect(threadScroll(tester).pixels, greaterThan(pixels));
+        },
+      );
+    },
+  );
+
+  // Captures beside page 18's states (`design/scroll/index.html`): the
+  // thumb, as every list draws it, a chat's thread with or without its map.
   group(
     'Given Search open on the desktop, twelve days of messages, at rest,',
     () {
@@ -865,15 +773,12 @@ void main() {
   );
 
   group(
-    'Given Search open on the desktop, its server keeping no map of it, scrolled up a little,',
+    'Given Search open on the desktop, twelve days of messages, scrolled up a little,',
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await openSearch(
-          tester,
-          searchOver(12)..chatMaps.remove(ChatState.search.id),
-        );
+        await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
 
@@ -886,10 +791,7 @@ void main() {
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await openSearch(
-          tester,
-          searchOver(12)..chatMaps.remove(ChatState.search.id),
-        );
+        await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
 
@@ -899,19 +801,16 @@ void main() {
   );
 
   group(
-    'Given Search open on the desktop, its server keeping no map of it, scrolled up a little, the pointer on its thumb,',
+    'Given Search open on the desktop, twelve days of messages, scrolled up a little, the pointer on its thumb,',
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await openSearch(
-          tester,
-          searchOver(12)..chatMaps.remove(ChatState.search.id),
-        );
+        await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
         final mouse = await aMouse(tester);
-        await mouse.moveTo(thumbRect(tester, find.byType(ThreadView)).center);
+        await mouse.moveTo(threadThumb(tester).center);
         await settle(tester);
 
         expect(await captureWindow(tester, 'a105/edge.light'), desktopDrawing);
@@ -920,14 +819,11 @@ void main() {
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await openSearch(
-          tester,
-          searchOver(12)..chatMaps.remove(ChatState.search.id),
-        );
+        await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
         final mouse = await aMouse(tester);
-        await mouse.moveTo(thumbRect(tester, find.byType(ThreadView)).center);
+        await mouse.moveTo(threadThumb(tester).center);
         await settle(tester);
 
         expect(await captureWindow(tester, 'a105/edge.dark'), desktopDrawing);
@@ -936,7 +832,7 @@ void main() {
   );
 
   group(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, its stretch on screen dragged up the line,',
+    'Given Search open on the desktop, twelve days of messages, scrolled up a little, its thumb dragged up,',
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
@@ -944,15 +840,11 @@ void main() {
         await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
-        final mouse = await aMouse(tester);
-        await mouse.moveTo(tester.getCenter(stretchOnTheLine));
-        await mouse.down(tester.getCenter(stretchOnTheLine));
-        await mouse.moveBy(const Offset(0, -2));
-        await tester.pump();
-        await mouse.moveBy(const Offset(0, -60));
+        final mouse = await takeTheThumb(tester);
+        await mouse.moveBy(const Offset(0, -160));
         await settle(tester);
 
-        expect(await captureWindow(tester, 'a105/drag.light'), desktopDrawing);
+        expect(await captureWindow(tester, 'a107/drag.light'), desktopDrawing);
         await mouse.up();
       });
 
@@ -962,72 +854,12 @@ void main() {
         await openSearch(tester, searchOver(12));
         await scrollThreadUp(tester);
         await settle(tester);
-        final mouse = await aMouse(tester);
-        await mouse.moveTo(tester.getCenter(stretchOnTheLine));
-        await mouse.down(tester.getCenter(stretchOnTheLine));
-        await mouse.moveBy(const Offset(0, -2));
-        await tester.pump();
-        await mouse.moveBy(const Offset(0, -60));
+        final mouse = await takeTheThumb(tester);
+        await mouse.moveBy(const Offset(0, -160));
         await settle(tester);
 
-        expect(await captureWindow(tester, 'a105/drag.dark'), desktopDrawing);
+        expect(await captureWindow(tester, 'a107/drag.dark'), desktopDrawing);
         await mouse.up();
-      });
-    },
-  );
-
-  group(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little,',
-    () {
-      testWidgets('when it is captured in the light theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.light);
-        await openSearch(tester, searchOver(12));
-        await scrollThreadUp(tester);
-        await settle(tester);
-
-        expect(await captureWindow(tester, 'a105/tl.light'), desktopDrawing);
-      });
-
-      testWidgets('when it is captured in the dark theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.dark);
-        await openSearch(tester, searchOver(12));
-        await scrollThreadUp(tester);
-        await settle(tester);
-
-        expect(await captureWindow(tester, 'a105/tl.dark'), desktopDrawing);
-      });
-    },
-  );
-
-  group(
-    'Given Search open on the desktop, twelve days of messages, scrolled up a little, the pointer resting on Yesterday,',
-    () {
-      testWidgets('when it is captured in the light theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.light);
-        await openSearch(tester, searchOver(12));
-        await scrollThreadUp(tester);
-        await settle(tester);
-        final mouse = await aMouse(tester);
-        await mouse.moveTo(tester.getCenter(dayName('Yesterday')));
-        await settle(tester);
-
-        expect(await captureWindow(tester, 'a105/tltip.light'), desktopDrawing);
-      });
-
-      testWidgets('when it is captured in the dark theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.dark);
-        await openSearch(tester, searchOver(12));
-        await scrollThreadUp(tester);
-        await settle(tester);
-        final mouse = await aMouse(tester);
-        await mouse.moveTo(tester.getCenter(dayName('Yesterday')));
-        await settle(tester);
-
-        expect(await captureWindow(tester, 'a105/tltip.dark'), desktopDrawing);
       });
     },
   );
@@ -1064,83 +896,40 @@ void main() {
   );
 
   group(
-    'Given Search open on the phone, twelve days of messages, flung up, its handle shown,',
+    'Given Search open on the phone, twelve days of messages, scrolled up, its thumb held and dragged up,',
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a phone drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
         await openOnThePhone(tester);
-        await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-        await tester.pump();
-        await tester.pump(motionLimit);
+        await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+        await settle(tester);
+        final touch = await holdTheThumb(tester);
+        await touch.moveBy(const Offset(0, -240));
+        await settle(tester);
 
         expect(
-          await captureWindow(tester, 'a105/phone.handle.light'),
+          await captureWindow(tester, 'a107/phone.drag.light'),
           phoneDrawing,
         );
+        await touch.up();
       });
 
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a phone drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
         await openOnThePhone(tester);
-        await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-        await tester.pump();
-        await tester.pump(motionLimit);
-
-        expect(
-          await captureWindow(tester, 'a105/phone.handle.dark'),
-          phoneDrawing,
-        );
-      });
-    },
-  );
-
-  group(
-    'Given Search open on the phone, twelve days of messages, flung up, its handle dragged,',
-    () {
-      testWidgets('when it is captured in the light theme, '
-          'then the capture is the size of a phone drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.light);
-        await openOnThePhone(tester);
-        await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-        await tester.pump();
-        await tester.pump(motionLimit);
-        final handle = await tester.startGesture(
-          tester.getCenter(stretchOnTheLine),
-        );
-        await handle.moveBy(const Offset(0, -30));
-        await tester.pump();
-        await handle.moveBy(const Offset(0, -30));
+        await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+        await settle(tester);
+        final touch = await holdTheThumb(tester);
+        await touch.moveBy(const Offset(0, -240));
         await settle(tester);
 
         expect(
-          await captureWindow(tester, 'a105/phone.drag.light'),
+          await captureWindow(tester, 'a107/phone.drag.dark'),
           phoneDrawing,
         );
-        await handle.up();
-      });
-
-      testWidgets('when it is captured in the dark theme, '
-          'then the capture is the size of a phone drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.dark);
-        await openOnThePhone(tester);
-        await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-        await tester.pump();
-        await tester.pump(motionLimit);
-        final handle = await tester.startGesture(
-          tester.getCenter(stretchOnTheLine),
-        );
-        await handle.moveBy(const Offset(0, -30));
-        await tester.pump();
-        await handle.moveBy(const Offset(0, -30));
-        await settle(tester);
-
-        expect(
-          await captureWindow(tester, 'a105/phone.drag.dark'),
-          phoneDrawing,
-        );
-        await handle.up();
+        await touch.up();
       });
     },
   );

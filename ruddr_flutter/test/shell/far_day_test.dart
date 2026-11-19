@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/day_line.dart';
 import 'package:ruddr_flutter/src/shell/history_wait.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
@@ -15,25 +14,26 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
-import '../widgets/quiet_scrollbar_test.dart' show aMouse;
 import 'scrollbar_test.dart';
 import 'thread_view_test.dart' show inThread;
 import 'to_the_latest_test.dart' show buttonShown, dotShown, toTheLatest;
 
-// A day far up a long chat opens at once (A106; design page 18, scroll/p1
-// A): a click on a day the thread doesn't hold, or letting go of the line
-// above what it holds, reads the stretch of the chat's map that holds it,
-// by its cursor, and the stretches either side, and none between, the
-// history's line standing while they come, and lands on the day's first
-// message. From there, scrolling down reads the pages after it, each by
-// its stretch's cursor, up to the foot, and a page that comes in below
-// moves nothing on screen. What arrives meanwhile waits below, and the
-// button to the latest opens the foot.
+// A day far up a long chat opens at once (A106, A107; design page 18,
+// scroll/p1 A, scroll/p4 A): letting go of the thread's thumb above what
+// it holds, where the label beside it names the day you'd land on, reads
+// the stretch of the chat's map that holds it, by its cursor, and the
+// stretches either side, and none between, the history's line standing
+// while they come, and lands there. Held, the thumb reads no page; let go
+// in what's drawn, the thread stays where it is. From there, scrolling
+// down reads the pages after it, each by its stretch's cursor, up to the
+// foot, and a page that comes in below moves nothing on screen. What
+// arrives meanwhile waits below, and the button to the latest opens the
+// foot.
 //
 // Search here holds twenty days of thirty messages each, from Oct 18 to
 // today, Nov 6: twelve pages of fifty, its newest read as it opens, each
 // page's cursor where it ends, as the fake backend reads them. Oct 29's
-// first message is on the page that ends at 350, five pages up from the
+// messages are on the page that ends at 350, five pages up from the
 // newest; Oct 31's tenth ends the page at 400.
 
 /// Search on twenty days of thirty messages, and its map.
@@ -49,110 +49,76 @@ List<String?> askedSince(FakeBackend backend, int since) => [
 int askedOf(FakeBackend backend) =>
     backend.pagesAsked[ChatState.search.id]?.length ?? 0;
 
-/// Opens Search on [backend], scrolled up a little, its line of days
-/// showing, the pointer resting on it.
-Future<TestGesture> openOnTheLine(
-  WidgetTester tester,
-  FakeBackend backend,
-) async {
+/// Opens Search on [backend] on the desktop, scrolled up a little.
+Future<void> openScrolledUp(WidgetTester tester, FakeBackend backend) async {
   await openSearch(tester, backend);
   await scrollThreadUp(tester);
   await settle(tester);
-  final mouse = await aMouse(tester);
-  await mouse.moveTo(tester.getCenter(dayName('Oct 29')));
-  await tester.pump();
-  return mouse;
 }
 
-/// Clicks the day [name] on the line, with [mouse] resting on it.
-Future<void> clickDay(
+/// Opens Search on [backend] on the phone, scrolled up a little, its thumb
+/// showing.
+Future<void> openScrolledUpOnThePhone(
   WidgetTester tester,
-  TestGesture mouse,
-  String name,
+  FakeBackend backend,
 ) async {
-  await mouse.moveTo(tester.getCenter(dayName(name)));
-  await tester.pump();
-  await mouse.down(tester.getCenter(dayName(name)));
-  await mouse.up();
-  await tester.pump();
-}
-
-/// Drags the stretch on screen with [mouse] up the line to the middle of
-/// Oct 30, and holds it there.
-Future<void> dragToOct30(WidgetTester tester, TestGesture mouse) async {
-  final here = tester.getCenter(stretchOnTheLine);
-  final top = tester.getTopLeft(stretchOnTheLine).dy + 6;
-  final to =
-      (tester.getCenter(dayName('Oct 30')).dy +
-          tester.getCenter(dayName('Oct 31')).dy) /
-      2;
-  await mouse.moveTo(here);
-  await tester.pump();
-  await mouse.down(here);
-  await mouse.moveBy(Offset(0, to - top));
-  await tester.pump();
-}
-
-/// Drags the stretch on screen with [mouse] up the line to the middle of
-/// Oct 30, and lets go.
-Future<void> letGoAtOct30(WidgetTester tester, TestGesture mouse) async {
-  await dragToOct30(tester, mouse);
-  await mouse.up();
-  await tester.pump();
-}
-
-/// Search open on the phone on [backend], flung up so that its handle
-/// shows.
-Future<void> flungOnThePhone(WidgetTester tester, FakeBackend backend) async {
   setPhoneDrawingSize(tester);
   await pumpApp(tester, backend: backend);
   await showChat(tester, ChatState.search.id);
   await settle(tester);
-  await tester.fling(find.byType(ThreadView), const Offset(0, 300), 3000);
-  await tester.pump();
-  await tester.pump(motionLimit);
+  await tester.drag(find.byType(ThreadView), const Offset(0, 200));
+  await settle(tester);
 }
 
-/// Drags the phone's handle up the line to the middle of Nov 1, the
-/// eighth of the days the phone's line lines up, and holds it there.
-Future<TestGesture> dragHandleToNov1(WidgetTester tester) =>
-    _dragHandleTo(tester, 7);
+/// Moves [pointer], holding the open thread's thumb, up a little at a time
+/// until the label beside it names [day], then a step further into it, and
+/// holds it there.
+Future<void> upUntilItNames(
+  WidgetTester tester,
+  TestGesture pointer,
+  String day,
+) async {
+  bool names() {
+    final says = labelSays(tester);
+    return says == day || says.startsWith('$day ');
+  }
 
-/// Drags the phone's handle up the line to the middle of Yesterday, Nov 5,
-/// the twelfth of the days the phone's line lines up, whose first message
-/// is above what's read, and holds it there.
-Future<TestGesture> dragHandleToYesterday(WidgetTester tester) =>
-    _dragHandleTo(tester, 11);
-
-/// Drags the phone's handle up the line to the middle of its [unit]th
-/// day, from the oldest, and holds it there.
-Future<TestGesture> _dragHandleTo(WidgetTester tester, int unit) async {
-  final handle = await tester.startGesture(tester.getCenter(stretchOnTheLine));
-  await handle.moveBy(const Offset(0, -30));
+  for (var step = 0; step < 300 && !names(); step++) {
+    await pointer.moveBy(const Offset(0, -4));
+    await tester.pump();
+  }
+  await pointer.moveBy(const Offset(0, -4));
   await tester.pump();
-  await handle.moveBy(const Offset(0, -30));
-  await tester.pump();
-  final line = lineDrawn(tester)!;
-  await handle.moveBy(
-    Offset(0, (line.tops[unit] + line.tops[unit + 1]) / 2 - line.here!.$1),
-  );
-  await tester.pump();
-  return handle;
 }
 
-/// What the line of days names, as the phone's handle is dragged.
-List<String> namedOnTheLine(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byType(DayLine), matching: find.byType(Text)),
-  ))
-    text.data ?? text.textSpan!.toPlainText(),
-];
+/// Takes the open thread's thumb with a mouse and drags it up until the
+/// label beside it names [day], holding it there: the mouse that holds it.
+Future<TestGesture> dragTheThumbTo(WidgetTester tester, String day) async {
+  final mouse = await takeTheThumb(tester);
+  await upUntilItNames(tester, mouse, day);
+  return mouse;
+}
 
-/// Search open on the desktop on [backend], opened at Oct 29 from its
-/// line, the thread resting there.
+/// Holds the open thread's thumb on the phone and drags it up until the
+/// label beside it names [day], holding it there: the touch that holds it.
+Future<TestGesture> holdTheThumbTo(WidgetTester tester, String day) async {
+  final touch = await holdTheThumb(tester);
+  await upUntilItNames(tester, touch, day);
+  return touch;
+}
+
+/// Lets go of the thumb that [pointer] holds.
+Future<void> letGo(WidgetTester tester, TestGesture pointer) async {
+  await pointer.up();
+  await tester.pump();
+}
+
+/// Search open on the desktop on [backend], opened at Oct 29 by letting go
+/// of its thumb there, the thread resting there.
 Future<void> openAtOct29(WidgetTester tester, FakeBackend backend) async {
-  final mouse = await openOnTheLine(tester, backend);
-  await clickDay(tester, mouse, 'Oct 29');
+  await openScrolledUp(tester, backend);
+  final mouse = await dragTheThumbTo(tester, 'Oct 29');
+  await letGo(tester, mouse);
   await deliver(tester);
   await settle(tester);
   await mouse.removePointer();
@@ -171,11 +137,6 @@ void expectEndedBy(WidgetTester tester, String text) {
     lessThanOrEqualTo(last.bottom),
   );
 }
-
-/// How far below the thread's top the text [text] in it starts.
-double belowTheTop(WidgetTester tester, String text) =>
-    tester.getRect(inThread(text)).top -
-    tester.getRect(find.byType(ThreadView)).top;
 
 /// The days of the messages under the thread's fade, by their words.
 List<String> daysUnderTheFade(WidgetTester tester) {
@@ -238,14 +199,15 @@ void main() {
     'Given Search open on the desktop, twenty days of thirty messages, its newest page read, scrolled up a little,',
     () {
       testWidgets(
-        'when you click Oct 29, five pages up, '
+        'when you drag its thumb up until it names Oct 29, five pages up, and let go, '
         'then the thread reads its page and the page either side of it, and none between.',
         (tester) async {
           final backend = longSearch();
-          final mouse = await openOnTheLine(tester, backend);
+          await openScrolledUp(tester, backend);
           final before = askedOf(backend);
 
-          await clickDay(tester, mouse, 'Oct 29');
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, mouse);
           await deliver(tester);
           await settle(tester);
 
@@ -253,51 +215,53 @@ void main() {
         },
       );
 
-      testWidgets('when you click Oct 29 and its pages take their time, '
-          "then the history's line stands above what's read while they come.", (
-        tester,
-      ) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-        final held = Completer<void>();
-        backend.threadReadsWait[ChatState.search.id] = held.future;
-
-        await clickDay(tester, mouse, 'Oct 29');
-        await tester.pump(onItsWayAfter);
-        await tester.pump(motionLimit);
-        final waits = find.byType(HistoryOnItsWay).evaluate().length;
-        held.complete();
-        await deliver(tester);
-        await settle(tester);
-
-        expect(waits, 1);
-      });
-
-      testWidgets('when you click Oct 29, '
-          'then the thread lands on its first message, under its fade.', (
-        tester,
-      ) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-
-        await clickDay(tester, mouse, 'Oct 29');
-        await deliver(tester);
-        await settle(tester);
-
-        expect(
-          belowTheTop(tester, 'Oct 29, message 1'),
-          inInclusiveRange(0, 3 * threadFade),
-        );
-      });
-
       testWidgets(
-        'when you click Oct 29 and its pages come, '
-        'then midway the thread is gliding from near its first message to it.',
+        'when you drag its thumb up until it names Oct 29 and let go, its pages taking their time, '
+        "then the history's line stands above what's read while they come.",
         (tester) async {
           final backend = longSearch();
-          final mouse = await openOnTheLine(tester, backend);
+          await openScrolledUp(tester, backend);
+          final held = Completer<void>();
+          backend.threadReadsWait[ChatState.search.id] = held.future;
 
-          await clickDay(tester, mouse, 'Oct 29');
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, mouse);
+          await tester.pump(onItsWayAfter);
+          await tester.pump(motionLimit);
+          final waits = find.byType(HistoryOnItsWay).evaluate().length;
+          held.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          expect(waits, 1);
+        },
+      );
+
+      testWidgets(
+        'when you drag its thumb up until it names Oct 29 and let go, '
+        'then the thread opens there, a message of Oct 29 under its fade.',
+        (tester) async {
+          final backend = longSearch();
+          await openScrolledUp(tester, backend);
+
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, mouse);
+          await deliver(tester);
+          await settle(tester);
+
+          expect(daysUnderTheFade(tester), ['Oct 29']);
+        },
+      );
+
+      testWidgets(
+        'when you drag its thumb up until it names Oct 29 and let go, and its pages come, '
+        'then midway the thread is gliding from near where it lands to it.',
+        (tester) async {
+          final backend = longSearch();
+          await openScrolledUp(tester, backend);
+
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, mouse);
           await deliver(tester);
           final near = threadScroll(tester).pixels;
           await tester.pump(midMotion);
@@ -313,88 +277,89 @@ void main() {
         },
       );
 
-      testWidgets('when you click Oct 29 and its pages come, '
-          "then by motion.md's limit the thread rests on its first message.", (
-        tester,
-      ) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-
-        await clickDay(tester, mouse, 'Oct 29');
-        await deliver(tester);
-        await tester.pump(motionLimit);
-        final landed = belowTheTop(tester, 'Oct 29, message 1');
-        await tester.pump(midMotion);
-
-        expect(belowTheTop(tester, 'Oct 29, message 1'), landed);
-        expect(landed, inInclusiveRange(0, 3 * threadFade));
-      });
-
       testWidgets(
-        'when you drag the stretch on screen up the line to the middle of Oct 30 and let go, '
-        'then the thread reads the page that holds it and the page either side of it, and none between.',
+        'when you drag its thumb up until it names Oct 29 and let go, and its pages come, '
+        "then by motion.md's limit the thread rests where it landed, a message of Oct 29 under its fade.",
         (tester) async {
           final backend = longSearch();
-          final mouse = await openOnTheLine(tester, backend);
-          final before = askedOf(backend);
+          await openScrolledUp(tester, backend);
 
-          await letGoAtOct30(tester, mouse);
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, mouse);
           await deliver(tester);
-          await settle(tester);
+          await tester.pump(motionLimit);
+          final landed = threadScroll(tester).pixels;
+          final under = daysUnderTheFade(tester);
+          await tester.pump(midMotion);
 
-          expect(askedSince(backend, before), ['350', '400', '450']);
+          expect(threadScroll(tester).pixels, landed);
+          expect(under, ['Oct 29']);
         },
       );
 
       testWidgets(
-        'when you drag the stretch on screen up the line to the middle of Oct 30 and hold it there a second, '
+        'when you drag its thumb up until it names Oct 29 and hold it there a second, '
         'then the thread reads no page while you hold it.',
         (tester) async {
           final backend = longSearch();
-          final mouse = await openOnTheLine(tester, backend);
+          await openScrolledUp(tester, backend);
           final before = askedOf(backend);
 
-          await dragToOct30(tester, mouse);
+          final mouse = await dragTheThumbTo(tester, 'Oct 29');
           for (var frame = 0; frame < 10; frame++) {
             await tester.pump(const Duration(milliseconds: 100));
           }
           final whileHeld = askedSince(backend, before);
-          await mouse.up();
+          await letGo(tester, mouse);
           await settle(tester);
 
           expect(whileHeld, isEmpty);
         },
       );
 
-      testWidgets('when you click Oct 29, and Today before its pages come, '
-          'then the thread stays on Today as they come.', (tester) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-        final held = Completer<void>();
-        backend.threadReadsWait[ChatState.search.id] = held.future;
-        await clickDay(tester, mouse, 'Oct 29');
-
-        await clickDay(tester, mouse, 'Today');
-        await settle(tester);
-        held.complete();
-        await deliver(tester);
-        await settle(tester);
-
-        expect(daysUnderTheFade(tester), ['Nov 6']);
-      });
-
       testWidgets(
-        'when you drag the stretch on screen up the line to the middle of Oct 30 and let go, '
-        'then the thread opens there, a message of Oct 30 under its fade.',
+        'when you drag its thumb up a little, within what is read, and let go, '
+        'then the thread stays where you let it go, and reads no page.',
         (tester) async {
           final backend = longSearch();
-          final mouse = await openOnTheLine(tester, backend);
+          await openScrolledUp(tester, backend);
+          final before = askedOf(backend);
 
-          await letGoAtOct30(tester, mouse);
+          final mouse = await takeTheThumb(tester);
+          await mouse.moveBy(const Offset(0, -6));
+          await tester.pump();
+          final dragged = threadScroll(tester).pixels;
+          await letGo(tester, mouse);
           await deliver(tester);
           await settle(tester);
 
-          expect(daysUnderTheFade(tester), ['Oct 30']);
+          expect(threadScroll(tester).pixels, dragged);
+          expect(askedSince(backend, before), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when you drag its thumb up until it names Oct 29 and let go, and before its pages come drag it down to its foot and let go, '
+        'then the thread stays on Today as they come.',
+        (tester) async {
+          final backend = longSearch();
+          await openScrolledUp(tester, backend);
+          final held = Completer<void>();
+          backend.threadReadsWait[ChatState.search.id] = held.future;
+          final far = await dragTheThumbTo(tester, 'Oct 29');
+          await letGo(tester, far);
+          await far.removePointer();
+
+          final back = await takeTheThumb(tester);
+          await back.moveBy(const Offset(0, 2000));
+          await tester.pump();
+          await letGo(tester, back);
+          await settle(tester);
+          held.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          expect(daysUnderTheFade(tester), ['Nov 6']);
         },
       );
     },
@@ -402,27 +367,25 @@ void main() {
 
   testWidgets(
     'Given Search open on the desktop, twenty days of thirty messages, scrolled up a little, the system asking for no animations, '
-    'when you click Oct 29 and its pages come, '
-    'then one frame after, its first message stands under the fade, and nothing moves.',
+    'when you drag its thumb up until it names Oct 29 and let go, and its pages come, '
+    'then one frame after, a message of Oct 29 stands under the fade, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       final backend = longSearch();
-      final mouse = await openOnTheLine(tester, backend);
+      await openScrolledUp(tester, backend);
 
-      await clickDay(tester, mouse, 'Oct 29');
+      final mouse = await dragTheThumbTo(tester, 'Oct 29');
+      await letGo(tester, mouse);
       await deliver(tester);
       await tester.pump();
 
-      expect(
-        belowTheTop(tester, 'Oct 29, message 1'),
-        inInclusiveRange(0, 3 * threadFade),
-      );
+      expect(daysUnderTheFade(tester), ['Oct 29']);
       expect(moving(tester), isFalse);
     },
   );
 
   group(
-    'Given Search open on the desktop, twenty days of thirty messages, opened at Oct 29 from its line,',
+    'Given Search open on the desktop, twenty days of thirty messages, opened at Oct 29 by letting go of its thumb there,',
     () {
       testWidgets(
         'when you scroll down through it to its end, '
@@ -556,44 +519,35 @@ void main() {
   );
 
   group(
-    'Given Search open on the phone, twenty days of thirty messages, its handle brought by a fling,',
+    'Given Search open on the phone, twenty days of thirty messages, scrolled up a little,',
     () {
-      testWidgets('when you drag the handle up the line to Nov 1, '
-          'then the day beside it is Nov 1.', (tester) async {
-        await flungOnThePhone(tester, longSearch());
+      testWidgets(
+        'when you hold its thumb and drag it up until it names Nov 1, '
+        'then the thread reads no page while you drag it.',
+        (tester) async {
+          final backend = longSearch();
+          await openScrolledUpOnThePhone(tester, backend);
+          final before = askedOf(backend);
 
-        final handle = await dragHandleToNov1(tester);
-        final named = namedOnTheLine(tester);
-        await handle.up();
-        await settle(tester);
+          final touch = await holdTheThumbTo(tester, 'Nov 1');
+          final whileDragged = askedSince(backend, before);
+          await letGo(tester, touch);
+          await settle(tester);
 
-        expect(named, ['Nov 1']);
-      });
-
-      testWidgets('when you drag the handle up the line to Nov 1, '
-          'then the thread reads no page while you drag it.', (tester) async {
-        final backend = longSearch();
-        await flungOnThePhone(tester, backend);
-        final before = askedOf(backend);
-
-        final handle = await dragHandleToNov1(tester);
-        final whileDragged = askedSince(backend, before);
-        await handle.up();
-        await settle(tester);
-
-        expect(whileDragged, isEmpty);
-      });
+          expect(whileDragged, isEmpty);
+        },
+      );
 
       testWidgets(
-        'when you drag the handle up the line to Nov 1 and let go, '
+        'when you hold its thumb, drag it up until it names Nov 1 and let go, '
         'then the thread reads the page that holds it and the page either side of it, and none between.',
         (tester) async {
           final backend = longSearch();
-          await flungOnThePhone(tester, backend);
+          await openScrolledUpOnThePhone(tester, backend);
           final before = askedOf(backend);
 
-          final handle = await dragHandleToNov1(tester);
-          await handle.up();
+          final touch = await holdTheThumbTo(tester, 'Nov 1');
+          await letGo(tester, touch);
           await deliver(tester);
           await settle(tester);
 
@@ -602,107 +556,54 @@ void main() {
       );
 
       testWidgets(
-        'when you drag the handle up the line to Yesterday and hold it there, '
-        'then the day beside it is Yesterday.',
+        'when you hold its thumb, drag it up until it names Nov 1 and let go, '
+        'then the thread opens there, a message of Nov 1 under its fade.',
         (tester) async {
-          await flungOnThePhone(tester, longSearch());
+          await openScrolledUpOnThePhone(tester, longSearch());
 
-          final handle = await dragHandleToYesterday(tester);
-          await settle(tester);
-          final named = namedOnTheLine(tester);
-          await handle.up();
+          final touch = await holdTheThumbTo(tester, 'Nov 1');
+          await letGo(tester, touch);
+          await deliver(tester);
           await settle(tester);
 
-          expect(named, ['Yesterday']);
+          expect(daysUnderTheFade(tester), ['Nov 1']);
         },
       );
 
       testWidgets(
-        'when you drag the handle up the line to Yesterday, hold it there and let go, '
+        'when you hold its thumb, drag it up until it names Yesterday and let go, '
         'then the thread opens on Yesterday, a message of Nov 5 under its fade.',
         (tester) async {
-          await flungOnThePhone(tester, longSearch());
+          await openScrolledUpOnThePhone(tester, longSearch());
 
-          final handle = await dragHandleToYesterday(tester);
-          await settle(tester);
-          await handle.up();
+          final touch = await holdTheThumbTo(tester, 'Yesterday');
+          await letGo(tester, touch);
           await deliver(tester);
           await settle(tester);
 
           expect(daysUnderTheFade(tester), ['Nov 5']);
         },
       );
-
-      testWidgets('when you drag the handle up the line to Nov 1 and let go, '
-          'then the thread opens there, a message of Nov 1 under its fade.', (
-        tester,
-      ) async {
-        await flungOnThePhone(tester, longSearch());
-
-        final handle = await dragHandleToNov1(tester);
-        await handle.up();
-        await deliver(tester);
-        await settle(tester);
-
-        expect(daysUnderTheFade(tester), ['Nov 1']);
-      });
     },
   );
 
   group(
-    'Given Search open on the desktop, twenty days of thirty messages, opened at Oct 29 from its line, the pointer resting on the line,',
+    'Given Search open on the desktop, twenty days of thirty messages, opened at Oct 29 by letting go of its thumb there,',
     () {
-      Future<void> onOct29(WidgetTester tester) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-        await clickDay(tester, mouse, 'Oct 29');
-        await deliver(tester);
-        await settle(tester);
-      }
-
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await onOct29(tester);
+        await openAtOct29(tester, longSearch());
 
-        expect(await captureWindow(tester, 'a106/tl.light'), desktopDrawing);
+        expect(await captureWindow(tester, 'a107/far.light'), desktopDrawing);
       });
 
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await onOct29(tester);
+        await openAtOct29(tester, longSearch());
 
-        expect(await captureWindow(tester, 'a106/tl.dark'), desktopDrawing);
-      });
-    },
-  );
-
-  group(
-    'Given Search open on the desktop, twenty days of thirty messages, opened at Oct 30 by letting go of the line there, the pointer resting on the line,',
-    () {
-      Future<void> onOct30(WidgetTester tester) async {
-        final backend = longSearch();
-        final mouse = await openOnTheLine(tester, backend);
-        await letGoAtOct30(tester, mouse);
-        await deliver(tester);
-        await settle(tester);
-      }
-
-      testWidgets('when it is captured in the light theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.light);
-        await onOct30(tester);
-
-        expect(await captureWindow(tester, 'a106/drag.light'), desktopDrawing);
-      });
-
-      testWidgets('when it is captured in the dark theme, '
-          'then the capture is the size of a desktop drawing.', (tester) async {
-        setSystemBrightness(tester, Brightness.dark);
-        await onOct30(tester);
-
-        expect(await captureWindow(tester, 'a106/drag.dark'), desktopDrawing);
+        expect(await captureWindow(tester, 'a107/far.dark'), desktopDrawing);
       });
     },
   );

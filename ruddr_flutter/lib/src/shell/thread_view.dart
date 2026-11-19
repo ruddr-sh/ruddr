@@ -39,7 +39,6 @@ import 'chat_threads.dart';
 import 'decisions_state.dart' show sidePanelProvider;
 import 'compaction_marker.dart';
 import 'composer.dart';
-import 'day_line.dart';
 import 'decision_card.dart';
 import 'history_wait.dart';
 import 'page_card.dart';
@@ -420,13 +419,11 @@ class ThreadView extends HookConsumerWidget {
       return rests;
     }
 
-    // The chat's line of days, while it shows (below): dragged, it reads no
-    // page, since letting it go opens the thread wherever it went at once
-    // (A106).
-    final lineEdge = useRef<ScrollEdge?>(null);
-    bool lineDragged() => lineEdge.value?.dragging ?? false;
+    // Whether you hold the thread's thumb (below): held, it reads no page,
+    // since letting it go opens the thread wherever it went at once (A106).
+    final thumbHeld = useRef(false);
     void readOlder() {
-      if (!context.mounted || !laidOut() || lineDragged()) return;
+      if (!context.mounted || !laidOut() || thumbHeld.value) return;
       // Only from what the last frame laid out: what the thread holds since
       // reads on once a frame has laid it out.
       final now = ref.read(threadProvider(chat.id));
@@ -537,7 +534,10 @@ class ThreadView extends HookConsumerWidget {
     // last frame laid out, and not while what came below waits for the view
     // to rest.
     void readNewer() {
-      if (!context.mounted || !laidOut() || holdsBelow.value || lineDragged()) {
+      if (!context.mounted ||
+          !laidOut() ||
+          holdsBelow.value ||
+          thumbHeld.value) {
         return;
       }
       final now = ref.read(threadProvider(chat.id));
@@ -616,11 +616,10 @@ class ThreadView extends HookConsumerWidget {
     // if a scroll of yours stops it short. What waited opens in at the end,
     // as it does when you scroll back.
     final heading = useValueNotifier(false);
-    // Going to what came at a time, as a click on a day does, or letting go
-    // of the line further than what's drawn (scroll.md), and the day's first
-    // message there when it's a day's, with how many pages the thread had
-    // read then (below).
-    final goingTo = useRef<({DateTime at, String? itemId, int pages})?>(null);
+    // Going to what came at a time, as letting go of the thumb further than
+    // what's drawn does (scroll.md), with how many pages the thread had read
+    // then (below).
+    final goingTo = useRef<({DateTime at, int pages})?>(null);
     // Whether the foot opens again, from a part of the chat away from it:
     // the frame that draws it lands near its end (below).
     final toFoot = useRef(false);
@@ -765,9 +764,9 @@ class ThreadView extends HookConsumerWidget {
       );
     }
 
-    // The chat's map, which its scrollbar measures the whole chat by, and
-    // places its days with (S119; scroll.md): away from the foot, with what
-    // lies below what's drawn (A106).
+    // The chat's map, which its scrollbar measures the whole chat by (S119;
+    // scroll.md), and the label beside the thumb tells the time by: away
+    // from the foot, with what lies below what's drawn (A106).
     final map = ref.watch(chatMapProvider(chat.id));
     final whole = map == null
         ? null
@@ -778,72 +777,35 @@ class ThreadView extends HookConsumerWidget {
             newest: farHere ? items.lastOrNull?.at : null,
           );
 
-    // Where each of the chat's days starts in the whole chat: as laid out,
-    // in what's read, from the first piece of the day; above it, and below
-    // it away from the foot, as the map estimates it.
-    List<LineDay> lineDays(WholeChat whole) {
-      if (!laidOut() || !list.isAttached) return const [];
-      final position = scroll.position;
-      final read = ScrollPlace.of(position).whole;
-      final above = whole.unread(read);
-      final pieces = laid.value;
-      return [
-        for (final day in whole.map.days)
-          LineDay(
-            date: day.date,
-            at: day.at,
-            y: switch (whole.newest) {
-              final newest? when day.at.isAfter(newest) => whole.belowAt(
-                day.at,
-                read,
-              ),
-              _ => switch (whole.atStart ||
-                  (whole.oldest != null && !day.at.isBefore(whole.oldest!))) {
-                // The list holds the newest of them from its foot, a page
-                // that came in above them laid out in the frame after.
-                true => switch (pieces.length -
-                    1 -
-                    pieces.indexWhere(
-                      (piece) => piece.$2.items.any(
-                        (item) =>
-                            item.id == day.itemId || !item.at.isBefore(day.at),
-                      ),
-                    )) {
-                  final place
-                      when place >= pieces.length ||
-                          place >= list.numberOfItems =>
-                    above,
-                  final place =>
-                    above +
-                        position.maxScrollExtent -
-                        list.estimateOffsetToReveal(place, 1),
-                },
-                false => whole.unreadAt(day.at, read),
-              },
-            },
-          ),
-      ];
-    }
-
-    // When the message at [at] in the whole chat came: in what's read,
-    // where a drag along the line scrolls the view, the piece at the view's
-    // top, as it shows; above it, and below it away from the foot, where
-    // the line stands among its days, [onTheLine], which the thread opens
-    // at as you let go (A106), else by the map.
-    DateTime? timeAt(WholeChat whole, double at, [DateTime? onTheLine]) {
+    // When the message at [at] in the whole chat came, as the label beside
+    // the thumb names it while you drag it: in what's read, where the drag
+    // scrolls the view, the first piece with a time at the view's top, as it
+    // shows, or the oldest read, once the view's top stands above them all,
+    // at the top of what's read; above it, and below it away from the foot,
+    // by the chat's map, which the thread opens at as you let go (A106).
+    DateTime? timeAt(WholeChat? whole, double at) {
       if (!laidOut()) return null;
       final position = scroll.position;
       final read = ScrollPlace.of(position);
-      final above = whole.unread(read.whole);
-      if (at >= above && at <= above + read.whole && list.isAttached) {
+      final above = whole?.unread(read.whole) ?? 0;
+      final pieces = laid.value;
+      if (at >= above &&
+          at <= above + read.whole &&
+          list.isAttached &&
+          pieces.isNotEmpty) {
         final top = position.pixels + position.viewportDimension;
-        final pieces = laid.value;
-        if (list.indexForScrollOffset(top) case final place?
-            when place < pieces.length) {
-          return pieces[pieces.length - 1 - place].$2.items.firstOrNull?.at;
+        final from = math.min(
+          list.indexForScrollOffset(top) ?? pieces.length - 1,
+          pieces.length - 1,
+        );
+        for (var place = from; place >= 0; place--) {
+          if (pieces[pieces.length - 1 - place].$2.items.firstOrNull?.at
+              case final time?) {
+            return time;
+          }
         }
       }
-      return onTheLine ?? whole.timeAt(at, read.whole);
+      return whole?.timeAt(at, read.whole);
     }
 
     // Whether the thread draws what came at [at]: from its oldest item
@@ -857,49 +819,40 @@ class ThreadView extends HookConsumerWidget {
           (!thread.away || (newest != null && !newest.isBefore(at)));
     }
 
-    // Where the piece [to] lands on stands among [pieces]: a day's, its
-    // first message's, or the first that came on it; a time's, the piece
-    // the thread showed then, the last that began at it or before, as the
-    // view's top is told while you drag the line, on the day the line names
-    // beside it: one of the day before gives way to the first after it.
+    // Where the piece [to] lands on stands among [pieces]: the piece the
+    // thread showed at its time, the last that began at it or before, as
+    // the label beside the thumb names the view's top while you drag it, on
+    // the day it names: one of the day before gives way to the first after
+    // it.
     int? placeOf(
       List<(String, ThreadEntry)> pieces,
-      ({DateTime at, String? itemId, int pages}) to,
+      ({DateTime at, int pages}) to,
     ) {
       bool from(ThreadItem item) => !item.at.isBefore(to.at);
       final firstFrom = pieces.indexWhere((piece) => piece.$2.items.any(from));
-      final at = switch (to.itemId) {
-        final id? => switch (pieces.indexWhere(
-          (piece) => piece.$2.items.any((item) => item.id == id),
-        )) {
-          < 0 => firstFrom,
-          final at => at,
-        },
-        null => switch (pieces.lastIndexWhere(
-          (piece) => !(piece.$2.items.firstOrNull?.at.isAfter(to.at) ?? true),
-        )) {
-          final before
-              when before >= 0 &&
-                  _sameDay(pieces[before].$2.items.first.at, to.at) =>
-            before,
-          final before => firstFrom >= 0 ? firstFrom : math.max(0, before),
-        },
+      final at = switch (pieces.lastIndexWhere(
+        (piece) => !(piece.$2.items.firstOrNull?.at.isAfter(to.at) ?? true),
+      )) {
+        final before
+            when before >= 0 &&
+                _sameDay(pieces[before].$2.items.first.at, to.at) =>
+          before,
+        final before => firstFrom >= 0 ? firstFrom : math.max(0, before),
       };
       return at < 0 || pieces.isEmpty ? null : pieces.length - 1 - at;
     }
 
-    // Going to what came at a time, as a click on a day does, or letting
-    // go of the line further than what's drawn (scroll.md): once the thread
-    // draws it, it lands on its first piece, or the day's first message, as
-    // on your previous message. A part of the chat it doesn't draw it opens
-    // at, reading the stretch of the chat's map that holds it and those
-    // around it at once (A106), at what's read's top, where the history's
-    // line stands while they come (L100); it lands there in the frame that
-    // draws them (below).
-    void goTo(DateTime at, {String? itemId}) {
+    // Going to what came at a time, as letting go of the thumb further than
+    // what's drawn does (scroll.md): once the thread draws it, it lands on
+    // its piece, as on your previous message. A part of the chat it doesn't
+    // draw it opens at, reading the stretch of the chat's map that holds it
+    // and those around it at once (A106), at what's read's top, where the
+    // history's line stands while they come (L100); it lands there in the
+    // frame that draws them (below).
+    void goTo(DateTime at) {
       if (!laidOut() || !list.isAttached) return;
       final now = ref.read(threadProvider(chat.id));
-      final to = (at: at, itemId: itemId, pages: now.pages);
+      final to = (at: at, pages: now.pages);
       if (draws(now, at)) {
         // A part of the chat on its way, which you went to before, no
         // longer opens.
@@ -924,6 +877,24 @@ class ThreadView extends HookConsumerWidget {
       if (position.pixels < position.maxScrollExtent - .5) {
         scroll.jumpTo(position.maxScrollExtent);
       }
+    }
+
+    // Letting go of the thumb where the view's top can't stand in what's
+    // drawn, above it or below it away from the foot, opens the chat there
+    // (A106); in what's drawn, the thread stays where the drag left it, and
+    // a part of the chat on its way, which you let go at before, no longer
+    // opens.
+    void letGo(WholeChat? whole, double at) {
+      if (!laidOut()) return;
+      final read = ScrollPlace.of(scroll.position);
+      final above = whole?.unread(read.whole) ?? 0;
+      if (at >= above && at <= above + read.whole - read.view + .5) {
+        if (goingTo.value == null) return;
+        goingTo.value = null;
+        ref.read(threadProvider(chat.id).notifier).stopOpening();
+        return;
+      }
+      if (timeAt(whole, at) case final time?) goTo(time);
     }
 
     // In the frame that draws another part of the chat, or what came in
@@ -1325,63 +1296,35 @@ class ThreadView extends HookConsumerWidget {
         // Its text selectable throughout, as a page's is (chat.md, *Hover and
         // copy*), Search beside Copy finding the words as a live page of
         // this chat.
-        // Its one scrollbar measures the whole chat, its map's estimate of
-        // what isn't read above what is (scroll.md, *It measures the whole
-        // chat*), and draws the chat's line of days in place of its thumb
-        // (scroll/p3 A).
+        // Its one scrollbar, its thumb alone (scroll/p4 A), measures the
+        // whole chat, its map's estimate of what isn't read above what is
+        // (scroll.md, *It measures the whole chat*). As you drag it, the day
+        // and time you'd land on ride beside it, the day alone on the phone,
+        // and letting go where nothing is read yet opens the chat there.
         QuietScrollbar(
           controller: scroll,
           measure: whole?.measure,
           toPixels: whole?.toPixels,
-          line: whole == null || whole.map.days.isEmpty
-              ? null
-              : (context, edge) => DayLine(
-                  edge: lineEdge.value = edge,
-                  days: () => lineDays(whole),
-                  now: now,
-                  timeAt: (at, onTheLine) => timeAt(whole, at, onTheLine),
-                  onDay: (day) => goTo(
-                    day.at,
-                    itemId: whole.map.days
-                        .where((each) => each.at == day.at)
-                        .firstOrNull
-                        ?.itemId,
-                  ),
-                  onDrag: edge.scrollTo,
-                  // Let go where the view's top can't stand in what's
-                  // drawn, above it or below it away from the foot, it
-                  // opens there (A106).
-                  onLetGo: (at, onTheLine) {
-                    if (!laidOut()) return;
-                    final read = ScrollPlace.of(scroll.position);
-                    final above = whole.unread(read.whole);
-                    if (at >= above &&
-                        at <= above + read.whole - read.view + .5) {
-                      return;
-                    }
-                    if (timeAt(whole, at, onTheLine) case final time?) {
-                      goTo(time);
-                    }
-                  },
-                  phone: FormFactor.of(context) == FormFactor.phone,
-                ),
-          // The jumps over the thread, under its line, which you look at
-          // as you drag it.
-          child: Stack(
-            fit: StackFit.passthrough,
-            clipBehavior: Clip.none,
-            children: [
-              // What came in below what's drawn, away from the foot, comes
-              // in as the view rests (A106).
-              NotificationListener<ScrollEndNotification>(
-                onNotification: (_) {
-                  if (holdsBelow.value) rests.value++;
-                  return false;
-                },
-                child: ReadSelection(chat: chat.id, child: view),
-              ),
-              jumps,
-            ],
+          label: (context, at) => switch (timeAt(whole, at)) {
+            final time? when FormFactor.of(context) == FormFactor.phone =>
+              ThumbLabel(day: dayNameLabel(time, now)),
+            final time? => ThumbLabel(time: buildLabel(time, now)),
+            null => null,
+          },
+          onHold: (held) => thumbHeld.value = held,
+          onLetGo: (at) => letGo(whole, at),
+          // The jumps over the thread and its thumb, so that a tap on them
+          // is theirs where the phone's thumb would take a touch, and under
+          // the label, which you look at as you drag the thumb.
+          over: jumps,
+          // What came in below what's drawn, away from the foot, comes in
+          // as the view rests (A106).
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: (_) {
+              if (holdsBelow.value) rests.value++;
+              return false;
+            },
+            child: ReadSelection(chat: chat.id, child: view),
           ),
         ),
       ],
@@ -1389,8 +1332,8 @@ class ThreadView extends HookConsumerWidget {
   }
 }
 
-/// Whether [a] and [b] fall on the same day, as the line of days names
-/// them.
+/// Whether [a] and [b] fall on the same day, as the label beside the
+/// thumb names them.
 bool _sameDay(DateTime a, DateTime b) {
   final one = a.toLocal(), other = b.toLocal();
   return one.year == other.year &&

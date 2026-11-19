@@ -40,8 +40,7 @@ class Motion {
 
   final bool _instant;
 
-  /// The quickest change of state: a day on the thread's line of days
-  /// going darker as you reach it (scroll.md, *Motion*).
+  /// The quickest change of state, where motion.md's durations start.
   Duration get quick => _of(120);
 
   /// A small change of state: a hover, a fill, a colour.

@@ -3,8 +3,9 @@ import 'package:flutter/foundation.dart';
 /// A chat's map, as the server keeps it (S119; scroll.md, *Build notes*):
 /// its history in stretches of about a page, the oldest first, each with
 /// what the thread draws of it, and where each of its days starts. The
-/// thread's scrollbar measures the whole chat by it, and its line of days
-/// places every day with it, before the history is read (A105).
+/// thread's scrollbar measures the whole chat by it before the history is
+/// read (A105), and the label beside its thumb tells the time you'd land on
+/// with it (A107).
 @immutable
 class ChatMap {
   const ChatMap({this.stretches = const [], this.days = const []});
