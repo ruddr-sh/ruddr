@@ -10,6 +10,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import '../shell/chat_threads_test.dart' show headingOf, longReply;
 
 // A chat's threads (A84), beside design page 11's v14, lane B, at its
 // 1,280 by 800 and the phone's 412 by 915: the chat's lines; the panel's
@@ -109,6 +110,72 @@ void main() {
     await settle(tester);
 
     final size = await captureWindow(tester, 'threads-rested.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the light theme, '
+      "when its Threads is clicked, Done until Clear all rested on, the pointer moved on to the Answered head and the window captured, "
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    await showThreaded(tester, Brightness.light);
+    await goThrough(tester, PanelKind.threads);
+    final mouse = await restOn(tester, cardOf(Threaded.done));
+    await mouse.moveTo(tester.getCenter(headingOf('Answered')));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-gap.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the dark theme, '
+      "when its Threads is clicked, Done until Clear all rested on, the pointer moved on to the Answered head and the window captured, "
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    await showThreaded(tester, Brightness.dark);
+    await goThrough(tester, PanelKind.threads);
+    final mouse = await restOn(tester, cardOf(Threaded.done));
+    await mouse.moveTo(tester.getCenter(headingOf('Answered')));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-gap.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the light theme, '
+      "when A context with no window's line is clicked, a long reply of yours comes in it, its head rested on and the window captured, "
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    final backend = Threaded.backend();
+    setSystemBrightness(tester, Brightness.light);
+    await startThreaded(tester, backend);
+    await tapThenSettle(tester, lineOf(Threaded.context));
+    backend.writeToThread(Threaded.context.id, [longReply]);
+    await deliver(tester);
+    await restOn(tester, headOfCard(Threaded.context));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-long.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the dark theme, '
+      "when A context with no window's line is clicked, a long reply of yours comes in it, its head rested on and the window captured, "
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    final backend = Threaded.backend();
+    setSystemBrightness(tester, Brightness.dark);
+    await startThreaded(tester, backend);
+    await tapThenSettle(tester, lineOf(Threaded.context));
+    backend.writeToThread(Threaded.context.id, [longReply]);
+    await deliver(tester);
+    await restOn(tester, headOfCard(Threaded.context));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-long.dark');
 
     expect(size, desktopDrawing);
   });

@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show Standing;
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
@@ -91,6 +92,10 @@ Finder replyInThreadOn(String text) => find.descendant(
 Finder cardOf(ChatThread thread) => find.byWidgetPredicate(
   (widget) => widget is ThreadCard && widget.thread.id == thread.id,
 );
+
+/// [thread]'s card's head, where its title stands.
+Finder headOfCard(ChatThread thread) =>
+    find.descendant(of: cardOf(thread), matching: find.byType(ThreadTitle));
 
 /// The new thread's card from a message, Reply in thread's.
 Finder get replyCard => find.byType(ReplyCard);
@@ -176,7 +181,8 @@ int actionsShownIn(Finder of, String label) => find
     .length;
 
 /// Rests the mouse on [finder]'s middle, once what moves has ended, and
-/// lets what that moves end.
+/// lets what that moves end, a margin's card opening once it has rested
+/// there.
 Future<TestGesture> restOn(WidgetTester tester, Finder finder) async {
   await settle(tester);
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -184,6 +190,7 @@ Future<TestGesture> restOn(WidgetTester tester, Finder finder) async {
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(finder));
   await tester.pump();
+  await tester.pump(Motion.cardRest);
   await tester.pump(motionLimit);
   return mouse;
 }

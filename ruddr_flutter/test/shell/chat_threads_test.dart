@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
@@ -451,7 +452,7 @@ void main() {
         addTearDown(mouse.removePointer);
         await mouse.addPointer(location: Offset.zero);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump();
+        await tester.pump(Motion.cardRest);
         await tester.pump(midMotion);
         final midway = tester.getSize(card).height;
         await tester.pump(motionLimit - midMotion);
@@ -1056,7 +1057,7 @@ void main() {
           addTearDown(mouse.removePointer);
           await mouse.addPointer(location: Offset.zero);
           await mouse.moveTo(tester.getCenter(card));
-          await tester.pump();
+          await tester.pump(Motion.cardRest);
           final first = (
             look: lookOf(tester, Threaded.pause),
             rect: tester.getRect(card),

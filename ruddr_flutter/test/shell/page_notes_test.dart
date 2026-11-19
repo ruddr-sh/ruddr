@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
@@ -76,12 +77,14 @@ double drawnAt(WidgetTester tester, Finder finder) {
       : tester.widget<Opacity>(dims.first).opacity;
 }
 
-/// Rests the mouse on [finder], and waits out what that moves.
+/// Rests the mouse on [finder], and waits out what that moves, a card
+/// opening once the mouse has rested on it.
 Future<void> restOn(WidgetTester tester, Finder finder) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.addPointer(location: tester.getCenter(finder));
   addTearDown(mouse.removePointer);
   await tester.pump();
+  await tester.pump(Motion.cardRest);
   await tester.pump(motionLimit);
 }
 

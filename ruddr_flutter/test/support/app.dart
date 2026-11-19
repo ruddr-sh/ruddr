@@ -102,6 +102,15 @@ Future<void> turnWheel(WidgetTester tester, Offset at, double by) async {
   await tester.pump();
 }
 
+/// A mouse in the window, at its top left until it moves, there until the
+/// test ends.
+Future<TestGesture> mouseIn(WidgetTester tester) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  return mouse;
+}
+
 /// Opens [chat] in the window, or pushes it on the phone.
 void openChat(WidgetTester tester, ChatId chat) {
   ProviderScope.containerOf(

@@ -119,6 +119,22 @@ Future<Duration> settle(WidgetTester tester) async {
   return moved;
 }
 
+/// Pumps one frame after another, a screen's frame apart, until [time] has
+/// passed, and gives back what [read] reads after each, in turn.
+Future<List<T>> eachFrame<T>(
+  WidgetTester tester,
+  Duration time,
+  T Function() read,
+) async {
+  const frame = Duration(milliseconds: 16);
+  final seen = <T>[];
+  for (var passed = Duration.zero; passed < time; passed += frame) {
+    await tester.pump(frame);
+    seen.add(read());
+  }
+  return seen;
+}
+
 /// What the clips around what [finder] finds leave of it to draw, on the
 /// screen, as a fold cuts what it holds: everywhere when nothing cuts it.
 Rect uncutOf(WidgetTester tester, Finder finder) {

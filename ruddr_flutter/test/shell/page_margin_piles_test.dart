@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -288,6 +289,22 @@ void main() {
         );
       });
 
+      testWidgets(
+        "when step 9's card opens on a rest and a notch turns up over it, "
+        'then the pile shows one more of the cards above it.',
+        (tester) async {
+          await showManyNotes(tester);
+          await restOn(tester, elsewhereCard(9));
+          await letPageSettle(tester);
+          final hidden = outOfSight(tester, above: true);
+
+          await turnWheelOver(tester, elsewhereCard(9), -100);
+          await letPageSettle(tester);
+
+          expect(outOfSight(tester, above: true), hidden - 1);
+        },
+      );
+
       testWidgets("when the top's pile's row is clicked, "
           'then the pile steps a card, the row counting one fewer.', (
         tester,
@@ -356,6 +373,51 @@ void main() {
         expect(showsWhole(tester, ruleCard(11)), isTrue);
       });
 
+      testWidgets(
+        "when the pointer moves on from step 8's open card to step 9's, "
+        "then step 9's card holds its place in every frame.",
+        (tester) async {
+          await showManyNotes(tester);
+          final mouse = await restOn(tester, elsewhereCard(8));
+          await letPageSettle(tester);
+          final stood = tester.getTopLeft(elsewhereCard(9));
+
+          await mouse.moveTo(tester.getCenter(elsewhereCard(9)));
+          final places = await eachFrame(
+            tester,
+            Motion.cardRest + motionLimit,
+            () => tester.getTopLeft(elsewhereCard(9)),
+          );
+
+          expect(places.toSet(), {stood});
+        },
+      );
+
+      testWidgets(
+        "when the pointer leaves step 8's open card for the edge by step 9's, "
+        "then step 9's card stays where step 8's pushed it in every frame.",
+        (tester) async {
+          await showManyNotes(tester);
+          final mouse = await restOn(tester, elsewhereCard(8));
+          await letPageSettle(tester);
+          final stood = tester.getTopLeft(elsewhereCard(9));
+
+          await mouse.moveTo(
+            Offset(
+              tester.getRect(theMargin).left + 2,
+              tester.getCenter(elsewhereCard(9)).dy,
+            ),
+          );
+          final places = await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getTopLeft(elsewhereCard(9)),
+          );
+
+          expect(places.toSet(), {stood});
+        },
+      );
+
       testWidgets('when the pointer rests on rule 2\'s card, '
           "then rule 3's card stands below it as it unfolds, not under it.", (
         tester,
@@ -373,8 +435,7 @@ void main() {
 
       testWidgets(
         'when the pointer rests on the lowest card level with its element, '
-        "the foot's pile right under it, "
-        'then the card above it glides up as it unfolds.',
+        'then the card above it stays where it stood as it opens down.',
         (tester) async {
           await showManyNotes(tester);
           final view = tester.getRect(thePage);
@@ -390,7 +451,7 @@ void main() {
           await restOn(tester, ruleCard(lowest));
           await letPageSettle(tester);
 
-          expect(tester.getTopLeft(ruleCard(lowest - 1)).dy, lessThan(above));
+          expect(tester.getTopLeft(ruleCard(lowest - 1)).dy, above);
         },
       );
 

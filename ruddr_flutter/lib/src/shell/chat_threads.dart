@@ -689,7 +689,8 @@ ThreadCardLook _lookOf(
 /// A margin of [threads]' cards (the page margin's, L57, L113, L116; the
 /// coordinator's p4): each group under its head, a card each stacked
 /// down from the top, piles at the top and foot when they don't fit, a
-/// card you rest on opening whole in place as the ones below glide down;
+/// card you rest on opening whole where it stands, under the pointer, by
+/// the margin's rule (threads/p9 B; A110);
 /// Settled folded under its row until a click; a new thread's card from a
 /// message on top, Reply in thread's.
 class _MarginThreads extends HookConsumerWidget {

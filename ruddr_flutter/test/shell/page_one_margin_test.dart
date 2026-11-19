@@ -9,9 +9,11 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
+import '../support/app.dart' show mouseIn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -83,12 +85,14 @@ Finder get backToCards =>
 Finder get questionBefore => inPage(find.byTooltip('The question before'));
 Finder get questionAfter => inPage(find.byTooltip('The question after'));
 
-/// Brings a mouse to rest on [card] until the test ends.
+/// Brings a mouse to rest on [card] until the test ends, and waits out its
+/// rest there, the card beginning to open.
 Future<TestGesture> restOn(WidgetTester tester, Finder card) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   addTearDown(mouse.removePointer);
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(card));
+  await tester.pump(Motion.cardRest);
   return mouse;
 }
 
@@ -394,6 +398,62 @@ void main() {
         expect(midway, inExclusiveRange(folded, rest));
         expect(atLimit, rest);
       });
+
+      testWidgets(
+        "when the pointer rests on P9's card and moves on to n1's where it stands, "
+        "then each opens where it stands, its offset to the pointer the same in every frame, and n4's neither opens nor folds.",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          final n4 = tester.getSize(n4Card).height;
+          ({Offset offset, double tall, double n4}) seen(
+            Finder card,
+            Offset pointer,
+          ) => (
+            offset: tester.getTopLeft(card) - pointer,
+            tall: tester.getSize(card).height,
+            n4: tester.getSize(n4Card).height,
+          );
+
+          final onP9 = tester.getCenter(p9Card);
+          final p9Line = tester.getSize(p9Card).height;
+          await mouse.moveTo(onP9);
+          final p9 = await eachFrame(
+            tester,
+            Motion.cardRest + motionLimit,
+            () => seen(p9Card, onP9),
+          );
+          final onN1 = tester.getCenter(n1Card);
+          final n1Line = tester.getSize(n1Card).height;
+          await mouse.moveTo(onN1);
+          final n1 = await eachFrame(
+            tester,
+            Motion.cardRest + motionLimit,
+            () => seen(n1Card, onN1),
+          );
+
+          expect(
+            {
+              'P9': (
+                offsets: {for (final each in p9) each.offset}.length,
+                opened: p9.last.tall > p9Line,
+              ),
+              'n1': (
+                offsets: {for (final each in n1) each.offset}.length,
+                opened: n1.last.tall > n1Line,
+              ),
+              'n4': {
+                for (final each in [...p9, ...n1]) each.n4,
+              }.toList(),
+            },
+            {
+              'P9': (offsets: 1, opened: true),
+              'n1': (offsets: 1, opened: true),
+              'n4': [n4],
+            },
+          );
+        },
+      );
 
       testWidgets("when the pointer rests on P9's card and then leaves it, "
           'then it folds back to its line.', (tester) async {
@@ -798,7 +858,7 @@ void main() {
           final folded = tester.getSize(n4Card).height;
 
           await mouse.moveTo(tester.getCenter(n4Card));
-          await tester.pump();
+          await tester.pump(Motion.cardRest);
           await tester.pump(midMotion);
           final midway = tester.getSize(n4Card).height;
           await tester.pump(motionLimit - midMotion);

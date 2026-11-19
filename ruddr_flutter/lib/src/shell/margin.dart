@@ -30,9 +30,12 @@ import '../widgets/unselected.dart';
 // owner, 2026-11-12: "They must share the same core and be reused, not
 // reimplemented"). Each card stands level with what it's about, pushed
 // down past the one above; those that don't fit stand in a pile at the
-// margin's top or foot; a card you rest on opens whole in place, the ones
-// below gliding down, those above only once there's no room below, then
-// over the foot's pile.
+// margin's top or foot. While the pointer is in the margin, the card under
+// it never moves (threads/p9 B; A110): a card it rests on for 150 ms opens
+// whole where it stands, the cards below sliding down and, once it meets
+// the margin's foot, those above sliding up; the card it leaves folds,
+// its room left as a gap; and only once the pointer leaves do the cards
+// settle into their order and their piles.
 
 /// How far in from a margin's sides its cards stand (page 9's `.card`), and
 /// apart.
@@ -64,9 +67,15 @@ class MarginCard {
 /// no room below, those [pinned] and those whose element isn't found at the
 /// margin's top, [top] down; a pile at the top and at the foot, each showing
 /// the whole cards a third of the margin holds, a notch or a click on its
-/// row stepping it a card; and a new card, [composer], at its top. Resting
-/// on a card that [MarginCard.rests] opens it, as its builder says, raised
-/// over the others, the cards below gliding down as it opens (L113, L116).
+/// row stepping it a card; and a new card, [composer], at its top. While
+/// the pointer is in the margin, its cards hold where they stand, and the
+/// one under it never moves (threads/p9 B; A110): resting on a card that
+/// [MarginCard.rests] for [Motion.cardRest] opens it, as its builder says,
+/// raised over the others, where it stands, the cards below sliding down
+/// and, once it meets the margin's foot, those above sliding up; the one
+/// the pointer leaves folds, its room left as a gap; a card that grows
+/// pushes those beside it at once, so that none is drawn over another.
+/// Once the pointer leaves, they glide into their order and their piles.
 /// The card [whole] and the one you write in never go into a pile's hidden
 /// part; those [held], folding away, keep the top they stood at. [rects]
 /// tells where each card went, as the margin last laid them out, and
@@ -136,6 +145,12 @@ class _MarginCardsState extends State<MarginCards>
   late final _moving = AnimationController(vsync: this, value: 1);
   Map<String, double> _movedFrom = const {};
 
+  /// What the cards hold to while the pointer is in the margin, and
+  /// whether it is (threads/p9 B; A110): there, a change of their order
+  /// waits for it to leave, and they glide into it then.
+  final _hold = _Hold();
+  var _holding = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -148,6 +163,7 @@ class _MarginCardsState extends State<MarginCards>
   @override
   void didUpdateWidget(MarginCards oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_holding) return;
     final now = {for (final card in widget.cards) card.key};
     final was = [
       for (final card in oldWidget.cards)
@@ -169,8 +185,36 @@ class _MarginCardsState extends State<MarginCards>
     unawaited(_moving.forward(from: 0));
   }
 
+  /// The pointer comes into the margin, or moves in it: the cards hold
+  /// where they stand, a glide stopping where it is.
+  void _pointerIn(PointerEvent event) {
+    _hold.pointer = event.localPosition;
+    if (_holding) return;
+    _moving.stop();
+    setState(() => _holding = true);
+  }
+
+  /// The pointer leaves the margin: the cards glide from where they held
+  /// into their order and their piles.
+  void _pointerOut(PointerExitEvent event) {
+    _hold
+      ..pointer = null
+      ..fit = null
+      ..rooms = {};
+    if (!_holding) return;
+    setState(() {
+      _holding = false;
+      _movedFrom = {
+        for (final MapEntry(:key, value: rect) in widget.rects.value.entries)
+          key: rect.top,
+      };
+    });
+    unawaited(_moving.forward(from: 0));
+  }
+
   @override
   void dispose() {
+    _rest?.cancel();
     _moving.dispose();
     _topPile.dispose();
     _footPile.dispose();
@@ -182,7 +226,10 @@ class _MarginCardsState extends State<MarginCards>
   /// wheel turns away from it (up over the top's, down over the foot's) and
   /// back as it turns toward it, before anything under it hears it: what
   /// is under the pointer, as a card's own scroll, hears it first, and once
-  /// the pile can't step that way, it is the margin's own (L95).
+  /// the pile can't step that way, it is the margin's own (L95). Over the
+  /// card the pointer rests on, open, it steps its pile too: scrolling
+  /// moves the pointer over the cards, and it rests on the card that comes
+  /// under it (A110).
   void _wheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     final piles = _piles.value;
@@ -217,20 +264,40 @@ class _MarginCardsState extends State<MarginCards>
     if (_stepOf(pile, most, away: true) case final to?) pile.stepTo(to);
   }
 
-  /// The card the pointer rests on, by its key, and the one drawn over the
-  /// others: the last rested on, as it folds back too.
+  /// The card the pointer is on, by its key, as its rest runs; the one it
+  /// rests on, open; and the one drawn over the others: the last rested
+  /// on, as it folds back too.
+  String? _over;
+  Timer? _rest;
   String? _resting;
   String? _raised;
 
-  /// How tall the card rested on stood as the rest began, as the margin
-  /// last laid it out.
-  double? _restFrom;
+  /// The pointer comes onto [card]: once it has rested there
+  /// [Motion.cardRest], the card opens, so that passing over cards opens
+  /// none (threads/p9 B).
+  void _onto(MarginCard card) {
+    _rest?.cancel();
+    _over = card.key;
+    _rest = Timer(Motion.cardRest, () {
+      if (!mounted || _over != card.key) return;
+      setState(() {
+        _resting = card.key;
+        _raised = card.key;
+      });
+      widget.resting?.value = card.key;
+    });
+  }
 
-  /// Where the card rested on stood as the pointer came onto it, its top
-  /// and its foot, each time it does: it opens down from there, and covers
-  /// it, so that it stays under the pointer.
-  double? _restTop;
-  double? _restFoot;
+  /// The pointer leaves [card]: its rest stops, and once open, it folds.
+  void _off(MarginCard card) {
+    if (_over == card.key) {
+      _rest?.cancel();
+      _over = null;
+    }
+    if (_resting != card.key) return;
+    setState(() => _resting = null);
+    widget.resting?.value = null;
+  }
 
   /// [card], cut to its pile's room while it stands in one, as the margin
   /// last laid it out: only whole cards show there, as the pile steps; and
@@ -241,27 +308,8 @@ class _MarginCardsState extends State<MarginCards>
   Widget _placed(MarginCard card) => ClipRect(
     clipper: _PileClip(card: card.key, cards: widget.rects, piles: _piles),
     child: MouseRegion(
-      onEnter: card.rests
-          ? (_) => setState(() {
-              final stands = widget.rects.value[card.key];
-              // Back on the one folding back, it keeps the height it began
-              // at.
-              if (_raised != card.key) _restFrom = stands?.height;
-              // Where it stands now, as a scroll since may have moved it.
-              _restTop = stands?.top;
-              _restFoot = stands?.bottom;
-              _resting = card.key;
-              _raised = card.key;
-              widget.resting?.value = card.key;
-            })
-          : null,
-      onExit: card.rests
-          ? (_) {
-              if (_resting != card.key) return;
-              setState(() => _resting = null);
-              widget.resting?.value = null;
-            }
-          : null,
+      onEnter: card.rests ? (_) => _onto(card) : null,
+      onExit: card.rests ? (_) => _off(card) : null,
       child: card.build(card.rests && _resting == card.key),
     ),
   );
@@ -283,88 +331,92 @@ class _MarginCardsState extends State<MarginCards>
     return ClipRect(
       child: LayoutBuilder(
         builder: (context, room) => Listener(
-          onPointerSignal: _wheel,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTapAround,
-              ),
-              if (keys.isEmpty) ?widget.empty,
-              CustomMultiChildLayout(
-                delegate: _MarginLayout(
-                  top: widget.top,
-                  elementOf: widget.elementOf,
-                  levels: widget.levels,
-                  relayout: widget.relayout,
-                  keys: keys,
-                  pinned: widget.pinned,
-                  composerTop: composer?.top,
-                  held: widget.held,
-                  cards: widget.rects,
-                  topPile: _topPile,
-                  footPile: _footPile,
-                  piles: _piles,
-                  moving: _moving,
-                  movedFrom: _movedFrom,
-                  whole: widget.whole,
-                  rested: switch ((_raised, _restFrom)) {
-                    (final key?, final height?) => (
-                      key: key,
-                      height: height,
-                      resting: key == _resting,
-                      top: _restTop,
-                      foot: _restFoot,
-                    ),
-                    _ => null,
-                  },
+          onPointerSignal: (event) {
+            _hold.pointer = event.localPosition;
+            _wheel(event);
+          },
+          onPointerDown: (event) => _hold.pointer = event.localPosition,
+          onPointerMove: (event) => _hold.pointer = event.localPosition,
+          // Over the margin's whole ground, as the click around its cards
+          // is.
+          child: MouseRegion(
+            onEnter: _pointerIn,
+            onHover: _pointerIn,
+            onExit: _pointerOut,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapAround,
                 ),
-                children: [
-                  ...children,
-                  // Over the cards, as the margin lays them out above it.
-                  if (widget.foot case final foot?)
-                    LayoutId(id: _footKey, child: foot(room.maxHeight / 2)),
-                ],
-              ),
-              // Each pile's row at its far edge, where the margin laid it.
-              _AfterLayout(
-                told: _piles,
-                builder: (context, piles) => Stack(
-                  fit: StackFit.expand,
+                if (keys.isEmpty) ?widget.empty,
+                CustomMultiChildLayout(
+                  delegate: _MarginLayout(
+                    top: widget.top,
+                    elementOf: widget.elementOf,
+                    levels: widget.levels,
+                    relayout: widget.relayout,
+                    keys: keys,
+                    pinned: widget.pinned,
+                    composerTop: composer?.top,
+                    held: widget.held,
+                    cards: widget.rects,
+                    topPile: _topPile,
+                    footPile: _footPile,
+                    piles: _piles,
+                    moving: _moving,
+                    movedFrom: _movedFrom,
+                    whole: widget.whole,
+                    hold: _hold,
+                    holding: _holding,
+                  ),
                   children: [
-                    if (piles.top case (
-                      :final row?,
-                      :final more,
-                      :final most,
-                      area: _,
-                    ))
-                      Positioned.fromRect(
-                        rect: row,
-                        child: _PileMore(
-                          count: more,
-                          up: true,
-                          onStep: () => _stepAway(_topPile, most),
-                        ),
-                      ),
-                    if (piles.foot case (
-                      :final row?,
-                      :final more,
-                      :final most,
-                      area: _,
-                    ))
-                      Positioned.fromRect(
-                        rect: row,
-                        child: _PileMore(
-                          count: more,
-                          up: false,
-                          onStep: () => _stepAway(_footPile, most),
-                        ),
-                      ),
+                    ...children,
+                    // Over the cards, as the margin lays them out above it.
+                    if (widget.foot case final foot?)
+                      LayoutId(id: _footKey, child: foot(room.maxHeight / 2)),
                   ],
                 ),
-              ),
-            ],
+                // Each pile's row at its far edge, where the margin laid it.
+                _AfterLayout(
+                  told: _piles,
+                  builder: (context, piles) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (piles.top case (
+                        :final row?,
+                        :final more,
+                        :final most,
+                        area: _,
+                      ))
+                        Positioned.fromRect(
+                          rect: row,
+                          child: _PileMore(
+                            count: more,
+                            up: true,
+                            onStep: () => _stepAway(_topPile, most),
+                          ),
+                        ),
+                      if (piles.foot case (
+                        :final row?,
+                        :final more,
+                        :final most,
+                        area: _,
+                      ))
+                        Positioned.fromRect(
+                          rect: row,
+                          child: _PileMore(
+                            count: more,
+                            up: false,
+                            onStep: () => _stepAway(_footPile, most),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -822,21 +874,21 @@ class CardGround extends StatelessWidget {
 typedef _PileRoom = ({Rect area, int most, Rect? row, int more});
 
 /// The margin's two piles as it last laid them out (L113): the [top]'s and
-/// the [foot]'s rooms, null for a pile with no card, and the pile each card
-/// stands in, by its key, [inTop] or [inFoot].
+/// the [foot]'s rooms, null for a pile with no card, and the cards each
+/// holds, by their keys, the nearest the view first, [inTop] and [inFoot].
 @immutable
 class _Piles {
   const _Piles({
     this.top,
     this.foot,
-    this.inTop = const {},
-    this.inFoot = const {},
+    this.inTop = const [],
+    this.inFoot = const [],
   });
 
   final _PileRoom? top;
   final _PileRoom? foot;
-  final Set<String> inTop;
-  final Set<String> inFoot;
+  final List<String> inTop;
+  final List<String> inFoot;
 
   /// The room of the pile [card] stands in; null for none.
   Rect? roomOf(String card) => inTop.contains(card)
@@ -850,17 +902,42 @@ class _Piles {
       other is _Piles &&
       other.top == top &&
       other.foot == foot &&
-      setEquals(other.inTop, inTop) &&
-      setEquals(other.inFoot, inFoot);
+      listEquals(other.inTop, inTop) &&
+      listEquals(other.inFoot, inFoot);
 
   @override
-  int get hashCode => Object.hash(
-    top,
-    foot,
-    Object.hashAllUnordered(inTop),
-    Object.hashAllUnordered(inFoot),
-  );
+  int get hashCode =>
+      Object.hash(top, foot, Object.hashAll(inTop), Object.hashAll(inFoot));
 }
+
+/// What a margin's cards hold to while the pointer is in it (threads/p9 B;
+/// A110): the [pointer], where it stands in the margin, null once it
+/// leaves; each card's height as the hold began, [fit], which its pile's
+/// whole cards are counted by, so that a pile holds what it showed, null
+/// until the hold begins; the room each card in a pile has taken in it
+/// meanwhile, [rooms], the most it was tall, which a card that shrinks
+/// keeps as a gap; and, as the margin last laid them out, what each card's
+/// place followed, its element or where you write, and the margin's size
+/// and ends, [bounds]: once either changes, as the page scrolls, the cards
+/// follow at once, and hold again from there.
+class _Hold {
+  Offset? pointer;
+  Map<String, double>? fit;
+  Map<String, double> rooms = {};
+  Map<String, Object?> levels = const {};
+  (Size, double, double)? bounds;
+}
+
+/// A pile's measure as the margin lays it out (L113): the [row] at its far
+/// edge, how far it can step, [most], the step it stands at, the cards it
+/// [shown] whole from there, and the [room] they take.
+typedef _PileMeasure = ({
+  double row,
+  int most,
+  int step,
+  List<String> shown,
+  double room,
+});
 
 /// A pile's row at its far edge (L113), while the pile holds cards out of
 /// sight past it: their [count], muted, after a chevron toward them, [up]
@@ -1070,15 +1147,16 @@ class _PileClip extends CustomClipper<Rect> {
 /// view, stepped [topPile] and [footPile] from them a card a notch. Between
 /// them, each other card level with its element as [elementOf] has it,
 /// under the head while its element still shows there, the new note's at
-/// [composerTop]: in the order they stand,
-/// each pushed down past the one above, and up from the foot's pile where
-/// there's no room below, as a card rested on opens; one that still
-/// passes the margin's end stands in the foot's pile, but for the one
-/// [rested] on, which keeps its place under the pointer. The card you write
-/// in and the one [whole] never go into a pile's hidden part: they stand
-/// at the margin's top or foot as the piles do. Those [held], folding away,
-/// keep the top they stood at. [cards] told where each went, and [piles]
-/// where the piles are.
+/// [composerTop]: in the order they stand, each pushed down past the one
+/// above, and up from the foot's pile where there's no room below; one that
+/// still passes the margin's end stands in the foot's pile. The card you
+/// write in and the one [whole] never go into a pile's hidden part: they
+/// stand at the margin's top or foot as the piles do. Those [held], folding
+/// away, keep the top they stood at. [cards] told where each went, and
+/// [piles] where the piles are.
+///
+/// While [holding], the pointer in the margin, they hold where they stood
+/// instead ([_held]; threads/p9 B; A110), until a scroll moves them.
 class _MarginLayout extends MultiChildLayoutDelegate {
   _MarginLayout({
     required this.top,
@@ -1094,8 +1172,9 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.piles,
     required this.moving,
     required this.movedFrom,
+    required this.hold,
+    required this.holding,
     this.whole,
-    this.rested,
     this.held = const {},
   }) : super(
          relayout: Listenable.merge([
@@ -1126,16 +1205,10 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   /// The card that shows whole, focused, by its key; null for none.
   final String? whole;
 
-  /// The card rested on last, by its key, and how tall it stood as the rest
-  /// began, [resting] while the pointer still rests on it. Its pile shows
-  /// the cards it showed then, as it opens and as it folds back, the room
-  /// growing with it, and while rested on it doesn't go into the foot's
-  /// pile: it keeps its place under the pointer (L116).
-  /// While rested on, it opens down from [top], where it stood as the
-  /// pointer came onto it, goes up only once there's no room below, and
-  /// still covers down to [foot], so that it stays under the pointer.
-  final ({String key, double height, bool resting, double? top, double? foot})?
-  rested;
+  /// What the cards hold to while the pointer is in the margin, and
+  /// whether it is.
+  final _Hold hold;
+  final bool holding;
 
   final List<String> keys;
   final Set<String> pinned;
@@ -1183,22 +1256,79 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       for (final key in keys)
         if (hasChild(key)) key: layoutChild(key, constraints),
     };
+    // What each card's place follows: where you write, or its element where
+    // the page shows it.
+    final follows = <String, Object?>{
+      for (final key in sizes.keys)
+        key: key == _composerKey
+            ? composerTop
+            : pinned.contains(key)
+            ? null
+            : elementOf(key),
+    };
+    final bounds = (size, _top, foot);
+    var holds = false;
+    if (holding) {
+      final moved =
+          hold.bounds != bounds ||
+          follows.entries.any(
+            (each) =>
+                hold.levels.containsKey(each.key) &&
+                hold.levels[each.key] != each.value,
+          );
+      // As the hold begins, the piles count by the heights their cards
+      // were drawn at; once a scroll moves the cards, by those they follow
+      // it at.
+      hold.fit = moved
+          ? {
+              for (final MapEntry(:key, value: size) in sizes.entries)
+                key: size.height,
+            }
+          : hold.fit ??
+                {
+                  for (final MapEntry(:key, value: size) in sizes.entries)
+                    key: cards.value[key]?.height ?? size.height,
+                };
+      if (moved) hold.rooms = {};
+      holds = !moved;
+    }
+    hold
+      ..levels = follows
+      ..bounds = bounds;
+    final settled = _settled(sizes, foot, size.width);
+    final (:laid, :told) = holds
+        ? _held(sizes, foot, size.width, settled.laid)
+        : settled;
+    // Each where it goes, or on its way there from where it stood as the
+    // cards' order changed or the pointer left, but one folding away, which
+    // keeps its top; at once while the pointer is in the margin.
+    final glide = holding || moving.isCompleted
+        ? null
+        : Motion.curve.transform(moving.value);
+    final drawn = <String, Rect>{};
+    for (final MapEntry(:key, value: rect) in laid.entries) {
+      final from = movedFrom[key];
+      final top = glide == null || from == null || held.containsKey(key)
+          ? rect.top
+          : lerpDouble(from, rect.top, glide)!;
+      final at = Offset(rect.left, top);
+      positionChild(key, at);
+      drawn[key] = at & rect.size;
+    }
+    // Read as the line paints and as the piles' cards are cut, after this
+    // layout.
+    if (!mapEquals(drawn, cards.value)) cards.value = drawn;
+    if (told != piles.value) piles.value = told;
+  }
+
+  /// The cards in their order and their piles, as the margin lays them out
+  /// once the pointer leaves it.
+  ({Map<String, Rect> laid, _Piles told}) _settled(
+    Map<String, Size> sizes,
+    double foot,
+    double width,
+  ) {
     double tall(String key) => sizes[key]!.height;
-    // How tall a card counts as a pile takes its cards: the one rested on
-    // as it stood as the rest began.
-    double fit(String key) => switch (rested) {
-      (key: final at, :final height, resting: _, top: _, foot: _)
-          when at == key =>
-        math.min(height, tall(key)),
-      _ => tall(key),
-    };
-    final restingOn = rested?.resting ?? false ? rested?.key : null;
-    // Where the foot of the card rested on stood as the pointer came onto
-    // it.
-    final restedFoot = switch (rested) {
-      (key: _, height: _, resting: true, top: _, foot: final foot?) => foot,
-      _ => null,
-    };
     // A pile holds as many whole cards as a third of the margin does, but
     // for one that can't go into its hidden part, which it holds whole.
     final third = (foot - _top) / 3;
@@ -1234,286 +1364,466 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         level.add((math.max(element.top, _top), index, key));
       }
     }
-    int byPlace((double, int, String) a, (double, int, String) b) {
-      final byLevel = a.$1.compareTo(b.$1);
-      return byLevel != 0 ? byLevel : a.$2.compareTo(b.$2);
-    }
-
-    atTop.sort(byPlace);
-    atFoot.sort(byPlace);
-    level.sort(byPlace);
-    // The top's from the farthest to the nearest; the foot's from the
+    atTop.sort(_byPlace);
+    atFoot.sort(_byPlace);
+    level.sort(_byPlace);
+    // The top's from the nearest to the farthest; the foot's from the
     // nearest to the farthest.
-    final topKeys = [for (final (_, _, key) in atTop) key];
-    final footKeys = [for (final (_, _, key) in atFoot) key];
-    final levelKeys = [for (final (_, _, key) in level) key];
+    var topNearest = [for (final (_, _, key) in atTop.reversed) key];
     final levels = {for (final (top, _, key) in level) key: top};
-    // The card rested on opens down from where it stood as the pointer came,
-    // in a margin whose cards stack as in one level with each other's too
-    // (L116; the coordinator's A84 round 2), above its level too, where the
-    // card rested on before had pushed it up: it stays under the pointer
-    // as that one folds back, and pushes it down (L127).
-    if (rested case (
-      :final key,
-      top: final top?,
-      resting: true,
-      height: _,
-      foot: _,
-    ) when levels.containsKey(key)) {
-      levels[key] = top;
+
+    late _PileMeasure topMeasure;
+    late double floor0;
+    void measureTop() {
+      topMeasure = _measure(topNearest, topPile, third, tall, tall);
+      floor0 = topNearest.isEmpty
+          ? _top
+          : _top + topMeasure.row + topMeasure.room + _gap;
     }
 
-    // A pile's cards, the nearest first, from [step] on: as many whole as
-    // [room] holds, at least one.
-    List<String> window(List<String> nearestFirst, int step, double room) {
-      final shown = <String>[];
-      var taken = 0.0;
-      for (final key in nearestFirst.skip(step)) {
-        final next = taken + (shown.isEmpty ? 0 : _gap) + fit(key);
-        if (shown.isNotEmpty && next > room) break;
-        shown.add(key);
-        taken = next;
-      }
-      return shown;
-    }
-
-    // How far a pile can step in [room]: until its farthest card shows.
-    int mostOf(List<String> nearestFirst, double room) {
-      for (var step = 0; step < nearestFirst.length; step++) {
-        final shown = window(nearestFirst, step, room);
-        if (shown.isEmpty || shown.last == nearestFirst.last) return step;
-      }
-      return 0;
-    }
-
-    // The row a pile gives its far edge, from its third, when the third
-    // can't show every card whole: none for one that can.
-    double rowOf(List<String> nearestFirst) =>
-        window(nearestFirst, 0, third).length < nearestFirst.length
-        ? _moreRow
-        : 0;
-
-    double heightOf(List<String> shown) => shown.isEmpty
-        ? 0
-        : shown.fold(0.0, (sum, key) => sum + tall(key)) +
-              _gap * (shown.length - 1);
-
-    // How far down each card stands in its pile's column, from its nearest
-    // card, which stands at the column's start.
-    Map<String, double> column(List<String> nearestFirst) {
-      final down = <String, double>{};
-      var at = 0.0;
-      for (final key in nearestFirst) {
-        down[key] = at;
-        at += tall(key) + _gap;
-      }
-      return down;
-    }
-
-    // The column's offset for a step, gliding between whole steps.
-    double offsetAt(
-      Map<String, double> down,
-      List<String> nearestFirst,
-      double step,
-    ) {
-      if (nearestFirst.isEmpty) return 0;
-      double whole(int at) =>
-          down[nearestFirst[at.clamp(0, nearestFirst.length - 1)]]!;
-      final below = step.floor();
-      return whole(below) + (whole(below + 1) - whole(below)) * (step - below);
-    }
-
-    // The top's pile as [topKeys] stand, and where the cards under it
-    // start: a card above one rested on can join it ([rising] below).
-    var topNearest = const <String>[];
-    var topRow = 0.0;
-    var topMost = 0;
-    var topStep = 0;
-    var topShown = const <String>[];
-    var topRoom = 0.0;
-    var floor0 = _top;
-    void pileTop() {
-      topNearest = topKeys.reversed.toList();
-      topRow = rowOf(topNearest);
-      topMost = mostOf(topNearest, third - topRow);
-      topStep = math.min(topPile.to, topMost);
-      topShown = window(topNearest, topStep, third - topRow);
-      topRoom = heightOf(topShown);
-      floor0 = topKeys.isEmpty ? _top : _top + topRow + topRoom + _gap;
-    }
-
-    pileTop();
-
+    measureTop();
     // The cards between the piles, down from the top's, up from the foot's;
-    // the lowest that still can't stand there goes into the foot's pile.
-    var levelOnes = levelKeys;
-    var footNearest = footKeys;
+    // the lowest that still can't stand there goes into the foot's pile,
+    // and, once none below what can't go into a pile's hidden part can,
+    // the farthest above it into the top's.
+    var levelOnes = [for (final (_, _, key) in level) key];
+    var footNearest = [for (final (_, _, key) in atFoot) key];
     late Map<String, double> tops;
-    late List<String> footShown;
-    late double footRoom;
-    late double footRow;
-    late int footMost;
-    late int footStep;
+    late _PileMeasure footMeasure;
+    var fits = true;
     while (true) {
-      footRow = rowOf(footNearest);
-      footMost = mostOf(footNearest, third - footRow);
-      footStep = math.min(footPile.to, footMost);
-      footShown = window(footNearest, footStep, third - footRow);
-      footRoom = heightOf(footShown);
+      footMeasure = _measure(footNearest, footPile, third, tall, tall);
       final ceiling0 = footNearest.isEmpty
           ? foot
-          : foot - footRow - footRoom - _gap;
+          : foot - footMeasure.row - footMeasure.room - _gap;
       tops = {};
       var floor = floor0;
       for (final key in levelOnes) {
-        // The card rested on keeps its place under the pointer, those above
-        // it going up rather than pushing it down (L127).
-        final top = key == restingOn
-            ? math.max(levels[key]!, floor0)
-            : math.max(levels[key]!, floor);
+        final top = math.max(levels[key]!, floor);
         tops[key] = top;
         floor = top + tall(key) + _gap;
       }
       var ceiling = ceiling0;
       for (final key in levelOnes.reversed) {
-        var top = math.min(tops[key]!, ceiling - tall(key));
-        // The card rested on still covers where it stood, so it stays
-        // under the pointer: past the room, it goes on down over the
-        // foot's pile (L116).
-        if (key == restingOn && restedFoot != null) {
-          top = math.max(top, restedFoot - tall(key));
-        }
+        final top = math.min(tops[key]!, ceiling - tall(key));
         tops[key] = top;
         ceiling = top - _gap;
       }
-      final fits = levelOnes.isEmpty || tops[levelOnes.first]! >= floor0 - .5;
-      // Those below the card rested on alone, which keeps its place.
-      final movable = [
-        for (final key in levelOnes.reversed.takeWhile(
-          (key) => key != restingOn,
-        ))
-          if (!kept.contains(key)) key,
-      ];
-      // Those above the card rested on, which go up into the top's pile,
-      // the farthest first, once none below it can make room, so that it
-      // shows down to its box (the coordinator's A84 round 2; p4 A).
-      final rising = [
-        for (final key in levelOnes.takeWhile((key) => key != restingOn))
-          if (!kept.contains(key)) key,
-      ];
-      if (!fits &&
-          movable.isEmpty &&
-          levelOnes.contains(restingOn) &&
-          rising.isNotEmpty) {
-        final going = rising.first;
+      fits = levelOnes.isEmpty || tops[levelOnes.first]! >= floor0 - .5;
+      if (fits) break;
+      final firstKept = levelOnes.indexWhere(kept.contains);
+      final going = levelOnes
+          .skip(math.max(0, firstKept))
+          .where((key) => !kept.contains(key))
+          .lastOrNull;
+      if (going != null) {
         levelOnes = [
           for (final key in levelOnes)
             if (key != going) key,
         ];
-        topKeys.add(going);
-        pileTop();
+        footNearest = [going, ...footNearest];
         continue;
       }
-      if (!fits && movable.isEmpty && levelOnes.contains(restingOn)) {
-        // With no more room above it, the rest of its opening goes down
-        // over the foot's pile, raised over it.
-        final over = floor0 - tops[levelOnes.first]!;
-        for (final key in levelOnes) {
-          tops[key] = tops[key]! + over;
-          if (key == restingOn) break;
-        }
+      if (firstKept <= 0) break;
+      final rising = levelOnes.first;
+      levelOnes = levelOnes.sublist(1);
+      topNearest = [rising, ...topNearest];
+      measureTop();
+    }
+    // What can't go into a pile's hidden part, when it can't stand between
+    // the piles, stands in the margin as it would with none, and the piles
+    // past it, so that nothing is drawn over it: the top's above it, the
+    // foot's below it.
+    var topFrom = _top;
+    var footFrom = foot - footMeasure.row - footMeasure.room;
+    if (!fits && levelOnes.isNotEmpty) {
+      var floor = _top;
+      for (final key in levelOnes) {
+        final top = math.max(levels[key]!, floor);
+        tops[key] = top;
+        floor = top + tall(key) + _gap;
       }
-      if (fits || movable.isEmpty) break;
-      // Down from the lowest that can go.
-      final going = movable.first;
-      levelOnes = [
-        for (final key in levelOnes)
-          if (key != going) key,
-      ];
-      footNearest = [going, ...footNearest];
+      var ceiling = foot;
+      for (final key in levelOnes.reversed) {
+        final top = math.max(_top, math.min(tops[key]!, ceiling - tall(key)));
+        tops[key] = top;
+        ceiling = top - _gap;
+      }
+      final first = tops[levelOnes.first]!;
+      final last = tops[levelOnes.last]! + tall(levelOnes.last);
+      topFrom = math.min(_top, first - _gap - topMeasure.room - topMeasure.row);
+      footFrom = math.max(footFrom, last + _gap);
     }
     final laid = <String, Rect>{};
-    if (topKeys.isNotEmpty) {
-      // Its nearest shown card's foot at the room's foot; the farther ones
-      // up the margin, under its row, as the pile steps.
-      final down = column(topNearest);
-      final step = math.min(topPile.at.value, topMost.toDouble());
-      final offset = offsetAt(down, topNearest, step);
-      final roomFoot = _top + topRow + topRoom;
-      for (final key in topNearest) {
-        final top = roomFoot - (down[key]! - offset) - tall(key);
-        laid[key] = Offset(_side, top) & sizes[key]!;
-      }
-    }
+    final topRoom = topNearest.isEmpty
+        ? null
+        : _layTop(topNearest, topMeasure, topFrom, width, sizes, laid, tall);
     for (final key in levelOnes) {
-      final top = math.max(tops[key]!, floor0);
+      final top = fits ? math.max(tops[key]!, floor0) : tops[key]!;
       laid[key] = Offset(_side, top) & sizes[key]!;
     }
-    if (footNearest.isNotEmpty) {
-      // Its nearest shown card's top at the room's top; the farther ones
-      // down the margin, as the pile steps.
-      final down = column(footNearest);
-      final step = math.min(footPile.at.value, footMost.toDouble());
-      final offset = offsetAt(down, footNearest, step);
-      final roomTop = foot - footRow - footRoom;
-      for (final key in footNearest) {
-        final top = roomTop + down[key]! - offset;
-        laid[key] = Offset(_side, top) & sizes[key]!;
+    final footRoom = footNearest.isEmpty
+        ? null
+        : _layFoot(
+            footNearest,
+            footMeasure,
+            footFrom,
+            width,
+            sizes,
+            laid,
+            tall,
+          );
+    _layHeld(sizes, laid);
+    return (
+      laid: laid,
+      told: _Piles(
+        top: topRoom,
+        foot: footRoom,
+        inTop: topNearest,
+        inFoot: footNearest,
+      ),
+    );
+  }
+
+  /// The cards as they hold while the pointer is in the margin (threads/p9
+  /// B; A110): each where it stood, the piles as they stood, holding the
+  /// cards they held, and a card new to the margin where [settled] lays it,
+  /// one column top down, a pile a part of it. The one under the pointer,
+  /// a pile's card too, keeps its place: as it grows, it opens down, and up
+  /// only from the margin's foot, so that it stays under the pointer and
+  /// inside the margin; those below it are pushed down, past it, and those
+  /// above it up, its pile's with it. With none under the pointer, a card
+  /// that grows pushes those below it. One that shrinks leaves its room as
+  /// a gap, in a pile too, so that nothing moves under the pointer, and
+  /// nothing is drawn over another.
+  ({Map<String, Rect> laid, _Piles told}) _held(
+    Map<String, Size> sizes,
+    double foot,
+    double width,
+    Map<String, Rect> settled,
+  ) {
+    double tall(String key) => sizes[key]!.height;
+    final counted = hold.fit ?? const {};
+    double fit(String key) => counted[key] ?? tall(key);
+    final third = (foot - _top) / 3;
+    final stood = cards.value;
+    final stoodPiles = piles.value;
+    bool stays(String key) => sizes.containsKey(key) && !held.containsKey(key);
+    final topNearest = [
+      for (final key in stoodPiles.inTop)
+        if (stays(key)) key,
+    ];
+    final footNearest = [
+      for (final key in stoodPiles.inFoot)
+        if (stays(key)) key,
+    ];
+    final piled = {...topNearest, ...footNearest};
+    // Each piled card takes the most room it was tall in the hold, at the
+    // top of it: one that shrinks leaves the rest as a gap, so that nothing
+    // in its pile moves under the pointer, as between the piles.
+    for (final key in piled) {
+      hold.rooms[key] = math.max(hold.rooms[key] ?? fit(key), tall(key));
+    }
+    double room(String key) => hold.rooms[key] ?? tall(key);
+    final topMeasure = _measure(topNearest, topPile, third, fit, room);
+    final footMeasure = _measure(footNearest, footPile, third, fit, room);
+
+    // The column: each part's top as it stood, how tall it is now, and
+    // where it was drawn; null for a card, the pile's, for a pile.
+    final column = <({String? key, double top, double tall, Rect? was})>[];
+    final topAt = stoodPiles.top != null && topNearest.isNotEmpty
+        ? column.length
+        : null;
+    if (stoodPiles.top case final room? when topAt != null) {
+      final from = room.row?.top ?? room.area.top;
+      column.add((
+        key: null,
+        top: from,
+        tall: topMeasure.row + topMeasure.room,
+        was: Rect.fromLTRB(0, from, width, room.area.bottom),
+      ));
+    }
+    final between = [
+      for (final (index, key) in keys.indexed)
+        if (stays(key) && !piled.contains(key))
+          if (stood[key]?.top ?? settled[key]?.top case final top?)
+            (top, index, key),
+    ]..sort(_byPlace);
+    for (final (top, _, key) in between) {
+      column.add((key: key, top: top, tall: tall(key), was: stood[key]));
+    }
+    final footAt = stoodPiles.foot != null && footNearest.isNotEmpty
+        ? column.length
+        : null;
+    if (stoodPiles.foot case final room? when footAt != null) {
+      column.add((
+        key: null,
+        top: room.area.top,
+        tall: footMeasure.room + footMeasure.row,
+        was: Rect.fromLTRB(
+          0,
+          room.area.top,
+          width,
+          room.row?.bottom ?? room.area.bottom,
+        ),
+      ));
+    }
+
+    final y = hold.pointer?.dy;
+    final under = y == null
+        ? -1
+        : column.indexWhere(
+            (part) =>
+                part.was != null && part.was!.top <= y && y < part.was!.bottom,
+          );
+    final tops = List<double>.filled(column.length, 0);
+    if (under >= 0) {
+      final it = column[under];
+      // The card under the pointer, a pile's own when it stands in one: how
+      // far down its part it stands now, how tall it is, and where it
+      // stood. Over a pile's row or between its cards, the pile's part.
+      var inner = 0.0;
+      var itsTall = it.tall;
+      var was = it.was!;
+      final pile = under == topAt
+          ? topNearest
+          : under == footAt
+          ? footNearest
+          : const <String>[];
+      final card = pile.where((key) {
+        final at = stood[key];
+        return at != null && at.top <= y! && y < at.bottom;
+      }).firstOrNull;
+      if (card != null) {
+        final inPart = <String, Rect>{};
+        if (under == topAt) {
+          _layTop(topNearest, topMeasure, 0, width, sizes, inPart, room);
+        } else {
+          _layFoot(footNearest, footMeasure, 0, width, sizes, inPart, room);
+        }
+        inner = inPart[card]!.top;
+        itsTall = tall(card);
+        was = stood[card]!;
+      }
+      // It keeps the top it stood at, opening down as it grows, and never
+      // passes the margin's foot, unless it already stood past it: past
+      // there, it opens up. A card taller than the margin stands at its
+      // top.
+      final end = math.max(foot, was.bottom);
+      final itsTop = was.top + itsTall > end
+          ? math.max(_top, end - itsTall)
+          : was.top;
+      tops[under] = itsTop - inner;
+      for (var i = under + 1; i < column.length; i++) {
+        final above = column[i - 1];
+        tops[i] = math.max(column[i].top, tops[i - 1] + above.tall + _gap);
+      }
+      for (var i = under - 1; i >= 0; i--) {
+        tops[i] = math.min(column[i].top, tops[i + 1] - _gap - column[i].tall);
+      }
+    } else {
+      for (var i = 0; i < column.length; i++) {
+        tops[i] = i == 0
+            ? column[i].top
+            : math.max(column[i].top, tops[i - 1] + column[i - 1].tall + _gap);
       }
     }
-    // A card that folds away holds the top it stood at.
+
+    final laid = <String, Rect>{};
+    _PileRoom? topRoom;
+    _PileRoom? footRoom;
+    for (final (i, part) in column.indexed) {
+      switch (part.key) {
+        case final key?:
+          laid[key] = Offset(_side, tops[i]) & sizes[key]!;
+        case null when i == topAt:
+          topRoom = _layTop(
+            topNearest,
+            topMeasure,
+            tops[i],
+            width,
+            sizes,
+            laid,
+            room,
+          );
+        case null:
+          footRoom = _layFoot(
+            footNearest,
+            footMeasure,
+            tops[i],
+            width,
+            sizes,
+            laid,
+            room,
+          );
+      }
+    }
+    _layHeld(sizes, laid);
+    return (
+      laid: laid,
+      told: _Piles(
+        top: topRoom,
+        foot: footRoom,
+        inTop: topNearest,
+        inFoot: footNearest,
+      ),
+    );
+  }
+
+  /// The top's pile, [nearest] first, laid from its row at [from]: its
+  /// room under it, its nearest shown card's foot at the room's foot, the
+  /// farther ones up the margin, under its row, as the pile steps. Each
+  /// card takes the room [room] gives it, at the top of that room.
+  _PileRoom _layTop(
+    List<String> nearest,
+    _PileMeasure measure,
+    double from,
+    double width,
+    Map<String, Size> sizes,
+    Map<String, Rect> laid,
+    double Function(String key) room,
+  ) {
+    final down = _column(nearest, room);
+    final step = math.min(topPile.at.value, measure.most.toDouble());
+    final offset = _offsetAt(down, nearest, step);
+    final roomFoot = from + measure.row + measure.room;
+    for (final key in nearest) {
+      final top = roomFoot - (down[key]! - offset) - room(key);
+      laid[key] = Offset(_side, top) & sizes[key]!;
+    }
+    return (
+      area: Rect.fromLTWH(0, from + measure.row, width, measure.room),
+      most: measure.most,
+      row: measure.row == 0 ? null : Rect.fromLTWH(0, from, width, measure.row),
+      more: nearest.length - measure.step - measure.shown.length,
+    );
+  }
+
+  /// The foot's pile, [nearest] first, laid from its room's top at [from]:
+  /// its nearest shown card at the room's top, the farther ones down the
+  /// margin, as the pile steps, and its row under the room. Each card takes
+  /// the room [room] gives it, at the top of that room.
+  _PileRoom _layFoot(
+    List<String> nearest,
+    _PileMeasure measure,
+    double from,
+    double width,
+    Map<String, Size> sizes,
+    Map<String, Rect> laid,
+    double Function(String key) room,
+  ) {
+    final down = _column(nearest, room);
+    final step = math.min(footPile.at.value, measure.most.toDouble());
+    final offset = _offsetAt(down, nearest, step);
+    for (final key in nearest) {
+      laid[key] = Offset(_side, from + down[key]! - offset) & sizes[key]!;
+    }
+    return (
+      area: Rect.fromLTWH(0, from, width, measure.room),
+      most: measure.most,
+      row: measure.row == 0
+          ? null
+          : Rect.fromLTWH(0, from + measure.room, width, measure.row),
+      more: nearest.length - measure.step - measure.shown.length,
+    );
+  }
+
+  /// A card that folds away holds the top it stood at.
+  void _layHeld(Map<String, Size> sizes, Map<String, Rect> laid) {
     for (final MapEntry(:key, value: top) in held.entries) {
       if (!sizes.containsKey(key)) continue;
       laid[key] = Offset(_side, top) & sizes[key]!;
     }
-    final told = _Piles(
-      top: topKeys.isEmpty
-          ? null
-          : (
-              area: Rect.fromLTWH(0, _top + topRow, size.width, topRoom),
-              most: topMost,
-              row: topRow == 0
-                  ? null
-                  : Rect.fromLTWH(0, _top, size.width, topRow),
-              more: topNearest.length - topStep - topShown.length,
-            ),
-      foot: footNearest.isEmpty
-          ? null
-          : (
-              area: Rect.fromLTWH(
-                0,
-                foot - footRow - footRoom,
-                size.width,
-                footRoom,
-              ),
-              most: footMost,
-              row: footRow == 0
-                  ? null
-                  : Rect.fromLTWH(0, foot - footRow, size.width, footRow),
-              more: footNearest.length - footStep - footShown.length,
-            ),
-      inTop: topKeys.toSet(),
-      inFoot: footNearest.toSet(),
-    );
-    // Each where it goes, or on its way there from where it stood as the
-    // cards' order changed, but one folding away, which keeps its top.
-    final glide = moving.isCompleted
-        ? null
-        : Motion.curve.transform(moving.value);
-    final drawn = <String, Rect>{};
-    for (final MapEntry(:key, value: rect) in laid.entries) {
-      final from = movedFrom[key];
-      final top = glide == null || from == null || held.containsKey(key)
-          ? rect.top
-          : lerpDouble(from, rect.top, glide)!;
-      final at = Offset(rect.left, top);
-      positionChild(key, at);
-      drawn[key] = at & rect.size;
+  }
+
+  /// Where a pile of [nearest] stands in a [third] of the margin, stepped
+  /// as [pile] is: its whole cards counted as [fit] has them, the room they
+  /// take as [tall] does.
+  static _PileMeasure _measure(
+    List<String> nearest,
+    _PileStep pile,
+    double third,
+    double Function(String key) fit,
+    double Function(String key) tall,
+  ) {
+    // Its row at its far edge, when the third can't show every card whole.
+    final row = _window(nearest, 0, third, fit).length < nearest.length
+        ? _moreRow
+        : 0.0;
+    final most = _mostOf(nearest, third - row, fit);
+    final step = math.min(pile.to, most);
+    final shown = _window(nearest, step, third - row, fit);
+    final room = shown.isEmpty
+        ? 0.0
+        : shown.fold(0.0, (sum, key) => sum + tall(key)) +
+              _gap * (shown.length - 1);
+    return (row: row, most: most, step: step, shown: shown, room: room);
+  }
+
+  /// A pile's cards, the nearest first, from [step] on: as many whole as
+  /// [room] holds, at least one.
+  static List<String> _window(
+    List<String> nearestFirst,
+    int step,
+    double room,
+    double Function(String key) fit,
+  ) {
+    final shown = <String>[];
+    var taken = 0.0;
+    for (final key in nearestFirst.skip(step)) {
+      final next = taken + (shown.isEmpty ? 0 : _gap) + fit(key);
+      if (shown.isNotEmpty && next > room) break;
+      shown.add(key);
+      taken = next;
     }
-    // Read as the line paints and as the piles' cards are cut, after this
-    // layout.
-    if (!mapEquals(drawn, cards.value)) cards.value = drawn;
-    if (told != piles.value) piles.value = told;
+    return shown;
+  }
+
+  /// How far a pile can step in [room]: until its farthest card shows.
+  static int _mostOf(
+    List<String> nearestFirst,
+    double room,
+    double Function(String key) fit,
+  ) {
+    for (var step = 0; step < nearestFirst.length; step++) {
+      final shown = _window(nearestFirst, step, room, fit);
+      if (shown.isEmpty || shown.last == nearestFirst.last) return step;
+    }
+    return 0;
+  }
+
+  /// How far down each card stands in its pile's column, from its nearest
+  /// card, which stands at the column's start.
+  static Map<String, double> _column(
+    List<String> nearestFirst,
+    double Function(String key) tall,
+  ) {
+    final down = <String, double>{};
+    var at = 0.0;
+    for (final key in nearestFirst) {
+      down[key] = at;
+      at += tall(key) + _gap;
+    }
+    return down;
+  }
+
+  /// The column's offset for a step, gliding between whole steps.
+  static double _offsetAt(
+    Map<String, double> down,
+    List<String> nearestFirst,
+    double step,
+  ) {
+    if (nearestFirst.isEmpty) return 0;
+    double whole(int at) =>
+        down[nearestFirst[at.clamp(0, nearestFirst.length - 1)]]!;
+    final below = step.floor();
+    return whole(below) + (whole(below + 1) - whole(below)) * (step - below);
+  }
+
+  /// By where each stands, then by its place among the cards.
+  static int _byPlace((double, int, String) a, (double, int, String) b) {
+    final byLevel = a.$1.compareTo(b.$1);
+    return byLevel != 0 ? byLevel : a.$2.compareTo(b.$2);
   }
 
   @override
@@ -1529,7 +1839,8 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       oldDelegate.footPile != footPile ||
       oldDelegate.piles != piles ||
       oldDelegate.whole != whole ||
-      oldDelegate.rested != rested ||
+      oldDelegate.hold != hold ||
+      oldDelegate.holding != holding ||
       oldDelegate.moving != moving ||
       !identical(oldDelegate.movedFrom, movedFrom);
 }

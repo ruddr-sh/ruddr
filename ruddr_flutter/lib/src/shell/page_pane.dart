@@ -4534,9 +4534,10 @@ class _BarPosition extends ScrollPositionWithSingleContext {
 /// is gone, at the margin's top under the head, saying their state, where
 /// a click takes the page to them; and a new note's card, level with what
 /// you clicked. The focused note's card shows whole, a resolved one's too;
-/// every other folds to its line, and resting on one unfolds it over the
-/// cards below, a thread to its last reply and a question to its options
-/// or where it stands, raised as it unfolds, until the pointer leaves it.
+/// every other folds to its line, and resting on one unfolds it where it
+/// stands, under the pointer, by the margin's rule (threads/p9 B; A110), a
+/// thread to its last reply and a question to its options or where it
+/// stands, raised as it unfolds, until the pointer leaves it.
 /// Resolved threads wait at the margin's foot, with the settled questions
 /// (L135); a question's card that settles folds away where it stood. A
 /// click on the margin around them lets the focused one go. With none, it
