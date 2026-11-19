@@ -15,6 +15,7 @@ import 'floating.dart';
 import 'glyph.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
+import 'tip.dart';
 import 'touch_target.dart';
 import 'wheel_glide.dart';
 import 'whole_pixels.dart';
@@ -1921,6 +1922,7 @@ class MenuItem extends StatefulWidget {
     this.glyph,
     this.onTap,
     this.trailing,
+    this.keys,
     this.negative = false,
     this.place = false,
   }) : lead = null,
@@ -1936,6 +1938,7 @@ class MenuItem extends StatefulWidget {
       glyph = null,
       onTap = null,
       trailing = null,
+      keys = null,
       negative = false,
       place = false,
       _line = true;
@@ -1967,6 +1970,11 @@ class MenuItem extends StatefulWidget {
   final VoidCallback? onTap;
 
   final Widget? trailing;
+
+  /// The key that does what it does, beside its words on the desktop,
+  /// written as its control's tip writes it ([keyName]; navigation.md,
+  /// *Doors, menus and keys*, rule 5). The phone's sheet names none.
+  final SingleActivator? keys;
 
   @override
   State<MenuItem> createState() => _MenuItemState();
@@ -2097,6 +2105,14 @@ class _MenuItemState extends State<MenuItem> {
                           ),
                   ),
                 ),
+                if (widget.keys case final keys? when !sheet)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Text(
+                      keyName(keys),
+                      style: TextStyle(fontSize: 11.5, color: palette.ink3),
+                    ),
+                  ),
                 ?widget.trailing,
                 if (widget.place && widget.chosen)
                   Glyph(Glyphs.check, size: glyphSize, color: palette.ink2),

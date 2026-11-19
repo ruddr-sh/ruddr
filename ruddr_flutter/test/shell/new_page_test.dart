@@ -14,7 +14,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/page_web.dart'
-    show PageAt, PageNewPage, SiteKey;
+    show PageAt, PageKey, SiteKey;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -23,11 +23,13 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
+import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import 'copy_test.dart' show selectWithMouse;
+import '../support/threads.dart' show restOn;
 import 'side_panel_test.dart' show bodyOf, panelOf;
 
 // A new page (live.md, *A new page*; page 19 v6; L119): Ctrl+T anywhere in
@@ -165,7 +167,7 @@ Finder get siteUnder => inWebPage(find.byType(Image));
 /// + in the head of the chat's Pages, by its tip.
 Finder get plusInPages => find.descendant(
   of: find.byType(SidePanelView),
-  matching: find.byTooltip('New page · Ctrl+T'),
+  matching: tipped('New page'),
 );
 
 void main() {
@@ -701,7 +703,7 @@ void main() {
       ) async {
         final web = await standAtTryIt(tester);
 
-        web.shown.tell(const PageNewPage());
+        web.shown.tell(const PageKey(SiteKey.newPage));
         await letPageSettle(tester);
 
         expect(find.byType(PagePane), findsNothing);
@@ -791,16 +793,21 @@ void main() {
       },
     );
 
-    testWidgets('when its Pages door is clicked, '
-        'then the head of its list has +, its tip "New page · Ctrl+T".', (
-      tester,
-    ) async {
-      await openPages(tester, const []);
+    testWidgets(
+      'when its Pages door is clicked and the pointer rests on + in the head of its list, '
+      'then its tip says New page, naming Ctrl+T.',
+      (tester) async {
+        await openPages(tester, const []);
+        await goThrough(tester, PanelKind.pages);
 
-      await goThrough(tester, PanelKind.pages);
+        await restOn(tester, plusInPages);
 
-      expect(plusInPages, findsOneWidget);
-    });
+        expect(
+          tipSays(plusInPages, 'New page', keys: 'Ctrl+T'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when its Pages door is clicked and + in the head of its list clicked, '

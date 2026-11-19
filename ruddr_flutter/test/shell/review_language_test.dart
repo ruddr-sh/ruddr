@@ -502,6 +502,28 @@ void main() {
       );
 
       testWidgets(
+        'when the pointer rests on watch on line 12 for the app’s hover delay, '
+        'then what shows under it ends naming F12 for its definition.',
+        (tester) async {
+          await openPicker(tester, backend);
+
+          final mouse = await restOnWord(tester, line12, 'watch');
+          await tester.pump(Motion.hoverDelay);
+          await letPageSettle(tester);
+          final named = find
+              .descendant(
+                of: theHover,
+                matching: find.text('Its definition (F12)'),
+              )
+              .evaluate()
+              .length;
+          await mouse.removePointer();
+
+          expect(named, 1);
+        },
+      );
+
+      testWidgets(
         'when the pointer rests on watch on line 12 until what its language says shows, then moves off the code, '
         'then that goes.',
         (tester) async {

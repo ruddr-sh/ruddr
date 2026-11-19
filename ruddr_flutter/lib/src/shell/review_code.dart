@@ -21,9 +21,11 @@ import '../widgets/head_link.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart';
 import 'review_state.dart';
+import 'window_keys.dart' show Keys;
 
 // A review's code, drawn natively (review.md, *Built in Ruddr*; round 2 of
 // design page 4's `.cd`): each line with its numbers and sign in the
@@ -1621,7 +1623,24 @@ class ReviewHover extends StatelessWidget {
           // scrolling.
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: MessageText(text),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MessageText(text),
+                // F12 opens its definition, as Ctrl+click does (A102;
+                // navigation.md, *Doors, menus and keys*, rule 5).
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Its definition (${keyName(Keys.definition)})',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2171,10 +2190,13 @@ class ReviewPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 2,
           children: [
-            IconButtonGhost(
-              glyph: Glyphs.back,
-              label: 'The change before',
-              onPressed: () => onStep(-1),
+            Tip(
+              tip: 'The change before',
+              child: IconButtonGhost(
+                glyph: Glyphs.back,
+                label: 'The change before',
+                onPressed: () => onStep(-1),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -2198,10 +2220,13 @@ class ReviewPill extends StatelessWidget {
                 ),
               ),
             ),
-            IconButtonGhost(
-              glyph: Glyphs.forward,
-              label: 'The change after',
-              onPressed: () => onStep(1),
+            Tip(
+              tip: 'The change after',
+              child: IconButtonGhost(
+                glyph: Glyphs.forward,
+                label: 'The change after',
+                onPressed: () => onStep(1),
+              ),
             ),
             Container(
               width: 1,
@@ -2209,19 +2234,23 @@ class ReviewPill extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 4),
               color: palette.line2,
             ),
-            if (compact)
-              IconButtonGhost(
-                glyph: Glyphs.check,
-                label: 'Mark and go to the next',
-                color: palette.accent,
-                onPressed: onMarkAndGo,
-              )
-            else
-              Button(
-                label: 'Mark and go to the next',
-                look: ButtonLook.primary,
-                onPressed: onMarkAndGo,
-              ),
+            // Its tip names Space, which does it from the code (A112).
+            Tip(
+              tip: 'Mark and go to the next',
+              keys: Keys.markAndGo,
+              child: compact
+                  ? IconButtonGhost(
+                      glyph: Glyphs.check,
+                      label: 'Mark and go to the next',
+                      color: palette.accent,
+                      onPressed: onMarkAndGo,
+                    )
+                  : Button(
+                      label: 'Mark and go to the next',
+                      look: ButtonLook.primary,
+                      onPressed: onMarkAndGo,
+                    ),
+            ),
           ],
         ),
       ),

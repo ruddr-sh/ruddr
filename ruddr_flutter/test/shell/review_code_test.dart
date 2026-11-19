@@ -11,6 +11,8 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
+import '../support/keys.dart';
+import '../support/threads.dart' show iconNamed, restOn;
 
 // A review given the window (A101; review.md, *Round 2: Ruddr's own*;
 // round 2's chain state, a file in place of a chain): its list at the
@@ -338,6 +340,42 @@ void main() {
         (pill: pillOf(tester), front: lineRowOf(tester, keepFirst).front),
         (pill: '2 of 2', front: true),
       );
+    });
+
+    testWidgets('when the pointer rests on Mark and go to the next, '
+        'then its tip says so, naming Space.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      final mark = find.widgetWithText(Button, 'Mark and go to the next');
+
+      await restOn(tester, mark);
+
+      expect(
+        tipSays(mark, 'Mark and go to the next', keys: 'Space'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets("when the pointer rests on the pill's ‹, "
+        'then its tip says The change before.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      final before = inReview(iconNamed('The change before'));
+
+      await restOn(tester, before);
+
+      expect(tipSays(before, 'The change before'), findsOneWidget);
+    });
+
+    testWidgets("when the pointer rests on the pill's ›, "
+        'then its tip says The change after.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      final after = inReview(iconNamed('The change after'));
+
+      await restOn(tester, after);
+
+      expect(tipSays(after, 'The change after'), findsOneWidget);
     });
 
     testWidgets('when Mark and go to the next is clicked, '

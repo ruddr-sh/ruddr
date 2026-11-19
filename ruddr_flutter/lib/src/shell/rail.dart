@@ -18,6 +18,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart';
 import 'bring_in.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
@@ -33,6 +34,7 @@ import 'roles_view.dart';
 import 'whats_new.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
+import 'window_keys.dart' show Keys;
 
 /// The rail: its header, with its two views, Chats and Projects, and + for a
 /// new chat (the bell and the filter come with what backs them), which a
@@ -120,11 +122,15 @@ class PlusMenu extends HookConsumerWidget {
     final teaming = useState(0);
     final projecting = useState(0);
     final plus = Popover(
-      anchor: (context, toggle) => IconButtonGhost(
-        glyph: Glyphs.plus,
-        label: 'New',
-        small: small,
-        onPressed: toggle,
+      anchor: (context, toggle) => Tip(
+        tip: 'New',
+        keys: Keys.newChat,
+        child: IconButtonGhost(
+          glyph: Glyphs.plus,
+          label: 'New',
+          small: small,
+          onPressed: toggle,
+        ),
       ),
       panel: (context, close) => MenuPanel(
         width: 300,
@@ -133,6 +139,7 @@ class PlusMenu extends HookConsumerWidget {
             glyph: Glyphs.plus,
             label: 'New chat',
             detail: 'A new session with or without a role',
+            keys: Keys.newChat,
             onTap: () {
               close();
               ref.read(newChatProvider.notifier).open();

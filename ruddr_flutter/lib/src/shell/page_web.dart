@@ -66,10 +66,13 @@ final class PageNoteClick extends PageEvent {
   final String? question;
 }
 
-/// Ctrl+T was pressed in the page, which asks for a new page as anywhere
-/// in its chat (live.md, *A new page*; A109).
-final class PageNewPage extends PageEvent {
-  const PageNewPage();
+/// One of the window's keys was pressed in the page, which hands it on, as
+/// Ctrl+T, which asks for a new page as anywhere in its chat (live.md, *A
+/// new page*; A109), or Escape the page left ([handedKeys]).
+final class PageKey extends PageEvent {
+  const PageKey(this.key);
+
+  final SiteKey key;
 }
 
 /// The page went to [address], as its own links and tabs take it.
@@ -379,11 +382,35 @@ final class SiteAt {
   int get hashCode => Object.hash(url, canBack, canForward, title, icon);
 }
 
-/// A key the page's head answers, pressed while the page has the focus
-/// (live.md, *Its head*): Ctrl+L for its address, Ctrl+W to close it,
-/// Ctrl+T for a new page (L119). The site's own view takes Alt+←, Alt+→
-/// and Ctrl+R itself.
-enum SiteKey { address, close, newPage }
+/// A key the window answers, pressed while a page's own view has the focus,
+/// which hands it on ([handedKeys]): a live page's head's (live.md, *Its
+/// head*), Ctrl+L for its address and Ctrl+W to close it; and those that
+/// reach the app from inside any page's view (navigation.md, *Doors, menus
+/// and keys*, rule 5): Ctrl+T for a new page (L119, A109), Escape once the
+/// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
+/// rename, and Ctrl+1 to 3 for the chat's doors. The site's own view takes
+/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps Ctrl+F.
+enum SiteKey {
+  address('l'),
+  close('w'),
+  newPage('t'),
+  escape('escape'),
+  newNote('note'),
+  newChat('n'),
+  rename('f2'),
+  pages('1'),
+  decisions('2'),
+  threads('3');
+
+  const SiteKey(this.code);
+
+  /// What the page's script hands the app for it.
+  final String code;
+
+  /// The key the page's script handed the app as [code]; null for none.
+  static SiteKey? of(Object? code) =>
+      values.where((key) => key.code == code).firstOrNull;
+}
 
 /// What shows a web page by its address in the panel (decisions.md, *Any
 /// page by its address*): the site's own page, its own ways working, its
@@ -779,12 +806,17 @@ class _WebSurface implements PageSurface {
       ),
     );
     on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
-    // Ctrl+T, which the script hands the app as a site's page does.
+    // The window's keys, which the script hands the app as a site's page
+    // does, but a live page's head's own.
     controller.addJavaScriptHandler(
       handlerName: siteKeysHandler,
       callback: (args) {
-        if (args.firstOrNull == 't' && !_events.isClosed) {
-          _events.add(const PageNewPage());
+        final key = SiteKey.of(args.firstOrNull);
+        if (key != null &&
+            key != SiteKey.address &&
+            key != SiteKey.close &&
+            !_events.isClosed) {
+          _events.add(PageKey(key));
         }
         return null;
       },
@@ -994,12 +1026,7 @@ class _WebSite implements SiteSurface {
     controller.addJavaScriptHandler(
       handlerName: siteKeysHandler,
       callback: (arguments) {
-        final key = switch (arguments.firstOrNull) {
-          'l' => SiteKey.address,
-          'w' => SiteKey.close,
-          't' => SiteKey.newPage,
-          _ => null,
-        };
+        final key = SiteKey.of(arguments.firstOrNull);
         if (key != null && !_keys.isClosed) _keys.add(key);
         return null;
       },
@@ -1179,19 +1206,62 @@ class _WebSite implements SiteSurface {
 /// The handler the head's keys come to, from [siteKeys].
 const siteKeysHandler = 'ruddrKey';
 
-/// What a site's page runs for the head's keys (live.md, *Its head*):
-/// Ctrl+L, Ctrl+W and Ctrl+T, which WebView2 leaves to the page, go to the
-/// app instead, and nothing else of the page's changes.
-const siteKeys =
+/// What a site's page runs for the window's keys ([handedKeys]), the head's
+/// Ctrl+L and Ctrl+W among them (live.md, *Its head*), and nothing else of
+/// the page's changes.
+final siteKeys = handedKeys(head: true);
+
+/// What a page's view runs to hand the window its keys (navigation.md,
+/// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
+/// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and F2,
+/// which WebView2 leaves to the page, and with the live page's [head] its
+/// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them.
+/// Escape goes to the app only once the page leaves it: no handler of the
+/// page's prevented its keydown, and no dialog of the page's closed on it,
+/// so that a site's own dialog still closes on Escape, and only that.
+String handedKeys({required bool head}) =>
     '''
-addEventListener('keydown', (e) => {
-  if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
-  const key = e.key.toLowerCase();
-  if (key !== 'l' && key !== 'w' && key !== 't') return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  try { window.flutter_inappwebview.callHandler('$siteKeysHandler', key); } catch (_) {}
-}, true);
+(() => {
+  if (window.__ruddrKeys) return;
+  window.__ruddrKeys = true;
+  const hand = (key) => {
+    try { window.flutter_inappwebview.callHandler('$siteKeysHandler', key); } catch (_) {}
+  };
+  const ctrl = ${jsonEncode([
+      'n',
+      't',
+      '1',
+      '2',
+      '3',
+      if (head) ...['l', 'w'],
+    ])};
+  const keyOf = (e) => {
+    if (e.altKey || e.metaKey) return null;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.ctrlKey && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;
+    if (e.ctrlKey) return ctrl.includes(key) ? key : null;
+    if (e.shiftKey) return null;
+    return key === 'F2' ? '${SiteKey.rename.code}' : null;
+  };
+  addEventListener('keydown', (e) => {
+    const key = keyOf(e);
+    if (key === null) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    hand(key);
+  }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    let closed = false;
+    const cancel = () => { closed = true; };
+    addEventListener('cancel', cancel, true);
+    // Once every handler of the page's had it, and its dialog's close ran.
+    setTimeout(() => {
+      removeEventListener('cancel', cancel, true);
+      if (!e.defaultPrevented && !closed) hand('${SiteKey.escape.code}');
+    });
+  }, true);
+})();
 ''';
 
 /// Where the site's icon is: the one the page names, or the one sites keep

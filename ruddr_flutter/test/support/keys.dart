@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// The window's keys and the tips that name them (navigation.md, *Doors,
+// menus and keys*): pressing a key as a keyboard does, and reading a
+// control's tip as it shows.
+
+/// Presses [key] where the keys are, Ctrl, Shift and Alt held down first
+/// when asked, and let go after it.
+Future<void> pressKey(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  bool ctrl = false,
+  bool shift = false,
+  bool alt = false,
+}) async {
+  final held = [
+    if (ctrl) LogicalKeyboardKey.controlLeft,
+    if (shift) LogicalKeyboardKey.shiftLeft,
+    if (alt) LogicalKeyboardKey.altLeft,
+  ];
+  for (final each in held) {
+    await tester.sendKeyDownEvent(each);
+  }
+  await tester.sendKeyEvent(key);
+  for (final each in held.reversed) {
+    await tester.sendKeyUpEvent(each);
+  }
+}
+
+/// [control]'s tip, its own or the nearest over it, showing as it reads:
+/// its words [tip], then the [keys] it names, for none its words alone.
+/// What the room between them is drawn with reads as one placeholder.
+Finder tipSays(Finder control, String tip, {String? keys}) => find.descendant(
+  of: find
+      .ancestor(of: control, matching: find.byType(Tooltip), matchRoot: true)
+      .first,
+  matching: find.text(keys == null ? tip : '$tip\u{FFFC}$keys'),
+);
+
+/// What shows the tip [tip], whatever keys it names.
+Finder tipped(String tip) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Tooltip &&
+      (widget.message == tip ||
+          ((widget.richMessage as TextSpan?)?.children?.first as TextSpan?)
+                  ?.text ==
+              tip),
+);

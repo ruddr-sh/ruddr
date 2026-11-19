@@ -18,10 +18,12 @@ import '../shell/news.dart';
 import '../shell/pages_state.dart';
 import '../shell/pause.dart';
 import '../shell/phone_decision.dart';
+import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/pointer_gate.dart';
@@ -452,6 +454,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 ),
               ),
             ),
+            // A desktop window as narrow as the phone's frame keeps the note
+            // dialog, which Ctrl+Shift+N opens at the window's bottom right
+            // with no button for it (navigation.md, *Doors, menus and keys*,
+            // rule 5). The phone has none (shell.md, *A note from
+            // anywhere*).
+            if (!ref.watch(onPhoneProvider))
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: QuickNoteCorner(
+                  anchor: (context, open, toggle) => const SizedBox.shrink(),
+                ),
+              ),
           ],
         ),
       ),

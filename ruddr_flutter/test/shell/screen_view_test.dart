@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/keys.dart';
+import '../support/threads.dart' show restOn;
 
 /// Finds [text] in the screen view.
 Finder inScreenView(String text) =>
@@ -448,7 +450,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s screen open, '
-      'when you tap Copy hc attach, '
+      'when you tap its copy icon, '
       'then the command to attach to its agent is copied.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -481,10 +483,42 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await openScreen(tester);
 
-    await tester.tap(inScreenView('Copy hc attach'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ScreenView),
+        matching: find.bySemanticsLabel('Copy hc attach'),
+      ),
+    );
     await tester.pump();
 
     expect(copied, 'hc attach t7');
+  });
+
+  testWidgets('Given Retry fix\'s screen open on the desktop, '
+      'when the pointer rests on its copy icon, '
+      'then its tip says Copy hc attach.', (tester) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    final start = clock.now();
+    await pumpApp(
+      tester,
+      backend: backend,
+      clock: Clock(
+        () => FailedState.drawnAt.add(clock.now().difference(start)),
+      ),
+    );
+    await showChat(tester, ChatState.retryFix.id);
+    await openScreen(tester);
+    final copy = find.descendant(
+      of: find.byType(ScreenView),
+      matching: find.bySemanticsLabel('Copy hc attach'),
+    );
+
+    await restOn(tester, copy);
+
+    expect(tipSays(copy, 'Copy hc attach'), findsOneWidget);
   });
 
   testWidgets('Given Retry fix open at its card, '

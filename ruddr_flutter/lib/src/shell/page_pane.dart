@@ -72,7 +72,7 @@ import 'side_widths.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 import 'warm_chat.dart';
-import 'web_page_pane.dart' show askNewPageHere;
+import 'window_keys.dart' show windowKey, windowKeysWork;
 import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/unselected.dart';
@@ -604,10 +604,12 @@ class _PagePaneState extends ConsumerState<PagePane>
         _compose(event);
       case PageNoteClick():
         break;
-      // Ctrl+T in the page asks for a new page, as anywhere in its chat on
-      // the desktop (live.md, *A new page*).
-      case PageNewPage():
-        if (!_phone) askNewPageHere(ref);
+      // The window's keys, pressed in the page, do what they do anywhere in
+      // its chat on the desktop, in a window narrowed to the phone's frame
+      // too, as Ctrl+T asks for a new page (live.md, *A new page*;
+      // navigation.md, *Doors, menus and keys*, rule 5).
+      case PageKey(:final key):
+        if (windowKeysWork(context, ref)) windowKey(ref, key);
       case PageRect(:final rect, :final viewport):
         setState(() {
           if (rect != null) _at = rect;

@@ -14,6 +14,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'new_chat_test.dart' as fresh;
 import 'queue_test.dart' as queue;
+import '../support/keys.dart';
 
 /// The field that renames the open chat.
 final nameField = find.descendant(
@@ -750,24 +751,21 @@ void main() {
 
   testWidgets('Given Search open on the desktop, '
       'when the pointer rests on its name, '
-      'then its tip says Rename.', (tester) async {
+      'then its tip says Rename, naming F2.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await queue.showChat(tester, ChatState.search.id);
+    final name = find.descendant(
+      of: find.byType(ChatName),
+      matching: find.text('Search'),
+    );
 
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(pointer.removePointer);
     await pointer.addPointer(location: Offset.zero);
-    await pointer.moveTo(
-      tester.getCenter(
-        find.descendant(
-          of: find.byType(ChatName),
-          matching: find.text('Search'),
-        ),
-      ),
-    );
+    await pointer.moveTo(tester.getCenter(name));
     await settle(tester);
 
-    expect(find.text('Rename'), findsOneWidget);
+    expect(tipSays(name, 'Rename', keys: 'F2'), findsOneWidget);
   });
 
   testWidgets('Given a chat its agent has not titled yet, '

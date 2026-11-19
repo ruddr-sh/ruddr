@@ -21,6 +21,8 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/keys.dart';
+import '../support/threads.dart' show iconNamed, restOn;
 
 /// The colour [text] is drawn in, in the Machine panel.
 Color? colourIn(WidgetTester tester, String text) =>
@@ -166,6 +168,20 @@ void main() {
 
       expect(onBar(find.text('2d 15h')), findsOneWidget);
     });
+
+    testWidgets(
+      "when you click CPU and the pointer rests on the Machine panel's ✕, "
+      'then its tip says Close.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        final close = inMachinePanel(iconNamed('Close'));
+
+        await restOn(tester, close);
+
+        expect(tipSays(close, 'Close'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'when you click CPU, '

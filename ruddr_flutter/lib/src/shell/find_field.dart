@@ -11,9 +11,47 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/tip.dart';
+import 'side_panel.dart' show PanelWidths;
+import 'warm_chat.dart' show WarmScope;
+import 'window_keys.dart' show Keys;
 
 // The one Find (shell.md, *One Find*; L153): the Decisions view's field, at
-// the top of Decisions, Notes and Pages.
+// the top of Decisions, Notes and Pages, which Ctrl+F puts the cursor in
+// (navigation.md, *Keys for what's used most*; [FindKeys]).
+
+/// The Finds that show, for Ctrl+F (navigation.md, *Keys for what's used
+/// most*; doors/p1 A): each [FindField] joins as it shows, out of a warm
+/// chat, and leaves as it goes. Ctrl+F puts the cursor in the side panel's,
+/// else the one that joined last, of those that can take the keys: none
+/// under something that covers it.
+abstract final class FindKeys {
+  static final _shown = <({FocusNode focus, bool panel})>[];
+
+  /// Joins [focus], a Find's field's, the side panel's when [panel]; what
+  /// it returns leaves.
+  static VoidCallback join(FocusNode focus, {required bool panel}) {
+    final shown = (focus: focus, panel: panel);
+    _shown.add(shown);
+    return () => _shown.remove(shown);
+  }
+
+  /// Puts the cursor in the Find of the list showing; whether one shows.
+  static bool find() {
+    final latest = _shown.reversed.toList();
+    for (final shown in [
+      ...latest.where((shown) => shown.panel),
+      ...latest.where((shown) => !shown.panel),
+    ]) {
+      if (shown.focus.context == null || !shown.focus.canRequestFocus) {
+        continue;
+      }
+      shown.focus.requestFocus();
+      return true;
+    }
+    return false;
+  }
+}
 
 /// Find (the decisions page's `.dv-find`, and its find state, How it
 /// behaves 1): the glass and [hint] on the well, what you type looked for
@@ -72,6 +110,16 @@ class FindField extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final controller = useTextEditingController(text: text);
+    final focus = useFocusNode(debugLabel: 'Find');
+    // Ctrl+F reaches it while it shows, the side panel's first; a warm
+    // chat's, out of sight, never.
+    final warm = WarmScope.of(context) != null;
+    final panel = PanelWidths.of(context) != null;
+    useEffect(() => warm ? null : FindKeys.join(focus, panel: panel), [
+      focus,
+      warm,
+      panel,
+    ]);
     // What its place clears or sets elsewhere comes into the field.
     useEffect(() {
       if (controller.text != text) controller.text = text;
@@ -112,22 +160,30 @@ class FindField extends HookWidget {
         clear();
         return KeyEventResult.handled;
       },
-      child: Container(
-        height: 30,
-        constraints: BoxConstraints(
-          maxWidth: holder == null ? maxWidth : double.infinity,
-        ),
-        decoration: BoxDecoration(
-          color: palette.well,
-          borderRadius: BorderRadius.circular(Radii.control),
-        ),
-        child: LayoutBuilder(
-          builder: (context, room) => _parts(
-            room.maxWidth,
-            palette: palette,
-            controller: controller,
-            written: written,
-            clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+      // Its tip names Ctrl+F, which puts the cursor in it (navigation.md,
+      // *Keys for what's used most*).
+      child: Tip(
+        tip: 'Find',
+        keys: Keys.find,
+        excludeFromSemantics: true,
+        child: Container(
+          height: 30,
+          constraints: BoxConstraints(
+            maxWidth: holder == null ? maxWidth : double.infinity,
+          ),
+          decoration: BoxDecoration(
+            color: palette.well,
+            borderRadius: BorderRadius.circular(Radii.control),
+          ),
+          child: LayoutBuilder(
+            builder: (context, room) => _parts(
+              room.maxWidth,
+              palette: palette,
+              controller: controller,
+              focus: focus,
+              written: written,
+              clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+            ),
           ),
         ),
       ),
@@ -139,6 +195,7 @@ class FindField extends HookWidget {
     double width, {
     required Palette palette,
     required TextEditingController controller,
+    required FocusNode focus,
     required bool written,
     required Widget clear,
   }) {
@@ -163,6 +220,7 @@ class FindField extends HookWidget {
               type: MaterialType.transparency,
               child: TextField(
                 controller: controller,
+                focusNode: focus,
                 onChanged: onChanged,
                 maxLines: 1,
                 cursorColor: palette.ink,

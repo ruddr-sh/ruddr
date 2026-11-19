@@ -1014,6 +1014,28 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given Retry fix open in a desktop window as narrow as the phone's frame, "
+    'when Ctrl+Shift+N is pressed, '
+    'then the note dialog opens, its box holding the keys.',
+    (tester) async {
+      await startWith(tester, notesBackend(), chat: ChatState.retryFix.id);
+      setWindowSize(tester, const Size(500, 800));
+      await settle(tester);
+
+      await pressNewNote(tester);
+      await settle(tester);
+
+      expect(
+        (
+          dialog: noteDialog.evaluate().length,
+          keys: tester.widget<EditableText>(noteBox).focusNode.hasFocus,
+        ),
+        (dialog: 1, keys: true),
+      );
+    },
+  );
+
   group('Given the app on the phone,', () {
     testWidgets('when Ctrl+Shift+N is pressed, '
         'then no note dialog shows, and there is no note button.', (

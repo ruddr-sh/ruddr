@@ -7,6 +7,7 @@ import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/page_web.dart';
 import 'shell/window_frame.dart';
+import 'shell/window_keys.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
 import 'theme/sizes.dart';
@@ -47,19 +48,25 @@ class RuddrApp extends StatelessWidget {
 /// The frame of the window's form factor: the phone's, with Home, under the
 /// phone's width or height, which a phone turned sideways gets too, and the
 /// desktop's from both, with the calls over either. Android's bars over either take
-/// the theme's contrast.
-class _Frame extends StatelessWidget {
+/// the theme's contrast. The window's keys work wherever the focus is in
+/// either frame on the desktop, its status bar's and a window narrowed to
+/// the phone's included ([WindowKeys]; navigation.md, *Doors, menus and
+/// keys*, rule 5), and in the desktop's on an Android screen as big.
+class _Frame extends ConsumerWidget {
   const _Frame();
 
   @override
-  Widget build(BuildContext context) => SystemBars(
-    child: Calls(
-      child: switch (FormFactor.of(context)) {
-        FormFactor.phone => const PhoneShell(),
-        FormFactor.desktop => const Shell(),
-      },
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final frame = switch (FormFactor.of(context)) {
+      FormFactor.phone => const PhoneShell(),
+      FormFactor.desktop => const Shell(),
+    };
+    return SystemBars(
+      child: Calls(
+        child: windowKeysWork(context, ref) ? WindowKeys(child: frame) : frame,
+      ),
+    );
+  }
 }
 
 /// What the app holds over its frames: the form factor, from the window's

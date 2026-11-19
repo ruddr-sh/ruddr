@@ -1,3 +1,4 @@
+import 'copy_button.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -279,16 +281,16 @@ class ScreenView extends HookConsumerWidget {
                   ),
                   // For anything more, the agent's terminal in a terminal of
                   // your own.
+                  // The copy icon with its tip, as every Copy is
+                  // (navigation.md, *Doors, menus and keys*, rule 1).
                   if (chat.agentId case final agent?) ...[
                     const SizedBox(width: 8),
-                    Button(
-                      label: 'Copy hc attach',
-                      glyph: Glyphs.terminal,
-                      small: true,
-                      onPressed: () => unawaited(
-                        Clipboard.setData(
-                          ClipboardData(text: 'hc attach $agent'),
-                        ),
+                    Tip(
+                      tip: 'Copy hc attach',
+                      child: CopyButton(
+                        text: 'hc attach $agent',
+                        label: 'Copy hc attach',
+                        ghost: true,
                       ),
                     ),
                   ],

@@ -6,6 +6,7 @@ import 'dart:ui' show Color, Rect;
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
@@ -506,6 +507,8 @@ show();
     AgentPageView? view,
     List<Decision> questions = const [],
     List<ThreadItem> lines = const [],
+    Map<ChatId, List<ChatThread>> chatThreads = const {},
+    Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
     Clock? clock,
   }) => FakeBackend(
     chats: DecisionsPage.chats,
@@ -513,6 +516,8 @@ show();
     threads: {
       chat.id: [card, ...lines],
     },
+    chatThreads: chatThreads,
+    threadItems: threadItems,
     decisions: [...DecisionsPage.decisions, ...questions],
     decisionViews: {...DecisionsPage.views, p9.id: p9View, p10.id: p10View},
     pages: [row ?? page],

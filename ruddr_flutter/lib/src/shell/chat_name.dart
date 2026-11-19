@@ -10,9 +10,11 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart';
 import 'chat_menu.dart';
 import 'kept_choices.dart';
 import 'warm_chat.dart';
+import 'window_keys.dart' show Keys;
 
 /// [name] as the server keeps a chat's name: its runs of whitespace one
 /// space, and trimmed.
@@ -205,7 +207,7 @@ class NameInPlace extends HookWidget {
     );
     return FormFactor.of(context) == FormFactor.phone
         ? shown
-        : Tooltip(message: 'Rename', child: shown);
+        : Tip(tip: 'Rename', keys: Keys.rename, child: shown);
   }
 }
 

@@ -419,7 +419,7 @@ void main() {
         final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
         expect((pane.id, pane.onPage), (PagesPage.p9.id, true));
         expect(
-          inMargin(find.bySemanticsLabel('Back to the threads')),
+          inMargin(find.bySemanticsLabel('Back to Threads')),
           findsOneWidget,
         );
       });

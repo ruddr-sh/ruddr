@@ -237,12 +237,37 @@ void main() {
         groundColour(tester, 'And the same in dark theme.'),
         dimmed(Palette.light.me),
       );
-      expect(find.textContaining('Queued · '), findsOneWidget);
+      expect(queuedLineWords, findsOneWidget);
       expect(
         tester.getRect(find.text('Interrupt and send')).top,
         greaterThanOrEqualTo(bubble.bottom),
       );
     });
+
+    testWidgets(
+      'when you send a message on the desktop, '
+      'then the line under it reads Queued (↑ to edit) · Interrupt and send (Ctrl+Enter).',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await sendFromComposer(tester, 'And the same in dark theme.');
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        // Interrupt and send, a link, stands in the line as one placeholder.
+        expect(
+          find.text('Queued (↑ to edit) · \u{FFFC} (Ctrl+Enter)'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when you send a message, the agent goes on, and you open its run from the line of what it does now, '
@@ -341,7 +366,7 @@ void main() {
 
     await showChat(tester, ChatState.designPages.id);
 
-    expect(find.textContaining('Queued · '), findsOneWidget);
+    expect(queuedLineWords, findsOneWidget);
     expect(
       bubbleRect(tester, 'And the same in dark theme.').top,
       greaterThan(bubbleRect(tester, 'Draw the Projects view.').bottom),

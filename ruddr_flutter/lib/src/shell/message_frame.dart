@@ -1,10 +1,12 @@
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/glyph.dart';
+import '../widgets/tip.dart';
 import 'copy_button.dart';
 
 /// What a message in the thread draws past the edges of its piece, whose fold
@@ -15,10 +17,10 @@ import 'copy_button.dart';
 /// Its Copy shows on the desktop while the pointer is over the message or
 /// over the Copy, and on the phone once a tap marks the message, until a tap
 /// anywhere else; a scroll keeps it. The message inside tells it of the
-/// pointer and the tap through [MessageFrame.of], leads its Copy from where
-/// it draws its time ([MessageFrameState.time]), and keys what the mark goes
-/// around ([MessageFrameState.marks]). Its code blocks show their own Copy
-/// with it ([CopyShown]).
+/// pointer and the tap through [MessageFrame.of], keys where it draws its
+/// time, which its Copy stands beside ([MessageFrameState.time]), and keys
+/// what the mark goes around ([MessageFrameState.marks]). Its code blocks
+/// show their own Copy with it ([CopyShown]).
 class MessageFrame extends StatefulWidget {
   const MessageFrame({
     super.key,
@@ -60,8 +62,9 @@ class MessageFrame extends StatefulWidget {
 
 class MessageFrameState extends State<MessageFrame>
     with SingleTickerProviderStateMixin {
-  /// Where the message draws its time, which its Copy floats beside.
-  final time = LayerLink();
+  /// What the message draws its time in, which its Copy stands beside,
+  /// found from its key as [marks] is.
+  final time = GlobalKey();
 
   /// What a tap's mark goes around: the agent's words, or your bubble.
   final marks = GlobalKey();
@@ -151,32 +154,35 @@ class MessageFrameState extends State<MessageFrame>
             Positioned(
               left: 0,
               top: 0,
-              child: CompositedTransformFollower(
-                link: time,
-                targetAnchor: yours
-                    ? Alignment.centerLeft
-                    : Alignment.centerRight,
-                followerAnchor: yours
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
+              // In the frame, which the thread cuts as it cuts the message,
+              // and where its buttons show their tips (A112).
+              child: _Beside(
+                anchor: time,
+                anchorAt: yours ? Alignment.centerLeft : Alignment.centerRight,
+                childAt: yours ? Alignment.centerRight : Alignment.centerLeft,
                 offset: Offset(yours ? -_apart : _apart, 0),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: phone ? 6 : 2,
                   children: [
-                    CopyButton(
-                      text: widget.text,
-                      label: 'Copy',
-                      shown: copying,
-                      chip: phone,
-                      group: this,
-                      ground: widget.copyGround,
-                      onHover: (over) => setState(() => _overCopy = over),
+                    Tip(
+                      tip: 'Copy',
+                      excludeFromSemantics: true,
+                      child: CopyButton(
+                        text: widget.text,
+                        label: 'Copy',
+                        shown: copying,
+                        chip: phone,
+                        group: this,
+                        ground: widget.copyGround,
+                        onHover: (over) => setState(() => _overCopy = over),
+                      ),
                     ),
                     if (widget.onReply case final reply?)
-                      _tipped(
-                        phone,
-                        CopyButton.action(
+                      Tip(
+                        tip: 'Reply in thread',
+                        excludeFromSemantics: true,
+                        child: CopyButton.action(
                           glyph: Glyphs.thread,
                           label: 'Reply in thread',
                           onPressed: reply,
@@ -199,9 +205,6 @@ class MessageFrameState extends State<MessageFrame>
   /// [button] with its tip on the desktop, as an item's actions have
   /// (shell.md, *An item's actions are icons*); the phone's chip says its
   /// word.
-  static Widget _tipped(bool phone, Widget button) =>
-      phone ? button : Tooltip(message: 'Reply in thread', child: button);
-
   /// How far its Copy floats from its time (the chat page's `.cpy`, past the
   /// time's own room).
   static const _apart = 4.0;
@@ -219,6 +222,126 @@ class _Scope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_Scope oldWidget) => marked != oldWidget.marked;
+}
+
+/// Its child at its own size, stood beside what [anchor] keys, wherever the
+/// frame it stands at the top left of draws that: the point [childAt] of it
+/// at the point [anchorAt] of the keyed piece, moved by [offset], as Copy
+/// stands beside its message's time. With nothing keyed, it stands at the
+/// frame's top left.
+///
+/// It finds the piece from its key as the tap's mark does ([TapMark]), as
+/// it paints, once everything has its place; but where the mark only
+/// paints, this places a child that takes clicks and shows tips, so it
+/// stands it there for its hits and its transform too. A
+/// [CompositedTransformFollower] did this before A112, but no tip can show
+/// under one: a tip's overlay can't reckon its place through it.
+class _Beside extends SingleChildRenderObjectWidget {
+  const _Beside({
+    required this.anchor,
+    required this.anchorAt,
+    required this.childAt,
+    required this.offset,
+    required Widget super.child,
+  });
+
+  final GlobalKey anchor;
+  final Alignment anchorAt;
+  final Alignment childAt;
+  final Offset offset;
+
+  @override
+  _RenderBeside createRenderObject(BuildContext context) =>
+      _RenderBeside(anchor, anchorAt, childAt, offset);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBeside render) => render
+    ..anchor = anchor
+    ..anchorAt = anchorAt
+    ..childAt = childAt
+    ..offset = offset;
+}
+
+class _RenderBeside extends RenderProxyBox {
+  _RenderBeside(this._anchor, this._anchorAt, this._childAt, this._offset);
+
+  GlobalKey _anchor;
+  set anchor(GlobalKey value) {
+    if (value == _anchor) return;
+    _anchor = value;
+    markNeedsPaint();
+  }
+
+  Alignment _anchorAt;
+  set anchorAt(Alignment value) {
+    if (value == _anchorAt) return;
+    _anchorAt = value;
+    markNeedsPaint();
+  }
+
+  Alignment _childAt;
+  set childAt(Alignment value) {
+    if (value == _childAt) return;
+    _childAt = value;
+    markNeedsPaint();
+  }
+
+  Offset _offset;
+  set offset(Offset value) {
+    if (value == _offset) return;
+    _offset = value;
+    markNeedsPaint();
+  }
+
+  /// Where its child stands, from its own top left, as it last painted.
+  Offset _at = Offset.zero;
+
+  /// Where its child stands beside the keyed piece, as it is drawn now.
+  Offset _place(RenderBox child) {
+    final piece = _anchor.currentContext?.findRenderObject();
+    if (piece is! RenderBox || !piece.attached || !piece.hasSize) {
+      return Offset.zero;
+    }
+    final rect = MatrixUtils.transformRect(
+      piece.getTransformTo(this),
+      Offset.zero & piece.size,
+    );
+    return rect.topLeft +
+        _anchorAt.alongSize(rect.size) -
+        _childAt.alongSize(child.size) +
+        _offset;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    _at = _place(child);
+    context.paintChild(child, offset + _at);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translateByDouble(_at.dx, _at.dy, 0, 1);
+
+  // Its child stands outside its own box, so a hit is its child's alone.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!hitTestChildren(result, position: position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: _at,
+      position: position,
+      hitTest: (result, position) => child.hitTest(result, position: position),
+    );
+  }
 }
 
 /// A tap's mark (the chat page's `.tapped`), under a message: a ring of the

@@ -20,6 +20,9 @@ import 'from_agents_test.dart' show foldOf;
 import 'new_chat_test.dart' as fresh;
 import 'projects_rail_test.dart' show viewLink;
 import 'queue_test.dart' as queue;
+import 'package:flutter/material.dart' show Tooltip;
+import '../support/keys.dart';
+import '../support/threads.dart' show restOn;
 
 /// The list's row of [chat].
 Finder rowOf(ChatId chat) => find.byWidgetPredicate(
@@ -178,6 +181,21 @@ final workingImplementer = TeamState.implementer.copyWith(
 );
 
 void main() {
+  testWidgets('Given Search open with its team, '
+      'when the pointer rests on Team in its header, '
+      'then its tip says Team.', (tester) async {
+    await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+    await queue.showChat(tester, TeamState.search.id);
+    final team = find.descendant(
+      of: find.byType(TeamButton),
+      matching: find.byType(Tooltip),
+    );
+
+    await restOn(tester, team);
+
+    expect(tipSays(team, 'Team'), findsOneWidget);
+  });
+
   testWidgets("Given the team state's chats, "
       'when the window opens, '
       'then the list has a row for each chat but the members.', (tester) async {

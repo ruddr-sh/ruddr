@@ -9,6 +9,8 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
+import '../support/keys.dart';
+import '../support/threads.dart' show iconNamed, restOn;
 
 // Docked beside the chat, at a panel's width, a review shows its list
 // alone, a pick opening its code there, ‹ or Escape going back to the list
@@ -81,6 +83,28 @@ void main() {
         (list: 0, code: 1, back: 1),
       );
     });
+
+    testWidgets(
+      "when the picker is clicked, a note started on line 42, and the pointer rests on the pill's ✓, "
+      'then its tip says Mark and go to the next, naming Space.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewDocked(tester);
+        await tester.tap(pickerRow);
+        await letPageSettle(tester);
+        // The margin beside the code leaves the pill too narrow for words.
+        await startNoteOn42(tester);
+        await letPageSettle(tester);
+        final mark = inReview(iconNamed('Mark and go to the next'));
+
+        await restOn(tester, mark);
+
+        expect(
+          tipSays(mark, 'Mark and go to the next', keys: 'Space'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('when the picker is clicked, '
         'then midway its code is fading in over the list fading out.', (

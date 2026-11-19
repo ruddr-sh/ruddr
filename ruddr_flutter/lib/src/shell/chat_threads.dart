@@ -31,6 +31,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'composer.dart';
@@ -205,6 +206,26 @@ String titleOf(WidgetRef ref, ChatId chat, ChatThread thread) =>
     ref.watch(keptTitlesProvider(chat).select((kept) => kept[thread.id])) ??
     thread.topic;
 
+/// Asks a thread's title to open as its field, as F2 does while the panel
+/// shows it open (navigation.md, *Keys for what's used most*): the thread,
+/// until its title takes the ask ([ThreadTitle]), as a chat's name takes
+/// Rename's ([renameAskProvider]).
+final threadRenameAskProvider =
+    NotifierProvider<ThreadRenameAsk, ChatThreadId?>(ThreadRenameAsk.new);
+
+class ThreadRenameAsk extends Notifier<ChatThreadId?> {
+  @override
+  ChatThreadId? build() => null;
+
+  /// Asks [thread]'s title to open as its field.
+  void ask(ChatThreadId thread) => state = thread;
+
+  /// [thread]'s title took the ask.
+  void taken(ChatThreadId thread) {
+    if (state == thread) state = null;
+  }
+}
+
 /// [thread]'s title, chat [chat]'s, in [style], which a click or a tap
 /// turns into a field in its place, as a chat's name does ([NameInPlace];
 /// threads.md, *A title that holds its first message whole stands
@@ -233,6 +254,8 @@ class ThreadTitle extends ConsumerWidget {
       style: style,
       onKeep: (typed) =>
           ref.read(keptTitlesProvider(chat).notifier).keep(id, typed),
+      asked: ref.watch(threadRenameAskProvider.select((ask) => ask == id)),
+      onAskTaken: () => ref.read(threadRenameAskProvider.notifier).taken(id),
     );
   }
 }
@@ -1805,16 +1828,19 @@ class ThreadWhole extends HookConsumerWidget {
                       ),
                     ),
                     Text(repliesLabel(thread), style: small),
+                    // ✓ with its tip, as on its card (navigation.md, *Doors,
+                    // menus and keys*, rule 1).
                     if (thread.open)
-                      Button(
-                        glyph: Glyphs.check,
-                        label: 'Resolve',
-                        look: ButtonLook.ghost,
-                        small: true,
-                        onPressed: () => unawaited(
-                          resolveThread(
-                            ProviderScope.containerOf(context, listen: false),
-                            thread.id,
+                      Tip(
+                        tip: 'Resolve',
+                        child: IconButtonGhost(
+                          glyph: Glyphs.check,
+                          label: 'Resolve',
+                          onPressed: () => unawaited(
+                            resolveThread(
+                              ProviderScope.containerOf(context, listen: false),
+                              thread.id,
+                            ),
                           ),
                         ),
                       )

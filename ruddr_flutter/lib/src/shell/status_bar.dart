@@ -20,6 +20,7 @@ import 'pause_all.dart';
 import 'quick_note.dart';
 import 'time.dart';
 import 'window_frame.dart';
+import 'window_keys.dart' show Keys;
 
 /// The status bar (shell.md, *The status bar*; the shell page's
 /// `.statusbar`): the window's last row, under the rail, the chat and the
@@ -133,7 +134,7 @@ class StatusBar extends HookConsumerWidget {
       anchor: (context, open, toggle) => Center(
         child: _Item(
           tip: 'New note',
-          keys: 'Ctrl+Shift+N',
+          keys: Keys.newNote,
           on: open,
           padding: 5,
           onTap: toggle,
@@ -275,7 +276,7 @@ class _Item extends HookWidget {
 
   /// The keys that do what it does, which its tip names after [tip], as the
   /// page draws the note button's (`.qtip`).
-  final String? keys;
+  final SingleActivator? keys;
 
   /// Whether it shows its ground as when hovered, as what it opened stands.
   final bool on;

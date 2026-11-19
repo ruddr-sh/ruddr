@@ -23,6 +23,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
+import '../widgets/tip.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
@@ -35,6 +36,7 @@ import 'save_template.dart';
 import 'status_bar.dart';
 import 'team.dart';
 import 'time.dart';
+import 'window_keys.dart' show Keys;
 
 // A chat's menu and what it does (agents.md, *A chat's menu*; design page
 // 17): New thread, Rename, Start fresh with its toast, Pause, Archive and
@@ -304,6 +306,7 @@ class ChatMenuPanel extends ConsumerWidget {
         MenuItem(
           glyph: Glyphs.rename,
           label: 'Rename',
+          keys: Keys.rename,
           onTap: then(() {
             // It shows the chat first, whose header's name takes the ask:
             // from its row, opening it, and from behind a project's view or
@@ -364,11 +367,14 @@ class ChatMenuButton extends HookWidget {
       children: [
         Popover(
           toEnd: true,
-          anchor: (context, toggle) => IconButtonGhost(
-            glyph: Glyphs.more,
-            label: 'More',
-            small: !appBar,
-            onPressed: toggle,
+          anchor: (context, toggle) => Tip(
+            tip: 'More',
+            child: IconButtonGhost(
+              glyph: Glyphs.more,
+              label: 'More',
+              small: !appBar,
+              onPressed: toggle,
+            ),
           ),
           panel: (context, close) => ChatMenuPanel(
             chat: chat,

@@ -78,8 +78,7 @@ Finder get p10Card => inPage(find.bySemanticsLabel(RegExp(r'^P10\b')));
 Finder get marginClose => inMargin(find.bySemanticsLabel('Back to the page'));
 
 /// The margin's ‹ Threads, over a question.
-Finder get backToCards =>
-    inMargin(find.bySemanticsLabel('Back to the threads'));
+Finder get backToCards => inMargin(find.bySemanticsLabel('Back to Threads'));
 
 /// The margin's ‹ and › over a question.
 Finder get questionBefore => inPage(find.byTooltip('The question before'));

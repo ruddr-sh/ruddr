@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:ruddr_flutter/src/shell/page_script.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart' show siteKeys;
 
 import 'captures.dart';
 
@@ -76,7 +77,8 @@ class Chromium {
   }
 
   /// Shows [html] in a tab of its own as the app shows an agent's page: the
-  /// app's script added before the page's own. The tab is [size] big in CSS
+  /// app's script added before the page's own; as it shows a [site]'s page,
+  /// the window's keys' alone ([siteKeys]). The tab is [size] big in CSS
   /// pixels, under the system's reduced motion when [reducedMotion] and its
   /// dark theme when [dark]. With [holdTimers], the page's timers run only
   /// as [ChromiumPage.elapse] passes their time, as a test's clock does.
@@ -86,6 +88,7 @@ class Chromium {
     bool dark = false,
     Size size = const Size(800, 600),
     bool holdTimers = false,
+    bool site = false,
   }) async {
     final created = await _devTools.send(
       'Target.createTarget',
@@ -127,7 +130,12 @@ class Chromium {
     await page._send(
       'Page.addScriptToEvaluateOnNewDocument',
       // One script, so that the held timers come first.
-      params: {'source': holdTimers ? '$_heldTimers\n$pageScript' : pageScript},
+      params: {
+        'source': [
+          if (holdTimers) _heldTimers,
+          site ? siteKeys : pageScript,
+        ].join('\n'),
+      },
     );
     final loaded = _devTools.events.firstWhere(
       (event) =>
@@ -337,9 +345,35 @@ class ChromiumPage {
     }
   }
 
-  /// The DevTools' bits for Alt and Ctrl among an event's modifiers.
+  /// Presses [key] as the page names it, as `Escape`, `F2` or `1`, by its
+  /// [code] and Windows' [keyCode], and lets it go, with Ctrl and Shift held
+  /// when asked.
+  Future<void> pressKey(
+    String key, {
+    required String code,
+    required int keyCode,
+    bool ctrl = false,
+    bool shift = false,
+  }) async {
+    for (final type in ['rawKeyDown', 'keyUp']) {
+      await _send(
+        'Input.dispatchKeyEvent',
+        params: {
+          'type': type,
+          'key': key,
+          'code': code,
+          'windowsVirtualKeyCode': keyCode,
+          'modifiers':
+              (ctrl ? _ctrlModifier : 0) | (shift ? _shiftModifier : 0),
+        },
+      );
+    }
+  }
+
+  /// The DevTools' bits for Alt, Ctrl and Shift among an event's modifiers.
   static const _altModifier = 1;
   static const _ctrlModifier = 2;
+  static const _shiftModifier = 8;
 
   /// Ctrl's key going down, as the DevTools send it.
   static const _ctrlKey = {

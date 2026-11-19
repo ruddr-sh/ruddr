@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
@@ -18,6 +20,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import 'formatted_bubble_test.dart' show rangeOf;
 import 'team_lines_test.dart' show clipboardOf;
+import 'thread_view_test.dart' show messages;
 
 /// The first words of the agent's answer, and of your question, in Search's
 /// formatted thread.
@@ -437,6 +440,56 @@ void main() {
       expect(copied, ['Taps to search A B\nPhone 2 1\nDesktop 1 1\n']);
     });
   });
+
+  testWidgets(
+    'Given Search open on its formatted thread after 12 messages of yours, in a desktop window 600 points tall, '
+    "when the pointer rests over the agent's message and the wheel turns the thread up under it, "
+    'then its Copy still sits after its time, on its line, inside the thread.',
+    (tester) async {
+      setWindowSize(tester, const Size(1280, 600));
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {
+            ChatState.search.id: [...messages(12), ...FormattedState.thread],
+          },
+        ),
+        frame: FakeFrame(),
+      );
+      await showChat(tester, ChatState.search.id);
+      final mouse = await aMouse(tester);
+      // Low on what shows of it, so that it stays under the pointer as
+      // the thread moves down.
+      final message = tester.getRect(messageHolding(answerOpens));
+      final thread = tester.getRect(find.byType(ThreadView));
+      final over = Offset(
+        message.center.dx,
+        math.min(message.bottom, thread.bottom) - 20,
+      );
+      await mouse.moveTo(over);
+      await settle(tester);
+      final before = tester.getRect(timeOf(answerOpens, '14:41'));
+
+      await turnWheel(tester, over, -60);
+      await settle(tester);
+
+      final time = tester.getRect(timeOf(answerOpens, '14:41'));
+      final copy = tester.getRect(copyOf(answerOpens));
+      expect(
+        (
+          moved: time.top > before.top,
+          shown: copyShown(tester, copyOf(answerOpens)),
+          after: copy.left > time.right,
+          level: (copy.center.dy - time.center.dy).abs() < .5,
+          inside:
+              thread.contains(copy.topLeft) &&
+              thread.contains(copy.bottomRight),
+        ),
+        (moved: true, shown: 1.0, after: true, level: true, inside: true),
+      );
+    },
+  );
 
   group('Given Search open on its formatted thread on the phone,', () {
     late FakeBackend backend;

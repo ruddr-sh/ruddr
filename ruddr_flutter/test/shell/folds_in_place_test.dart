@@ -51,7 +51,7 @@ double queuedShown(WidgetTester tester) => tester
     .getSize(
       find
           .ancestor(
-            of: find.textContaining('Queued · '),
+            of: queuedLineWords,
             matching: find.bySubtype<SizeTransition>(),
           )
           .first,
@@ -103,7 +103,7 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      expect(find.textContaining('Queued · '), findsNothing);
+      expect(queuedLineWords, findsNothing);
     });
 
     testWidgets('when the agent takes it, '

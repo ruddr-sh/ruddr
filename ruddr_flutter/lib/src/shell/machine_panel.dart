@@ -10,6 +10,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart';
 import 'machine_state.dart';
 import 'time.dart';
 import 'read_selection.dart';
@@ -220,7 +221,14 @@ class _Head extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          IconButtonGhost(glyph: Glyphs.x, label: 'Close', onPressed: onClose),
+          Tip(
+            tip: 'Close',
+            child: IconButtonGhost(
+              glyph: Glyphs.x,
+              label: 'Close',
+              onPressed: onClose,
+            ),
+          ),
         ],
       ),
     );

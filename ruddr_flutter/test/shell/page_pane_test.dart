@@ -860,7 +860,7 @@ void main() {
             greaterThanOrEqualTo(tester.getTopRight(thePage).dx),
           );
           expect(
-            inMargin(find.bySemanticsLabel('Back to the threads')),
+            inMargin(find.bySemanticsLabel('Back to Threads')),
             findsOneWidget,
           );
         },

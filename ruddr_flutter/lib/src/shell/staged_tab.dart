@@ -13,10 +13,12 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import 'composer.dart';
 import 'message_text.dart';
 import 'staged.dart';
 import 'time.dart';
+import 'window_keys.dart' show Keys;
 
 /// What's staged in [chat] (design page 22's `.stk`; chat.md, *Stage a
 /// message, send another, bring it back*): a tab on the composer's top
@@ -233,11 +235,12 @@ class StagedList extends HookConsumerWidget {
         // below glide up, and one staged meanwhile opens in (motion.md).
         GlideColumn(
           children: [
-            for (final each in staged)
+            for (final (index, each) in staged.indexed)
               _StagedRow(
                 key: ValueKey(notifier.shownKey(each)),
                 chat: chat,
                 staged: each,
+                newest: index == 0,
                 close: close,
               ),
           ],
@@ -255,11 +258,17 @@ class _StagedRow extends HookConsumerWidget {
     super.key,
     required this.chat,
     required this.staged,
+    this.newest = false,
     required this.close,
   });
 
   final ChatId chat;
   final Staged staged;
+
+  /// Whether it is the newest, which Ctrl+S with nothing written brings
+  /// back, as its Bring it back's tip names (navigation.md, *Doors, menus
+  /// and keys*, rule 5).
+  final bool newest;
   final VoidCallback close;
 
   @override
@@ -279,6 +288,7 @@ class _StagedRow extends HookConsumerWidget {
       children: [
         _Tipped(
           tip: !phone,
+          keys: newest ? Keys.stage : null,
           child: IconButtonGhost(
             glyph: Glyphs.bringBack,
             label: 'Bring it back',
@@ -372,14 +382,16 @@ class _StagedRow extends HookConsumerWidget {
   }
 }
 
-/// [child] with its label as its tip, where [tip] asks.
+/// [child] with its label as its tip, naming [keys] when given, where
+/// [tip] asks.
 class _Tipped extends StatelessWidget {
-  const _Tipped({required this.tip, required this.child});
+  const _Tipped({required this.tip, this.keys, required this.child});
 
   final bool tip;
+  final SingleActivator? keys;
   final IconButtonGhost child;
 
   @override
   Widget build(BuildContext context) =>
-      tip ? Tooltip(message: child.label, child: child) : child;
+      tip ? Tip(tip: child.label, keys: keys, child: child) : child;
 }

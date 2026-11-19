@@ -26,6 +26,7 @@ import 'copy_test.dart' show aMouse, click;
 import 'notes_test.dart' show reportedWhile;
 import 'thread_view_test.dart' show messages;
 import 'to_the_latest_test.dart' show scrollUp, toTheLatest;
+import '../support/keys.dart';
 
 // Staged messages (chat.md, *Stage a message, send another, bring it back*;
 // design page 22; A104): a right-click on Send, or Ctrl+S, sets aside what
@@ -647,6 +648,50 @@ void main() {
         expect(fadeOf(tester, listIcon('Discard it')), 1);
         expect(listTimes, findsOneWidget);
       });
+
+      testWidgets(
+        "when you rest the pointer on the newest row and move it onto its Bring it back, "
+        'then its tip says Bring it back, naming Ctrl+S.',
+        (tester) async {
+          await openSearch(tester, searchStaging([efforts, codex]));
+          final mouse = await aMouse(tester);
+          await mouse.moveTo(tester.getCenter(stack));
+          await settle(tester);
+          await mouse.moveTo(tester.getCenter(rowOf(efforts)));
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          await mouse.moveTo(tester.getCenter(listIcon('Bring it back')));
+          await settle(tester);
+
+          expect(
+            tipSays(listIcon('Bring it back'), 'Bring it back', keys: 'Ctrl+S'),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you rest the pointer on the second row and move it onto its Bring it back, "
+        'then its tip says Bring it back, naming no key.',
+        (tester) async {
+          await openSearch(tester, searchStaging([efforts, codex]));
+          final mouse = await aMouse(tester);
+          await mouse.moveTo(tester.getCenter(stack));
+          await settle(tester);
+          await mouse.moveTo(tester.getCenter(rowOf(codex)));
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          await mouse.moveTo(tester.getCenter(listIcon('Bring it back')));
+          await settle(tester);
+
+          expect(
+            tipSays(listIcon('Bring it back'), 'Bring it back'),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets('when you rest the pointer on the second row, '
           'then midway its icons are fading in as its time fades out.', (

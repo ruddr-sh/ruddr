@@ -5,6 +5,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
+import 'tip.dart';
 import 'touch_target.dart';
 import 'unselected.dart';
 
@@ -145,7 +146,7 @@ class Button extends StatefulWidget {
 
   /// The keys that press it, named after its words in their ink, fainter,
   /// as the note dialog's Keep names Ctrl+Enter (design page 20's `.keep`).
-  final String? keys;
+  final SingleActivator? keys;
 
   /// Whether it is `.btn.sm`: 24 px tall instead of 28.
   final bool small;
@@ -358,7 +359,7 @@ class _ButtonState extends State<Button> {
                     if (widget.keys case final keys?) ...[
                       const SizedBox(width: 8),
                       Text(
-                        keys,
+                        keyName(keys),
                         style: Button._labelStyle(
                           widget.small,
                         ).copyWith(color: ink.withValues(alpha: ink.a * .62)),

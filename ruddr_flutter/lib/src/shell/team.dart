@@ -18,6 +18,7 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'message_text.dart';
@@ -418,44 +419,48 @@ class _TeamButtonState extends State<TeamButton> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: 'Team',
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: StateFade(
-              on: _hovered,
-              builder: (context, t, _) => Container(
-                height: widget.doors ? 32 : 28,
-                padding: EdgeInsets.symmetric(
-                  horizontal: widget.doors ? 10 : 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    palette.hoverRaised.withValues(alpha: 0),
-                    palette.hoverRaised,
-                    t,
+    return Tip(
+      tip: 'Team',
+      excludeFromSemantics: true,
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: 'Team',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: StateFade(
+                on: _hovered,
+                builder: (context, t, _) => Container(
+                  height: widget.doors ? 32 : 28,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.doors ? 10 : 8,
                   ),
-                  borderRadius: BorderRadius.circular(
-                    widget.doors ? 16 : Radii.control,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(
+                      palette.hoverRaised.withValues(alpha: 0),
+                      palette.hoverRaised,
+                      t,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      widget.doors ? 16 : Radii.control,
+                    ),
                   ),
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  // Ringed on the header's page at rest, the phone's as the
-                  // desktop's, and on the hover's ground under the pointer.
-                  child: TeamAvatars(
-                    members: widget.members,
-                    ring: Color.lerp(palette.page, palette.hoverRaised, t)!,
-                    size: widget.doors ? 20 : 16,
-                    over: widget.doors ? 6 : 4,
-                    fitSize: widget.doors ? 18 : null,
+                  child: Center(
+                    widthFactor: 1,
+                    // Ringed on the header's page at rest, the phone's as the
+                    // desktop's, and on the hover's ground under the pointer.
+                    child: TeamAvatars(
+                      members: widget.members,
+                      ring: Color.lerp(palette.page, palette.hoverRaised, t)!,
+                      size: widget.doors ? 20 : 16,
+                      over: widget.doors ? 6 : 4,
+                      fitSize: widget.doors ? 18 : null,
+                    ),
                   ),
                 ),
               ),

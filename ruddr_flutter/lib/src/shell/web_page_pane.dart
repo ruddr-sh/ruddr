@@ -22,6 +22,7 @@ import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_links.dart';
@@ -35,6 +36,7 @@ import 'pages_state.dart' show pageSpotsProvider;
 import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
+import 'window_keys.dart';
 
 /// A chat's live page under the side panel's Pages (decisions.md, *Any page
 /// by its address*; live.md; L52, L105), as a chat's artifact line or a
@@ -310,8 +312,9 @@ class NewPageButton extends ConsumerWidget {
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
-    message: 'New page · Ctrl+T',
+  Widget build(BuildContext context, WidgetRef ref) => Tip(
+    tip: 'New page',
+    keys: Keys.newPage,
     child: IconButtonGhost(
       glyph: Glyphs.plus,
       label: 'New page',
@@ -320,44 +323,49 @@ class NewPageButton extends ConsumerWidget {
   );
 }
 
-/// Ctrl+T anywhere in a chat on the desktop, from its composer, its thread,
-/// its header or its side panel (live.md, *A new page*; the owner,
-/// 2026-11-19: "CTRL+T is not working from the chat"), which asks for a new
-/// page in it as + in the head of its Pages does ([LiveNewPage.ask]). What
-/// has the focus takes it first, as a live page's head does
-/// ([LiveShortcuts]); a field takes no Ctrl+T as a character. The focus a
-/// field gives up, as a click away from it does, stays under it, in a scope
-/// of its own, for the key to be heard wherever you clicked.
-class NewPageKeys extends ConsumerWidget {
-  const NewPageKeys({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
-          askNewPageHere(ref),
-    },
-    child: FocusScope(autofocus: true, child: child),
-  );
-}
-
 /// Asks for a new page in the chat the window shows, as Ctrl+T anywhere in
-/// it does, an agent's page included ([LiveNewPage.ask]); with none, as in
-/// a project's view, nothing.
+/// it does on the desktop, from its composer, its thread, its header, its
+/// side panel or a page's view ([WindowKeys]; live.md, *A new page*; the
+/// owner, 2026-11-19: "CTRL+T is not working from the chat"), as + in the
+/// head of its Pages does ([LiveNewPage.ask]); with none, as in a project's
+/// view, nothing.
 void askNewPageHere(WidgetRef ref) {
   if (ref.read(panelOwnerProvider) case final ChatId chat) {
     ref.read(liveNewPageProvider.notifier).ask(chat);
   }
 }
 
-/// Does what the head's [key] asks of [page].
+/// Does what [key], pressed in [page]'s view or for its head, asks of it;
+/// the window's own keys as anywhere in its chat ([windowKey]).
 void liveKey(WidgetRef ref, LivePage page, SiteKey key) => switch (key) {
   SiteKey.address => ref.read(liveAddressProvider.notifier).edit(page.id),
   SiteKey.close => ref.read(livePagesProvider.notifier).close(page.id),
   SiteKey.newPage => ref.read(liveNewPageProvider.notifier).open(page.chat),
+  _ => windowKey(ref, key),
 };
+
+/// [page]'s head's keys (live.md, *Its head*): Alt+← and Alt+→, Ctrl+R,
+/// Ctrl+L, Ctrl+W and Ctrl+T. They work wherever the focus is in the
+/// window while it shows in the panel ([WindowKeys]; navigation.md, *Doors,
+/// menus and keys*, rule 5), and in its pane on the phone
+/// ([LiveShortcuts]). In the page's own view, WebView2 takes the first
+/// three, and the page hands the app the others ([handedKeys]).
+Map<ShortcutActivator, VoidCallback> liveBindings(
+  WidgetRef ref,
+  LivePage page,
+) {
+  SiteSurface? surface() =>
+      ref.read(livePagesProvider.notifier).surfaceOf(page.id);
+  return {
+    Keys.back: () => quietly(surface()?.back(), 'while going back'),
+    Keys.forward: () => quietly(surface()?.forward(), 'while going forward'),
+    Keys.reload: () =>
+        quietly(surface()?.reload(), 'while loading a web page again'),
+    Keys.address: () => liveKey(ref, page, SiteKey.address),
+    Keys.close: () => liveKey(ref, page, SiteKey.close),
+    Keys.newPage: () => liveKey(ref, page, SiteKey.newPage),
+  };
+}
 
 /// Runs [doing] on the view, reporting what fails.
 void quietly(Future<void>? done, String doing) {
@@ -376,10 +384,7 @@ void quietly(Future<void>? done, String doing) {
   );
 }
 
-/// The head's keys while the app has the focus by [page] (live.md, *Its
-/// head*): Alt+← and Alt+→, Ctrl+R, Ctrl+L, Ctrl+W and Ctrl+T. In the
-/// page's own view, WebView2 takes the first three, and the page hands the
-/// app the others ([siteKeys]).
+/// The head's keys while the app has the focus by [page] ([liveBindings]).
 class LiveShortcuts extends ConsumerWidget {
   const LiveShortcuts({super.key, required this.page, required this.child});
 
@@ -390,25 +395,7 @@ class LiveShortcuts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final page = this.page;
     if (page == null) return child;
-    SiteSurface? surface() =>
-        ref.read(livePagesProvider.notifier).surfaceOf(page.id);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () =>
-            quietly(surface()?.back(), 'while going back'),
-        const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () =>
-            quietly(surface()?.forward(), 'while going forward'),
-        const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
-            quietly(surface()?.reload(), 'while loading a web page again'),
-        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
-            liveKey(ref, page, SiteKey.address),
-        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () =>
-            liveKey(ref, page, SiteKey.close),
-        const SingleActivator(LogicalKeyboardKey.keyT, control: true): () =>
-            liveKey(ref, page, SiteKey.newPage),
-      },
-      child: child,
-    );
+    return CallbackShortcuts(bindings: liveBindings(ref, page), child: child);
   }
 }
 
@@ -571,6 +558,7 @@ class LiveHead extends ConsumerWidget {
           _HeadButton(
             Glyphs.left,
             'Back',
+            keys: Keys.back,
             page?.canBack ?? false
                 ? () => quietly(surface()?.back(), 'while going back')
                 : null,
@@ -579,6 +567,7 @@ class LiveHead extends ConsumerWidget {
           _HeadButton(
             Glyphs.reload,
             'Reload',
+            keys: Keys.reload,
             page == null
                 ? null
                 : () => quietly(
@@ -602,6 +591,7 @@ class _HeadButton extends StatelessWidget {
     this.label,
     this.onPressed, {
     this.small = false,
+    this.keys,
   });
 
   final GlyphData glyph;
@@ -609,9 +599,13 @@ class _HeadButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool small;
 
+  /// The key that does what it does, which its tip names.
+  final SingleActivator? keys;
+
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
+  Widget build(BuildContext context) => Tip(
+    tip: label,
+    keys: keys,
     child: IconButtonGhost(
       glyph: glyph,
       label: label,
@@ -661,7 +655,6 @@ class _MoreMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final pages = ref.watch(livePagesProvider);
     final page = pages.byId(id);
     if (page == null) return const MenuPanel(children: []);
@@ -671,15 +664,6 @@ class _MoreMenu extends ConsumerWidget {
       close();
       does();
     };
-    Widget? key(String keys) => phone
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Text(
-              keys,
-              style: TextStyle(fontSize: 11.5, color: palette.ink3),
-            ),
-          );
     final canPin =
         page.pinned || pages.pinned < ref.watch(liveLimitsProvider).pinned;
     return MenuPanel(
@@ -710,7 +694,7 @@ class _MoreMenu extends ConsumerWidget {
         MenuItem(
           glyph: Glyphs.right,
           label: 'Forward',
-          trailing: key('Alt+→'),
+          keys: Keys.forward,
           onTap: page.canForward
               ? then(
                   () => quietly(
@@ -724,7 +708,7 @@ class _MoreMenu extends ConsumerWidget {
         MenuItem(
           glyph: Glyphs.address,
           label: 'Address…',
-          trailing: key('Ctrl+L'),
+          keys: Keys.address,
           onTap: then(() => ref.read(liveAddressProvider.notifier).edit(id)),
         ),
         MenuItem(
@@ -763,7 +747,7 @@ class _MoreMenu extends ConsumerWidget {
         MenuItem(
           glyph: Glyphs.x,
           label: 'Close the page',
-          trailing: key('Ctrl+W'),
+          keys: Keys.close,
           onTap: then(() => live.close(id)),
         ),
       ],
@@ -986,6 +970,7 @@ class _TabsState extends ConsumerState<_Tabs> {
                 'New page',
                 () => ref.read(liveNewPageProvider.notifier).open(widget.chat),
                 small: true,
+                keys: Keys.newPage,
               ),
             ),
         ],
@@ -1209,10 +1194,10 @@ class _Tab extends HookConsumerWidget {
         if (roomy)
           Visibility.maintain(
             visible: hovered,
-            child: _TabClose(onTap: onClose),
+            child: _TabClose(onTap: onClose, keys: current ? Keys.close : null),
           )
         else if (hovered)
-          _TabClose(onTap: onClose),
+          _TabClose(onTap: onClose, keys: current ? Keys.close : null),
       ],
     ],
   );
@@ -1220,17 +1205,22 @@ class _Tab extends HookConsumerWidget {
 
 /// A tab's ✕ (design page 19's `.tab .x`), which closes its page.
 class _TabClose extends StatelessWidget {
-  const _TabClose({required this.onTap});
+  const _TabClose({required this.onTap, this.keys});
 
   final VoidCallback onTap;
+
+  /// The key that closes it too, for the page that shows, which its tip
+  /// names.
+  final SingleActivator? keys;
 
   static const label = 'Close the page';
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Tooltip(
-      message: label,
+    return Tip(
+      tip: label,
+      keys: keys,
       child: Semantics(
         button: true,
         label: label,
@@ -1347,13 +1337,7 @@ class _OpenPagesList extends ConsumerWidget {
         MenuItem(
           glyph: Glyphs.search,
           label: 'New page: search or an address…',
-          trailing: Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Text(
-              'Ctrl+T',
-              style: TextStyle(fontSize: 11.5, color: palette.ink3),
-            ),
-          ),
+          keys: Keys.newPage,
           onTap: () {
             close();
             ref.read(liveNewPageProvider.notifier).open(chat);

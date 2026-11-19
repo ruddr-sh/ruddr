@@ -1,12 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
-/// A control's tip: [tip], and after it the [keys] that do what it does,
-/// fainter, on the ink, as the note button's names Ctrl+Shift+N (design
-/// page 20's `.qtip`) and Send's names Ctrl+S (design page 22's `.tipb
-/// .kc`); with no keys, the app's plain tip.
+/// How the app writes [key] wherever it names it, in a control's tip
+/// ([Tip]), beside a menu's item, or where it acts (navigation.md, *Doors,
+/// menus and keys*, rule 5): its modifiers in Ctrl, Shift, Alt order, then
+/// its key, each joined by +, as Send's tip writes Ctrl+S; an arrow as its
+/// arrow, Space and Esc in words.
+String keyName(SingleActivator key) {
+  final trigger = key.trigger;
+  final name = switch (trigger) {
+    LogicalKeyboardKey.arrowLeft => '←',
+    LogicalKeyboardKey.arrowRight => '→',
+    LogicalKeyboardKey.arrowUp => '↑',
+    LogicalKeyboardKey.arrowDown => '↓',
+    LogicalKeyboardKey.space => 'Space',
+    LogicalKeyboardKey.escape => 'Esc',
+    _ => trigger.keyLabel,
+  };
+  return [
+    if (key.control) 'Ctrl',
+    if (key.shift) 'Shift',
+    if (key.alt) 'Alt',
+    name,
+  ].join('+');
+}
+
+/// A control's tip on the desktop: [tip], and after it the [keys] that do
+/// what it does, fainter, on the ink, as the note button's names
+/// Ctrl+Shift+N (design page 20's `.qtip`) and Send's names Ctrl+S (design
+/// page 22's `.tipb .kc`), written by [keyName]; with no keys, the app's
+/// plain tip. The phone shows none: it names no key, and a long press there
+/// is a row's menu (navigation.md, *Doors, menus and keys*).
 class Tip extends StatelessWidget {
   const Tip({
     super.key,
@@ -17,7 +45,7 @@ class Tip extends StatelessWidget {
   });
 
   final String tip;
-  final String? keys;
+  final SingleActivator? keys;
 
   /// Whether screen readers leave it out, as where the control says it.
   final bool excludeFromSemantics;
@@ -26,6 +54,7 @@ class Tip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FormFactor.of(context) == FormFactor.phone) return child;
     final keys = this.keys;
     if (keys == null) {
       return Tooltip(
@@ -41,7 +70,7 @@ class Tip extends StatelessWidget {
           TextSpan(text: tip),
           const WidgetSpan(child: SizedBox(width: 8)),
           TextSpan(
-            text: keys,
+            text: keyName(keys),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,

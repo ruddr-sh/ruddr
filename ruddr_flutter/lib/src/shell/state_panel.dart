@@ -18,6 +18,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -966,36 +967,40 @@ class _Ack extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return Semantics(
-      button: true,
-      label: 'Read',
-      child: TouchTarget(
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, child) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
+    return Tip(
+      tip: 'Read',
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: 'Read',
+        child: TouchTarget(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: Unselected(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: StateFade(
+                  on: hovered.value,
+                  builder: (context, t, child) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.hoverRaised.withValues(
+                        alpha: palette.hoverRaised.a * t,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Center(
-                    child: Glyph(
-                      Glyphs.check,
-                      size: 13,
-                      color: Color.lerp(palette.ink3, palette.ink, t),
+                    child: Center(
+                      child: Glyph(
+                        Glyphs.check,
+                        size: 13,
+                        color: Color.lerp(palette.ink3, palette.ink, t),
+                      ),
                     ),
                   ),
+                  child: const SizedBox.shrink(),
                 ),
-                child: const SizedBox.shrink(),
               ),
             ),
           ),

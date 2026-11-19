@@ -515,7 +515,7 @@ void main() {
     );
 
     testWidgets(
-      "when A context with no window's line is clicked, Open in the panel and ‹ Threads, "
+      "when A context with no window's line is clicked, Open in the panel and ‹ in its bar, "
       'then the thread folds back into its card, whole.',
       (tester) async {
         await startThreaded(tester, backend);
@@ -526,7 +526,7 @@ void main() {
           tester,
           find.descendant(
             of: find.byType(ThreadWhole),
-            matching: find.text('Threads'),
+            matching: iconNamed('Back to Threads'),
           ),
         );
 

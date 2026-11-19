@@ -622,8 +622,12 @@ Finder inMargin(Finder finder) =>
     find.descendant(of: theMargin, matching: finder);
 
 /// The page bar's ‹, which leaves the page for the chat's pages from any
-/// depth, its tip saying where (L115).
-Finder get pageBarBack => inPage(find.byType(BackButtonGhost));
+/// depth, its tip saying where (L115); not the margin's own ‹, back to its
+/// threads.
+Finder get pageBarBack => find.descendant(
+  of: find.byType(PageBar),
+  matching: find.byType(BackButtonGhost),
+);
 
 /// Clicks the page bar's ‹ from a question in the margin, by its tip, Back
 /// to Pages, which leaves the page for the chat's pages at once (L115), and

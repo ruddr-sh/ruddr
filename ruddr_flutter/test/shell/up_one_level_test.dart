@@ -420,7 +420,7 @@ void main() {
           await pressEscape(tester);
 
           expect(
-            inPage(find.bySemanticsLabel('Back to the threads')),
+            inPage(find.bySemanticsLabel('Back to Threads')),
             findsNothing,
           );
           expect(inPage(find.bySemanticsLabel(RegExp(r'^P9\b'))), findsOne);
@@ -575,7 +575,7 @@ void main() {
           await pressEscape(tester);
 
           expect(
-            inPage(find.bySemanticsLabel('Back to the threads')),
+            inPage(find.bySemanticsLabel('Back to Threads')),
             findsNothing,
           );
           expect(p9Card, findsOneWidget);

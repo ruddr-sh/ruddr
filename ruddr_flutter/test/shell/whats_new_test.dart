@@ -20,6 +20,8 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import '../support/selection.dart' show paragraphOf;
+import '../support/keys.dart';
+import '../support/threads.dart' show iconNamed, restOn;
 
 /// Finds the sheet of What's new and Changes.
 final sheet = find.byType(WhatsNewSheet);
@@ -120,6 +122,18 @@ void main() {
       await settle(tester);
 
       expect(sheet, findsNothing);
+    });
+
+    testWidgets('when All changes is clicked and the pointer rests on its ✕, '
+        'then its tip says Close.', (tester) async {
+      await startWith(tester, PageChanges.afterReopen);
+      await tester.tap(find.text('All changes'));
+      await settle(tester);
+      final close = find.descendant(of: sheet, matching: iconNamed('Close'));
+
+      await restOn(tester, close);
+
+      expect(tipSays(close, 'Close'), findsOneWidget);
     });
 
     testWidgets('when the window outside it is clicked, '

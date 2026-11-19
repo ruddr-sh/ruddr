@@ -31,6 +31,7 @@ import 'search_engine.dart';
 import 'staged.dart';
 import 'time.dart';
 import 'window_frame.dart';
+import 'window_keys.dart' show Keys;
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too. The other message boxes keep
@@ -1237,17 +1238,20 @@ class MessageBox extends HookConsumerWidget {
       child: onStage != null && desktop
           ? Tip(
               tip: 'Send · a right-click stages it',
-              keys: 'Ctrl+S',
+              keys: Keys.stage,
               child: sendControl,
             )
           : sendControl,
     );
     // The clip, which picks image files (the shell page's
     // `.btn.sm.icon.ghost`).
-    final clipButton = IconButtonGhost(
-      glyph: Glyphs.clip,
-      label: 'Attach an image',
-      onPressed: () => unawaited(pickImages()),
+    final clipButton = Tip(
+      tip: 'Attach an image',
+      child: IconButtonGhost(
+        glyph: Glyphs.clip,
+        label: 'Attach an image',
+        onPressed: () => unawaited(pickImages()),
+      ),
     );
     final chips = waiting.isEmpty || !this.chips
         ? null

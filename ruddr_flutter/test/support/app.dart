@@ -198,6 +198,11 @@ Finder get composerField => find.descendant(
   matching: find.byType(EditableText),
 );
 
+/// The line under a message you queued: Queued, with ↑ to edit it on the
+/// desktop, then Interrupt and send.
+Finder get queuedLineWords =>
+    find.textContaining(RegExp(r'^Queued( \(↑ to edit\))? · '));
+
 /// Where the open chat's thread draws the message that holds [text]: your
 /// bubble, or the agent's words on the page, with the room around them. Its
 /// dim, for a message you queued, holds just that.

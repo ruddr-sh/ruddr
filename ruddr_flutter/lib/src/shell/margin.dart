@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/chat.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -21,6 +22,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'decision_view.dart' show BackButtonGhost;
 import 'time.dart';
 import '../widgets/unselected.dart';
 
@@ -578,8 +580,8 @@ class YourNote extends StatelessWidget {
 
 /// An agent's words in a margin's card (design page 9's `.rep`, design page
 /// 11's `.nt-a`): [chat]'s face, its name and when, [at], over [child]
-/// beside it, a dot before it while [unread]. Its message's Copy floats
-/// after its name and when, which [stamp], its frame's, follows.
+/// beside it, a dot before it while [unread]. Its message's Copy stands
+/// after its name and when, which [stamp], its frame's key, keys.
 class AgentNote extends StatelessWidget {
   const AgentNote({
     super.key,
@@ -596,7 +598,7 @@ class AgentNote extends StatelessWidget {
   final DateTime now;
   final Widget child;
   final bool unread;
-  final LayerLink? stamp;
+  final GlobalKey? stamp;
 
   @override
   Widget build(BuildContext context) {
@@ -627,10 +629,7 @@ class AgentNote extends StatelessWidget {
             spacing: 2,
             children: [
               switch (stamp) {
-                final stamp? => CompositedTransformTarget(
-                  link: stamp,
-                  child: head,
-                ),
+                final stamp? => KeyedSubtree(key: stamp, child: head),
                 null => head,
               },
               DefaultTextStyle.merge(
@@ -686,16 +685,24 @@ class CardShift extends StatelessWidget {
   }
 }
 
-/// ‹ Threads, back to a list of threads: a page's in the sheet (page 9's
-/// `.ps-nav .bk`), or a chat's from a thread given the whole panel
-/// (design page 11's `.tbar .bk`).
+/// Back to a list of threads: a chat's from a thread given the whole
+/// panel (design page 11's `.tbar .bk`), or a page's from a question in its
+/// margin, on the desktop ‹ with its tip, Back to Threads, as a page's and a
+/// decision's ‹ (navigation.md, *Doors, menus and keys*, rule 1); in the
+/// phone's sheet, ‹ Threads in words (page 9's `.ps-nav .bk`).
 class BackToThreads extends StatelessWidget {
   const BackToThreads({super.key, required this.onTap});
 
   final VoidCallback onTap;
 
+  /// What it says, as its tip and to screen readers, on the desktop.
+  static const label = 'Back to Threads';
+
   @override
   Widget build(BuildContext context) {
+    if (FormFactor.of(context) == FormFactor.desktop) {
+      return BackButtonGhost(label: label, onPressed: onTap);
+    }
     final palette = Palette.of(context);
     return TouchTarget(
       child: Semantics(

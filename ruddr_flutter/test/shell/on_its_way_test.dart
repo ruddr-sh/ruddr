@@ -664,7 +664,7 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(queue.inThread(words), findsOneWidget);
-        expect(find.textContaining('Queued · '), findsOneWidget);
+        expect(queuedLineWords, findsOneWidget);
       });
 
       testWidgets('when you press Ctrl+Enter with nothing written, '
@@ -916,7 +916,7 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(bubblesWith('Third paragraph.'), findsOneWidget);
-        expect(find.textContaining('Queued · '), findsOneWidget);
+        expect(queuedLineWords, findsOneWidget);
       });
 
       testWidgets('when its queued copy comes, '

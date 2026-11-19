@@ -3,10 +3,12 @@ import 'package:ruddr_flutter/src/shell/page_web.dart' show siteKeysHandler;
 
 import '../support/chromium.dart';
 
-// Ctrl+T in an agent's page (live.md, *A new page*; A109): the app's
-// script hands it to the app, as a site's page hands it the head's keys,
-// and the page never sees it. In headless Chromium, which runs the script
-// as WebView2 does.
+// The window's keys in a page's view (navigation.md, *Doors, menus and
+// keys*, rule 5; live.md, *A new page*; A109, A112): the app's script hands
+// them to the app, as a site's page hands it the head's keys, and the page
+// never sees them; Escape goes to the app only once the page leaves it, and
+// Ctrl+F stays the page's. In headless Chromium, which runs the script as
+// WebView2 does.
 
 /// A page with a line of words, whose own script counts the keys it hears.
 const countingKeys = '''
@@ -17,6 +19,26 @@ const countingKeys = '''
 window.keysHeard = 0;
 addEventListener('keydown', () => { window.keysHeard++; });
 </script>
+</body></html>
+''';
+
+/// A page whose own script takes Escape, preventing its keydown.
+const takingEscape = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Keys</title></head>
+<body><p>Example page</p>
+<script>
+addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });
+</script>
+</body></html>
+''';
+
+/// A page with a dialog of its own open, modal, which Escape closes.
+const withDialog = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Keys</title></head>
+<body><dialog id="d"><p>Example dialog</p></dialog>
+<script>document.getElementById('d').showModal();</script>
 </body></html>
 ''';
 
@@ -37,6 +59,18 @@ Future<List<Object?>> keysHanded(ChromiumPage page) async =>
 /// How many keys the page's own script heard.
 Future<int> keysHeardByPage(ChromiumPage page) async =>
     await page.evaluate('window.keysHeard') as int;
+
+/// What the app and the page heard of the keys pressed.
+Future<Map<String, Object?>> heard(ChromiumPage page) async => {
+  'app': await keysHanded(page),
+  'page': await keysHeardByPage(page),
+};
+
+/// Presses Escape in [page], and waits for the page to have had it.
+Future<void> pressEscape(ChromiumPage page) async {
+  await page.pressKey('Escape', code: 'Escape', keyCode: 27);
+  await page.nextFrame();
+}
 
 void main() {
   late Chromium chromium;
@@ -79,6 +113,161 @@ void main() {
         test("then the page's own script hears it.", () async {
           expect(await keysHeardByPage(page), 1);
         });
+      });
+
+      test('when Ctrl+Shift+N is pressed in it, '
+          "then the app hears the note's key, and the page none.", () async {
+        await page.pressKey(
+          'N',
+          code: 'KeyN',
+          keyCode: 78,
+          ctrl: true,
+          shift: true,
+        );
+
+        expect(await heard(page), {
+          'app': ['note'],
+          'page': 0,
+        });
+      });
+
+      test(
+        'when Ctrl+N is pressed in it, '
+        "then the app hears the new chat's key, and the page none.",
+        () async {
+          await page.pressLetter('n', ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['n'],
+            'page': 0,
+          });
+        },
+      );
+
+      test('when F2 is pressed in it, '
+          "then the app hears Rename's key, and the page none.", () async {
+        await page.pressKey('F2', code: 'F2', keyCode: 113);
+
+        expect(await heard(page), {
+          'app': ['f2'],
+          'page': 0,
+        });
+      });
+
+      test(
+        'when Ctrl+1 is pressed in it, '
+        "then the app hears the Pages door's key, and the page none.",
+        () async {
+          await page.pressKey('1', code: 'Digit1', keyCode: 49, ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['1'],
+            'page': 0,
+          });
+        },
+      );
+
+      test('when Ctrl+F is pressed in it, '
+          'then the page hears it, and the app none.', () async {
+        await page.pressLetter('f', ctrl: true);
+
+        expect(await heard(page), {'app': <Object?>[], 'page': 1});
+      });
+
+      test(
+        'when Escape is pressed in it, '
+        'then the page hears it, and the app too, the page leaving it.',
+        () async {
+          await pressEscape(page);
+
+          expect(await heard(page), {
+            'app': ['escape'],
+            'page': 1,
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    "Given an agent's page that takes Escape itself, its keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(takingEscape);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() => page.close());
+
+      test('when Escape is pressed in it, '
+          'then the app hears no key.', () async {
+        await pressEscape(page);
+
+        expect(await keysHanded(page), isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given a site's page with its own dialog open, the window's keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(withDialog, site: true);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() => page.close());
+
+      test('when Escape is pressed in it, '
+          'then its dialog closes, and the app hears no key.', () async {
+        await pressEscape(page);
+
+        expect(
+          {
+            'open': await page.evaluate("document.getElementById('d').open"),
+            'app': await keysHanded(page),
+          },
+          {'open': false, 'app': <Object?>[]},
+        );
+      });
+    },
+  );
+
+  group(
+    "Given a site's page, the window's keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(countingKeys, site: true);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() => page.close());
+
+      test(
+        'when Ctrl+L and Ctrl+W are pressed in it, '
+        "then the app hears its head's two keys, and the page none.",
+        () async {
+          await page.pressLetter('l', ctrl: true);
+          await page.pressLetter('w', ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['l', 'w'],
+            'page': 0,
+          });
+        },
+      );
+
+      test('when Escape is pressed in it, '
+          'then the app hears it, the page leaving it.', () async {
+        await pressEscape(page);
+
+        expect(await keysHanded(page), ['escape']);
       });
     },
   );

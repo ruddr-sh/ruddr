@@ -31,6 +31,7 @@ import '../widgets/quiet_scrollbar.dart';
 import '../widgets/room_above.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
@@ -60,6 +61,7 @@ import 'thread_state.dart';
 import 'warm_chat.dart';
 import 'whole_chat.dart';
 import 'time.dart';
+import 'window_keys.dart' show Keys;
 
 /// How near the top of what's read the page before it is read.
 const _reach = 600.0;
@@ -1873,7 +1875,7 @@ class _BubbleViewState extends State<BubbleView> {
                 : AlignmentDirectional.centerStart,
             child: frame == null
                 ? time
-                : CompositedTransformTarget(link: frame.time, child: time),
+                : KeyedSubtree(key: frame.time, child: time),
           ),
           const SizedBox(height: 3),
           ConstrainedBox(
@@ -1990,8 +1992,8 @@ class _BubbleViewState extends State<BubbleView> {
                       child: Builder(
                         builder: (context) {
                           final style = DefaultTextStyle.of(context).style;
-                          return CompositedTransformTarget(
-                            link: frame.time,
+                          return KeyedSubtree(
+                            key: frame.time,
                             child: SizedBox(
                               height:
                                   (style.fontSize ?? FontSizes.m) *
@@ -2045,8 +2047,16 @@ class _BubbleViewState extends State<BubbleView> {
         alignment: AlignmentDirectional.centerEnd,
         child: Text.rich(
           TextSpan(
-            text: 'Queued · ',
+            text: 'Queued',
             children: [
+              // ↑ edits it from the composer, as only the desktop names
+              // (navigation.md, *Doors, menus and keys*, rule 5).
+              if (FormFactor.of(context) != FormFactor.phone)
+                TextSpan(
+                  text: ' (${keyName(Keys.editQueued)} to edit)',
+                  style: TextStyle(color: palette.ink4),
+                ),
+              const TextSpan(text: ' · '),
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
@@ -2060,7 +2070,7 @@ class _BubbleViewState extends State<BubbleView> {
               // the desktop names.
               if (FormFactor.of(context) != FormFactor.phone)
                 TextSpan(
-                  text: ' (Ctrl+Enter)',
+                  text: ' (${keyName(Keys.sendNow)})',
                   style: TextStyle(color: palette.ink4),
                 ),
             ],

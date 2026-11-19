@@ -26,6 +26,7 @@ import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import 'window_keys.dart' show Keys;
 
 // A note from anywhere in Ruddr (design page 20, v2; shell.md, *A note from
 // anywhere*): the note button on the status bar, or Ctrl+Shift+N, opens a
@@ -140,6 +141,22 @@ class QuickNote {
 final quickNoteProvider = NotifierProvider<QuickNotes, QuickNote>(
   QuickNotes.new,
 );
+
+/// Each time Ctrl+Shift+N asks for the note dialog, pressed in the window
+/// or handed on from inside a page's view (navigation.md, *Doors, menus and
+/// keys*, rule 5), which its corner hears ([QuickNoteCorner]): it opens the
+/// dialog, or puts you back in its box.
+final quickNoteAskProvider = NotifierProvider<QuickNoteAsk, int>(
+  QuickNoteAsk.new,
+);
+
+class QuickNoteAsk extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  /// Asks for the dialog, as Ctrl+Shift+N does.
+  void ask() => state++;
+}
 
 class QuickNotes extends Notifier<QuickNote> {
   @override
@@ -379,8 +396,8 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     super.dispose();
   }
 
-  /// Ctrl+Shift+N, wherever the keys are in the window: it opens the
-  /// dialog, or puts you back in its box.
+  /// Ctrl+Shift+N, wherever the keys are in the window, asks for the dialog
+  /// ([quickNoteAskProvider]).
   bool _key(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.keyN ||
@@ -394,12 +411,18 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
         keys.isMetaPressed) {
       return false;
     }
+    ref.read(quickNoteAskProvider.notifier).ask();
+    return true;
+  }
+
+  /// Ctrl+Shift+N asked for the dialog: it opens, or puts you back in its
+  /// box.
+  void _asked() {
     if (ref.read(quickNoteProvider).open) {
       _focus.box?.requestFocus();
     } else {
       ref.read(quickNoteProvider.notifier).open();
     }
-    return true;
   }
 
   void _toggle() {
@@ -484,6 +507,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   @override
   Widget build(BuildContext context) {
     ref.listen(quickNoteProvider, _heard);
+    ref.listen(quickNoteAskProvider, (_, _) => _asked());
     final open = ref.watch(quickNoteProvider.select((note) => note.open));
     return Floating(
       controller: _portal,
@@ -786,7 +810,7 @@ class _NoteDialog extends HookConsumerWidget {
                   Button(
                     label: 'Keep',
                     look: ButtonLook.primary,
-                    keys: 'Ctrl+Enter',
+                    keys: Keys.sendNow,
                     onPressed: keep,
                   ),
                 ],

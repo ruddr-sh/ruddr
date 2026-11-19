@@ -12,7 +12,6 @@ import 'shell/quick_note.dart';
 import 'shell/side_panel.dart';
 import 'shell/status_bar.dart';
 import 'shell/thread_state.dart';
-import 'shell/web_page_pane.dart' show NewPageKeys;
 import 'widgets/system_bars.dart';
 
 /// The window's content on the page's ground: the rail, the chat area and
@@ -75,9 +74,7 @@ class Shell extends ConsumerWidget {
                 padding: EdgeInsets.only(
                   bottom: math.max(0, keyboard - gestureBar - StatusBar.height),
                 ),
-                // Ctrl+T asks for a new page from anywhere in the chat
-                // (live.md, *A new page*).
-                child: const NewPageKeys(child: WindowBody()),
+                child: const WindowBody(),
               ),
             ),
             // The status bar stays where it is, over the gesture bar, as the

@@ -20,12 +20,14 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart';
+import '../widgets/tip.dart';
 import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
+import 'window_keys.dart' show Keys;
 
 // A chat's doors in its header (navigation.md, *One door per kind*; design
 // page 14, state 1): Pages, Decisions and Threads, each once the chat has
@@ -162,118 +164,128 @@ class ChatDoor extends HookConsumerWidget {
       PanelKind.decisions => Glyphs.decide,
       PanelKind.threads => Glyphs.thread,
     };
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        selected: within,
-        label: switch (waiting) {
-          0 => kind.label,
-          1 => '${kind.label}, 1 waits on you',
-          _ => '${kind.label}, $waiting wait on you',
-        },
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            onTap: () => ref.read(sidePanelProvider.notifier).door(chat, kind),
-            child: phone
-                ? WholeOrElse(
-                    whole: _PhoneDoor(
-                      label: kind.label,
-                      glyph: glyph,
-                      waiting: waiting,
-                      lit: hovered.value || within,
-                      named: true,
-                    ),
-                    instead: _PhoneDoor(
-                      label: kind.label,
-                      glyph: glyph,
-                      waiting: waiting,
-                      lit: hovered.value || within,
-                      named: false,
-                    ),
-                  )
-                : StateFade(
-                    on: hovered.value || within,
-                    builder: (context, ground, _) => Container(
-                      height: 28,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * ground,
-                        ),
-                        borderRadius: BorderRadius.circular(Radii.control),
+    return Tip(
+      tip: kind.label,
+      keys: switch (kind) {
+        PanelKind.pages => Keys.pages,
+        PanelKind.decisions => Keys.decisions,
+        PanelKind.threads => Keys.threads,
+      },
+      excludeFromSemantics: true,
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          selected: within,
+          label: switch (waiting) {
+            0 => kind.label,
+            1 => '${kind.label}, 1 waits on you',
+            _ => '${kind.label}, $waiting wait on you',
+          },
+          excludeSemantics: true,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
+            onExit: (_) => hovered.value = false,
+            child: GestureDetector(
+              onTap: () =>
+                  ref.read(sidePanelProvider.notifier).door(chat, kind),
+              child: phone
+                  ? WholeOrElse(
+                      whole: _PhoneDoor(
+                        label: kind.label,
+                        glyph: glyph,
+                        waiting: waiting,
+                        lit: hovered.value || within,
+                        named: true,
                       ),
-                      // The door you are in reads in ink, the others muted.
-                      child: StateFade(
-                        on: within,
-                        builder: (context, inside, _) {
-                          final ink = Color.lerp(
-                            palette.ink2,
-                            palette.ink,
-                            inside,
-                          )!;
-                          return Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Glyph(glyph, size: 14, color: ink),
-                              Flexible(
-                                child: WholeOrNone(
-                                  child: Padding(
+                      instead: _PhoneDoor(
+                        label: kind.label,
+                        glyph: glyph,
+                        waiting: waiting,
+                        lit: hovered.value || within,
+                        named: false,
+                      ),
+                    )
+                  : StateFade(
+                      on: hovered.value || within,
+                      builder: (context, ground, _) => Container(
+                        height: 28,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * ground,
+                          ),
+                          borderRadius: BorderRadius.circular(Radii.control),
+                        ),
+                        // The door you are in reads in ink, the others muted.
+                        child: StateFade(
+                          on: within,
+                          builder: (context, inside, _) {
+                            final ink = Color.lerp(
+                              palette.ink2,
+                              palette.ink,
+                              inside,
+                            )!;
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Glyph(glyph, size: 14, color: ink),
+                                Flexible(
+                                  child: WholeOrNone(
+                                    child: Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                        start: 6,
+                                      ),
+                                      child: Text(
+                                        kind.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          fontSize: FontSizes.s,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1,
+                                          color: ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (waiting > 0)
+                                  Padding(
                                     padding: const EdgeInsetsDirectional.only(
                                       start: 6,
                                     ),
-                                    child: Text(
-                                      kind.label,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: TextStyle(
-                                        fontSize: FontSizes.s,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1,
-                                        color: ink,
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        minWidth: 16,
+                                      ),
+                                      height: 16,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: palette.accent,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '$waiting',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1,
+                                          color: palette.onAccent,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              if (waiting > 0)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 6,
-                                  ),
-                                  child: Container(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 16,
-                                    ),
-                                    height: 16,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: palette.accent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '$waiting',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1,
-                                        color: palette.onAccent,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
+                              ],
+                            );
+                          },
+                        ),
                       ),
                     ),
-                  ),
+            ),
           ),
         ),
       ),

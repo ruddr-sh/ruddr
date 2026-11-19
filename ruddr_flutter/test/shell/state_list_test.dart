@@ -15,6 +15,7 @@ import '../support/quiet_fixtures.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
+import '../support/keys.dart';
 
 // The one list, for a chat with no units (A91; state.md, *One list*,
 // *Markers*, *Reading what's new*, *An item's history*, *Done stays until
@@ -375,6 +376,15 @@ void main() {
         expect(opacityOf(tester, dotOf('Conflicts after the next release')), 1);
       },
     );
+
+    testWidgets("when the pointer rests on Batch uploads' ✓, "
+        'then its tip says Read.', (tester) async {
+      await openSyncV2(tester, backend);
+
+      await restMouseOn(tester, ackOf('Batch uploads'));
+
+      expect(tipSays(ackOf('Batch uploads'), 'Read'), findsOneWidget);
+    });
 
     testWidgets("when you click Batch uploads' ✓, "
         'then its dot goes, and the server reads it up to its version.', (

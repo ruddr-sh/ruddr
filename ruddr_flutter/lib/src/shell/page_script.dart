@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../theme/motion.dart';
+import 'page_web.dart' show handedKeys;
 
 /// The app's script on an agent's page (decisions.md, *A page in the app*;
 /// pages.md, *K4's results*): a user script in the page's own world, added
@@ -31,10 +32,11 @@ import '../theme/motion.dart';
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
 ///   address it goes to, with the state's name: the text of the page's tab
 ///   for it (`[role=tab]`), as design pages mark them.
-/// - **Ctrl+T:** goes to the app, which asks for a new page as it does
-///   anywhere in the chat (live.md, *A new page*; A109), as a site's page
-///   hands it the head's keys ([siteKeys]): `ruddrKey` with `t`. The page
-///   never sees it.
+/// - **The window's keys:** Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and
+///   F2 go to the app, which does what they do anywhere in the chat, and
+///   Escape too once the page leaves it (navigation.md, *Doors, menus and
+///   keys*, rule 5; A109), as a site's page hands them on ([handedKeys]):
+///   `ruddrKey` with each one's code. The page never sees them.
 /// - **As rendered:** `rendered()`, each element in document order, for
 ///   comparing two versions.
 /// - **A touchpad's pans:** `pan(x, y, dx, dy)` scrolls what is under the
@@ -47,7 +49,8 @@ import '../theme/motion.dart';
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
-final pageScript = '$_script(${jsonEncode(_times)});';
+final pageScript =
+    '$_script(${jsonEncode(_times)});\n${handedKeys(head: false)}';
 
 /// How long the pointer rests on an element before the outline goes there
 /// (decisions.md, *Hovering to note*), so that what it only crosses on its
@@ -462,14 +465,6 @@ const _script = r'''
   }, true);
   addEventListener('keyup', (e) => { if (e.key === 'Control') ctrlHeld(false, false); }, true);
   addEventListener('blur', () => ctrlHeld(false, false));
-  // Ctrl+T is the app's: a new page, as anywhere in the chat (siteKeys').
-  addEventListener('keydown', (e) => {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
-    if (e.key.toLowerCase() !== 't') return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    send('ruddrKey', 't');
-  }, true);
 
   // ---- Where the page is.
 

@@ -37,15 +37,11 @@ Future<void> openWithMessageQueued(
 }
 
 /// Where Queued and Interrupt and send are drawn.
-Rect queuedLine(WidgetTester tester) =>
-    tester.getRect(find.textContaining('Queued · '));
+Rect queuedLine(WidgetTester tester) => tester.getRect(queuedLineWords);
 
 /// The queued line's CSS line box, which excludes its surrounding padding.
 Rect queuedBox(WidgetTester tester) => tester.getRect(
-  find.ancestor(
-    of: find.textContaining('Queued · '),
-    matching: find.byType(LineBox),
-  ),
+  find.ancestor(of: queuedLineWords, matching: find.byType(LineBox)),
 );
 
 /// The queued line's visible height while it folds.
@@ -53,7 +49,7 @@ double queuedHeight(WidgetTester tester) => tester
     .getSize(
       find
           .ancestor(
-            of: find.textContaining('Queued · '),
+            of: queuedLineWords,
             matching: find.bySubtype<SizeTransition>(),
           )
           .first,
@@ -140,7 +136,7 @@ void main() {
     expect(line.right, moreOrLessEquals(box.right));
     expect(foldingLine, inExclusiveRange(0, fullLine));
     expect(filling, inExclusiveRange(0, filled));
-    expect(find.textContaining('Queued · '), findsNothing);
+    expect(queuedLineWords, findsNothing);
   });
 
   testWidgets(
