@@ -330,7 +330,10 @@ final class PauseWorld {
   /// fleet to show it.
   Future<void> status(String agentId, String state) async {
     terminals.status(agentId, state);
-    await until(() => agents.agents[agentId]?.status?.state.name == state);
+    await until(
+      () => agents.agents[agentId]?.status?.state.name == state,
+      what: 'the fleet to show $agentId $state',
+    );
   }
 
   /// What the server typed into [agentId], in order.

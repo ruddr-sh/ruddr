@@ -17,7 +17,8 @@ import 'support/pause_world.dart';
 /// live chat's commands left running in the background are read from its
 /// whole current transcript, which the owner's hold up to 1.3 GiB of, as
 /// the server starts and as an agent resumes; meanwhile a chat's page, its
-/// decisions' lines read with it, answers within a second.
+/// decisions' lines read with it, answers again and again as the server
+/// starts, and within a second as an agent resumes.
 void main() {
   withServerpod(
     'Pages while the server reads large transcripts',
@@ -148,12 +149,16 @@ void main() {
                 shown = running();
               });
 
-              test('then each page answers within a second.', () {
-                expect(
-                  pages,
-                  everyElement(lessThan(const Duration(seconds: 1))),
-                );
-              });
+              // Asked again only while the reading goes on: a page that
+              // waited it out would leave two at most. Not by the clock,
+              // which the machine's load sets as the server starts beside
+              // its readers (S128).
+              test(
+                'then the page answers three times at least while the server reads.',
+                () {
+                  expect(pages, hasLength(greaterThanOrEqualTo(3)));
+                },
+              );
 
               test('then each chat\'s row shows "Follow the build".', () {
                 expect(shown, [

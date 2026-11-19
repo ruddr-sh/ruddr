@@ -13,7 +13,7 @@ import 'pause_world.dart';
 /// Launches Claude with [model] and [effort], in [role] when given, in a
 /// folder of its own, reporting [session], its transcript's [lines] after
 /// one turn that ended, its reply by [replyModel], hc saying [state];
-/// returns its agent.
+/// returns its agent once its chat's row has read that turn's end.
 Future<AgentView> claudeIn(
   PauseWorld world, {
   required String session,
@@ -51,12 +51,14 @@ Future<AgentView> claudeIn(
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);
+  await _turnRead(world, agent, at);
   return agent;
 }
 
 /// Launches Codex with [model] and [effort], in [role] when given, in a
 /// folder of its own, reporting thread [session], its rollout's one turn
-/// that ended, hc saying [state]; returns its agent.
+/// that ended, hc saying [state]; returns its agent once its chat's row
+/// has read that turn's end.
 Future<AgentView> codexIn(
   PauseWorld world, {
   required String session,
@@ -86,8 +88,17 @@ Future<AgentView> codexIn(
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);
+  await _turnRead(world, agent, at);
   return agent;
 }
+
+/// Waits until [agent]'s chat's row has read its transcript's turn that
+/// ended at [at], or a later one.
+Future<void> _turnRead(PauseWorld world, AgentView agent, DateTime at) => until(
+  () =>
+      !(world.list.rowOf(agent.chatId)?.lastTurnEndedAt?.isBefore(at) ?? true),
+  what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
+);
 
 /// The transcript [agent]'s terminal is labelled with.
 String transcriptOf(PauseWorld world, AgentView agent) =>

@@ -29,19 +29,24 @@ void main() {
           late Future<AgentView> resuming;
 
           setUpAll(() async {
-            var armed = false;
+            String? running;
             final writingPause = Completer<void>();
             finishResume = Completer<void>();
             world = await PauseWorld.start(
               builder,
               roles: await teamRoles(),
+              // The resume's record, held once written: told by what it
+              // wrote, as every other write goes on meanwhile.
               agentSessions: <T>(Future<T> Function(Session) action) async {
-                if (armed && T == ChatPause) {
-                  armed = false;
+                final written = await action(builder.build());
+                if (running != null &&
+                    written is ChatPause &&
+                    written.resumedAt != null &&
+                    !writingPause.isCompleted) {
                   writingPause.complete();
                   await finishResume.future;
                 }
-                return action(builder.build());
+                return written;
               },
             );
             addTearDown(() => release(finishResume));
@@ -54,7 +59,7 @@ void main() {
             );
             world.terminals.onRun = (address) {
               resumed = address;
-              armed = true;
+              running = address;
             };
             await world.agents.sendToChat(
               coordinator.chatId,
@@ -62,7 +67,7 @@ void main() {
             );
             await world.agents.sendToChat(coordinator.chatId, 'Second');
             resuming = world.agents.resume(reviewer.id!);
-            await writingPause.future;
+            await untilDone(writingPause.future, 'the resume\'s record');
           });
 
           group(
@@ -89,10 +94,10 @@ void main() {
                   (id) => id == reviewer.id,
                 );
                 await world.status(resumed, 'done');
-                await sending.future;
+                await untilDone(sending.future, 'hc asked to type the first');
                 finishResume.complete();
-                await resuming;
-                await ready;
+                await untilDone(resuming, 'the resume');
+                await untilDone(ready, 'the reviewer ready');
                 beforeAnswer = world.typedInto(coordinator.id);
                 answer.complete();
                 await untilHeld(builder, coordinator.chatId, [
@@ -101,6 +106,7 @@ void main() {
                 ]);
                 await until(
                   () => world.agents.waitingCount(coordinator.chatId) == 0,
+                  what: 'nothing waiting on the coordinator',
                 );
                 typed = world.typedInto(coordinator.id);
               });
@@ -136,8 +142,7 @@ void main() {
           var holdGoing = false;
 
           setUpAll(() async {
-            var holdRevival = false;
-            var holdPause = false;
+            String? running;
             final writingRevival = Completer<void>();
             writeRevival = Completer<void>();
             finishResume = Completer<void>();
@@ -147,21 +152,33 @@ void main() {
             world = await PauseWorld.start(
               builder,
               roles: await teamRoles(),
+              // Each write held once written, told by what it wrote: the
+              // reviewer's row naming the terminal its resume ran, the
+              // resume's record, and once armed, the first going mark.
+              // Every other write goes on meanwhile, as the coordinator's
+              // row's after your messages, whenever they land.
               agentSessions: <T>(Future<T> Function(Session) action) async {
-                if (holdRevival && T == Chat) {
-                  holdRevival = false;
+                final written = await action(builder.build());
+                if (written is Chat &&
+                    written.hcAddress != null &&
+                    written.hcAddress == running &&
+                    !writingRevival.isCompleted) {
                   writingRevival.complete();
                   await writeRevival.future;
-                } else if (holdPause && T == ChatPause) {
-                  holdPause = false;
+                } else if (running != null &&
+                    written is ChatPause &&
+                    written.resumedAt != null &&
+                    !writingPause.isCompleted) {
                   writingPause.complete();
                   await finishResume.future;
-                } else if (holdGoing && T == HeldMessage) {
-                  holdGoing = false;
+                } else if (holdGoing &&
+                    written is HeldMessage &&
+                    written.state == HeldState.going &&
+                    !writingGoing.isCompleted) {
                   writingGoing.complete();
                   await writeGoing.future;
                 }
-                return action(builder.build());
+                return written;
               },
             );
             addTearDown(() {
@@ -178,8 +195,7 @@ void main() {
             );
             world.terminals.onRun = (address) {
               resumed = address;
-              holdRevival = true;
-              holdPause = true;
+              running = address;
             };
             await world.agents.sendToChat(
               coordinator.chatId,
@@ -187,8 +203,11 @@ void main() {
             );
             await world.agents.sendToChat(coordinator.chatId, 'Second');
             resuming = world.agents.resume(reviewer.id!);
-            await writingRevival.future;
-            await until(() => world.agents.agents.containsKey(resumed));
+            await untilDone(writingRevival.future, 'the revival write');
+            await until(
+              () => world.agents.agents.containsKey(resumed),
+              what: 'the resumed agent in the fleet',
+            );
           });
 
           group(
@@ -204,7 +223,7 @@ void main() {
                 beforeRevival = world.typedInto(coordinator.id);
                 await world.status(resumed, 'working');
                 writeRevival.complete();
-                await writingPause.future;
+                await untilDone(writingPause.future, 'the resume\'s record');
 
                 final sending = Completer<void>();
                 final answer = Completer<void>();
@@ -221,17 +240,20 @@ void main() {
                 };
                 holdGoing = true;
                 await world.status(resumed, 'done');
-                await writingGoing.future;
+                await untilDone(writingGoing.future, 'the first going mark');
                 final ready = world.agents.readyChats.firstWhere(
                   (id) => id == reviewer.id,
                 );
                 finishResume.complete();
-                await resuming;
-                await ready;
+                await untilDone(resuming, 'the resume');
+                await untilDone(ready, 'the reviewer ready');
                 beforeGoing = world.typedInto(coordinator.id);
                 writeGoing.complete();
-                await sending.future;
-                await world.agents.sendToChat(coordinator.chatId, 'Third');
+                await untilDone(sending.future, 'hc asked to type the first');
+                await untilDone(
+                  world.agents.sendToChat(coordinator.chatId, 'Third'),
+                  '"Third" taken',
+                );
                 beforeAnswer = world.typedInto(coordinator.id);
                 answer.complete();
                 await untilHeld(builder, coordinator.chatId, [
@@ -241,6 +263,7 @@ void main() {
                 ]);
                 await until(
                   () => world.agents.waitingCount(coordinator.chatId) == 0,
+                  what: 'nothing waiting on the coordinator',
                 );
                 typed = world.typedInto(coordinator.id);
               });

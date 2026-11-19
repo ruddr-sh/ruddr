@@ -15,16 +15,31 @@ Future<T> next<T extends HcChange>(
     .timeout(const Duration(seconds: 5));
 
 /// Waits until [condition] holds, checking every 10 ms, for up to
-/// [within].
+/// [within]; then fails naming [what] it waited for, when given.
 Future<void> until(
   bool Function() condition, {
   Duration within = const Duration(seconds: 5),
+  String? what,
 }) async {
   final deadline = DateTime.now().add(within);
   while (!condition()) {
     if (DateTime.now().isAfter(deadline)) {
-      throw TimeoutException('the condition never held');
+      throw TimeoutException(
+        what == null ? 'the condition never held' : 'waited for $what',
+        within,
+      );
     }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
 }
+
+/// [future]'s value, waited for up to [within]; then fails naming [what]
+/// it waited for, so a wait that never ends says which it was in seconds.
+Future<T> untilDone<T>(
+  Future<T> future,
+  String what, {
+  Duration within = const Duration(seconds: 30),
+}) => future.timeout(
+  within,
+  onTimeout: () => throw TimeoutException('waited for $what', within),
+);
