@@ -34,6 +34,7 @@ import 'staged.dart';
 import 'time.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
+import '../widgets/primary_key.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too. The other message boxes keep
@@ -981,14 +982,13 @@ class MessageBox extends HookConsumerWidget {
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
           return up(event);
         }
-        // Ctrl+S stages what you wrote, and with no words brings the newest
-        // staged back (page 22, 1 and 2).
-        final held = HardwareKeyboard.instance;
+        // Its key ([Keys.stage]), Ctrl+S or ⌘S on macOS, stages what you
+        // wrote, and with no words brings the newest staged back (page 22, 1
+        // and 2).
+        final stage = Keys.stage;
         if (onStage != null &&
-            event.logicalKey == LogicalKeyboardKey.keyS &&
-            held.isControlPressed &&
-            !held.isShiftPressed &&
-            !held.isAltPressed &&
+            event.logicalKey == stage.trigger &&
+            heldAsIn(stage) &&
             !controller.value.composing.isValid) {
           if (event is KeyUpEvent) return KeyEventResult.ignored;
           if (event is KeyDownEvent) {
@@ -1006,7 +1006,7 @@ class MessageBox extends HookConsumerWidget {
         if (event is KeyUpEvent ||
             !enter ||
             keys.isShiftPressed ||
-            ((!desktop || !enterSends) && !keys.isControlPressed) ||
+            ((!desktop || !enterSends) && !primaryHeld(keys)) ||
             // Enter that ends a word an input method is composing isn't a
             // send.
             controller.value.composing.isValid) {
@@ -1014,7 +1014,7 @@ class MessageBox extends HookConsumerWidget {
         }
         // Enter alone sends what you wrote, and with nothing written does
         // nothing, a new line included.
-        if (keys.isControlPressed) {
+        if (primaryHeld(keys)) {
           unawaited(ctrlEnter());
         } else {
           give();

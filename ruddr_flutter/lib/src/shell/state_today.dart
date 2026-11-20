@@ -3,7 +3,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -25,6 +24,7 @@ import 'chat_avatar.dart';
 import 'state_panel.dart' show StateHistory, StateMarker;
 import 'time.dart';
 import '../widgets/unselected.dart';
+import '../widgets/primary_key.dart';
 
 /// One finger's sideways drag across Today's day, which gives way as a
 /// second finger comes, to the pinch.
@@ -260,8 +260,9 @@ class TodayAndNext extends HookConsumerWidget {
           final delta = event.scrollDelta;
           final at = clamped(aim, daily.value ? _spanTiny : _spanLeast);
           final _Window next;
-          if (HardwareKeyboard.instance.isControlPressed) {
-            // Zoomed at the pointer: what's under it stays there.
+          if (primaryHeld()) {
+            // Zoomed at the pointer, with Ctrl or ⌘ on macOS: what's under
+            // it stays there.
             final span = (at.span * math.exp(delta.dy / 400)).clamp(
               _spanLeast,
               _spanMost,

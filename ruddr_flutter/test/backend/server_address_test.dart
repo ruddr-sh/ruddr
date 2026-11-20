@@ -382,4 +382,31 @@ void main() {
       expect(address, Uri.parse('http://localhost:41917/'));
     },
   );
+
+  test(
+    'Given a macOS release build with no server define, '
+    'when its server address is resolved, '
+    'then it selects the server on the same Mac, localhost on port 8740.',
+    () {
+      final address = serverAddress(
+        defined: '',
+        platform: TargetPlatform.macOS,
+        debug: false,
+      );
+
+      expect(address, Uri.parse('http://localhost:8740/'));
+    },
+  );
+
+  test('Given a macOS release build with an HTTP tailnet server define, '
+      'when its server address is resolved, '
+      'then it keeps that address, over plain HTTP.', () {
+    final address = serverAddress(
+      defined: 'http://pc.tailnet.ts.net:8740/',
+      platform: TargetPlatform.macOS,
+      debug: false,
+    );
+
+    expect(address, Uri.parse('http://pc.tailnet.ts.net:8740/'));
+  });
 }

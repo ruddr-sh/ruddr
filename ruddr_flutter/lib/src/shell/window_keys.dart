@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/primary_key.dart';
 import 'chat_doors.dart';
 import 'chat_menu.dart' show renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
@@ -26,55 +27,35 @@ import 'web_page_pane.dart';
 
 /// The app's keys on the desktop, as each is pressed, and named by
 /// `keyName` in its control's tip, beside its menu item, or where it acts.
+/// Each that takes Ctrl takes the platform's primary key ([primaryKey]).
 abstract final class Keys {
   /// New chat, as the rail's + offers it.
-  static const newChat = SingleActivator(
-    LogicalKeyboardKey.keyN,
-    control: true,
-  );
+  static SingleActivator get newChat => primaryKey(LogicalKeyboardKey.keyN);
 
   /// The cursor in the Find of the list showing ([FindKeys]).
-  static const find = SingleActivator(LogicalKeyboardKey.keyF, control: true);
+  static SingleActivator get find => primaryKey(LogicalKeyboardKey.keyF);
 
   /// The rename field of what's open: a thread open in the panel, else the
   /// project whose Overview shows, else the chat.
   static const rename = SingleActivator(LogicalKeyboardKey.f2);
 
   /// The chat's three doors, in their order.
-  static const pages = SingleActivator(
-    LogicalKeyboardKey.digit1,
-    control: true,
-  );
-  static const decisions = SingleActivator(
-    LogicalKeyboardKey.digit2,
-    control: true,
-  );
-  static const threads = SingleActivator(
-    LogicalKeyboardKey.digit3,
-    control: true,
-  );
+  static SingleActivator get pages => primaryKey(LogicalKeyboardKey.digit1);
+  static SingleActivator get decisions => primaryKey(LogicalKeyboardKey.digit2);
+  static SingleActivator get threads => primaryKey(LogicalKeyboardKey.digit3);
 
   /// A new page, from anywhere in the chat (A109).
-  static const newPage = SingleActivator(
-    LogicalKeyboardKey.keyT,
-    control: true,
-  );
+  static SingleActivator get newPage => primaryKey(LogicalKeyboardKey.keyT);
 
   /// The note dialog, in every layout (design page 20).
-  static const newNote = SingleActivator(
-    LogicalKeyboardKey.keyN,
-    control: true,
-    shift: true,
-  );
+  static SingleActivator get newNote =>
+      primaryKey(LogicalKeyboardKey.keyN, shift: true);
 
   /// A live page's, while it shows in the panel (live.md, *Its head*): its
   /// address, closing it, loading it again, back and forward.
-  static const address = SingleActivator(
-    LogicalKeyboardKey.keyL,
-    control: true,
-  );
-  static const close = SingleActivator(LogicalKeyboardKey.keyW, control: true);
-  static const reload = SingleActivator(LogicalKeyboardKey.keyR, control: true);
+  static SingleActivator get address => primaryKey(LogicalKeyboardKey.keyL);
+  static SingleActivator get close => primaryKey(LogicalKeyboardKey.keyW);
+  static SingleActivator get reload => primaryKey(LogicalKeyboardKey.keyR);
   static const back = SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true);
   static const forward = SingleActivator(
     LogicalKeyboardKey.arrowRight,
@@ -83,15 +64,12 @@ abstract final class Keys {
 
   /// The composer's: staging, or with nothing written bringing the newest
   /// staged back (chat.md), and editing what you queued.
-  static const stage = SingleActivator(LogicalKeyboardKey.keyS, control: true);
+  static SingleActivator get stage => primaryKey(LogicalKeyboardKey.keyS);
   static const editQueued = SingleActivator(LogicalKeyboardKey.arrowUp);
 
   /// Sending now: Interrupt and send from the composer, Keep in the note
   /// dialog (chat.md).
-  static const sendNow = SingleActivator(
-    LogicalKeyboardKey.enter,
-    control: true,
-  );
+  static SingleActivator get sendNow => primaryKey(LogicalKeyboardKey.enter);
 
   /// The review's: marking a change and going to the next, and a name's
   /// definition (review.md; A102).

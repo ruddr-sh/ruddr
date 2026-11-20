@@ -7,10 +7,15 @@ final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 
 /// The server the app talks to: the one the build [defined] with
 /// `--dart-define=RUDDR_SERVER=<url>`, such as `http://<host>.ts.net:8740/`
-/// on the phone for now (SPEC §13, D10). Without one, a debug build on
+/// on the phone for now (SPEC §13, D10), or on a Mac for the server on
+/// another machine on the tailnet (A123). Without one, a debug build on
 /// Android talks to 10.0.2.2, the emulator's way to Windows' localhost, and
 /// every build but an Android one to this machine's server, which Windows
-/// reaches through WSL's localhost (SPEC §14).
+/// reaches through WSL's localhost and a Mac on its own (SPEC §14).
+///
+/// Away from Android, the address is the build's as it names it, plain
+/// http to a `*.ts.net` host included: dart:io's sockets aren't held to
+/// macOS's App Transport Security, which the app's web view alone is.
 ///
 /// On Android the app talks to its server over https, or over http to a
 /// `*.ts.net` host on the tailnet, or to the emulator's `10.0.2.2` in a debug

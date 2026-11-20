@@ -47,6 +47,7 @@ import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 import 'read_selection.dart';
+import '../widgets/primary_key.dart';
 
 /// How tall the rail stays at the least: its header, and Needs you's heading
 /// and line in the half of the rest that Needs you takes at most.
@@ -325,11 +326,11 @@ class WindowBody extends HookConsumerWidget {
     final shownPreview = previewed.value;
     final leftPreview = outgoing.value;
     // A key brings yours back, the key going on into what has the focus,
-    // as your composer; but Ctrl, which shows it.
+    // as your composer; but the primary key, Ctrl or ⌘, which shows it.
     useEffect(() {
       if (shownPreview == null) return null;
       bool key(KeyEvent event) {
-        if (event is KeyDownEvent && !_isCtrl(event.logicalKey)) {
+        if (event is KeyDownEvent && !isPrimary(event.logicalKey)) {
           ref.read(warmChatProvider.notifier).drop();
         }
         return false;
@@ -747,12 +748,6 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.wholeWidth != wholeWidth ||
       oldDelegate.dockedWidth != dockedWidth;
 }
-
-/// Whether [key] is a Ctrl key, which shows a chat's preview (L141).
-bool _isCtrl(LogicalKeyboardKey key) =>
-    key == LogicalKeyboardKey.controlLeft ||
-    key == LogicalKeyboardKey.controlRight ||
-    key == LogicalKeyboardKey.control;
 
 /// What warms as the pointer rests on a chat's row (chat/p1, B; A65), over
 /// the window's body: [warm], out of sight, its view and its panel at the

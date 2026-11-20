@@ -7,17 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 // menus and keys*): pressing a key as a keyboard does, and reading a
 // control's tip as it shows.
 
-/// Presses [key] where the keys are, Ctrl, Shift and Alt held down first
-/// when asked, and let go after it.
+/// Presses [key] where the keys are, Ctrl, ⌘ ([command]), Shift and Alt
+/// held down first when asked, and let go after it.
 Future<void> pressKey(
   WidgetTester tester,
   LogicalKeyboardKey key, {
   bool ctrl = false,
+  bool command = false,
   bool shift = false,
   bool alt = false,
 }) async {
   final held = [
     if (ctrl) LogicalKeyboardKey.controlLeft,
+    if (command) LogicalKeyboardKey.metaLeft,
     if (shift) LogicalKeyboardKey.shiftLeft,
     if (alt) LogicalKeyboardKey.altLeft,
   ];

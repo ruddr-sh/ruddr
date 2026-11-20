@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../theme/motion.dart';
 import 'page_web.dart' show handedKeys;
+import '../widgets/primary_key.dart';
 
 /// The app's script on an agent's page (decisions.md, *A page in the app*;
 /// pages.md, *K4's results*): a user script in the page's own world, added
@@ -9,7 +10,8 @@ import 'page_web.dart' show handedKeys;
 /// Windows. It talks to the app through JavaScript handlers, and the app to
 /// it by calling `window.__ruddr`:
 ///
-/// - **Notes:** with note mode on, or Ctrl held alone, a click pins a
+/// - **Notes:** with note mode on, or Ctrl held alone (⌘ where it's the
+///   primary key, on macOS, as for each Ctrl here), a click pins a
 ///   note: the page never sees it, and the app hears `ruddrNote` with the
 ///   element's id-anchored path, its tag, its text, its rect, the page's
 ///   address with its state's name, and the question whose element holds
@@ -51,8 +53,16 @@ import 'page_web.dart' show handedKeys;
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
-final pageScript =
-    '$_script(${jsonEncode(_times)});\n${handedKeys(head: false)}';
+String get pageScript =>
+    '$_script(${jsonEncode(_times)}, ${jsonEncode(_primary)});\n'
+    '${handedKeys(head: false)}';
+
+/// The primary key, Ctrl or ⌘ on macOS (A123), as the script reads it: as
+/// a pointer's or a key's event names it held, and as its key's own event
+/// names it.
+Map<String, String> get _primary => primaryIsCommand
+    ? {'held': 'metaKey', 'key': 'Meta'}
+    : {'held': 'ctrlKey', 'key': 'Control'};
 
 /// How long the pointer rests on an element before the outline goes there
 /// (decisions.md, *Hovering to note*), so that what it only crosses on its
@@ -66,9 +76,9 @@ final _times = {
   'glide': Motion.full.medium.inMilliseconds,
 };
 
-/// [pageScript] as a function of [_times].
+/// [pageScript] as a function of [_times] and [_primary].
 const _script = r'''
-((times) => {
+((times, primary) => {
   if (window.__ruddr) return;
   const send = (name, data) => {
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
@@ -411,7 +421,7 @@ const _script = r'''
   // never sees them. A pointer's own Ctrl counts too, for a Ctrl+click
   // that comes before the page is told of the key.
 
-  const noting = (e) => state.noting || state.ctrl || (!!e && e.ctrlKey && !state.spent);
+  const noting = (e) => state.noting || state.ctrl || (!!e && e[primary.held] && !state.spent);
   // Ctrl held alone, or not: held, what's under the pointer takes the
   // outline as it rests there; let go, or gone with another key as a
   // shortcut, the outline goes at once.
@@ -463,20 +473,20 @@ const _script = r'''
   });
   addEventListener('pointermove', (e) => {
     // A pointer without Ctrl tells it was let go.
-    if (!e.ctrlKey) state.spent = false;
+    if (!e[primary.held]) state.spent = false;
     state.under = e.target instanceof Element && !inLayer(e.target) ? e.target : null;
     hoverOn(noting(e) ? state.under : null);
   }, true);
   // The pointer gone off the page leaves nothing under it for Ctrl.
   addEventListener('pointerout', (e) => { if (!e.relatedTarget) state.under = null; }, true);
   addEventListener('keydown', (e) => {
-    if (e.key === 'Control') {
+    if (e.key === primary.key) {
       if (!e.repeat) ctrlHeld(true, false);
-    } else if (state.ctrl || e.ctrlKey) {
+    } else if (state.ctrl || e[primary.held]) {
       ctrlHeld(false, true);
     }
   }, true);
-  addEventListener('keyup', (e) => { if (e.key === 'Control') ctrlHeld(false, false); }, true);
+  addEventListener('keyup', (e) => { if (e.key === primary.key) ctrlHeld(false, false); }, true);
   addEventListener('blur', () => ctrlHeld(false, false));
 
   // ---- Where the page is.

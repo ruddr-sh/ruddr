@@ -263,8 +263,13 @@ class ChromiumPage {
   );
 
   /// Clicks the mouse's main button at [at], in CSS pixels, with Ctrl held
-  /// when [ctrl] and Alt when [alt].
-  Future<void> click(Offset at, {bool ctrl = false, bool alt = false}) async {
+  /// when [ctrl], ⌘ when [command] and Alt when [alt].
+  Future<void> click(
+    Offset at, {
+    bool ctrl = false,
+    bool command = false,
+    bool alt = false,
+  }) async {
     for (final type in ['mousePressed', 'mouseReleased']) {
       await _send(
         'Input.dispatchMouseEvent',
@@ -274,7 +279,10 @@ class ChromiumPage {
           'y': at.dy,
           'button': 'left',
           'clickCount': 1,
-          'modifiers': (ctrl ? _ctrlModifier : 0) | (alt ? _altModifier : 0),
+          'modifiers':
+              (ctrl ? _ctrlModifier : 0) |
+              (command ? _commandModifier : 0) |
+              (alt ? _altModifier : 0),
         },
       );
     }
@@ -328,9 +336,17 @@ class ChromiumPage {
   /// Presses Ctrl on the keyboard, as the system's does, and holds it.
   Future<void> holdCtrl() => _send('Input.dispatchKeyEvent', params: _ctrlKey);
 
+  /// Presses ⌘ on the keyboard, as a Mac's does, and holds it.
+  Future<void> holdCommand() =>
+      _send('Input.dispatchKeyEvent', params: _commandKey);
+
   /// Presses the letter [key], `c` and the like, and lets it go, with Ctrl
-  /// held when [ctrl].
-  Future<void> pressLetter(String key, {bool ctrl = false}) async {
+  /// held when [ctrl] and ⌘ when [command].
+  Future<void> pressLetter(
+    String key, {
+    bool ctrl = false,
+    bool command = false,
+  }) async {
     for (final type in ['rawKeyDown', 'keyUp']) {
       await _send(
         'Input.dispatchKeyEvent',
@@ -339,20 +355,22 @@ class ChromiumPage {
           'key': key,
           'code': 'Key${key.toUpperCase()}',
           'windowsVirtualKeyCode': key.toUpperCase().codeUnitAt(0),
-          'modifiers': ctrl ? _ctrlModifier : 0,
+          'modifiers':
+              (ctrl ? _ctrlModifier : 0) | (command ? _commandModifier : 0),
         },
       );
     }
   }
 
   /// Presses [key] as the page names it, as `Escape`, `F2` or `1`, by its
-  /// [code] and Windows' [keyCode], and lets it go, with Ctrl and Shift held
-  /// when asked.
+  /// [code] and Windows' [keyCode], and lets it go, with Ctrl, ⌘
+  /// ([command]) and Shift held when asked.
   Future<void> pressKey(
     String key, {
     required String code,
     required int keyCode,
     bool ctrl = false,
+    bool command = false,
     bool shift = false,
   }) async {
     for (final type in ['rawKeyDown', 'keyUp']) {
@@ -364,16 +382,29 @@ class ChromiumPage {
           'code': code,
           'windowsVirtualKeyCode': keyCode,
           'modifiers':
-              (ctrl ? _ctrlModifier : 0) | (shift ? _shiftModifier : 0),
+              (ctrl ? _ctrlModifier : 0) |
+              (command ? _commandModifier : 0) |
+              (shift ? _shiftModifier : 0),
         },
       );
     }
   }
 
-  /// The DevTools' bits for Alt, Ctrl and Shift among an event's modifiers.
+  /// The DevTools' bits for Alt, Ctrl, ⌘ and Shift among an event's
+  /// modifiers.
   static const _altModifier = 1;
   static const _ctrlModifier = 2;
+  static const _commandModifier = 4;
   static const _shiftModifier = 8;
+
+  /// ⌘'s key going down, as the DevTools send it.
+  static const _commandKey = {
+    'type': 'rawKeyDown',
+    'key': 'Meta',
+    'code': 'MetaLeft',
+    'windowsVirtualKeyCode': 91,
+    'modifiers': _commandModifier,
+  };
 
   /// Ctrl's key going down, as the DevTools send it.
   static const _ctrlKey = {

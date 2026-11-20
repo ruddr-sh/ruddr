@@ -4,12 +4,15 @@ import 'package:flutter/services.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'primary_key.dart';
 
 /// How the app writes [key] wherever it names it, in a control's tip
 /// ([Tip]), beside a menu's item, or where it acts (navigation.md, *Doors,
 /// menus and keys*, rule 5): its modifiers in Ctrl, Shift, Alt order, then
 /// its key, each joined by +, as Send's tip writes Ctrl+S; an arrow as its
-/// arrow, Space and Esc in words.
+/// arrow, Space and Esc in words. Where ⌘ is the primary key, on macOS
+/// (A123), as macOS writes them: the modifiers' signs in its order, ⌃ ⌥ ⇧
+/// ⌘, then the key, with nothing between, as ⌘S, ⇧⌘N and ⌥←.
 String keyName(SingleActivator key) {
   final trigger = key.trigger;
   final name = switch (trigger) {
@@ -21,6 +24,15 @@ String keyName(SingleActivator key) {
     LogicalKeyboardKey.escape => 'Esc',
     _ => trigger.keyLabel,
   };
+  if (primaryIsCommand) {
+    return [
+      if (key.control) '⌃',
+      if (key.alt) '⌥',
+      if (key.shift) '⇧',
+      if (key.meta) '⌘',
+      name,
+    ].join();
+  }
   return [
     if (key.control) 'Ctrl',
     if (key.shift) 'Shift',

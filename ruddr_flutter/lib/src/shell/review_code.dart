@@ -26,6 +26,7 @@ import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart';
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
+import '../widgets/primary_key.dart';
 
 // A review's code, drawn natively (review.md, *Built in Ruddr*; round 2 of
 // design page 4's `.cd`): each line with its numbers and sign in the
@@ -875,11 +876,10 @@ class _ReviewCodeState extends State<ReviewCode>
   /// A click on [row]'s line, past the gutter, or on it with no drag.
   void _tap(CodeLine row) {
     if (_dragged) return;
-    // Ctrl+click on a name goes to its definition, as an editor's go to
-    // definition does; anywhere else on the line it starts a note.
-    if (HardwareKeyboard.instance.isControlPressed &&
-        widget.onName != null &&
-        _downAt != null) {
+    // Ctrl+click on a name, ⌘-click on macOS, goes to its definition, as
+    // an editor's go to definition does; anywhere else on the line it
+    // starts a note.
+    if (primaryHeld() && widget.onName != null && _downAt != null) {
       if (_nameAt(row, _downAt!.dx) case final name?) {
         return widget.onName!(row, name);
       }
@@ -887,8 +887,7 @@ class _ReviewCodeState extends State<ReviewCode>
     if (isIn(row, widget.ringed)) return widget.onRinged?.call();
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
-    if ((widget.noting || HardwareKeyboard.instance.isControlPressed) &&
-        number != null) {
+    if ((widget.noting || primaryHeld()) && number != null) {
       return widget.onNote((
         file: pathAt(row.file, side),
         first: number,

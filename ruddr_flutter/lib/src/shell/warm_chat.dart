@@ -9,6 +9,7 @@ import 'decisions_state.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
+import '../widgets/primary_key.dart';
 
 /// How long the pointer rests on a chat's row before the chat warms (chat/p1,
 /// B; A65).
@@ -103,17 +104,18 @@ class WarmChat extends Notifier<Warmth> {
       ..listen(openChatIdProvider, (_, _) => _shows())
       ..listen(railProvider, (_, _) => _shows())
       ..listen(newChatProvider, (_, _) => _shows());
-    // Ctrl, held or let go, as the keyboard has it after each key (L141).
+    // The primary key, Ctrl or ⌘ on macOS, held or let go, as the keyboard
+    // has it after each key (L141).
     final keyboard = HardwareKeyboard.instance..addHandler(_key);
     ref.onDispose(() => keyboard.removeHandler(_key));
-    return Warmth(peeking: keyboard.isControlPressed);
+    return Warmth(peeking: primaryHeld(keyboard));
   }
 
   /// Shows the warm chat while Ctrl is held, and brings yours back as it's
   /// let go, the preview it held with it; the key goes on to what has the
   /// focus.
   bool _key(KeyEvent event) {
-    final peeking = HardwareKeyboard.instance.isControlPressed;
+    final peeking = primaryHeld();
     if (peeking != state.peeking) {
       state = Warmth(
         warm: state.warm,

@@ -78,6 +78,7 @@ import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
+import '../widgets/primary_key.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
@@ -676,19 +677,16 @@ class _PagePaneState extends ConsumerState<PagePane>
         );
   }
 
-  /// Tells the page Ctrl is held alone, or not, while it shows: the page
-  /// itself may not hear it, under the window's keys. Another key with it
-  /// makes it a shortcut's, which notes nothing.
+  /// Tells the page the primary key, Ctrl or ⌘ on macOS, is held alone, or
+  /// not, while it shows: the page itself may not hear it, under the
+  /// window's keys. Another key with it makes it a shortcut's, which notes
+  /// nothing.
   bool _key(KeyEvent event) {
     if (!mounted) return false;
-    final ctrl =
-        event.logicalKey == LogicalKeyboardKey.controlLeft ||
-        event.logicalKey == LogicalKeyboardKey.controlRight ||
-        event.logicalKey == LogicalKeyboardKey.control;
     final bool held;
-    if (ctrl) {
+    if (isPrimary(event.logicalKey)) {
       if (event is KeyRepeatEvent) return false;
-      held = widget.active && HardwareKeyboard.instance.isControlPressed;
+      held = widget.active && primaryHeld();
     } else if (event is KeyDownEvent) {
       // A shortcut's.
       held = false;
@@ -4841,7 +4839,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
               padding: const EdgeInsets.fromLTRB(20, marginHead + 16, 20, 0),
               child: Text(
                 'Turn Note on and click anything on the page to pin a note '
-                'to it, or Ctrl+click it.',
+                'to it, or ${primaryClickName()} it.',
                 style: TextStyle(
                   fontSize: FontSizes.xs,
                   height: 1.4,

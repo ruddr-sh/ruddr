@@ -29,6 +29,7 @@ import 'notes_state.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'window_keys.dart' show Keys;
+import '../widgets/primary_key.dart';
 
 // A note from anywhere in Ruddr (design page 20, v2; shell.md, *A note from
 // anywhere*): the note button on the status bar, or Ctrl+Shift+N, opens a
@@ -398,21 +399,14 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     super.dispose();
   }
 
-  /// Ctrl+Shift+N, wherever the keys are in the window, asks for the dialog
-  /// ([quickNoteAskProvider]).
+  /// Its key ([Keys.newNote]), Ctrl+Shift+N or ⇧⌘N on macOS, wherever the
+  /// keys are in the window, asks for the dialog ([quickNoteAskProvider]).
   bool _key(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.keyN ||
-        !mounted) {
+    final key = Keys.newNote;
+    if (event is! KeyDownEvent || event.logicalKey != key.trigger || !mounted) {
       return false;
     }
-    final keys = HardwareKeyboard.instance;
-    if (!keys.isControlPressed ||
-        !keys.isShiftPressed ||
-        keys.isAltPressed ||
-        keys.isMetaPressed) {
-      return false;
-    }
+    if (!heldAsIn(key)) return false;
     ref.read(quickNoteAskProvider.notifier).ask();
     return true;
   }
@@ -770,15 +764,16 @@ class _NoteDialog extends HookConsumerWidget {
         ),
       ],
     );
-    // Ctrl+Enter in the title keeps the note, as the box's does, but not
-    // as it ends a word an input method is composing; the dialog's notifier
-    // reads the title as it is now, typed in the same frame too.
+    // Ctrl+Enter, ⌘Enter on macOS, in the title keeps the note, as the
+    // box's does, but not as it ends a word an input method is composing;
+    // the dialog's notifier reads the title as it is now, typed in the same
+    // frame too.
     KeyEventResult keepFromTitle(FocusNode node, KeyEvent event) {
       final keys = HardwareKeyboard.instance;
       if (event is KeyUpEvent ||
           (event.logicalKey != LogicalKeyboardKey.enter &&
               event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
-          !keys.isControlPressed ||
+          !primaryHeld(keys) ||
           keys.isShiftPressed ||
           titled.value.composing.isValid) {
         return KeyEventResult.ignored;

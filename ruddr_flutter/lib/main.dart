@@ -92,9 +92,13 @@ Future<void> main(List<String> args) async {
         systemNotificationsProvider.overrideWithValue(notifications),
         pushProvider.overrideWithValue(push),
         // The executable as the app starts: an install renames it aside
-        // and puts the new one in its place.
+        // and puts the new one in its place. None on macOS, where a .app
+        // changed in place breaks its signature, until its installer comes
+        // (platform.md, *macOS*; A123).
         installProvider.overrideWithValue(
-          desktop ? InstalledApp(Platform.resolvedExecutable) : null,
+          desktop && defaultTargetPlatform != TargetPlatform.macOS
+              ? InstalledApp(Platform.resolvedExecutable)
+              : null,
         ),
         startChatProvider.overrideWithValue(start.chat),
         startPanelsProvider.overrideWithValue(start.panels),

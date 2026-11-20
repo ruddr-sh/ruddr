@@ -17,6 +17,7 @@ import '../backend/backend.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'page_script.dart';
+import '../widgets/primary_key.dart';
 
 // The web side of a page in the app (decisions.md, *A page in the app*;
 // pages.md, *K4's results*): the app serves each version over 127.0.0.1
@@ -288,8 +289,9 @@ abstract class PageSurface {
   Stream<PageEvent> get events;
 
   /// Tells once its view's renderer went, as Android ends it under memory
-  /// pressure (A93): the view shows nothing more, and the page opens again
-  /// from the server's copy in another surface.
+  /// pressure (A93), or as WebKit ends its content process on a Mac (A123):
+  /// the view shows nothing more, and the page opens again from the
+  /// server's copy in another surface.
   Stream<void> get gone;
 
   /// Loads [url], and completes once the page's script is ready.
@@ -432,8 +434,8 @@ abstract class SiteSurface {
   Stream<SiteKey> get keys;
 
   /// Tells once its view's renderer went, as Android ends it under memory
-  /// pressure (A93): the view shows nothing more, and the page falls asleep
-  /// in its place.
+  /// pressure (A93), or as WebKit ends its content process on a Mac (A123):
+  /// the view shows nothing more, and the page falls asleep in its place.
   Stream<void> get gone;
 
   /// Suspends the page while it is hidden: it runs nothing, and gives back
@@ -614,8 +616,8 @@ class WebPageWeb implements PageWeb {
 
   Future<List<RenderedElement>> _render(Uri url) async {
     final ready = Completer<void>();
-    // Its renderer gone, as Android ends it, the render fails, and the app
-    // runs on (A93).
+    // Its renderer gone, as Android ends it or WebKit on a Mac, the render
+    // fails, and the app runs on (A93, A123).
     final gone = Completer<void>();
     final headless = PlatformHeadlessInAppWebView(
       PlatformHeadlessInAppWebViewCreationParams(
@@ -640,6 +642,9 @@ class WebPageWeb implements PageWeb {
           }
         },
         onRenderProcessGone: (_, _) {
+          if (!gone.isCompleted) gone.complete();
+        },
+        onWebContentProcessDidTerminate: (_) {
           if (!gone.isCompleted) gone.complete();
         },
       ),
@@ -1274,18 +1279,23 @@ const siteKeysHandler = 'ruddrKey';
 /// What a site's page runs for the window's keys ([handedKeys]), the head's
 /// Ctrl+L and Ctrl+W among them (live.md, *Its head*), and nothing else of
 /// the page's changes.
-final siteKeys = handedKeys(head: true);
+String get siteKeys => handedKeys(head: true);
 
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
 /// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and F2,
 /// which WebView2 leaves to the page, and with the live page's [head] its
-/// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them.
+/// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them;
+/// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
 /// Escape goes to the app only once the page leaves it: no handler of the
 /// page's prevented its keydown, and no dialog of the page's closed on it,
 /// so that a site's own dialog still closes on Escape, and only that.
-String handedKeys({required bool head}) =>
-    '''
+String handedKeys({required bool head}) {
+  // The primary key as a key event names it held, and the other one.
+  final (primary, other) = primaryIsCommand
+      ? ('metaKey', 'ctrlKey')
+      : ('ctrlKey', 'metaKey');
+  return '''
 (() => {
   if (window.__ruddrKeys) return;
   window.__ruddrKeys = true;
@@ -1293,18 +1303,18 @@ String handedKeys({required bool head}) =>
     try { window.flutter_inappwebview.callHandler('$siteKeysHandler', key); } catch (_) {}
   };
   const ctrl = ${jsonEncode([
-      'n',
-      't',
-      '1',
-      '2',
-      '3',
-      if (head) ...['l', 'w'],
-    ])};
+    'n',
+    't',
+    '1',
+    '2',
+    '3',
+    if (head) ...['l', 'w'],
+  ])};
   const keyOf = (e) => {
-    if (e.altKey || e.metaKey) return null;
+    if (e.altKey || e.$other) return null;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (e.ctrlKey && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;
-    if (e.ctrlKey) return ctrl.includes(key) ? key : null;
+    if (e.$primary && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;
+    if (e.$primary) return ctrl.includes(key) ? key : null;
     if (e.shiftKey) return null;
     return key === 'F2' ? '${SiteKey.rename.code}' : null;
   };
@@ -1328,6 +1338,7 @@ String handedKeys({required bool head}) =>
   }, true);
 })();
 ''';
+}
 
 /// Where the site's icon is: the one the page names, or the one sites keep
 /// at their root.
@@ -1445,9 +1456,10 @@ return told;
 /// each page it loads to [onLoaded]. One [keepAlive] keeps its view from
 /// one build to the next, a site's with the head's keys in it
 /// ([siteKeys]); [onBuilt] tells as each build comes into the window and
-/// goes. Its renderer going, as Android ends it under memory pressure, goes
-/// to [onGone], which every view of the app hears: one that didn't would
-/// take the app down with it (A93).
+/// goes. Its renderer going, as Android ends it under memory pressure or
+/// WebKit its content process on a Mac, goes to [onGone], which every view
+/// of the app hears: one that didn't would take the app down with it (A93,
+/// A123).
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
@@ -1516,6 +1528,7 @@ class _WebViewState extends State<_WebView> {
           : (_, title) => widget.onTitle!(title ?? ''),
       onLoadStop: widget.onLoaded == null ? null : (_, _) => widget.onLoaded!(),
       onRenderProcessGone: (_, _) => widget.onGone(),
+      onWebContentProcessDidTerminate: (_) => widget.onGone(),
     ),
   );
 

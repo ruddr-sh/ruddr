@@ -1,8 +1,8 @@
 # ruddr_flutter
 
-The app's Flutter client, for Windows and Android; Linux is for local runs. Its
-screens are the design pages' drawings (`design/<area>/index.html`) and the
-rules in `docs/features/`. The theme mirrors `design/shell/app.css`, and every
+The app's Flutter client, for Windows, macOS and Android; Linux is for local
+runs. Its screens are the design pages' drawings (`design/<area>/index.html`)
+and the rules in `docs/features/`. The theme mirrors `design/shell/app.css`, and every
 transition moves as `docs/features/motion.md` says.
 
 ## Server
@@ -27,6 +27,41 @@ and Android's `io.github.marcelomendoncasoares.command`, built with
 `COMMAND_SERVER`. The renamed app is a new one on the phone, installed beside
 the old: uninstall the old one once it runs. The server talks to both alike,
 since the wire never names the package.
+
+## macOS
+
+`macos/` builds `Ruddr.app` (`io.github.marcelomendoncasoares.ruddr`), for
+macOS 12 and later, signed ad hoc for now; real signing and notarizing come
+with its installer. On a Mac, with CocoaPods on PATH for the web view's
+plugin:
+
+```sh
+FLUTTER_XCODE_ARCHS=arm64 flutter build macos
+FLUTTER_XCODE_ARCHS=arm64 flutter build macos --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/
+```
+
+With no server named, it talks to the server on the same Mac; with one, to
+that one, plain HTTP to a `*.ts.net` host included, as dart:io's sockets
+aren't held to App Transport Security. Flutter 3.44.4 under Xcode 27 can't
+build the universal app: its check of the framework's architectures runs
+`lipo -verify_arch` with two, which Xcode 27's lipo refuses, so
+`FLUTTER_XCODE_ARCHS=arm64` builds it for Apple silicon alone.
+
+It runs in the sandbox, with what it needs and no more: connections out, a
+server on 127.0.0.1 (each page version is served to the web view from
+there), and files you pick, to read. So its home is its container,
+`~/Library/Containers/io.github.marcelomendoncasoares.ruddr/Data`, where it
+keeps its own files, and it reads nothing of yours outside it, the server's
+data folder included. Its web view, WKWebView, loads local addresses and
+plain HTTP pages, as a browser does (`NSAppTransportSecurity` in
+`Info.plist`).
+
+Every key that takes Ctrl on Windows takes ⌘ on a Mac, and every label names
+it as macOS writes it: ⌘N, ⇧⌘N, ⌥←
+(`lib/src/widgets/primary_key.dart`). Ctrl+C sent to an agent and the
+terminal's keys stay Ctrl. Until their units come: the system's
+notifications, its idle and lock state, the traffic lights, Reopen's
+install and Ruddr's own icon.
 
 ## Tests
 

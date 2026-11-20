@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart';
+import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -130,12 +131,15 @@ class WebViewChannels {
   ];
 }
 
-/// The settings a page's view is made with on Android's web view, as the
-/// app makes it on the phone (L56): the plugin, as the app forks it, over
-/// Flutter's platform views, whose `create` the test answers and keeps.
-class AndroidWebViewCreation {
+/// The settings a page's view is made with on a platform's web view, as
+/// [register] sets the plugin's platform: the plugin over Flutter's platform
+/// views, whose `create` the test answers and keeps.
+abstract class PlatformViewCreation {
+  /// Sets the plugin's platform.
+  void register();
+
   /// The settings the view was made with, by their names, as the plugin
-  /// sends them to Android.
+  /// sends them to the platform.
   final settings = <String, Object?>{};
 
   /// How many views were made.
@@ -146,11 +150,11 @@ class AndroidWebViewCreation {
   /// they were made.
   final _channels = <String>{};
 
-  /// Answers the platform views' channel, and each view's own as Android
-  /// would, its history holding one page, still as the view goes, after
-  /// the test.
+  /// Answers the platform views' channel, and each view's own as the
+  /// platform would, its history holding one page, still as the view goes,
+  /// after the test.
   void answer(WidgetTester tester) {
-    AndroidInAppWebViewPlatform.registerWith();
+    register();
     final messenger = tester.binding.defaultBinaryMessenger;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform_views,
@@ -207,6 +211,14 @@ class AndroidWebViewCreation {
         const StandardMethodCodec().encodeMethodCall(call),
         (_) {},
       );
+}
+
+/// The settings a page's view is made with on Android's web view, as the
+/// app makes it on the phone (L56): the plugin, as the app forks it, over
+/// Flutter's platform views, whose `create` the test answers and keeps.
+class AndroidWebViewCreation extends PlatformViewCreation {
+  @override
+  void register() => AndroidInAppWebViewPlatform.registerWith();
 
   /// Has the renderer go, as Android ends it under memory pressure: Android
   /// tells every view made so far, shown or kept out of the window, and the
@@ -214,6 +226,29 @@ class AndroidWebViewCreation {
   Future<void> rendererGoes(WidgetTester tester) async {
     for (final channel in [..._channels]) {
       await rendererGoesOn(tester, channel);
+    }
+  }
+}
+
+/// A page's view on a Mac's WKWebView, as the app makes it there (A123):
+/// the plugin over Flutter's platform views, whose `create` the test
+/// answers and keeps.
+class MacWebViewCreation extends PlatformViewCreation {
+  @override
+  void register() => MacOSInAppWebViewPlatform.registerWith();
+
+  /// Has WebKit end the content process of every view made so far, as it
+  /// ends one that crashed or ran out of memory, and the plugin tell the
+  /// app.
+  Future<void> contentProcessEnds(WidgetTester tester) async {
+    for (final channel in [..._channels]) {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        channel,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('onWebContentProcessDidTerminate'),
+        ),
+        (_) {},
+      );
     }
   }
 }
@@ -256,13 +291,16 @@ List<String> answerManager(WidgetTester tester) {
   return calls;
 }
 
-/// A page rendered off the window on Android's web view, as the app renders
-/// one (pages.md, *K4's results*): the plugin, as the app forks it, runs a
-/// view with no window over its channels, whose `run` the test answers and
-/// keeps, and whose `dispose` it takes.
-class AndroidHeadlessRun {
+/// A page rendered off the window on a platform's web view, as [register]
+/// sets the plugin's platform and the app renders one (pages.md, *K4's
+/// results*): the plugin runs a view with no window over its channels,
+/// whose `run` the test answers and keeps, and whose `dispose` it takes.
+abstract class PlatformHeadlessRun {
+  /// Sets the plugin's platform.
+  void register();
+
   /// The settings the view was run with, by their names, as the plugin
-  /// sends them to Android.
+  /// sends them to the platform.
   final settings = <String, Object?>{};
 
   /// The view's id, as the plugin names its channels.
@@ -275,7 +313,7 @@ class AndroidHeadlessRun {
   /// Answers the plugin's channels for the view, still as it goes, after
   /// the test.
   void answer(WidgetTester tester) {
-    AndroidInAppWebViewPlatform.registerWith();
+    register();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_headless, (call) async {
       if (call.method != 'run') return null;
@@ -297,25 +335,52 @@ class AndroidHeadlessRun {
     addTearDown(() => messenger.setMockMethodCallHandler(_headless, null));
   }
 
+  /// Has the plugin tell the app [call] of the view, as its platform tells
+  /// it.
+  Future<void> _tells(WidgetTester tester, MethodCall call) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'com.pichillilorenzo/flutter_inappwebview_${_id!}',
+        const StandardMethodCodec().encodeMethodCall(call),
+        (_) {},
+      );
+}
+
+/// A page rendered off the window on Android's web view, as the app renders
+/// one (pages.md, *K4's results*): the plugin, as the app forks it, runs a
+/// view with no window over its channels, whose `run` the test answers and
+/// keeps, and whose `dispose` it takes.
+class AndroidHeadlessRun extends PlatformHeadlessRun {
+  @override
+  void register() => AndroidInAppWebViewPlatform.registerWith();
+
   /// Has the view's renderer go, as Android ends it, the plugin telling the
   /// app as Android tells it (A93).
-  Future<void> rendererGoes(WidgetTester tester) async {
-    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      'com.pichillilorenzo/flutter_inappwebview_${_id!}',
-      const StandardMethodCodec().encodeMethodCall(
-        const MethodCall('onRenderProcessGone', {
-          'didCrash': false,
-          'rendererPriorityAtExit': 0,
-        }),
-      ),
-      (_) {},
-    );
-  }
+  Future<void> rendererGoes(WidgetTester tester) => _tells(
+    tester,
+    const MethodCall('onRenderProcessGone', {
+      'didCrash': false,
+      'rendererPriorityAtExit': 0,
+    }),
+  );
+}
+
+/// A page rendered off the window on a Mac's WKWebView, as the app renders
+/// one there (A123): the plugin runs a view with no window over its
+/// channels, whose `run` the test answers and keeps, and whose `dispose` it
+/// takes.
+class MacHeadlessRun extends PlatformHeadlessRun {
+  @override
+  void register() => MacOSInAppWebViewPlatform.registerWith();
+
+  /// Has WebKit end the view's content process, as it ends one that crashed
+  /// or ran out of memory, the plugin telling the app.
+  Future<void> contentProcessEnds(WidgetTester tester) =>
+      _tells(tester, const MethodCall('onWebContentProcessDidTerminate'));
 }
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's
-/// ([WebViewChannels]) or Android's ([AndroidWebViewCreation]), as the app
-/// does, a page of the app's or, with [site], a site's by its address,
+/// ([WebViewChannels]), Android's ([AndroidWebViewCreation]) or a Mac's
+/// ([MacWebViewCreation]), as the app does, a page of the app's or, with [site], a site's by its address,
 /// [size] big in the app's points, at the window's top left or [at] from it
 /// in the app's points as that changes, under the app's zoom of [zoom], on
 /// a screen of a pixel a point, and lets the view take its size; each time
@@ -357,20 +422,24 @@ Future<Offset> showPageView(
     child: Builder(builder: build),
   );
   await tester.pumpWidget(
-    Zoom(
-      factor: zoom,
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: at == null
-            ? view
-            : ValueListenableBuilder(
-                valueListenable: at,
-                builder: (context, place, view) => Padding(
-                  padding: EdgeInsets.only(left: place.dx, top: place.dy),
+    // The app's direction, which a Mac's view reads as it's made.
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: Zoom(
+        factor: zoom,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: at == null
+              ? view
+              : ValueListenableBuilder(
+                  valueListenable: at,
+                  builder: (context, place, view) => Padding(
+                    padding: EdgeInsets.only(left: place.dx, top: place.dy),
+                    child: view,
+                  ),
                   child: view,
                 ),
-                child: view,
-              ),
+        ),
       ),
     ),
   );
