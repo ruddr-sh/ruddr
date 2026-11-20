@@ -54,7 +54,8 @@ import '../shell/read_selection.dart';
 /// calls you as you read it, but not as it slides out; the versions you
 /// saw stay as they were, since it marks no patch. Once the server takes
 /// your answer, Answer's or a check's Done, it passes on to the next one
-/// on you where you opened it, or with none, stays, answered ([_passOn]).
+/// on you where you opened it, or with none, goes back to the screen it
+/// came from ([_passOn]).
 class DecisionScreen extends HookConsumerWidget {
   const DecisionScreen({super.key, required this.id});
 
@@ -190,11 +191,13 @@ bool _showsSettled(DecisionState? state) => switch (state) {
 /// Not blocking ones included, as the desktop's panel passes ([placeOf],
 /// [nextOnYou]; navigation.md, *Your answer passes on where you opened
 /// it*), which slides in over it with a line for what you answered; with
-/// none left there, it stays, answered, as the desktop's panel does (note
-/// n5). A question of the page full screen beneath passes on over its
-/// page, as the desktop's panel does (rpage): back to the page, with the
-/// slide ← gives, which goes to its next question on you, or stays, with
-/// none left. It goes as the server takes the answer, though the sheet
+/// none left there, a lone one too, back to the screen it came from, with
+/// the slide ← gives, as the desktop's panel goes back (the owner,
+/// 2026-11-20; L180). A question of the page full screen beneath passes on
+/// over its page, as the desktop's panel does (rpage): back to the page,
+/// with the slide ← gives, which goes to its next question on you, or with
+/// none left, to the sheet's list. It goes as the server takes the answer,
+/// never waiting on its agent's reply, though the sheet
 /// went down meanwhile, but not
 /// once the screen no longer shows that decision, as after ←. The answer
 /// sheet goes down first, so the screen is the one ← would close, and the
@@ -219,7 +222,10 @@ void _passOn(
   }
   final place = placeOf(container.read, answered);
   final next = nextOnYou(place, answered);
-  if (next == null) return;
+  if (next == null) {
+    navigator.pop();
+    return;
+  }
   openOnPhoneWith(container.read, next.id);
   // Once it shows, as the line goes once another does.
   container.read(passedOnProvider.notifier).state = PassedOn(

@@ -97,6 +97,14 @@ Future<void> answerA(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// Opens decision [id] in the side panel again, once an answer took the
+/// panel back (L180), and waits out what it moves.
+Future<void> openAgain(WidgetTester tester, DecisionId id) async {
+  openDecision(tester, id);
+  await tester.pump();
+  await settle(tester);
+}
+
 /// The row of Needs you whose first line reads [line].
 Finder needOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
@@ -112,13 +120,14 @@ void main() {
             backend = backendWith(onlyWaiting([DecisionsPage.p8]), at: at1441),
       );
 
-      testWidgets('when you answer A, '
+      testWidgets('when you answer A and open it again, '
           'then its pill reads Answered · waits on Design pages.', (
         tester,
       ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         expect(
           inPanel(find.text('Answered · waits on Design pages')),
@@ -127,12 +136,13 @@ void main() {
       });
 
       testWidgets(
-        'when you answer A, '
+        'when you answer A and open it again, '
         'then its band says your answer locks its options until Design pages replies.',
         (tester) async {
           await showDecision(tester, backend, DecisionsPage.p8.id);
 
           await answerA(tester);
+          await openAgain(tester, DecisionsPage.p8.id);
 
           expect(
             inPanel(
@@ -146,11 +156,12 @@ void main() {
         },
       );
 
-      testWidgets('when you answer A, '
+      testWidgets('when you answer A and open it again, '
           'then A is ticked and B is not.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         expect(
           [
@@ -164,11 +175,12 @@ void main() {
         );
       });
 
-      testWidgets('when you answer A, '
+      testWidgets('when you answer A and open it again, '
           'then A says it is your answer, at 14:41.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         expect(
           inOption('A. Docked, with Pop out', 'Your answer, at 14:41'),
@@ -176,10 +188,11 @@ void main() {
         );
       });
 
-      testWidgets('when you answer A and then click B, '
+      testWidgets('when you answer A, open it again and click B, '
           'then B stays unpicked.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         await tester.tap(inPanel(find.text('Always its own window')));
         await settle(tester);
@@ -191,11 +204,12 @@ void main() {
         expect(footButton('Answer B'), findsNothing);
       });
 
-      testWidgets('when you answer A, '
+      testWidgets('when you answer A and open it again, '
           'then the field asks for a note for Design pages.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         expect(
           inFoot(find.text('Add a note for Design pages')),
@@ -203,19 +217,23 @@ void main() {
         );
       });
 
-      testWidgets('when you answer A, and then write a note and send it, '
-          'then the server takes the note.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
-        await answerA(tester);
+      testWidgets(
+        'when you answer A, open it again, and then write a note and send it, '
+        'then the server takes the note.',
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await answerA(tester);
+          await openAgain(tester, DecisionsPage.p8.id);
 
-        await writeInDecision(tester, "At the panel's width.");
-        await clickFoot(tester, 'Send');
+          await writeInDecision(tester, "At the panel's width.");
+          await clickFoot(tester, 'Send');
 
-        final (id, note) = backend.decided.last;
-        expect(id, DecisionsPage.p8.id);
-        expect(note.kind, DecisionEntryKind.note);
-        expect(note.text, "At the panel's width.");
-      });
+          final (id, note) = backend.decided.last;
+          expect(id, DecisionsPage.p8.id);
+          expect(note.kind, DecisionEntryKind.note);
+          expect(note.text, "At the panel's width.");
+        },
+      );
 
       testWidgets('when you answer A, '
           'then Needs you no longer lists it.', (tester) async {
@@ -272,7 +290,7 @@ void main() {
   );
 
   group(
-    'Given P8 the one decision waiting on you, answered A in the side panel at 14:41,',
+    'Given P8 the one decision waiting on you, answered A in the side panel at 14:41 and opened there again,',
     () {
       late FakeBackend backend;
 
@@ -285,6 +303,7 @@ void main() {
           'then its band says it waits on you again.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         backend.replyToDecision(DecisionsPage.p8.id, 'At which width?');
         await deliver(tester);
@@ -304,6 +323,7 @@ void main() {
           'then its pill reads Waits on you.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
 
         backend.replyToDecision(DecisionsPage.p8.id, 'At which width?');
         await deliver(tester);
@@ -316,6 +336,7 @@ void main() {
           'then the field offers Answer B.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await answerA(tester);
+        await openAgain(tester, DecisionsPage.p8.id);
         backend.replyToDecision(DecisionsPage.p8.id, 'At which width?');
         await deliver(tester);
         await settle(tester);
@@ -356,12 +377,13 @@ void main() {
 
       setUp(() => backend = backendWith([DecisionsPage.listCheck], at: at1441));
 
-      testWidgets('when you click Done, '
+      testWidgets('when you click Done and open it again, '
           'then its pill reads Done · waits on Observações.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.listCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
+        await openAgain(tester, DecisionsPage.listCheck.id);
 
         expect(
           inPanel(find.text('Done · waits on Observações')),
@@ -369,12 +391,13 @@ void main() {
         );
       });
 
-      testWidgets('when you click Done, '
+      testWidgets('when you click Done and open it again, '
           'then its band says it waits on Observações.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.listCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
+        await openAgain(tester, DecisionsPage.listCheck.id);
 
         expect(
           inPanel(
@@ -387,12 +410,13 @@ void main() {
         );
       });
 
-      testWidgets('when you click Done, '
+      testWidgets('when you click Done and open it again, '
           'then the field offers Done no more.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.listCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
+        await openAgain(tester, DecisionsPage.listCheck.id);
 
         expect(footButton('Done'), findsNothing);
       });
@@ -421,7 +445,7 @@ void main() {
         );
       });
 
-      testWidgets('when you click Approve, '
+      testWidgets('when you click Approve and open it again, '
           'then its pill reads Approved · waits on Observações.', (
         tester,
       ) async {
@@ -429,6 +453,7 @@ void main() {
 
         await clickFoot(tester, 'Approve');
         await settle(tester);
+        await openAgain(tester, DecisionsPage.releaseCheck.id);
 
         expect(
           inPanel(find.text('Approved · waits on Observações')),
@@ -436,7 +461,7 @@ void main() {
         );
       });
 
-      testWidgets('when you click Approve, '
+      testWidgets('when you click Approve and open it again, '
           'then its band says you approved it and it waits on Observações.', (
         tester,
       ) async {
@@ -444,6 +469,7 @@ void main() {
 
         await clickFoot(tester, 'Approve');
         await settle(tester);
+        await openAgain(tester, DecisionsPage.releaseCheck.id);
 
         expect(
           inPanel(
@@ -582,7 +608,7 @@ void main() {
       );
 
       testWidgets(
-        "when the panel's Done is clicked twice before the server takes the first, "
+        "when the panel's Done is clicked twice before the server takes the first, and the check opened again, "
         'then the panel shows no Not sent line.',
         (tester) async {
           await showCheck(tester);
@@ -594,13 +620,14 @@ void main() {
           backend.release.complete();
           await deliver(tester);
           await settle(tester);
+          await openAgain(tester, DecisionsPage.listCheck.id);
 
           expect(inPanel(find.textContaining('Not sent')), findsNothing);
         },
       );
 
       testWidgets(
-        "when the card's Done is clicked, and then the panel's before the server takes it, "
+        "when the card's Done is clicked, and then the panel's before the server takes it, and the check opened again, "
         'then the panel shows no Not sent line.',
         (tester) async {
           await showCheck(tester);
@@ -612,6 +639,7 @@ void main() {
           backend.release.complete();
           await deliver(tester);
           await settle(tester);
+          await openAgain(tester, DecisionsPage.listCheck.id);
 
           expect(inPanel(find.textContaining('Not sent')), findsNothing);
         },

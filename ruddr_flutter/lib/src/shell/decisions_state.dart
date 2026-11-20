@@ -752,8 +752,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// round 2, rpage; navigation.md, *Your answer passes on where you opened
   /// it*): the panel stays on the page, at the question after it in page
   /// order that is on you, Not blocking ones included, or past the last,
-  /// the first, as the page goes to it. With none left it stays where it
-  /// is. What passed shows as a band over the next one ([passedOnProvider]).
+  /// the first, as the page goes to it. With none left it goes back to the
+  /// page's threads, as its ‹ does, not waiting on its agent's reply (the
+  /// owner, 2026-11-20; L180). What passed shows as a band over the next
+  /// one ([passedOnProvider]).
   void passOnPage(Decision answered, String answer) {
     final page = state.pageShown;
     if (page == null) return;
@@ -763,7 +765,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       for (final question in ref.read(pageQuestionsProvider(page)))
         if (question.onYou && question.id != answered.id) question,
     ]..sort((a, b) => inOrder(a.id).compareTo(inOrder(b.id)));
-    if (left.isEmpty) return;
+    if (left.isEmpty) return focusOnPage(const PageList());
     final at = inOrder(answered.id);
     final next = left.firstWhere(
       (question) => inOrder(question.id) > at,
@@ -783,9 +785,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// [answer] to (design page 2's round 2, p2), while the panel shows it:
   /// to the next one on you in the place you opened it ([placeOf],
   /// [nextOnYou]), in this same panel; on a page, as [passOnPage] does.
-  /// With none left there it stays (navigation.md, *Your answer passes on
-  /// where you opened it*). What passed shows as a band over the next one
-  /// ([passedOnProvider]).
+  /// With none left there, a lone one too, it goes back where it was opened
+  /// from, as its ‹ does ([leave]): to the chat's decisions it was picked
+  /// from, else the panel closing, the chat or the project's view showing;
+  /// as the server takes the answer, not waiting on its agent's reply (the
+  /// owner, 2026-11-20: "whenever I answer a decision, the panel keeps
+  /// opened in front of me until the agent acknowledges"; navigation.md,
+  /// *Your answer passes on where you opened it*; L180). What passed shows
+  /// as a band over the next one ([passedOnProvider]).
   void passOn(Decision answered, String answer) {
     final shown = state;
     if (shown.pageShown != null &&
@@ -799,7 +806,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final passed = ref.read(passedOnProvider.notifier);
     final place = placeOf(ref.read, answered);
     final next = nextOnYou(place, answered);
-    if (next == null) return;
+    if (next == null) return leave();
     // It goes back where the one you answered would have (L175).
     open(next.id, keepList: true);
     // Once the panel shows it, as the band goes once it shows another.

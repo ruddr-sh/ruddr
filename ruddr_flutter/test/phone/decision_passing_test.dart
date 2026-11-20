@@ -4,9 +4,12 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show decisionsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show PageList, sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -27,7 +30,8 @@ import '../support/system.dart';
 // the phone): Answer slides on to the next one on you where you opened it,
 // Not blocking ones included, and never another chat's (navigation.md,
 // *Your answer passes on where you opened it*; A80), with a line for what
-// you answered, and the app bar says how many still wait in the chat; an
+// you answered, and the app bar says how many still wait in the chat; with
+// none left there, back to the screen it came from (L180); an
 // answered one opened again shows your pick and whom it waits on, its
 // options locked, its field for a note.
 
@@ -260,7 +264,7 @@ void main() {
       });
 
       testWidgets("when you answer A, and then P17's A, "
-          "then P17's screen stays, with P8 still waiting on you.", (
+          "then Design pages' chat shows, with P8 still waiting on you.", (
         tester,
       ) async {
         await openFromNotification(tester, backend, PhoneDecisionPage.p13.id);
@@ -269,16 +273,18 @@ void main() {
         await chooseOn(tester, option: 'A', pages: 1);
         await tapAndSettle(tester, inSheet(find.text('Answer')));
 
+        expect(find.byType(DecisionScreen), findsNothing);
         expect(
-          (
-            p17: screenOf(DecisionsPage.p17.id).evaluate().length,
-            p8: containerOf(tester)
-                .read(decisionsProvider)
-                .value
-                ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
-                .onYou,
-          ),
-          (p17: 1, p8: true),
+          tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
+          DecisionsPage.designPages.id,
+        );
+        expect(
+          containerOf(tester)
+              .read(decisionsProvider)
+              .value
+              ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
+              .onYou,
+          isTrue,
         );
       });
     },
@@ -328,12 +334,12 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          "then P13's screen stays.", (tester) async {
+          'then Home shows again.', (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
         await answerP13(tester);
 
-        expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
+        expect(find.byType(DecisionScreen), findsNothing);
       });
     },
   );
@@ -576,14 +582,16 @@ void main() {
 
       testWidgets(
         'when you answer A, '
-        "then the page shows with no decision's screen over it, P9 staying in its sheet.",
+        "then the page shows with no decision's screen over it, its sheet listing its threads.",
         (tester) async {
           await showP9InItsSheet(tester, backend, FakePageWeb());
 
           await answerP9InItsSheet(tester);
 
-          expect(inPageSheet(find.text('1 of 1')), findsOneWidget);
-
+          expect(
+            containerOf(tester).read(sidePanelProvider).pageShows,
+            const PageList(),
+          );
           expect(
             [
               find.byType(PagePane),

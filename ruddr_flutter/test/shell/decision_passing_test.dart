@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
@@ -30,7 +31,8 @@ import '../support/system.dart';
 // you where you opened it, Not blocking ones included (navigation.md,
 // *Your answer passes on where you opened it*; A80): a page's next question
 // on the page, the next one the chat opened after it in the chat, older
-// ones too in the project; with none left there, it stays.
+// ones too in the project; with none left there, it goes back where it was
+// opened from (L180, decision_goes_back_test.dart).
 
 /// The card state's backend with Observações's two decisions its agent goes
 /// on without and [waiting], the decisions that wait on you, telling the
@@ -189,19 +191,13 @@ void main() {
       });
 
       testWidgets("when you answer A, and then P10's A, "
-          'then the panel stays on P10, answered.', (tester) async {
+          'then the panel closes.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
         await answerWith(tester, title: p8A, option: 'A');
 
         await answerWith(tester, title: p10A, option: 'A');
 
-        expect(
-          find.descendant(
-            of: paneOf(DecisionsPage.p10.id),
-            matching: find.text('Answered · waits on Design pages'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.byType(SidePanelView), findsNothing);
       });
 
       testWidgets('when you answer A, and then open P10 again, '
@@ -303,40 +299,13 @@ void main() {
     setUp(() => backend = backendWaiting([DecisionsPage.p8]));
 
     testWidgets('when you answer A, '
-        'then the panel stays on P8, answered.', (tester) async {
+        'then the panel closes.', (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       await answerWith(tester, title: p8A, option: 'A');
 
-      expect(
-        find.descendant(
-          of: paneOf(DecisionsPage.p8.id),
-          matching: find.text('Answered · waits on Design pages'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byType(SidePanelView), findsNothing);
     });
-
-    testWidgets(
-      'when you pick A, write As drawn. in its field and click Answer A, '
-      'then its field still takes your keys.',
-      (tester) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
-        await tester.tap(inPanel(find.text(p8A)));
-        await settle(tester);
-        await tester.showKeyboard(decisionWords);
-        await tester.enterText(decisionWords, 'As drawn.');
-        await tester.pump();
-
-        await clickFoot(tester, 'Answer A');
-        await settle(tester);
-
-        expect(
-          tester.widget<EditableText>(decisionWords).focusNode.hasFocus,
-          isTrue,
-        );
-      },
-    );
 
     testWidgets('when you write Keep the bar. in its field and click Send, '
         'then its field still takes your keys.', (tester) async {
@@ -479,29 +448,22 @@ void main() {
 
       testWidgets(
         "when you answer A, and then P17's A, "
-        'then the panel stays on P17, answered, with P8 still waiting on you.',
+        'then the panel closes, Design pages showing, with P8 still waiting on you.',
         (tester) async {
           await showInChatAndPanel(tester, backend, DecisionsPage.p10);
           await answerWith(tester, title: p10A, option: 'A');
 
           await answerWith(tester, title: p17A, option: 'A');
 
+          expect(find.byType(SidePanelView), findsNothing);
+          expect(openChatOf(tester), DecisionsPage.designPages.id);
           expect(
-            (
-              p17: find
-                  .descendant(
-                    of: paneOf(DecisionsPage.p17.id),
-                    matching: find.text('Answered · waits on Design pages'),
-                  )
-                  .evaluate()
-                  .length,
-              p8: containerOf(tester)
-                  .read(decisionsProvider)
-                  .value
-                  ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
-                  .onYou,
-            ),
-            (p17: 1, p8: true),
+            containerOf(tester)
+                .read(decisionsProvider)
+                .value
+                ?.firstWhere((each) => each.id == DecisionsPage.p8.id)
+                .onYou,
+            isTrue,
           );
         },
       );
@@ -539,18 +501,12 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          'then the panel stays on P8, answered.', (tester) async {
+          'then the panel closes.', (tester) async {
         await showInChatAndPanel(tester, backend, DecisionsPage.p8);
 
         await answerWith(tester, title: p8A, option: 'A');
 
-        expect(
-          find.descendant(
-            of: paneOf(DecisionsPage.p8.id),
-            matching: find.text('Answered · waits on Design pages'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.byType(SidePanelView), findsNothing);
       });
 
       testWidgets('when you answer A, '
@@ -612,18 +568,15 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          'then the panel stays on P8, answered.', (tester) async {
+          "then the panel closes, herdr's Decisions view showing.", (
+        tester,
+      ) async {
         await showInDecisionsView(tester, backend, DecisionsPage.p8);
 
         await answerWith(tester, title: p8A, option: 'A');
 
-        expect(
-          find.descendant(
-            of: paneOf(DecisionsPage.p8.id),
-            matching: find.text('Answered · waits on Design pages'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.byType(SidePanelView), findsNothing);
+        expect(find.byType(ProjectDecisions), findsOneWidget);
       });
     },
   );

@@ -90,7 +90,7 @@ void main() {
   testWidgets(
     'Given P13 the one decision waiting on you, in Needs you on Home, '
     'when you tap its row, choose A and tap Answer, '
-    "then P13's screen stays, over Design pages' chat, which its row put under it.",
+    "then Design pages' chat shows, which its row put under it, P13's screen gone.",
     (tester) async {
       final backend = PhoneDecisionPage.backend(
         decisions: PhoneDecisionPage.p13Alone,
@@ -101,12 +101,9 @@ void main() {
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 
-      expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
+      expect(find.byType(DecisionScreen), findsNothing);
       expect(
-        tester
-            .widget<ChatScreen>(find.byType(ChatScreen, skipOffstage: false))
-            .chat
-            .id,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
         DecisionsPage.designPages.id,
       );
     },
@@ -312,24 +309,19 @@ void main() {
         expect(onDecision(find.text('Observações: sort order')), findsOneWidget);
       });
 
-      testWidgets('when you tap its row, choose A and tap Answer, '
-          "then its screen stays, as its list check opened before it.", (
-        tester,
-      ) async {
-        await showHome(tester, backend);
+      testWidgets(
+        'when you tap its row, choose A and tap Answer, '
+        "then its screen goes, with no list check's, as it opened before it.",
+        (tester) async {
+          await showHome(tester, backend);
 
-        await tapAndSettle(tester, find.text('Goes on with A, and a check'));
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+          await tapAndSettle(tester, find.text('Goes on with A, and a check'));
+          await chooseOn(tester, option: 'A', pages: 1);
+          await tapAndSettle(tester, inSheet(find.text('Answer')));
 
-        expect(
-          [
-            screenOf(DecisionsPage.listCheck.id),
-            screenOf(DecisionsPage.sortOrder.id),
-          ].map((screen) => screen.evaluate().length),
-          [0, 1],
-        );
-      });
+          expect(find.byType(DecisionScreen), findsNothing);
+        },
+      );
     },
   );
 
@@ -498,7 +490,7 @@ void main() {
   testWidgets(
     "Given Design pages' chat on the phone, P13's card in it, P13 the one decision waiting on you, "
     'when you tap Open decision, choose A and tap Answer, '
-    "then P13's screen stays, over the chat.",
+    "then the chat shows, P13's screen gone.",
     (tester) async {
       final backend = PhoneDecisionPage.backend(
         decisions: PhoneDecisionPage.p13Alone,
@@ -513,8 +505,8 @@ void main() {
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 
-      expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
-      expect(find.byType(ChatScreen, skipOffstage: false), findsOneWidget);
+      expect(find.byType(DecisionScreen), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
     },
   );
 
@@ -1234,25 +1226,33 @@ void main() {
       });
 
       testWidgets('when you tap Answer, '
-          "then the sheet goes down, and P13's screen stays.", (tester) async {
+          "then the sheet goes down, and P13's screen with it.", (
+        tester,
+      ) async {
         await showSheet(tester);
 
         await tapAndSettle(tester, inSheet(find.text('Answer')));
 
         expect(find.byType(AnswerSheet), findsNothing);
-        expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
+        expect(screenOf(PhoneDecisionPage.p13.id), findsNothing);
       });
 
-      testWidgets('when you tap Answer, '
-          "then midway P13's screen stands where it was.", (tester) async {
-        await showSheet(tester);
+      testWidgets(
+        'when you tap Answer, '
+        "then midway P13's screen is sliding off to the right, as ← takes it.",
+        (tester) async {
+          await showSheet(tester);
 
-        await tester.tap(inSheet(find.text('Answer')));
-        await tester.pump();
-        await tester.pump(midMotion);
+          await tester.tap(inSheet(find.text('Answer')));
+          await tester.pump();
+          await tester.pump(midMotion);
 
-        expect(tester.getTopLeft(find.byType(DecisionScreen)).dx, 0);
-      });
+          expect(
+            tester.getTopLeft(find.byType(DecisionScreen)).dx,
+            inExclusiveRange(0, phoneDrawing.width),
+          );
+        },
+      );
 
       testWidgets(
         'when you tap Answer, and then tap where Choose A and Answer stood, as you would to answer again, '
@@ -1274,12 +1274,12 @@ void main() {
         },
       );
 
-      testWidgets('when you tap Answer, and swipe back to the question, '
+      testWidgets('when you tap Answer, and open P13 again, '
           'then its thread ends in your answer.', (tester) async {
         await showSheet(tester);
 
         await tapAndSettle(tester, inSheet(find.text('Answer')));
-        await swipeRight(tester);
+        await openPhoneDecision(tester, PhoneDecisionPage.p13.id);
 
         expect(
           wordsIn(tester, onDecision(find.byType(PageView))).reversed.take(2),
@@ -1317,7 +1317,7 @@ void main() {
   testWidgets(
     "Given P13 the one decision waiting on you, the answer sheet for its A, and the server slow to take answers, "
     'when you tap Answer and Back to the options, and the server then takes the answer, '
-    "then P13's screen stays.",
+    "then P13's screen goes, as ← takes it.",
     (tester) async {
       final takes = Completer<void>();
       final backend = PhoneDecisionPage.backend(
@@ -1332,7 +1332,7 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      expect(screenOf(PhoneDecisionPage.p13.id), findsOneWidget);
+      expect(find.byType(DecisionScreen), findsNothing);
     },
   );
 
@@ -1487,7 +1487,7 @@ void main() {
       });
 
       testWidgets(
-        "when you tap Answer and the sheet's Answer, and its agent replies, "
+        "when you tap Answer and the sheet's Answer, its agent replies, and you open P3 again at 3's page, "
         "then neither 1 nor 3 stays ticked, 3's page offering Tick 3 and no Answer.",
         (tester) async {
           await tickOneAndThree(tester);
@@ -1497,6 +1497,10 @@ void main() {
           backend.replyToDecision(DecisionsPage.p3.id, 'Which goes first?');
           await deliver(tester);
           await settle(tester);
+          await openPhoneDecision(tester, DecisionsPage.p3.id);
+          await swipeLeft(tester);
+          await swipeLeft(tester);
+          await swipeLeft(tester);
 
           // An option's page offers Answer while any option is ticked.
           expect(onDecision(find.text('Tick 3')), findsOneWidget);
@@ -1588,12 +1592,12 @@ void main() {
       });
 
       testWidgets('when you tap Done, '
-          'then its screen stays.', (tester) async {
+          'then its screen goes, as ← takes it.', (tester) async {
         await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
 
         await tapAndSettle(tester, onDecision(find.text('Done')));
 
-        expect(screenOf(DecisionsPage.listCheck.id), findsOneWidget);
+        expect(find.byType(DecisionScreen), findsNothing);
       });
     },
   );
