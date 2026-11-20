@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -82,13 +83,23 @@ class DecisionFoot extends HookConsumerWidget {
     // An answer the server takes passes the panel on to the next one on
     // you where you opened it, while it still shows this one (design page
     // 2's round 2, p2; navigation.md, *Your answer passes on where you
-    // opened it*).
+    // opened it*). On the phone the field lets the keys go first, and the
+    // keyboard closes: for an answer once the server takes it, and for a
+    // note alone as it goes, as the composer's Send puts the keyboard away
+    // (phone.md, *Send puts the keyboard away*; L129, L174). The desktop's
+    // keys go where passing on puts them.
     final panel = ref.read(sidePanelProvider.notifier);
-    void give({bool done = false}) => unawaited(
-      notifier.give(decision, view, done: done).then((answer) {
-        if (answer != null && context.mounted) panel.passOn(decision, answer);
-      }),
-    );
+    final onPhone = ref.watch(onPhoneProvider);
+    void give({bool done = false}) {
+      if (onPhone && !done && (giving?.note ?? false)) focus.unfocus();
+      unawaited(
+        notifier.give(decision, view, done: done).then((answer) {
+          if (answer == null || !context.mounted) return;
+          if (onPhone) focus.unfocus();
+          panel.passOn(decision, answer);
+        }),
+      );
+    }
 
     // Enter gives a note or an answer you picked, never an answer of none or
     // a check's Done, which take a click.

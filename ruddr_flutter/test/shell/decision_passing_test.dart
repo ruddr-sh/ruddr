@@ -316,6 +316,43 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'when you pick A, write As drawn. in its field and click Answer A, '
+      'then its field still takes your keys.',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        await tester.tap(inPanel(find.text(p8A)));
+        await settle(tester);
+        await tester.showKeyboard(decisionWords);
+        await tester.enterText(decisionWords, 'As drawn.');
+        await tester.pump();
+
+        await clickFoot(tester, 'Answer A');
+        await settle(tester);
+
+        expect(
+          tester.widget<EditableText>(decisionWords).focusNode.hasFocus,
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets('when you write Keep the bar. in its field and click Send, '
+        'then its field still takes your keys.', (tester) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      await tester.showKeyboard(decisionWords);
+      await tester.enterText(decisionWords, 'Keep the bar.');
+      await tester.pump();
+
+      await clickFoot(tester, 'Send');
+      await settle(tester);
+
+      expect(
+        tester.widget<EditableText>(decisionWords).focusNode.hasFocus,
+        isTrue,
+      );
+    });
   });
 
   group(

@@ -967,7 +967,9 @@ class _QuestionFoot extends HookConsumerWidget {
     // Only your words go from here, as a note on the question: the phone
     // answers on the sheet, so what an answer that didn't go left picked
     // stays out of it, and Send with none sends nothing, where the
-    // desktop's field would answer none.
+    // desktop's field would answer none. The keyboard goes as it does, as
+    // the composer's Send puts it away (phone.md, *Send puts the keyboard
+    // away*; L129, L174).
     void send() {
       final field = ref.read(decisionFieldProvider(id));
       if (field.words.trim().isEmpty) return;
@@ -975,18 +977,22 @@ class _QuestionFoot extends HookConsumerWidget {
         notifier.pick(option, several: true);
       }
       if (field.pin != 'q') notifier.pinTo('q');
+      focus.unfocus();
       unawaited(notifier.give(decision, view));
     }
 
-    // A check's one answer, Done or Approve, answers it, and passes on once
-    // the server takes it;
+    // A check's one answer, Done or Approve, answers it, and once the
+    // server takes it the field lets the keys go, closing the keyboard
+    // (L174), and the screen passes on;
     // one it refuses stays, with why under the field, and one while another
     // answer is on its way sends nothing.
     Future<void> done() async {
       final container = ProviderScope.containerOf(context, listen: false);
       final navigator = Navigator.of(context);
       final answer = await notifier.give(decision, view, done: true);
-      if (answer != null) _passOn(container, navigator, decision, answer);
+      if (answer == null) return;
+      if (context.mounted) focus.unfocus();
+      _passOn(container, navigator, decision, answer);
     }
 
     final agent = ref.watch(agentNameProvider(decision.chat));
