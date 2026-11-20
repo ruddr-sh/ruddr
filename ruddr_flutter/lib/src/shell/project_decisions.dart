@@ -1286,10 +1286,14 @@ class _DecisionRow extends HookConsumerWidget {
         label: '${decision.codeLabel}. $question',
         selected: selected,
         // On the phone, a chat's Decisions opens it on its own screen, as
-        // Needs you does.
+        // Needs you does, over the list, which Back goes back to; beside
+        // it, the chat's Decisions in the panel keeps the list, for ‹ to go
+        // back to (L175).
         onTap: () => FormFactor.of(context) == FormFactor.phone
             ? openOnPhone(ref, decision.id)
-            : ref.read(sidePanelProvider.notifier).open(decision.id),
+            : ref
+                  .read(sidePanelProvider.notifier)
+                  .open(decision.id, keepList: true),
         child: StateFade(
           on: hovered.value || selected,
           builder: (context, t, content) => Container(

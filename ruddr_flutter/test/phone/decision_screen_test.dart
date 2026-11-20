@@ -39,12 +39,6 @@ final p13sRow = find.text('Decision · ${PhoneDecisionPage.p13Question}');
 /// After P13 settled, as the page's Answered draws it.
 final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 
-/// The ← of the chat's decisions, in their app bar.
-final decisionsBack = find.descendant(
-  of: find.byType(DecisionsScreen),
-  matching: findGlyph(Glyphs.back),
-);
-
 void main() {
   group('Given P13 waiting in Needs you on Home,', () {
     late FakeBackend backend;
@@ -128,21 +122,6 @@ void main() {
     );
 
     testWidgets("when you tap its row and then Android's Back, "
-        "then Design pages' decisions show in P13's place.", (tester) async {
-      await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
-
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-
-      expect(find.byType(DecisionScreen), findsNothing);
-      expect(
-        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
-        DecisionsPage.designPages.id,
-      );
-    });
-
-    testWidgets("when you tap its row and then Android's Back twice, "
         "then Design pages' chat shows, put under P13 as it opened.", (
       tester,
     ) async {
@@ -151,14 +130,27 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await settle(tester);
-      await tester.binding.handlePopRoute();
-      await settle(tester);
 
+      expect(find.byType(DecisionScreen), findsNothing);
       expect(find.byType(DecisionsScreen), findsNothing);
       expect(
         tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
         DecisionsPage.designPages.id,
       );
+    });
+
+    testWidgets("when you tap its row and then Android's Back twice, "
+        'then Home shows, with no chat open.', (tester) async {
+      await showHome(tester, backend);
+      await tapAndSettle(tester, p13sRow);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(p13sRow, findsOneWidget);
     });
 
     testWidgets("when you tap its row and then Android's Back three times, "
@@ -221,7 +213,7 @@ void main() {
     });
 
     testWidgets("when you tap its row, B's dot and then Android's Back twice, "
-        "then Design pages' decisions show in P13's place.", (tester) async {
+        "then Design pages' chat shows in P13's place.", (tester) async {
       await showHome(tester, backend);
       await tapAndSettle(tester, p13sRow);
       await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
@@ -232,14 +224,15 @@ void main() {
       await settle(tester);
 
       expect(find.byType(DecisionScreen), findsNothing);
+      expect(find.byType(DecisionsScreen), findsNothing);
       expect(
-        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
         DecisionsPage.designPages.id,
       );
     });
 
     testWidgets("when you tap its row, B's dot and then ←, "
-        "then Design pages' decisions show in P13's place.", (tester) async {
+        "then Design pages' chat shows in P13's place.", (tester) async {
       await showHome(tester, backend);
       await tapAndSettle(tester, p13sRow);
       await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
@@ -247,8 +240,9 @@ void main() {
       await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
 
       expect(find.byType(DecisionScreen), findsNothing);
+      expect(find.byType(DecisionsScreen), findsNothing);
       expect(
-        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
         DecisionsPage.designPages.id,
       );
     });
@@ -420,7 +414,9 @@ void main() {
     });
 
     testWidgets('when you tap Open decision, and then ←, '
-        "then Design pages' decisions show in P13's place.", (tester) async {
+        'then the chat shows again, with no decisions over it.', (
+      tester,
+    ) async {
       await showHome(tester, backend);
       await showChat(tester, DecisionsPage.designPages.id);
 
@@ -428,21 +424,22 @@ void main() {
       await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
 
       expect(find.byType(DecisionScreen), findsNothing);
-      expect(
-        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
-        DecisionsPage.designPages.id,
-      );
+      expect(find.byType(DecisionsScreen), findsNothing);
+      expect(find.byType(ChatScreen), findsOneWidget);
     });
 
-    testWidgets("when you tap Open decision, its ← and the decisions' ←, "
-        'then the chat shows again.', (tester) async {
+    testWidgets("when you tap Open decision and then Android's Back, "
+        'then the chat shows again, with no decisions over it.', (
+      tester,
+    ) async {
       await showHome(tester, backend);
       await showChat(tester, DecisionsPage.designPages.id);
       await tapAndSettle(tester, find.text('Open decision'));
-      await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
 
-      await tapAndSettle(tester, decisionsBack);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
 
+      expect(find.byType(DecisionScreen), findsNothing);
       expect(find.byType(DecisionsScreen), findsNothing);
       expect(find.byType(ChatScreen), findsOneWidget);
     });
@@ -480,7 +477,7 @@ void main() {
     );
 
     testWidgets(
-      "when you tap Open decision with the keyboard up for its composer, its ← and the decisions' ←, "
+      'when you tap Open decision with the keyboard up for its composer and then its ←, '
       'then the composer has the keyboard again.',
       (tester) async {
         await showHome(tester, backend);
@@ -489,7 +486,6 @@ void main() {
 
         await tapAndSettle(tester, find.text('Open decision'));
         await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
-        await tapAndSettle(tester, decisionsBack);
 
         expect(
           tester.widget<EditableText>(composerField).focusNode.hasFocus,
@@ -524,7 +520,7 @@ void main() {
 
   testWidgets(
     "Given Design pages' chat on the phone, P13's card in it, and the server slow to take answers, "
-    "when you open P13 from its card, answer A, go back four times with Android's Back, from A's page up to the chat, and the server then takes the answer, "
+    "when you open P13 from its card, answer A, go back three times with Android's Back, from A's page up to the chat, and the server then takes the answer, "
     'then the chat stays.',
     (tester) async {
       final takes = Completer<void>();
@@ -539,7 +535,7 @@ void main() {
       await tapAndSettle(tester, find.text('Open decision'));
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
-      for (var back = 0; back < 4; back++) {
+      for (var back = 0; back < 3; back++) {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await settle(tester);

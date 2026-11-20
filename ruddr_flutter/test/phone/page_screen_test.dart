@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -558,7 +559,7 @@ void main() {
   testWidgets(
     "Given the decisions page full screen over Design pages on the phone, and P8's call in a notification, "
     "when the notification is tapped and then Android's Back, "
-    "then Design pages' decisions show in P8's place, with no page over them.",
+    "then Design pages' chat shows in P8's place, with no page or decisions over it.",
     (tester) async {
       final push = FakePush(first: 'fcm-1');
       await startPhoneWithPage(
@@ -583,9 +584,10 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        tester.widget<DecisionsScreen>(find.byType(DecisionsScreen)).chat,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
         PagesPage.chat.id,
       );
+      expect(find.byType(DecisionsScreen), findsNothing);
       expect(find.byType(PagePane), findsNothing);
     },
   );

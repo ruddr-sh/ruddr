@@ -105,16 +105,17 @@ void main() {
         expect(find.byType(DecisionPane), findsNothing);
       });
 
-      testWidgets('when you click History, '
-          "then the history's header goes back to the chat's decisions.", (
-        tester,
-      ) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
+      testWidgets(
+        'when you click History, '
+        "then the history's header goes back as P8's does, its tip saying Back.",
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
 
-        await clickHistory(tester);
+          await clickHistory(tester);
 
-        expect(inHistory(find.byTooltip('Back to Decisions')), findsOneWidget);
-      });
+          expect(inHistory(find.byTooltip('Back')), findsOneWidget);
+        },
+      );
 
       testWidgets('when you click History, '
           'then its lines go newest first: v2, your note, then v1.', (
@@ -364,13 +365,15 @@ void main() {
     });
 
     testWidgets('when you click Show v1, '
-        "then v1's header goes back to the chat's decisions.", (tester) async {
+        "then v1's header goes back as P8's does, its tip saying Back.", (
+      tester,
+    ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
       await clickHistory(tester);
 
       await clickInHistory(tester, 'Show v1');
 
-      expect(inPanel(find.byTooltip('Back to Decisions')), findsOneWidget);
+      expect(inPanel(find.byTooltip('Back')), findsOneWidget);
     });
 
     testWidgets('when you click Show v1, '

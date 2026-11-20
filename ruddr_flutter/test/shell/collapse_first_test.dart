@@ -207,9 +207,7 @@ void main() {
       });
 
       testWidgets("when P8's ‹ is clicked twice, "
-          "then the panel lists Design pages' decisions, at its width.", (
-        tester,
-      ) async {
+          'then the panel closes, the chat showing.', (tester) async {
         await openP8Expanded(tester);
 
         await tester.tap(decisionBack);
@@ -217,14 +215,7 @@ void main() {
         await tester.tap(decisionBack);
         await letPageSettle(tester);
 
-        expect(
-          (
-            panel: panelButtons(),
-            decision: find.byType(DecisionPane).evaluate().length,
-            decisions: decisionsList.evaluate().length,
-          ),
-          (panel: atItsWidth, decision: 0, decisions: 1),
-        );
+        expect(sidePanel, findsNothing);
       });
 
       testWidgets('when Escape is pressed, '

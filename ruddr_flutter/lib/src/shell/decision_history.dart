@@ -152,7 +152,7 @@ class DecisionHistory extends HookConsumerWidget {
           DecisionHeader(
             decision: decision,
             expanded: expanded,
-            back: decisionBackOf(ref, step: 'Back to ${decision.codeLabel}'),
+            back: decisionBackOf(ref),
             title: 'History',
           ),
           Expanded(

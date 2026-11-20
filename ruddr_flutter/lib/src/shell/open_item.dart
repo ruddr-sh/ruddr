@@ -86,15 +86,16 @@ void openItem(
 }) {
   if (shows == DecisionShows.ownScreen) {
     final screen = ref.read(phoneDecisionProvider.notifier);
-    if (decision != null) return openOnPhone(ref, decision, chat: chat);
-    screen.close();
+    if (decision == null) screen.close();
     ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
-    // So does a page over it, or the chat's pages or decisions.
+    // So does a page over it, or the chat's pages or decisions, under its
+    // decision too, which Back takes back to the chat (L175).
     if (ref.read(pageOverChatProvider(shows)) != null ||
         ref.read(sidePanelProvider).pagesShown != null ||
         ref.read(sidePanelProvider).decisionsShown != null) {
       ref.read(sidePanelProvider.notifier).close();
     }
+    if (decision != null) openOnPhone(ref, decision, chat: chat);
     return;
   }
   ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
@@ -108,8 +109,8 @@ void openItem(
 }
 
 /// Opens decision [id] on the phone, on its own screen (A39's answers), over
-/// the open chat's decisions and the chat, which Back goes up to (A79), a
-/// page it opened over going under Pages; a
+/// the screen it was opened from, which Back goes back to (A79, L175): the
+/// chat's decisions, a page, a project's view or the chat; a
 /// page's question opens its page full screen instead, at the question's
 /// element, ringed, with its threads up in the sheet (L56), whose row
 /// opens the question on its own screen. The page is the side panel's of
@@ -141,20 +142,12 @@ void openOnPhoneWith(
     read(sidePanelProvider.notifier).open(id);
     return;
   }
-  // Back goes up to the chat's decisions and then to the chat, however it
-  // opened (navigation.md, *‹ goes up one level*; A79): the chat a Needs
-  // you row or a call names opens under it, and the list of the chat open
-  // under the decision, unless the list it was picked from is there; over
-  // a page, in the page's place, which Pages keeps.
+  // Back goes back to the screen it was opened from (navigation.md, *‹ goes
+  // up one level*; A79, L175): the chat's decisions it was picked from, a
+  // page, a project's view, or the chat, which a Needs you row or a call
+  // opens under it.
   if (chat != null) {
     read(openChatIdProvider.notifier).open(chat, fromRail: true);
-  }
-  final panel = read(sidePanelProvider);
-  if (read(panelOwnerProvider) case final ChatId open
-      when panel.decisionsShown == null) {
-    if (decisionsBackOf(panel, open) case final list?) {
-      read(sidePanelProvider.notifier).listDecisions(list);
-    }
   }
   screen.open(id);
 }

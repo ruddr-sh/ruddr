@@ -254,16 +254,16 @@ class DecisionPane extends HookConsumerWidget {
         ? DecisionHeader(
             decision: decision,
             expanded: expanded,
-            back: decisionBackOf(ref, step: 'Back to the history'),
+            back: decisionBackOf(ref),
             version: version,
             stands: false,
           )
         : DecisionHeader(
             decision: decision,
             expanded: expanded,
-            // It goes back to its chat's decisions, however it opened
-            // (navigation.md, *‹ goes up one level*; A79); on its page,
-            // the margin's head goes back (A78).
+            // It goes back to where it was opened (navigation.md, *‹ goes
+            // up one level*; A79, L175); on its page, the margin's head
+            // goes back (A78).
             back: onPage ? null : decisionBackOf(ref),
             // Its head's links (navigation.md, *A thing's head carries
             // its links*): its code and topic go back to where it was
@@ -1146,24 +1146,19 @@ class BackButtonGhost extends ConsumerWidget {
 }
 
 /// A decision's ‹ in the side panel, in its header, its history's or a
-/// version's: Back to Decisions, which leaves it for its chat's decisions
-/// from any of them (navigation.md, *‹ goes up one level*; A79, L115),
-/// where Escape goes up one level at a time; given the window, it first
-/// brings the panel back to its width, the decision still showing (L167).
-/// With no list to go back to, [step], the panel's Back up one level, its
-/// tip saying where, or none.
-Widget? decisionBackOf(WidgetRef ref, {String? step}) {
-  if (ref.watch(decisionsBackProvider) != null) {
-    return BackButtonGhost(
-      label: 'Back to Decisions',
-      onPressed: () {
-        final panel = ref.read(sidePanelProvider.notifier);
-        panel.collapseOr(panel.backToDecisions);
-      },
-    );
-  }
-  return step == null ? null : BackButtonGhost(label: step);
-}
+/// version's, which leaves it from any of them for where it was opened
+/// (navigation.md, *‹ goes up one level*; A79, L115, L175), its tip saying
+/// where ([decisionBackProvider]): the chat's decisions it was picked from,
+/// or else the chat or the project's view, the panel closing. Escape goes
+/// up one level at a time. Given the window, it first brings the panel
+/// back to its width, the decision still showing (L167).
+Widget decisionBackOf(WidgetRef ref) => BackButtonGhost(
+  label: ref.watch(decisionBackProvider),
+  onPressed: () {
+    final panel = ref.read(sidePanelProvider.notifier);
+    panel.collapseOr(panel.leave);
+  },
+);
 
 /// Where a page's [question] stands, as its card in the page's margin and
 /// its row in the page's list say it beside its title (design page 2's
@@ -1586,9 +1581,10 @@ class _PassedBand extends ConsumerWidget {
               '${ref.watch(agentNameProvider(answered.chat))}. Next, '
               '${left == 1 ? 'the one left here' : 'the oldest of the $left left here'}.';
     // In the same panel, as passing on kept you where you answered it
-    // (navigation.md, *Your answer passes on where you opened it*).
+    // (navigation.md, *Your answer passes on where you opened it*), going
+    // back where it would have (L175).
     void openAnswered() =>
-        ref.read(sidePanelProvider.notifier).open(answered.id);
+        ref.read(sidePanelProvider.notifier).open(answered.id, keepList: true);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

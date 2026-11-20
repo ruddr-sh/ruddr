@@ -5,12 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_history.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
@@ -39,16 +41,17 @@ import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'screen_keys_test.dart' show clickIntoScreen, showScreen;
 
 // Escape goes up one level (navigation.md, *‹ goes up one level*; design
-// page 14, v9's steps 3 and 5; A79): a decision to its chat's decisions,
-// however it opened, its history to it, the expanded one's thread column no
-// level of its own; on a page, a question in the margin to its cards, the
-// cards to the page, the page to the chat's pages; at a list, it closes the
-// panel, as ✕ does. One press goes one step, the last opened first, of what
-// the window shows: the state under a panel given the window takes none. A
-// bar's ‹ leaves what it shows from any depth, its tip saying where (L115):
-// a decision, its history open or not, for its chat's decisions, and a
-// page, its margin, a thread or a note being written in it, for the chat's
-// pages, a note's words kept.
+// page 14, v9's steps 3 and 5; A79): a decision to where it was opened, the
+// chat's decisions it was picked from, or else the chat or the project's
+// view, the panel closing (L175), its history to it, the expanded one's
+// thread column no level of its own; on a page, a question in the margin to
+// its cards, the cards to the page, the page to the chat's pages; at a
+// list, it closes the panel, as ✕ does. One press goes one step, the last
+// opened first, of what the window shows: the state under a panel given the
+// window takes none. A bar's ‹ leaves what it shows from any depth, its tip
+// saying where (L115): a decision, its history open or not, for where it was
+// opened, and a page, its margin, a thread or a note being written in it,
+// for the chat's pages, a note's words kept.
 
 /// Clicks Open decision on P8's card in the chat, and waits out what it
 /// moves.
@@ -94,6 +97,11 @@ Finder get sidePanel => find.byType(SidePanelView);
 Finder needOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
 
+/// The chat the chat area shows.
+ChatId? openChatOf(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(RuddrApp)),
+).read(openChatIdProvider);
+
 void main() {
   group(
     "Given Design pages holding the decisions page, with P9 waiting on you on it, and P8's card in its thread, P8 waiting on you,",
@@ -106,7 +114,7 @@ void main() {
 
       testWidgets(
         "when P8's Open decision is clicked, "
-        "then P8's head has a back arrow, its tip saying Back to Decisions.",
+        "then P8's head has a back arrow, its tip saying Back to Design pages.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -114,57 +122,58 @@ void main() {
 
           expect(
             tester.widget<BackButtonGhost>(decisionBack).label,
-            'Back to Decisions',
+            'Back to Design pages',
           );
         },
       );
 
       testWidgets("when P8's Open decision is clicked and then its back arrow, "
-          "then the panel lists Design pages' decisions in P8's place.", (
-        tester,
-      ) async {
+          'then the panel closes, the chat showing.', (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
         await openP8FromItsCard(tester);
 
         await tester.tap(decisionBack);
         await letPageSettle(tester);
 
-        expect(decisionsList, findsOneWidget);
-        expect(find.byType(DecisionPane), findsNothing);
+        expect(sidePanel, findsNothing);
+        expect(openChatOf(tester), DecisionsPage.designPages.id);
       });
 
       testWidgets("when P8's Open decision is clicked and Escape is pressed, "
-          "then the panel lists Design pages' decisions in P8's place.", (
-        tester,
-      ) async {
+          'then the panel closes, the chat showing.', (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
         await openP8FromItsCard(tester);
 
         await pressEscape(tester);
 
-        expect(decisionsList, findsOneWidget);
-        expect(find.byType(DecisionPane), findsNothing);
+        expect(sidePanel, findsNothing);
+        expect(openChatOf(tester), DecisionsPage.designPages.id);
       });
 
-      testWidgets("when P8's Open decision is clicked and Escape is pressed, "
-          'then the list fades in as P8 fades out, within the motion limit.', (
-        tester,
-      ) async {
-        await startWithPage(tester, backend, FakePageWeb());
-        await openP8FromItsCard(tester);
+      testWidgets(
+        "when Decisions is clicked, P8 picked from its list and Escape pressed, "
+        'then the list fades in as P8 fades out, within the motion limit.',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await goThrough(tester, PanelKind.decisions);
+          await tester.tap(
+            find.descendant(of: decisionsList, matching: find.text('P8')),
+          );
+          await letPageSettle(tester);
 
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pump();
-        await tester.pump(midMotion);
-        final coming = opacityOf(tester, decisionsList);
-        final going = opacityOf(tester, find.byType(DecisionPane));
-        await tester.pump(motionLimit - midMotion);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final coming = opacityOf(tester, decisionsList);
+          final going = opacityOf(tester, find.byType(DecisionPane));
+          await tester.pump(motionLimit - midMotion);
 
-        expect(coming, inExclusiveRange(0, 1));
-        expect(going, inExclusiveRange(0, 1));
-        expect(opacityOf(tester, decisionsList), 1);
-        expect(find.byType(DecisionPane), findsNothing);
-      });
+          expect(coming, inExclusiveRange(0, 1));
+          expect(going, inExclusiveRange(0, 1));
+          expect(opacityOf(tester, decisionsList), 1);
+          expect(find.byType(DecisionPane), findsNothing);
+        },
+      );
 
       testWidgets(
         "when P8's Open decision is clicked, its history opens and Escape is pressed, "
@@ -233,7 +242,7 @@ void main() {
 
       testWidgets(
         "when P8's Open decision is clicked, its history opens and then its back arrow, "
-        "then the panel lists Design pages' decisions in the history's place.",
+        'then the panel closes, the history going with it.',
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openP8FromItsCard(tester);
@@ -242,14 +251,13 @@ void main() {
           await tester.tap(historyBack);
           await letPageSettle(tester);
 
-          expect(decisionsList, findsOneWidget);
+          expect(sidePanel, findsNothing);
           expect(find.byType(DecisionHistory), findsNothing);
-          expect(find.byType(DecisionPane), findsNothing);
         },
       );
 
       testWidgets("when P8's Open decision is clicked and its history opens, "
-          "then the history's back arrow says Back to Decisions.", (
+          "then the history's back arrow says Back to Design pages.", (
         tester,
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -259,7 +267,7 @@ void main() {
 
         expect(
           tester.widget<BackButtonGhost>(historyBack).label,
-          'Back to Decisions',
+          'Back to Design pages',
         );
       });
 
@@ -765,7 +773,7 @@ void main() {
 
       testWidgets(
         "when Design pages' row in Needs you is clicked and then P8's back arrow, "
-        "then the panel lists Design pages' decisions in P8's place.",
+        "then the panel closes, Design pages' chat showing.",
         (tester) async {
           await show(tester);
           await tester.tap(needOf('Design pages · herdr'));
@@ -774,11 +782,8 @@ void main() {
           await tester.tap(decisionBack);
           await letPageSettle(tester);
 
-          expect(decisionsList, findsOneWidget);
-          expect(
-            tester.widget<ChatDecisions>(decisionsList).chat,
-            DecisionsPage.designPages.id,
-          );
+          expect(sidePanel, findsNothing);
+          expect(openChatOf(tester), DecisionsPage.designPages.id);
         },
       );
     },
@@ -786,9 +791,7 @@ void main() {
 
   testWidgets("Given P8 in the side panel of herdr's Decisions, in Projects, "
       'when Escape is pressed, '
-      "then the panel lists Design pages' decisions in P8's place.", (
-    tester,
-  ) async {
+      "then the panel closes, herdr's Decisions showing.", (tester) async {
     setDesktopDrawingSize(tester);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
@@ -798,9 +801,7 @@ void main() {
 
     await pressEscape(tester);
 
-    expect(
-      tester.widget<ChatDecisions>(decisionsList).chat,
-      DecisionsPage.designPages.id,
-    );
+    expect(sidePanel, findsNothing);
+    expect(find.byType(ProjectDecisions), findsOneWidget);
   });
 }

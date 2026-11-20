@@ -493,18 +493,15 @@ class SidePanel {
 ChatId? pagesBackOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
     panel.pagesOf ?? (owner is ChatId ? owner : pageChat);
 
-/// The chat whose decisions a decision in [panel], [owner]'s, goes back to,
-/// by its ‹ or Escape (navigation.md, *‹ goes up one level*; A79), as a
-/// page goes back to the chat's pages ([pagesBackOf]): the list it was
-/// picked from, or else, in a chat's panel, that chat's, however it opened,
-/// from its card, from Needs you or as the panel passed on to it; in
-/// another's, as a project view's, [decisionChat]'s, the chat that lists
-/// it.
-ChatId? decisionsBackOf(
-  SidePanel panel,
-  Object? owner, {
-  ChatId? decisionChat,
-}) => panel.decisionsOf ?? (owner is ChatId ? owner : decisionChat);
+/// The chat whose decisions the decision in [panel] goes back to, by its ‹
+/// or Escape: the list it was picked from, or passed on from one picked
+/// there. Null for a decision opened anywhere else, from the chat (its card
+/// or line, Needs you, a notification or a link) or from a project's
+/// Decisions, which goes back to where it was opened, the panel closing
+/// (the owner, 2026-11-19: "The decision panel should be the destination
+/// when the decision was opened from there"; L175).
+ChatId? decisionsBackOf(SidePanel panel) =>
+    panel.decision == null ? null : panel.decisionsOf;
 
 /// Where Escape goes up to from a page, one level at a time (navigation.md,
 /// *‹ goes up one level*; A79); the page bar's ‹ leaves the page from any
@@ -644,43 +641,29 @@ final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
   SidePanelNotifier.new,
 );
 
-/// The chat whose decisions [panel]'s decision, [owner]'s, goes back to
-/// ([decisionsBackOf]), the chat that lists it found as [chats] have the
-/// one [chatOf] it asks in: null while it holds none, or has none to go
-/// back to, as a project view's panel before the window read the
-/// decision's chat.
-ChatId? decisionsBackIn(
-  SidePanel panel,
-  Object? owner, {
-  required ChatId? Function(DecisionId decision) chatOf,
-  required List<Chat> chats,
-}) {
-  final id = panel.decision;
-  if (id == null) return null;
-  final of = chatOf(id);
-  final chat = chats.where((each) => each.id == of).firstOrNull;
-  return decisionsBackOf(
-    panel,
-    owner,
-    decisionChat: chat == null ? null : listedChatOf(chat, chats).id,
-  );
-}
-
-/// The chat whose decisions the panel's decision goes back to, by its ‹
-/// and Escape ([decisionsBackIn]).
-final decisionsBackProvider = Provider<ChatId?>(
-  (ref) => decisionsBackIn(
-    ref.watch(sidePanelProvider),
-    ref.watch(panelOwnerProvider),
-    chatOf: (id) => ref.watch(
-      decisionsProvider.select(
-        (decisions) =>
-            decisions.value?.where((each) => each.id == id).firstOrNull?.chat,
-      ),
-    ),
-    chats: ref.watch(chatsProvider).value ?? const <Chat>[],
-  ),
-);
+/// Where the panel's decision goes back to by its ‹ and Escape, as ‹'s tip
+/// says it (navigation.md, *Doors, menus and keys*, rule 1; L175): Back to
+/// Decisions, to the chat's list it was picked from ([decisionsBackOf]);
+/// else to what the chat area shows under the panel, as the panel closes:
+/// the chat, by its name, as Back to Design pages, or a project's view, as
+/// Back to Decisions from the project's.
+final decisionBackProvider = Provider<String>((ref) {
+  if (decisionsBackOf(ref.watch(sidePanelProvider)) != null) {
+    return 'Back to Decisions';
+  }
+  return switch (ref.watch(panelOwnerProvider)) {
+    final ChatId id => switch (ref
+        .watch(chatsProvider)
+        .value
+        ?.where((each) => each.id == id)
+        .firstOrNull) {
+      final chat? => 'Back to ${chat.name}',
+      null => 'Back',
+    },
+    (_, final ProjectPage view) => 'Back to ${view.label}',
+    _ => 'Back',
+  };
+});
 
 class SidePanelNotifier extends Notifier<SidePanel> {
   @override
@@ -700,8 +683,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// window, its thread's column as it was. One it shows already keeps what
   /// you had seen of it as it opened. A page's question opens its page
   /// instead, the question beside the drawing (decisions.md, *Questions as
-  /// decisions on the page*).
-  void open(DecisionId decision) {
+  /// decisions on the page*). With [keepList], picked from the chat's list
+  /// the panel shows, or passed on from a decision picked there, it goes
+  /// back to that list; else it forgets the list, and goes back to where it
+  /// was opened ([decisionsBackOf]; L175).
+  void open(DecisionId decision, {bool keepList = false}) {
     final row = ref
         .read(decisionsProvider)
         .value
@@ -733,7 +719,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pagesOf: state.pagesOf,
       webPage: state.webPage,
       webFrom: state.webFrom,
-      decisionsOf: state.decisionsOf,
+      decisionsOf: keepList ? state.decisionsOf : null,
       threadsOf: state.threadsOf,
       threadShows: state.threadShows,
     );
@@ -801,7 +787,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final place = placeOf(ref.read, answered);
     final next = nextOnYou(place, answered);
     if (next == null) return;
-    open(next.id);
+    // It goes back where the one you answered would have (L175).
+    open(next.id, keepList: true);
     // Once the panel shows it, as the band goes once it shows another.
     passed.state = PassedOn(
       answered: answered,
@@ -989,24 +976,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// Goes back from the decision to its chat's decisions
-  /// ([decisionsBackOf]; navigation.md, *‹ goes up one level*; A79): the
-  /// list it was picked from, the list of the chat whose panel it is in,
-  /// however it opened, or, in a project view's, the list of the chat that
-  /// lists it, docked or with the window as the panel is. Whether it had
-  /// one to go back to.
+  /// Goes back from the decision to the chat's decisions it was picked from
+  /// ([decisionsBackOf]; navigation.md, *‹ goes up one level*; A79, L175),
+  /// docked or with the window as the panel is. Whether it had one to go
+  /// back to: one opened anywhere else has none.
   bool backToDecisions() {
-    final chat = decisionsBackIn(
-      state,
-      ref.read(panelOwnerProvider),
-      chatOf: (id) => ref
-          .read(decisionsProvider)
-          .value
-          ?.where((each) => each.id == id)
-          .firstOrNull
-          ?.chat,
-      chats: ref.read(chatsProvider).value ?? const <Chat>[],
-    );
+    final chat = decisionsBackOf(state);
     if (chat == null) return false;
     _panel = state._listingDecisions(chat);
     return true;
@@ -1015,7 +990,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Leaves what the panel shows for where it came from, as its bar's ‹
   /// does from any depth (L115; the owner, 2026-11-14: "back and Esc are
   /// different"): a decision, its history or a version of it open or not,
-  /// for its chat's decisions ([backToDecisions]); a page, its margin, a
+  /// for the chat's decisions it was picked from ([backToDecisions]), else
+  /// for where it was opened, the panel closing (L175); a page, its margin, a
   /// thread, a question or a note being written in it open or not, for its
   /// chat's pages ([backToPages]), the margin and what it holds going with
   /// it, a note's words kept by its box; and, with nowhere to go back to,
@@ -1038,8 +1014,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Goes up one level from what the panel shows, as Escape does
   /// (navigation.md, *‹ goes up one level*; A79): a version to its history,
-  /// the history to its decision, the decision to its chat's decisions, the
-  /// expanded one's thread column no level of its own; on a page, a
+  /// the history to its decision, the decision to the chat's decisions it
+  /// was picked from, else to where it was opened, the panel closing
+  /// (L175), the expanded one's thread column no level of its own; on a page, a
   /// question or a focused thread in the margin to its cards, the cards to
   /// the page, and the page, as a web page, to its chat's pages; and a
   /// list, or what has none to go back to, to the chat, the panel closing
