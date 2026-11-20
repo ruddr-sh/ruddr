@@ -79,27 +79,26 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then under its app bar its team's faces stand at the row's start, and its doors at its end, Pages, Threads and Decisions.",
+        "then under its app bar its team's faces stand at the row's start, and its doors at its end, Pages, Decisions and Threads.",
         (tester) async {
           await openTheChat(tester, backend);
 
           final bar = tester.getRect(onScreen(find.byType(PhoneAppBar)));
           final row = tester.getRect(onScreen(find.byType(NameAndDoors)));
           final team = tester.getRect(onScreen(find.byType(TeamButton)));
-          final decisions = tester.getRect(doorTo(PanelKind.decisions));
+          final threads = tester.getRect(doorTo(PanelKind.threads));
           expect(
             (
               under: row.top >= bar.bottom,
               start: (team.left - row.left).abs() < precisionErrorTolerance,
-              end:
-                  (decisions.right - row.right).abs() < precisionErrorTolerance,
+              end: (threads.right - row.right).abs() < precisionErrorTolerance,
               doors: doorsOf(tester),
             ),
             (
               under: true,
               start: true,
               end: true,
-              doors: 'Pages, Threads, Decisions',
+              doors: 'Pages, Decisions, Threads',
             ),
           );
         },
@@ -141,7 +140,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        'then its menu holds Pause with New thread, Rename, Save as a template…, Start fresh, Archive and, past a line, Delete.',
+        'then its menu holds Pause with New thread, New page, Rename, Save as a template… and Start fresh, and past a line Archive and Delete….',
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -150,7 +149,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, Rename, Save as a template…, Start fresh, Pause, Archive, —, Delete…',
+            'New thread, New page, Rename, Save as a template…, Start fresh, Pause, —, Archive, Delete…',
           );
         },
       );
@@ -169,7 +168,7 @@ void main() {
   testWidgets(
     'Given Conflict resolution v2 on the phone, with its team of ten, three pages, two threads and a decision waiting on you, '
     'when it opens, '
-    "then its doors are their icons at the row's end, Decisions' still counting the one waiting on you.",
+    "then its doors are their icons at the row's end, Threads last, Decisions' still counting the one waiting on you.",
     (tester) async {
       await openTheChat(
         tester,
@@ -186,8 +185,8 @@ void main() {
           icons: [
             for (final (kind, glyph) in [
               (PanelKind.pages, Glyphs.pages),
-              (PanelKind.threads, Glyphs.thread),
               (PanelKind.decisions, Glyphs.decide),
+              (PanelKind.threads, Glyphs.thread),
             ])
               find
                   .descendant(of: doorTo(kind), matching: findGlyph(glyph))
@@ -197,7 +196,7 @@ void main() {
           ].join(' '),
           count: drawnInDoor(PanelKind.decisions, '1').evaluate().length,
           end:
-              (tester.getRect(doorTo(PanelKind.decisions)).right - row.right)
+              (tester.getRect(doorTo(PanelKind.threads)).right - row.right)
                   .abs() <
               precisionErrorTolerance,
         ),
@@ -588,7 +587,7 @@ double threadTopOf(WidgetTester tester) =>
 double pagesLeftOf(WidgetTester tester) =>
     tester.getRect(doorTo(PanelKind.pages)).left;
 
-/// How many of the open chat's Pages, Threads and Decisions show their words,
+/// How many of the open chat's Pages, Decisions and Threads show their words,
 /// in that order.
 String wordsOf(WidgetTester tester) => [
   for (final kind in PhoneHead.allDoors)

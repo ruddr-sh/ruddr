@@ -964,6 +964,8 @@ class NewNoteButton extends ConsumerWidget {
     child: IconButtonGhost(
       glyph: Glyphs.plus,
       label: 'New note',
+      // At the phone's app bar's size there, as its other buttons.
+      small: FormFactor.of(context) != FormFactor.phone,
       // Read as it's pressed: Notes' own list keeps its notes while it
       // shows, and saves what's left as it goes.
       onPressed: () => ref.read(notesProvider(project.id).notifier).add(),

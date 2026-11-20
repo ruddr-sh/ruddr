@@ -32,7 +32,7 @@ import 'app_bar.dart';
 /// name in the team over its title, muted. Under the app bar, the chat's
 /// doors take a row of their own: a coordinator's team's avatars at its
 /// start, which open its team's strip as a sheet (the phone page's chat,
-/// note 1), and Pages, Threads and Decisions at its end, each listing what
+/// note 1), and Pages, Decisions and Threads at its end, each listing what
 /// it holds on a screen of its own (navigation.md, *The phone*), their
 /// words turning into icons with their counts where a long team leaves
 /// them too little room. A chat with neither has no such row. From
@@ -222,8 +222,8 @@ class ChatScreen extends ConsumerWidget {
             // state and the team strip*; L148).
             Fold(slides: true, child: full ? null : appBar),
             // Its doors in a row of their own: the team's faces at its
-            // start, which open its team as a sheet, and Pages, Threads and
-            // Decisions at its end, their words turning into icons where
+            // start, which open its team as a sheet, and Pages, Decisions and
+            // Threads at its end, their words turning into icons where
             // the faces leave them too little room (page 21), and gliding
             // there and back. It opens as a chat gains its first door and
             // folds away as it loses its last, the thread gliding under it

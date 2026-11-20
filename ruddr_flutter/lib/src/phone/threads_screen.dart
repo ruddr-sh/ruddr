@@ -12,7 +12,11 @@ import 'page_screen.dart';
 /// desktop's cards on the margin's ground, Answered at its line until a tap
 /// opens it whole in its card, the box at the foot; a long thread on a
 /// screen of its own from its card's head, its topic over its chat in the
-/// app bar, where a tap on it edits it in place ([ThreadTitle]). Back goes
+/// app bar, where a tap on it edits it in place ([ThreadTitle]). Find
+/// stands in the app bar over the cards, as the phone's Pages has its
+/// ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4). A
+/// thread on its own screen has ✓ at its app bar's end, as its card has,
+/// and Resolved there once it is ([ThreadResolve]). Back goes
 /// up one level, as ‹ does: a thread back into its card, a card back among
 /// the others, then the chat.
 class ThreadsScreen extends ConsumerWidget {
@@ -51,6 +55,8 @@ class ThreadsScreen extends ConsumerWidget {
           null => null,
         },
         detail: whole == null ? name : 'Thread · ${name ?? ''}',
+        find: whole == null ? ThreadsFind(chat: chat) : null,
+        actions: [?(whole == null ? null : ThreadResolve(thread: whole))],
         child: whole == null
             ? ChatThreads(chat: chat)
             : ThreadWhole(chat: chat, thread: whole, bar: false),

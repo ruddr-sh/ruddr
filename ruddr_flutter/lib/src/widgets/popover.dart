@@ -2226,11 +2226,11 @@ List<Widget> menuGroups(List<List<Widget>> groups) => [
 ];
 
 /// [child], a row whose right-click opens its thing's menu under the
-/// pointer (navigation.md, *Doors, menus and keys*, rule 2), the menu its
-/// ⋯ opens: [menu], given how many times it was asked for, which it opens
-/// on as that changes ([Popover.openOn]), stands where the pointer was,
-/// there before it is asked for. With [enabled] false, a right-click does
-/// nothing.
+/// pointer, and on the phone a long press, its sheet (navigation.md, *Doors,
+/// menus and keys*, rule 2), the menu its ⋯ opens: [menu], given how many
+/// times it was asked for, which it opens on as that changes
+/// ([Popover.openOn]), stands where the pointer was, there before it is
+/// asked for. With [enabled] false, neither does anything.
 class RightClickMenu extends HookWidget {
   const RightClickMenu({
     super.key,
@@ -2247,15 +2247,21 @@ class RightClickMenu extends HookWidget {
   Widget build(BuildContext context) {
     final at = useState<Offset?>(null);
     final asked = useState(0);
+    void ask(Offset where) {
+      at.value = where;
+      asked.value++;
+    }
+
+    final phone = FormFactor.of(context) == FormFactor.phone;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         GestureDetector(
           onSecondaryTapUp: enabled
-              ? (details) {
-                  at.value = details.localPosition;
-                  asked.value++;
-                }
+              ? (details) => ask(details.localPosition)
+              : null,
+          onLongPressStart: enabled && phone
+              ? (details) => ask(details.localPosition)
               : null,
           child: child,
         ),

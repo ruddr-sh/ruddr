@@ -773,8 +773,8 @@ String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
 /// the list in place. A pick opens the page as the panel is, its bar going
 /// back here. Over them, the chat's open live pages, each awake or asleep
 /// (live.md, *The chat's Pages*; L105), which a click shows again, and a
-/// right-click opens its head's ⋯ menu on the desktop ([LiveMore.onRow]):
-/// rows in every style, as a live page has no picture. After its pages, its
+/// right-click opens its head's ⋯ menu, as a long press does on the phone
+/// ([LiveMore.onRow]): rows in every style, as a live page has no picture. After its pages, its
 /// artifacts (design page 15's round 2), in the list's style too: a row
 /// each, its version and the file it was published from; a row led by its
 /// picture; or a tile, its version and claude.ai under its title. Then
@@ -1139,11 +1139,11 @@ class ChatPagesList extends HookConsumerWidget {
                       (pages) => [
                         for (final page in pages)
                           // A right-click opens its head's ⋯ menu under
-                          // the pointer, on the desktop (navigation.md,
-                          // *Doors, menus and keys*, rule 2).
+                          // the pointer, and on the phone a long press, its
+                          // sheet (navigation.md, *Doors, menus and keys*,
+                          // rule 2).
                           RightClickMenu(
                             key: ValueKey(('live', page.id)),
-                            enabled: !phone,
                             menu: (context, asked) => LiveMore.onRow(
                               page: page,
                               openOn: asked,

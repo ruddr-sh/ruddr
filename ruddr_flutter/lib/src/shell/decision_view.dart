@@ -70,7 +70,12 @@ class DecisionPane extends HookConsumerWidget {
     this.threadFrom,
     this.above,
     this.inset = false,
+    this.bar = true,
   });
+
+  /// Whether it has its header: none as an older version on the phone's
+  /// screen, whose app bar says which (A114).
+  final bool bar;
 
   /// Whether, unexpanded, it stands inset on the ground it is on, as a
   /// page's question in the phone's sheet does (phone/p2 B; L128): its head,
@@ -250,7 +255,9 @@ class DecisionPane extends HookConsumerWidget {
       ruled: !expanded,
       from: threadFrom,
     );
-    final head = readOnly
+    final head = !bar
+        ? const SizedBox.shrink()
+        : readOnly
         ? DecisionHeader(
             decision: decision,
             expanded: expanded,

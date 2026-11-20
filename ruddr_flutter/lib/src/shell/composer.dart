@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show ChatId;
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -26,6 +27,7 @@ import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'mentions.dart';
+import 'new_chat.dart' show chatKeysProvider;
 import 'open_chat.dart';
 import 'search_engine.dart';
 import 'staged.dart';
@@ -944,31 +946,8 @@ class MessageBox extends HookConsumerWidget {
     }
 
     // What Up pulls back comes into the composer of the chat it was pulled
-    // from, ahead of anything written or added since, as a message that
-    // didn't go does: its words in the field, and its images as chips
-    // again. Images alone bring no words back. A pull refused, as for a
-    // Codex agent, or one that found nothing, leaves the composer as it was.
-    Future<void> pullBack() async {
-      final from = draft;
-      try {
-        if (await pull!() case (:final text, images: final back)?) {
-          ref
-              .read(composerDraftsProvider.notifier)
-              .restore(from, text, images: back);
-        }
-      } on Refused {
-        // Nothing came back.
-      } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while pulling back the queue'),
-          ),
-        );
-      }
-    }
+    // from ([pullBackInto]).
+    Future<void> pullBack() => pullBackInto(ref, draft, pull!);
 
     // Up on the desktop, with nothing written while something you sent
     // waits in the agent's queue, pulls it back to edit (shell.md, *Up
@@ -1582,4 +1561,56 @@ class SendButton extends HookWidget {
       ),
     );
   }
+}
+
+/// Brings what [pull] pulls back of a chat's queue into the composer whose
+/// words [draft] keys, as Up does in it and a tap on the queued line does
+/// on the phone ([editQueued]; shell.md, *Up takes the queue back*): ahead
+/// of anything written or added since, as a message that didn't go does,
+/// its words in the field, and its images as chips again. Images alone
+/// bring no words back. A pull refused, as for a Codex agent, or one that
+/// found nothing, leaves the composer as it was. What comes back lands in
+/// [draft]'s words even once the composer that asked is gone, as you left
+/// the chat before the server answered: the server has emptied the queue
+/// by then.
+Future<void> pullBackInto(
+  WidgetRef ref,
+  Object? draft,
+  Future<PulledBack?> Function() pull,
+) async {
+  // Read before the answer, which may come after [ref]'s widget went.
+  final drafts = ref.read(composerDraftsProvider.notifier);
+  try {
+    if (await pull() case (:final text, images: final back)?) {
+      drafts.restore(draft, text, images: back);
+    }
+  } on Refused {
+    // Nothing came back.
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while pulling back the queue'),
+      ),
+    );
+  }
+}
+
+/// A tap on the queued line, on the phone (navigation.md, *Doors, menus and
+/// keys*, the phone): what you queued in [chat] comes back into its
+/// composer to edit, as Up brings it on the desktop ([pullBackInto]), and
+/// the composer takes the keys, the keyboard rising, there as the chat
+/// shows again if you left it meanwhile.
+Future<void> editQueued(WidgetRef ref, ChatId chat) async {
+  // Read before the answer, which may come after the line went with its
+  // chat.
+  final typeIn = ref.read(typeInProvider.notifier);
+  await pullBackInto(
+    ref,
+    ref.read(chatKeysProvider)[chat] ?? chat,
+    () => pullBackFrom(ref.read(backendProvider), chat),
+  );
+  typeIn.ask(chat);
 }

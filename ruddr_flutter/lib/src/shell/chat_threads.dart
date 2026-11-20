@@ -619,9 +619,10 @@ class NewThreadAsk extends Notifier<ChatId?> {
 /// margin's ground, the cards in every list's three groups, a thread given
 /// the whole panel in their place; and the box that starts one at the
 /// foot. A chat with no thread yet has the margin's ground alone over its
-/// box, no group's head on it (L159). In the side panel, Find is its first
-/// row ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4), and
-/// while it looks, the cards it finds alone, Settled open for them.
+/// box, no group's head on it (L159). Find is its first row in the side
+/// panel, and on the phone in its screen's app bar ([ThreadsFind];
+/// navigation.md, *Doors, menus and keys*, rule 4), and while it looks, the
+/// cards it finds alone, Settled open for them.
 class ChatThreads extends ConsumerWidget {
   const ChatThreads({super.key, required this.chat});
 
@@ -647,15 +648,10 @@ class ChatThreads extends ConsumerWidget {
         );
       }
     }
-    // Find, in the side panel (navigation.md, *Doors, menus and keys*, rule
-    // 4): the threads whose title or words hold what it looks for.
-    final find = phone ? '' : ref.watch(threadsFindProvider(chat)).trim();
-    final listed = find.isEmpty
-        ? threads
-        : [
-            for (final thread in threads)
-              if (_threadHolds(ref, chat, thread, find)) thread,
-          ];
+    // Find (navigation.md, *Doors, menus and keys*, rule 4): the threads
+    // whose title or words hold what it looks for.
+    final find = ref.watch(threadsFindProvider(chat)).trim();
+    final listed = _threadsFound(ref, chat, threads, find);
     return MentionsFor(
       chat: chat,
       child: ReadSelection(
@@ -668,14 +664,16 @@ class ChatThreads extends ConsumerWidget {
               if (!phone)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  child: ThreadsFind(
-                    chat: chat,
-                    found: find.isEmpty ? null : listed.length,
-                  ),
+                  child: ThreadsFind(chat: chat),
                 ),
               Expanded(
                 child: phone
-                    ? _PhoneCards(chat: chat, threads: threads, shows: shows)
+                    ? _PhoneCards(
+                        chat: chat,
+                        threads: listed,
+                        shows: shows,
+                        finding: find.isNotEmpty,
+                      )
                     : _MarginThreads(
                         chat: chat,
                         threads: listed,
@@ -699,6 +697,20 @@ class ChatThreads extends ConsumerWidget {
 final threadsFindProvider = NotifierProvider.autoDispose
     .family<FindText, String, ChatId>((_) => FindText());
 
+/// [threads] whose title or words hold what [find] looks for, all of
+/// them while it looks for nothing ([_threadHolds]).
+List<ChatThread> _threadsFound(
+  WidgetRef ref,
+  ChatId chat,
+  List<ChatThread> threads,
+  String find,
+) => find.isEmpty
+    ? threads
+    : [
+        for (final thread in threads)
+          if (_threadHolds(ref, chat, thread, find)) thread,
+      ];
+
 /// Whether [thread]'s title holds what [find] looks for, or the words of one
 /// of its messages as the window reads them: its newest page, read for it
 /// while Find looks, as its card reads it.
@@ -713,24 +725,31 @@ bool _threadHolds(WidgetRef ref, ChatId chat, ChatThread thread, String find) {
   ]);
 }
 
-/// Find, the first row of a chat's Threads in the side panel (navigation.md,
-/// *Doors, menus and keys*, rule 4): "Find a thread", which looks among
-/// them by their titles and their words as you type, how many it [found]
-/// while it looks, and × or Escape clearing it, as wide as the list.
+/// Find, the first row of a chat's Threads in the side panel, and in the
+/// phone's app bar over them (navigation.md, *Doors, menus and keys*, rule
+/// 4): "Find a thread", which looks among them by their titles and their
+/// words as you type, how many it found while it looks, and × or Escape
+/// clearing it, as wide as the list, or as the bar leaves it.
 class ThreadsFind extends ConsumerWidget {
-  const ThreadsFind({super.key, required this.chat, this.found});
+  const ThreadsFind({super.key, required this.chat});
 
   final ChatId chat;
-  final int? found;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => FindField(
-    hint: 'Find a thread',
-    text: ref.watch(threadsFindProvider(chat)),
-    onChanged: ref.read(threadsFindProvider(chat).notifier).look,
-    found: found,
-    maxWidth: double.infinity,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(threadsFindProvider(chat));
+    final threads =
+        ref.watch(chatThreadsProvider(chat)).value ?? const <ChatThread>[];
+    return FindField(
+      hint: 'Find a thread',
+      text: find,
+      onChanged: ref.read(threadsFindProvider(chat).notifier).look,
+      found: find.trim().isEmpty
+          ? null
+          : _threadsFound(ref, chat, threads, find.trim()).length,
+      maxWidth: double.infinity,
+    );
+  }
 }
 
 /// [threads] by where they stand, those [held] still waiting, the latest
@@ -879,17 +898,20 @@ class _MarginThreads extends HookConsumerWidget {
 
 /// [threads]' cards on the phone's screen (design page 11, *Phone*, lane
 /// B): the same cards in their groups, scrolling, Answered at its line
-/// until a tap opens it whole in its card.
+/// until a tap opens it whole in its card; Settled folded under its row
+/// until a tap, open while Find looks ([finding]), as the margin's is.
 class _PhoneCards extends HookConsumerWidget {
   const _PhoneCards({
     required this.chat,
     required this.threads,
     required this.shows,
+    this.finding = false,
   });
 
   final ChatId chat;
   final List<ChatThread> threads;
   final ThreadShows shows;
+  final bool finding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -919,12 +941,13 @@ class _PhoneCards extends HookConsumerWidget {
                 ResolvedRow(
                   key: const ValueKey('resolved'),
                   count: group.length,
-                  open: settledOpen.value,
+                  open: settledOpen.value || finding,
                   onTap: () => settledOpen.value = !settledOpen.value,
                 ),
               for (final thread in group)
                 if (standing != Standing.settled ||
                     settledOpen.value ||
+                    finding ||
                     thread.id == focused)
                   ThreadCard(
                     key: ValueKey(thread.id),
@@ -1828,6 +1851,45 @@ class NewThreadBox extends HookConsumerWidget {
   }
 }
 
+/// ✓ with its tip, which resolves [thread], as on its card (navigation.md,
+/// *Doors, menus and keys*, rule 1), or Resolved once it is: at the end of
+/// a whole thread's bar, and of the phone's app bar over a thread's own
+/// screen (design page 23, The phone), at its buttons' size.
+class ThreadResolve extends StatelessWidget {
+  const ThreadResolve({super.key, required this.thread});
+
+  final ChatThread thread;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    if (!thread.open) {
+      return Text(
+        'Resolved',
+        style: TextStyle(
+          fontSize: phone ? FontSizes.s : FontSizes.xs,
+          color: palette.ink3,
+        ),
+      );
+    }
+    return Tip(
+      tip: 'Resolve',
+      child: IconButtonGhost(
+        glyph: Glyphs.check,
+        label: 'Resolve',
+        small: !phone,
+        onPressed: () => unawaited(
+          resolveThread(
+            ProviderScope.containerOf(context, listen: false),
+            thread.id,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A thread given the whole panel (design page 11, *Given the whole
 /// panel*): ‹ Threads, its topic, how many replies and Resolve at its top;
 /// where it started, from your message or its agent's, then its messages
@@ -1925,24 +1987,7 @@ class ThreadWhole extends HookConsumerWidget {
                       ),
                     ),
                     Text(repliesLabel(thread), style: small),
-                    // ✓ with its tip, as on its card (navigation.md, *Doors,
-                    // menus and keys*, rule 1).
-                    if (thread.open)
-                      Tip(
-                        tip: 'Resolve',
-                        child: IconButtonGhost(
-                          glyph: Glyphs.check,
-                          label: 'Resolve',
-                          onPressed: () => unawaited(
-                            resolveThread(
-                              ProviderScope.containerOf(context, listen: false),
-                              thread.id,
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      Text('Resolved', style: small),
+                    ThreadResolve(thread: thread),
                   ],
                 ),
               ),

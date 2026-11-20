@@ -162,8 +162,8 @@ abstract final class PhoneHead {
   /// Every door the page draws.
   static const allDoors = {
     PanelKind.pages,
-    PanelKind.threads,
     PanelKind.decisions,
+    PanelKind.threads,
   };
 
   /// Its row on Home.

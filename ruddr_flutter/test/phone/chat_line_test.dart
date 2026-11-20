@@ -84,20 +84,20 @@ void main() {
 
       testWidgets(
         'when it opens on a phone turned sideways, 894 by 412, '
-        "then its title, Pages, Threads, Decisions, its team's faces and ⋮ stand in that order on its app bar's line, with no row of doors under it.",
+        "then its title, Pages, Decisions, Threads, its team's faces and ⋮ stand in that order on its app bar's line, with no row of doors under it.",
         (tester) async {
           await openTheChatAt(tester, backend, const Size(894, 412));
 
           expect(
             (line: lineOf(tester), rows: doorRowsUnder(tester)),
-            (line: 'title, Pages, Threads, Decisions, team, ⋮', rows: 0),
+            (line: 'title, Pages, Decisions, Threads, team, ⋮', rows: 0),
           );
         },
       );
 
       testWidgets(
         'when it opens on a phone held upright, 412 by 894, '
-        "then its title and ⋮ alone stand on its app bar's line, and its team's faces and Pages, Threads and Decisions in a row of their own under it.",
+        "then its title and ⋮ alone stand on its app bar's line, and its team's faces and Pages, Decisions and Threads in a row of their own under it.",
         (tester) async {
           await openTheChatAt(tester, backend, const Size(412, 894));
 
@@ -115,7 +115,7 @@ void main() {
               line: 'title, ⋮',
               rows: 1,
               team: true,
-              doors: 'Pages, Threads, Decisions',
+              doors: 'Pages, Decisions, Threads',
             ),
           );
         },
@@ -172,8 +172,8 @@ void main() {
           icons: [
             for (final (kind, glyph) in [
               (PanelKind.pages, Glyphs.pages),
-              (PanelKind.threads, Glyphs.thread),
               (PanelKind.decisions, Glyphs.decide),
+              (PanelKind.threads, Glyphs.thread),
             ])
               find
                   .descendant(of: doorTo(kind), matching: findGlyph(glyph))
@@ -184,7 +184,7 @@ void main() {
           cut: title.didExceedMaxLines,
         ),
         (
-          line: 'title, Pages, Threads, Decisions, team, ⋮',
+          line: 'title, Pages, Decisions, Threads, team, ⋮',
           words: '0 0 0',
           icons: '1 1 1',
           cut: false,

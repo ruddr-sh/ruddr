@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -92,6 +93,7 @@ class DecisionScreen extends HookConsumerWidget {
                     decision: decision,
                     chat: chat == null ? null : listedChatOf(chat, chats).name,
                   ),
+            actions: [?(decision == null ? null : _More(decision: decision))],
           ),
           Expanded(
             child: decision == null || view == null
@@ -125,6 +127,52 @@ class DecisionScreen extends HookConsumerWidget {
     );
     return MentionsFor(chat: decision?.chat, child: screen);
   }
+}
+
+/// ⋮ at the end of a decision's app bar (design page 23, The phone;
+/// navigation.md, *Doors, menus and keys*): its menu, as the phone's sheet,
+/// holds History, which shows its history on a screen of its own over it,
+/// and Copy its id, which copies its id as its project knows it, as
+/// `shell/p8`, as the desktop's header's two do.
+class _More extends ConsumerWidget {
+  const _More({required this.decision});
+
+  final Decision decision;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Popover(
+    toEnd: true,
+    anchor: (context, toggle) => IconButtonGhost(
+      glyph: Glyphs.more,
+      label: 'More',
+      small: false,
+      onPressed: toggle,
+    ),
+    panel: (context, close) => MenuPanel(
+      // Its code and topic over its items, as a chat's name titles its own.
+      sheetTitle: SheetTitle(
+        title: Text('${decision.codeLabel} · ${decision.topicLabel}'),
+      ),
+      children: [
+        MenuItem(
+          glyph: Glyphs.history,
+          label: 'History',
+          onTap: () {
+            close();
+            ref.read(phoneHistoryProvider.notifier).open(decision.id);
+          },
+        ),
+        MenuItem(
+          glyph: Glyphs.copy,
+          label: 'Copy its id',
+          onTap: () {
+            close();
+            unawaited(Clipboard.setData(ClipboardData(text: decision.path)));
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 /// Whether a decision in [state] shows how it was settled, with no pages.

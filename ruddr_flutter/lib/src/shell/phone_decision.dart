@@ -15,7 +15,47 @@ class PhoneDecisionNotifier extends Notifier<DecisionId?> {
   @override
   DecisionId? build() => null;
 
-  void open(DecisionId id) => state = id;
+  /// Shows decision [id], with none's history over it.
+  void open(DecisionId id) {
+    ref.read(phoneHistoryProvider.notifier).close();
+    state = id;
+  }
+
+  void close() {
+    ref.read(phoneHistoryProvider.notifier).close();
+    state = null;
+  }
+}
+
+/// What the phone shows of a decision's history over its screen (design
+/// page 23, The phone; A114): its history, from History in its ⋮, and the
+/// [version] Show opened over that, read-only; null while none shows. Back
+/// goes up one level at a time ([PhoneHistoryNotifier.up]).
+typedef PhoneHistory = ({DecisionId id, int? version});
+
+final phoneHistoryProvider =
+    NotifierProvider<PhoneHistoryNotifier, PhoneHistory?>(
+      PhoneHistoryNotifier.new,
+    );
+
+class PhoneHistoryNotifier extends Notifier<PhoneHistory?> {
+  @override
+  PhoneHistory? build() => null;
+
+  /// Shows decision [id]'s history.
+  void open(DecisionId id) => state = (id: id, version: null);
+
+  /// Shows [version] of the decision whose history shows, over it.
+  void show(int version) {
+    final shown = state;
+    if (shown != null) state = (id: shown.id, version: version);
+  }
+
+  /// From a version to the history, and from the history to the decision.
+  void up() {
+    final shown = state;
+    state = shown?.version == null ? null : (id: shown!.id, version: null);
+  }
 
   void close() => state = null;
 }

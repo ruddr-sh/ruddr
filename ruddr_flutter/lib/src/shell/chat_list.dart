@@ -202,8 +202,9 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// (chat/p1, B; A65), which shows as its preview only while Ctrl is held,
 /// held as the pointer goes on (L141). While a chat's preview shows in
 /// place of yours, the other rows dim, but its and yours (chat/p2, A). A
-/// right-click opens its menu under the pointer ([ChatMenu]). An archived
-/// chat's says when it was archived in place of its latest's time.
+/// right-click opens its menu under the pointer ([ChatMenu]), and on the
+/// phone a long press, its sheet. An archived chat's says when it was
+/// archived in place of its latest's time.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
@@ -246,9 +247,9 @@ class ChatRow extends HookConsumerWidget {
       (null, final at?) => whenLabel(at, now),
       (null, null) => '',
     };
-    // A right-click asks for its menu where the pointer is (design page
-    // 17, menu), and the row keeps its ground while the menu, or the sheet
-    // it opens, shows.
+    // A right-click, or a long press on the phone, asks for its menu where
+    // the pointer is (design page 17, menu; design page 23, The phone), and
+    // the row keeps its ground while the menu, or the sheet it opens, shows.
     final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
     // Coming in, where it was found, and the chat it waits for (S100).
@@ -444,7 +445,7 @@ class ChatRow extends HookConsumerWidget {
       ),
     );
     return RightClickMenu(
-      enabled: warms,
+      enabled: opens,
       menu: (context, asked) => ChatMenu(
         chat: chat.id,
         openOn: asked,

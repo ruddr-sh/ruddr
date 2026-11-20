@@ -1101,7 +1101,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds New thread, Rename, Start fresh, Pause, Archive and Delete…, a line before Delete… alone.',
+      'then its sheet holds New thread, New page, Rename, Start fresh, Pause, a line, Archive and Delete…, as its desktop menu does but Review.',
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1117,7 +1117,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, Rename, Start fresh, Pause, Archive, —, Delete…',
+                'New thread, New page, Rename, Start fresh, Pause, —, Archive, Delete…',
           ),
         );
       },

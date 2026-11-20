@@ -521,7 +521,7 @@ void main() {
   testWidgets(
     "Given the phone at Home, with page 17's roles and team templates, "
     'when you tap +, '
-    'then its sheet holds New chat, Bring in… and New project…, with no New team… or Roles and teams.',
+    'then its sheet holds New chat, Bring in…, New note… and New project…, with no New team… or Roles and teams.',
     (tester) async {
       await showAgentsPageOnPhone(tester, TemplatesPage.backend());
 
@@ -533,7 +533,7 @@ void main() {
           for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
             item.label,
         ],
-        ['New chat', 'Bring in…', 'New project…'],
+        ['New chat', 'Bring in…', 'New note…', 'New project…'],
       );
     },
   );

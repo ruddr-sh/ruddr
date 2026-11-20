@@ -195,17 +195,25 @@ class LiveAddress extends Notifier<int?> {
 /// chat, and the words or the address typed in its field so far.
 @immutable
 class NewPageAsked {
-  const NewPageAsked(this.chat, [this.typed = '']);
+  const NewPageAsked(this.chat, [this.typed = '', this.overPages = false]);
 
   final ChatId? chat;
   final String typed;
 
-  @override
-  bool operator ==(Object other) =>
-      other is NewPageAsked && other.chat == chat && other.typed == typed;
+  /// Whether it was asked for over [chat]'s list of pages, as + in their
+  /// head asks: the phone's screen of it stands over that list, and over
+  /// the chat otherwise (A114).
+  final bool overPages;
 
   @override
-  int get hashCode => Object.hash(chat, typed);
+  bool operator ==(Object other) =>
+      other is NewPageAsked &&
+      other.chat == chat &&
+      other.typed == typed &&
+      other.overPages == overPages;
+
+  @override
+  int get hashCode => Object.hash(chat, typed, overPages);
 }
 
 /// The new page asked for, whose field takes the head's title's place, and
@@ -226,10 +234,12 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   /// Asks for a new page in [chat]'s head, as a live page's Ctrl+T, + in
   /// its strip and New page do, in place of an address typed there; the
   /// panel one asked for alone before it took is given back first.
-  void open(ChatId? chat) {
+  void open(ChatId? chat) => _open(NewPageAsked(chat));
+
+  void _open(NewPageAsked asked) {
     _giveBack();
     ref.read(liveAddressProvider.notifier).edit(null);
-    state = NewPageAsked(chat);
+    state = asked;
   }
 
   /// Asks for a new page from anywhere in [chat], as Ctrl+T there and + in
@@ -245,7 +255,7 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
         (shown.webShown != null || shown.newPageOf != null);
     // Its field is there already, with what you typed in it.
     if (there && state?.chat == chat) return;
-    open(chat);
+    _open(NewPageAsked(chat, '', shown.pagesShown == chat));
     if (there) return;
     // A page in the panel comes back where it stood, its state and as far
     // down, as when the chat area leaves it (A60).
@@ -263,7 +273,9 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   /// What its field holds now.
   void type(String typed) {
     final asked = state;
-    if (asked != null) state = NewPageAsked(asked.chat, typed);
+    if (asked != null) {
+      state = NewPageAsked(asked.chat, typed, asked.overPages);
+    }
   }
 
   /// Gives the head its title back, and a new page asked for alone the
@@ -303,9 +315,10 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   }
 }
 
-/// + in the head of a chat's Pages (live.md, *A new page*): an icon button,
-/// its tip naming its key, which asks for a new page in [chat] as Ctrl+T
-/// does ([LiveNewPage.ask]).
+/// + in the head of a chat's Pages (live.md, *A new page*), and beside
+/// Find in the phone's Pages, at its app bar's size (design page 23, The
+/// phone): an icon button, its tip naming its key, which asks for a new
+/// page in [chat] as Ctrl+T does ([LiveNewPage.ask]).
 class NewPageButton extends ConsumerWidget {
   const NewPageButton({super.key, required this.chat});
 
@@ -318,6 +331,7 @@ class NewPageButton extends ConsumerWidget {
     child: IconButtonGhost(
       glyph: Glyphs.plus,
       label: 'New page',
+      small: FormFactor.of(context) != FormFactor.phone,
       onPressed: () => ref.read(liveNewPageProvider.notifier).ask(chat),
     ),
   );
@@ -550,7 +564,7 @@ class LiveHead extends ConsumerWidget {
             _HeadButton(Glyphs.back, 'Back to Pages', onPages),
           Expanded(
             child: alone || (asked != null && asked.chat == chat)
-                ? _NewPageField(key: ValueKey(('new', chat)), chat: chat)
+                ? NewPageField(key: ValueKey(('new', chat)), chat: chat)
                 : page != null && editing == page.id
                 ? LiveAddressField(key: ValueKey(page.id), page: page)
                 : _Tabs(pages: pages.of(chat), current: page?.id, chat: chat),
@@ -626,9 +640,11 @@ class LiveMore extends ConsumerWidget {
       onShow = null;
 
   /// Its menu alone, with no ⋯, under the pointer as [openOn] changes, as a
-  /// right-click on the page's row in its chat's Pages opens it
-  /// (navigation.md, *Doors, menus and keys*, rule 2): Address… shows the
-  /// page first ([onShow]), its field being in the page's head.
+  /// right-click on the page's row in its chat's Pages opens it, and on the
+  /// phone a long press there or in its open pages' sheet, holding what its
+  /// head's ⋯ holds on that device, the site's Back and Reload first on the
+  /// phone (navigation.md, *Doors, menus and keys*, rule 2): Address… shows
+  /// the page first ([onShow]), its field being in the page's head.
   const LiveMore.onRow({
     super.key,
     required this.page,
@@ -648,25 +664,30 @@ class LiveMore extends ConsumerWidget {
   final VoidCallback? onShow;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => openOn == null
-      ? Popover(
-          toEnd: true,
-          anchor: (context, toggle) =>
-              _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
-          panel: (context, close) =>
-              _MoreMenu(id: page.id, siteButtons: appBar, close: close),
-        )
-      : Popover(
-          gap: 0,
-          openOn: openOn,
-          anchor: (context, toggle) => const SizedBox.shrink(),
-          panel: (context, close) => _MoreMenu(
-            id: page.id,
-            siteButtons: false,
-            close: close,
-            onShow: onShow,
-          ),
-        );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The phone's app bar's ⋯ holds the site's Back and Reload, which its
+    // head has no room for.
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return openOn == null
+        ? Popover(
+            toEnd: true,
+            anchor: (context, toggle) =>
+                _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
+            panel: (context, close) =>
+                _MoreMenu(id: page.id, siteButtons: appBar, close: close),
+          )
+        : Popover(
+            gap: 0,
+            openOn: openOn,
+            anchor: (context, toggle) => const SizedBox.shrink(),
+            panel: (context, close) => _MoreMenu(
+              id: page.id,
+              siteButtons: phone,
+              close: close,
+              onShow: onShow,
+            ),
+          );
+  }
 }
 
 /// What ⋯ holds, the site's Back and Reload first when [siteButtons]. On
@@ -1606,11 +1627,12 @@ class LiveAddressField extends HookConsumerWidget {
 const newPageGroup = NewPageAsked;
 
 /// A new page's field in place of the head's title (design page 19's `.wh
-/// .fld`; live.md, *A new page*): the search glyph and what you type, words
-/// or an address, on the page's ground in the accent's ring. Enter opens
-/// it; Escape, or a tap away from it and its options, gives the title back.
-class _NewPageField extends HookConsumerWidget {
-  const _NewPageField({super.key, required this.chat});
+/// .fld`; live.md, *A new page*), and of the phone's app bar's (A114): the
+/// search glyph and what you type, words or an address, on the page's
+/// ground in the accent's ring. Enter opens it; Escape, or a tap away from
+/// it and its options, gives the title back.
+class NewPageField extends HookConsumerWidget {
+  const NewPageField({super.key, required this.chat});
 
   final ChatId? chat;
 

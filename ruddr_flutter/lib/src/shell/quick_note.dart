@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -18,6 +19,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
 import 'chat_area.dart';
+import 'chat_menu.dart' show FreshToastLayer;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
@@ -528,6 +530,84 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   }
 }
 
+/// New note… on the phone (design page 23, The phone; A114): the note
+/// dialog in the phone's sheet ([_NoteDialog]), raised as [asked] changes,
+/// as Home's + asks for it. × or Keep puts it away, its sheet going down,
+/// and so does pulling it down, its words kept for the next time, as the
+/// corner's dialog keeps them. The note it keeps tells so where the phone's
+/// toasts stand ([QuickNoteKeptLayer]).
+class QuickNoteSheet extends ConsumerWidget {
+  const QuickNoteSheet({super.key, required this.asked});
+
+  final int asked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Popover(
+    openOn: asked,
+    onOpen: (open) {
+      if (!open) ref.read(quickNoteProvider.notifier).close();
+    },
+    anchor: (context, toggle) => const SizedBox.shrink(),
+    panel: (context, close) => _SheetNote(close: close),
+  );
+}
+
+/// The note dialog in the phone's sheet, which goes down as the dialog is
+/// put away, with × or Keep.
+class _SheetNote extends HookConsumerWidget {
+  const _SheetNote({required this.close});
+
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final focus = useMemoized(_DialogFocus.new);
+    final typeIn = useMemoized(Object.new);
+    ref.listen(quickNoteProvider.select((note) => note.open), (_, open) {
+      if (!open) close();
+    });
+    final draft = ref.watch(quickNoteProvider.select((note) => note.draft));
+    // On the sheet's ground, its sides where the sheet's words stand, with
+    // the dialog's own room inside them.
+    return SheetPanel(
+      width: QuickNoteCorner.width,
+      padding: EdgeInsets.zero,
+      phoneSides: SheetSizes.side - _NoteDialog.side,
+      child: _NoteDialog(draft: draft, focus: focus, typeIn: typeIn),
+    );
+  }
+}
+
+/// The notification of the note the phone's sheet kept ([QuickNoteSheet]),
+/// where the phone's toasts stand, as a deleted note's does
+/// ([FreshToastLayer.placedAtFoot]): where it went, its first words, and
+/// Open. The desktop's stands at its corner, where the dialog stood
+/// ([QuickNoteCorner]).
+class QuickNoteKeptLayer extends ConsumerWidget {
+  const QuickNoteKeptLayer({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Where no corner stands: on the phone itself, in the phone's frame.
+    final kept =
+        FormFactor.of(context) == FormFactor.phone && ref.watch(onPhoneProvider)
+        ? ref.watch(quickNoteProvider.select((note) => note.kept))
+        : null;
+    final showing = kept == null ? null : ValueKey(('kept', kept.id));
+    final toast = ToastSwitcher(
+      showing: showing,
+      alignment: Alignment.bottomRight,
+      child: kept == null
+          ? const SizedBox.shrink()
+          : ToastFrame(
+              key: showing,
+              child: _KeptToast(kept: kept),
+            ),
+    );
+    return FreshToastLayer.placedAtFoot(context, ref, toast);
+  }
+}
+
 /// The open dialog's box, which Ctrl+Shift+N puts you back in, and the whole
 /// of it, which tells whether the keys are in it. Each dialog has its own,
 /// as the one that kept its note fades out while the next one opens.
@@ -608,6 +688,9 @@ class _NoteDialog extends HookConsumerWidget {
   final QuickNoteDraft draft;
   final _DialogFocus focus;
   final Object typeIn;
+
+  /// The room at its sides.
+  static const side = 12.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -780,9 +863,10 @@ class _NoteDialog extends HookConsumerWidget {
     return Focus(
       focusNode: within,
       child: SizedBox(
-        width: QuickNoteCorner.width,
+        // As wide as the phone's sheet, in it.
+        width: Popover.inSheet(context) ? null : QuickNoteCorner.width,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          padding: const EdgeInsets.fromLTRB(side, 10, side, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -810,7 +894,11 @@ class _NoteDialog extends HookConsumerWidget {
                   Button(
                     label: 'Keep',
                     look: ButtonLook.primary,
-                    keys: Keys.sendNow,
+                    // The phone names no key (navigation.md, *Doors, menus
+                    // and keys*, rule 5).
+                    keys: FormFactor.of(context) == FormFactor.phone
+                        ? null
+                        : Keys.sendNow,
                     onPressed: keep,
                   ),
                 ],
@@ -840,7 +928,10 @@ class _KeptToast extends ConsumerWidget {
     final notes = ref.read(quickNoteProvider.notifier);
     final words = TextStyle(fontSize: sizes.rowText, color: palette.ink3);
     return SizedBox(
-      width: ToastFrame.width,
+      // As wide as the phone's toasts, there.
+      width: FormFactor.of(context) == FormFactor.phone
+          ? null
+          : ToastFrame.width,
       child: ToastStay(
         shown: kept,
         onGone: () => notes.gone(kept),

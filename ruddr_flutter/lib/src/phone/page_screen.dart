@@ -16,6 +16,7 @@ import '../shell/pages_state.dart' show agentPageProvider;
 import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
 import '../shell/review_pane.dart';
+import '../shell/web_page_pane.dart' show NewPageAsked, NewPageButton;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'app_bar.dart';
@@ -36,6 +37,12 @@ ChatId? pagesListedOn(SidePanel panel) =>
     ? panel.pagesOf
     : null;
 
+/// The chat a new page is asked for in alone, as [panel] holds it, whose
+/// screen the phone shows over the chat's pages or the chat
+/// ([SidePanel.newPageOf]; [NewPageAsked.overPages]; A114).
+ChatId? newPageOn(SidePanel panel) =>
+    panel.shows == PanelKind.pages ? panel.newPageOf : null;
+
 /// The chat whose decisions the phone lists, from its app bar's Decisions,
 /// as [panel] holds them (navigation.md, *The phone*).
 ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
@@ -43,7 +50,9 @@ ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
 /// A chat's pages on the phone, over its chat ([ListScreen]): the desktop's
 /// list, the chat's own and then its project's others, in the phone's own
 /// style, which the style button in its bar turns (design page 15), Find
-/// before it (L155); a pick opens the page full screen over it, which ←
+/// before it (L155), and + beside Find, which asks for a new page on a
+/// screen of its own over it, as Ctrl+T does on the desktop (design page
+/// 23, The phone); a pick opens the page full screen over it, which ←
 /// brings back here.
 class PagesScreen extends ConsumerWidget {
   const PagesScreen({super.key, required this.chat});
@@ -55,14 +64,19 @@ class PagesScreen extends ConsumerWidget {
     title: PanelKind.pages.label,
     detail: _nameOf(ref, chat),
     find: PagesFind(chat: chat),
-    actions: const [PagesStyleButton()],
+    actions: [
+      NewPageButton(chat: chat),
+      const PagesStyleButton(),
+    ],
     child: ChatPagesList(chat: chat),
   );
 }
 
 /// A chat's decisions on the phone, over its chat ([ListScreen]): the
-/// desktop's list (navigation.md, *The phone*); a pick opens the decision
-/// on its own screen over it, and a page's question its page, full screen.
+/// desktop's list (navigation.md, *The phone*), Find in its app bar, as the
+/// phone's Pages has its ([ChatDecisionsFind]; navigation.md, *Doors,
+/// menus and keys*, rule 4); a pick opens the decision on its own screen
+/// over it, and a page's question its page, full screen.
 class DecisionsScreen extends ConsumerWidget {
   const DecisionsScreen({super.key, required this.chat});
 
@@ -72,6 +86,7 @@ class DecisionsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => ListScreen(
     title: PanelKind.decisions.label,
     detail: _nameOf(ref, chat),
+    find: ChatDecisionsFind(chat: chat),
     child: ChatDecisions(chat: chat),
   );
 }

@@ -1240,6 +1240,8 @@ class ThreadView extends HookConsumerWidget {
                                   drawnAs: thread.fromQueue,
                                   chat: chat,
                                   onInterrupt: () => pressStopKey(ref, chat.id),
+                                  onEditQueued: () =>
+                                      unawaited(editQueued(ref, chat.id)),
                                   onLeft: () {
                                     folded.add(key);
                                     refold.value++;
@@ -1422,6 +1424,7 @@ class _Entry extends StatefulWidget {
     required this.drawnAs,
     required this.chat,
     this.onInterrupt,
+    this.onEditQueued,
     this.onLeft,
   });
 
@@ -1467,6 +1470,9 @@ class _Entry extends StatefulWidget {
 
   /// Ends the agent's turn, so that what you queued goes in.
   final VoidCallback? onInterrupt;
+
+  /// Takes what you queued back into the composer to edit.
+  final VoidCallback? onEditQueued;
 
   @override
   State<_Entry> createState() => _EntryState();
@@ -1569,6 +1575,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             arrivals: widget.arrivals,
             drawnAs: widget.drawnAs,
             onInterrupt: widget.onInterrupt,
+            onEditQueued: widget.onEditQueued,
             line: switch (bubble) {
               Bubble(held: final message?) => HeldLine(
                 chat: widget.chat.id,
@@ -1743,6 +1750,7 @@ class BubbleView extends StatefulWidget {
     this.arrivals = const {},
     this.drawnAs = const {},
     this.onInterrupt,
+    this.onEditQueued,
     this.line,
     this.look = BubbleLook.chat,
     this.face,
@@ -1770,6 +1778,10 @@ class BubbleView extends StatefulWidget {
 
   /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
+
+  /// Takes what you queued back into the composer to edit, as a tap on its
+  /// queued line does on the phone; null where nothing takes it back.
+  final VoidCallback? onEditQueued;
 
   /// What a message says under it in place of Queued and Interrupt and
   /// send: one the server keeps, as [HeldLine] does, or one on its way that
@@ -2036,10 +2048,24 @@ class _BubbleViewState extends State<BubbleView> {
   }
 
   /// What a queued message says under it: Queued, and Interrupt and send as
-  /// a [QueueLink], with its key after it on the desktop. It ends where the
-  /// bubble ends, at its right edge (app.css's `.msg.me` lines its `.who` up
-  /// with the bubble), and folds away there.
+  /// a [QueueLink], with its key after it on the desktop, where ↑ takes it
+  /// back to edit, named on it; on the phone a tap on it does
+  /// ([BubbleView.onEditQueued]; navigation.md, *Doors, menus and keys*,
+  /// rule 5 and the phone). It ends where the bubble ends, at its right
+  /// edge (app.css's `.msg.me` lines its `.who` up with the bubble), and
+  /// folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
+    final edits = FormFactor.of(context) == FormFactor.phone
+        ? widget.onEditQueued
+        : null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: edits,
+      child: _queuedWords(palette, who),
+    );
+  }
+
+  Widget _queuedWords(Palette palette, TextStyle who) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
       child: LineBox(

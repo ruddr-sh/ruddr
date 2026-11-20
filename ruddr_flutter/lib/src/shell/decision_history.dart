@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
@@ -16,6 +17,7 @@ import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'phone_decision.dart';
 import 'time.dart';
 
 /// A decision's history, in the side panel in its place (the decisions
@@ -27,9 +29,19 @@ import 'time.dart';
 /// struck through above the new; your notes, your answers and the settle
 /// among them; and last, as its agent opened it, v1. Replies and links
 /// aren't listed. Show opens a version as it was, read-only. What comes in
-/// the thread opens in at its place (motion.md).
+/// the thread opens in at its place (motion.md). Without its [bar], as on
+/// the phone, whose app bar says what it is, and where Show opens the
+/// version on a screen of its own over it ([phoneHistoryProvider]; A114).
 class DecisionHistory extends HookConsumerWidget {
-  const DecisionHistory({super.key, required this.id, this.expanded = false});
+  const DecisionHistory({
+    super.key,
+    required this.id,
+    this.expanded = false,
+    this.bar = true,
+  });
+
+  /// Whether it has its header.
+  final bool bar;
 
   final DecisionId id;
 
@@ -149,12 +161,13 @@ class DecisionHistory extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DecisionHeader(
-            decision: decision,
-            expanded: expanded,
-            back: decisionBackOf(ref),
-            title: 'History',
-          ),
+          if (bar)
+            DecisionHeader(
+              decision: decision,
+              expanded: expanded,
+              back: decisionBackOf(ref),
+              title: 'History',
+            ),
           Expanded(
             child: GlideScrollView(
               padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
@@ -517,7 +530,8 @@ class _Diff extends StatelessWidget {
 }
 
 /// Show, under a version's line (the history state's `.hshow`, How it
-/// behaves 3): it opens that version in the panel, read-only.
+/// behaves 3): it opens that version in the panel, read-only, and on the
+/// phone on its screen over the history ([phoneHistoryProvider]).
 class _ShowLink extends HookConsumerWidget {
   const _ShowLink(this.version);
 
@@ -527,7 +541,9 @@ class _ShowLink extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    void show() => ref.read(sidePanelProvider.notifier).show(version);
+    void show() => FormFactor.of(context) == FormFactor.phone
+        ? ref.read(phoneHistoryProvider.notifier).show(version)
+        : ref.read(sidePanelProvider.notifier).show(version);
     return Align(
       alignment: Alignment.centerLeft,
       child: TouchTarget(

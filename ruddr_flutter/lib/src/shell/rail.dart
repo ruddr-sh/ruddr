@@ -29,7 +29,8 @@ import 'new_chat.dart';
 import 'new_project.dart';
 import 'new_team.dart';
 import 'projects_rail.dart';
-import 'quick_note.dart' show quickNoteAskProvider;
+import 'quick_note.dart'
+    show QuickNoteSheet, quickNoteAskProvider, quickNoteProvider;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'whats_new.dart';
@@ -110,8 +111,9 @@ class Rail extends ConsumerWidget {
 /// dialog (design page 23), New project…, whose sheet grows from it too
 /// (A94), and Roles and teams, in the chat area's place (A90), each with
 /// its key where it has one. On the phone, its sheet, with New chat, Bring
-/// in… and New project…, as page 17 draws New team… and Roles and teams on
-/// the desktop only.
+/// in…, New note…, whose sheet holds the note dialog ([QuickNoteSheet];
+/// design page 23, The phone), and New project…; New team… and Roles and
+/// teams come with their phone screens.
 class PlusMenu extends HookConsumerWidget {
   const PlusMenu({super.key, this.small = true});
 
@@ -123,6 +125,10 @@ class PlusMenu extends HookConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final teaming = useState(0);
     final projecting = useState(0);
+    final noting = useState(0);
+    // On the phone itself the note dialog is its sheet's; a desktop window
+    // as narrow keeps its corner (A112).
+    final sheetNote = phone && ref.watch(onPhoneProvider);
     final plus = Popover(
       anchor: (context, toggle) => Tip(
         tip: 'New',
@@ -168,18 +174,22 @@ class PlusMenu extends HookConsumerWidget {
             },
           ),
           // The note dialog, as Ctrl+Shift+N opens it (design page 23,
-          // Menus); the phone's comes with its own way in.
-          if (!phone)
-            MenuItem(
-              glyph: Glyphs.rename,
-              label: 'New note…',
-              detail: "Write a note into a project's Notes",
-              keys: Keys.newNote,
-              onTap: () {
-                close();
+          // Menus), and on the phone in its sheet (The phone).
+          MenuItem(
+            glyph: Glyphs.rename,
+            label: 'New note…',
+            detail: "Write a note into a project's Notes",
+            keys: Keys.newNote,
+            onTap: () {
+              close();
+              if (sheetNote) {
+                ref.read(quickNoteProvider.notifier).open();
+                noting.value++;
+              } else {
                 ref.read(quickNoteAskProvider.notifier).ask();
-              },
-            ),
+              }
+            },
+          ),
           const MenuDivider(),
           MenuItem(
             glyph: Glyphs.folder,
@@ -210,6 +220,7 @@ class PlusMenu extends HookConsumerWidget {
         plus,
         if (!phone) NewTeamPopover(asked: teaming.value),
         NewProjectPopover(asked: projecting.value),
+        if (sheetNote) QuickNoteSheet(asked: noting.value),
       ],
     );
   }

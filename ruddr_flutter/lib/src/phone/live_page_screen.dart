@@ -25,14 +25,46 @@ import 'app_bar.dart';
 /// controls, the site's Back and Reload at their top ([LiveMore]); then the
 /// page itself, as the panel shows it ([WebPagePane]). Android's Back goes
 /// back through the site's history first, then up to the chat's pages.
+///
+/// A new page asked for in [chat] ([alone]; A114), from + in its Pages or
+/// New page in its ⋮, has its field in the title's place, the keyboard up,
+/// and its options under it on the page's ground, as the desktop's panel
+/// has it alone; ← or Back puts it away, giving back what it stood over,
+/// and Enter, or a link, opens its live page here in its place.
 class LivePageScreen extends ConsumerWidget {
-  const LivePageScreen({super.key, required this.chat});
+  const LivePageScreen({super.key, required this.chat, this.alone = false});
 
   final ChatId? chat;
+
+  /// Whether it holds a new page asked for alone ([SidePanel.newPageOf]).
+  final bool alone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    if (alone) {
+      final asked = ref.read(liveNewPageProvider.notifier);
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PhoneAppBar(
+              // Put away as Escape does, so that what it stood over shows
+              // again as it slides out.
+              onBack: asked.close,
+              title: NewPageField(key: ValueKey(('new', chat)), chat: chat),
+            ),
+            Container(height: 1, color: palette.line),
+            Expanded(
+              child: WebPagePane(chat: chat, expanded: false, alone: true),
+            ),
+          ],
+        ),
+      );
+    }
     final page = ref.watch(
       livePagesProvider.select((pages) => pages.currentOf(chat)),
     );
@@ -86,9 +118,11 @@ class LivePageScreen extends ConsumerWidget {
 
 /// The count of chat [chat]'s open pages in a live page's app bar (design
 /// page 19's `.cnt`), which opens them in the phone's sheet, as its tabs
-/// (`.psheet`): each page's row, pinned ones first; a tap goes to it, and a
+/// (`.psheet`): each page's row, pinned ones first; a tap goes to it, a
 /// swipe on it closes it, the row following the finger, then settling back
-/// or going and folding away (motion.md, *Phone*).
+/// or going and folding away (motion.md, *Phone*), and a long press opens
+/// its menu, its app bar's ⋯ (navigation.md, *Doors, menus and keys*, rule
+/// 2).
 class LiveOpenPages extends ConsumerWidget {
   const LiveOpenPages({super.key, required this.chat});
 
@@ -196,15 +230,28 @@ class _OpenSheet extends HookConsumerWidget {
               for (final MapEntry(:key, :value) in folding.value.entries)
                 if (key != page.id) key: value,
             },
-            child: LivePageRow(
-              page: page,
-              sheet: true,
-              current: page.id == current,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              onTap: () {
-                close();
-                live.show(page.id);
-              },
+            child: RightClickMenu(
+              menu: (context, asked) => LiveMore.onRow(
+                page: page,
+                openOn: asked,
+                onShow: () {
+                  close();
+                  live.show(page.id);
+                },
+              ),
+              child: LivePageRow(
+                page: page,
+                sheet: true,
+                current: page.id == current,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                onTap: () {
+                  close();
+                  live.show(page.id);
+                },
+              ),
             ),
           ),
       ],

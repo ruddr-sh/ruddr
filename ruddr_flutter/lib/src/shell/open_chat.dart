@@ -68,6 +68,10 @@ class TypeInChat extends Notifier<TypeIn?> {
   @override
   TypeIn? build() => null;
 
+  /// Asks [chat]'s composer to take the keys, as a tap on its queued line
+  /// does on the phone ([editQueued]).
+  void ask(ChatId chat) => _ask(TypeIn._(chat));
+
   void _ask(TypeIn? ask) => state = ask;
 }
 

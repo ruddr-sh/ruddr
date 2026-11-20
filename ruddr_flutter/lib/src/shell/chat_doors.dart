@@ -112,14 +112,11 @@ int? _pagesWaiting(Ref ref, bool Function(AgentPage page) holds) {
 }
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
-/// phone's doors row: one for each kind the chat has, in the drawing's
-/// order, Pages, Decisions and Threads on the desktop, and Pages, Threads
-/// and Decisions on the phone (page 21, phone.md).
+/// phone's doors row: one for each kind the chat has, Pages, Decisions
+/// and Threads, on both devices (navigation.md, *Doors, menus and keys*,
+/// rule 6).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
-  for (final kind
-      in phone
-          ? const [PanelKind.pages, PanelKind.threads, PanelKind.decisions]
-          : PanelKind.values)
+  for (final kind in PanelKind.values)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
       ChatDoor(
         key: ValueKey(kind),

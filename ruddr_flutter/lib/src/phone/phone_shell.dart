@@ -34,6 +34,8 @@ import 'chat_screen.dart';
 import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'home.dart';
+import '../shell/web_page_pane.dart' show NewPageAsked, liveNewPageProvider;
+import 'decision_history_screen.dart';
 import 'live_page_screen.dart';
 import 'page_screen.dart';
 import 'threads_screen.dart';
@@ -101,6 +103,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// A chat's live page on its own screen, over the chat's pages (A93).
   static const _web = ValueKey(LivePageScreen);
 
+  /// A new page asked for alone in a chat, on its own screen, over the
+  /// chat's pages or the chat (A114).
+  static const _newPage = ValueKey(NewPageAsked);
+
   /// A chat's decisions, from its app bar's Decisions (navigation.md, *The
   /// phone*).
   static const _decisions = ValueKey(DecisionsScreen);
@@ -111,6 +117,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// One of the open project's views, from its row in Projects.
   static const _project = ValueKey(ProjectScreen);
+
+  /// A decision's history over it, from History in its ⋮, and a version
+  /// over that, from Show (A114).
+  static const _history = ValueKey(DecisionHistoryScreen);
+  static const _version = ValueKey(DecisionVersionScreen);
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +150,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
     final decision = ref.watch(phoneDecisionProvider);
+    final history = switch (ref.watch(phoneHistoryProvider)) {
+      final history? when history.id == decision => history,
+      _ => null,
+    };
     final view = ref.watch(openPageProvider);
     final bringing = ref.watch(
       bringInProvider.select((shown) => shown != null),
@@ -146,12 +161,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
+    final newPage = newPageOn(panel);
+    // Over the chat's pages from + in their head, else over the chat.
+    final newOverPages = ref.watch(
+      liveNewPageProvider.select((asked) => asked?.overPages ?? false),
+    );
     // A page, or a live page, stands over its chat's pages, which Back goes
     // up to however it opened (navigation.md, *‹ goes up one level*; A79):
     // the list it was picked from, or else the chat's ([pagesBackOf]); over
     // a project's Pages, picked from them, over those alone.
     final owner = ref.watch(panelOwnerProvider);
-    final pages = page == null && web == null
+    final pages = newPage != null
+        ? (newOverPages ? newPage : null)
+        : page == null && web == null
         ? pagesListedOn(panel)
         : _overProjectPages(panel, owner)
         ? null
@@ -175,7 +197,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           decisionsListedOn(panel) == null &&
           panel.threadsShown == null &&
           panel.pageShown == null &&
-          panel.webShown == null;
+          panel.webShown == null &&
+          newPageOn(panel) == null;
     }
 
     // A new chat keeps its key once it starts, so its chat carries on in
@@ -205,6 +228,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         listed != null ||
         page != null ||
         web != null ||
+        newPage != null ||
         decision != null;
     // A member's chat comes over its coordinator's, when the window has it.
     final under = switch ((draft, chat?.coordinator)) {
@@ -361,6 +385,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                                 return undecided(ref) &&
                                     panel.pageShown == null &&
                                     panel.webShown == null &&
+                                    newPageOn(panel) == null &&
                                     pagesListedOn(panel) == pages;
                               },
                               child: PagesScreen(chat: pages),
@@ -430,6 +455,23 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
+                      if (newPage != null)
+                        PhonePage(
+                          key: _newPage,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // as its page opens, or while a decision is
+                            // over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  newPageOn(ref.read(sidePanelProvider)) ==
+                                      newPage,
+                              child: LivePageScreen(chat: newPage, alone: true),
+                            ),
+                          ),
+                        ),
                       if (decision != null)
                         PhonePage(
                           // Another decision slides in over it, as answering
@@ -440,10 +482,43 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             // Nothing reaches it once it leaves, with Back.
                             child: InputWhileShown(
                               shows: (ref) =>
-                                  ref.read(phoneDecisionProvider) == decision,
+                                  ref.read(phoneDecisionProvider) == decision &&
+                                  ref.read(phoneHistoryProvider) == null,
                               child: DecisionScreen(
                                 key: ValueKey(decision),
                                 id: decision,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (history != null)
+                        PhonePage(
+                          key: _history,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a version is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  ref.read(phoneHistoryProvider) == history &&
+                                  history.version == null,
+                              child: DecisionHistoryScreen(id: history.id),
+                            ),
+                          ),
+                        ),
+                      if (history case (:final id, version: final version?))
+                        PhonePage(
+                          key: _version,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  ref.read(phoneHistoryProvider) == history,
+                              child: DecisionVersionScreen(
+                                key: ValueKey((id, version)),
+                                id: id,
+                                version: version,
                               ),
                             ),
                           ),
@@ -474,7 +549,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// Back took [page] off, up one level (navigation.md, *‹ goes up one
   /// level*; A79): what it showed closes, the agent's screen back to its
-  /// chat, a member's chat back to its coordinator's under it, a decision
+  /// chat, a new page back to what it stood over, as Escape puts it away,
+  /// a decision's version back to its history and its history back to it,
+  /// a member's chat back to its coordinator's under it, a decision
   /// back to the chat's decisions under it, a page or a live page back to
   /// the chat's pages ([pagesBackOf]), or else to what opened it, a
   /// project's Pages among them ([_overProjectPages]), as the chat's pages
@@ -486,8 +563,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(bringInProvider.notifier).leave();
       return;
     }
+    if (page.key == _history || page.key == _version) {
+      ref.read(phoneHistoryProvider.notifier).up();
+      return;
+    }
     if (page.key is _DecisionKey) {
       ref.read(phoneDecisionProvider.notifier).close();
+      return;
+    }
+    if (page.key == _newPage) {
+      ref.read(liveNewPageProvider.notifier).close();
       return;
     }
     if (page.key == _decisions || page.key == _threads) {

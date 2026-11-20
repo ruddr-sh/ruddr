@@ -250,6 +250,10 @@ class FakeBackend implements Backend {
   /// asked.
   final pulledFrom = <ChatId>[];
 
+  /// What each next pull of a queue waits for before it answers, in order,
+  /// its queue already emptied, as from a slow server.
+  final pullsWait = <Future<void>>[];
+
   /// What started, in order: its kind, folder, task, seed and role.
   final launched = <(AgentKind, String, String, String, String?)>[];
 
@@ -1164,6 +1168,8 @@ class FakeBackend implements Backend {
     if (queued.isEmpty) return null;
     final ids = [for (final item in queued) item.id];
     write(chat, const [], gone: ids, pulled: ids);
+    // The queue emptied, its answer on its way.
+    if (pullsWait.isNotEmpty) await pullsWait.removeAt(0);
     return PulledMessages(
       text: [for (final item in queued) item.text].join('\n'),
       images: [for (final item in queued) ...item.images],

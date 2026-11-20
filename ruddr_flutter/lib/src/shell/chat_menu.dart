@@ -209,16 +209,17 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 
 /// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
 /// menu*; design page 23, Menus), from its row, its header and the phone's
-/// ⋮ alike, its items in their groups ([menuGroups]): New thread
-/// (threads.md, L162), New page on the desktop, Rename, Save
-/// as a template… for a coordinator with members, which asks in its sheet
-/// ([onSaveAsTemplate]), Start fresh, Pause or Resume as its header's
-/// Pause offers them, Archive, and Delete… in red, which asks in Delete's
-/// sheet first ([onDelete]). An archived chat's holds Reopen and Delete…
-/// (the Overview's `.arm`). Each item closes it. On the phone's sheet the
-/// chat's name and its project title it, and its one line stands before
-/// Delete… (design page 21, A menu; L128). It reads the chat itself, as the
-/// phone's sheet comes a frame after the control that opened it.
+/// ⋮ alike, the same items in the same groups on both devices
+/// ([menuGroups]; navigation.md, *Doors, menus and keys*, rule 2): New
+/// thread (threads.md, L162), New page, Rename, Save as a template… for a
+/// coordinator with members, which asks in its sheet ([onSaveAsTemplate]),
+/// Start fresh, Review on the desktop, Pause or Resume as its header's
+/// Pause offers them, then under a line Archive, and Delete… in red, which
+/// asks in Delete's sheet first ([onDelete]). An archived chat's holds
+/// Reopen and Delete… (the Overview's `.arm`). Each item closes it. On the
+/// phone's sheet the chat's name and its project title it (design page 21,
+/// A menu; L128). It reads the chat itself, as the phone's sheet comes a
+/// frame after the control that opened it.
 class ChatMenuPanel extends ConsumerWidget {
   const ChatMenuPanel({
     super.key,
@@ -305,22 +306,20 @@ class ChatMenuPanel extends ConsumerWidget {
       ),
       PauseOffer.none => null,
     };
-    // Its items in their groups, one list for every way it opens (design
-    // page 23, Menus). On the phone's sheet, New page and Review wait on
-    // their phone ways in, and Archive stays over Delete's line.
+    // Its items in their groups, one list for every way it opens, on both
+    // devices (design page 23, Menus and The phone).
     final made = [
       MenuItem(
         glyph: Glyphs.thread,
         label: 'New thread',
         onTap: then(() => actions.newThread(chat.id)),
       ),
-      if (!sheet)
-        MenuItem(
-          glyph: Glyphs.web,
-          label: 'New page',
-          keys: Keys.newPage,
-          onTap: then(() => actions.newPage(chat.id)),
-        ),
+      MenuItem(
+        glyph: Glyphs.web,
+        label: 'New page',
+        keys: Keys.newPage,
+        onTap: then(() => actions.newPage(chat.id)),
+      ),
       MenuItem(
         glyph: Glyphs.rename,
         label: 'Rename',
@@ -344,7 +343,8 @@ class ChatMenuPanel extends ConsumerWidget {
         label: 'Start fresh',
         onTap: then(() => actions.startFresh(chat.id)),
       ),
-      // Its branch's review, on the desktop (A101): the phone's is A103.
+      // Its branch's review, on the desktop (A101). It stands here on the
+      // phone's sheet too once its round brings it there (A116).
       if (!sheet)
         MenuItem(
           glyph: Glyphs.review,
@@ -360,17 +360,10 @@ class ChatMenuPanel extends ConsumerWidget {
     );
     return MenuPanel(
       sheetTitle: title,
-      children: menuGroups(
-        sheet
-            ? [
-                [...made, archive],
-                [delete],
-              ]
-            : [
-                made,
-                [archive, delete],
-              ],
-      ),
+      children: menuGroups([
+        made,
+        [archive, delete],
+      ]),
     );
   }
 }
