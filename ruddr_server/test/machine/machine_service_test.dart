@@ -519,8 +519,16 @@ void main() {
         'then Codex\'s week is the newest written rollout\'s last reading: 27% used, read at 08:49.',
         () async {
           final events = world.watching();
+          // Its first reading may have come between the two writes.
           await until(
-            () => events.lastOrNull?.machine?.remaining?.isNotEmpty ?? false,
+            () =>
+                events
+                    .lastOrNull
+                    ?.machine
+                    ?.remaining
+                    ?.firstOrNull
+                    ?.usedPercent ==
+                27,
           );
 
           expect(events.last.machine!.remaining!.map(windowOf), [

@@ -45,6 +45,10 @@ final class FakeTerminals {
   /// the record's own.
   int? nextPid;
 
+  /// What `server.status` answers, as hc tells its core's and holders'
+  /// processes (S143); with none, it isn't a method this core knows.
+  Map<String, Object?>? serverStatus;
+
   /// Runs after the created event and before `terminal.run` answers.
   void Function(String terminal)? onRun;
 
@@ -328,6 +332,8 @@ final class FakeTerminals {
           return pressing.then((_) => answer);
         }
         return answer;
+      case 'server.status' when serverStatus != null:
+        return serverStatus;
     }
     throw FakeHcError('unknown_method', method);
   }

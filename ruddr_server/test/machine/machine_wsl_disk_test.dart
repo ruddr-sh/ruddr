@@ -184,6 +184,10 @@ void main() {
             'diskTotal': 930,
             'diskFree': 105,
             'wslDisk': null,
+            'cpus': 8,
+            'os': 'Microsoft Windows 11 Pro',
+            'ms': 1000,
+            'procs': null,
           });
         },
       );
@@ -207,6 +211,10 @@ void main() {
             'diskTotal': 930,
             'diskFree': 105,
             'wslDisk': null,
+            'cpus': 8,
+            'os': 'Microsoft Windows 11 Pro',
+            'ms': 1000,
+            'procs': null,
           });
         },
       );

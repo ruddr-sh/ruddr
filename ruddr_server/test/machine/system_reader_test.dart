@@ -1,0 +1,105 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/machine/system_reader.dart';
+import 'package:test/test.dart';
+
+import 'support/machine_world.dart';
+import 'support/processes.dart';
+
+/// Linux's reader of what runs on it (S143): each process's parent, name,
+/// memory less its shared pages and busy time from `/proc/<pid>/stat` and
+/// `statm`, the CPUs' time from `/proc/stat`, and RAM from `meminfo`. A
+/// process that ends between the listing and its read is left out.
+void main() {
+  test(
+    'Given a shell running a tool that runs a test, three processes started in a scratch folder, '
+    "when Linux's /proc is read, "
+    'then each has the parent it was started under.',
+    () async {
+      final tree = await ProcessTree.start();
+
+      final reading = await ProcReader().read();
+
+      expect(
+        [for (final pid in tree.pids) reading.processes?[pid]?.parent],
+        [pid, tree.root, tree.child],
+      );
+    },
+  );
+
+  group(
+    'Given a /proc folder of 4 CPUs listing process 42, whose files are gone as it ended once listed, and process 43, "tool (x) y", under 7, busy 30 and 12 ticks of its own and 5 and 3 of its children\'s, started at tick 900, resident in 1000 pages of 4096 bytes, 400 of them shared, with 60 GiB of RAM, 47 available,',
+    () {
+      late Directory proc;
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        await Directory('${proc.path}/42').create();
+        await Directory('${proc.path}/43').create();
+        await File('${proc.path}/43/stat').writeAsString(
+          '43 (tool (x) y) S 7 43 43 0 -1 4194304 100 0 0 0 30 12 5 3 20 0 1 0 900 1000000 1000 18446744073709551615\n',
+        );
+        await File(
+          '${proc.path}/43/statm',
+        ).writeAsString('2000 1000 400 10 0 500 0\n');
+        await File('${proc.path}/stat').writeAsString(
+          'cpu  100 10 50 800 20 5 5 10 0 0\n'
+          'cpu0 25 3 12 200 5 1 1 3 0 0\n'
+          'cpu1 25 3 12 200 5 1 1 3 0 0\n'
+          'cpu2 25 2 13 200 5 2 2 2 0 0\n'
+          'cpu3 25 2 13 200 5 1 1 2 0 0\n'
+          'intr 0\n',
+        );
+        await File(
+          '${proc.path}/meminfo',
+        ).writeAsString(meminfoOf(total: 60, available: 47));
+      });
+
+      group('when it is read,', () {
+        late SystemReading reading;
+
+        setUpAll(() async {
+          reading = await ProcReader(proc: proc.path, pageSize: 4096).read();
+        });
+
+        test('then 43 is read, and 42 left out.', () {
+          expect(reading.processes?.keys, [43]);
+        });
+
+        test(
+          "then 43 holds its parent, its name, its 600 pages not shared, and its own and its children's ticks.",
+          () {
+            final tool = reading.processes![43]!;
+
+            expect(
+              [
+                tool.parent,
+                tool.name,
+                tool.start,
+                tool.memory,
+                tool.ticks,
+                tool.childTicks,
+              ],
+              [7, 'tool (x) y', 900, 600 * 4096, 42, 8],
+            );
+          },
+        );
+
+        test(
+          'then its 4 CPUs were busy 170 ticks of 1000: all but idle, waiting for IO and stolen.',
+          () {
+            expect([reading.busy, reading.total, reading.cpus], [170, 1000, 4]);
+          },
+        );
+
+        test('then its RAM is 60 GiB, 47 of them available.', () {
+          expect(
+            [reading.memoryTotal, reading.memoryAvailable],
+            [60 * gib, 47 * gib],
+          );
+        });
+      });
+    },
+  );
+}

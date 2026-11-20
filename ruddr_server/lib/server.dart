@@ -343,13 +343,17 @@ Future<Serverpod> run(List<String> args) async {
   final wslDistro = WslDistro.find(environment);
   // Windows' figures from its own PowerShell, WSL's, and each vendor's
   // windows: Claude's from its status line's label, Codex's from its
-  // rollouts, read only (§23).
+  // rollouts, read only (§23). Who holds the memory and the CPU, from this
+  // system's processes and Windows' (S143), under the machine's own name.
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     loop: MachineService.defaultLoop(distro: wslDistro),
     codexSessions: codexHome == null ? null : '$codexHome/sessions',
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
+    host: thisMachine.host,
+    os: thisMachine.system,
+    vm: thisMachine.vm,
     log: (message) => stderr.writeln('machine: $message'),
   );
   // The phones calls are pushed to (§24).

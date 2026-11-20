@@ -1,0 +1,164 @@
+import 'dart:io';
+
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/system_reader.dart';
+import 'package:test/test.dart';
+
+import '../../hc/support/waits.dart';
+import 'machine_world.dart';
+
+/// A tree of processes a test starts in a scratch folder of its own: a
+/// shell at [root], as an agent's terminal runs one, the tool it runs at
+/// [child], and the test that tool runs at [grandchild], each waiting, and
+/// the shell and the tool waiting on once what they wait for ends. Each is
+/// stopped by its pid after the test, and the folder removed.
+final class ProcessTree {
+  ProcessTree._(this.root, this.child, this.grandchild);
+
+  final int root;
+  final int child;
+  final int grandchild;
+
+  /// Its processes, root first.
+  List<int> get pids => [root, child, grandchild];
+
+  /// Starts the tree and waits until each of its three runs.
+  static Future<ProcessTree> start() async {
+    final folder = await Directory.systemTemp.createTemp('tree.');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = folder.path;
+    await File('$path/tool.sh').writeAsString(
+      'sleep 600 &\necho \$! > "$path/test.pid"\nwait\nexec sleep 600\n',
+    );
+    await File('$path/shell.sh').writeAsString(
+      'sh "$path/tool.sh" &\necho \$! > "$path/tool.pid"\nwait\nexec sleep 600\n',
+    );
+    final shell = await Process.start('sh', ['$path/shell.sh']);
+    final pids = <int>[shell.pid];
+    addTearDown(() async {
+      for (final pid in pids.reversed) {
+        Process.killPid(pid);
+      }
+      await shell.exitCode;
+    });
+    Future<int> pidIn(String file) async {
+      await until(() => File(file).existsSync() && _read(file) != null);
+      return _read(file)!;
+    }
+
+    final tool = await pidIn('$path/tool.pid');
+    pids.add(tool);
+    final test = await pidIn('$path/test.pid');
+    pids.add(test);
+    return ProcessTree._(shell.pid, tool, test);
+  }
+
+  static int? _read(String file) =>
+      int.tryParse(File(file).readAsStringSync().trim());
+}
+
+/// What [pids] hold in RAM now, as Linux tells it: their resident memory
+/// less their shared pages, in bytes.
+int residentAnonymous(List<int> pids) {
+  final page = int.parse(
+    '${Process.runSync('getconf', ['PAGESIZE']).stdout}'.trim(),
+  );
+  var bytes = 0;
+  for (final pid in pids) {
+    final [_, resident, shared, ...] = File(
+      '/proc/$pid/statm',
+    ).readAsStringSync().split(' ');
+    bytes += (int.parse(resident) - int.parse(shared)) * page;
+  }
+  return bytes;
+}
+
+/// A system's reader that gives the readings a test scripts: its [n]th
+/// read, from 1, gives `reading(n)`, so that each reading can advance the
+/// busy times by what the test says.
+final class ScriptedReader implements SystemReader {
+  ScriptedReader(this.reading);
+
+  final SystemReading Function(int n) reading;
+  var _reads = 0;
+
+  @override
+  Future<SystemReading?> read() async => reading(++_reads);
+}
+
+/// One process of a scripted reading: [pid] under [parent], holding
+/// [memory] GiB, busy [ticks] of its own and [childTicks] of the children
+/// it waited for, named [name].
+ProcessSample processOf(
+  int pid, {
+  required int parent,
+  required double memory,
+  int ticks = 0,
+  int childTicks = 0,
+  String name = 'sh',
+}) => ProcessSample(
+  pid: pid,
+  parent: parent,
+  start: pid,
+  name: name,
+  memory: (memory * gib).round(),
+  ticks: ticks,
+  childTicks: childTicks,
+);
+
+/// [samples] by their pids, as a reading holds them.
+Map<int, ProcessSample> processesOf(List<ProcessSample> samples) => {
+  for (final sample in samples) sample.pid: sample,
+};
+
+/// The holder of [machine] that is chat [chatId]'s agent; null for none.
+MachineHolder? agentOf(Machine? machine, int chatId) => machine?.holders
+    ?.where(
+      (holder) =>
+          holder.kind == MachineHolderKind.agent && holder.chatId == chatId,
+    )
+    .singleOrNull;
+
+/// The holder of [machine] of [kind], in the VM or not as [inVm] says; null
+/// for none.
+MachineHolder? holderOf(
+  Machine? machine,
+  MachineHolderKind kind, {
+  required bool inVm,
+}) => machine?.holders
+    ?.where((holder) => holder.kind == kind && holder.inVm == inVm)
+    .singleOrNull;
+
+/// [holder] as its group, kind, chat, memory, CPU and processes.
+List<Object?> figuresOf(MachineHolder holder) => [
+  holder.group,
+  holder.kind,
+  holder.chatId,
+  holder.memory,
+  holder.cpu,
+  holder.processes,
+];
+
+/// [event]'s machine as the app reads it off the wire: encoded as the
+/// server's stream sends it, then decoded by the app's client.
+wire.Machine onTheWire(MachineEvent event) =>
+    (wire.Protocol().decodeWithType(
+              Protocol().encodeWithTypeForProtocol(event),
+            )
+            as wire.MachineEvent)
+        .machine!;
+
+/// The holder of the app's [machine] of [kind], in the VM or not as [inVm]
+/// says, chat [chatId]'s for an agent; null for none.
+wire.MachineHolder? wireHolderOf(
+  wire.Machine machine,
+  wire.MachineHolderKind kind, {
+  required bool inVm,
+  int? chatId,
+}) => machine.holders
+    ?.where(
+      (holder) =>
+          holder.kind == kind && holder.inVm == inVm && holder.chatId == chatId,
+    )
+    .singleOrNull;

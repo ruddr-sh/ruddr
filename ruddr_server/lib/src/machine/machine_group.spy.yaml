@@ -1,0 +1,11 @@
+### A holder's colour on the machine's bar (S143; machine.md, One bar, four
+### colours): your work, Ruddr, other, or held but unused.
+enum: MachineGroup
+serialized: byName
+default: unknown
+values:
+  - work
+  - ruddr
+  - other
+  - held
+  - unknown

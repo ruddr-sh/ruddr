@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../machine/machine_gap.dart' as _itqw3mvr;
+import '../machine/machine_holder.dart' as _ifhearcp;
 import '../machine/usage_window.dart' as _iig8yivk;
 
 /// The machine's figures and each vendor's remaining (SPEC §23; shell.md,
@@ -36,6 +37,10 @@ abstract class Machine
     this.wslDiskUses,
     this.remaining,
     this.missing,
+    this.host,
+    this.os,
+    this.vm,
+    this.holders,
   });
 
   factory Machine({
@@ -52,6 +57,10 @@ abstract class Machine
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
     List<_itqw3mvr.MachineGap>? missing,
+    String? host,
+    String? os,
+    String? vm,
+    List<_ifhearcp.MachineHolder>? holders,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -78,6 +87,14 @@ abstract class Machine
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_itqw3mvr.MachineGap>>(
               jsonSerialization['missing'],
+            ),
+      host: jsonSerialization['host'] as String?,
+      os: jsonSerialization['os'] as String?,
+      vm: jsonSerialization['vm'] as String?,
+      holders: jsonSerialization['holders'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ifhearcp.MachineHolder>>(
+              jsonSerialization['holders'],
             ),
     );
   }
@@ -127,6 +144,24 @@ abstract class Machine
   /// each with what that turns off, in words; empty when it found all.
   List<_itqw3mvr.MachineGap>? missing;
 
+  /// The machine's name, as the network knows it (S143; machine.md, Its
+  /// head).
+  String? host;
+
+  /// Its system, by name and version: "Windows 11" where WSL runs inside
+  /// Windows, read by the loop, "Ubuntu 24.04" or "macOS 27"; null for
+  /// one not read.
+  String? os;
+
+  /// The VM the server runs in, "WSL" inside Windows; null on a machine of
+  /// its own, which has no held group and no WSL figures.
+  String? vm;
+
+  /// Who holds the machine's memory and CPU, read with each of its lines
+  /// (S143): each agent, Ruddr's parts, the rest, and WSL's cache; null
+  /// where the system's processes can't be read.
+  List<_ifhearcp.MachineHolder>? holders;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -146,6 +181,11 @@ abstract class Machine
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _is.$UndefinedList<_itqw3mvr.MachineGap>(),
+    String? host,
+    String? os,
+    String? vm,
+    List<_ifhearcp.MachineHolder>? holders =
+        const _is.$UndefinedList<_ifhearcp.MachineHolder>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -166,6 +206,11 @@ abstract class Machine
         'remaining': remaining?.toJson(valueToJson: (v) => v.toJson()),
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJson()),
+      if (host != null) 'host': host,
+      if (os != null) 'os': os,
+      if (vm != null) 'vm': vm,
+      if (holders != null)
+        'holders': holders?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -190,6 +235,11 @@ abstract class Machine
         ),
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (host != null) 'host': host,
+      if (os != null) 'os': os,
+      if (vm != null) 'vm': vm,
+      if (holders != null)
+        'holders': holders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -216,6 +266,10 @@ class _MachineImpl extends Machine {
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
     List<_itqw3mvr.MachineGap>? missing,
+    String? host,
+    String? os,
+    String? vm,
+    List<_ifhearcp.MachineHolder>? holders,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -230,6 +284,10 @@ class _MachineImpl extends Machine {
          wslDiskUses: wslDiskUses,
          remaining: remaining,
          missing: missing,
+         host: host,
+         os: os,
+         vm: vm,
+         holders: holders,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -252,6 +310,11 @@ class _MachineImpl extends Machine {
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _is.$UndefinedList<_itqw3mvr.MachineGap>(),
+    Object? host = _Undefined,
+    Object? os = _Undefined,
+    Object? vm = _Undefined,
+    List<_ifhearcp.MachineHolder>? holders =
+        const _is.$UndefinedList<_ifhearcp.MachineHolder>(),
   }) {
     return Machine(
       at: at is _is.UndefinedSentinel ? this.at : at,
@@ -273,6 +336,12 @@ class _MachineImpl extends Machine {
       missing: missing is _is.UndefinedSentinel
           ? this.missing?.map((e0) => e0.copyWith()).toList()
           : missing,
+      host: host is String? ? host : this.host,
+      os: os is String? ? os : this.os,
+      vm: vm is String? ? vm : this.vm,
+      holders: holders is _is.UndefinedSentinel
+          ? this.holders?.map((e0) => e0.copyWith()).toList()
+          : holders,
     );
   }
 }

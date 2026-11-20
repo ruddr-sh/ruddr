@@ -831,6 +831,88 @@ void main() {
       expect(shell, '/bin/zsh');
     },
   );
+
+  test(
+    'Given a Linux machine of its own, its os-release naming "Ubuntu" version "24.04" and its kernel its own, '
+    'when the machine is found, '
+    'then its system is Ubuntu 24.04, with no VM, and its name the host\'s.',
+    () async {
+      final folder = await _scratch();
+      await File('$folder/etc/os-release').create(recursive: true);
+      await File('$folder/etc/os-release').writeAsString(
+        'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\n',
+      );
+      await File('$folder/proc/version').create(recursive: true);
+      await File(
+        '$folder/proc/version',
+      ).writeAsString(
+        'Linux version 6.8.0-49-generic (buildd@lcy02-amd64-103)\n',
+      );
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.linux,
+      );
+
+      expect(
+        [machine.system, machine.vm, machine.host],
+        ['Ubuntu 24.04', null, Platform.localHostname],
+      );
+    },
+  );
+
+  test(
+    'Given a Linux whose kernel is Microsoft\'s, as WSL\'s is, its os-release naming "Ubuntu" version "24.04", '
+    'when the machine is found, '
+    'then its VM is WSL, and its system is left to Windows\' loop.',
+    () async {
+      final folder = await _scratch();
+      await File('$folder/etc/os-release').create(recursive: true);
+      await File(
+        '$folder/etc/os-release',
+      ).writeAsString('NAME="Ubuntu"\nVERSION_ID="24.04"\n');
+      await File('$folder/proc/version').create(recursive: true);
+      await File('$folder/proc/version').writeAsString(
+        'Linux version 6.18.58.1-microsoft-standard-WSL2 (root@probe)\n',
+      );
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.linux,
+      );
+
+      expect([machine.vm, machine.system], ['WSL', null]);
+    },
+  );
+
+  test(
+    'Given a Mac whose SystemVersion.plist says ProductVersion 27.0.1, '
+    'when the machine is found, '
+    'then its system is macOS 27, with no VM.',
+    () async {
+      final folder = await _scratch();
+      final plist = File(
+        '$folder/System/Library/CoreServices/SystemVersion.plist',
+      );
+      await plist.create(recursive: true);
+      await plist.writeAsString(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n'
+        '\t<key>ProductName</key>\n\t<string>macOS</string>\n'
+        '\t<key>ProductVersion</key>\n\t<string>27.0.1</string>\n'
+        '</dict>\n</plist>\n',
+      );
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.macOS,
+      );
+
+      expect([machine.system, machine.vm], ['macOS 27', null]);
+    },
+  );
 }
 
 /// Finds the machine for a server run from [folder], [installed] or a

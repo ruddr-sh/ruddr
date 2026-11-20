@@ -1462,7 +1462,8 @@ class EndpointMachine extends _isc.EndpointRef {
   String get name => 'machine';
 
   /// The whole machine now, then at each change: Windows' CPU, RAM and C:,
-  /// WSL's use, and each vendor's windows.
+  /// WSL's use, who holds the memory and the CPU (S143), the machine's
+  /// head, and each vendor's windows.
   _ida.Stream<_i29enhan.MachineEvent> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i29enhan.MachineEvent>,

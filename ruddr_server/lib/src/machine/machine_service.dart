@@ -8,6 +8,8 @@ import 'package:hc_client/hc_client.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
+import 'machine_holders.dart';
+import 'system_reader.dart';
 
 /// The machine and each vendor's remaining (SPEC §23; shell.md, The status
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
@@ -19,6 +21,16 @@ import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 /// - WSL's own use comes from [meminfo], read with each of Windows' lines.
 ///   RAM really used is Windows' in use less what the VM holds beyond
 ///   WSL's own use.
+/// - Who holds the memory and the CPU (S143, [MachineHolders]) comes from
+///   [system]'s reading with each line, each agent's processes found from
+///   its terminal's down, and, inside Windows, from the loop's reading of
+///   the app's processes and its pages' web views. hc's core and holders
+///   are asked of hc once each [hcEvery].
+/// - On a machine of its own, with no VM ([vm] null), the CPU and RAM are
+///   [system]'s own, and there are no WSL figures; a Mac's reader comes
+///   with the Mac step, its holders null until then.
+/// - Its head names it: [host], its system ([os], Windows' from the loop
+///   where WSL runs inside it) and its [vm].
 /// - WSL's disk (S65): what its image holds of C: comes with the loop's
 ///   lines, and what it uses inside from [df], read at most once each
 ///   [diskEvery], the last reading sent with each line.
@@ -39,14 +51,23 @@ final class MachineService {
     this.df = defaultDf,
     this.codexSessions,
     this.missing = const [],
+    this.host,
+    this.os,
+    this.vm,
+    SystemReader? system,
+    int? serverPid,
     Duration? restartAfter,
     Duration? every,
     Duration? diskEvery,
+    Duration? hcEvery,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : restartAfter = restartAfter ?? const Duration(seconds: 30),
+  }) : system = system ?? SystemReader.here(meminfo: meminfo),
+       serverPid = serverPid ?? pid,
+       restartAfter = restartAfter ?? const Duration(seconds: 30),
        every = every ?? const Duration(seconds: 5),
        diskEvery = diskEvery ?? const Duration(minutes: 1),
+       hcEvery = hcEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {}),
        _machine = Machine(remaining: [], missing: missing);
@@ -57,8 +78,29 @@ final class MachineService {
   /// is none.
   final List<String>? loop;
 
-  /// WSL's memory figures, as `/proc/meminfo` gives them.
+  /// WSL's memory figures, or a Linux machine's, as `/proc/meminfo` gives
+  /// them, to the default [system].
   final String meminfo;
+
+  /// The reader of what runs on the system the server runs on (S143).
+  final SystemReader system;
+
+  /// The server's own process, whose tree is Ruddr's with hc's.
+  final int serverPid;
+
+  /// The machine's name, as the network knows it.
+  final String? host;
+
+  /// Its system, such as "Ubuntu 24.04", as this machine's start found it;
+  /// inside Windows, the loop names Windows' instead.
+  final String? os;
+
+  /// The VM the server runs in, "WSL" inside Windows; null on a machine of
+  /// its own.
+  final String? vm;
+
+  /// How often hc is asked for its core's and holders' processes.
+  final Duration hcEvery;
 
   /// The command line that prints what WSL's disk uses inside, as
   /// [defaultDf]: its last line, in bytes.
@@ -100,18 +142,98 @@ final class MachineService {
   /// cores' clock over their base), its RAM and what is available of it,
   /// WSL's VM's working set, C:'s size and free space, and the size of
   /// WSL's disk image, every 5 s, as one JSON line
-  /// ([lineWriter]). Its counters are made once, and the image found once
-  /// ([imageLookup]), so a line costs little. A write that fails, as once
-  /// the server is gone, ends it.
-  static const script = '$counters$imageLookup$_loopHead$lineWriter}\n';
+  /// ([lineWriter]), with Windows' CPUs and name, and the app's processes
+  /// and its pages' web views ([processReader]). Its counters are made
+  /// once, and the image found once ([imageLookup]), so a line costs
+  /// little. A write that fails, as once the server is gone, ends it.
+  static const script =
+      '$counters$processState$imageLookup$_loopHead$processReader$lineWriter}\n';
 
-  /// The loop's counters and RAM's total, made once.
+  /// The loop's counters, RAM's total, Windows' name and CPUs, and its
+  /// processes' counters (`Process V2`, null on a Windows without them),
+  /// made once.
   static const counters = r'''
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Time', '_Total')
 $available = New-Object System.Diagnostics.PerformanceCounter('Memory', 'Available Bytes')
-$total = [uint64](Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize * 1024
+$os = Get-CimInstance Win32_OperatingSystem
+$total = [uint64]$os.TotalVisibleMemorySize * 1024
+$caption = ConvertTo-Json -Compress -InputObject ([string]$os.Caption)
+$cpus = [Environment]::ProcessorCount
+$v2 = $null
+if ([System.Diagnostics.PerformanceCounterCategory]::Exists('Process V2')) {
+  $v2 = [System.Diagnostics.PerformanceCounterCategory]::new('Process V2')
+}
+''';
+
+  /// What [processReader] keeps between its turns: the web views that are
+  /// the app's, by pid, every web view known when they were found, and
+  /// when.
+  static const processState = r'''
+$owned = @{}
+$known = @{}
+$ownedAt = [DateTime]::MinValue
+''';
+
+  /// The app's processes and its pages' web views, read each turn from
+  /// `$v2` as `$procs`, `[[pid, private working set, busy time in 100 ns,
+  /// "app" or "pages"], …]`, with `$ms`, Windows' steady clock, in ms;
+  /// `$procs` is `null` without `$v2` or for a reading that fails (S143).
+  ///
+  /// A web view is the app's when its command line names `ruddr.exe` as
+  /// its `--webview-exe-name`, or its parent's does, as the crash handler's
+  /// parent does: after a Reopen the browser process outlives the app
+  /// that started it, and serves the new one, so no chain of parents
+  /// reaches it. The command lines are read once a new web view shows, and
+  /// at most once a minute (`Win32_Process`, some 400 ms); the counters
+  /// each turn (some 20 ms).
+  static const processReader = r'''
+$procs = 'null'
+$ms = [long][math]::Floor([System.Diagnostics.Stopwatch]::GetTimestamp() * 1000.0 / [System.Diagnostics.Stopwatch]::Frequency)
+if ($v2) {
+  try {
+    $read = $v2.ReadCategory()
+    $private = $read['Working Set - Private']
+    $times = $read['% Processor Time']
+    $apps = @()
+    $views = @()
+    foreach ($name in @($private.Keys)) {
+      $at = $name.LastIndexOf(':')
+      if ($at -lt 1) { continue }
+      $exe = $name.Substring(0, $at)
+      if ($exe -eq 'ruddr') { $apps += $name } elseif ($exe -eq 'msedgewebview2') { $views += $name }
+    }
+    $new = @($views | Where-Object { -not $known.ContainsKey($_.Substring($_.LastIndexOf(':') + 1)) })
+    if ($new.Count -gt 0 -and ([DateTime]::UtcNow - $ownedAt).TotalSeconds -ge 60) {
+      $ownedAt = [DateTime]::UtcNow
+      try {
+        $web = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -Property ProcessId, ParentProcessId, CommandLine)
+        $found = @{}
+        $seen = @{}
+        foreach ($w in $web) {
+          $seen[[string]$w.ProcessId] = $true
+          if ([string]$w.CommandLine -match '--webview-exe-name=ruddr\.exe(?=[\s"]|$)') { $found[[string]$w.ProcessId] = $true }
+        }
+        foreach ($w in $web) {
+          if ($found.ContainsKey([string]$w.ParentProcessId)) { $found[[string]$w.ProcessId] = $true }
+        }
+        $owned = $found
+        $known = $seen
+      } catch { }
+    }
+    $rows = @(
+      foreach ($name in $apps) {
+        '[' + $name.Substring($name.LastIndexOf(':') + 1) + ',' + $private[$name].RawValue + ',' + $times[$name].RawValue + ',"app"]'
+      }
+      foreach ($name in $views) {
+        $id = $name.Substring($name.LastIndexOf(':') + 1)
+        if ($owned.ContainsKey($id)) { '[' + $id + ',' + $private[$name].RawValue + ',' + $times[$name].RawValue + ',"pages"]' }
+      }
+    )
+    $procs = '[' + ($rows -join ',') + ']'
+  } catch { $procs = 'null' }
+}
 ''';
 
   /// The loop's start, then what each of its turns reads before its line.
@@ -148,7 +270,8 @@ if ($distro) {
   /// [imageLookup] found: WSL's disk image's length as `wslDisk`, `null`
   /// for none, or one whose length isn't read, the rest whole. A file that
   /// isn't there reads no length, as PowerShell gives `$null` for a
-  /// property that throws.
+  /// property that throws. Then Windows' `$cpus` and `$caption`, and
+  /// [processReader]'s `$ms` and `$procs`.
   static const lineWriter = r'''
 $disk = 'null'
 if ($image) {
@@ -163,7 +286,11 @@ $out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) 
   ',"vm":' + $held +
   ',"diskTotal":' + $c.TotalSize +
   ',"diskFree":' + $c.AvailableFreeSpace +
-  ',"wslDisk":' + $disk + '}')
+  ',"wslDisk":' + $disk +
+  ',"cpus":' + $cpus +
+  ',"os":' + $caption +
+  ',"ms":' + $ms +
+  ',"procs":' + $procs + '}')
 $out.Flush()
 ''';
 
@@ -242,9 +369,9 @@ $out.Flush()
     });
     _timer = Timer.periodic(every, (_) {
       // The loop's lines read the rest with Windows'; without them, this.
-      if (_windows == null) unawaited(_tick());
+      if (_windows == null) unawaited(_tick(turn: true));
     });
-    await _tick();
+    await _tick(turn: true);
     await _startLoop();
   }
 
@@ -307,7 +434,7 @@ $out.Flush()
           final windows = _Windows.read(line, _now().toUtc());
           if (windows == null || _process != process) return;
           _windows = windows;
-          unawaited(_tick());
+          unawaited(_tick(line: windows));
         });
     // Its end once its last line was read, so none comes after it.
     unawaited(
@@ -332,40 +459,82 @@ $out.Flush()
     _restart = Timer(restartAfter, () => unawaited(_startLoop()));
   }
 
-  /// Reads WSL and Codex again, and sends the machine if it changed, one
-  /// read at a time.
-  Future<void> _tick() => _ticking = _ticking.then((_) => _read());
+  /// Reads the system, WSL's disk, hc and Codex again, and sends the
+  /// machine if it changed, one read at a time. A [turn], each [every]
+  /// without the loop, or each of its lines, the [line] read with it even
+  /// once a later one came, counts the CPU since the last; any other read
+  /// keeps that turn's.
+  Future<void> _tick({bool turn = false, _Windows? line}) => _ticking = _ticking
+      .then((_) => _read(turn: turn || line != null, line: line));
 
   Future<void> _ticking = Future.value();
 
-  Future<void> _read() async {
-    final wsl = await _readMeminfo();
-    await _readDisk();
+  /// Who holds what, from one reading to the next.
+  final _holders = MachineHolders();
+
+  Future<void> _read({required bool turn, _Windows? line}) async {
+    final reading = await system.read();
+    final inVm = vm != null;
+    if (inVm) await _readDisk();
+    await _readHc();
     await _readCodex();
     if (_closed) return;
-    final windows = _windows;
+    final windows = inVm ? (line ?? _windows) : null;
     final now = _now().toUtc();
-    final wslUses = wsl == null ? null : wsl.total - wsl.available;
+    final (memoryTotal, memoryAvailable) = (
+      reading?.memoryTotal,
+      reading?.memoryAvailable,
+    );
+    final systemUses = memoryTotal == null || memoryAvailable == null
+        ? null
+        : memoryTotal - memoryAvailable;
+    final wslUses = inVm ? systemUses : null;
     final inUse = windows == null ? null : windows.total - windows.available;
+    final held = windows == null || wslUses == null
+        ? null
+        : max(0, windows.vm - wslUses);
+    final ramUsed = inVm
+        ? (inUse == null || held == null ? null : max(0, inUse - held))
+        : systemUses;
+    final (:holders, :systemCpu) = _holders.next(
+      system: reading,
+      turn: turn,
+      agents: {
+        for (final terminal in gateway.terminals.values)
+          if ((terminal.live, terminal.pid, terminal.labels['ruddr.chat'])
+              case (true, final pid?, final chat?))
+            pid: ?int.tryParse(chat),
+      },
+      server: serverPid,
+      hc: _hc,
+      inVm: inVm,
+      windows: windows?.holders,
+      machineCpus: windows?.cpus,
+      machineCpu: windows?.cpu,
+      used: ramUsed,
+      held: held,
+    );
     final machine = Machine(
-      at: windows?.at,
-      cpu: windows?.cpu,
-      ramTotal: windows?.total,
-      ramUsed: inUse == null || wslUses == null
-          ? null
-          : max(0, inUse - max(0, windows!.vm - wslUses)),
+      at: inVm ? windows?.at : (reading == null ? null : now),
+      cpu: inVm ? windows?.cpu : systemCpu,
+      ramTotal: inVm ? windows?.total : memoryTotal,
+      ramUsed: ramUsed,
       windowsRamUsed: inUse,
       wslHolds: windows?.vm,
       wslUses: wslUses,
       diskTotal: windows?.diskTotal,
       diskFree: windows?.diskFree,
       wslDiskHolds: windows?.wslDisk,
-      wslDiskUses: _diskUsed,
+      wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
         for (final window in [...?_claude?.windows, ...?_codex?.windows])
           _asOf(window, now),
       ],
       missing: missing,
+      host: host,
+      os: inVm ? windows?.os : os,
+      vm: vm,
+      holders: holders,
     );
     final encoded = jsonEncode(machine.toJson());
     if (encoded == _sent) return;
@@ -391,20 +560,34 @@ $out.Flush()
     );
   }
 
-  Future<({int total, int available})?> _readMeminfo() async {
+  /// hc's core and holders, by pid, as hc last told them; empty before it
+  /// did. Asked again once each [hcEvery], by the clock of [_since].
+  Set<int> _hc = const {};
+  Duration? _hcAskedAt;
+  final _since = Stopwatch()..start();
+
+  Future<void> _readHc() async {
+    final asked = _hcAskedAt;
+    if (asked != null && _since.elapsed - asked < hcEvery) return;
+    if (!gateway.connected) return;
+    _hcAskedAt = _since.elapsed;
     try {
-      final figures = <String, int>{};
-      for (final line in await File(meminfo).readAsLines()) {
-        final [name, value, ...] = line.split(':') + [''];
-        final kib = int.tryParse(value.trim().split(' ').first);
-        if (kib != null) figures[name] = kib * 1024;
-      }
-      final total = figures['MemTotal'];
-      final available = figures['MemAvailable'];
-      if (total == null || available == null) return null;
-      return (total: total, available: available);
-    } on FileSystemException {
-      return null;
+      final status = await gateway.call(
+        'server.status',
+        const {},
+        timeout: const Duration(seconds: 2),
+      );
+      if (status is! Map) return;
+      _hc = {
+        if (status['pid'] case final int core) core,
+        for (final holder in switch (status['holders']) {
+          final List<Object?> holders => holders,
+          _ => const <Object?>[],
+        })
+          if (holder case {'pid': final int pid}) pid,
+      };
+    } on Exception catch (error) {
+      _log('could not ask hc for its processes: $error');
     }
   }
 
@@ -544,6 +727,9 @@ final class _Windows {
     required this.diskTotal,
     required this.diskFree,
     required this.wslDisk,
+    required this.cpus,
+    required this.os,
+    required this.holders,
   });
 
   final DateTime at;
@@ -556,6 +742,16 @@ final class _Windows {
 
   /// WSL's disk image's size; null for an image not found or not read.
   final int? wslDisk;
+
+  /// Windows' logical CPUs.
+  final int? cpus;
+
+  /// Windows' name and version, such as "Windows 11", from its caption.
+  final String? os;
+
+  /// The app's processes and its pages' web views; null where the loop
+  /// read none.
+  final WindowsHolders? holders;
 
   /// [line]'s figures, read at [at]; null for a line that isn't one.
   static _Windows? read(String line, DateTime at) {
@@ -587,7 +783,42 @@ final class _Windows {
       diskTotal: diskTotal,
       diskFree: diskFree,
       wslDisk: whole('wslDisk'),
+      cpus: whole('cpus'),
+      os: windowsName(json['os']),
+      holders: _holdersOf(json['procs'], whole('ms')),
     );
+  }
+
+  /// Windows' name and version from its [caption], such as "Windows 11"
+  /// from "Microsoft Windows 11 Pro"; the caption, "Microsoft " dropped,
+  /// for one that names no version so; null for none.
+  static String? windowsName(Object? caption) {
+    if (caption is! String || caption.trim().isEmpty) return null;
+    final version = RegExp(r'Windows\s+(\d+)').firstMatch(caption);
+    return version == null
+        ? caption.trim().replaceFirst(RegExp(r'^Microsoft\s+'), '')
+        : 'Windows ${version.group(1)}';
+  }
+
+  /// The loop's `procs`, `[[pid, private working set, busy time in 100 ns,
+  /// "app" or "pages"], …]`, read at [ms]; null for none, or no clock.
+  static WindowsHolders? _holdersOf(Object? procs, int? ms) {
+    if (procs is! List || ms == null) return null;
+    final app = <WindowsProcess>[];
+    final views = <WindowsProcess>[];
+    for (final row in procs) {
+      if (row case [
+        final int pid,
+        final int memory,
+        final int ticks,
+        final String kind,
+      ]) {
+        final process = WindowsProcess(pid: pid, memory: memory, ticks: ticks);
+        if (kind == 'app') app.add(process);
+        if (kind == 'pages') views.add(process);
+      }
+    }
+    return WindowsHolders(at: ms, app: app, views: views);
   }
 }
 

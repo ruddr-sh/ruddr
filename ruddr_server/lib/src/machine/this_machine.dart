@@ -120,6 +120,9 @@ final class ThisMachine {
     required this.missing,
     required this.claudeHome,
     required this.codexHome,
+    this.host,
+    this.system,
+    this.vm,
   });
 
   final MachineOs os;
@@ -151,6 +154,19 @@ final class ThisMachine {
   /// `~/.codex`. Null without a home.
   final String? claudeHome;
   final String? codexHome;
+
+  /// The machine's name, as the network knows it (S143; machine.md, Its
+  /// head).
+  final String? host;
+
+  /// Its system, by name and version, such as "Ubuntu 24.04" or "macOS
+  /// 27" ([systemOf]); null inside a VM, whose host's the machine's loop
+  /// reads, as Windows' is, or for one not known.
+  final String? system;
+
+  /// The VM it runs in ([vmOf]): "WSL" inside Windows; null on a machine
+  /// of its own.
+  final String? vm;
 
   /// [tool]'s full path; null when it wasn't found.
   String? operator [](Tool tool) => tools[tool];
@@ -308,7 +324,77 @@ final class ThisMachine {
       codexHome:
           _set(environment['CODEX_HOME']) ??
           (home == null ? null : '$home/.codex'),
+      host: Platform.localHostname,
+      system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
+      vm: vmOf(on, root: root),
     );
+  }
+
+  /// The VM a machine on [os] runs in, its system's own files under
+  /// [root]: "WSL" for a Linux whose kernel is Microsoft's, as WSL's is;
+  /// null for any other.
+  static String? vmOf(MachineOs os, {String root = ''}) {
+    if (os != MachineOs.linux) return null;
+    try {
+      final version = File('$root/proc/version').readAsStringSync();
+      return version.toLowerCase().contains('microsoft') ? 'WSL' : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// A machine's system on [os], by name and version, its system's own
+  /// files under [root]: a Linux's `os-release` `NAME` and `VERSION_ID`,
+  /// such as "Ubuntu 24.04"; macOS's major version, "macOS 27"; null where
+  /// they can't be read.
+  static String? systemOf(MachineOs os, {String root = ''}) {
+    switch (os) {
+      case MachineOs.macOS:
+        final String plist;
+        try {
+          plist = File(
+            '$root/System/Library/CoreServices/SystemVersion.plist',
+          ).readAsStringSync();
+        } on FileSystemException {
+          return null;
+        }
+        final version = RegExp(
+          r'<key>ProductVersion</key>\s*<string>(\d+)',
+        ).firstMatch(plist);
+        return version == null ? null : 'macOS ${version.group(1)}';
+      case MachineOs.linux:
+        for (final file in [
+          '$root/etc/os-release',
+          '$root/usr/lib/os-release',
+        ]) {
+          final List<String> lines;
+          try {
+            lines = File(file).readAsLinesSync();
+          } on FileSystemException {
+            continue;
+          }
+          String? value(String key) {
+            for (final line in lines) {
+              if (!line.startsWith('$key=')) continue;
+              final raw = line.substring(key.length + 1).trim();
+              final unquoted =
+                  raw.length >= 2 &&
+                      (raw.startsWith('"') && raw.endsWith('"') ||
+                          raw.startsWith("'") && raw.endsWith("'"))
+                  ? raw.substring(1, raw.length - 1)
+                  : raw;
+              return unquoted.isEmpty ? null : unquoted;
+            }
+            return null;
+          }
+
+          final name = value('NAME');
+          if (name == null) return null;
+          final version = value('VERSION_ID');
+          return version == null ? name : '$name $version';
+        }
+        return null;
+    }
   }
 
   /// The first of [ports] that 127.0.0.1 can bind now, where the server

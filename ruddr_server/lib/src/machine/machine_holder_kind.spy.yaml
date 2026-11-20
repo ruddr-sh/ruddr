@@ -1,0 +1,14 @@
+### What a holder of the machine's memory and CPU is (S143): an agent, the
+### app, its pages' web views, the server with hc, the rest of the system
+### (Windows' apps, or the rest of WSL when it's in the VM), or WSL's cache.
+enum: MachineHolderKind
+serialized: byName
+default: unknown
+values:
+  - agent
+  - app
+  - pages
+  - server
+  - other
+  - cache
+  - unknown

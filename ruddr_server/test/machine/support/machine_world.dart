@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
+import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -12,11 +13,13 @@ import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 
 const gib = 1024 * 1024 * 1024;
+const mib = 1024 * 1024;
 
 /// The machine as the server watches it, on a fake hc core, in a scratch
 /// folder of its own: Windows' loop is a script printing the lines it is
-/// given, WSL's figures a meminfo file, Codex's sessions a folder. Stopped
-/// after the test or group that started it.
+/// given, WSL's figures a meminfo file, its processes an empty /proc
+/// folder unless told otherwise, Codex's sessions a folder. Stopped after
+/// the test or group that started it.
 final class MachineWorld {
   MachineWorld._(this.folder, this.core, this.terminals, this.gateway);
 
@@ -29,6 +32,16 @@ final class MachineWorld {
   /// agent of each kind in [labelled] runs, in order, its terminal labelled
   /// `ruddr.limits` with its limits. The server's clock reads [now]. What
   /// the server's start couldn't find on the machine is [missing].
+  ///
+  /// The system is read by [system], else by Linux's reader of [proc], an
+  /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
+  /// Windows, as [vm] says,
+  /// unless [vm] is null, a Linux machine of its own named [os]; the
+  /// machine is named [host]. Before it starts, an agent runs in each chat
+  /// of [agents], its terminal's process the pid given. The server's own
+  /// process is [serverPid], and hc tells its core's and holders' as [hc];
+  /// without them, hc can't be asked. A turn comes each [every] while no
+  /// loop gives lines.
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
@@ -38,6 +51,15 @@ final class MachineWorld {
     String? df,
     DateTime Function()? now,
     List<MachineGap> missing = const [],
+    SystemReader? system,
+    String? proc,
+    String? vm = 'WSL',
+    String? os,
+    String? host,
+    Map<int, int> agents = const {},
+    int? serverPid,
+    ({int core, List<int> holders})? hc,
+    Duration every = const Duration(milliseconds: 50),
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -62,7 +84,19 @@ final class MachineWorld {
         () => gateway.terminals[agent]?.labels['ruddr.limits'] != null,
       );
     }
+    for (final MapEntry(key: chatId, value: pid) in agents.entries) {
+      await world.agent(AgentKind.claude, chatId: chatId, pid: pid);
+    }
+    if (hc != null) {
+      terminals.serverStatus = {
+        'pid': hc.core,
+        'holders': [
+          for (final holder in hc.holders) {'pid': holder},
+        ],
+      };
+    }
     if (meminfo != null) await File(world.meminfo).writeAsString(meminfo);
+    await Directory('${folder.path}/proc').create();
     if (df != null) await world.dfPrints(df);
     final lines = '${folder.path}/windows.jsonl';
     await File(lines).writeAsString(
@@ -87,8 +121,18 @@ final class MachineWorld {
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
       codexSessions: world.codexSessions,
       missing: missing,
+      system:
+          system ??
+          ProcReader(
+            proc: proc ?? '${folder.path}/proc',
+            meminfo: world.meminfo,
+          ),
+      vm: vm,
+      os: os,
+      host: host,
+      serverPid: serverPid ?? 0,
       restartAfter: restartAfter,
-      every: const Duration(milliseconds: 50),
+      every: every,
       now: now,
     );
     await world.machine.start();
@@ -124,8 +168,10 @@ final class MachineWorld {
   }
 
   /// Launches a terminal for an agent of [kind] in chat [chatId], as the
-  /// server labels it, and returns its address.
-  Future<String> agent(AgentKind kind, {required int chatId}) async {
+  /// server labels it, its process [pid] when given, and returns its
+  /// address.
+  Future<String> agent(AgentKind kind, {required int chatId, int? pid}) async {
+    terminals.nextPid = pid;
     final terminal = await gateway.run(
       argv: [kind.name],
       labels: {
@@ -179,7 +225,10 @@ String dfOf({required double used}) =>
 
 /// One of the loop's lines: Windows' [cpu], [ramTotal] GiB with [available]
 /// of it, the VM holding [vm] GiB, C:'s [diskTotal] GiB with [diskFree], and
-/// WSL's disk image holding [wslDisk] GiB of it, null for none found.
+/// WSL's disk image holding [wslDisk] GiB of it, null for none found. With
+/// them, Windows' [cpus] and its [caption], and the app's processes and its
+/// pages' web views, [procs] ([processRow]), read at [ms] of Windows'
+/// steady clock.
 Map<String, Object?> windowsLine({
   required double cpu,
   required double ramTotal,
@@ -188,6 +237,10 @@ Map<String, Object?> windowsLine({
   required double diskTotal,
   required double diskFree,
   double? wslDisk,
+  int? cpus,
+  String? caption,
+  int? ms,
+  List<List<Object>>? procs,
 }) => {
   'cpu': cpu,
   'memTotal': (ramTotal * gib).round(),
@@ -196,7 +249,21 @@ Map<String, Object?> windowsLine({
   'diskTotal': (diskTotal * gib).round(),
   'diskFree': (diskFree * gib).round(),
   'wslDisk': wslDisk == null ? null : (wslDisk * gib).round(),
+  'cpus': ?cpus,
+  'os': ?caption,
+  'ms': ?ms,
+  'procs': ?procs,
 };
+
+/// One of the loop's `procs`: Windows' process [pid], holding [memory] GiB
+/// of private working set, busy [seconds] since it started, the app's or
+/// one of its pages' web views as [kind] says, `app` or `pages`.
+List<Object> processRow(
+  int pid, {
+  required double memory,
+  required double seconds,
+  required String kind,
+}) => [pid, (memory * gib).round(), (seconds * 10000000).round(), kind];
 
 /// A Codex rollout's `token_count` line at [at], its primary window
 /// [used]% of [minutes] minutes, resetting at [resetsAt].
@@ -272,8 +339,9 @@ Future<String> powershellWrites(String source) async {
 
 /// PowerShell's stand-ins for what the loop reads before its line: its
 /// counters reading [cpu] and [available], RAM's [total], the VM's [held],
-/// and C:'s [diskTotal] with [diskFree], under the loop's own settings of
-/// errors and progress.
+/// C:'s [diskTotal] with [diskFree], Windows' [cpus] and its caption
+/// [captionJson], as JSON, and the processes read at [ms] as [procsJson],
+/// under the loop's own settings of errors and progress.
 String readingsOf({
   required int cpu,
   required int total,
@@ -281,6 +349,10 @@ String readingsOf({
   required int held,
   required int diskTotal,
   required int diskFree,
+  int cpus = 8,
+  String captionJson = '"Microsoft Windows 11 Pro"',
+  int ms = 1000,
+  String procsJson = 'null',
 }) =>
     '\$ErrorActionPreference = \'Stop\'\n'
     '\$ProgressPreference = \'SilentlyContinue\'\n'
@@ -290,7 +362,38 @@ String readingsOf({
     '\$available | Add-Member -MemberType ScriptMethod -Name NextValue -Value { $available }\n'
     '\$total = $total\n'
     '\$held = $held\n'
-    '\$c = [pscustomobject]@{ TotalSize = $diskTotal; AvailableFreeSpace = $diskFree }\n';
+    '\$c = [pscustomobject]@{ TotalSize = $diskTotal; AvailableFreeSpace = $diskFree }\n'
+    '\$cpus = $cpus\n'
+    '\$caption = ${_quoted(captionJson)}\n'
+    '\$ms = $ms\n'
+    '\$procs = ${_quoted(procsJson)}\n';
+
+/// PowerShell's stand-ins for what the loop reads of Windows' processes
+/// (S143): `Process V2`'s counters, each instance (`name:pid`) holding its
+/// `memory` MiB of private working set, busy its `seconds`, and
+/// `Win32_Process`'s web views, each pid with its parent and its command
+/// line.
+String processesReading({
+  required Map<String, ({int memory, num seconds})> counters,
+  required Map<int, ({int parent, String line})> commandLines,
+}) {
+  String counter(String Function(({int memory, num seconds}) figures) raw) =>
+      '@{ ${[for (final MapEntry(:key, value: figures) in counters.entries) '${_quoted(key)} = [pscustomobject]@{ RawValue = ${raw(figures)} }'].join('; ')} }';
+  final memory = counter((figures) => '${figures.memory * mib}');
+  final busy = counter(
+    (figures) => '${(figures.seconds * 10000000).round()}',
+  );
+  final processes = [
+    for (final MapEntry(key: pid, value: (:parent, :line))
+        in commandLines.entries)
+      '[pscustomobject]@{ ProcessId = $pid; ParentProcessId = $parent; '
+          'CommandLine = ${_quoted(line)} }',
+  ].join(', ');
+  return '\$v2 = [pscustomobject]@{}\n'
+      '\$v2 | Add-Member -MemberType ScriptMethod -Name ReadCategory -Value '
+      '{ @{ \'Working Set - Private\' = $memory; \'% Processor Time\' = $busy } }\n'
+      'function Get-CimInstance { @($processes) }\n';
+}
 
 /// PowerShell's stand-in for the registry: Lxss holding one entry, the
 /// distro [name] at [basePath].

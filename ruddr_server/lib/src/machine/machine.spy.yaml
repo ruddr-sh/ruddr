@@ -37,3 +37,17 @@ fields:
   ### What the server couldn't find on this machine at its start (S137),
   ### each with what that turns off, in words; empty when it found all.
   missing: List<MachineGap>?
+  ### The machine's name, as the network knows it (S143; machine.md, Its
+  ### head).
+  host: String?
+  ### Its system, by name and version: "Windows 11" where WSL runs inside
+  ### Windows, read by the loop, "Ubuntu 24.04" or "macOS 27"; null for
+  ### one not read.
+  os: String?
+  ### The VM the server runs in, "WSL" inside Windows; null on a machine of
+  ### its own, which has no held group and no WSL figures.
+  vm: String?
+  ### Who holds the machine's memory and CPU, read with each of its lines
+  ### (S143): each agent, Ruddr's parts, the rest, and WSL's cache; null
+  ### where the system's processes can't be read.
+  holders: List<MachineHolder>?

@@ -126,6 +126,9 @@ import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
 import 'machine/machine_gap.dart' as _i2lzizib;
+import 'machine/machine_group.dart' as _ifvsg2r5;
+import 'machine/machine_holder.dart' as _ittzhzmj;
+import 'machine/machine_holder_kind.dart' as _i9zybpsg;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'pages/page.dart' as _ig0e5iww;
@@ -306,6 +309,9 @@ export 'machine/machine.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
 export 'machine/machine_gap.dart';
+export 'machine/machine_group.dart';
+export 'machine/machine_holder.dart';
+export 'machine/machine_holder_kind.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'pages/page.dart';
@@ -501,6 +507,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ii4j2dhl.MachineEvent>,
           _isc.getType<_icbqejlz.MachineEventKind>,
           _isc.getType<_i2lzizib.MachineGap>,
+          _isc.getType<_ifvsg2r5.MachineGroup>,
+          _isc.getType<_ittzhzmj.MachineHolder>,
+          _isc.getType<_i9zybpsg.MachineHolderKind>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
           _isc.getType<_ig0e5iww.Page>,
@@ -681,6 +690,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ii4j2dhl.MachineEvent?>,
           _isc.getType<_icbqejlz.MachineEventKind?>,
           _isc.getType<_i2lzizib.MachineGap?>,
+          _isc.getType<_ifvsg2r5.MachineGroup?>,
+          _isc.getType<_ittzhzmj.MachineHolder?>,
+          _isc.getType<_i9zybpsg.MachineHolderKind?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
           _isc.getType<_ig0e5iww.Page?>,
@@ -809,6 +821,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
           _isc.getType<List<_i2lzizib.MachineGap>>,
           _isc.getType<List<_i2lzizib.MachineGap>?>,
+          _isc.getType<List<_ittzhzmj.MachineHolder>>,
+          _isc.getType<List<_ittzhzmj.MachineHolder>?>,
           _isc.getType<List<_ig0e5iww.Page>>,
           _isc.getType<List<_ig0e5iww.Page>?>,
           _isc.getType<List<_i9jqdasl.PageEntry>>,
@@ -953,6 +967,9 @@ class Protocol extends _isc.SerializationManager
           'MachineEvent',
           'MachineEventKind',
           'MachineGap',
+          'MachineGroup',
+          'MachineHolder',
+          'MachineHolderKind',
           'UsageWindow',
           'UsageWindowKind',
           'Page',
@@ -1335,6 +1352,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i2lzizib.MachineGap) {
       return _i2lzizib.MachineGap.fromJson(data) as T;
+    }
+    if (t == _ifvsg2r5.MachineGroup) {
+      return _ifvsg2r5.MachineGroup.fromJson(data) as T;
+    }
+    if (t == _ittzhzmj.MachineHolder) {
+      return _ittzhzmj.MachineHolder.fromJson(data) as T;
+    }
+    if (t == _i9zybpsg.MachineHolderKind) {
+      return _i9zybpsg.MachineHolderKind.fromJson(data) as T;
     }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
@@ -1912,6 +1938,17 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i2lzizib.MachineGap?>()) {
       return (data != null ? _i2lzizib.MachineGap.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ifvsg2r5.MachineGroup?>()) {
+      return (data != null ? _ifvsg2r5.MachineGroup.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ittzhzmj.MachineHolder?>()) {
+      return (data != null ? _ittzhzmj.MachineHolder.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i9zybpsg.MachineHolderKind?>()) {
+      return (data != null ? _i9zybpsg.MachineHolderKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_i8oxjd3o.UsageWindow?>()) {
       return (data != null ? _i8oxjd3o.UsageWindow.fromJson(data) : null) as T;
     }
@@ -2452,6 +2489,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_ittzhzmj.MachineHolder>) {
+      return (data as List)
+              .map((e) => deserialize<_ittzhzmj.MachineHolder>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ittzhzmj.MachineHolder>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ittzhzmj.MachineHolder>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ig0e5iww.Page>) {
       return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
           as T;
@@ -2875,6 +2926,9 @@ class Protocol extends _isc.SerializationManager
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
       _i2lzizib.MachineGap => 'MachineGap',
+      _ifvsg2r5.MachineGroup => 'MachineGroup',
+      _ittzhzmj.MachineHolder => 'MachineHolder',
+      _i9zybpsg.MachineHolderKind => 'MachineHolderKind',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _ig0e5iww.Page => 'Page',
@@ -3157,6 +3211,12 @@ class Protocol extends _isc.SerializationManager
         return 'MachineEventKind';
       case _i2lzizib.MachineGap():
         return 'MachineGap';
+      case _ifvsg2r5.MachineGroup():
+        return 'MachineGroup';
+      case _ittzhzmj.MachineHolder():
+        return 'MachineHolder';
+      case _i9zybpsg.MachineHolderKind():
+        return 'MachineHolderKind';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -3614,6 +3674,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'MachineGap') {
       return deserialize<_i2lzizib.MachineGap>(data['data']);
+    }
+    if (dataClassName == 'MachineGroup') {
+      return deserialize<_ifvsg2r5.MachineGroup>(data['data']);
+    }
+    if (dataClassName == 'MachineHolder') {
+      return deserialize<_ittzhzmj.MachineHolder>(data['data']);
+    }
+    if (dataClassName == 'MachineHolderKind') {
+      return deserialize<_i9zybpsg.MachineHolderKind>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);

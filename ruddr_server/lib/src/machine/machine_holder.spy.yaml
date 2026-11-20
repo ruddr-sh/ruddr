@@ -1,0 +1,27 @@
+### Something that holds the machine's memory and CPU (S143; machine.md,
+### Where it's busy and where it's held): an agent, with everything it
+### started; Ruddr's app, its pages' web views, or its server with hc; the
+### rest of the system; or WSL's cache. A figure the server couldn't read
+### is null.
+class: MachineHolder
+fields:
+  ### Its colour on the bar: your work, Ruddr, other, or held but unused.
+  group: MachineGroup
+  ### What it is.
+  kind: MachineHolderKind
+  ### Whether it's inside the VM, under the bracket of what WSL holds;
+  ### false on a machine with no VM.
+  inVm: bool
+  ### The agent's chat, for an agent.
+  chatId: int?
+  ### What its processes hold in RAM, in bytes, shared pages left out:
+  ### their resident anonymous memory in WSL or Linux, their private
+  ### working set on Windows; for the rest and the cache, what's left.
+  memory: int?
+  ### Its busy time over the last reading, in percent of the whole
+  ### machine, as the machine's CPU is.
+  cpu: double?
+  ### How many processes it has: an agent's, with all it started, the
+  ### app's, its pages' web views, or the server's with hc's; null for
+  ### the rest and the cache.
+  processes: int?
