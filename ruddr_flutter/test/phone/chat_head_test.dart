@@ -140,7 +140,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        'then its menu holds Pause with New thread, New page, Rename, Save as a template… and Start fresh, and past a line Archive and Delete….',
+        'then its menu holds Pause with New thread, New page, Rename, Role…, Save as a template… and Start fresh, and past a line Archive and Delete….',
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -149,7 +149,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, Rename, Save as a template…, Start fresh, Pause, —, Archive, Delete…',
+            'New thread, New page, Rename, Role…, Save as a template…, Start fresh, Pause, —, Archive, Delete…',
           );
         },
       );

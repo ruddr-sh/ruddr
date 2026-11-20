@@ -30,7 +30,8 @@ import 'chat_threads.dart' show newThreadAskProvider;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
-import 'review_toast.dart';
+import 'menu_toast.dart';
+import 'role_menu.dart';
 import 'roles_view.dart';
 import 'save_template.dart';
 import 'status_bar.dart';
@@ -40,9 +41,9 @@ import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
 import 'window_keys.dart' show Keys;
 
 // A chat's menu and what it does (agents.md, *A chat's menu*; design page
-// 17): New thread, Rename, Start fresh with its toast, Pause, Archive and
-// Delete with its sheet, and the archived chats at the list's foot, each
-// with Reopen.
+// 17): New thread, Rename, Role… with its menu and toast, Start fresh with
+// its toast, Pause, Archive and Delete with its sheet, and the archived
+// chats at the list's foot, each with Reopen.
 
 /// Asks a chat's name to open as its field, as Rename in its menu does: the
 /// chat, until its name in its header takes the ask ([ChatName]).
@@ -140,15 +141,20 @@ class ChatActions {
   /// Review (A101; review.md, *A page of its chat*): opens the review of
   /// [chat]'s branch in its Pages, given the window, the chat shown first;
   /// one the server refuses, as a branch with no commit beyond its base,
-  /// says why in its toast, in the server's words.
+  /// says why in the menu's toast, in the server's words.
   void review(ChatId chat) {
     _ref.read(openChatIdProvider.notifier).open(chat);
+    final toast = _ref.read(menuToastProvider.notifier);
     _ask((backend) async {
       final PageId page;
       try {
         page = await backend.openReview(chat);
       } on Refused catch (refusal) {
-        _ref.read(reviewToastProvider.notifier).show(chat, refusal.reason);
+        final name = _chatIn(_ref.read(chatsProvider).value, chat)?.name;
+        toast.show(
+          'No review of ${name ?? 'this chat'} yet',
+          line: refusal.reason,
+        );
         return;
       }
       // Its row, which says it's a review, comes with the pages' list.
@@ -157,6 +163,51 @@ class ChatActions {
         ..openPage(page)
         ..expand();
     }, "while opening a chat's review");
+  }
+
+  /// Role… (A119): gives [chat] [role], a role's name or null for none,
+  /// and says so in the menu's toast once the server has it: that the chat
+  /// takes it at its next idle moment, or as it resumes when paused; that
+  /// it stays in its own, picked again; or that it keeps its role, and why
+  /// the server refused, in its words. A member goes by its team's name for
+  /// it, as Start fresh's toast names it.
+  void setRole(ChatId chat, String? role) {
+    final chats = _ref.read(chatsProvider).value;
+    final row = _chatIn(chats, chat);
+    if (row == null) return;
+    final coordinator = switch (row.coordinator) {
+      final id? => _chatIn(chats, id),
+      null => null,
+    };
+    final name = teamNameOf(row, coordinator);
+    final toast = _ref.read(menuToastProvider.notifier);
+    _ask((backend) async {
+      try {
+        await backend.setRole(chat, role);
+      } on Refused catch (refusal) {
+        toast.show(
+          row.role == null
+              ? '$name stays with no role'
+              : '$name keeps its role',
+          line: refusal.reason,
+        );
+        return;
+      }
+      if (role == row.role) {
+        toast.show(
+          role == null
+              ? '$name stays with no role'
+              : '$name stays in ${Role.labelOf(role)}',
+        );
+        return;
+      }
+      toast.show(
+        '$name takes ${role == null ? 'no role' : Role.labelOf(role)}',
+        line: row.paused
+            ? 'As it resumes, on its own session.'
+            : 'At its next idle moment, on its own session.',
+      );
+    }, 'while giving a chat a role');
   }
 
   /// Writes coordinator [chat]'s team as team template [name] in [place];
@@ -211,9 +262,9 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// menu*; design page 23, Menus), from its row, its header and the phone's
 /// ⋮ alike, the same items in the same groups on both devices
 /// ([menuGroups]; navigation.md, *Doors, menus and keys*, rule 2): New
-/// thread (threads.md, L162), New page, Rename, Save as a template… for a
-/// coordinator with members, which asks in its sheet ([onSaveAsTemplate]),
-/// Start fresh, Review on the desktop, Pause or Resume as its header's
+/// thread (threads.md, L162), New page, Rename, Role…, which opens its
+/// menu ([onRole]; A119), Save as a template… for a coordinator with
+/// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh, Review on the desktop, Pause or Resume as its header's
 /// Pause offers them, then under a line Archive, and Delete… in red, which
 /// asks in Delete's sheet first ([onDelete]). An archived chat's holds
 /// Reopen and Delete… (the Overview's `.arm`). Each item closes it. On the
@@ -227,6 +278,7 @@ class ChatMenuPanel extends ConsumerWidget {
     required this.close,
     required this.onDelete,
     required this.onSaveAsTemplate,
+    required this.onRole,
   });
 
   final ChatId chat;
@@ -234,6 +286,9 @@ class ChatMenuPanel extends ConsumerWidget {
 
   /// Opens Delete's sheet.
   final VoidCallback onDelete;
+
+  /// Opens Role…'s menu.
+  final VoidCallback onRole;
 
   /// Opens Save as a template's sheet.
   final VoidCallback onSaveAsTemplate;
@@ -332,6 +387,7 @@ class ChatMenuPanel extends ConsumerWidget {
           rename.ask(chat.id);
         }),
       ),
+      MenuItem(glyph: Glyphs.role, label: 'Role…', onTap: then(onRole)),
       if (saves)
         MenuItem(
           glyph: Glyphs.role,
@@ -370,11 +426,12 @@ class ChatMenuPanel extends ConsumerWidget {
 
 /// A chat's one menu ([ChatMenuPanel]; navigation.md, *Doors, menus and
 /// keys*, rule 2), with the sheets its Delete… and Save as a template…
-/// open, growing from where it stands: opened by [anchor]'s toggle, as its
-/// header's ⋯ and the phone's ⋮ open it, or with none, under the pointer
-/// as [openOn] changes, as a right-click on its row does. It tells
-/// [onOpen] while it or one of its sheets shows, as the row keeps its
-/// ground then.
+/// open, growing from where it stands, and Role…'s menu, where it stood
+/// ([ChatRolePopover]): opened by [anchor]'s toggle, as its header's ⋯ and
+/// the phone's ⋮ open it, or with none, under the pointer as [openOn]
+/// changes, as a right-click on its row does. It tells [onOpen] while it,
+/// Role…'s menu or one of its sheets shows, as the row keeps its ground
+/// then.
 class ChatMenu extends HookWidget {
   const ChatMenu({
     super.key,
@@ -393,28 +450,55 @@ class ChatMenu extends HookWidget {
   Widget build(BuildContext context) {
     final deleting = useState(0);
     final saving = useState(0);
+    final roleAsks = useMemoized(PopoverAsks.new);
+    useEffect(() => roleAsks.dispose, [roleAsks]);
     final menu = useRef(false);
     final sheet = useRef(false);
     final template = useRef(false);
-    void told() => onOpen?.call(menu.value || sheet.value || template.value);
+    final roles = useRef(false);
+    void told() => onOpen?.call(
+      menu.value || sheet.value || template.value || roles.value,
+    );
     final anchor = this.anchor;
-    final parts = [
-      Popover(
-        toEnd: anchor != null,
-        gap: anchor != null ? 6 : 0,
-        openOn: openOn,
-        onOpen: (open) {
-          menu.value = open;
-          told();
-        },
-        anchor: anchor ?? (context, toggle) => const SizedBox.shrink(),
-        panel: (context, close) => ChatMenuPanel(
-          chat: chat,
-          close: close,
-          onDelete: () => deleting.value++,
-          onSaveAsTemplate: () => saving.value++,
-        ),
+    final chatMenu = Popover(
+      toEnd: anchor != null,
+      gap: anchor != null ? 6 : 0,
+      openOn: openOn,
+      onOpen: (open) {
+        menu.value = open;
+        told();
+      },
+      anchor: anchor ?? (context, toggle) => const SizedBox.shrink(),
+      panel: (context, close) => ChatMenuPanel(
+        chat: chat,
+        close: close,
+        onDelete: () => deleting.value++,
+        onSaveAsTemplate: () => saving.value++,
+        onRole: roleAsks.ask,
       ),
+    );
+    final roleMenu = ChatRolePopover(
+      chat: chat,
+      asks: roleAsks,
+      over: anchor != null,
+      onOpen: (open) {
+        roles.value = open;
+        told();
+      },
+    );
+    final parts = [
+      // Over its anchor's place, so that it opens as the chat's menu does.
+      if (anchor != null)
+        Stack(
+          children: [
+            chatMenu,
+            Positioned.fill(child: IgnorePointer(child: roleMenu)),
+          ],
+        )
+      else ...[
+        chatMenu,
+        roleMenu,
+      ],
       DeleteSheetPopover(
         chat: chat,
         asked: deleting.value,
@@ -463,6 +547,107 @@ class ChatMenuButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Role…'s menu ([ChatRoleMenu]), opening as [asks] asks where the
+/// chat's menu stood, at once, its end state the next frame under reduced
+/// motion: [over] the chat's ⋯, filling its place, its end on the ⋯'s
+/// end, as that one opens it, or under the pointer, taking no room, as a
+/// right-click on its row opens it; on the phone, a sheet of its own.
+/// Its menu stays the same while its chat does, so that the chat's other
+/// changes, which build the chat's ⋯ again, build none of it.
+class ChatRolePopover extends HookWidget {
+  const ChatRolePopover({
+    super.key,
+    required this.chat,
+    required this.asks,
+    required this.over,
+    this.onOpen,
+  });
+
+  final ChatId chat;
+  final PopoverAsks asks;
+  final bool over;
+  final ValueChanged<bool>? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final kept = useRef<ChatRoleMenu?>(null);
+    return Popover(
+      toEnd: over,
+      gap: over ? 6 : 0,
+      asks: asks,
+      onOpen: onOpen,
+      anchor: (context, toggle) =>
+          over ? const SizedBox.expand() : const SizedBox.shrink(),
+      panel: (context, close) => switch (kept.value) {
+        final menu? when menu.chat == chat && menu.close == close => menu,
+        _ => kept.value = ChatRoleMenu(chat: chat, close: close),
+      },
+    );
+  }
+}
+
+/// Role…'s menu (A119), New chat's role list ([RoleMenuPanel]) with No
+/// role at its head, then a line, then the roles New chat offers in the
+/// chat's project ([rolesToTake]), Coordinator first while the server has
+/// it, each by its label, the chat's role marked. A pick closes it and
+/// gives the chat that role ([ChatActions.setRole]). It reads the chat's
+/// name, project and role and its roles itself, those that come while it's
+/// open opening in place; Role titles the phone's sheet, over the chat's
+/// name. Unread, as while the server can't be reached, it offers No role
+/// alone.
+class ChatRoleMenu extends HookConsumerWidget {
+  const ChatRoleMenu({super.key, required this.chat, required this.close});
+
+  final ChatId chat;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // What of the chat it shows, so that nothing else of it builds it
+    // again.
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => switch (_chatIn(chats.value, chat)) {
+          final row? => (
+            name: row.name,
+            project: row.projectId,
+            role: row.role,
+          ),
+          null => null,
+        },
+      ),
+    );
+    final project = row?.project;
+    final reading = useMemoized(() => _rolesIn(ref, project), [project]);
+    final roles = useFuture(reading).data ?? const <Role>[];
+    if (row == null) return const MenuPanel(children: []);
+    return RoleMenuPanel(
+      roles: roles,
+      chosen: row.role,
+      noRoleFirst: true,
+      sheetTitle: SheetTitle(title: const Text('Role'), under: row.name),
+      onChosen: (role) {
+        close();
+        ref.read(chatActionsProvider).setRole(chat, role);
+      },
+    );
+  }
+
+  /// The roles a chat can take in [project], as New chat reads them once
+  /// what Roles and teams wrote has landed; none while the server can't be
+  /// reached.
+  static Future<List<Role>> _rolesIn(WidgetRef ref, ProjectId? project) async {
+    final backend = ref.read(backendProvider);
+    final landed = ref.read(rolesViewProvider.notifier).landed;
+    try {
+      await landed;
+      return rolesToTake(await backend.roles(project: project));
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 /// Delete's sheet, opening as [asked] changes from where it stands, which

@@ -45,6 +45,7 @@ import 'pause.dart';
 import 'pause_all.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
+import 'role_menu.dart';
 import 'roles_view.dart';
 import 'screen_view.dart';
 import 'staged.dart';
@@ -1312,12 +1313,12 @@ class _ProjectMenuListState extends ConsumerState<ProjectMenu> {
   }
 }
 
-/// The role chip's menu (the shell page, new, note 5): Coordinator, while
-/// the server has its role or hasn't said, No role, and the server's other
-/// roles by name; what it runs on is the third chip's (design page 12). It
-/// reads them and what is chosen itself: the roles that come while it's
-/// open open in place, and Coordinator folds away when they come without
-/// it.
+/// The role chip's menu (the shell page, new, note 5), the role list
+/// ([RoleMenuPanel]) with Coordinator at its head, while the server has its
+/// role or hasn't said, then No role, and the server's other roles by name;
+/// what it runs on is the third chip's (design page 12). It reads them and
+/// what is chosen itself: the roles that come while it's open open in
+/// place, and Coordinator folds away when they come without it.
 class _RoleMenu extends ConsumerStatefulWidget {
   const _RoleMenu({required this.onChosen});
 
@@ -1339,47 +1340,10 @@ class _RoleMenuState extends ConsumerState<_RoleMenu> {
       _role = draft.role;
       _roles = draft.roles;
     }
-    final roles = _roles;
-    final coordinator =
-        roles == null || roles.any((role) => role.name == Role.coordinator);
-    final others = [
-      for (final role in roles ?? const <Role>[])
-        if (role.name != Role.coordinator) role,
-    ];
-    return MenuPanel(
-      width: 232,
-      children: [
-        Fold(
-          child: coordinator
-              ? MenuItem(
-                  label: Role.labelOf(Role.coordinator),
-                  chosen: _role == Role.coordinator,
-                  onTap: () => widget.onChosen(Role.coordinator),
-                )
-              : null,
-        ),
-        MenuItem(
-          label: 'No role',
-          chosen: _role == null,
-          onTap: () => widget.onChosen(null),
-        ),
-        Fold(
-          child: others.isEmpty
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const MenuDivider(),
-                    for (final role in others)
-                      MenuItem(
-                        label: role.label,
-                        chosen: _role == role.name,
-                        onTap: () => widget.onChosen(role.name),
-                      ),
-                  ],
-                ),
-        ),
-      ],
+    return RoleMenuPanel(
+      roles: _roles,
+      chosen: _role,
+      onChosen: widget.onChosen,
     );
   }
 }

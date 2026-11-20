@@ -653,6 +653,17 @@ final class ServerBackend implements Backend {
   Future<void> rename(ChatId chat, String? name) =>
       _api.rename(chat.value, name);
 
+  /// Answered once the role waits on its row; the rows name it once its
+  /// agent took it.
+  @override
+  Future<void> setRole(ChatId chat, String? role) async {
+    try {
+      await _api.setRole(chat.value, role);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+  }
+
   @override
   Future<void> compact(ChatId chat) => _api.compact(chat.value);
 

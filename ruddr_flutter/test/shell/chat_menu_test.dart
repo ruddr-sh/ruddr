@@ -31,10 +31,13 @@ double lastMessageFoot(WidgetTester tester) => tester
     .getBottomLeft(find.text('Nothing else is open here.', findRichText: true))
     .dy;
 
-/// Opens Triage's row's menu, and chooses [item] in it.
+/// Opens Triage's row's menu, and chooses [item] in it, scrolled to it
+/// first where the menu runs past the window's foot, as it does there.
 Future<void> chooseOnTriagesRow(WidgetTester tester, String item) async {
   await rightClick(tester, railRowOf('Triage'));
   await settle(tester);
+  await tester.ensureVisible(menuItem(item));
+  await tester.pump();
   await tester.tap(menuItem(item));
   await settle(tester);
 }
@@ -55,7 +58,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      'then its menu holds New thread, New page, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, Rename, Role…, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -64,7 +67,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, New page, Rename, Role…, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -378,7 +381,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      'then its menu holds New thread, New page, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, Rename, Role…, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -387,7 +390,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, New page, Rename, Role…, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -1101,7 +1104,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds New thread, New page, Rename, Start fresh, Pause, a line, Archive and Delete…, as its desktop menu does but Review.',
+      'then its sheet holds New thread, New page, Rename, Role…, Start fresh, Pause, a line, Archive and Delete…, as its desktop menu does but Review.',
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1117,7 +1120,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, New page, Rename, Start fresh, Pause, —, Archive, Delete…',
+                'New thread, New page, Rename, Role…, Start fresh, Pause, —, Archive, Delete…',
           ),
         );
       },

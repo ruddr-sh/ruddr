@@ -377,6 +377,15 @@ class FakeApi implements ServerApi {
   Future<void> rename(int chatId, String? name) async =>
       calls.add(['rename', chatId, name]);
 
+  /// What the server says to a role given, when it refuses it.
+  Object? roleRefusal;
+
+  @override
+  Future<void> setRole(int chatId, String? role) async {
+    calls.add(['setRole', chatId, role]);
+    if (roleRefusal case final refusal?) throw refusal;
+  }
+
   @override
   Future<void> compact(int chatId) async => calls.add(['compact', chatId]);
 

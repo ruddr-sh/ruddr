@@ -705,6 +705,7 @@ class Chat {
     DateTime? answeredAt,
     DateTime? newsAt,
     RunsOn? runsOn,
+    Object? role = _same,
     Object? pick = _same,
     Object? newsThread = _same,
     Object? archivedAt = _same,
@@ -762,7 +763,7 @@ class Chat {
     seenAt: seenAt ?? this.seenAt,
     answeredAt: answeredAt ?? this.answeredAt,
     newsAt: newsAt ?? this.newsAt,
-    role: role,
+    role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
     newsThread: identical(newsThread, _same)

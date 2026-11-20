@@ -47,6 +47,7 @@ class Popover extends StatefulWidget {
     this.gap = 6,
     this.outdent = 0,
     this.openOn,
+    this.asks,
     this.over = false,
     this.overLeft = false,
     this.toEnd = false,
@@ -129,6 +130,12 @@ class Popover extends StatefulWidget {
   /// sets.
   final Object? openOn;
 
+  /// What opens it as it asks ([PopoverAsks.ask]): from outside a build, as
+  /// a menu's item asks from its tap, at once, so that it stands whole the
+  /// next frame under reduced motion, where [openOn] opens it after the
+  /// frame that asks; from a build, after that frame.
+  final PopoverAsks? asks;
+
   /// Whether [context] is in a popover's sheet, as on the phone, whose panel
   /// spans the screen and stands on its foot.
   static bool inSheet(BuildContext context) => _Sheet.of(context) != null;
@@ -147,6 +154,13 @@ class Popover extends StatefulWidget {
 
   @override
   State<Popover> createState() => _PopoverState();
+}
+
+/// Asks a [Popover] to open, at once from outside a build
+/// ([Popover.asks]), as Role… in a chat's menu asks for its menu.
+class PopoverAsks extends ChangeNotifier {
+  /// Opens the popover that listens, unless it's open.
+  void ask() => notifyListeners();
 }
 
 class _PopoverState extends State<Popover> implements TickerProvider {
@@ -339,8 +353,32 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.asks?.addListener(_asked);
+  }
+
+  /// [Popover.asks] asked: it opens at once, or after this frame while the
+  /// tree is being built, as a route can't be pushed then.
+  void _asked() {
+    if (!mounted || _open) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_open) _show();
+      });
+    } else {
+      _show();
+    }
+  }
+
+  @override
   void didUpdateWidget(Popover oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.asks != oldWidget.asks) {
+      oldWidget.asks?.removeListener(_asked);
+      widget.asks?.addListener(_asked);
+    }
     _followTickerMode();
     if (widget.openOn != oldWidget.openOn) {
       // It opens after the frame that asks, outside its build.
@@ -367,6 +405,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   @override
   void dispose() {
+    widget.asks?.removeListener(_asked);
     _leaveEscapeOrder();
     _leaving?.cancel();
     _sheet?.leave();

@@ -145,6 +145,9 @@ abstract interface class ServerApi {
   /// `chats.rename(chatId, name)`.
   Future<void> rename(int chatId, String? name);
 
+  /// `chats.setRole(chatId, role)` (S133).
+  Future<void> setRole(int chatId, String? role);
+
   /// `chats.compact(chatId)`.
   Future<void> compact(int chatId);
 
@@ -605,6 +608,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> rename(int chatId, String? name) =>
       client.chats.rename(chatId, name);
+
+  @override
+  Future<void> setRole(int chatId, String? role) =>
+      client.chats.setRole(chatId, role);
 
   @override
   Future<void> compact(int chatId) => client.chats.compact(chatId);

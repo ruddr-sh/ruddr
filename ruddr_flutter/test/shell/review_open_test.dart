@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/review_toast.dart';
+import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
@@ -22,7 +22,7 @@ import '../support/reviews.dart';
 
 /// The toast of a Review the server refused, and what [finder] finds in it.
 Finder get reviewToast => find.descendant(
-  of: find.byType(ReviewToastLayer),
+  of: find.byType(MenuToastLayer),
   matching: find.byType(ToastBody),
 );
 Finder inReviewToast(Finder finder) =>

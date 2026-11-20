@@ -69,7 +69,7 @@ void main() {
     () {
       testWidgets(
         "when the chat's ⋯ is clicked, "
-        'then its menu holds New thread, New page, Rename, Start fresh, Review, a line, Archive and Delete….',
+        'then its menu holds New thread, New page, Rename, Role…, Start fresh, Review, a line, Archive and Delete….',
         (tester) async {
           await openDesignPages(tester, withAllDoors());
 
@@ -77,7 +77,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, Rename, Start fresh, Review, —, Archive, Delete…',
+            'New thread, New page, Rename, Role…, Start fresh, Review, —, Archive, Delete…',
           );
         },
       );
@@ -102,7 +102,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Start fresh, Review, —, Archive, Delete…',
+          'New thread, New page, Rename, Role…, Start fresh, Review, —, Archive, Delete…',
         );
       });
 

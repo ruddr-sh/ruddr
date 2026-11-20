@@ -178,6 +178,15 @@ abstract interface class Backend {
   /// again (shell.md, *Names are yours to change*).
   Future<void> rename(ChatId chat, String? name);
 
+  /// Gives [chat] [role] after it's made, a role's name or null for none
+  /// (S133's chats.setRole; A119's Role…): its agent takes it as it
+  /// relaunches at its next idle moment, on its own session, model and
+  /// effort, a paused one as it resumes, and its row's role names it from
+  /// then. Its own role again calls off one waiting. One the server
+  /// refuses, as for a chat whose agent ended, is [Refused], in the
+  /// server's words.
+  Future<void> setRole(ChatId chat, String? role);
+
   /// Compacts [chat]'s agent's context (SPEC §22): `/compact` goes in once
   /// its turn has ended and nothing waits, at once when that is so already,
   /// and its line gives you as the cause.

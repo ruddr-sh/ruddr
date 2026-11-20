@@ -46,20 +46,20 @@ class ToastFrame extends StatelessWidget {
 }
 
 /// What a notification says (app.css's `.toast .tt`, `.ts` and `.btn`): its
-/// [head], the [line] under it, and its [action] at its end, over both:
-/// Open, or Undo as a chat started fresh says (design page 17); none with no
-/// [onOpen], as a refusal says only why (A101).
+/// [head], the [line] under it, when it has one, and its [action] at its
+/// end, over both: Open, or Undo as a chat started fresh says (design page
+/// 17); none with no [onOpen], as a refusal says only why (A101).
 class ToastBody extends StatelessWidget {
   const ToastBody({
     super.key,
     required this.head,
-    required this.line,
+    this.line,
     required this.onOpen,
     this.action = 'Open',
   });
 
   final Widget head;
-  final Widget line;
+  final Widget? line;
   final VoidCallback? onOpen;
 
   /// What its button says.
@@ -76,7 +76,7 @@ class ToastBody extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
-            children: [head, line],
+            children: [head, ?line],
           ),
         ),
         if (onOpen case final onOpen?)
