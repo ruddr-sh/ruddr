@@ -89,7 +89,9 @@ abstract interface class Backend {
   /// and returns that chat. A role the server hasn't got fails it. It runs
   /// on [model] and at [effort], what you picked, by their names in its
   /// agent's lists, and on what its role's file names for either you didn't
-  /// pick, else on its agent's own (picker.md, *A new chat*; S85).
+  /// pick, else on its agent's own (picker.md, *A new chat*; S85). Its chat
+  /// is named [name], yours, which its agent's titles never replace, as
+  /// after [rename]; with none, its agent titles it (L178).
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
@@ -99,6 +101,7 @@ abstract interface class Backend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   });
 
   /// The roles a new chat can start in, as the server reads its roles/

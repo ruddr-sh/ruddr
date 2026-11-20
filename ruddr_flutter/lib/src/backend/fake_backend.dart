@@ -1237,6 +1237,7 @@ class FakeBackend implements Backend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     if (!folders.contains(folder) &&
         !_chats.any((c) => c.folder == folder) &&
@@ -1266,12 +1267,14 @@ class FakeBackend implements Backend {
     );
     final now = _clock.now();
     final project = _projectFor(folder);
+    if (name != null) _yours[id] = name;
     chats = [
       ..._chats,
       Chat(
         id: id,
-        name: 'New chat',
-        titled: false,
+        // Yours, as the server keeps it (L178), else New chat until titled.
+        name: name ?? 'New chat',
+        titled: name != null,
         project: project.name,
         projectId: project.id,
         palette: project.palette,
@@ -1726,6 +1729,24 @@ class FakeBackend implements Backend {
   /// your name for it is cleared.
   final Map<ChatId, String> titles;
 
+  /// The titles its agents gave since ([titleByAgent]), over [titles].
+  final _titled = <ChatId, String>{};
+
+  /// Your names for the chats, as a start or a rename gave them, which
+  /// their agents' titles never replace.
+  final _yours = <ChatId, String>{};
+
+  /// Titles [chat] [title], as its agent's own title comes to the server
+  /// (SPEC §19): its row shows it unless you named the chat.
+  void titleByAgent(ChatId chat, String title) {
+    _titled[chat] = title;
+    if (_yours.containsKey(chat)) return;
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(name: title, titled: true) : each,
+    ];
+  }
+
   /// Each rename asked for, as asked.
   final renamed = <(ChatId, String?)>[];
 
@@ -1738,7 +1759,12 @@ class FakeBackend implements Backend {
       final name? when name.isNotEmpty => name,
       _ => null,
     };
-    final shown = yours ?? titles[chat];
+    if (yours == null) {
+      _yours.remove(chat);
+    } else {
+      _yours[chat] = yours;
+    }
+    final shown = yours ?? _titled[chat] ?? titles[chat];
     chats = [
       for (final each in _chats)
         each.id == chat

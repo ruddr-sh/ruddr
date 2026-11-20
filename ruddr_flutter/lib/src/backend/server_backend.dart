@@ -626,6 +626,7 @@ final class ServerBackend implements Backend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     final agent = await _api.launch(
       wire.LaunchRequest(
@@ -640,6 +641,8 @@ final class ServerBackend implements Backend {
         // launches as its id (S85).
         model: model,
         effort: effort,
+        // Yours, which its agent's titles never replace (L178).
+        name: name,
       ),
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;

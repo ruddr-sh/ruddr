@@ -792,7 +792,7 @@ void main() {
 
   testWidgets('Given a new chat before its first message, '
       'when New chat in its header is clicked, '
-      'then no field opens.', (tester) async {
+      'then its name turns into its field, empty.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await queue.showChat(tester, ChatState.search.id);
     await tapPlus(tester);
@@ -801,7 +801,18 @@ void main() {
     await tester.tap(fresh.inChatArea('New chat'));
     await tester.pump();
 
-    expect(find.byType(ChatName), findsNothing);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(NewChatName),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
+          .text,
+      isEmpty,
+    );
   });
 
   testWidgets("Given the reviewer's chat open, "

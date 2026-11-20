@@ -13,6 +13,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'chat_menu.dart';
 import 'kept_choices.dart';
+import 'new_chat.dart';
 import 'warm_chat.dart';
 import 'window_keys.dart' show Keys;
 
@@ -83,6 +84,45 @@ class ChatName extends ConsumerWidget {
       onKeep: (typed) => ref.read(keptNamesProvider.notifier).keep(id, typed),
       asked: ref.watch(renameAskProvider.select((ask) => ask == chat.id)),
       onAskTaken: () => ref.read(renameAskProvider.notifier).taken(id),
+    );
+  }
+}
+
+/// A new chat's name in its header, New chat until you give it one, which a
+/// click or a tap turns into a field in its place as a chat's name does
+/// ([ChatName]), and F2 too ([renameAskProvider], by [NewChat.id]). Its
+/// first message starts its chat with the name you kept, which its agent's
+/// titles never replace; left as New chat, its agent titles it (agents.md,
+/// *A new chat takes its name as you make it*; L178).
+class NewChatName extends ConsumerWidget {
+  const NewChatName({
+    super.key,
+    required this.draft,
+    required this.style,
+    this.untitled,
+  });
+
+  final NewChat draft;
+
+  /// The name's type, which the field keeps.
+  final TextStyle style;
+
+  /// New chat's colour while you haven't named it, when it differs.
+  final Color? untitled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = draft.name;
+    return NameInPlace(
+      name: name ?? 'New chat',
+      // Nothing while you haven't named it, as for a chat its agent
+      // hasn't titled.
+      opening: name ?? '',
+      style: style,
+      shownStyle: name == null ? style.copyWith(color: untitled) : null,
+      onKeep: ref.read(newChatProvider.notifier).keepName,
+      asked: ref.watch(renameAskProvider.select((ask) => ask == NewChat.id)),
+      onAskTaken: () => ref.read(renameAskProvider.notifier).taken(NewChat.id),
     );
   }
 }

@@ -10,6 +10,7 @@ import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import 'bring_in.dart';
+import 'chat_name.dart' show keptNamesProvider;
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -38,6 +39,7 @@ class NewChat {
     this.pickedEffort,
     this.started,
     this.asks = 0,
+    this.name,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -123,13 +125,19 @@ class NewChat {
   /// How many times it asked for its folder, as a message waited for one.
   final int asks;
 
+  /// The name you gave it, which its chat starts with and its agent's own
+  /// titles never replace, as after a rename; null for none, New chat until
+  /// its agent titles it (agents.md, *A new chat takes its name as you make
+  /// it*; L178).
+  final String? name;
+
   /// It as the rail's row and the chat's header draw it: in its project's
   /// colours, or with a folder you typed, in its name and teal until its
   /// chat's row names its project.
   Chat get chat => Chat(
     id: id,
-    name: 'New chat',
-    titled: false,
+    name: name ?? 'New chat',
+    titled: name != null,
     project:
         project?.name ??
         switch (folder) {
@@ -174,6 +182,7 @@ class NewChat {
     Object? pickedEffort = _same,
     ChatId? started,
     int? asks,
+    Object? name = _same,
   }) => NewChat(
     key: key,
     seed: seed,
@@ -193,6 +202,7 @@ class NewChat {
         : pickedEffort as String?,
     started: started ?? this.started,
     asks: asks ?? this.asks,
+    name: identical(name, _same) ? this.name : name as String?,
   );
 }
 
@@ -384,6 +394,20 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = draft.copyWith(pickedEffort: effort);
   }
 
+  /// Names it [typed], as its name's field keeps it, or leaves it New chat
+  /// when [typed] is blank. Its first message starts its chat with that
+  /// name; one given as that message starts it renames its chat once it
+  /// has, and one given once it has, before its chat takes its place,
+  /// renames that chat.
+  void keepName(String typed) {
+    final draft = state;
+    if (draft == null) return;
+    state = draft.copyWith(name: typed.isEmpty ? null : typed);
+    if (draft.started case final chat?) {
+      ref.read(keptNamesProvider.notifier).keep(chat, typed);
+    }
+  }
+
   /// Whether a message can go now: not while no folder is known, which the
   /// project chip then asks for.
   bool ready() {
@@ -442,6 +466,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
           model: draft.pickedModel,
           effort: draft.pickedEffort,
           images: images,
+          name: draft.name,
         );
     _starting = launch;
     final ChatId chat;
@@ -452,8 +477,13 @@ class NewChatNotifier extends Notifier<NewChat?> {
       rethrow;
     }
     ref.read(chatKeysProvider.notifier).keep(chat, draft.key);
-    if (state?.key != draft.key) return;
-    state = draft.copyWith(started: chat);
+    final now = state;
+    if (now == null || now.key != draft.key) return;
+    // A name given as it started renames its chat, as its header would.
+    if (now.name != draft.name) {
+      ref.read(keptNamesProvider.notifier).keep(chat, now.name ?? '');
+    }
+    state = now.copyWith(started: chat);
     _settle(ref.read(chatsProvider).value);
   }
 

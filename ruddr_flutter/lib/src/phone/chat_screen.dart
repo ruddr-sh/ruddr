@@ -166,21 +166,20 @@ class ChatScreen extends ConsumerWidget {
                       // Muted until its agent titles it.
                       untitled: palette.ink3,
                     )
-                  else
+                  // A new chat's, which a tap names (L178).
+                  else if (draft != null)
+                    NewChatName(
+                      draft: draft,
+                      style: title.copyWith(color: palette.ink),
+                      untitled: palette.ink3,
+                    )
+                  else if (coordinator != null)
                     Text(
-                      switch (coordinator) {
-                        final coordinator? when draft == null => teamNameOf(
-                          chat,
-                          coordinator,
-                        ),
-                        _ => 'New chat',
-                      },
+                      teamNameOf(chat, coordinator),
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      style: title.copyWith(
-                        color: draft == null ? palette.ink : palette.ink3,
-                      ),
+                      style: title.copyWith(color: palette.ink),
                     ),
                   // A new chat's chips take a row of their own
                   // under it (design page 21, New chat).

@@ -54,6 +54,7 @@ class HeldRolesAndStarts extends HeldRoles {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     await _starts.future;
     return super.launch(
@@ -65,6 +66,7 @@ class HeldRolesAndStarts extends HeldRoles {
       model: model,
       effort: effort,
       images: images,
+      name: name,
     );
   }
 

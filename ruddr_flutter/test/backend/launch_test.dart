@@ -105,4 +105,30 @@ void main() {
       await expectLater(pressed, throwsStateError);
     },
   );
+
+  test('Given a new chat named Plan the release, '
+      'when its agent starts, '
+      'then the launch carries Plan the release as its name.', () async {
+    final api = FakeApi();
+
+    await ServerBackend(api).launch(
+      kind: AgentKind.claude,
+      folder: '/scratch/herdr',
+      task: 'Hello.',
+      seed: 'as56',
+      name: 'Plan the release',
+    );
+
+    expect(api.launchRequests.single.name, 'Plan the release');
+  });
+
+  test('Given a new chat left unnamed, '
+      'when its agent starts, '
+      'then the launch carries no name.', () async {
+    final api = FakeApi();
+
+    await launch(ServerBackend(api));
+
+    expect(api.launchRequests.single.name, isNull);
+  });
 }

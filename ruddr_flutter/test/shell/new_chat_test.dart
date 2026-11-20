@@ -134,6 +134,7 @@ class SlowStarts extends FakeBackend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     await _gate.future;
     return super.launch(
@@ -145,6 +146,7 @@ class SlowStarts extends FakeBackend {
       model: model,
       effort: effort,
       images: images,
+      name: name,
     );
   }
 
@@ -169,6 +171,7 @@ class FailingStarts extends FakeBackend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     tried++;
     throw StateError('The server is down.');

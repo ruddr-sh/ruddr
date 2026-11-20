@@ -915,9 +915,11 @@ class _MemberName extends StatelessWidget {
   }
 }
 
-/// A new chat's header after its avatar (the shell page, new): New chat,
-/// muted, its chips, and how it will be named. In a narrow window how it
-/// will be named gives way first, then the project chip.
+/// A new chat's header after its avatar (the shell page, new): its name,
+/// New chat and muted until you give one, which renames it as a chat's
+/// does ([NewChatName]; L178), its chips, and how it will be named, until
+/// you name it. In a narrow window how it will be named gives way first,
+/// then the project chip; a long name takes half the room at most.
 class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
@@ -926,46 +928,54 @@ class _NewChatHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Row(
-      children: [
-        Text(
-          'New chat',
-          style: TextStyle(
-            fontSize: FontSizes.l,
-            fontWeight: FontWeight.w600,
-            color: palette.ink3,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, room) => Row(
-              children: [
-                // The chips take what they need of the room, short of the
-                // gap after them; how it will be named, the rest.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(0.0, room.maxWidth - 10),
-                  ),
-                  child: NewChatChips(draft: draft),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'named after your first message',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, header) => Row(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: header.maxWidth / 2),
+            child: NewChatName(
+              draft: draft,
+              style: TextStyle(
+                fontSize: FontSizes.l,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+              untitled: palette.ink3,
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, room) => Row(
+                children: [
+                  // The chips take what they need of the room, short of the
+                  // gap after them; how it will be named, the rest.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(0.0, room.maxWidth - 10),
+                    ),
+                    child: NewChatChips(draft: draft),
+                  ),
+                  if (draft.name == null) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'named after your first message',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

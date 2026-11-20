@@ -138,7 +138,7 @@ void windowKey(WidgetRef ref, SiteKey key) {
 
 /// Opens the rename field of what's open, as F2 does: the thread the panel
 /// shows open, whole in its card or given the panel, else the chat the
-/// window shows; with neither, nothing.
+/// window shows, a new one's name too (L178); with neither, nothing.
 void renameWhatsOpen(WidgetRef ref) {
   final panel = ref.read(sidePanelProvider);
   if (panel.threadsShown != null) {
@@ -146,6 +146,10 @@ void renameWhatsOpen(WidgetRef ref) {
       ref.read(threadRenameAskProvider.notifier).ask(thread);
       return;
     }
+  }
+  if (ref.read(newChatProvider) case NewChat(started: null)) {
+    ref.read(renameAskProvider.notifier).ask(NewChat.id);
+    return;
   }
   if (ref.read(panelOwnerProvider) case final ChatId chat) {
     ref.read(renameAskProvider.notifier).ask(chat);

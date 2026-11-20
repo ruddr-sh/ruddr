@@ -40,6 +40,7 @@ class LaunchReplyLater extends FakeBackend {
     String? model,
     String? effort,
     List<YourImage> images = const [],
+    String? name,
   }) async {
     final chat = await super.launch(
       kind: kind,
@@ -50,6 +51,7 @@ class LaunchReplyLater extends FakeBackend {
       model: model,
       effort: effort,
       images: images,
+      name: name,
     );
     await reply.future;
     return chat;
