@@ -714,6 +714,9 @@ final class DecisionService {
       // Its own chat's agent is you; another chat's reads whose it is.
       DecisionWaitsOn.agent when row.chatId == caller.chatId => ' · on you',
       DecisionWaitsOn.agent => ' · on chat:${row.chatId}',
+      // Your answer that waits with its page's notes (S136) isn't its
+      // agent's yet: it reads as waiting on you.
+      null when row.answered != null => ' · on the owner',
       _ => '',
     };
     final answers =
@@ -962,13 +965,20 @@ final class DecisionService {
     );
   }
 
-  /// The id of your first answer in [thread], as `n2`; null for none. Unlike
-  /// your answer while it waits on its agent ([_turnIn]), one stays once its
-  /// agent replied.
-  static String? _answerIn(List<Map<String, Object?>> thread) => [
-    for (final entry in thread)
-      if (entry case {'kind': 'answer', 'id': final String id}) id,
-  ].firstOrNull;
+  /// The id of your first answer in [thread], as `n2`, one you took back
+  /// while it waited aside (S136); null for none. Unlike your answer while
+  /// it waits on its agent ([_turnIn]), one stays once its agent replied.
+  static String? _answerIn(List<Map<String, Object?>> thread) {
+    final gone = _deletedIn(thread);
+    return [
+      for (final entry in thread)
+        if (entry case {
+          'kind': 'answer',
+          'id': final String id,
+        } when !gone.contains(id))
+          id,
+    ].firstOrNull;
+  }
 
   /// Links [commits] of the project's repository to the caller's decision
   /// [id], as `ruddr decision link` does, and tells [get]'s streams of it
@@ -1260,9 +1270,10 @@ final class DecisionService {
         if (gone.contains(line['id'])) continue;
         final entry = _entryOf(line);
         // A note that waited with its page's comes in as it was sent, and
-        // one that waits not yet (S81).
+        // one that waits not yet (S81); so does an answer (S136).
         DateTime? sentAt;
-        if (entry.kind == DecisionEntryKind.note) {
+        if (entry.kind == DecisionEntryKind.note ||
+            entry.kind == DecisionEntryKind.answer) {
           final number = _numberOf(entry.id);
           sentAt = _sentAt(sends, number);
           if (sentAt == null && pages._questionWaits(row, number)) continue;
@@ -1665,6 +1676,13 @@ final class DecisionService {
   /// note's [images] are kept as a note's are ([this.note], S84). Returns
   /// the entry.
   ///
+  /// With [withNotes], as the app answers a page's question (S136), on a
+  /// page whose notes go together it waits with them instead, as a note
+  /// does, until Send notes or the switch to at once sends them all: its
+  /// agent and its chat get it then. Meanwhile the decision is answered
+  /// and waits on no one ([_turnIn]); another answer replaces it, and
+  /// [delete] takes it back. Elsewhere it goes at once as without.
+  ///
   /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
   /// decision, an answered one, an option [version] hasn't, a count of
   /// options its kind doesn't take, or an image refused.
@@ -1674,11 +1692,13 @@ final class DecisionService {
     required List<String> options,
     String? note,
     List<ChatImage> images = const [],
+    bool withNotes = false,
   }) => _write(() async {
     _checkImages(images);
     final row = _unsettled(await _decisionOf(decisionId));
     final thread = await _threadOf(row);
-    if (_turnIn(row, thread).answered != null) {
+    final waiting = _waitingAnswerIn(row, thread);
+    if (waiting == null && _turnIn(row, thread).answered != null) {
       throw _invalid(
         '${_idOf(row)} is answered: it takes another answer once its agent '
         'replies',
@@ -1697,52 +1717,153 @@ final class DecisionService {
     }
     final words = note?.trim() ?? '';
     final number = _nextNumber(thread);
-    // An answer goes at once, and the notes on a page's question that wait
-    // with its page's go before it (S81).
-    if (number > row.sentUpTo && pages._isQuestionWithNotesTogether(row)) {
-      await _sendNotesOf(row, number);
+    final together = pages._isQuestionWithNotesTogether(row);
+    // Its images first, then one entry: an answer that replaces yours that
+    // waits names it as gone with it (S136), so what can't be kept or
+    // written leaves that one as it was.
+    final kept = _keepImages(row.chatId, images);
+    final DecisionEntry added;
+    try {
+      // An answer goes at once, and the notes on a page's question that
+      // wait with its page's go before it (S81), unless it waits with them,
+      // or replaces yours that waits, sent after it (S136).
+      if (waiting == null && !withNotes && together && number > row.sentUpTo) {
+        await _sendNotesOf(row, number);
+      }
+      added = await _addToThread(_rows[row.id]!, {
+        'kind': 'answer',
+        'id': 'n$number',
+        'version': version,
+        'options': chosen,
+        if (row.kind == DecisionKind.check)
+          'checkAnswer': (row.checkAnswer ?? CheckAnswer.done).name,
+        if (words.isNotEmpty) 'text': words,
+        if (kept.isNotEmpty) 'images': kept,
+        if (waiting != null) 'deletes': waiting['id'],
+      });
+    } on FileSystemException {
+      _dropImages(row.chatId, kept);
+      rethrow;
     }
-    final answering = _rows[row.id]!;
-    final added = await _addWithImages(answering, images, {
-      'kind': 'answer',
-      'id': 'n$number',
-      'version': version,
-      'options': chosen,
-      if (row.kind == DecisionKind.check)
-        'checkAnswer': (row.checkAnswer ?? CheckAnswer.done).name,
-      if (words.isNotEmpty) 'text': words,
-    });
-    await _told(answering);
+    if (waiting != null) {
+      _dropImages(row.chatId, _imagesIn(waiting));
+      // Given at once, it goes now, with what waited before it.
+      if (!withNotes && together) {
+        await _sendNotesOf(_rows[row.id]!, number);
+        _noteCame(row.chatId);
+      }
+    }
+    await _told(_rows[row.id]!);
     return added;
   });
 
   /// Deletes your [note], as `n3`, on decision [decisionId], a page's
-  /// question, while it waits to be sent with its page's notes (S81): an
-  /// entry of its thread, which every device's [get] streams take. It never
-  /// reaches its agent, nor its chat, which a waiting note's line reaches
-  /// only once it's sent. Its images go (S84).
+  /// question, while it waits to be sent with its page's notes (S81), or
+  /// your answer while it waits with them (S136): an entry of its thread,
+  /// which every device's [get] streams take. It never reaches its agent,
+  /// nor its chat, which a waiting note's line reaches only once it's
+  /// sent. Its images go (S84). An answer taken back leaves the decision
+  /// unanswered, waiting on you again.
   ///
-  /// Throws [AgentException]: `notFound` as [get], or for no such note of
-  /// yours on it; `invalid` for one that doesn't wait.
+  /// Throws [AgentException]: `notFound` as [get], or for no such note or
+  /// answer of yours on it; `invalid` for one that doesn't wait.
   Future<void> delete(int decisionId, String note) => _write(() async {
     final row = await _decisionOf(decisionId);
     final thread = await _threadOf(row);
     final yours = thread
-        .where((entry) => entry['id'] == note && entry['kind'] == 'note')
+        .where(
+          (entry) =>
+              entry['id'] == note &&
+              (entry['kind'] == 'note' || entry['kind'] == 'answer'),
+        )
         .firstOrNull;
     if (yours == null || _deletedIn(thread).contains(note)) {
-      throw _notFound('${_idOf(row)} has no note $note');
+      throw _notFound('${_idOf(row)} has no note or answer $note');
     }
     if (!pages._questionWaits(row, _numberOf(note))) {
       throw _invalid(
         '${_idOf(row)} $note went to its agent: only one that waits is deleted',
       );
     }
-    await _addToThread(row, {'kind': 'delete', 'deletes': note});
-    _dropImages(row.chatId, _imagesIn(yours));
-    _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
+    await _takeBack(row, yours);
     await _toldIfMoved(row);
   });
+
+  /// Edits your [note], as `n3`, on decision [decisionId], a page's
+  /// question, while it waits to be sent with its page's notes (S136):
+  /// [text] and [images] in place of its words and images, an entry of its
+  /// thread that every device's [get] streams take. Its agent and its chat
+  /// get the note as edited once it's sent, never its earlier words; its
+  /// earlier images go (S84). Returns the entry.
+  ///
+  /// Throws [AgentException]: `notFound` as [get], or for no such note of
+  /// yours on it; `invalid` for blank [text] with no image, an image
+  /// refused, or a note that doesn't wait.
+  Future<DecisionEntry> edit(
+    int decisionId,
+    String note, {
+    required String text,
+    List<ChatImage> images = const [],
+  }) async {
+    final words = text.trim();
+    if (words.isEmpty && images.isEmpty) {
+      throw _invalid('an edit needs its text');
+    }
+    _checkImages(images);
+    return _write(() async {
+      final row = await _decisionOf(decisionId);
+      final thread = await _threadOf(row);
+      final yours = thread
+          .where((entry) => entry['id'] == note && entry['kind'] == 'note')
+          .firstOrNull;
+      if (yours == null || _deletedIn(thread).contains(note)) {
+        throw _notFound('${_idOf(row)} has no note $note');
+      }
+      if (!pages._questionWaits(row, _numberOf(note))) {
+        throw _invalid(
+          '${_idOf(row)} $note went to its agent: only one that waits is '
+          'edited',
+        );
+      }
+      final added = await _addWithImages(row, images, {
+        'kind': 'edit',
+        'edits': note,
+        'text': words,
+      });
+      final kept = added.images ?? const <String>[];
+      _dropImages(row.chatId, [
+        for (final id in _imagesIn(yours))
+          if (!kept.contains(id)) id,
+      ]);
+      return added;
+    });
+  }
+
+  /// Takes back your [entry] on [row], a note or an answer that waits to
+  /// be sent with its page's notes (S81, S136): a delete in its thread,
+  /// which every device's [get] streams take, and its images gone.
+  Future<void> _takeBack(Decision row, Map<String, Object?> entry) async {
+    await _addToThread(row, {'kind': 'delete', 'deletes': entry['id']});
+    _dropImages(row.chatId, _imagesIn(entry));
+    _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
+  }
+
+  /// Your answer in [thread] that waits with [row]'s page's notes (S136),
+  /// one you took back aside; null for none.
+  Map<String, Object?>? _waitingAnswerIn(
+    Decision row,
+    List<Map<String, Object?>> thread,
+  ) {
+    final gone = _deletedIn(thread);
+    return thread
+        .where(
+          (entry) =>
+              entry['kind'] == 'answer' &&
+              !gone.contains(entry['id']) &&
+              pages._questionWaits(row, _numberOf(entry['id'])),
+        )
+        .lastOrNull;
+  }
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, as
   /// the app does once it shows you the decision, and with [version], the
@@ -1993,7 +2114,12 @@ final class DecisionService {
   /// sent with their page's notes (S81).
   static Set<String> _deletedIn(List<Map<String, Object?>> thread) => {
     for (final entry in thread)
-      if (entry case {'kind': 'delete', 'deletes': final String id}) id,
+      // An answer that replaced yours that waited takes it with it (S136).
+      if (entry case {
+        'kind': 'delete' || 'answer',
+        'deletes': final String id,
+      })
+        id,
   };
 
   /// The sends in [thread], a decision's or a page's (S81): each the
@@ -2064,10 +2190,11 @@ final class DecisionService {
   }
 
   /// Lets go of what waits of your notes on [question], a page's question
-  /// whose page's notes went together (S81): a send entry in its thread at
-  /// this time and their lines in the chat at it, when some waited; then
-  /// its sentUpTo moved to [upTo], which tells every device whom it waits
-  /// on now. Returns whether any waited.
+  /// whose page's notes went together (S81), and of your answer that
+  /// waits with them (S136): a send entry in its thread at this time and
+  /// their lines in the chat at it, when some waited; then its sentUpTo
+  /// moved to [upTo], which tells every device whom it waits on now.
+  /// Returns whether any waited.
   Future<bool> _sendNotesOf(Decision question, int upTo) async {
     final from = question.sentUpTo > question.watchedUpTo
         ? question.sentUpTo
@@ -2083,7 +2210,10 @@ final class DecisionService {
       final thread = await _threadOf(question);
       final gone = _deletedIn(thread);
       for (final entry in thread) {
-        if (entry['kind'] != 'note' || gone.contains(entry['id'])) continue;
+        if ((entry['kind'] != 'note' && entry['kind'] != 'answer') ||
+            gone.contains(entry['id'])) {
+          continue;
+        }
         final number = _numberOf(entry['id']);
         if (number <= from || number > last) continue;
         if (_lineOf(question, _entryOf(entry), at: sent.at) case final line?) {
@@ -2399,7 +2529,11 @@ final class DecisionService {
   /// note its thread starts with ([Decision.fromNote]) came before it
   /// opened. A note that waits with its page's, or that you deleted, counts
   /// for nothing: its agent hasn't had it; one that waited counts where its
-  /// send stands, as its agent got it (S81).
+  /// send stands, as its agent got it (S81). Your answer that waits with
+  /// them (S136) stands until it's sent, whatever came before it: answered,
+  /// on no one, since what waits is your Send; once sent, it counts where
+  /// its send stands too, so a reply its agent gave meanwhile to an earlier
+  /// note leaves it.
   ({DecisionWaitsOn? waitsOn, DateTime? waitsSince, List<String>? answered})
   _turnIn(Decision row, List<Map<String, Object?>> thread) {
     if (row.state == DecisionState.settled ||
@@ -2410,8 +2544,18 @@ final class DecisionService {
     var waitsOn = DecisionWaitsOn.you;
     var waitsSince = row.openedAt?.toUtc();
     List<String>? answered;
+    List<String>? waiting;
     final gone = _deletedIn(thread);
     final sends = _sendsIn(thread);
+    // Your answers by number, those you took back aside.
+    final answers = {
+      for (final entry in thread)
+        if (entry case {
+          'kind': 'answer',
+          'id': final String id,
+        } when !gone.contains(id))
+          _numberOf(id): (entry['options'] as List).cast<String>(),
+    };
     for (final entry in thread) {
       if (gone.contains(entry['id'])) continue;
       switch (entry['kind']) {
@@ -2424,6 +2568,11 @@ final class DecisionService {
           }
           waitsOn = DecisionWaitsOn.you;
           answered = null;
+        case 'answer' when pages._questionWaits(row, _numberOf(entry['id'])):
+          waiting = (entry['options'] as List).cast<String>();
+        // One that waited counts where its send stands (S136).
+        case 'answer' when _sentAt(sends, _numberOf(entry['id'])) != null:
+          break;
         case 'answer':
           waitsOn = DecisionWaitsOn.agent;
           waitsSince = null;
@@ -2436,11 +2585,21 @@ final class DecisionService {
                 !pages._questionWaits(row, _numberOf(entry['id'])):
           waitsOn = DecisionWaitsOn.agent;
           waitsSince = null;
-        // A send holds at least one of your notes, its latest.
+        // A send holds at least one of your notes, its latest, and the
+        // answer that waited with them, if any (S136).
         case 'send':
           waitsOn = DecisionWaitsOn.agent;
           waitsSince = null;
+          if (entry case {'from': final int from, 'upTo': final int upTo}) {
+            for (final MapEntry(key: number, value: options)
+                in answers.entries) {
+              if (number > from && number <= upTo) answered = options;
+            }
+          }
       }
+    }
+    if (waiting != null) {
+      return (waitsOn: null, waitsSince: null, answered: waiting);
     }
     return (waitsOn: waitsOn, waitsSince: waitsSince, answered: answered);
   }
@@ -2461,14 +2620,44 @@ final class DecisionService {
     return last + 1;
   }
 
-  /// [row]'s thread, `thread.jsonl`: its entries in order.
-  Future<List<Map<String, Object?>>> _threadOf(Decision row) =>
-      ThreadFile('$directory/${row.folder}/thread.jsonl').read();
+  /// [row]'s thread, `thread.jsonl`: its entries in order, each of your
+  /// notes as your last edit of it left it (S136, [_edited]).
+  Future<List<Map<String, Object?>>> _threadOf(Decision row) async => _edited(
+    await ThreadFile('$directory/${row.folder}/thread.jsonl').read(),
+  );
+
+  /// [thread], a decision's or a page's, with each of your notes and
+  /// writes as your last edit of it left it (S136): the edit's words and
+  /// images in place of its own, the edit kept where it came. A thread with
+  /// no edit is [thread] itself.
+  static List<Map<String, Object?>> _edited(
+    List<Map<String, Object?>> thread,
+  ) {
+    if (!thread.any((entry) => entry['kind'] == 'edit')) return thread;
+    final edited = [...thread];
+    final at = <String, int>{};
+    for (final (index, entry) in thread.indexed) {
+      if (entry case {'kind': 'edit', 'edits': final String id}) {
+        final target = at[id];
+        if (target == null) continue;
+        edited[target] = {
+          for (final MapEntry(:key, :value) in edited[target].entries)
+            if (key != 'text' && key != 'images') key: value,
+          'text': entry['text'],
+          if (entry['images'] case final List images when images.isNotEmpty)
+            'images': images,
+        };
+      } else if (entry['id'] case final String id) {
+        at[id] = index;
+      }
+    }
+    return edited;
+  }
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
-  /// written whole, then tells [get]'s streams, and for a note that doesn't
-  /// wait to be sent with its page's notes (S81), or an answer, the watches
-  /// of [row]'s chat. Returns the entry.
+  /// written whole, then tells [get]'s streams, and for a note or an
+  /// answer that doesn't wait to be sent with its page's notes (S81,
+  /// S136), the watches of [row]'s chat. Returns the entry.
   Future<DecisionEntry> _addToThread(
     Decision row,
     Map<String, Object?> entry,
@@ -2481,9 +2670,11 @@ final class DecisionService {
       row,
       DecisionViewEvent(kind: DecisionViewEventKind.entry, entry: added),
     );
-    // A note that waits comes into the chat only once it's sent (S81).
+    // A note or an answer that waits comes into the chat only once it's
+    // sent (S81, S136).
     final waits =
-        added.kind == DecisionEntryKind.note &&
+        (added.kind == DecisionEntryKind.note ||
+            added.kind == DecisionEntryKind.answer) &&
         pages._questionWaits(row, _numberOf(added.id));
     if (!waits) {
       if (_lineOf(row, added) case final line?) _tellChat(row, line);
@@ -2571,6 +2762,7 @@ final class DecisionService {
     block: line['block'] as String?,
     replyTo: line['replyTo'] as String?,
     deletes: line['deletes'] as String?,
+    edits: line['edits'] as String?,
     calls: line['calls'] as bool?,
     commits: (line['commits'] as List?)?.cast<String>(),
   );

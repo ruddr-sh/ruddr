@@ -1196,14 +1196,19 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// Your answer to decision [decisionId]: [options] of [version], the
   /// version you saw, with [note] or none, and its [images], kept as a
   /// note's are (S84). Returns its entry. One that is answered takes no
-  /// other answer until its agent replies. An agent's process is refused
-  /// (§20, Only the app speaks for you).
+  /// other answer until its agent replies. With [withNotes], as the app
+  /// answers on a page (S136), a page's question whose page's notes go
+  /// together keeps it with them until Send notes, another answer replacing
+  /// it meanwhile; an app built before it calls without, and its answer
+  /// goes at once. An agent's process is refused (§20, Only the app speaks
+  /// for you).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,
     int version,
     List<String> options,
     String? note, {
     List<_invvmr0o.ChatImage>? images,
+    bool? withNotes,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'answer',
@@ -1213,12 +1218,14 @@ class EndpointDecisions extends _isc.EndpointRef {
       'options': options,
       'note': note,
       'images': images,
+      'withNotes': withNotes,
     },
   );
 
   /// Deletes your [note], as `n3`, on decision [decisionId], a page's
-  /// question, while it waits to be sent with its page's notes (S81). An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// question, while it waits to be sent with its page's notes (S81), or
+  /// your answer while it waits with them (S136). An agent's process is
+  /// refused (§20, Only the app speaks for you).
   _ida.Future<void> delete(
     int decisionId,
     String note,
@@ -1228,6 +1235,27 @@ class EndpointDecisions extends _isc.EndpointRef {
     {
       'decisionId': decisionId,
       'note': note,
+    },
+  );
+
+  /// Edits your [note], as `n3`, on decision [decisionId], a page's
+  /// question, while it waits to be sent with its page's notes (S136): its
+  /// words [text] and its [images] in place of the note's. Returns the
+  /// edit's entry. An agent's process is refused (§20, Only the app speaks
+  /// for you).
+  _ida.Future<_ieyncbfw.DecisionEntry> edit(
+    int decisionId,
+    String note,
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
+    'decisions',
+    'edit',
+    {
+      'decisionId': decisionId,
+      'note': note,
+      'text': text,
+      'images': images,
     },
   );
 
@@ -1731,6 +1759,26 @@ class EndpointPages extends _isc.EndpointRef {
     {
       'pageId': pageId,
       'note': note,
+    },
+  );
+
+  /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
+  /// while it waits to be sent (S136): its words [text] and its [images]
+  /// in place of the ones it had. Returns the edit's entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<_ie1o6zhp.PageEntry> edit(
+    int pageId,
+    String note,
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'pages',
+    'edit',
+    {
+      'pageId': pageId,
+      'note': note,
+      'text': text,
+      'images': images,
     },
   );
 

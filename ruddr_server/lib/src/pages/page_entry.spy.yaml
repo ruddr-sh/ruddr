@@ -13,6 +13,9 @@ fields:
   note: String?
   ### A delete's: the id of the note or write it deletes (S81).
   deletes: String?
+  ### An edit's (S136): the id of the note or write it edits, whose words
+  ### and images it replaces with its [text] and [images] while it waits.
+  edits: String?
   ### A note's version: the one you saw when you wrote it. A version's:
   ### its number.
   version: int?

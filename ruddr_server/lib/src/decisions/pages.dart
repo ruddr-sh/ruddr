@@ -1087,6 +1087,63 @@ final class PageService {
     _lastYours[row.id!] = _lastYoursIn(after);
   });
 
+  /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
+  /// while it waits to be sent (S136): [text] and [images] in place of its
+  /// words and images, an entry of its note's thread that every device's
+  /// [get] streams take. Its agent and its chat get it as edited once it's
+  /// sent, never its earlier words; its earlier images go (S84). Returns
+  /// the entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page, or no such note
+  /// or write of yours on it; `invalid` for blank [text] with no image, an
+  /// image refused, or one that doesn't wait.
+  Future<PageEntry> edit(
+    int pageId,
+    String note,
+    String text, {
+    List<ChatImage> images = const [],
+  }) async {
+    final words = text.trim();
+    if (words.isEmpty && images.isEmpty) {
+      throw DecisionService._invalid('an edit needs its text');
+    }
+    _decisions._checkImages(images);
+    return _decisions._write(() async {
+      final row = await _pageById(pageId);
+      final thread = await _threadOf(row);
+      final gone = _deletedIn(thread);
+      final yours = thread
+          .where(
+            (entry) =>
+                entry['id'] == note &&
+                (entry['kind'] == 'note' || entry['kind'] == 'write') &&
+                !gone.contains(note),
+          )
+          .firstOrNull;
+      if (yours == null) {
+        throw DecisionService._notFound('${row.topic} has no note $note');
+      }
+      if (!_waits(row, _numberOf(note))) {
+        throw DecisionService._invalid(
+          '${row.topic}/$note went to its agent: only one that waits is '
+          'edited',
+        );
+      }
+      final added = await _addWithImages(row, images, {
+        'kind': 'edit',
+        'note': yours['kind'] == 'note' ? note : yours['note'],
+        'edits': note,
+        'text': words,
+      });
+      final kept = added.images ?? const <String>[];
+      _decisions._dropImages(row.chatId, [
+        for (final id in DecisionService._imagesIn(yours))
+          if (!kept.contains(id)) id,
+      ]);
+      return added;
+    });
+  }
+
   /// Lets go of what waits of your notes on [row] and its questions, with
   /// [notes], their new way, when given: on a page whose notes went
   /// together, a send entry in each thread that held some, at this time,
@@ -1677,9 +1734,12 @@ final class PageService {
     if (!_views.isClosed) _views.add((pageId: row.id!, event: event));
   }
 
-  /// [row]'s thread, its lines in order; none before its first.
-  Future<List<Map<String, Object?>>> _threadOf(Page row) =>
-      ThreadFile('$_directory/${row.folder}/thread.jsonl').read();
+  /// [row]'s thread, its lines in order, each of your notes and writes as
+  /// your last edit of it left it (S136); none before its first.
+  Future<List<Map<String, Object?>>> _threadOf(Page row) async =>
+      DecisionService._edited(
+        await ThreadFile('$_directory/${row.folder}/thread.jsonl').read(),
+      );
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
   /// written whole, then tells [get]'s streams, and for your note or write
@@ -1731,6 +1791,7 @@ final class PageService {
     at: DateTime.parse(line['at'] as String),
     note: line['note'] as String?,
     deletes: line['deletes'] as String?,
+    edits: line['edits'] as String?,
     version: line['version'] as int?,
     path: line['path'] as String?,
     element: line['element'] as String?,

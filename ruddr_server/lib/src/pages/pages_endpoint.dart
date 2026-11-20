@@ -179,6 +179,26 @@ class PagesEndpoint extends Endpoint {
     await RuddrServices.pages.delete(pageId, note);
   }
 
+  /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
+  /// while it waits to be sent (S136): its words [text] and its [images]
+  /// in place of the ones it had. Returns the edit's entry. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<PageEntry> edit(
+    Session session,
+    int pageId,
+    String note,
+    String text, {
+    List<ChatImage>? images,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.pages.edit(
+      pageId,
+      note,
+      text,
+      images: images ?? const [],
+    );
+  }
+
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at, keeps the newest you have, never
   /// moved back.

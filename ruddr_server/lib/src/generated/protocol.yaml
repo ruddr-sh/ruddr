@@ -74,6 +74,7 @@ decisions:
   - note:
   - answer:
   - delete:
+  - edit:
   - seen:
 files:
   - worktrees:
@@ -105,6 +106,7 @@ pages:
   - setNotes:
   - sendNotes:
   - delete:
+  - edit:
   - seen:
   - read:
 notes:

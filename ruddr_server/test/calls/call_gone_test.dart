@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
+import '../decisions/support/decision_world.dart' show writeIn;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -705,6 +706,74 @@ void main() {
             await world.made();
 
             expect(world.gones, isEmpty);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator\'s page on "design", its notes set together, with its waiting question design/p1 "Where does Try it open?" on its #d-card that called, its push reaching the devices 3 and 5,',
+      () {
+        late CallWorld world;
+        late Teammate caller;
+        late int questionId;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          world.reaches = [3, 5];
+          final repository = await gitRepository(name: 'app');
+          caller = await world.decisions.coordinatorInRepository(repository);
+          await world.statusOf(caller.agent, 'working');
+          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          await world.decisions.pages.open(
+            caller.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          final pageId = (await world.decisions.pageRowsOf(caller)).single.id!;
+          await world.decisions.pages.setNotes(pageId, PageNotes.together);
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'design',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Where does Try it open?\n## A. An overlay\n## B. The App tab',
+            pageAt: '#d-card',
+          );
+          questionId = (await world.decisions.rowsOf(caller)).single.id!;
+          await world.endTurnOf(caller.agent);
+          await world.made();
+        });
+
+        test(
+          'when you answer A on p1 with the page\'s notes, which leaves it waiting on your Send, '
+          'then one gone goes to the devices 3 and 5, naming the question.',
+          () async {
+            await world.decisions.decisions.answer(
+              questionId,
+              version: 1,
+              options: ['A'],
+              withNotes: true,
+            );
+            await world.made();
+
+            expect(
+              [
+                for (final gone in world.gones) [gone.data, gone.to],
+              ],
+              [
+                [
+                  (
+                    type: CallType.decision,
+                    chatId: caller.chatId,
+                    decisionId: questionId,
+                    approvalId: null,
+                  ),
+                  [3, 5],
+                ],
+              ],
+            );
           },
         );
       },

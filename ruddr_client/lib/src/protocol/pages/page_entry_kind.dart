@@ -79,6 +79,11 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// read-only to you, resolved once a later round's findings come or
   /// the unit passes.
   finding,
+
+  /// Your edit of a note or a write of yours while it waits to be sent
+  /// (S136), in its note's thread: its words and images, in place of the
+  /// ones it had. Its agent gets it as edited, never its earlier words.
+  edit,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -111,6 +116,8 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.folder;
       case 'finding':
         return PageEntryKind.finding;
+      case 'edit':
+        return PageEntryKind.edit;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

@@ -24,6 +24,7 @@ abstract class PageEntry
     required this.at,
     this.note,
     this.deletes,
+    this.edits,
     this.version,
     this.path,
     this.element,
@@ -47,6 +48,7 @@ abstract class PageEntry
     required DateTime at,
     String? note,
     String? deletes,
+    String? edits,
     int? version,
     String? path,
     String? element,
@@ -73,6 +75,7 @@ abstract class PageEntry
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       note: jsonSerialization['note'] as String?,
       deletes: jsonSerialization['deletes'] as String?,
+      edits: jsonSerialization['edits'] as String?,
       version: jsonSerialization['version'] as int?,
       path: jsonSerialization['path'] as String?,
       element: jsonSerialization['element'] as String?,
@@ -124,6 +127,10 @@ abstract class PageEntry
 
   /// A delete's: the id of the note or write it deletes (S81).
   String? deletes;
+
+  /// An edit's (S136): the id of the note or write it edits, whose words
+  /// and images it replaces with its [text] and [images] while it waits.
+  String? edits;
 
   /// A note's version: the one you saw when you wrote it. A version's:
   /// its number.
@@ -198,6 +205,7 @@ abstract class PageEntry
     DateTime? at,
     String? note,
     String? deletes,
+    String? edits,
     int? version,
     String? path,
     String? element,
@@ -223,6 +231,7 @@ abstract class PageEntry
       'at': at.toJson(),
       if (note != null) 'note': note,
       if (deletes != null) 'deletes': deletes,
+      if (edits != null) 'edits': edits,
       if (version != null) 'version': version,
       if (path != null) 'path': path,
       if (element != null) 'element': element,
@@ -250,6 +259,7 @@ abstract class PageEntry
       'at': at.toJson(),
       if (note != null) 'note': note,
       if (deletes != null) 'deletes': deletes,
+      if (edits != null) 'edits': edits,
       if (version != null) 'version': version,
       if (path != null) 'path': path,
       if (element != null) 'element': element,
@@ -283,6 +293,7 @@ class _PageEntryImpl extends PageEntry {
     required DateTime at,
     String? note,
     String? deletes,
+    String? edits,
     int? version,
     String? path,
     String? element,
@@ -304,6 +315,7 @@ class _PageEntryImpl extends PageEntry {
          at: at,
          note: note,
          deletes: deletes,
+         edits: edits,
          version: version,
          path: path,
          element: element,
@@ -331,6 +343,7 @@ class _PageEntryImpl extends PageEntry {
     DateTime? at,
     Object? note = _Undefined,
     Object? deletes = _Undefined,
+    Object? edits = _Undefined,
     Object? version = _Undefined,
     Object? path = _Undefined,
     Object? element = _Undefined,
@@ -353,6 +366,7 @@ class _PageEntryImpl extends PageEntry {
       at: at ?? this.at,
       note: note is String? ? note : this.note,
       deletes: deletes is String? ? deletes : this.deletes,
+      edits: edits is String? ? edits : this.edits,
       version: version is int? ? version : this.version,
       path: path is String? ? path : this.path,
       element: element is String? ? element : this.element,

@@ -55,4 +55,8 @@ values:
   ### read-only to you, resolved once a later round's findings come or
   ### the unit passes.
   - finding
+  ### Your edit of a note or a write of yours while it waits to be sent
+  ### (S136), in its note's thread: its words and images, in place of the
+  ### ones it had. Its agent gets it as edited, never its earlier words.
+  - edit
   - unknown

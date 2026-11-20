@@ -217,8 +217,12 @@ class DecisionsEndpoint extends Endpoint {
   /// Your answer to decision [decisionId]: [options] of [version], the
   /// version you saw, with [note] or none, and its [images], kept as a
   /// note's are (S84). Returns its entry. One that is answered takes no
-  /// other answer until its agent replies. An agent's process is refused
-  /// (§20, Only the app speaks for you).
+  /// other answer until its agent replies. With [withNotes], as the app
+  /// answers on a page (S136), a page's question whose page's notes go
+  /// together keeps it with them until Send notes, another answer replacing
+  /// it meanwhile; an app built before it calls without, and its answer
+  /// goes at once. An agent's process is refused (§20, Only the app speaks
+  /// for you).
   Future<DecisionEntry> answer(
     Session session,
     int decisionId,
@@ -226,6 +230,7 @@ class DecisionsEndpoint extends Endpoint {
     List<String> options,
     String? note, {
     List<ChatImage>? images,
+    bool? withNotes,
   }) async {
     await RuddrServices.ownerVoice.check(session);
     return RuddrServices.decisions.answer(
@@ -234,15 +239,38 @@ class DecisionsEndpoint extends Endpoint {
       options: options,
       note: note,
       images: images ?? const [],
+      withNotes: withNotes ?? false,
     );
   }
 
   /// Deletes your [note], as `n3`, on decision [decisionId], a page's
-  /// question, while it waits to be sent with its page's notes (S81). An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// question, while it waits to be sent with its page's notes (S81), or
+  /// your answer while it waits with them (S136). An agent's process is
+  /// refused (§20, Only the app speaks for you).
   Future<void> delete(Session session, int decisionId, String note) async {
     await RuddrServices.ownerVoice.check(session);
     await RuddrServices.decisions.delete(decisionId, note);
+  }
+
+  /// Edits your [note], as `n3`, on decision [decisionId], a page's
+  /// question, while it waits to be sent with its page's notes (S136): its
+  /// words [text] and its [images] in place of the note's. Returns the
+  /// edit's entry. An agent's process is refused (§20, Only the app speaks
+  /// for you).
+  Future<DecisionEntry> edit(
+    Session session,
+    int decisionId,
+    String note,
+    String text, {
+    List<ChatImage>? images,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.decisions.edit(
+      decisionId,
+      note,
+      text: text,
+      images: images ?? const [],
+    );
   }
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and

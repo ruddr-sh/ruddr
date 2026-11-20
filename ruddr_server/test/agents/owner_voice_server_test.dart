@@ -15,7 +15,7 @@ import '../server_start_test.dart' show StartedServer;
 /// decision has, as an agent's own script would on the app's client: a
 /// message, keys, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
-/// waiting one's delete (S81), a question on the state, a new project and
+/// waiting one's delete (S81) and edit (S136), a question on the state, a new project and
 /// a project's colour (S106). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
@@ -74,12 +74,20 @@ Future<void> main(List<String> args) async {
     await call('pages.sendNotes', () => client.pages.sendNotes(999999));
     await call('pages.delete', () => client.pages.delete(999999, 'n1'));
     await call(
+      'pages.edit',
+      () => client.pages.edit(999999, 'n1', 'Hi'),
+    );
+    await call(
       'pages.resolveNote',
       () => client.pages.resolveNote(999999, 'n1'),
     );
     await call(
       'decisions.delete',
       () => client.decisions.delete(999999, 'n1'),
+    );
+    await call(
+      'decisions.edit',
+      () => client.decisions.edit(999999, 'n1', 'Hi'),
     );
     await call('chats.seen', () => client.chats.seen(999999));
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
@@ -123,8 +131,10 @@ const spoken = [
   'pages.setNotes',
   'pages.sendNotes',
   'pages.delete',
+  'pages.edit',
   'pages.resolveNote',
   'decisions.delete',
+  'decisions.edit',
   'chats.seen',
   'state.ask',
   'projects.make',

@@ -1821,6 +1821,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'withNotes': _is.ParameterDescription(
+              name: 'withNotes',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1834,6 +1839,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['options'],
                     params['note'],
                     images: params['images'],
+                    withNotes: params['withNotes'],
                   ),
         ),
         'delete': _is.MethodConnector(
@@ -1859,6 +1865,43 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['decisionId'],
                     params['note'],
+                  ),
+        ),
+        'edit': _is.MethodConnector(
+          name: 'edit',
+          params: {
+            'decisionId': _is.ParameterDescription(
+              name: 'decisionId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['decisions'] as _inug42qn.DecisionsEndpoint).edit(
+                    session,
+                    params['decisionId'],
+                    params['note'],
+                    params['text'],
+                    images: params['images'],
                   ),
         ),
         'seen': _is.MethodConnector(
@@ -2702,6 +2745,42 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['pageId'],
                 params['note'],
+              ),
+        ),
+        'edit': _is.MethodConnector(
+          name: 'edit',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).edit(
+                session,
+                params['pageId'],
+                params['note'],
+                params['text'],
+                images: params['images'],
               ),
         ),
         'seen': _is.MethodConnector(

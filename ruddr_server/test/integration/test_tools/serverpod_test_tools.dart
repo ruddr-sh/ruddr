@@ -2735,6 +2735,7 @@ class _DecisionsEndpoint {
     List<String> options,
     String? note, {
     List<_iq5rt0mt.ChatImage>? images,
+    bool? withNotes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -2753,6 +2754,7 @@ class _DecisionsEndpoint {
             'options': options,
             'note': note,
             'images': images,
+            'withNotes': withNotes,
           }),
           serializationManager: _serializationManager,
         );
@@ -2797,6 +2799,45 @@ class _DecisionsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iclffcjt.DecisionEntry> edit(
+    _ist.TestSessionBuilder sessionBuilder,
+    int decisionId,
+    String note,
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'decisions',
+            method: 'edit',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'decisions',
+          methodName: 'edit',
+          parameters: _ist.testObjectToJson({
+            'decisionId': decisionId,
+            'note': note,
+            'text': text,
+            'images': images,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iclffcjt.DecisionEntry>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -3853,6 +3894,45 @@ class _PagesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> edit(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'edit',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'edit',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+            'text': text,
+            'images': images,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

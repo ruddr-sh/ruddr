@@ -501,8 +501,11 @@ final class CallService {
         row.state == DecisionState.waiting ||
         (row.kind == DecisionKind.check &&
             row.state == DecisionState.notBlocking);
+    // Answered, by your answer that waits with its page's notes too
+    // (S136), it waits on no one of you.
     if (!open ||
         row.waitsOn == DecisionWaitsOn.agent ||
+        row.answered != null ||
         _replied.contains(decisionId)) {
       return null;
     }
@@ -750,7 +753,9 @@ final class CallService {
         decision != null &&
         (decision.state == DecisionState.waiting ||
             decision.state == DecisionState.notBlocking) &&
-        decision.waitsOn != DecisionWaitsOn.agent;
+        decision.waitsOn != DecisionWaitsOn.agent &&
+        // Your answer that waits with its page's notes (S136) answered it.
+        decision.answered == null;
     final row = list.rowOf(call.chatId);
     return switch (call.type) {
       CallType.decision => onYou,

@@ -221,7 +221,8 @@ abstract class Decision
   /// answers on it that may go to its agent, as 3 for n3, as its page's
   /// Send notes, a change of its page's notes or your answer left it:
   /// while its page's notes go together, each of your notes after it that
-  /// its agent wasn't given waits (S81). 0 for none.
+  /// its agent wasn't given waits (S81), and so does your answer given
+  /// with them (S136). 0 for none.
   int sentUpTo;
 
   /// Whether its agent replied in its thread since the app last showed it
@@ -287,7 +288,9 @@ abstract class Decision
 
   /// Whom it waits on, by its thread: you as it opens, and again once its
   /// agent replies; its agent once you answer it or write a note; a
-  /// patch leaves it as it was. Null once it's settled or withdrawn.
+  /// patch leaves it as it was. Null once it's settled or withdrawn, and
+  /// while your answer waits with its page's notes (S136): what waits is
+  /// your Send.
   _ito542ms.DecisionWaitsOn? waitsOn;
 
   /// When it last came to wait on you (S82), in UTC, by its thread as
@@ -297,11 +300,12 @@ abstract class Decision
   /// for one opened before [openedAt] was kept.
   DateTime? waitsSince;
 
-  /// While it waits on its agent with your answer: the options you
-  /// picked, in your order, as the latest version names them; none for a
-  /// check's Done, or for several choices answered with none. Null while
-  /// it waits on you, on its agent for a note alone, and once it's
-  /// settled or withdrawn.
+  /// While it waits on its agent with your answer, or your answer waits
+  /// with its page's notes (S136): the options you picked, in your
+  /// order, as the latest version names them; none for a check's Done,
+  /// or for several choices answered with none. Null while it waits on
+  /// you, on its agent for a note alone, and once it's settled or
+  /// withdrawn.
   List<_icqj2dl3.TitledOption>? answered;
 
   @override
@@ -849,7 +853,8 @@ class DecisionTable extends _is.Table<int?> {
   /// answers on it that may go to its agent, as 3 for n3, as its page's
   /// Send notes, a change of its page's notes or your answer left it:
   /// while its page's notes go together, each of your notes after it that
-  /// its agent wasn't given waits (S81). 0 for none.
+  /// its agent wasn't given waits (S81), and so does your answer given
+  /// with them (S136). 0 for none.
   late final _is.ColumnInt sentUpTo;
 
   /// Whether its agent replied in its thread since the app last showed it

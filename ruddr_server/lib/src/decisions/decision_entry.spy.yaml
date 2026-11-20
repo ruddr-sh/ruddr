@@ -46,8 +46,13 @@ fields:
   block: String?
   ### A reply's note or answer, by its id.
   replyTo: String?
-  ### A delete's: the id of the note it deletes (S81).
+  ### A delete's: the id of the note or the answer it deletes (S81,
+  ### S136). An answer's that replaced yours that waited (S136): that
+  ### answer's id, gone with it in the one entry.
   deletes: String?
+  ### An edit's (S136): the id of the note it edits, whose words and
+  ### images it replaces with its [text] and [images] while it waits.
+  edits: String?
   ### Whether a reply calls you: its decision waited for your answer.
   calls: bool?
   ### A link's commits.

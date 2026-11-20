@@ -34,7 +34,8 @@ enum DecisionEntryKind implements _is.SerializableModel {
   link,
 
   /// Your delete of a note of yours on a page's question while it waits
-  /// to be sent (S81): it never reaches its agent.
+  /// to be sent (S81), or of your answer while it waits with them (S136):
+  /// it never reaches its agent.
   delete,
 
   /// On a page's question: your Send notes, the switch to at once, or the
@@ -45,6 +46,11 @@ enum DecisionEntryKind implements _is.SerializableModel {
   /// Its agent's withdraw (S83), with its reason: `ruddr decision
   /// withdraw`, or its page's drop, which gives none.
   withdraw,
+
+  /// Your edit of a note of yours on a page's question while it waits to
+  /// be sent (S136): its words and images, in place of the note's. Its
+  /// agent gets the note as edited, never its earlier words.
+  edit,
   unknown;
 
   static DecisionEntryKind fromJson(String name) {
@@ -67,6 +73,8 @@ enum DecisionEntryKind implements _is.SerializableModel {
         return DecisionEntryKind.send;
       case 'withdraw':
         return DecisionEntryKind.withdraw;
+      case 'edit':
+        return DecisionEntryKind.edit;
       case 'unknown':
         return DecisionEntryKind.unknown;
       default:
