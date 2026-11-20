@@ -37,6 +37,7 @@ final class FilesService {
     required this.threads,
     this.languages = Languages.none,
     this.chatWork,
+    this.wslDistro,
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
     Timer Function(Duration after, void Function() then)? timer,
@@ -59,6 +60,10 @@ final class FilesService {
   /// Each chat's work, as its transcripts tell it (S130): who works in a
   /// worktree, and whose agent last wrote there.
   final Future<ChatWork> Function(int chatId)? chatWork;
+
+  /// The WSL distro the server runs in, as its start found it, named with
+  /// each file for Open in VS Code on Windows (S141); null outside WSL.
+  final String? wslDistro;
 
   /// How long a worktree's servers run with nothing asked of them.
   final Duration quiet;
@@ -200,6 +205,7 @@ final class FilesService {
       worktree: top,
       path: local,
       full: '$top/$local',
+      wslDistro: wslDistro,
       size: read.size,
       text: text,
       language: language?.id,

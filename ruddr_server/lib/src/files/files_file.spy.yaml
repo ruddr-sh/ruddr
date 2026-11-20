@@ -8,6 +8,11 @@ fields:
   path: String
   ### Its full path, for Open in VS Code, at a line the app picks.
   full: String
+  ### The WSL distro the server runs in, so that Open in VS Code on
+  ### Windows reaches [full] there, as
+  ### `vscode://vscode-remote/wsl+<distro><full>:<line>` (S141); null
+  ### outside WSL.
+  wslDistro: String?
   ### Its size, in bytes.
   size: int
   ### Its text; null for a binary file, one holding a NUL byte in its

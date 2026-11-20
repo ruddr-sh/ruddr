@@ -43,10 +43,12 @@ final class FilesWorld {
   /// What Files logged.
   final logLines = <String>[];
 
-  /// Starts the services on a new fake core, a file read in [languages].
+  /// Starts the services on a new fake core, a file read in [languages],
+  /// on a server in WSL's distro [wslDistro], or outside WSL without one.
   static Future<FilesWorld> start(
     TestSessionBuilder sessionBuilder, {
     Languages languages = Languages.none,
+    String? wslDistro,
   }) async {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
@@ -85,6 +87,7 @@ final class FilesWorld {
       threads: threads!,
       languages: languages,
       chatWork: chats.transcripts.work,
+      wslDistro: wslDistro,
       git: ReviewGit(environment: scratchGit),
       timer: timers.create,
       log: (line) => world.logLines.add(line),

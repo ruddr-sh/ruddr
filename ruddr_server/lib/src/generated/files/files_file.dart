@@ -23,6 +23,7 @@ abstract class FilesFile
     required this.worktree,
     required this.path,
     required this.full,
+    this.wslDistro,
     required this.size,
     this.text,
     this.language,
@@ -33,6 +34,7 @@ abstract class FilesFile
     required String worktree,
     required String path,
     required String full,
+    String? wslDistro,
     required int size,
     String? text,
     String? language,
@@ -44,6 +46,7 @@ abstract class FilesFile
       worktree: jsonSerialization['worktree'] as String,
       path: jsonSerialization['path'] as String,
       full: jsonSerialization['full'] as String,
+      wslDistro: jsonSerialization['wslDistro'] as String?,
       size: jsonSerialization['size'] as int,
       text: jsonSerialization['text'] as String?,
       language: jsonSerialization['language'] as String?,
@@ -60,6 +63,12 @@ abstract class FilesFile
 
   /// Its full path, for Open in VS Code, at a line the app picks.
   String full;
+
+  /// The WSL distro the server runs in, so that Open in VS Code on
+  /// Windows reaches [full] there, as
+  /// `vscode://vscode-remote/wsl+<distro><full>:<line>` (S141); null
+  /// outside WSL.
+  String? wslDistro;
 
   /// Its size, in bytes.
   int size;
@@ -82,6 +91,7 @@ abstract class FilesFile
     String? worktree,
     String? path,
     String? full,
+    String? wslDistro,
     int? size,
     String? text,
     String? language,
@@ -94,6 +104,7 @@ abstract class FilesFile
       'worktree': worktree,
       'path': path,
       'full': full,
+      if (wslDistro != null) 'wslDistro': wslDistro,
       'size': size,
       if (text != null) 'text': text,
       if (language != null) 'language': language,
@@ -108,6 +119,7 @@ abstract class FilesFile
       'worktree': worktree,
       'path': path,
       'full': full,
+      if (wslDistro != null) 'wslDistro': wslDistro,
       'size': size,
       if (text != null) 'text': text,
       if (language != null) 'language': language,
@@ -128,6 +140,7 @@ class _FilesFileImpl extends FilesFile {
     required String worktree,
     required String path,
     required String full,
+    String? wslDistro,
     required int size,
     String? text,
     String? language,
@@ -136,6 +149,7 @@ class _FilesFileImpl extends FilesFile {
          worktree: worktree,
          path: path,
          full: full,
+         wslDistro: wslDistro,
          size: size,
          text: text,
          language: language,
@@ -150,6 +164,7 @@ class _FilesFileImpl extends FilesFile {
     String? worktree,
     String? path,
     String? full,
+    Object? wslDistro = _Undefined,
     int? size,
     Object? text = _Undefined,
     Object? language = _Undefined,
@@ -159,6 +174,7 @@ class _FilesFileImpl extends FilesFile {
       worktree: worktree ?? this.worktree,
       path: path ?? this.path,
       full: full ?? this.full,
+      wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
       size: size ?? this.size,
       text: text is String? ? text : this.text,
       language: language is String? ? language : this.language,

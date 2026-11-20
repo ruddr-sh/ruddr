@@ -170,12 +170,11 @@ $out.Flush()
     return '\$distro = $name\n$script';
   }
 
-  /// The PowerShell loop's command line, or null on a machine without
-  /// Windows' PowerShell. Its distro's name is read once, here
-  /// ([distroName]).
-  static List<String>? defaultLoop() {
+  /// The PowerShell loop's command line, for WSL's distro [distro], as the
+  /// server's start found it once (S141, `WslDistro`), or null on a
+  /// machine without Windows' PowerShell.
+  static List<String>? defaultLoop({String? distro}) {
     if (!File(powershell).existsSync()) return null;
-    final distro = distroName(Platform.environment, _windowsRoot);
     return [
       powershell,
       '-NoProfile',
@@ -188,38 +187,6 @@ $out.Flush()
         ],
       ]),
     ];
-  }
-
-  /// WSL's distro's name: `WSL_DISTRO_NAME` in [environment] when set;
-  /// else the one [windowsRoot] gives, `wslpath -w /`'s
-  /// `\\wsl.localhost\<name>\`, or older WSL's `\\wsl$\<name>\`; null
-  /// for neither. A service's environment has no `WSL_DISTRO_NAME`.
-  static String? distroName(
-    Map<String, String> environment,
-    String? Function() windowsRoot,
-  ) {
-    final named = environment['WSL_DISTRO_NAME'];
-    if (named != null && named.isNotEmpty) return named;
-    final root = windowsRoot();
-    if (root == null) return null;
-    return _distroRoot.firstMatch(root.trim())?.group(1);
-  }
-
-  /// A distro's root as Windows names it, `\\wsl.localhost\<name>\` or
-  /// `\\wsl$\<name>\`.
-  static final _distroRoot = RegExp(
-    r'^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\?$',
-    caseSensitive: false,
-  );
-
-  /// `wslpath -w /`: WSL's root as Windows names it; null without it.
-  static String? _windowsRoot() {
-    try {
-      final result = Process.runSync('wslpath', ['-w', '/']);
-      return result.exitCode == 0 ? '${result.stdout}' : null;
-    } on ProcessException {
-      return null;
-    }
   }
 
   final _changes = StreamController<MachineEvent>.broadcast();

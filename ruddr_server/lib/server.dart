@@ -43,6 +43,7 @@ import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/machine_service.dart';
+import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
@@ -290,12 +291,15 @@ Future<Serverpod> run(List<String> args) async {
     rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
     log: (message) => stderr.writeln('state: $message'),
   );
+  // The WSL distro the server runs in, found once (S141): the loop below
+  // finds WSL's disk image by it, and Files names it for Open in VS Code.
+  final wslDistro = WslDistro.find(environment);
   // Windows' figures from its own PowerShell, WSL's, and each vendor's
   // windows: Claude's from its status line's label, Codex's from its
   // rollouts, read only (§23).
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
-    loop: MachineService.defaultLoop(),
+    loop: MachineService.defaultLoop(distro: wslDistro),
     codexSessions: home == null
         ? null
         : '${environment['CODEX_HOME'] ?? '$home/.codex'}/sessions',
@@ -391,13 +395,15 @@ Future<Serverpod> run(List<String> args) async {
   );
   // Files reads the projects' repositories as they stand, in the
   // decisions' languages, who works where from the chats' work, and its
-  // notes on lines are threads (S132).
+  // notes on lines are threads (S132). Its files name the WSL distro they
+  // live in (S141).
   RuddrServices.files = FilesService(
     withSession: withSession,
     agents: agents,
     threads: threads,
     languages: decisions.languages,
     chatWork: transcripts.work,
+    wslDistro: wslDistro,
     log: (message) => stderr.writeln('files: $message'),
   );
   RuddrServices.chats = ChatStreams(

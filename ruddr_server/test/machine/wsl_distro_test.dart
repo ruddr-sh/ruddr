@@ -1,0 +1,92 @@
+import 'package:ruddr_server/src/machine/wsl_distro.dart';
+import 'package:test/test.dart';
+
+/// The WSL distro the server runs in, found once at its start (S141): the
+/// machine's loop finds WSL's disk image by it, and Files names it for Open
+/// in VS Code on Windows. `WSL_DISTRO_NAME` names it, which a service's
+/// environment hasn't; else `wslpath -w /`'s root; none is guessed.
+void main() {
+  test(
+    'Given a service\'s environment with no WSL_DISTRO_NAME, and wslpath naming WSL\'s root "\\\\wsl.localhost\\Ubuntu-24.04\\", '
+    'when the server finds its distro, '
+    'then it is "Ubuntu-24.04".',
+    () {
+      final environment = {'HOME': '/home/me'};
+      String? windowsRoot() => '\\\\wsl.localhost\\Ubuntu-24.04\\\n';
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, 'Ubuntu-24.04');
+    },
+  );
+
+  test(
+    'Given a service\'s environment with no WSL_DISTRO_NAME, and an older WSL\'s wslpath naming WSL\'s root "\\\\wsl\$\\Ubuntu\\", '
+    'when the server finds its distro, '
+    'then it is "Ubuntu".',
+    () {
+      final environment = {'HOME': '/home/me'};
+      String? windowsRoot() => '\\\\wsl\$\\Ubuntu\\\n';
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, 'Ubuntu');
+    },
+  );
+
+  test(
+    'Given a service\'s environment with no WSL_DISTRO_NAME, and wslpath answering "C:\\", no distro\'s root, '
+    'when the server finds its distro, '
+    'then there is none: none is guessed.',
+    () {
+      final environment = {'HOME': '/home/me'};
+      String? windowsRoot() => 'C:\\\n';
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, isNull);
+    },
+  );
+
+  test(
+    'Given a service\'s environment with no WSL_DISTRO_NAME, and no wslpath, as outside WSL, '
+    'when the server finds its distro, '
+    'then there is none.',
+    () {
+      final environment = {'HOME': '/home/me'};
+      String? windowsRoot() => null;
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, isNull);
+    },
+  );
+
+  test(
+    'Given a shell\'s environment with WSL_DISTRO_NAME "Debian", and wslpath naming WSL\'s root "\\\\wsl.localhost\\Ubuntu\\", '
+    'when the server finds its distro, '
+    'then it is "Debian", the variable\'s.',
+    () {
+      final environment = {'WSL_DISTRO_NAME': 'Debian'};
+      String? windowsRoot() => '\\\\wsl.localhost\\Ubuntu\\\n';
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, 'Debian');
+    },
+  );
+
+  test(
+    'Given an environment with WSL_DISTRO_NAME empty, and wslpath naming WSL\'s root "\\\\wsl.localhost\\Ubuntu-24.04\\", '
+    'when the server finds its distro, '
+    'then it is "Ubuntu-24.04", wslpath\'s.',
+    () {
+      final environment = {'WSL_DISTRO_NAME': ''};
+      String? windowsRoot() => '\\\\wsl.localhost\\Ubuntu-24.04\\\n';
+
+      final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
+
+      expect(distro, 'Ubuntu-24.04');
+    },
+  );
+}

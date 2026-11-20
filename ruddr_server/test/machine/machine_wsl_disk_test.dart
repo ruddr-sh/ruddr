@@ -12,9 +12,8 @@ import 'support/machine_world.dart';
 /// what its image holds of C:, with each of the PowerShell loop's lines,
 /// and what its disk uses inside, df's Used for `/`, read at most once a
 /// minute, its last reading sent with each line. A source missing leaves
-/// its figure null. The loop finds the image from the distro's name:
-/// `WSL_DISTRO_NAME`, which a service's environment hasn't, else
-/// `wslpath -w /`'s.
+/// its figure null. The loop finds the image from the distro's name, as
+/// the server's start found it (S141; wsl_distro_test.dart).
 void main() {
   group(
     'Given Windows\' loop reading WSL\'s disk image at 486 GiB of C:\'s 930, '
@@ -241,59 +240,4 @@ void main() {
     },
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
-
-  group('Given a service\'s environment, with no WSL_DISTRO_NAME,', () {
-    test(
-      'when wslpath names WSL\'s root "\\\\wsl.localhost\\Ubuntu-24.04\\", '
-      'then the loop looks for the image of "Ubuntu-24.04".',
-      () {
-        final name = MachineService.distroName(
-          {'HOME': '/home/me'},
-          () => '\\\\wsl.localhost\\Ubuntu-24.04\\\n',
-        );
-
-        expect(name, 'Ubuntu-24.04');
-      },
-    );
-
-    test(
-      'when an older WSL\'s wslpath names WSL\'s root "\\\\wsl\$\\Ubuntu\\", '
-      'then the loop looks for the image of "Ubuntu".',
-      () {
-        final name = MachineService.distroName(
-          {'HOME': '/home/me'},
-          () => '\\\\wsl\$\\Ubuntu\\\n',
-        );
-
-        expect(name, 'Ubuntu');
-      },
-    );
-
-    test(
-      'when there is no wslpath, '
-      'then the loop looks for no image.',
-      () {
-        final name = MachineService.distroName({
-          'HOME': '/home/me',
-        }, () => null);
-
-        expect(name, isNull);
-      },
-    );
-  });
-
-  group('Given a shell\'s environment, with WSL_DISTRO_NAME "Debian",', () {
-    test(
-      'when wslpath names WSL\'s root "\\\\wsl.localhost\\Ubuntu\\", '
-      'then the loop looks for the image of "Debian".',
-      () {
-        final name = MachineService.distroName(
-          {'WSL_DISTRO_NAME': 'Debian'},
-          () => '\\\\wsl.localhost\\Ubuntu\\\n',
-        );
-
-        expect(name, 'Debian');
-      },
-    );
-  });
 }
