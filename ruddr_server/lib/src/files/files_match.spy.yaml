@@ -1,0 +1,9 @@
+### A line of a worktree's file holding the words Files' Find looked for
+### (S132), as `git grep` found it.
+class: FilesMatch
+fields:
+  ### Its file, from the worktree's top, and its number there, from 1.
+  path: String
+  line: int
+  ### Its text, cut at 500 characters.
+  text: String

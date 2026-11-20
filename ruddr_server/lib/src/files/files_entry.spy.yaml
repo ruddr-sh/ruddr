@@ -1,0 +1,9 @@
+### What a folder of a worktree holds, as Files' tree lists it (S132): a
+### folder of it, or a file git tracks or doesn't ignore.
+class: FilesEntry
+fields:
+  ### Its own name, and its path from the worktree's top.
+  name: String
+  path: String
+  ### Whether it's a folder, which [FilesService.tree] opens.
+  folder: bool

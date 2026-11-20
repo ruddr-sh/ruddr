@@ -215,6 +215,32 @@ final class ChatWorld {
     await agents.close();
   }
 
+  /// Gives [agent] a record holding [lines], as its SessionStart hook
+  /// labels its session [session], and waits until its chat's transcripts
+  /// hold it (S130): what a chat's review and Files read its work from.
+  /// Returns the record's path, gone after the test or group that made it.
+  Future<String> recordFor(
+    AgentView agent,
+    List<String> lines, {
+    required String session,
+  }) async {
+    final folder = await Directory.systemTemp.createTemp('record.');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/$session.jsonl';
+    await File(path).writeAsString(lines.map((line) => '$line\n').join());
+    await labelSession(agent.id, sessionId: session, path: path);
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (!(await transcripts.transcriptsOf(
+      agent.chatId,
+    )).any((row) => row.path == path)) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('chat ${agent.chatId} never took $session');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return path;
+  }
+
   /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from
   /// [avatarSeed], and waits for it in the fleet.
   Future<AgentView> launch({

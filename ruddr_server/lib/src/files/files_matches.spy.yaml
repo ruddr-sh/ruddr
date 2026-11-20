@@ -1,0 +1,7 @@
+### The lines of a worktree's files holding some words (S132; Files'
+### Find), in its files' order.
+class: FilesMatches
+fields:
+  matches: List<FilesMatch>
+  ### Whether more were found than these.
+  more: bool

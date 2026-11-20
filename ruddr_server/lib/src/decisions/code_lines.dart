@@ -27,6 +27,27 @@ Future<List<DecisionCode>> codeLinesOf(
       ),
 ];
 
+/// [text]'s lines, its last newline ending its last line: a review's
+/// file's, and Files' (S132).
+List<String> linesIn(String text) {
+  final lines = text.split('\n');
+  if (text.endsWith('\n')) lines.removeLast();
+  return lines;
+}
+
+/// The most lines [linesShown] shows.
+const shownLines = 20;
+
+/// [lines], the first numbered [first], as an agent is shown the lines a
+/// note is on, after its words (S115): an empty line, then a line each,
+/// numbered, at most [shownLines], then how many more.
+String linesShown(int first, List<String> lines) => [
+  '',
+  for (final (at, line) in lines.take(shownLines).indexed)
+    '  ${first + at} | $line',
+  if (lines.length > shownLines) '  … ${lines.length - shownLines} more lines',
+].join('\n');
+
 /// A reference's lines: `N`, or `N-M` with a hyphen or an en dash.
 final _range = RegExp(r'^([1-9][0-9]*)(?:[-–]([1-9][0-9]*))?$');
 

@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/projects/folder_work.dart';
 import 'package:ruddr_server/src/projects/project_renames.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -49,6 +50,7 @@ final class RenameWorld {
     this.codexHome,
     this.teamSettings,
     this.events,
+    this.threads,
   );
 
   /// Starts the services, with project [name] made of its folder, `name`
@@ -97,6 +99,17 @@ final class RenameWorld {
       sessionWithin: sessionWithin,
     );
     chats.terminals.outside = outside;
+    // The chats' threads, whose Files' notes move with a rename (S132).
+    final threads = ThreadService(
+      directory: '$root/data',
+      withSession: withSession,
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      team: chats.team,
+      list: chats.list,
+    );
+    await threads.start();
+    addTearDown(threads.close);
     final work = FolderWork();
     final renames = ProjectRenames(
       projects: projects,
@@ -111,6 +124,7 @@ final class RenameWorld {
       ),
       work: work,
       teamSettings: teamSettings,
+      threads: threads,
       environment: scratchGit,
       log: chats.logLines.add,
     );
@@ -131,6 +145,7 @@ final class RenameWorld {
       codexHome,
       teamSettings,
       events,
+      threads,
     );
   }
 
@@ -161,6 +176,9 @@ final class RenameWorld {
 
   /// What the projects' stream told, from the world's start.
   final List<ProjectEvent> events;
+
+  /// The chats' threads (S94), Files' notes on lines among them (S132).
+  final ThreadService threads;
 
   /// Claude's folder for [path], under its home's `projects/`.
   String claudeFolderOf(String path) =>
@@ -201,6 +219,21 @@ final class RenameWorld {
         claudeTurnEnd('end-$session', at),
       ],
     );
+  }
+
+  /// [agent]'s record, Claude's in the project's folder, reporting
+  /// [session], taking what the server typed into it, each as your prompt,
+  /// then a turn that ended, so nothing it was sent waits to be seen
+  /// (S132's notes, before a rename).
+  Future<void> tookTyped(AgentView agent, {required String session}) async {
+    final at = DateTime.now().toUtc();
+    await appendLines('${claudeFolderOf(folder)}/$session.jsonl', [
+      for (final (index, text) in chats.typedInto(agent.id).indexed)
+        claudePrompt('typed-$session-$index', text, at),
+      claudeReply('seen-$session', 'Seen.', at, tokens: 40000),
+      claudeTurnEnd('seen-end-$session', at),
+    ]);
+    await until(() => chats.agents.heldOf(agent.chatId).isEmpty);
   }
 
   /// Launches Codex in the project's folder on [model] at [effort],

@@ -56,6 +56,13 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
 import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
+import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
+import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
+import 'package:ruddr_client/src/protocol/files/files_matches.dart'
+    as _iidd6hwu;
+import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
+import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
+    as _im5gchgw;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
@@ -1239,6 +1246,182 @@ class EndpointDecisions extends _isc.EndpointRef {
       'version': version,
     },
   );
+}
+
+/// Files (S132; review.md, Round 3, Files): a project's repository read as
+/// it stands, any worktree of it, for Code's Files. Each call names its
+/// project, and its worktree by its full path, one of those [worktrees]
+/// lists; a file by its path from the worktree's top. Errors are
+/// [AgentException]s.
+/// {@category Endpoint}
+class EndpointFiles extends _isc.EndpointRef {
+  EndpointFiles(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'files';
+
+  /// Project [projectId]'s repository's worktrees, its main one first: each
+  /// with its branch, who works there, and whether the picker folds it, as
+  /// Ruddr's own and a member's check.
+  _ida.Future<List<_im5gchgw.FilesWorktree>> worktrees(int projectId) =>
+      caller.callServerEndpoint<List<_im5gchgw.FilesWorktree>>(
+        'files',
+        'worktrees',
+        {'projectId': projectId},
+      );
+
+  /// What [folder] of [worktree] holds, empty for its top: its folders,
+  /// then its files, those git tracks and those it doesn't ignore.
+  _ida.Future<List<_imsva0j7.FilesEntry>> tree(
+    int projectId,
+    String worktree,
+    String folder,
+  ) => caller.callServerEndpoint<List<_imsva0j7.FilesEntry>>(
+    'files',
+    'tree',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'folder': folder,
+    },
+  );
+
+  /// The file at [path] of [worktree] as it stands: its text, its language
+  /// and its tokens, from its language's server.
+  _ida.Future<_iakffwdm.FilesFile> file(
+    int projectId,
+    String worktree,
+    String path,
+  ) => caller.callServerEndpoint<_iakffwdm.FilesFile>(
+    'files',
+    'file',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+    },
+  );
+
+  /// What the language server says of what's at [start] of line [line],
+  /// from 1, of the file at [path] of [worktree], as Markdown; null for
+  /// nothing.
+  _ida.Future<String?> hover(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<String?>(
+    'files',
+    'hover',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Where what's at [start] of line [line], from 1, of the file at [path]
+  /// of [worktree] is defined, as its language's server says: F12.
+  _ida.Future<List<_icxckvz5.ReviewPlace>> definition(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => caller.callServerEndpoint<List<_icxckvz5.ReviewPlace>>(
+    'files',
+    'definition',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'line': line,
+      'start': start,
+    },
+  );
+
+  /// Find: the files of [worktree] whose names hold [words].
+  _ida.Future<_ij728cla.FilesNames> findByName(
+    int projectId,
+    String worktree,
+    String words,
+  ) => caller.callServerEndpoint<_ij728cla.FilesNames>(
+    'files',
+    'findByName',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'words': words,
+    },
+  );
+
+  /// Find: the lines of [worktree]'s files that hold [words].
+  _ida.Future<_iidd6hwu.FilesMatches> findWords(
+    int projectId,
+    String worktree,
+    String words,
+  ) => caller.callServerEndpoint<_iidd6hwu.FilesMatches>(
+    'files',
+    'findWords',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'words': words,
+    },
+  );
+
+  /// Your note [text] on lines [first] to [last], from 1, of the file at
+  /// [path] of [worktree], with its [images] as a message takes them: a
+  /// thread of chat [chatId], else of the chat whose agent last wrote
+  /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
+  /// the app speaks for you).
+  _ida.Future<_imjp6pcz.ChatThread> note(
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<_invvmr0o.ChatImage>? images,
+  }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'files',
+    'note',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'first': first,
+      'last': last,
+      'text': text,
+      'topic': topic,
+      'chatId': chatId,
+      'images': images,
+    },
+  );
+
+  /// The threads on lines of [worktree]'s files, each chat's, for Files'
+  /// margin: a snapshot, then each change to one, a new one included.
+  _ida.Stream<_ijywb9rf.ThreadEvent> notes(
+    int projectId,
+    String worktree,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ijywb9rf.ThreadEvent>,
+        _ijywb9rf.ThreadEvent
+      >(
+        'files',
+        'notes',
+        {
+          'projectId': projectId,
+          'worktree': worktree,
+        },
+        {},
+      );
 }
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
@@ -3002,6 +3185,7 @@ class Client extends _isc.ServerpodClientShared {
     chat = EndpointChat(this);
     chats = EndpointChats(this);
     decisions = EndpointDecisions(this);
+    files = EndpointFiles(this);
     machine = EndpointMachine(this);
     pages = EndpointPages(this);
     notes = EndpointNotes(this);
@@ -3029,6 +3213,8 @@ class Client extends _isc.ServerpodClientShared {
   late final EndpointChats chats;
 
   late final EndpointDecisions decisions;
+
+  late final EndpointFiles files;
 
   late final EndpointMachine machine;
 
@@ -3060,6 +3246,7 @@ class Client extends _isc.ServerpodClientShared {
     'chat': chat,
     'chats': chats,
     'decisions': decisions,
+    'files': files,
     'machine': machine,
     'pages': pages,
     'notes': notes,

@@ -202,9 +202,6 @@ final class ReviewService {
   /// How many files' blames run at once.
   static const _blamesAtOnce = 4;
 
-  /// The most of a note's lines its watch line shows.
-  static const _shownLines = 20;
-
   /// A PR's URL on GitHub: its owner, repository and number.
   static final _pullUrl = RegExp(
     r'^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/'
@@ -996,33 +993,21 @@ final class ReviewService {
     };
   }
 
-  /// [text]'s lines, its last newline ending its last line.
-  static List<String> _linesIn(String text) {
-    final lines = text.split('\n');
-    if (text.endsWith('\n')) lines.removeLast();
-    return lines;
-  }
+  /// [text]'s lines, its last newline ending its last line ([linesIn]).
+  static List<String> _linesIn(String text) => linesIn(text);
 
   /// [sha] as the CLI's lines print a commit: its first 7 characters.
   static String _short(String sha) =>
       sha.length > 7 ? sha.substring(0, 7) : sha;
 
   /// The lines a review's note [entry] is on, as its watch line shows them
-  /// after its words: a line each, numbered, at most [_shownLines], then
-  /// how many more; none for an entry with no lines.
+  /// after its words ([linesShown]): a line each, numbered, at most
+  /// [shownLines], then how many more; none for an entry with no lines.
   static String _linesShown(Map<String, Object?> entry) {
     final named = fileLinesOf('${entry['path'] ?? ''}');
     final text = entry['element'];
     if (named == null || text is! String) return '';
-    final first = named.first;
-    final lines = text.split('\n');
-    return [
-      '',
-      for (final (at, line) in lines.take(_shownLines).indexed)
-        '  ${first + at} | $line',
-      if (lines.length > _shownLines)
-        '  … ${lines.length - _shownLines} more lines',
-    ].join('\n');
+    return linesShown(named.first, text.split('\n'));
   }
 
   /// Review [pageId]'s thread moved: a note, a reply, a read or another
@@ -2020,15 +2005,14 @@ final class ReviewService {
   }
 
   /// Whether [top], a working tree's top, is in a folder the working
-  /// tree around it ignores (S130), as a worktree made under `scratch/`
-  /// with `scratch/` in its repository's `.gitignore` is: what's there is
+  /// tree around it ignores (S130; [ReviewGit.inIgnored]): what's there is
   /// left out of that tree, and of a review.
   Future<bool> _ignoredIn(String top) async {
-    final cut = top.lastIndexOf('/');
-    if (cut <= 0) return false;
-    final around = await _topOf(top.substring(0, cut));
-    if (around == null || !top.startsWith('$around/')) return false;
-    return _git.ignores(around, top.substring(around.length + 1));
+    try {
+      return await _git.inIgnored(top);
+    } on ReviewGitException {
+      return false;
+    }
   }
 
   /// The top of the working tree [folder] is in, or the nearest folder
@@ -2891,42 +2875,10 @@ final class ReviewService {
     return done;
   }
 
-  /// [tokens] of the [shown] lines, numbered from 1, as the app's kinds;
-  /// those of no kind of the app's are left out.
+  /// [tokens] of the [shown] lines, numbered from 1, as the app's kinds
+  /// ([reviewTokensOf], which Files reads them through too, S132).
   static List<ReviewToken> _tokensIn(List<CodeToken> tokens, Set<int> shown) =>
-      [
-        for (final token in tokens)
-          if (shown.contains(token.line + 1))
-            if (_kindOf(token.type) case final kind?)
-              ReviewToken(
-                line: token.line + 1,
-                start: token.start,
-                length: token.length,
-                kind: kind,
-              ),
-      ];
-
-  /// The app's kind of a token of LSP's [type], as its servers name them;
-  /// null for one the app doesn't highlight.
-  static ReviewTokenKind? _kindOf(String type) => switch (type) {
-    'keyword' || 'modifier' || 'boolean' => ReviewTokenKind.keyword,
-    'class' ||
-    'enum' ||
-    'interface' ||
-    'struct' ||
-    'type' ||
-    'typeParameter' => ReviewTokenKind.type,
-    'function' || 'method' || 'macro' => ReviewTokenKind.method,
-    'variable' => ReviewTokenKind.variable,
-    'parameter' => ReviewTokenKind.parameter,
-    'property' || 'enumMember' || 'event' => ReviewTokenKind.property,
-    'namespace' => ReviewTokenKind.namespace,
-    'string' || 'regexp' => ReviewTokenKind.string,
-    'number' => ReviewTokenKind.number,
-    'comment' => ReviewTokenKind.comment,
-    'decorator' || 'annotation' => ReviewTokenKind.annotation,
-    _ => null,
-  };
+      reviewTokensOf(tokens, shown: shown);
 
   /// The lines, from 1, whose tokens are all comments.
   static Set<int> _commentLines(List<CodeToken> tokens) {

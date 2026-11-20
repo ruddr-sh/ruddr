@@ -1,0 +1,29 @@
+### A worktree of a project's repository, as Files' picker lists it (S132;
+### review.md, Round 3, Files): where it is, its branch, and who works
+### there.
+class: FilesWorktree
+fields:
+  ### Its full path, which Files' calls name it by, and its own name, as
+  ### `herdr-optimizer`.
+  path: String
+  name: String
+  ### The branch it has checked out; null for a detached HEAD.
+  branch: String?
+  ### The commit it's at; null for none yet.
+  head: String?
+  ### Whether it's the repository's main worktree, listed first.
+  main: bool
+  ### What it is: one of the repository's, Ruddr's own under `.ruddr/`, or
+  ### a member's check, detached or in a folder git ignores; the picker
+  ### folds the last two.
+  kind: FilesWorktreeKind
+  ### Where a folded one folds: under the worktree whose folder holds it,
+  ### else under the main one, by its path; null for one not folded.
+  within: String?
+  ### The chats working there, by their ids, the latest first: each that
+  ### started there, or whose agent wrote or worked there, as its
+  ### transcripts tell (S130).
+  chats: List<int>
+  ### The chat a note on its lines goes to unless you name another: the
+  ### one whose agent last wrote there (S130); null for none.
+  answers: int?

@@ -75,6 +75,16 @@ decisions:
   - answer:
   - delete:
   - seen:
+files:
+  - worktrees:
+  - tree:
+  - file:
+  - hover:
+  - definition:
+  - findByName:
+  - findWords:
+  - note:
+  - notes:
 machine:
   - watch:
 pages:

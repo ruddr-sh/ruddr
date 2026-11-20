@@ -1777,5 +1777,234 @@ void main() {
         });
       },
     );
+
+    group(
+      'Given project herdlet with a Claude chat in it, idle, reporting session "s132-notes", '
+      'and two notes of its on lines, Files\', one on herdlet\'s lib/sled.sled, the other on herdlet-sled\'s beside it,',
+      () {
+        late RenameWorld world;
+        late ChatThread inside;
+        late ChatThread beside;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          final claude = await world.claude(
+            session: 's132-notes',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          inside = await world.threads.begin(
+            claude.chatId,
+            'Why slow?',
+            place: (
+              folder: world.folder,
+              path: 'lib/sled.sled',
+              first: 1,
+              last: 1,
+              lines: ['fn slow {'],
+            ),
+          );
+          beside = await world.threads.begin(
+            claude.chatId,
+            'And here?',
+            place: (
+              folder: '${world.parent}/herdlet-sled',
+              path: 'lib/sled.sled',
+              first: 1,
+              last: 1,
+              lines: ['fn slow {'],
+            ),
+          );
+          // Its record took what the notes sent it.
+          await world.tookTyped(claude, session: 's132-notes');
+        });
+
+        group('when you rename it to ruddlet,', () {
+          setUpAll(() async {
+            await world.renames.rename(world.projectId, 'ruddlet');
+          });
+
+          test(
+            'then the note in herdlet is on ruddlet\'s lib/sled.sled, and the one beside stays on herdlet-sled\'s.',
+            () {
+              expect(
+                {
+                  for (final thread in world.threads.threadsOf(
+                    inside.chatId,
+                  ))
+                    thread.id: thread.folder,
+                },
+                {
+                  inside.id: '${world.parent}/ruddlet',
+                  beside.id: '${world.parent}/herdlet-sled',
+                },
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given project herdlet with a Claude chat in it, idle, reporting session "s132-undo", '
+      'a note of its on herdlet\'s lib/sled.sled, Files\', and hc refusing to run anything in ruddlet,',
+      () {
+        late RenameWorld world;
+        late ChatThread note;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          final claude = await world.claude(
+            session: 's132-undo',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          note = await world.threads.begin(
+            claude.chatId,
+            'Why slow?',
+            place: (
+              folder: world.folder,
+              path: 'lib/sled.sled',
+              first: 1,
+              last: 1,
+              lines: ['fn slow {'],
+            ),
+          );
+          // Its record took what the note sent it.
+          await world.tookTyped(claude, session: 's132-undo');
+          // Its resume there fails, after the note moved with the project.
+          final answer = world.chats.core.onCall;
+          world.chats.core.onCall = (method, params) {
+            if (method == 'terminal.run' &&
+                params['cwd'] == '${world.parent}/ruddlet') {
+              throw FakeHcError('spawn_failed', 'no runs in ruddlet');
+            }
+            return answer(method, params);
+          };
+          addTearDown(() => world.chats.core.onCall = answer);
+        });
+
+        group('when you rename it to ruddlet, refused as nothing moved,', () {
+          late AgentException? error;
+
+          setUpAll(() async {
+            error = await refusalOf(
+              () => world.renames.rename(world.projectId, 'ruddlet'),
+            );
+          });
+
+          test('then the note is on herdlet\'s lib/sled.sled again.', () {
+            expect(
+              [
+                error?.kind,
+                world.threads
+                    .threadsOf(note.chatId)
+                    .singleWhere((thread) => thread.id == note.id)
+                    .folder,
+              ],
+              [AgentErrorKind.failed, world.folder],
+            );
+          });
+        });
+      },
+    );
+
+    group(
+      'Given project herdlet with a Claude chat in it, idle, reporting session "s132-both", '
+      'two notes of its on herdlet\'s lib/sled.sled, Files\', and the database refusing to move the second,',
+      () {
+        late RenameWorld world;
+        late ChatThread first;
+        late ChatThread second;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          final claude = await world.claude(
+            session: 's132-both',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          first = await world.threads.begin(
+            claude.chatId,
+            'Why slow?',
+            place: (
+              folder: world.folder,
+              path: 'lib/sled.sled',
+              first: 1,
+              last: 1,
+              lines: ['fn slow {'],
+            ),
+          );
+          second = await world.threads.begin(
+            claude.chatId,
+            'And here?',
+            place: (
+              folder: world.folder,
+              path: 'lib/sled.sled',
+              first: 2,
+              last: 2,
+              lines: ['  return 1'],
+            ),
+          );
+          // Its record took what the notes sent it.
+          await world.tookTyped(claude, session: 's132-both');
+          await builder.build().db.unsafeExecute('''
+            CREATE TRIGGER s132_refuse_second_move
+            BEFORE UPDATE OF "folder" ON "chat_thread"
+            WHEN NEW.id = ${second.id} AND NEW.folder != OLD.folder
+            BEGIN
+              SELECT RAISE(ABORT, 'the second note stays');
+            END;
+          ''');
+          addTearDown(
+            () => builder.build().db.unsafeExecute(
+              'DROP TRIGGER IF EXISTS s132_refuse_second_move',
+            ),
+          );
+        });
+
+        group('when you rename it to ruddlet,', () {
+          late AgentException? error;
+          late List<String?> held;
+          late List<String?> stored;
+
+          setUpAll(() async {
+            error = await refusalOf(
+              () => world.renames.rename(world.projectId, 'ruddlet'),
+            );
+            held = [
+              for (final thread in world.threads.threadsOf(first.chatId))
+                thread.folder,
+            ];
+            stored = [
+              for (final thread in await ChatThread.db.find(
+                builder.build(),
+                where: (t) => t.id.inSet(<int>{first.id!, second.id!}),
+                orderBy: (t) => t.id,
+              ))
+                thread.folder,
+            ];
+          });
+
+          test('then it\'s refused as failed, nothing moved.', () {
+            expect(
+              (error?.kind, error?.message.startsWith('nothing moved: ')),
+              (AgentErrorKind.failed, true),
+            );
+          });
+
+          test(
+            'then both notes are on herdlet\'s lib/sled.sled again, as the server holds them.',
+            () {
+              expect(held, [world.folder, world.folder]);
+            },
+          );
+
+          test('then both are on herdlet\'s in the database too.', () {
+            expect(stored, [world.folder, world.folder]);
+          });
+        });
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

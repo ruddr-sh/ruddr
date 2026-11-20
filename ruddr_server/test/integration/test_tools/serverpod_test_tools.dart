@@ -59,6 +59,13 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
+import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
+import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
+import 'package:ruddr_server/src/generated/files/files_matches.dart'
+    as _iuu1zl65;
+import 'package:ruddr_server/src/generated/files/files_names.dart' as _iiyy9j30;
+import 'package:ruddr_server/src/generated/files/files_worktree.dart'
+    as _ibbbyx05;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
 import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
@@ -262,6 +269,8 @@ class TestEndpoints {
 
   late final _DecisionsEndpoint decisions;
 
+  late final _FilesEndpoint files;
+
   late final _MachineEndpoint machine;
 
   late final _PagesEndpoint pages;
@@ -319,6 +328,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     decisions = _DecisionsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    files = _FilesEndpoint(
       endpoints,
       serializationManager,
     );
@@ -2824,6 +2837,364 @@ class _DecisionsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+}
+
+class _FilesEndpoint {
+  _FilesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<List<_ibbbyx05.FilesWorktree>> worktrees(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'worktrees',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'worktrees',
+          parameters: _ist.testObjectToJson({'projectId': projectId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ibbbyx05.FilesWorktree>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_i56rni1b.FilesEntry>> tree(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String folder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'tree',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'tree',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'folder': folder,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i56rni1b.FilesEntry>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ilz0yt1h.FilesFile> file(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'file',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'file',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ilz0yt1h.FilesFile>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String?> hover(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'hover',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'hover',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ii08vbso.ReviewPlace>> definition(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'definition',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'definition',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'line': line,
+            'start': start,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iiyy9j30.FilesNames> findByName(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'findByName',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'findByName',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iiyy9j30.FilesNames>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iuu1zl65.FilesMatches> findWords(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'findWords',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'findWords',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iuu1zl65.FilesMatches>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ism7id8u.ChatThread> note(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<_iq5rt0mt.ChatImage>? images,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'note',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'note',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'first': first,
+            'last': last,
+            'text': text,
+            'topic': topic,
+            'chatId': chatId,
+            'images': images,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ism7id8u.ChatThread>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ict4g0a8.ThreadEvent> notes(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ict4g0a8.ThreadEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'files',
+              method: 'notes',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'files',
+              methodName: 'notes',
+              arguments: {
+                'projectId': projectId,
+                'worktree': worktree,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../agents/agent_service.dart';
 import '../chats/chat_list.dart';
+import '../decisions/code_lines.dart' show linesShown;
 import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/thread_file.dart';
 import '../generated/protocol.dart';
@@ -11,9 +12,21 @@ import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
 import '../transcripts/transcript_service.dart';
 
+/// The place Files' note on lines is on (S132): its worktree, by its full
+/// path, its file from there, its first and last line, from 1, and their
+/// text then.
+typedef ThreadPlace = ({
+  String folder,
+  String path,
+  int first,
+  int last,
+  List<String> lines,
+});
+
 /// A chat's threads (S94; docs/features/threads.md): a topic, started from
 /// one of the chat's messages or from nothing, by you or its agent, its
-/// messages, and who resolved it and when.
+/// messages, and who resolved it and when; or one on a file's lines, as
+/// Files' note is (S132).
 ///
 /// Your message in a thread goes to the chat's agent tagged with it
 /// ([threadTag]), as the chat's box sends one, the chat's draft kept; the
@@ -76,6 +89,10 @@ final class ThreadService implements ThreadIndex {
   final _chatLines = StreamController<({int chatId, ChatItem line})>.broadcast(
     sync: true,
   );
+
+  /// The worktrees whose anchored threads went with their chats
+  /// ([forgetChats]), for Files' margins ([watchAt]).
+  final _gone = StreamController<Set<String>>.broadcast(sync: true);
   final _read = Completer<void>();
   StreamSubscription<({int chatId, TailEvent event})>? _tail;
   var _writing = Future<void>.value();
@@ -108,7 +125,9 @@ final class ThreadService implements ThreadIndex {
   }
 
   /// Forgets the threads of [chatIds], deleted (S101; agents.md, Delete):
-  /// their rows and spans, and what's kept of them here.
+  /// their rows and spans, and what's kept of them here. A Files margin
+  /// that showed one of them is told its worktree's threads again
+  /// ([watchAt]; S132).
   Future<void> forgetChats(Iterable<int> chatIds) async {
     await _read.future;
     final ids = chatIds.toSet();
@@ -123,9 +142,14 @@ final class ThreadService implements ThreadIndex {
         where: (t) => t.chatId.inSet(ids),
       );
     });
+    final folders = {
+      for (final thread in _threads.values)
+        if (ids.contains(thread.chatId)) ?thread.folder,
+    };
     _threads.removeWhere((_, thread) => ids.contains(thread.chatId));
     _ids.removeWhere((key, _) => ids.contains(key.chatId));
     _spans.removeWhere((chatId, _) => ids.contains(chatId));
+    if (folders.isNotEmpty && !_gone.isClosed) _gone.add(folders);
   }
 
   /// Completes once what the threads were told so far is kept: the tails'
@@ -137,6 +161,7 @@ final class ThreadService implements ThreadIndex {
     await _writing;
     await _changes.close();
     await _chatLines.close();
+    await _gone.close();
   }
 
   @override
@@ -181,6 +206,103 @@ final class ThreadService implements ThreadIndex {
       },
     );
     return controller.stream;
+  }
+
+  /// The threads on lines of the files of worktree [folder] (S132; Files'
+  /// margin), each chat's, in the order they were started, then each
+  /// change to one, a new one included; and a snapshot again once some
+  /// went with their chat, deleted ([forgetChats]). The stream ends with
+  /// no error when the server stops.
+  Stream<ThreadEvent> watchAt(String folder) {
+    StreamSubscription<({int chatId, ChatThread thread})>? changes;
+    StreamSubscription<Set<String>>? gone;
+    var cancelled = false;
+    late final StreamController<ThreadEvent> controller;
+    ThreadEvent snapshot() => ThreadEvent(
+      kind: ThreadEventKind.snapshot,
+      threads: [
+        for (final row
+            in _threads.values.toList()..sort((a, b) => a.id!.compareTo(b.id!)))
+          if (row.folder == folder) _view(row),
+      ],
+    );
+    controller = StreamController<ThreadEvent>(
+      onListen: () async {
+        await _read.future;
+        if (cancelled) return;
+        controller.add(snapshot());
+        gone = _gone.stream
+            .where((folders) => folders.contains(folder))
+            .listen((_) => controller.add(snapshot()));
+        changes = _changes.stream
+            .where((change) => change.thread.folder == folder)
+            .listen(
+              (change) => controller.add(
+                ThreadEvent(
+                  kind: ThreadEventKind.changed,
+                  thread: _view(change.thread),
+                ),
+              ),
+              onDone: controller.close,
+            );
+      },
+      onCancel: () async {
+        cancelled = true;
+        await gone?.cancel();
+        await changes?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Moves the threads on lines of files in [from], that folder or one in
+  /// it, to the same place in [to] (S132), as a project's rename moves its
+  /// folder (ProjectRenames); with [only], those of its ids alone. All or
+  /// none: one transaction writes them, as [AgentService.moveFolder]
+  /// writes the chats', and a failure leaves each where it was, so a
+  /// rename's undo, which takes back what this returns, has nothing else
+  /// to take back. Once written, each moved is told as a change, and a
+  /// Files margin following a folder they left is told its threads again.
+  /// Returns their ids.
+  Future<List<int>> moveFolder(
+    String from,
+    String to, {
+    Set<int>? only,
+  }) async {
+    await _read.future;
+    return _write(() async {
+      final left = <String>{};
+      final moving = <ChatThread>[];
+      for (final row in _threads.values) {
+        final folder = row.folder;
+        if (folder == null ||
+            (folder != from && !folder.startsWith('$from/')) ||
+            !(only?.contains(row.id) ?? true)) {
+          continue;
+        }
+        moving.add(row.copyWith(folder: '$to${folder.substring(from.length)}'));
+        left.add(folder);
+      }
+      if (moving.isEmpty) return const <int>[];
+      await withSession(
+        (session) => session.db.transaction((transaction) async {
+          for (final row in moving) {
+            await ChatThread.db.updateRow(
+              session,
+              row,
+              columns: (t) => [t.folder],
+              transaction: transaction,
+            );
+          }
+        }),
+      );
+      for (final row in moving) {
+        _keep(row);
+        _tell(row);
+      }
+      if (!_gone.isClosed) _gone.add(left);
+      return [for (final row in moving) row.id!];
+    });
   }
 
   /// Chat [chatId]'s threads now, in the order they were started.
@@ -228,8 +350,11 @@ final class ThreadService implements ThreadIndex {
   /// Starts a thread in chat [chatId] with your [text] and its [images],
   /// sent to its agent tagged with it (threads.start): from the chat's
   /// message [fromItem], by its item's id, or from nothing; titled
-  /// [topic], else by your first words. The chat's draft stays. Returns
-  /// the thread.
+  /// [topic], else by your first words. On [place], a file's lines, as
+  /// Files' note is (S132), its row keeps them, and its agent is told
+  /// them after your words: `on <file>:<first>-<last> in <worktree>:`,
+  /// then the lines numbered, as a review's note shows them
+  /// ([linesShown]). The chat's draft stays. Returns the thread.
   ///
   /// Throws [AgentException]: `notFound` for no such chat, or a [fromItem]
   /// its transcripts don't hold; `invalid` for no words; and what
@@ -240,6 +365,7 @@ final class ThreadService implements ThreadIndex {
     String? topic,
     String? fromItem,
     List<ChatImage> images = const [],
+    ThreadPlace? place,
   }) async {
     await _read.future;
     if (agents.chat(chatId) == null) throw _notFound('no chat $chatId');
@@ -268,12 +394,16 @@ final class ThreadService implements ThreadIndex {
           lastAt: now,
           lastByAgent: false,
           yoursIn: true,
+          folder: place?.folder,
+          path: place?.path,
+          firstLine: place?.first,
+          lastLine: place?.last,
         ),
       );
       try {
         await agents.sendToChat(
           chatId,
-          '${threadTag(row.number, row.topic)}$text',
+          '${threadTag(row.number, row.topic)}$text${_placed(place)}',
           images: images,
           keepsDraft: true,
         );
@@ -683,6 +813,16 @@ final class ThreadService implements ThreadIndex {
         )
         .firstOrNull;
     return first?.text ?? '';
+  }
+
+  /// What [place], a file's lines, tells its agent after your words
+  /// (S132): an empty line, `on <file>:<first>-<last> in <worktree>:`,
+  /// then the lines, numbered; nothing for none.
+  static String _placed(ThreadPlace? place) {
+    if (place == null) return '';
+    final (:folder, :path, :first, :last, :lines) = place;
+    final named = first == last ? '$path:$first' : '$path:$first-$last';
+    return '\n\non $named in $folder:${linesShown(first, lines)}';
   }
 
   /// A thread's topic from your words: their first line's start.

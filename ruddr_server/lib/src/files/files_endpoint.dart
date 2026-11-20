@@ -1,0 +1,115 @@
+import 'package:serverpod/serverpod.dart';
+
+import '../generated/protocol.dart';
+import '../services.dart';
+
+/// Files (S132; review.md, Round 3, Files): a project's repository read as
+/// it stands, any worktree of it, for Code's Files. Each call names its
+/// project, and its worktree by its full path, one of those [worktrees]
+/// lists; a file by its path from the worktree's top. Errors are
+/// [AgentException]s.
+class FilesEndpoint extends Endpoint {
+  /// Project [projectId]'s repository's worktrees, its main one first: each
+  /// with its branch, who works there, and whether the picker folds it, as
+  /// Ruddr's own and a member's check.
+  Future<List<FilesWorktree>> worktrees(Session session, int projectId) =>
+      RuddrServices.files.worktrees(projectId);
+
+  /// What [folder] of [worktree] holds, empty for its top: its folders,
+  /// then its files, those git tracks and those it doesn't ignore.
+  Future<List<FilesEntry>> tree(
+    Session session,
+    int projectId,
+    String worktree,
+    String folder,
+  ) => RuddrServices.files.tree(projectId, worktree, folder);
+
+  /// The file at [path] of [worktree] as it stands: its text, its language
+  /// and its tokens, from its language's server.
+  Future<FilesFile> file(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+  ) => RuddrServices.files.file(projectId, worktree, path);
+
+  /// What the language server says of what's at [start] of line [line],
+  /// from 1, of the file at [path] of [worktree], as Markdown; null for
+  /// nothing.
+  Future<String?> hover(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => RuddrServices.files.hover(projectId, worktree, path, line, start);
+
+  /// Where what's at [start] of line [line], from 1, of the file at [path]
+  /// of [worktree] is defined, as its language's server says: F12.
+  Future<List<ReviewPlace>> definition(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => RuddrServices.files.definition(projectId, worktree, path, line, start);
+
+  /// Find: the files of [worktree] whose names hold [words].
+  Future<FilesNames> findByName(
+    Session session,
+    int projectId,
+    String worktree,
+    String words,
+  ) => RuddrServices.files.findByName(projectId, worktree, words);
+
+  /// Find: the lines of [worktree]'s files that hold [words].
+  Future<FilesMatches> findWords(
+    Session session,
+    int projectId,
+    String worktree,
+    String words,
+  ) => RuddrServices.files.findWords(projectId, worktree, words);
+
+  /// Your note [text] on lines [first] to [last], from 1, of the file at
+  /// [path] of [worktree], with its [images] as a message takes them: a
+  /// thread of chat [chatId], else of the chat whose agent last wrote
+  /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
+  /// the app speaks for you).
+  Future<ChatThread> note(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<ChatImage>? images,
+  }) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.files.note(
+      projectId,
+      worktree,
+      path,
+      first,
+      last,
+      text,
+      topic: topic,
+      chatId: chatId,
+      images: images ?? const [],
+    );
+  }
+
+  /// The threads on lines of [worktree]'s files, each chat's, for Files'
+  /// margin: a snapshot, then each change to one, a new one included.
+  Stream<ThreadEvent> notes(
+    Session session,
+    int projectId,
+    String worktree,
+  ) async* {
+    yield* await RuddrServices.files.notes(projectId, worktree);
+  }
+}

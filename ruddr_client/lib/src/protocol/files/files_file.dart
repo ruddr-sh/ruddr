@@ -1,0 +1,168 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_token.dart' as _i1rmwhk5;
+
+/// A file of a worktree as Files reads it (S132; review.md, Round 3,
+/// Files): its text as it stands there, its language, and its tokens from
+/// that language's server, as a review's lines have them.
+abstract class FilesFile
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  FilesFile._({
+    required this.worktree,
+    required this.path,
+    required this.full,
+    required this.size,
+    this.text,
+    this.language,
+    required this.tokens,
+  });
+
+  factory FilesFile({
+    required String worktree,
+    required String path,
+    required String full,
+    required int size,
+    String? text,
+    String? language,
+    required List<_i1rmwhk5.ReviewToken> tokens,
+  }) = _FilesFileImpl;
+
+  factory FilesFile.fromJson(Map<String, dynamic> jsonSerialization) {
+    return FilesFile(
+      worktree: jsonSerialization['worktree'] as String,
+      path: jsonSerialization['path'] as String,
+      full: jsonSerialization['full'] as String,
+      size: jsonSerialization['size'] as int,
+      text: jsonSerialization['text'] as String?,
+      language: jsonSerialization['language'] as String?,
+      tokens: _iiuo4gst.Protocol().deserialize<List<_i1rmwhk5.ReviewToken>>(
+        jsonSerialization['tokens'],
+      ),
+    );
+  }
+
+  /// Its worktree, by its full path, and its path from there.
+  String worktree;
+
+  String path;
+
+  /// Its full path, for Open in VS Code, at a line the app picks.
+  String full;
+
+  /// Its size, in bytes.
+  int size;
+
+  /// Its text; null for a binary file, one holding a NUL byte in its
+  /// first 8000 bytes as git tells them, or one over 4 MB.
+  String? text;
+
+  /// Its language's id, as LSP names it, as `dart`; null for none.
+  String? language;
+
+  /// Its tokens, by their lines' numbers from 1, as [ReviewCode]'s: none
+  /// for a file of no language, or one its server can't read.
+  List<_i1rmwhk5.ReviewToken> tokens;
+
+  /// Returns a shallow copy of this [FilesFile]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  FilesFile copyWith({
+    String? worktree,
+    String? path,
+    String? full,
+    int? size,
+    String? text,
+    String? language,
+    List<_i1rmwhk5.ReviewToken>? tokens,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'FilesFile',
+      'worktree': worktree,
+      'path': path,
+      'full': full,
+      'size': size,
+      if (text != null) 'text': text,
+      if (language != null) 'language': language,
+      'tokens': tokens.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'FilesFile',
+      'worktree': worktree,
+      'path': path,
+      'full': full,
+      'size': size,
+      if (text != null) 'text': text,
+      if (language != null) 'language': language,
+      'tokens': tokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _FilesFileImpl extends FilesFile {
+  _FilesFileImpl({
+    required String worktree,
+    required String path,
+    required String full,
+    required int size,
+    String? text,
+    String? language,
+    required List<_i1rmwhk5.ReviewToken> tokens,
+  }) : super._(
+         worktree: worktree,
+         path: path,
+         full: full,
+         size: size,
+         text: text,
+         language: language,
+         tokens: tokens,
+       );
+
+  /// Returns a shallow copy of this [FilesFile]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  FilesFile copyWith({
+    String? worktree,
+    String? path,
+    String? full,
+    int? size,
+    Object? text = _Undefined,
+    Object? language = _Undefined,
+    List<_i1rmwhk5.ReviewToken>? tokens,
+  }) {
+    return FilesFile(
+      worktree: worktree ?? this.worktree,
+      path: path ?? this.path,
+      full: full ?? this.full,
+      size: size ?? this.size,
+      text: text is String? ? text : this.text,
+      language: language is String? ? language : this.language,
+      tokens: tokens ?? this.tokens.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

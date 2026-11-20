@@ -270,12 +270,169 @@ final class ReviewGit {
   Future<bool> ignores(String folder, String path) async =>
       (await _run(folder, ['check-ignore', '-q', '--', path])).exitCode == 0;
 
+  /// Whether [top], a working tree's top, is in a folder the working tree
+  /// around it ignores (S130), as a worktree made under `scratch/` with
+  /// `scratch/` in its repository's `.gitignore` is: a review leaves it
+  /// out, and Files folds it as a member's check (S132).
+  Future<bool> inIgnored(String top) async {
+    final cut = top.lastIndexOf('/');
+    if (cut <= 0) return false;
+    final around = await topOf(top.substring(0, cut));
+    if (around == null || !top.startsWith('$around/')) return false;
+    return ignores(around, top.substring(around.length + 1));
+  }
+
   /// The top of [folder]'s working tree; null for a folder in no
   /// repository.
   Future<String?> topOf(String folder) async {
     final result = await _run(folder, ['rev-parse', '--show-toplevel']);
     final top = '${result.stdout}'.trim();
     return result.exitCode == 0 && top.isNotEmpty ? top : null;
+  }
+
+  /// The worktrees of [folder]'s repository (S132; review.md, Round 3,
+  /// Files), as `git worktree list` gives them, the main one first: each
+  /// one's path, its branch, null for a detached HEAD, and its commit,
+  /// null for none yet. A bare one, and one whose folder went (prunable),
+  /// are left out.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<({String path, String? branch, String? head})>> worktreesOf(
+    String folder,
+  ) async {
+    final out = await _out(folder, ['worktree', 'list', '--porcelain', '-z']);
+    final worktrees = <({String path, String? branch, String? head})>[];
+    String? path;
+    String? branch;
+    String? head;
+    var left = false;
+    void take() {
+      if (path case final path? when !left) {
+        worktrees.add((path: path, branch: branch, head: head));
+      }
+      path = branch = head = null;
+      left = false;
+    }
+
+    for (final field in out.split('\x00')) {
+      if (field.isEmpty) {
+        take();
+      } else if (field.startsWith('worktree ')) {
+        path = field.substring('worktree '.length);
+      } else if (field.startsWith('HEAD ')) {
+        final sha = field.substring('HEAD '.length);
+        head = RegExp(r'^0+$').hasMatch(sha) ? null : sha;
+      } else if (field.startsWith('branch ')) {
+        final ref = field.substring('branch '.length);
+        branch = ref.startsWith('refs/heads/')
+            ? ref.substring('refs/heads/'.length)
+            : ref;
+      } else if (field == 'bare' || field.startsWith('prunable')) {
+        left = true;
+      }
+    }
+    take();
+    return worktrees;
+  }
+
+  /// The files of [top]'s working tree that git doesn't ignore (S132):
+  /// those it tracks, still there, and those it doesn't, each by its path
+  /// from [top], once, in git's order. A repository or worktree in a
+  /// folder of it is left out, as git leaves it.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<String>> filesOf(String top) async {
+    final listed = await _out(top, [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+    ]);
+    final gone = {
+      for (final path in (await _out(top, [
+        'ls-files',
+        '-z',
+        '--deleted',
+      ])).split('\x00'))
+        if (path.isNotEmpty) path,
+    };
+    final seen = <String>{};
+    return [
+      for (final path in listed.split('\x00'))
+        if (path.isNotEmpty &&
+            !path.endsWith('/') &&
+            !gone.contains(path) &&
+            seen.add(path))
+          path,
+    ];
+  }
+
+  /// The lines of [top]'s working tree's files that hold [words], case
+  /// aside, as `git grep` finds them (S132): its tracked files' and those
+  /// it doesn't track or ignore, binary ones left out; each line's file,
+  /// from [top], its number from 1, and its text. At most [most], and
+  /// whether more were there, the search stopped by its pid once they
+  /// were.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<({List<({String path, int line, String text})> lines, bool more})>
+  grep(String top, String words, {required int most}) async {
+    final process = await Process.start(
+      git,
+      [
+        '-C',
+        top,
+        '-c',
+        'core.quotePath=false',
+        'grep',
+        '--untracked',
+        '-I',
+        '-n',
+        '-i',
+        '-F',
+        '--null',
+        '-e',
+        words,
+        '--',
+      ],
+      environment: {
+        ...?environment,
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_OPTIONAL_LOCKS': '0',
+      },
+    );
+    final said = process.stderr.transform(_text.decoder).join();
+    final lines = <({String path, int line, String text})>[];
+    var more = false;
+    await for (final line
+        in process.stdout
+            .transform(_text.decoder)
+            .transform(const LineSplitter())) {
+      // Its file, NUL, its number, NUL, its text.
+      final file = line.indexOf('\x00');
+      final number = file < 0 ? -1 : line.indexOf('\x00', file + 1);
+      if (number < 0) continue;
+      if (lines.length == most) {
+        more = true;
+        break;
+      }
+      lines.add((
+        path: line.substring(0, file),
+        line: int.parse(line.substring(file + 1, number)),
+        text: line.substring(number + 1),
+      ));
+    }
+    if (more) process.kill();
+    final code = await process.exitCode;
+    final told = (await said).trim();
+    // 1 is none found.
+    if (!more && code != 0 && code != 1) {
+      throw ReviewGitException(
+        'git grep: ${told.isEmpty ? 'exit $code' : told}',
+      );
+    }
+    return (lines: lines, more: more);
   }
 
   /// Makes [folder] an empty repository of its own, with nothing checked

@@ -21,6 +21,7 @@ import 'roles/roles.dart';
 import 'state/state_service.dart';
 import 'team/member_answers.dart';
 import 'team/team_service.dart';
+import 'files/files_service.dart';
 import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
 import 'units/units.dart';
@@ -214,6 +215,15 @@ abstract final class RuddrServices {
       _threads ?? (throw StateError('the threads are not set up'));
 
   static set threads(ThreadService? threads) => _threads = threads;
+
+  static FilesService? _files;
+
+  /// Files, the projects' repositories read as they stand (S132). Throws
+  /// [StateError] before `run` set it up.
+  static FilesService get files =>
+      _files ?? (throw StateError('Files is not set up'));
+
+  static set files(FilesService? files) => _files = files;
 
   static StateService? _state;
 

@@ -1,0 +1,12 @@
+### What a worktree of Files' picker is (S132).
+enum: FilesWorktreeKind
+serialized: byName
+default: unknown
+values:
+  ### One of the repository's.
+  - worktree
+  ### Ruddr's own, under `.ruddr/`, as a review's or a unit's.
+  - ruddr
+  ### A member's check: detached, or in a folder git ignores.
+  - check
+  - unknown

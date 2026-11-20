@@ -4,6 +4,7 @@ import 'dart:io';
 import '../agents/agent_service.dart';
 import '../chats/pauses.dart';
 import '../generated/protocol.dart';
+import '../threads/thread_service.dart';
 import '../units/team_settings.dart';
 import 'agent_keeps.dart';
 import 'folder_moves.dart';
@@ -53,6 +54,7 @@ final class ProjectRenames {
     required this.keeps,
     FolderWork? work,
     this.teamSettings,
+    this.threads,
     this.git = 'git',
     this.environment,
     void Function(String message)? log,
@@ -73,6 +75,10 @@ final class ProjectRenames {
   /// project's land by the project's name; none, and nothing there is
   /// carried.
   final String? teamSettings;
+
+  /// The chats' threads: Files' notes on lines in the folder move with it
+  /// (S132); none, and none move.
+  final ThreadService? threads;
 
   /// The git to run, and what its environment adds to the server's.
   final String git;
@@ -355,8 +361,9 @@ final class ProjectRenames {
   }
 
   /// Step 5: [project], its folder moved to [to], points there, named
-  /// [name], and so do its chats in it and its repository's worktrees,
-  /// each step kept in [undos].
+  /// [name], and so do its chats in it, Files' notes on lines in it (S132)
+  /// and its repository's worktrees, each step kept in [undos]. A
+  /// worktree beside the folder, with its notes, stays as it is.
   Future<void> _point(
     Project project,
     String to,
@@ -385,6 +392,10 @@ final class ProjectRenames {
     final chats = await agents.moveFolder(from, to);
     undos.add('the chats\' folders', () async {
       await agents.moveFolder(to, from, only: chats.toSet());
+    });
+    final notes = await threads?.moveFolder(from, to) ?? const <int>[];
+    undos.add('the notes\' folders', () async {
+      await threads?.moveFolder(to, from, only: notes.toSet());
     });
     await _carryLand(project.name, name, undos);
     if (gitDir != null && movedGit != null) {

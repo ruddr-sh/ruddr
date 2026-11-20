@@ -678,6 +678,13 @@ final class HeldTimers {
       if (timer.isActive) timer.duration,
   ];
 
+  /// Fires every timer running, none when none runs.
+  void fireAll() {
+    for (final timer in [..._made]) {
+      if (timer.isActive) timer.fire();
+    }
+  }
+
   /// Fires the one timer running. Throws [StateError] when none, or more
   /// than one, runs.
   void fire() {

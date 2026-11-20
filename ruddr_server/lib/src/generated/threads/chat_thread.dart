@@ -40,6 +40,10 @@ abstract class ChatThread
     this.readAt,
     this.resolvedAt,
     this.resolvedByAgent,
+    this.folder,
+    this.path,
+    this.firstLine,
+    this.lastLine,
     this.waitsOnYou,
     this.unread,
   }) : replies = replies ?? 0,
@@ -63,6 +67,10 @@ abstract class ChatThread
     DateTime? readAt,
     DateTime? resolvedAt,
     bool? resolvedByAgent,
+    String? folder,
+    String? path,
+    int? firstLine,
+    int? lastLine,
     bool? waitsOnYou,
     bool? unread,
   }) = _ChatThreadImpl;
@@ -105,6 +113,10 @@ abstract class ChatThread
           : _is.BoolJsonExtension.fromJson(
               jsonSerialization['resolvedByAgent'],
             ),
+      folder: jsonSerialization['folder'] as String?,
+      path: jsonSerialization['path'] as String?,
+      firstLine: jsonSerialization['firstLine'] as int?,
+      lastLine: jsonSerialization['lastLine'] as int?,
       waitsOnYou: jsonSerialization['waitsOnYou'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['waitsOnYou']),
@@ -173,6 +185,18 @@ abstract class ChatThread
   /// Whether its agent resolved it, else you did; null while it is open.
   bool? resolvedByAgent;
 
+  /// Files' note on lines (S132; review.md, Round 3, Files): the
+  /// worktree it's on, by its full path, its file from there, and its
+  /// first and last line, from 1, as the file had them as you wrote.
+  /// Null for a thread on no file's lines.
+  String? folder;
+
+  String? path;
+
+  int? firstLine;
+
+  int? lastLine;
+
   /// Whether it waits on you, as the Threads door counts it: open, you
   /// wrote in it, and its latest message is its agent's, one you haven't
   /// read ([unread]; L163). Read from the row each time it is sent, never
@@ -206,6 +230,10 @@ abstract class ChatThread
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? resolvedAt = const _is.$UndefinedDateTime(),
     bool? resolvedByAgent,
+    String? folder,
+    String? path,
+    int? firstLine,
+    int? lastLine,
     bool? waitsOnYou,
     bool? unread,
   });
@@ -229,6 +257,10 @@ abstract class ChatThread
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (resolvedAt != null) 'resolvedAt': resolvedAt?.toJson(),
       if (resolvedByAgent != null) 'resolvedByAgent': resolvedByAgent,
+      if (folder != null) 'folder': folder,
+      if (path != null) 'path': path,
+      if (firstLine != null) 'firstLine': firstLine,
+      if (lastLine != null) 'lastLine': lastLine,
       if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (unread != null) 'unread': unread,
     };
@@ -254,6 +286,10 @@ abstract class ChatThread
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (resolvedAt != null) 'resolvedAt': resolvedAt?.toJson(),
       if (resolvedByAgent != null) 'resolvedByAgent': resolvedByAgent,
+      if (folder != null) 'folder': folder,
+      if (path != null) 'path': path,
+      if (firstLine != null) 'firstLine': firstLine,
+      if (lastLine != null) 'lastLine': lastLine,
       if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (unread != null) 'unread': unread,
     };
@@ -307,6 +343,10 @@ class _ChatThreadImpl extends ChatThread {
     DateTime? readAt,
     DateTime? resolvedAt,
     bool? resolvedByAgent,
+    String? folder,
+    String? path,
+    int? firstLine,
+    int? lastLine,
     bool? waitsOnYou,
     bool? unread,
   }) : super._(
@@ -326,6 +366,10 @@ class _ChatThreadImpl extends ChatThread {
          readAt: readAt,
          resolvedAt: resolvedAt,
          resolvedByAgent: resolvedByAgent,
+         folder: folder,
+         path: path,
+         firstLine: firstLine,
+         lastLine: lastLine,
          waitsOnYou: waitsOnYou,
          unread: unread,
        );
@@ -351,6 +395,10 @@ class _ChatThreadImpl extends ChatThread {
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? resolvedAt = const _is.$UndefinedDateTime(),
     Object? resolvedByAgent = _Undefined,
+    Object? folder = _Undefined,
+    Object? path = _Undefined,
+    Object? firstLine = _Undefined,
+    Object? lastLine = _Undefined,
     Object? waitsOnYou = _Undefined,
     Object? unread = _Undefined,
   }) {
@@ -375,6 +423,10 @@ class _ChatThreadImpl extends ChatThread {
       resolvedByAgent: resolvedByAgent is bool?
           ? resolvedByAgent
           : this.resolvedByAgent,
+      folder: folder is String? ? folder : this.folder,
+      path: path is String? ? path : this.path,
+      firstLine: firstLine is int? ? firstLine : this.firstLine,
+      lastLine: lastLine is int? ? lastLine : this.lastLine,
       waitsOnYou: waitsOnYou is bool? ? waitsOnYou : this.waitsOnYou,
       unread: unread is bool? ? unread : this.unread,
     );
@@ -464,6 +516,26 @@ class ChatThreadUpdateTable extends _is.UpdateTable<ChatThreadTable> {
     table.resolvedByAgent,
     value,
   );
+
+  _is.ColumnValue<String, String> folder(String? value) => _is.ColumnValue(
+    table.folder,
+    value,
+  );
+
+  _is.ColumnValue<String, String> path(String? value) => _is.ColumnValue(
+    table.path,
+    value,
+  );
+
+  _is.ColumnValue<int, int> firstLine(int? value) => _is.ColumnValue(
+    table.firstLine,
+    value,
+  );
+
+  _is.ColumnValue<int, int> lastLine(int? value) => _is.ColumnValue(
+    table.lastLine,
+    value,
+  );
 }
 
 class ChatThreadTable extends _is.Table<int?> {
@@ -532,6 +604,22 @@ class ChatThreadTable extends _is.Table<int?> {
       'resolvedByAgent',
       this,
     );
+    folder = _is.ColumnString(
+      'folder',
+      this,
+    );
+    path = _is.ColumnString(
+      'path',
+      this,
+    );
+    firstLine = _is.ColumnInt(
+      'firstLine',
+      this,
+    );
+    lastLine = _is.ColumnInt(
+      'lastLine',
+      this,
+    );
   }
 
   late final ChatThreadUpdateTable updateTable;
@@ -588,6 +676,18 @@ class ChatThreadTable extends _is.Table<int?> {
   /// Whether its agent resolved it, else you did; null while it is open.
   late final _is.ColumnBool resolvedByAgent;
 
+  /// Files' note on lines (S132; review.md, Round 3, Files): the
+  /// worktree it's on, by its full path, its file from there, and its
+  /// first and last line, from 1, as the file had them as you wrote.
+  /// Null for a thread on no file's lines.
+  late final _is.ColumnString folder;
+
+  late final _is.ColumnString path;
+
+  late final _is.ColumnInt firstLine;
+
+  late final _is.ColumnInt lastLine;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -606,6 +706,10 @@ class ChatThreadTable extends _is.Table<int?> {
     readAt,
     resolvedAt,
     resolvedByAgent,
+    folder,
+    path,
+    firstLine,
+    lastLine,
   ];
 }
 

@@ -32,6 +32,7 @@ import 'src/chats/pauses.dart';
 import 'src/chats/picks.dart';
 import 'src/chats/relaunches.dart';
 import 'src/decisions/decision_service.dart';
+import 'src/files/files_service.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
@@ -388,6 +389,17 @@ Future<Serverpod> run(List<String> args) async {
     list: chatList,
     log: (message) => stderr.writeln('threads: $message'),
   );
+  // Files reads the projects' repositories as they stand, in the
+  // decisions' languages, who works where from the chats' work, and its
+  // notes on lines are threads (S132).
+  RuddrServices.files = FilesService(
+    withSession: withSession,
+    agents: agents,
+    threads: threads,
+    languages: decisions.languages,
+    chatWork: transcripts.work,
+    log: (message) => stderr.writeln('files: $message'),
+  );
   RuddrServices.chats = ChatStreams(
     agents: agents,
     transcripts: transcripts,
@@ -461,6 +473,8 @@ Future<Serverpod> run(List<String> args) async {
     ),
     // The team's settings name each project's land by its name (S80).
     teamSettings: units.settings.path,
+    // Files' notes on lines move with their folder (S132).
+    threads: threads,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Delete: each service forgets the chat (S101).

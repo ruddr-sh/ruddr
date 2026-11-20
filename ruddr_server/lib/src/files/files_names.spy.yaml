@@ -1,0 +1,8 @@
+### The files of a worktree found by their names (S132; Files' Find).
+class: FilesNames
+fields:
+  ### Each by its path from the worktree's top, the closest first: its
+  ### name the words, then starting with them, then holding them.
+  paths: List<String>
+  ### Whether more were found than these.
+  more: bool

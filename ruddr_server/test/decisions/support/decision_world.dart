@@ -234,23 +234,7 @@ final class DecisionWorld {
     Teammate caller,
     List<String> lines, {
     required String session,
-  }) async {
-    final folder = await Directory.systemTemp.createTemp('record.');
-    addTearDown(() => folder.delete(recursive: true));
-    final path = '${folder.path}/$session.jsonl';
-    await File(path).writeAsString(lines.map((line) => '$line\n').join());
-    await chats.labelSession(caller.agent.id, sessionId: session, path: path);
-    final deadline = DateTime.now().add(const Duration(seconds: 5));
-    while (!(await chats.transcripts.transcriptsOf(
-      caller.chatId,
-    )).any((row) => row.path == path)) {
-      if (DateTime.now().isAfter(deadline)) {
-        throw StateError('chat ${caller.chatId} never took $session');
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    return path;
-  }
+  }) => chats.recordFor(caller.agent, lines, session: session);
 
   /// [caller]'s project.
   int projectOf(Teammate caller) =>

@@ -20,6 +20,9 @@ import 'package:ruddr_server/src/generated/agents/found_repository.dart'
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
+import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
+import 'package:ruddr_server/src/generated/files/files_worktree.dart'
+    as _ibbbyx05;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/project_folder.dart'
@@ -115,6 +118,13 @@ import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
 import 'decisions/decision_waits_on.dart' as _irdy6fkq;
 import 'decisions/matched_in.dart' as _iraho4mw;
 import 'decisions/titled_option.dart' as _iwvx0u37;
+import 'files/files_entry.dart' as _i281yib3;
+import 'files/files_file.dart' as _i6xq80ku;
+import 'files/files_match.dart' as _ip6ybbfe;
+import 'files/files_matches.dart' as _i6qlacaj;
+import 'files/files_names.dart' as _ihh0h2cs;
+import 'files/files_worktree.dart' as _iqjan5kk;
+import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
@@ -295,6 +305,13 @@ export 'decisions/decision_view_event_kind.dart';
 export 'decisions/decision_waits_on.dart';
 export 'decisions/matched_in.dart';
 export 'decisions/titled_option.dart';
+export 'files/files_entry.dart';
+export 'files/files_file.dart';
+export 'files/files_match.dart';
+export 'files/files_matches.dart';
+export 'files/files_names.dart';
+export 'files/files_worktree.dart';
+export 'files/files_worktree_kind.dart';
 export 'machine/machine.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
@@ -489,6 +506,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irdy6fkq.DecisionWaitsOn>,
           _is.getType<_iraho4mw.MatchedIn>,
           _is.getType<_iwvx0u37.TitledOption>,
+          _is.getType<_i281yib3.FilesEntry>,
+          _is.getType<_i6xq80ku.FilesFile>,
+          _is.getType<_ip6ybbfe.FilesMatch>,
+          _is.getType<_i6qlacaj.FilesMatches>,
+          _is.getType<_ihh0h2cs.FilesNames>,
+          _is.getType<_iqjan5kk.FilesWorktree>,
+          _is.getType<_iebu9ehu.FilesWorktreeKind>,
           _is.getType<_ihja130y.Machine>,
           _is.getType<_ii4j2dhl.MachineEvent>,
           _is.getType<_icbqejlz.MachineEventKind>,
@@ -669,6 +693,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irdy6fkq.DecisionWaitsOn?>,
           _is.getType<_iraho4mw.MatchedIn?>,
           _is.getType<_iwvx0u37.TitledOption?>,
+          _is.getType<_i281yib3.FilesEntry?>,
+          _is.getType<_i6xq80ku.FilesFile?>,
+          _is.getType<_ip6ybbfe.FilesMatch?>,
+          _is.getType<_i6qlacaj.FilesMatches?>,
+          _is.getType<_ihh0h2cs.FilesNames?>,
+          _is.getType<_iqjan5kk.FilesWorktree?>,
+          _is.getType<_iebu9ehu.FilesWorktreeKind?>,
           _is.getType<_ihja130y.Machine?>,
           _is.getType<_ii4j2dhl.MachineEvent?>,
           _is.getType<_icbqejlz.MachineEventKind?>,
@@ -806,6 +837,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2g96knl.DecisionCommit>?>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>?>,
+          _is.getType<List<_igzuigd5.ReviewToken>>,
+          _is.getType<List<_ip6ybbfe.FilesMatch>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
           _is.getType<List<_ig0e5iww.Page>>,
@@ -815,7 +848,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i9095ikn.ProjectView>>,
           _is.getType<List<_i9095ikn.ProjectView>?>,
           _is.getType<List<_inq9r5xv.ReviewLine>>,
-          _is.getType<List<_igzuigd5.ReviewToken>>,
           _is.getType<Map<String, String>>,
           _is.getType<List<_ilnq2her.ReviewChange>>,
           _is.getType<List<_ihqrywpl.ReviewRow>>,
@@ -851,11 +883,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iq5rt0mt.ChatImage>?>,
           _is.getType<List<String>>,
           _is.getType<List<_i5ci4m4n.DecisionMatch>>,
+          _is.getType<List<_ibbbyx05.FilesWorktree>>,
+          _is.getType<List<_i56rni1b.FilesEntry>>,
+          _is.getType<List<_ii08vbso.ReviewPlace>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_im1p91kr.ArtifactLink>>,
           _is.getType<List<_ig2k17o8.ProjectFolder>>,
-          _is.getType<List<_ii08vbso.ReviewPlace>>,
           _is.getType<List<_inchexlm.AgentRole>>,
           _is.getType<List<_izi3j5yl.TeamTemplate>>,
           _is.getType<List<String>?>,
@@ -941,6 +975,13 @@ class Protocol extends _is.DatabaseSerializationManager
           'DecisionWaitsOn',
           'MatchedIn',
           'TitledOption',
+          'FilesEntry',
+          'FilesFile',
+          'FilesMatch',
+          'FilesMatches',
+          'FilesNames',
+          'FilesWorktree',
+          'FilesWorktreeKind',
           'Machine',
           'MachineEvent',
           'MachineEventKind',
@@ -1882,6 +1923,30 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
           dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'path',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'firstLine',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastLine',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
       ],
       foreignKeys: [],
@@ -4172,6 +4237,27 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iwvx0u37.TitledOption) {
       return _iwvx0u37.TitledOption.fromJson(data) as T;
     }
+    if (t == _i281yib3.FilesEntry) {
+      return _i281yib3.FilesEntry.fromJson(data) as T;
+    }
+    if (t == _i6xq80ku.FilesFile) {
+      return _i6xq80ku.FilesFile.fromJson(data) as T;
+    }
+    if (t == _ip6ybbfe.FilesMatch) {
+      return _ip6ybbfe.FilesMatch.fromJson(data) as T;
+    }
+    if (t == _i6qlacaj.FilesMatches) {
+      return _i6qlacaj.FilesMatches.fromJson(data) as T;
+    }
+    if (t == _ihh0h2cs.FilesNames) {
+      return _ihh0h2cs.FilesNames.fromJson(data) as T;
+    }
+    if (t == _iqjan5kk.FilesWorktree) {
+      return _iqjan5kk.FilesWorktree.fromJson(data) as T;
+    }
+    if (t == _iebu9ehu.FilesWorktreeKind) {
+      return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
+    }
     if (t == _ihja130y.Machine) {
       return _ihja130y.Machine.fromJson(data) as T;
     }
@@ -4746,6 +4832,29 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iwvx0u37.TitledOption?>()) {
       return (data != null ? _iwvx0u37.TitledOption.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i281yib3.FilesEntry?>()) {
+      return (data != null ? _i281yib3.FilesEntry.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6xq80ku.FilesFile?>()) {
+      return (data != null ? _i6xq80ku.FilesFile.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ip6ybbfe.FilesMatch?>()) {
+      return (data != null ? _ip6ybbfe.FilesMatch.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6qlacaj.FilesMatches?>()) {
+      return (data != null ? _i6qlacaj.FilesMatches.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ihh0h2cs.FilesNames?>()) {
+      return (data != null ? _ihh0h2cs.FilesNames.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iqjan5kk.FilesWorktree?>()) {
+      return (data != null ? _iqjan5kk.FilesWorktree.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iebu9ehu.FilesWorktreeKind?>()) {
+      return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ihja130y.Machine?>()) {
       return (data != null ? _ihja130y.Machine.fromJson(data) : null) as T;
     }
@@ -5317,6 +5426,18 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_igzuigd5.ReviewToken>) {
+      return (data as List)
+              .map((e) => deserialize<_igzuigd5.ReviewToken>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ip6ybbfe.FilesMatch>) {
+      return (data as List)
+              .map((e) => deserialize<_ip6ybbfe.FilesMatch>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i8oxjd3o.UsageWindow>) {
       return (data as List)
               .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
@@ -5374,12 +5495,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_inq9r5xv.ReviewLine>) {
       return (data as List)
               .map((e) => deserialize<_inq9r5xv.ReviewLine>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_igzuigd5.ReviewToken>) {
-      return (data as List)
-              .map((e) => deserialize<_igzuigd5.ReviewToken>(e))
               .toList()
           as T;
     }
@@ -5601,6 +5716,24 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ibbbyx05.FilesWorktree>) {
+      return (data as List)
+              .map((e) => deserialize<_ibbbyx05.FilesWorktree>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i56rni1b.FilesEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_i56rni1b.FilesEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ii08vbso.ReviewPlace>) {
+      return (data as List)
+              .map((e) => deserialize<_ii08vbso.ReviewPlace>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0g739lz.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0g739lz.NoteView>(e))
@@ -5622,12 +5755,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_ig2k17o8.ProjectFolder>) {
       return (data as List)
               .map((e) => deserialize<_ig2k17o8.ProjectFolder>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_ii08vbso.ReviewPlace>) {
-      return (data as List)
-              .map((e) => deserialize<_ii08vbso.ReviewPlace>(e))
               .toList()
           as T;
     }
@@ -5748,6 +5875,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _irdy6fkq.DecisionWaitsOn => 'DecisionWaitsOn',
       _iraho4mw.MatchedIn => 'MatchedIn',
       _iwvx0u37.TitledOption => 'TitledOption',
+      _i281yib3.FilesEntry => 'FilesEntry',
+      _i6xq80ku.FilesFile => 'FilesFile',
+      _ip6ybbfe.FilesMatch => 'FilesMatch',
+      _i6qlacaj.FilesMatches => 'FilesMatches',
+      _ihh0h2cs.FilesNames => 'FilesNames',
+      _iqjan5kk.FilesWorktree => 'FilesWorktree',
+      _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
       _ihja130y.Machine => 'Machine',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
@@ -6020,6 +6154,20 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MatchedIn';
       case _iwvx0u37.TitledOption():
         return 'TitledOption';
+      case _i281yib3.FilesEntry():
+        return 'FilesEntry';
+      case _i6xq80ku.FilesFile():
+        return 'FilesFile';
+      case _ip6ybbfe.FilesMatch():
+        return 'FilesMatch';
+      case _i6qlacaj.FilesMatches():
+        return 'FilesMatches';
+      case _ihh0h2cs.FilesNames():
+        return 'FilesNames';
+      case _iqjan5kk.FilesWorktree():
+        return 'FilesWorktree';
+      case _iebu9ehu.FilesWorktreeKind():
+        return 'FilesWorktreeKind';
       case _ihja130y.Machine():
         return 'Machine';
       case _ii4j2dhl.MachineEvent():
@@ -6471,6 +6619,27 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TitledOption') {
       return deserialize<_iwvx0u37.TitledOption>(data['data']);
+    }
+    if (dataClassName == 'FilesEntry') {
+      return deserialize<_i281yib3.FilesEntry>(data['data']);
+    }
+    if (dataClassName == 'FilesFile') {
+      return deserialize<_i6xq80ku.FilesFile>(data['data']);
+    }
+    if (dataClassName == 'FilesMatch') {
+      return deserialize<_ip6ybbfe.FilesMatch>(data['data']);
+    }
+    if (dataClassName == 'FilesMatches') {
+      return deserialize<_i6qlacaj.FilesMatches>(data['data']);
+    }
+    if (dataClassName == 'FilesNames') {
+      return deserialize<_ihh0h2cs.FilesNames>(data['data']);
+    }
+    if (dataClassName == 'FilesWorktree') {
+      return deserialize<_iqjan5kk.FilesWorktree>(data['data']);
+    }
+    if (dataClassName == 'FilesWorktreeKind') {
+      return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
     }
     if (dataClassName == 'Machine') {
       return deserialize<_ihja130y.Machine>(data['data']);

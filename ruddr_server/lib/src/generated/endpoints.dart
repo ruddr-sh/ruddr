@@ -43,6 +43,7 @@ import '../changes/changes_endpoint.dart' as _izd73mre;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
+import '../files/files_endpoint.dart' as _idx8vriz;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
@@ -104,6 +105,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'decisions',
+          null,
+        ),
+      'files': _idx8vriz.FilesEndpoint()
+        ..initialize(
+          server,
+          'files',
           null,
         ),
       'machine': _ir192hjv.MachineEndpoint()
@@ -1917,6 +1924,331 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['decisionId'],
                 params['version'],
+              ),
+        ),
+      },
+    );
+    connectors['files'] = _is.EndpointConnector(
+      name: 'files',
+      endpoint: endpoints['files']!,
+      methodConnectors: {
+        'worktrees': _is.MethodConnector(
+          name: 'worktrees',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).worktrees(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'tree': _is.MethodConnector(
+          name: 'tree',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).tree(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['folder'],
+              ),
+        ),
+        'file': _is.MethodConnector(
+          name: 'file',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).file(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+              ),
+        ),
+        'hover': _is.MethodConnector(
+          name: 'hover',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).hover(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['line'],
+                params['start'],
+              ),
+        ),
+        'definition': _is.MethodConnector(
+          name: 'definition',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'start': _is.ParameterDescription(
+              name: 'start',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).definition(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['path'],
+                    params['line'],
+                    params['start'],
+                  ),
+        ),
+        'findByName': _is.MethodConnector(
+          name: 'findByName',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).findByName(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['words'],
+                  ),
+        ),
+        'findWords': _is.MethodConnector(
+          name: 'findWords',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).findWords(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['words'],
+                  ),
+        ),
+        'note': _is.MethodConnector(
+          name: 'note',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'first': _is.ParameterDescription(
+              name: 'first',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'last': _is.ParameterDescription(
+              name: 'last',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).note(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['first'],
+                params['last'],
+                params['text'],
+                topic: params['topic'],
+                chatId: params['chatId'],
+                images: params['images'],
+              ),
+        ),
+        'notes': _is.MethodStreamConnector(
+          name: 'notes',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['files'] as _idx8vriz.FilesEndpoint).notes(
+                session,
+                params['projectId'],
+                params['worktree'],
               ),
         ),
       },
