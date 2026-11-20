@@ -14,10 +14,12 @@ import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/cut_line.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
@@ -31,6 +33,7 @@ import 'new_team.dart';
 import 'open_chat.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
+import 'read_selection.dart';
 
 // Roles and teams (agents.md, *Templates*; design page 17, Roles and teams):
 // the templates new agents start from, roles and teams, in their two
@@ -1022,6 +1025,34 @@ class _NameRow extends HookWidget {
   }
 }
 
+/// What is picked's head: where it lives and its name, which read as one
+/// selection (`ReadSelection`; L179), copied a line each, its path whole
+/// even when its line cuts it short ([CutLine]). Its place's chip and
+/// Duplicate keep their presses.
+class _Head extends StatelessWidget {
+  const _Head({required this.shown, required this.path});
+
+  final RolesAndTeams shown;
+  final String? path;
+
+  @override
+  Widget build(BuildContext context) => ReadSelection(
+    child: SelectionLines(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          _PathLine(shown: shown, path: path),
+          Transform.translate(
+            offset: const Offset(0, -4),
+            child: _Heading(shown: shown),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Where what is picked lives (`.pthl`): its place's chip, which moves it
 /// and its file to the other place, then its file's path.
 class _PathLine extends ConsumerWidget {
@@ -1045,10 +1076,8 @@ class _PathLine extends ConsumerWidget {
         ),
         if (path != null)
           Expanded(
-            child: Text(
+            child: CutLine(
               homeShortened(path),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: Fonts.mono,
                 fontSize: FontSizes.xs,
@@ -1181,11 +1210,7 @@ class _RolePane extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          _PathLine(shown: shown, path: file?.role.path),
-          Transform.translate(
-            offset: const Offset(0, -4),
-            child: _Heading(shown: shown),
-          ),
+          _Head(shown: shown, path: file?.role.path),
           if (file != null) ...[
             Transform.translate(
               offset: const Offset(0, -4),
@@ -1437,11 +1462,7 @@ class _TeamPane extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          _PathLine(shown: shown, path: team?.path),
-          Transform.translate(
-            offset: const Offset(0, -4),
-            child: _Heading(shown: shown),
-          ),
+          _Head(shown: shown, path: team?.path),
           if (team != null)
             Flexible(
               child: GlideScrollView(
