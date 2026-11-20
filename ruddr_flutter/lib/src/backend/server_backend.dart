@@ -1282,7 +1282,8 @@ final class ServerBackend implements Backend {
   /// with the code its files had while its base and head are the same; a
   /// move of its state before it, or a kind the server adds later, changes
   /// nothing. A file's code (S116) comes as its language's server reads it,
-  /// one read at another base or head left out. The server's answer that
+  /// one read at another base or head than its own ([Review.endsOf]) left
+  /// out. The server's answer that
   /// ends it, such as that it has no such review, comes as its error.
   @override
   Stream<Review> watchReview(PageId page) {
@@ -1301,10 +1302,10 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
+        // A file's code at its own folder's ends, in a chat's work (S130).
         case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?)
             when shown != null &&
-                code.base == shown.base &&
-                code.head == shown.head:
+                shown.endsOf(code.path) == (base: code.base, head: code.head):
           review = shown.withCode(code.path, reviewCodeOf(code));
         default:
           return const <Review>[];

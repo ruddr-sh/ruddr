@@ -595,8 +595,9 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
 }
 
 /// [view] of a review as its page draws it (S115), standing where [state]
-/// says ([reviewStateOf]). A file of a status, or a line of a kind, the app
-/// doesn't know yet reads as a changed file's, or as a line around a change.
+/// says ([reviewStateOf]): a chat's work's in its folders (S130). A file of
+/// a status, or a line of a kind, the app doesn't know yet reads as a
+/// changed file's, or as a line around a change.
 Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   page: PageId(view.pageId),
   source: view.source == wire.ReviewSource.pr
@@ -608,10 +609,25 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   baseBranch: view.baseBranch,
   base: view.base,
   head: view.head,
+  folders: List.unmodifiable([
+    for (final folder in view.folders ?? const <wire.ReviewFolderView>[])
+      ReviewFolder(
+        key: folder.key,
+        name: folder.name,
+        branch: folder.branch,
+        base: folder.base,
+        head: folder.head,
+        uncommitted: folder.uncommitted,
+        started: folder.started,
+      ),
+  ]),
   files: List.unmodifiable([
     for (final file in view.files)
       ReviewFile(
         path: file.path,
+        folderKey: file.folder,
+        folderPath: file.folderPath,
+        uncommitted: file.uncommitted,
         status: switch (file.status) {
           wire.ReviewFileStatus.added => ReviewFileStatus.added,
           wire.ReviewFileStatus.removed => ReviewFileStatus.removed,
@@ -652,6 +668,9 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
     for (final commit in view.commits)
       ReviewCommit(
         sha: commit.sha,
+        key: commit.key,
+        folderKey: commit.folder,
+        uncommitted: commit.uncommitted,
         subject: commit.subject,
         author: commit.author,
         at: commit.at,

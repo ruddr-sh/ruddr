@@ -14,9 +14,10 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 
 // A review stands in its chat's Pages as a page does (A101; review.md,
-// *Round 2: Ruddr's own*): opened by Review in the chat's ⋮, given the
-// window, once its branch has a commit beyond its base, the server's words
-// in a toast before that; opened by its agent, its card in the chat; and
+// *Round 2: Ruddr's own*): opened by Review its work in the chat's ⋮,
+// beside the chat (A116), once its branch has a commit beyond its base, the
+// server's words in a toast before that; opened by its agent, its card in
+// the chat; and
 // the chat's lines of a commit landing and of your notes sent, each
 // opening the review there.
 
@@ -37,40 +38,41 @@ void main() {
       setUp(() => backend = ReviewPage.backend(listed: false));
 
       testWidgets('when its ⋮ opens, '
-          'then Review stands after Start fresh.', (tester) async {
+          'then Review its work stands after Start fresh.', (tester) async {
         await startWithReview(tester, backend);
 
         await tester.tap(headerMenu);
         await letItEnd(tester);
 
-        expect(menuOf(tester), contains('Start fresh, Review'));
+        expect(menuOf(tester), contains('Start fresh, Review its work'));
       });
 
       testWidgets(
-        'when Review is chosen in its ⋮, '
-        'then the review stands given the window, its list beside its code.',
+        'when Review its work is chosen in its ⋮, '
+        'then the review stands beside the chat, docked under Pages, its list alone.',
         (tester) async {
           await startWithReview(tester, backend);
 
-          await chooseInChatMenu(tester, 'Review');
+          await chooseInChatMenu(tester, 'Review its work');
           await letPageSettle(tester);
 
           expect(
             (
               expanded: containerOf(tester).read(sidePanelProvider).expanded,
+              pages: panelNamed('Pages').evaluate().length,
               list: reviewList.evaluate().length,
               code: reviewCode.evaluate().length,
             ),
-            (expanded: true, list: 1, code: 1),
+            (expanded: false, pages: 1, list: 1, code: 0),
           );
         },
       );
 
-      testWidgets('when Review is chosen in its ⋮, '
+      testWidgets('when Review its work is chosen in its ⋮, '
           "then the chat's Pages lists the review.", (tester) async {
         await startWithReview(tester, backend);
 
-        await chooseInChatMenu(tester, 'Review');
+        await chooseInChatMenu(tester, 'Review its work');
         await letPageSettle(tester);
         containerOf(tester).read(sidePanelProvider.notifier).leave();
         await letPageSettle(tester);
@@ -85,11 +87,11 @@ void main() {
 
     setUp(() => backend = ReviewPage.backend(listed: false, opens: false));
 
-    testWidgets('when Review is chosen in its ⋮, '
+    testWidgets('when Review its work is chosen in its ⋮, '
         "then a toast says why, in the server's words.", (tester) async {
       await startWithReview(tester, backend);
 
-      await chooseInChatMenu(tester, 'Review');
+      await chooseInChatMenu(tester, 'Review its work');
 
       expect(
         (

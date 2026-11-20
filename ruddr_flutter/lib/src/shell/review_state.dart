@@ -48,19 +48,21 @@ final class ReviewFileShows extends ReviewShows {
   int get hashCode => Object.hash(ReviewFileShows, path);
 }
 
-/// Commit [sha]'s changes alone, from the Commits key or its line in the
+/// A commit's changes alone, from the Commits key or its line in the
 /// chat: a lens, its lines alone bright.
 final class ReviewCommitShows extends ReviewShows {
-  const ReviewCommitShows(this.sha);
+  const ReviewCommitShows(this.commit);
 
-  final String sha;
+  /// The commit's key ([ReviewCommit.key]), from the Commits key, or its
+  /// sha, from its line in the chat ([Review.commitOf]).
+  final String commit;
 
   @override
   bool operator ==(Object other) =>
-      other is ReviewCommitShows && other.sha == sha;
+      other is ReviewCommitShows && other.commit == commit;
 
   @override
-  int get hashCode => Object.hash(ReviewCommitShows, sha);
+  int get hashCode => Object.hash(ReviewCommitShows, commit);
 }
 
 /// Since your review, on the bar: the changes of the commits since you
@@ -149,10 +151,11 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   void showFile(String path) =>
       state = state._with(shows: ReviewFileShows(path), goes: true);
 
-  /// Shows commit [sha]'s changes alone, the list on its commits.
-  void showCommit(String sha) => state = state._with(
+  /// Shows commit [commit]'s changes alone, by its key or its sha, the
+  /// list on its commits.
+  void showCommit(String commit) => state = state._with(
     key: ReviewKey.commits,
-    shows: ReviewCommitShows(sha),
+    shows: ReviewCommitShows(commit),
     goes: true,
   );
 
@@ -224,36 +227,41 @@ class ReviewSection {
 /// a file's every change; a commit's, the changes it wrote lines in; Since
 /// your review's, those of the commits since.
 List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
-  bool Function(ReviewChange) takes;
+  bool Function(ReviewFile, ReviewChange) takes;
   switch (shows) {
     case ReviewFileShows(:final path):
       return switch (review.fileAt(path)) {
         final file? => [ReviewSection(file, file.changes)],
         null => const [],
       };
-    case ReviewCommitShows(:final sha):
-      final changes = {...?review.commitOf(sha)?.changes};
-      takes = (change) => changes.contains(change.id);
+    case ReviewCommitShows(:final commit):
+      final changes = {...?review.commitOf(commit)?.changes};
+      takes = (_, change) => changes.contains(change.id);
     case ReviewSinceShows():
+      // By its folder's keys: a commit two folders hold is since your
+      // review in the one whose state says so.
       final since = {...review.state.since};
-      takes = (change) => change.commits.any(since.contains);
+      takes = (file, change) =>
+          change.commits.any((sha) => since.contains(file.commitKey(sha)));
   }
   return [
     for (final file in review.files)
       if ([
             for (final change in file.changes)
-              if (takes(change)) change,
+              if (takes(file, change)) change,
           ]
           case final changes when changes.isNotEmpty)
         ReviewSection(file, changes),
   ];
 }
 
-/// The commits whose lines a lens keeps bright, the others' faded: a
-/// commit's own, or those since your review; null for a file's, all bright.
+/// The commits whose lines a lens keeps bright, the others' faded, by
+/// their keys ([ReviewCommit.key]), a line's in its file's folder
+/// ([ReviewFile.commitKey]): a commit's own, or those since your review;
+/// null for a file's, all bright.
 Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
   ReviewFileShows() => null,
-  ReviewCommitShows(:final sha) => {sha},
+  ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
 };
 
@@ -317,13 +325,30 @@ ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
   return null;
 }
 
-/// What [review] is called on its bar, its card and its row: a PR's title,
-/// else its branch.
-String reviewTitleOf(Review review) => review.title ?? review.branch;
+/// What [review] is called on its bar, its card and its row: a chat's
+/// work's, Its work (round 3 of design page 4); a PR's title, else its
+/// branch.
+String reviewTitleOf(Review review) =>
+    review.ofWork ? 'Its work' : review.title ?? review.branch;
 
-/// What follows its title given the window: its head and how many commits,
-/// as `74271bd · 15 commits`.
+/// What follows its title given the window: a chat's work's folders and
+/// files, as `2 folders · 4 files`; else its head and how many commits, as
+/// `74271bd · 15 commits`.
 String reviewHeadOf(Review review) {
-  final count = review.commits.length;
-  return '${shortSha(review.head)} · $count ${count == 1 ? 'commit' : 'commits'}';
+  if (review.ofWork) {
+    return '${foldersLabel(review.folders.length)} · '
+        '${_count(review.files.length, 'file')}';
+  }
+  return '${shortSha(review.head)} · ${_count(review.commits.length, 'commit')}';
 }
+
+/// What a chat's work says of a file or a folder holding changes not
+/// committed yet (S130).
+const notCommitted = 'not committed';
+
+/// [count] folders, as a chat's work says them: `1 folder`, `2 folders`.
+String foldersLabel(int count) => _count(count, 'folder');
+
+/// [count] of [thing], as `1 file` or `4 files`.
+String _count(int count, String thing) =>
+    '$count ${count == 1 ? thing : '${thing}s'}';

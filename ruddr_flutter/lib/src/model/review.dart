@@ -232,11 +232,24 @@ class ReviewFile {
     this.from,
     this.generated = false,
     this.binary = false,
+    this.folderKey = '',
+    this.folderPath,
+    this.uncommitted = false,
   });
 
-  /// Its path at the head; a removed file's at the base.
+  /// Its path at the head; a removed file's at the base. In a chat's work,
+  /// from the folder the chat started in, carrying its own folder's, as
+  /// `../herdr-optimizer/lib/x.dart`.
   final String path;
   final ReviewFileStatus status;
+
+  /// In a chat's work (S130), its folder's key ([ReviewFolder.key]), empty
+  /// for the folder the chat started in, and its path in that folder.
+  final String folderKey;
+  final String? folderPath;
+
+  /// Whether it holds changes not committed yet (S130).
+  final bool uncommitted;
 
   /// A renamed file's path at the base.
   final String? from;
@@ -249,11 +262,18 @@ class ReviewFile {
   /// Its name, as its row leads with it: `sync_streams.dart`.
   String get name => path.split('/').last;
 
+  /// The key its folder gives commit [sha], as the review's state names
+  /// its commits ([ReviewCommit.key]): the sha itself where the chat
+  /// started, else `<folder's key>@<sha>`.
+  String commitKey(String sha) => folderKey.isEmpty ? sha : '$folderKey@$sha';
+
   /// Its folder, as its row says it after its name, in grey: `lib/src/`;
-  /// empty at the repository's top.
+  /// empty at the top of its folder of a chat's work, else of the
+  /// repository.
   String get folder {
-    final at = path.lastIndexOf('/');
-    return at < 0 ? '' : path.substring(0, at + 1);
+    final shown = folderPath ?? path;
+    final at = shown.lastIndexOf('/');
+    return at < 0 ? '' : shown.substring(0, at + 1);
   }
 
   @override
@@ -264,6 +284,9 @@ class ReviewFile {
       other.from == from &&
       other.generated == generated &&
       other.binary == binary &&
+      other.folderKey == folderKey &&
+      other.folderPath == folderPath &&
+      other.uncommitted == uncommitted &&
       listEquals(other.changes, changes);
 
   @override
@@ -273,12 +296,17 @@ class ReviewFile {
     from,
     generated,
     binary,
+    folderKey,
+    folderPath,
+    uncommitted,
     Object.hashAll(changes),
   );
 }
 
 /// A commit of a review: its subject, author and time, the files of its
-/// changes, and the changes it wrote lines in, its lens.
+/// changes, and the changes it wrote lines in, its lens. In a chat's work
+/// (S130), its folder's, the last of a folder's standing for what isn't
+/// committed there yet.
 @immutable
 class ReviewCommit {
   const ReviewCommit({
@@ -288,7 +316,10 @@ class ReviewCommit {
     required this.at,
     this.files = const [],
     this.changes = const [],
-  });
+    String? key,
+    this.folderKey = '',
+    this.uncommitted = false,
+  }) : key = key ?? sha;
 
   final String sha;
   final String subject;
@@ -296,6 +327,18 @@ class ReviewCommit {
   final DateTime at;
   final List<String> files;
   final List<String> changes;
+
+  /// What its row in the review's list and state is keyed by: its sha,
+  /// else, in a folder of a chat's work the chat didn't start in,
+  /// `<folder's key>@<sha>`, as a commit two folders share is a row in
+  /// each.
+  final String key;
+
+  /// Its folder's key ([ReviewFolder.key]).
+  final String folderKey;
+
+  /// Whether it stands for what isn't committed yet in its folder.
+  final bool uncommitted;
 
   /// Its first seven characters, as git shows it short.
   String get short => shortSha(sha);
@@ -307,6 +350,9 @@ class ReviewCommit {
       other.subject == subject &&
       other.author == author &&
       other.at == at &&
+      other.key == key &&
+      other.folderKey == folderKey &&
+      other.uncommitted == uncommitted &&
       listEquals(other.files, files) &&
       listEquals(other.changes, changes);
 
@@ -316,9 +362,67 @@ class ReviewCommit {
     subject,
     author,
     at,
+    key,
+    folderKey,
+    uncommitted,
     Object.hashAll(files),
     Object.hashAll(changes),
   );
+}
+
+/// A folder a chat's agent wrote in, of its review (S130; review.md,
+/// *Round 3*): where it started, or a worktree it made, each a group of
+/// the review's list under its name and branch.
+@immutable
+class ReviewFolder {
+  const ReviewFolder({
+    required this.key,
+    required this.name,
+    required this.branch,
+    required this.base,
+    required this.head,
+    this.uncommitted,
+    this.started = false,
+  });
+
+  /// What its files' and commits' keys name it by: empty for the folder
+  /// the chat started in, else its path from there, as
+  /// `../herdr-optimizer`.
+  final String key;
+
+  /// Its own name, as `herdr-optimizer`, and the branch it has checked out.
+  final String name;
+  final String branch;
+
+  /// Where its changes start, and the commit its branch is at.
+  final String base;
+  final String head;
+
+  /// The commit standing for what isn't committed yet in it, over [head];
+  /// null for nothing.
+  final String? uncommitted;
+
+  /// Whether the chat started in it.
+  final bool started;
+
+  /// Where its changes run to: what isn't committed when there is that,
+  /// else its head, as the server reads its files' lines and code there.
+  String get at => uncommitted ?? head;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewFolder &&
+      other.key == key &&
+      other.name == name &&
+      other.branch == branch &&
+      other.base == base &&
+      other.head == head &&
+      other.uncommitted == uncommitted &&
+      other.started == started;
+
+  @override
+  int get hashCode =>
+      Object.hash(key, name, branch, base, head, uncommitted, started);
 }
 
 /// [sha]'s first seven characters, as git shows a commit short.
@@ -335,7 +439,7 @@ class ReviewRow {
     this.marked = 0,
   });
 
-  /// The file's path, or the commit's sha.
+  /// The file's path, or the commit's key ([ReviewCommit.key]).
   final String key;
   final ReviewGroup group;
   final int changes;
@@ -379,7 +483,7 @@ class ReviewState {
   /// The ids of the changes you marked reviewed.
   final Set<String> marked;
 
-  /// The commits since your review, oldest first.
+  /// The commits since your review, by their keys, oldest first.
   final List<String> since;
   final List<ReviewRow> files;
   final List<ReviewRow> commits;
@@ -427,10 +531,19 @@ class Review {
     this.files = const [],
     this.commits = const [],
     this.code = const {},
+    this.folders = const [],
   });
 
   final PageId page;
   final ReviewSource source;
+
+  /// A chat's work's folders (S130), the one it started in first, each a
+  /// group of its list; none for a PR's.
+  final List<ReviewFolder> folders;
+
+  /// Whether it is a chat's work in its folders (S130; review.md, *Round
+  /// 3*), as its list, its bar and its line in the chat say.
+  bool get ofWork => source == ReviewSource.branch && folders.isNotEmpty;
 
   /// A PR's URL and title; null for a chat's branch.
   final String? url;
@@ -468,6 +581,7 @@ class Review {
     commits: commits,
     state: state,
     code: code,
+    folders: folders,
   );
 
   /// It with its file at [path]'s [read] code, as a `code` event tells.
@@ -484,38 +598,66 @@ class Review {
     commits: commits,
     state: state,
     code: Map.unmodifiable({...code, path: read}),
+    folders: folders,
   );
 
   /// It, read again, with the code [before] had while its base and head
   /// are the same, as a snapshot after a drop gives it.
-  Review keepingCodeOf(Review? before) =>
-      before == null ||
-          before.code.isEmpty ||
-          before.base != base ||
-          before.head != head
-      ? this
-      : Review(
-          page: page,
-          source: source,
-          url: url,
-          title: title,
-          branch: branch,
-          baseBranch: baseBranch,
-          base: base,
-          head: head,
-          files: files,
-          commits: commits,
-          state: state,
-          code: before.code,
-        );
+  ///
+  /// In a chat's work, a file's code is kept while its own folder's base
+  /// and end are the same ([endsOf]).
+  Review keepingCodeOf(Review? before) {
+    if (before == null || before.code.isEmpty) return this;
+    final kept = {
+      for (final MapEntry(key: path, value: read) in before.code.entries)
+        if (before.endsOf(path) == endsOf(path)) path: read,
+    };
+    if (kept.isEmpty) return this;
+    return Review(
+      page: page,
+      source: source,
+      url: url,
+      title: title,
+      branch: branch,
+      baseBranch: baseBranch,
+      base: base,
+      head: head,
+      files: files,
+      commits: commits,
+      state: state,
+      code: Map.unmodifiable(kept),
+      folders: folders,
+    );
+  }
+
+  /// The commits the changes of its file at [path] run between, by its
+  /// path at the head or, a renamed one's, at the base: its folder's base
+  /// and where it runs to ([ReviewFolder.at]), in a chat's work (S130);
+  /// else the review's own, as a PR's. What its lines, its code and your
+  /// notes on it are read at.
+  ({String base, String head}) endsOf(String path) {
+    final key = files
+        .where((file) => file.path == path || file.from == path)
+        .firstOrNull
+        ?.folderKey;
+    final folder = key == null
+        ? null
+        : folders.where((folder) => folder.key == key).firstOrNull;
+    return folder == null
+        ? (base: base, head: head)
+        : (base: folder.base, head: folder.at);
+  }
 
   /// Its file at [path]; null for one it doesn't change.
   ReviewFile? fileAt(String path) =>
       files.where((file) => file.path == path).firstOrNull;
 
-  /// Its commit [sha]; null for one it hasn't.
-  ReviewCommit? commitOf(String sha) =>
-      commits.where((commit) => commit.sha == sha).firstOrNull;
+  /// Its commit keyed [key] ([ReviewCommit.key]), else its first whose sha
+  /// it is, as a commit's line in the chat names it; null for one it
+  /// hasn't.
+  ReviewCommit? commitOf(String key) =>
+      commits.where((commit) => commit.key == key).firstOrNull ??
+      commits.where((commit) => commit.sha == key).firstOrNull;
 
   @override
   bool operator ==(Object other) =>
@@ -531,7 +673,8 @@ class Review {
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
       other.state == state &&
-      mapEquals(other.code, code);
+      mapEquals(other.code, code) &&
+      listEquals(other.folders, folders);
 
   @override
   int get hashCode => Object.hash(
@@ -547,6 +690,7 @@ class Review {
     Object.hashAll(commits),
     state,
     Object.hashAllUnordered(code.keys),
+    Object.hashAll(folders),
   );
 }
 

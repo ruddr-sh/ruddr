@@ -546,3 +546,149 @@ abstract final class ReviewPage {
     reviewHovers: hovers ?? ReviewPage.hovers,
   );
 }
+
+/// A review of Design pages' work in its folders (A116; round 3 of design
+/// page 4, A chat's, in two folders), made up, nothing of any repository
+/// read: the names its tests give its folders, files and commits, and the
+/// mechanics that make the review and the backend from what each test's
+/// Given says.
+abstract final class FoldersReview {
+  static const id = PageId(8);
+
+  /// Design pages, whose work it is.
+  static final chat = ReviewPage.chat;
+
+  /// herdr-optimizer's key: its path from herdr, where the chat started.
+  static const worktree = '../herdr-optimizer';
+
+  static const savings = 'docs/SAVINGS.md';
+  static const measure = '$worktree/ruddr_server/tool/measure_tokens.dart';
+  static const measureTest =
+      '$worktree/ruddr_server/test/tool/measure_tokens_test.dart';
+  static const usage = '$worktree/ruddr_server/lib/src/team/usage.dart';
+
+  /// Where both folders' changes start, and herdr's head.
+  static const base = 'b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8';
+  static const herdrHead = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9';
+
+  /// herdr-optimizer's two commits: its measure, then the measure's test.
+  static const measured = 'e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1';
+  static const tested = 'e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2';
+
+  /// What isn't committed yet, in herdr and in herdr-optimizer.
+  static const herdrNow = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
+  static const worktreeNow = 'f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1';
+
+  /// The review's row on Design pages' chat.
+  static final row = AgentPage(
+    id: id,
+    project: PagesPage.page.project,
+    topic: 'review-projects',
+    chat: chat.id,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: DateTime(2026, 11, 6, 14, 10),
+    notes: PageNotes.together,
+  );
+
+  /// Its card in Design pages' chat.
+  static final card = PageCard(
+    id: 'page:8',
+    at: DateTime(2026, 11, 6, 14, 10),
+    page: id,
+  );
+
+  /// A change [id] of [lines] added at the top of a file, which [commit]
+  /// wrote.
+  static ReviewChange added(String id, List<String> lines, String commit) =>
+      ReviewChange(
+        id: id,
+        oldStart: 0,
+        oldCount: 0,
+        newStart: 1,
+        newCount: lines.length,
+        commits: [commit],
+        lines: [
+          for (final (at, line) in lines.indexed)
+            ReviewLine(
+              kind: ReviewLineKind.added,
+              newLine: at + 1,
+              text: line,
+              commit: commit,
+            ),
+        ],
+      );
+
+  /// The review of [folders], [files] and [commits], at its first folder's
+  /// ends, as the server says a chat's work's, standing with [marked]
+  /// reviewed and the commits [since] your review by their keys: each file
+  /// and commit to review while a change of it is left, else reviewed.
+  static Review reviewOf({
+    required List<ReviewFolder> folders,
+    required List<ReviewFile> files,
+    required List<ReviewCommit> commits,
+    Set<String> marked = const {},
+    List<String> since = const [],
+  }) {
+    ReviewRow rowOf(String key, List<String> changes) => ReviewRow(
+      key: key,
+      group: changes.every(marked.contains)
+          ? ReviewGroup.reviewed
+          : ReviewGroup.toReview,
+      changes: changes.length,
+      marked: changes.where(marked.contains).length,
+    );
+    final first = folders.first;
+    return Review(
+      page: id,
+      branch: first.branch,
+      baseBranch: 'main',
+      base: first.base,
+      head: first.at,
+      folders: folders,
+      files: files,
+      commits: commits,
+      state: ReviewState(
+        head: first.at,
+        seenHead: first.at,
+        marked: marked,
+        since: since,
+        files: [
+          for (final file in files)
+            rowOf(file.path, [for (final change in file.changes) change.id]),
+        ],
+        commits: [
+          for (final commit in commits) rowOf(commit.key, commit.changes),
+        ],
+      ),
+    );
+  }
+
+  /// A backend with Design pages' chats and [review] on Design pages'
+  /// chat, its card there while [listed], and [view] as its notes; Review
+  /// its work in the chat's ⋮ opens it, listing its page then. A file's
+  /// lines at an end are as [files] say, and its names defined where
+  /// [definitions] say.
+  static FakeBackend backend({
+    required Review review,
+    bool listed = true,
+    AgentPageView? view,
+    Map<(PageId, String, CodeSide), List<String>> files = const {},
+    Map<ReviewPosition, List<ReviewDefinition>> definitions = const {},
+  }) => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      chat.id: [if (listed) card],
+    },
+    decisions: DecisionsPage.decisions,
+    decisionViews: DecisionsPage.views,
+    pages: [if (listed) row],
+    pageViews: {id: view ?? AgentPageView(page: id, version: 0, file: '')},
+    reviews: {id: review},
+    reviewOpens: {chat.id: row},
+    reviewFiles: files,
+    reviewDefinitions: definitions,
+  );
+}

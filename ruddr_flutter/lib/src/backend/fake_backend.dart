@@ -3923,7 +3923,8 @@ class FakeBackend implements Backend {
         (from - 1).clamp(0, lines.length),
         to.clamp(0, lines.length),
       ),
-      head: review.head,
+      // Its folder's, in a chat's work, as the server reads it (S130).
+      head: review.endsOf(path).head,
       tokens: {
         for (final MapEntry(:key, :value) in tokens.entries)
           if (key >= from && key <= to) key: value,

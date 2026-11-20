@@ -144,10 +144,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   String? _growing;
 
   /// A definition's peek, under the line that names it, by that line's
-  /// row, at the head it was asked at; growing open as it comes and folding
-  /// back as it goes (A102; motion.md, *The review*).
+  /// row, at the head its file stood at as it was asked, that file's
+  /// folder's in a chat's work ([Review.endsOf]); growing open as it comes
+  /// and folding back as it goes (A102; motion.md, *The review*).
   ({
     Object under,
+    String asked,
     String head,
     ReviewShows? shows,
     CodePeekRead read,
@@ -458,7 +460,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       setState(
         () => _peek = (
           under: row.id,
-          head: review.head,
+          asked: row.file.path,
+          head: review.endsOf(row.file.path).head,
           shows: shows,
           read: (
             place: place,
@@ -584,8 +587,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     setState(() {
       _new = lines;
       // What it's on stays as the draft began, whatever head comes while
-      // it's written.
-      _newAt = lines.side == CodeSide.base ? review.base : review.head;
+      // it's written: its file's, its folder's in a chat's work.
+      final ends = review.endsOf(lines.file);
+      _newAt = lines.side == CodeSide.base ? ends.base : ends.head;
       _composing = true;
       _refusal = null;
     });
@@ -821,7 +825,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   Future<void> _openFold(CodeFold fold) async {
     final key = fold.key;
-    final head = ref.read(reviewProvider(widget.page)).value?.head;
+    final head = ref
+        .read(reviewProvider(widget.page))
+        .value
+        ?.endsOf(fold.file.path)
+        .head;
     if (_reading.contains(key) || _opened[key]?.head == head) return;
     setState(() => _reading.add(key));
     try {
@@ -835,9 +843,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             fold.to,
           );
       if (!mounted) return;
+      final review = ref.read(reviewProvider(widget.page)).value;
       setState(() {
-        // What was read at an older head no longer stands.
-        _opened.removeWhere((_, value) => value.head != read.head);
+        // What was read at an older head of its file no longer stands.
+        _opened.removeWhere(
+          (_, value) => value.head != review?.endsOf(value.path).head,
+        );
         _opened[key] = (
           lines: read.lines,
           head: read.head,
@@ -982,28 +993,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? const <ReviewSection>[]
         : sectionsOf(review, shows);
     final marked = review?.state.marked ?? const <String>{};
-    // The folds opened at this head, the last growing open; the changes
-    // reviewed folded but those you opened again, those just marked
-    // folding.
+    // The folds opened at their file's head, the last growing open; the
+    // changes reviewed folded but those you opened again, those just
+    // marked folding.
     final opened = {
       for (final MapEntry(:key, :value) in _opened.entries)
-        if (value.head == review?.head) key: value.lines,
+        if (value.head == review?.endsOf(value.path).head) key: value.lines,
     };
     // What the code's language reads of it: the review's files' code, and
-    // the tokens of the folds opened at this head (A102).
+    // the tokens of the folds opened at their file's head (A102).
     final openedTokens = <(String, CodeSide), CodeTokens>{};
     for (final value in _opened.values) {
-      if (value.head != review?.head || value.tokens.isEmpty) continue;
+      if (value.head != review?.endsOf(value.path).head ||
+          value.tokens.isEmpty) {
+        continue;
+      }
       (openedTokens[(value.path, value.side)] ??= {}).addAll(value.tokens);
     }
     final language = review == null
         ? CodeLanguage.none
         : CodeLanguage(code: review.code, opened: openedTokens);
     _language = language;
-    // The definition's peek, while it stands at this head over what it was
-    // asked on; once the code shows another, it goes.
+    // The definition's peek, while it stands at its file's head over what
+    // it was asked on; once the code shows another, it goes.
     final peek = switch (_peek) {
-      final peek? when peek.head == review?.head && peek.shows == shows => peek,
+      final peek?
+          when peek.head == review?.endsOf(peek.asked).head &&
+              peek.shows == shows =>
+        peek,
       _ => null,
     };
     if (_peek != null && peek == null) {
@@ -1777,6 +1794,7 @@ class _CodeHead extends StatelessWidget {
           rest: [
             if (file != null && file.status != ReviewFileStatus.changed)
               file.status.label,
+            if (file?.uncommitted ?? false) notCommitted,
             counts,
           ].join(' · '),
         );
@@ -1786,17 +1804,20 @@ class _CodeHead extends StatelessWidget {
             onPressed: () => onMarkFile(path),
           );
         }
-      case ReviewCommitShows(:final sha):
-        final commit = review?.commitOf(sha);
+      case ReviewCommitShows(commit: final key):
+        final commit = review?.commitOf(key);
+        // What isn't committed has no sha of its own to say.
         what = (
-          name: commit?.subject ?? shortSha(sha),
+          name: commit?.subject ?? shortSha(key),
           style: strong.copyWith(fontFamily: Fonts.ui),
-          rest: '${shortSha(sha)} · $counts',
+          rest: commit?.uncommitted ?? false
+              ? counts
+              : '${commit?.short ?? shortSha(key)} · $counts',
         );
         if (left > 0 && !phone) {
           action = (
             label: 'Mark commit reviewed',
-            onPressed: () => onMarkCommit(sha),
+            onPressed: () => onMarkCommit(commit?.key ?? key),
           );
         }
       case ReviewSinceShows():

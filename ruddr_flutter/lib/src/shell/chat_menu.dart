@@ -141,6 +141,7 @@ class ChatActions {
     _ref.read(liveNewPageProvider.notifier).ask(chat);
   }
 
+  /// Review its work (A101, A116; review.md, *Round 3*): opens the review
   /// Review (A101; review.md, *A page of its chat*): opens the review of
   /// [chat]'s branch in its Pages, given the window, the chat shown first;
   /// one the server refuses, as a branch with no commit beyond its base,
@@ -162,9 +163,7 @@ class ChatActions {
       }
       // Its row, which says it's a review, comes with the pages' list.
       await _listed(page);
-      _ref.read(sidePanelProvider.notifier)
-        ..openPage(page)
-        ..expand();
+      _ref.read(sidePanelProvider.notifier).openPage(page);
     }, "while opening a chat's review");
   }
 
@@ -300,7 +299,8 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// ([menuGroups]; navigation.md, *Doors, menus and keys*, rule 2): New
 /// thread (threads.md, L162), New page, Rename, Role…, which opens its
 /// menu ([onRole]; A119), Save as a template… for a coordinator with
-/// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh, Review on the desktop, Pause or Resume as its header's
+/// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh,
+/// Review its work (A116), Pause or Resume as its header's
 /// Pause offers them, then under a line Archive, and Delete… in red, which
 /// asks in Delete's sheet first ([onDelete]). An archived chat's holds
 /// Reopen and Delete… (the Overview's `.arm`). Each item closes it. On the
@@ -352,7 +352,6 @@ class ChatMenuPanel extends ConsumerWidget {
       close();
       does();
     };
-    final sheet = Popover.inSheet(context);
     // On the phone's sheet, its name over its items, its project under it
     // (design page 21, A menu).
     final title = SheetTitle(title: Text(chat.name), under: chat.project);
@@ -435,14 +434,12 @@ class ChatMenuPanel extends ConsumerWidget {
         label: 'Start fresh',
         onTap: then(() => actions.startFresh(chat.id)),
       ),
-      // Its branch's review, on the desktop (A101). It stands here on the
-      // phone's sheet too once its round brings it there (A116).
-      if (!sheet)
-        MenuItem(
-          glyph: Glyphs.review,
-          label: 'Review',
-          onTap: then(() => actions.review(chat.id)),
-        ),
+      // The review of its work, on both devices (A101, A116).
+      MenuItem(
+        glyph: Glyphs.review,
+        label: 'Review its work',
+        onTap: then(() => actions.review(chat.id)),
+      ),
       ?pause,
     ];
     final archive = MenuItem(

@@ -443,20 +443,33 @@ String pathAt(ReviewFile file, CodeSide side) =>
     side == CodeSide.base ? file.from ?? file.path : file.path;
 
 /// The lines [note] is on, at the end of [review] its commit is: the
-/// base's for a note written on the review's base, the head's else, as
-/// the server reads a note's lines at its commit (SPEC §27); none for a
-/// note on no lines.
+/// base's for a note written on its file's base, its folder's in a chat's
+/// work ([Review.endsOf]), the head's else, as the server reads a note's
+/// lines at its commit (SPEC §27); none for a note on no lines.
 CodeLines? codeLinesOf(PageNote note, Review? review) {
   final lines = reviewLinesOf(note.path);
   if (lines == null) return null;
   final base =
-      review != null && note.address.isNotEmpty && note.address == review.base;
+      review != null &&
+      note.address.isNotEmpty &&
+      note.address == review.endsOf(lines.file).base;
   return (
     file: lines.file,
     first: lines.first,
     last: lines.last,
     side: base ? CodeSide.base : CodeSide.head,
   );
+}
+
+/// Whether a lens that keeps [bright] bright fades [row]'s line: one
+/// another commit wrote, by its key in its file's folder
+/// ([ReviewFile.commitKey]), never a line around the changes (page 4's
+/// `f`).
+bool fadedIn(Set<String>? bright, CodeLine row) {
+  final commit = row.line.commit;
+  return bright != null &&
+      row.line.kind != ReviewLineKind.context &&
+      (commit == null || !bright.contains(row.file.commitKey(commit)));
 }
 
 /// Whether [row] is one of [lines].
@@ -893,12 +906,7 @@ class _ReviewCodeState extends State<ReviewCode>
     return ReviewLineRow(
       row: row,
       marked: change != null && widget.marked.contains(change.id),
-      // A lens fades the lines other commits wrote, never the lines around
-      // them (page 4's `f`).
-      faded:
-          widget.bright != null &&
-          row.line.kind != ReviewLineKind.context &&
-          !widget.bright!.contains(row.line.commit),
+      faded: fadedIn(widget.bright, row),
       front: change != null && widget.front == change.id,
       ringed: isIn(row, widget.ringed),
       taken: isIn(row, taken),
@@ -1751,10 +1759,7 @@ class ReviewPhoneCode extends StatelessWidget {
     row: row,
     tokens: language.tokensOf(row.file, row.line),
     marked: row.change != null && marked.contains(row.change!.id),
-    faded:
-        bright != null &&
-        row.line.kind != ReviewLineKind.context &&
-        !bright!.contains(row.line.commit),
+    faded: fadedIn(bright, row),
     thread: _threadOn(row),
     taken: isIn(row, taken),
     indent: indent,

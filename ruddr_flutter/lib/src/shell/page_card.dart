@@ -32,7 +32,11 @@ import 'time.dart';
 /// (round 2 of design page 2, rnext 4). It is kept current from the page.
 /// Open page opens it in the side panel, or on the phone full screen (L56),
 /// at the first question waiting on you in page order, or at its list with
-/// none. Until the window has the page, it draws nothing.
+/// none. Until the window has the page, it draws nothing, and a review's
+/// until the window has the review. A chat's work's review (S130) is a
+/// line in its place, as round 3 of design page 4 draws it: Its work, its
+/// folders, how many of your notes wait to be sent on it, and that it
+/// opened beside the chat, which a click on it does.
 class PageCardView extends ConsumerWidget {
   const PageCardView({
     super.key,
@@ -52,10 +56,14 @@ class PageCardView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final page = ref.watch(agentPageProvider(card.page));
     if (page == null) return const SizedBox.shrink();
-    // A review's card (A101) reads what it reviews from the review itself.
-    final review = page.review
-        ? ref.watch(reviewProvider(card.page)).value
-        : null;
+    // A review's card (A101) reads what it reviews from the review itself,
+    // and waits for it, which says whether it's a chat's work; one the
+    // server refuses keeps its card.
+    final read = page.review ? ref.watch(reviewProvider(card.page)) : null;
+    if (read != null && !read.hasValue && !read.hasError) {
+      return const SizedBox.shrink();
+    }
+    final review = read?.value;
     final palette = Palette.of(context);
     final waiting = [
       for (final question in ref.watch(pageQuestionsProvider(card.page)))
@@ -81,11 +89,31 @@ class PageCardView extends ConsumerWidget {
           );
     }
 
+    final toSend = ref.watch(pageNotesToSendProvider(card.page));
+    if (review != null && review.ofWork) {
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: InfoLineRow(
+            glyph: Glyphs.review,
+            what: reviewTitleOf(review),
+            detail: InfoDetail.plain(
+              [
+                foldersLabel(review.folders.length),
+                if (toSend > 0) notesToSendLabel(toSend),
+                'opened beside the chat',
+              ].join(' · '),
+            ),
+          ),
+        ),
+      );
+    }
     // What waits on you comes and goes as a decision's card's foot does
     // ([CardFoot]); the counts themselves change with no motion (round 2's
     // motion).
     final count = waiting.length;
-    final toSend = ref.watch(pageNotesToSendProvider(card.page));
     final waits = count > 0 || toSend > 0;
     final foot = Row(
       key: ValueKey(waits),
