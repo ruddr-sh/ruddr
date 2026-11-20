@@ -14,6 +14,14 @@ fields:
   round: int
   text: String?
   patchSha: String?
+  ### A done's: the commit its patch was checked on as it was handed in,
+  ### its place's HEAD then, where a team's review reads its round once
+  ### HEAD moved on (S131); null for another step, and a done from before.
+  base: String?
+  ### A done's: the units it was checked over, the one on the branch
+  ### first, each as `<unit>:<round>`, its round then (S131); null for
+  ### another step, and a done from before.
+  over: List<String>?
 indexes:
   unit_step_unit_idx:
     fields: unitId

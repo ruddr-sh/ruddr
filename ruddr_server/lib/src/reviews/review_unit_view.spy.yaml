@@ -1,0 +1,22 @@
+### A unit of a team's review as the app draws it (S131; review.md, Round
+### 3): its row on the Units key, and its files' group.
+class: ReviewUnitView
+fields:
+  ### What its files' paths start with ([ReviewFile.path]): its name.
+  key: String
+  ### Its name, as `S131`, and its title.
+  name: String
+  title: String
+  ### Its member, and its reviewer; null for a light unit, the
+  ### coordinator's gate.
+  member: String
+  reviewer: String?
+  ### Where it stands now.
+  status: UnitStatus
+  ### The round whose patch the review reads, and the unit's own now,
+  ### later while its next round is worked on.
+  round: int
+  unitRound: int
+  ### Where its changes start, and its patch's commit.
+  base: String
+  head: String

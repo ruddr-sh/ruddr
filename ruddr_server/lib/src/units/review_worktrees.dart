@@ -120,11 +120,21 @@ final class ReviewWorktrees {
 
   /// The worktree a PR's review reads its code in (S115), as
   /// `<repository>/.ruddr/<name>` in the server's clone [cwd], made or
-  /// reset detached at [at]. Returns its path.
+  /// reset detached at [at], with [patches] applied in order to its files,
+  /// as a team's review's unit's is (S131). Returns its path.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
-  Future<String> prepareAt(String cwd, String name, String at) =>
-      _locked(cwd, () => _prepare(cwd, name, at, const []));
+  Future<String> prepareAt(
+    String cwd,
+    String name,
+    String at, {
+    List<String> patches = const [],
+  }) => _locked(cwd, () => _prepare(cwd, name, at, patches));
+
+  /// Removes the worktree [name] of [cwd]'s repository, as [prepareAt]
+  /// made it, if any (S131).
+  Future<void> removeAt(String cwd, String name) =>
+      _locked(cwd, () => _remove(cwd, name));
 
   /// Removes land [name]'s worktree of [cwd]'s repository, if any.
   Future<void> removeLand(String cwd, String name) =>

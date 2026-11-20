@@ -163,12 +163,15 @@ import 'reviews/review_source.dart' as _ighdrvox;
 import 'reviews/review_state.dart' as _ijvy3j7o;
 import 'reviews/review_token.dart' as _igzuigd5;
 import 'reviews/review_token_kind.dart' as _iqz0giyj;
+import 'reviews/review_unit.dart' as _i4zj4y19;
+import 'reviews/review_unit_view.dart' as _if1pg745;
 import 'reviews/review_view.dart' as _i5q8ky6w;
 import 'reviews/work_event.dart' as _i2sw5gxi;
 import 'reviews/work_event_kind.dart' as _ipltfs0v;
 import 'reviews/work_folder.dart' as _i0cgvr4e;
 import 'reviews/work_row.dart' as _idrp07bl;
 import 'reviews/work_row_kind.dart' as _ihwt9qy5;
+import 'reviews/work_waits.dart' as _ik7i5y50;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'roles/role_template.dart' as _iqirpgzr;
 import 'roles/starts_fresh.dart' as _iwi6nf2z;
@@ -340,12 +343,15 @@ export 'reviews/review_source.dart';
 export 'reviews/review_state.dart';
 export 'reviews/review_token.dart';
 export 'reviews/review_token_kind.dart';
+export 'reviews/review_unit.dart';
+export 'reviews/review_unit_view.dart';
 export 'reviews/review_view.dart';
 export 'reviews/work_event.dart';
 export 'reviews/work_event_kind.dart';
 export 'reviews/work_folder.dart';
 export 'reviews/work_row.dart';
 export 'reviews/work_row_kind.dart';
+export 'reviews/work_waits.dart';
 export 'roles/agent_role.dart';
 export 'roles/role_template.dart';
 export 'roles/starts_fresh.dart';
@@ -531,12 +537,15 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ijvy3j7o.ReviewState>,
           _is.getType<_igzuigd5.ReviewToken>,
           _is.getType<_iqz0giyj.ReviewTokenKind>,
+          _is.getType<_i4zj4y19.ReviewUnit>,
+          _is.getType<_if1pg745.ReviewUnitView>,
           _is.getType<_i5q8ky6w.ReviewView>,
           _is.getType<_i2sw5gxi.WorkEvent>,
           _is.getType<_ipltfs0v.WorkEventKind>,
           _is.getType<_i0cgvr4e.WorkFolder>,
           _is.getType<_idrp07bl.WorkRow>,
           _is.getType<_ihwt9qy5.WorkRowKind>,
+          _is.getType<_ik7i5y50.WorkWaits>,
           _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_iqirpgzr.RoleTemplate>,
           _is.getType<_iwi6nf2z.StartsFresh>,
@@ -708,12 +717,15 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ijvy3j7o.ReviewState?>,
           _is.getType<_igzuigd5.ReviewToken?>,
           _is.getType<_iqz0giyj.ReviewTokenKind?>,
+          _is.getType<_i4zj4y19.ReviewUnit?>,
+          _is.getType<_if1pg745.ReviewUnitView?>,
           _is.getType<_i5q8ky6w.ReviewView?>,
           _is.getType<_i2sw5gxi.WorkEvent?>,
           _is.getType<_ipltfs0v.WorkEventKind?>,
           _is.getType<_i0cgvr4e.WorkFolder?>,
           _is.getType<_idrp07bl.WorkRow?>,
           _is.getType<_ihwt9qy5.WorkRowKind?>,
+          _is.getType<_ik7i5y50.WorkWaits?>,
           _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_iqirpgzr.RoleTemplate?>,
           _is.getType<_iwi6nf2z.StartsFresh?>,
@@ -809,6 +821,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ihqrywpl.ReviewRow>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>?>,
+          _is.getType<List<_if1pg745.ReviewUnitView>>,
+          _is.getType<List<_if1pg745.ReviewUnitView>?>,
           _is.getType<List<_idwnjs5l.ReviewFile>>,
           _is.getType<List<_i1gvg0tt.ReviewCommit>>,
           _is.getType<List<_idrp07bl.WorkRow>>,
@@ -975,12 +989,15 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewState',
           'ReviewToken',
           'ReviewTokenKind',
+          'ReviewUnit',
+          'ReviewUnitView',
           'ReviewView',
           'WorkEvent',
           'WorkEventKind',
           'WorkFolder',
           'WorkRow',
           'WorkRowKind',
+          'WorkWaits',
           'AgentRole',
           'RoleTemplate',
           'StartsFresh',
@@ -3052,6 +3069,84 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'review_unit',
+      dartName: 'ReviewUnit',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pageId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'unit',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'round',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'base',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'head',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'worktree',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'seenHead',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'review_unit_page_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'pageId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'unit',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'session_default',
       dartName: 'SessionDefault',
       schema: 'public',
@@ -3774,6 +3869,18 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'base',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'over',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -4209,6 +4316,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iqz0giyj.ReviewTokenKind) {
       return _iqz0giyj.ReviewTokenKind.fromJson(data) as T;
     }
+    if (t == _i4zj4y19.ReviewUnit) {
+      return _i4zj4y19.ReviewUnit.fromJson(data) as T;
+    }
+    if (t == _if1pg745.ReviewUnitView) {
+      return _if1pg745.ReviewUnitView.fromJson(data) as T;
+    }
     if (t == _i5q8ky6w.ReviewView) {
       return _i5q8ky6w.ReviewView.fromJson(data) as T;
     }
@@ -4226,6 +4339,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ihwt9qy5.WorkRowKind) {
       return _ihwt9qy5.WorkRowKind.fromJson(data) as T;
+    }
+    if (t == _ik7i5y50.WorkWaits) {
+      return _ik7i5y50.WorkWaits.fromJson(data) as T;
     }
     if (t == _i06nx1t9.AgentRole) {
       return _i06nx1t9.AgentRole.fromJson(data) as T;
@@ -4790,6 +4906,13 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iqz0giyj.ReviewTokenKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i4zj4y19.ReviewUnit?>()) {
+      return (data != null ? _i4zj4y19.ReviewUnit.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_if1pg745.ReviewUnitView?>()) {
+      return (data != null ? _if1pg745.ReviewUnitView.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i5q8ky6w.ReviewView?>()) {
       return (data != null ? _i5q8ky6w.ReviewView.fromJson(data) : null) as T;
     }
@@ -4808,6 +4931,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ihwt9qy5.WorkRowKind?>()) {
       return (data != null ? _ihwt9qy5.WorkRowKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ik7i5y50.WorkWaits?>()) {
+      return (data != null ? _ik7i5y50.WorkWaits.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i06nx1t9.AgentRole?>()) {
       return (data != null ? _i06nx1t9.AgentRole.fromJson(data) : null) as T;
@@ -5289,6 +5415,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_if1pg745.ReviewUnitView>) {
+      return (data as List)
+              .map((e) => deserialize<_if1pg745.ReviewUnitView>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_if1pg745.ReviewUnitView>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_if1pg745.ReviewUnitView>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_idwnjs5l.ReviewFile>) {
       return (data as List)
               .map((e) => deserialize<_idwnjs5l.ReviewFile>(e))
@@ -5656,12 +5796,15 @@ class Protocol extends _is.DatabaseSerializationManager
       _ijvy3j7o.ReviewState => 'ReviewState',
       _igzuigd5.ReviewToken => 'ReviewToken',
       _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
+      _i4zj4y19.ReviewUnit => 'ReviewUnit',
+      _if1pg745.ReviewUnitView => 'ReviewUnitView',
       _i5q8ky6w.ReviewView => 'ReviewView',
       _i2sw5gxi.WorkEvent => 'WorkEvent',
       _ipltfs0v.WorkEventKind => 'WorkEventKind',
       _i0cgvr4e.WorkFolder => 'WorkFolder',
       _idrp07bl.WorkRow => 'WorkRow',
       _ihwt9qy5.WorkRowKind => 'WorkRowKind',
+      _ik7i5y50.WorkWaits => 'WorkWaits',
       _i06nx1t9.AgentRole => 'AgentRole',
       _iqirpgzr.RoleTemplate => 'RoleTemplate',
       _iwi6nf2z.StartsFresh => 'StartsFresh',
@@ -5973,6 +6116,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewToken';
       case _iqz0giyj.ReviewTokenKind():
         return 'ReviewTokenKind';
+      case _i4zj4y19.ReviewUnit():
+        return 'ReviewUnit';
+      case _if1pg745.ReviewUnitView():
+        return 'ReviewUnitView';
       case _i5q8ky6w.ReviewView():
         return 'ReviewView';
       case _i2sw5gxi.WorkEvent():
@@ -5985,6 +6132,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'WorkRow';
       case _ihwt9qy5.WorkRowKind():
         return 'WorkRowKind';
+      case _ik7i5y50.WorkWaits():
+        return 'WorkWaits';
       case _i06nx1t9.AgentRole():
         return 'AgentRole';
       case _iqirpgzr.RoleTemplate():
@@ -6467,6 +6616,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ReviewTokenKind') {
       return deserialize<_iqz0giyj.ReviewTokenKind>(data['data']);
     }
+    if (dataClassName == 'ReviewUnit') {
+      return deserialize<_i4zj4y19.ReviewUnit>(data['data']);
+    }
+    if (dataClassName == 'ReviewUnitView') {
+      return deserialize<_if1pg745.ReviewUnitView>(data['data']);
+    }
     if (dataClassName == 'ReviewView') {
       return deserialize<_i5q8ky6w.ReviewView>(data['data']);
     }
@@ -6484,6 +6639,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'WorkRowKind') {
       return deserialize<_ihwt9qy5.WorkRowKind>(data['data']);
+    }
+    if (dataClassName == 'WorkWaits') {
+      return deserialize<_ik7i5y50.WorkWaits>(data['data']);
     }
     if (dataClassName == 'AgentRole') {
       return deserialize<_i06nx1t9.AgentRole>(data['data']);
@@ -6676,6 +6834,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ifieldc2.ReviewFolder.t;
       case _i98s306x.ReviewMark:
         return _i98s306x.ReviewMark.t;
+      case _i4zj4y19.ReviewUnit:
+        return _i4zj4y19.ReviewUnit.t;
       case _inzkjam3.StateBlock:
         return _inzkjam3.StateBlock.t;
       case _im4r3kpx.StateOpen:

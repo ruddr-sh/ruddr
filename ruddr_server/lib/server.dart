@@ -254,6 +254,8 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     // The units' lines, owed as your notes are (S79).
     units: units,
+    // A team's review reads its units (S131).
+    teamUnits: units,
     // A member's Start fresh, told to its coordinator (S101).
     freshes: FreshLines(agents),
     // Your notes' images, with their chat's (S84).

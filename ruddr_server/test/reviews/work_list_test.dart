@@ -135,6 +135,23 @@ void main() {
           );
 
           test(
+            'then the asked one says it waits on you as its agent asked, and the others wait on nothing.',
+            () {
+              expect(
+                {
+                  for (final MapEntry(key: chatId, value: row) in rows.entries)
+                    chatId: row.waits,
+                },
+                {
+                  asked.chatId: WorkWaits.ask,
+                  unreviewed.chatId: null,
+                  reviewed.chatId: null,
+                },
+              );
+            },
+          );
+
+          test(
             'then each row names its folder and branch, nothing left not committed, its one file and the lines it adds.',
             () {
               expect(
@@ -500,6 +517,17 @@ void main() {
             within: const Duration(seconds: 30),
           );
         });
+
+        test(
+          'when you look at its row, '
+          'then it says it waits on you for that answer.',
+          () async {
+            expect(
+              latestOf(events, coordinator.chatId)!.waits,
+              WorkWaits.answer,
+            );
+          },
+        );
 
         test(
           'when main takes that commit, '

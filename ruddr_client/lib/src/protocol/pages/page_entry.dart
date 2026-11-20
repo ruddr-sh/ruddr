@@ -37,6 +37,8 @@ abstract class PageEntry
     this.yours,
     this.fromChatId,
     this.toChatId,
+    this.by,
+    this.round,
   });
 
   factory PageEntry({
@@ -58,6 +60,8 @@ abstract class PageEntry
     bool? yours,
     int? fromChatId,
     int? toChatId,
+    String? by,
+    int? round,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -100,6 +104,8 @@ abstract class PageEntry
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['yours']),
       fromChatId: jsonSerialization['fromChatId'] as int?,
       toChatId: jsonSerialization['toChatId'] as int?,
+      by: jsonSerialization['by'] as String?,
+      round: jsonSerialization['round'] as int?,
     );
   }
 
@@ -178,6 +184,11 @@ abstract class PageEntry
   /// card, says from which chat it came.
   int? toChatId;
 
+  /// A finding's (S131): the reviewer who gave it, and the unit's round.
+  String? by;
+
+  int? round;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -200,6 +211,8 @@ abstract class PageEntry
     bool? yours,
     int? fromChatId,
     int? toChatId,
+    String? by,
+    int? round,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -223,6 +236,8 @@ abstract class PageEntry
       if (yours != null) 'yours': yours,
       if (fromChatId != null) 'fromChatId': fromChatId,
       if (toChatId != null) 'toChatId': toChatId,
+      if (by != null) 'by': by,
+      if (round != null) 'round': round,
     };
   }
 
@@ -248,6 +263,8 @@ abstract class PageEntry
       if (yours != null) 'yours': yours,
       if (fromChatId != null) 'fromChatId': fromChatId,
       if (toChatId != null) 'toChatId': toChatId,
+      if (by != null) 'by': by,
+      if (round != null) 'round': round,
     };
   }
 
@@ -279,6 +296,8 @@ class _PageEntryImpl extends PageEntry {
     bool? yours,
     int? fromChatId,
     int? toChatId,
+    String? by,
+    int? round,
   }) : super._(
          id: id,
          kind: kind,
@@ -298,6 +317,8 @@ class _PageEntryImpl extends PageEntry {
          yours: yours,
          fromChatId: fromChatId,
          toChatId: toChatId,
+         by: by,
+         round: round,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -323,6 +344,8 @@ class _PageEntryImpl extends PageEntry {
     Object? yours = _Undefined,
     Object? fromChatId = _Undefined,
     Object? toChatId = _Undefined,
+    Object? by = _Undefined,
+    Object? round = _Undefined,
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -351,6 +374,8 @@ class _PageEntryImpl extends PageEntry {
       yours: yours is bool? ? yours : this.yours,
       fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
       toChatId: toChatId is int? ? toChatId : this.toChatId,
+      by: by is String? ? by : this.by,
+      round: round is int? ? round : this.round,
     );
   }
 }

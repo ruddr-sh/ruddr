@@ -427,7 +427,86 @@ final class ReviewGit {
     }
   }
 
-  /// The index copies [notCommitted] made, numbered.
+  /// A commit in the server's [store] over [at], of [folder]'s
+  /// repository, holding [at]'s files with [patches] applied in order
+  /// (S131): a team's unit's round as its review reads it, with [message],
+  /// written by [author], its member. Nothing is written in [folder]'s
+  /// repository: its index is a scratch one, and its objects go in
+  /// [store]. [folder] is its working tree's top, which the patches' paths
+  /// run from.
+  ///
+  /// Throws [ReviewGitException] with git's words, as for a patch that
+  /// doesn't apply there.
+  Future<String> patched(
+    String folder,
+    String at,
+    List<String> patches, {
+    required String store,
+    required String message,
+    required String author,
+  }) async {
+    final objects = (await _out(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-path',
+      'objects',
+    ])).trim();
+    for (final made in ['info', 'pack']) {
+      await Directory('$store/$made').create(recursive: true);
+    }
+    final copy = File('$store/../indexes/$pid-${_copies++}');
+    await copy.parent.create(recursive: true);
+    try {
+      final writing = {
+        'GIT_INDEX_FILE': copy.path,
+        'GIT_OBJECT_DIRECTORY': store,
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
+      };
+      await _out(folder, ['read-tree', at], adding: writing);
+      for (final patch in patches) {
+        await _out(folder, ['apply', '--cached', patch], adding: writing);
+      }
+      final tree = (await _out(folder, [
+        'write-tree',
+      ], adding: writing)).trim();
+      return (await _out(
+        folder,
+        ['commit-tree', tree, '-p', at, '-m', message],
+        adding: {
+          ...writing,
+          'GIT_AUTHOR_NAME': author,
+          'GIT_AUTHOR_EMAIL': '',
+          'GIT_COMMITTER_NAME': author,
+          'GIT_COMMITTER_EMAIL': '',
+        },
+      )).trim();
+    } finally {
+      if (await copy.exists()) await copy.delete();
+    }
+  }
+
+  /// Each file [patch] changes, with its lines added and removed (S131),
+  /// as `git apply --numstat` reads it in [folder]; a binary one's none.
+  ///
+  /// Throws [ReviewGitException] for a patch git can't read.
+  Future<List<({String path, int added, int removed})>> patchStat(
+    String folder,
+    String patch,
+  ) async => [
+    for (final line in (await _out(folder, [
+      'apply',
+      '--numstat',
+      patch,
+    ])).split('\n'))
+      if (line.split('\t') case [final added, final removed, final path])
+        (
+          path: path,
+          added: int.tryParse(added) ?? 0,
+          removed: int.tryParse(removed) ?? 0,
+        ),
+  ];
+
+  /// The index copies [notCommitted] and [patched] made, numbered.
   static var _copies = 0;
 
   /// Each file the diff from [from] to [to] changes, renames found, with

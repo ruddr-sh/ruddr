@@ -16,6 +16,7 @@ import '../reviews/review_commit.dart' as _iahb1qze;
 import '../reviews/review_file.dart' as _im9tu9vl;
 import '../reviews/review_folder_view.dart' as _irpfd8bc;
 import '../reviews/review_source.dart' as _ip9be2jv;
+import '../reviews/review_unit_view.dart' as _ipug0z23;
 
 /// A review as the app draws it (S115; review.md, Built in Ruddr): its
 /// files and their changes, its commits, read from git between its base
@@ -33,6 +34,7 @@ abstract class ReviewView
     required this.base,
     required this.head,
     this.folders,
+    this.units,
     required this.files,
     required this.commits,
   });
@@ -47,6 +49,7 @@ abstract class ReviewView
     required String base,
     required String head,
     List<_irpfd8bc.ReviewFolderView>? folders,
+    List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
   }) = _ReviewViewImpl;
@@ -68,6 +71,11 @@ abstract class ReviewView
           : _iiuo4gst.Protocol().deserialize<List<_irpfd8bc.ReviewFolderView>>(
               jsonSerialization['folders'],
             ),
+      units: jsonSerialization['units'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ipug0z23.ReviewUnitView>>(
+              jsonSerialization['units'],
+            ),
       files: _iiuo4gst.Protocol().deserialize<List<_im9tu9vl.ReviewFile>>(
         jsonSerialization['files'],
       ),
@@ -85,7 +93,8 @@ abstract class ReviewView
   /// A PR's URL; null for a chat's branch.
   String? url;
 
-  /// A PR's title; null for a chat's branch.
+  /// A PR's title; a team's, The team's work (S131); null for a chat's
+  /// work.
   String? title;
 
   /// The branch it follows, and the one it's against: a chat's work's,
@@ -102,8 +111,15 @@ abstract class ReviewView
   String head;
 
   /// A chat's work's folders (S130), in order, the one it started in
-  /// first, each its files' group; a PR's one, its clone.
+  /// first, each its files' group; a PR's one, its clone. A team's
+  /// (S131): its coordinator's folder first, key empty, what landed on
+  /// its branch beyond its default branch, Landed since main's lens; then
+  /// each unit's, keyed by its name ([units]).
   List<_irpfd8bc.ReviewFolderView>? folders;
+
+  /// A team's units (S131), each with a patch and not landed, in the
+  /// order they were added: the Units key's rows.
+  List<_ipug0z23.ReviewUnitView>? units;
 
   /// Each changed file, in git's order, the generated ones among them,
   /// marked so.
@@ -126,6 +142,8 @@ abstract class ReviewView
     String? head,
     List<_irpfd8bc.ReviewFolderView>? folders =
         const _isc.$UndefinedList<_irpfd8bc.ReviewFolderView>(),
+    List<_ipug0z23.ReviewUnitView>? units =
+        const _isc.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
   });
@@ -143,6 +161,7 @@ abstract class ReviewView
       'head': head,
       if (folders != null)
         'folders': folders?.toJson(valueToJson: (v) => v.toJson()),
+      if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -162,6 +181,8 @@ abstract class ReviewView
       'head': head,
       if (folders != null)
         'folders': folders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (units != null)
+        'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
@@ -186,6 +207,7 @@ class _ReviewViewImpl extends ReviewView {
     required String base,
     required String head,
     List<_irpfd8bc.ReviewFolderView>? folders,
+    List<_ipug0z23.ReviewUnitView>? units,
     required List<_im9tu9vl.ReviewFile> files,
     required List<_iahb1qze.ReviewCommit> commits,
   }) : super._(
@@ -198,6 +220,7 @@ class _ReviewViewImpl extends ReviewView {
          base: base,
          head: head,
          folders: folders,
+         units: units,
          files: files,
          commits: commits,
        );
@@ -217,6 +240,8 @@ class _ReviewViewImpl extends ReviewView {
     String? head,
     List<_irpfd8bc.ReviewFolderView>? folders =
         const _isc.$UndefinedList<_irpfd8bc.ReviewFolderView>(),
+    List<_ipug0z23.ReviewUnitView>? units =
+        const _isc.$UndefinedList<_ipug0z23.ReviewUnitView>(),
     List<_im9tu9vl.ReviewFile>? files,
     List<_iahb1qze.ReviewCommit>? commits,
   }) {
@@ -232,6 +257,9 @@ class _ReviewViewImpl extends ReviewView {
       folders: folders is _isc.UndefinedSentinel
           ? this.folders?.map((e0) => e0.copyWith()).toList()
           : folders,
+      units: units is _isc.UndefinedSentinel
+          ? this.units?.map((e0) => e0.copyWith()).toList()
+          : units,
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
     );

@@ -1,0 +1,25 @@
+### A unit of a team's review (S131; review.md, Round 3): the round of its
+### patch the review reads, as commits in the server's store over its base
+### (ReviewGit.patched), and its worktree, with the patch applied, where its
+### code is read.
+class: ReviewUnit
+serverOnly: true
+table: review_unit
+fields:
+  pageId: int
+  ### The unit's name, as `S131`: its files' paths start with it.
+  unit: String
+  ### The round whose patch it reads.
+  round: int
+  ### Its coordinator's HEAD as that round was first read, with the
+  ### patches of the units it's built over applied; and that with its own.
+  base: String
+  head: String
+  ### Its worktree under the repository's `.ruddr/`, at its head's files.
+  worktree: String
+  ### The head you last looked at (Seen).
+  seenHead: String?
+indexes:
+  review_unit_page_idx:
+    fields: pageId, unit
+    unique: true

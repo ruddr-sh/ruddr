@@ -1,0 +1,1245 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show HeldGit;
+import '../team/support/team_support.dart';
+import 'support/unit_world.dart';
+
+/// A team's work is one review, on its coordinator (S131; review.md, Round
+/// 3): a source for each unit not landed that has a patch, its latest round
+/// applied at its base, a new round keeping the marks of what it didn't
+/// touch, a landed unit leaving; Landed since main, what landed on the
+/// coordinator's branch beyond main; its reviewer's findings as threads on
+/// their lines, the reviewer's alone, resolved once the unit passes; your
+/// notes on a unit's lines going to the coordinator; and the team's row of
+/// its project's work.
+void main() {
+  withServerpod('A team\'s review', (sessionBuilder, _) {
+    /// A world of its own with [settings] as team.yaml, its coordinator in
+    /// app named [name], with its server-implementer and server-reviewer;
+    /// its decisions running [git] when given.
+    Future<
+      ({
+        UnitWorld world,
+        Teammate coordinator,
+        Teammate implementer,
+        Teammate reviewer,
+      })
+    >
+    teamNamed(String name, {required String settings, HeldGit? git}) async {
+      final world = await UnitWorld.start(
+        sessionBuilder,
+        team: settings,
+        git: git?.git ?? 'git',
+        gitEnvironment: git?.environment ?? const {},
+      );
+      final coordinator = await world.coordinator();
+      await world.chats.agents.rename(coordinator.chatId, name);
+      final implementer = await world.member(
+        coordinator,
+        'implementer',
+        name: 'server-implementer',
+      );
+      final reviewer = await world.member(
+        coordinator,
+        'reviewer',
+        name: 'server-reviewer',
+      );
+      return (
+        world: world,
+        coordinator: coordinator,
+        implementer: implementer,
+        reviewer: reviewer,
+      );
+    }
+
+    /// Hands [unit] in for [implementer] with [patch], its turn ended.
+    Future<void> handIn(
+      UnitWorld world,
+      Teammate implementer,
+      String unit,
+      String patch,
+    ) async {
+      await world.units.done(implementer.token, unit, patch, '');
+      await world.endTurn(implementer);
+    }
+
+    /// Follows review [pageId] as a device does until the test or group
+    /// ends, its snapshot waited for: what it was told.
+    Future<List<ReviewEvent>> following(UnitWorld world, int pageId) async {
+      final events = <ReviewEvent>[];
+      final subscription = world.decisions.reviews
+          .get(pageId)
+          .listen(events.add);
+      addTearDown(subscription.cancel);
+      await until(() => events.isNotEmpty, within: const Duration(seconds: 30));
+      return events;
+    }
+
+    /// The latest view [events] told.
+    ReviewView viewOf(List<ReviewEvent> events) =>
+        events.lastWhere((event) => event.view != null).view!;
+
+    /// The units of the latest view [events] told, by name and round.
+    List<(String, int)> unitsOf(List<ReviewEvent> events) => [
+      for (final unit in viewOf(events).units ?? const <ReviewUnitView>[])
+        (unit.name, unit.round),
+    ];
+
+    group(
+      'Given Payments\'s team, its server-implementer\'s S1 handed in with a patch writing a.txt as "a" and notes.txt as "first", "S1 round 1", '
+      'then its S2 with one writing b.txt as "b"; their review opened from Payments\'s chat, a device following it, and S1\'s two changes marked,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate implementer;
+        late Teammate reviewer;
+        late List<ReviewEvent> events;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          for (final (unit, title) in [('S1', 'Write a'), ('S2', 'Write b')]) {
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf(unit, title),
+            );
+          }
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'a.txt': 'a\n',
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(implementer, 'unit S2 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S2',
+            await world.patchWriting(coordinator, {'b.txt': 'b\n'}),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          final pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          events = await following(world, pageId);
+          await until(
+            () => viewOf(events).files.length == 3,
+            within: const Duration(seconds: 30),
+          );
+          for (final path in ['S1/a.txt', 'S1/notes.txt']) {
+            await world.decisions.reviews.markFile(pageId, path, marked: true);
+          }
+        });
+
+        group(
+          'when its server-reviewer gives S1 findings, and its server-implementer hands in its round 2, '
+          'its patch writing a.txt as before and notes.txt as "first", "S1 round 2",',
+          () {
+            late ReviewView view;
+            late ReviewState state;
+
+            setUpAll(() async {
+              await world.units.findings(
+                reviewer.token,
+                'S1',
+                'fix: notes.txt:2 — name its round.',
+              );
+              await world.endTurn(reviewer);
+              await world.watchWith(implementer, 'unit S1 findings, round 1');
+              await handIn(
+                world,
+                implementer,
+                'S1',
+                await world.patchWriting(coordinator, {
+                  'a.txt': 'a\n',
+                  'notes.txt': 'first\nS1 round 2\n',
+                }),
+              );
+              await until(
+                () => unitsOf(events).contains(('S1', 2)),
+                within: const Duration(seconds: 30),
+              );
+              view = viewOf(events);
+              state = events.lastWhere((event) => event.state != null).state!;
+            });
+
+            test(
+              'then the device is told its units, S1 at its round 2 and S2 at its round 1.',
+              () {
+                expect(unitsOf(events), [('S1', 2), ('S2', 1)]);
+              },
+            );
+
+            test(
+              'then the review holds S1\'s a.txt and notes.txt, then S2\'s b.txt.',
+              () {
+                expect(
+                  [for (final file in view.files) file.path],
+                  ['S1/a.txt', 'S1/notes.txt', 'S2/b.txt'],
+                );
+              },
+            );
+
+            test(
+              'then S1\'s change of a.txt, which round 2 didn\'t touch, stays marked, and its change of notes.txt doesn\'t.',
+              () {
+                final changeOf = {
+                  for (final file in view.files)
+                    file.path: file.changes.single.id,
+                };
+
+                expect(
+                  [
+                    state.marked.contains(changeOf['S1/a.txt']),
+                    state.marked.contains(changeOf['S1/notes.txt']),
+                  ],
+                  [true, false],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team landing on projects, a branch of app from main its folder is on; '
+      'S1 handed in with a patch writing a.txt as "a" and given findings back; S2 with one writing b.txt as "b", passed; '
+      'and their review opened from Payments\'s chat, a device following it,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String repository;
+        late int pageId;
+        late List<ReviewEvent> events;
+
+        setUpAll(() async {
+          final team = await teamNamed(
+            'Payments',
+            settings:
+                '$quietTeam\n'
+                'projects:\n'
+                '  app:\n'
+                '    branch: projects\n',
+          );
+          final Teammate implementer;
+          final Teammate reviewer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          repository = world.repositoryOf(coordinator);
+          await world.git(repository, ['switch', '-q', '-c', 'projects']);
+          for (final (unit, title) in [('S1', 'Write a'), ('S2', 'Write b')]) {
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf(unit, title),
+            );
+          }
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {'a.txt': 'a\n'}),
+          );
+          await world.watchWith(implementer, 'unit S2 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S2',
+            await world.patchWriting(coordinator, {'b.txt': 'b\n'}),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          await world.units.findings(
+            reviewer.token,
+            'S1',
+            'fix: a.txt:1 — say more.',
+          );
+          await world.endTurn(reviewer);
+          await world.watchWith(reviewer, 'unit S2 to review, round 1');
+          await world.units.pass(reviewer.token, 'S2');
+          pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          events = await following(world, pageId);
+          await until(
+            () => unitsOf(events).length == 2,
+            within: const Duration(seconds: 30),
+          );
+        });
+
+        group('when Payments lands S2 as "feat: Write b",', () {
+          late ReviewView view;
+
+          setUpAll(() async {
+            await world.units.land(coordinator.token, [
+              'S2',
+            ], message: 'feat: Write b');
+            await world.units.lands;
+            await until(
+              () =>
+                  unitsOf(events).length == 1 &&
+                  viewOf(events).commits.any((commit) => commit.folder == ''),
+              within: const Duration(seconds: 30),
+            );
+            view = viewOf(events);
+          });
+
+          test('then the device is told its units are S1 alone.', () {
+            expect(unitsOf(events), [('S1', 1)]);
+          });
+
+          test(
+            'then Landed since main holds that commit, with its file, b.txt.',
+            () {
+              expect(
+                [
+                  for (final commit in view.commits)
+                    if (commit.folder == '') [commit.subject, commit.files],
+                ],
+                [
+                  [
+                    'feat: Write b',
+                    ['b.txt'],
+                  ],
+                ],
+              );
+            },
+          );
+
+          test('then S2\'s worktree in app\'s .ruddr is gone.', () {
+            expect(
+              Directory('$repository/.ruddr/team-$pageId-s2').existsSync(),
+              isFalse,
+            );
+          });
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing notes.txt as "first", "S1 round 1", '
+      'and its review opened from Payments\'s chat, a device following it,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate reviewer;
+        late List<ReviewEvent> events;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          final pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          events = await following(world, pageId);
+          await until(
+            () => unitsOf(events).isNotEmpty,
+            within: const Duration(seconds: 30),
+          );
+        });
+
+        group(
+          'when its server-reviewer gives findings naming notes.txt:2, and a probe\'s file S1 doesn\'t have,',
+          () {
+            late List<Map<String, Object?>> found;
+
+            setUpAll(() async {
+              await world.units.findings(
+                reviewer.token,
+                'S1',
+                'fix: notes.txt:2 — name its round.\n'
+                    'fix: .qa/s1_probe_test.dart:3 — the probe fails.',
+              );
+              List<Map<String, Object?>> findings() => [
+                for (final entry in world.pageThreadOf(
+                  coordinator,
+                  'team-payments',
+                ))
+                  if (entry['kind'] == 'finding') entry,
+              ];
+              await until(
+                () => findings().isNotEmpty,
+                within: const Duration(seconds: 30),
+              );
+              found = findings();
+            });
+
+            test(
+              'then the review\'s thread holds one finding, on line 2 of S1\'s notes.txt at its round 1, by server-reviewer, with its words.',
+              () {
+                expect(
+                  [
+                    for (final entry in found)
+                      (
+                        entry['path'],
+                        entry['address'],
+                        entry['element'],
+                        entry['text'],
+                        entry['by'],
+                        entry['round'],
+                      ),
+                  ],
+                  [
+                    (
+                      'S1/notes.txt:2',
+                      viewOf(events).units!.single.head,
+                      'S1 round 1',
+                      'fix: notes.txt:2 — name its round.',
+                      'server-reviewer',
+                      1,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing notes.txt as "first", "S1 round 1", its review opened from Payments\'s chat, '
+      'and its server-reviewer\'s finding on notes.txt:2 a thread there,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate implementer;
+        late Teammate reviewer;
+        late int pageId;
+        late String finding;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          await following(world, pageId);
+          await world.units.findings(
+            reviewer.token,
+            'S1',
+            'fix: notes.txt:2 — name its round.',
+          );
+          await world.endTurn(reviewer);
+          String? found() => [
+            for (final entry in world.pageThreadOf(
+              coordinator,
+              'team-payments',
+            ))
+              if (entry['kind'] == 'finding') entry['id'] as String,
+          ].firstOrNull;
+          await until(
+            () => found() != null,
+            within: const Duration(seconds: 30),
+          );
+          finding = found()!;
+        });
+
+        test(
+          'when you write in the finding\'s thread, '
+          'then the write is refused: its thread is its reviewer\'s.',
+          () async {
+            expect(
+              await failureOf(
+                () => world.decisions.pages.write(pageId, finding, 'Agreed.'),
+              ),
+              agentError(
+                AgentErrorKind.invalid,
+                'team-payments/$finding is a finding of its unit\'s reviewer: '
+                'its thread is read-only',
+              ),
+            );
+          },
+        );
+
+        group(
+          'when its server-implementer hands in S1\'s round 2 and its server-reviewer passes it,',
+          () {
+            late List<Object?> resolves;
+
+            setUpAll(() async {
+              await world.watchWith(implementer, 'unit S1 findings, round 1');
+              await handIn(
+                world,
+                implementer,
+                'S1',
+                await world.patchWriting(coordinator, {
+                  'notes.txt': 'first\nS1 round 2\n',
+                }),
+              );
+              await world.watchWith(reviewer, 'unit S1 to review, round 2');
+              await world.units.pass(reviewer.token, 'S1');
+              List<Object?> resolved() => [
+                for (final entry in world.pageThreadOf(
+                  coordinator,
+                  'team-payments',
+                ))
+                  if (entry['kind'] == 'resolve') entry['note'],
+              ];
+              await until(
+                () => resolved().isNotEmpty,
+                within: const Duration(seconds: 30),
+              );
+              resolves = resolved();
+            });
+
+            test('then the finding\'s thread is resolved.', () {
+              expect(resolves, [finding]);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing notes.txt as "first", "S1 round 1", and its review opened from Payments\'s chat,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late int pageId;
+        late String head;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          final events = await following(world, pageId);
+          await until(
+            () => unitsOf(events).isNotEmpty,
+            within: const Duration(seconds: 30),
+          );
+          head = viewOf(events).units!.single.head;
+        });
+
+        group(
+          'when you note line 2 of S1\'s notes.txt, "Why this line?", and send your notes,',
+          () {
+            late List<String> given;
+
+            setUpAll(() async {
+              await world.decisions.pages.note(
+                pageId,
+                version: 0,
+                path: 'S1/notes.txt:2',
+                element: '',
+                text: 'Why this line?',
+              );
+              await world.decisions.pages.sendNotes(pageId);
+              const line = 'team-payments page note n1';
+              final watch = await world.watchWith(coordinator, line);
+              final at = watch.indexWhere((each) => each.startsWith(line));
+              given = watch.sublist(at, at + 2);
+            });
+
+            test(
+              'then Payments is given it as its page\'s note, with that line\'s text at S1\'s round 1.',
+              () {
+                expect(given, [
+                  'team-payments page note n1 on S1/notes.txt:2 at '
+                      '${head.substring(0, 7)} · “Why this line?”',
+                  '  2 | S1 round 1',
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing a.txt as "a" and notes.txt as "first", "S1 round 1", '
+      'then S2 with one writing b.txt as "b", and no review of theirs open,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate implementer;
+        late Teammate reviewer;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          for (final (unit, title) in [('S1', 'Write a'), ('S2', 'Write b')]) {
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf(unit, title),
+            );
+          }
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'a.txt': 'a\n',
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(implementer, 'unit S2 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S2',
+            await world.patchWriting(coordinator, {'b.txt': 'b\n'}),
+          );
+        });
+
+        test(
+          'when the app follows its project\'s work, '
+          'then Payments\'s team\'s row holds its face and its members\', S1 and S2, their three files and three lines added, to review.',
+          () async {
+            final events = <WorkEvent>[];
+            final subscription = world.decisions.reviews
+                .work(world.chats.agents.chat(coordinator.chatId)!.projectId!)
+                .listen(events.add);
+            addTearDown(subscription.cancel);
+            await until(
+              () => events.isNotEmpty,
+              within: const Duration(seconds: 30),
+            );
+            final row = events.first.rows!.singleWhere(
+              (row) => row.key == 'team:${coordinator.chatId}',
+            );
+
+            expect(
+              [
+                row.faces,
+                row.units,
+                row.files,
+                row.added,
+                row.removed,
+                row.group,
+              ],
+              [
+                [coordinator.chatId, implementer.chatId, reviewer.chatId],
+                ['S1', 'S2'],
+                3,
+                3,
+                0,
+                ReviewGroup.toReview,
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team named in app\'s teams, landing on cloud in the worktree app-cloud beside app, '
+      'whose commit "feat: Start the cloud" writes notes.txt as "first", "cloud"; '
+      'and S1 handed in with a patch adding "S1 round 1" after cloud\'s line,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed(
+            'Payments',
+            settings:
+                '$quietTeam\n'
+                'projects:\n'
+                '  app:\n'
+                '    branch: main\n'
+                '    teams:\n'
+                '      Payments: { branch: cloud, worktree: app-cloud }\n',
+          );
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          final repository = world.repositoryOf(coordinator);
+          final cloud = '${Directory(repository).parent.path}/app-cloud';
+          await world.git(repository, [
+            'worktree',
+            'add',
+            '-q',
+            '-b',
+            'cloud',
+            cloud,
+            'main',
+          ]);
+          await File('$cloud/notes.txt').writeAsString('first\ncloud\n');
+          await world.git(cloud, [
+            'commit',
+            '-q',
+            '-am',
+            'feat: Start the cloud',
+          ]);
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchAdding(
+              coordinator,
+              'S1 round 1',
+              worktree: cloud,
+            ),
+          );
+        });
+
+        group('when you open its review from Payments\'s chat,', () {
+          late ReviewView view;
+
+          setUpAll(() async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            final events = await following(world, pageId);
+            await until(
+              () =>
+                  unitsOf(events).isNotEmpty &&
+                  viewOf(events).commits.any((commit) => commit.folder == ''),
+              within: const Duration(seconds: 30),
+            );
+            view = viewOf(events);
+          });
+
+          test(
+            'then Landed since main holds cloud\'s commit, "feat: Start the cloud".',
+            () {
+              expect(
+                [
+                  for (final commit in view.commits)
+                    if (commit.folder == '') commit.subject,
+                ],
+                ['feat: Start the cloud'],
+              );
+            },
+          );
+
+          test(
+            'then S1 is read at cloud\'s HEAD: its notes.txt adds its line after cloud\'s, as line 3.',
+            () {
+              expect(
+                [
+                  for (final file in view.files)
+                    if (file.folder == 'S1')
+                      for (final change in file.changes)
+                        for (final line in change.lines)
+                          if (line.kind == ReviewLineKind.added)
+                            '${file.path}:${line.newLine} ${line.text}',
+                ],
+                ['S1/notes.txt:3 S1 round 1'],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch adding "unit line" after notes.txt\'s "first", '
+      'then a commit on main writing notes.txt as "updated first", where S1\'s patch no longer applies,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          final Teammate reviewer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Add the unit line'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchAdding(coordinator, 'unit line'),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          final repository = world.repositoryOf(coordinator);
+          await File('$repository/notes.txt').writeAsString('updated first\n');
+          await world.git(repository, [
+            'commit',
+            '-q',
+            '-am',
+            'feat: Update first',
+          ]);
+        });
+
+        group('when you open its review from Payments\'s chat,', () {
+          late ReviewView view;
+
+          setUpAll(() async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            view = viewOf(await following(world, pageId));
+          });
+
+          test('then its units are S1 alone, at its round 1.', () {
+            expect(
+              [for (final unit in view.units!) (unit.name, unit.round)],
+              [('S1', 1)],
+            );
+          });
+
+          test(
+            'then S1 is read at the commit it was handed in on: its notes.txt adds "unit line" after "first", as line 2.',
+            () {
+              expect(
+                [
+                  for (final file in view.files)
+                    if (file.folder == 'S1')
+                      for (final change in file.changes)
+                        for (final line in change.lines)
+                          if (line.kind == ReviewLineKind.added)
+                            '${file.path}:${line.newLine} ${line.text}',
+                ],
+                ['S1/notes.txt:2 unit line'],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1\'s round 1, writing notes.txt as "first", "round 1", given findings on notes.txt:2, '
+      'and its round 2, writing it as "first", "round 2", handed in, with no review of theirs opened yet,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          final Teammate reviewer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nround 1\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          await world.units.findings(
+            reviewer.token,
+            'S1',
+            'fix: notes.txt:2 — name its round.',
+          );
+          await world.endTurn(reviewer);
+          await world.watchWith(implementer, 'unit S1 findings, round 1');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'notes.txt': 'first\nround 2\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 2');
+        });
+
+        group('when you open its review from Payments\'s chat,', () {
+          late ReviewView view;
+          late List<Map<String, Object?>> thread;
+
+          setUpAll(() async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            view = viewOf(await following(world, pageId));
+            thread = world.pageThreadOf(coordinator, 'team-payments');
+          });
+
+          test('then it reads S1 at its round 2.', () {
+            expect(
+              [for (final unit in view.units!) (unit.name, unit.round)],
+              [('S1', 2)],
+            );
+          });
+
+          test(
+            'then its thread holds round 1\'s finding, open, on line 2 of S1\'s notes.txt as round 1 has it, "round 1".',
+            () {
+              final resolved = {
+                for (final entry in thread)
+                  if (entry['kind'] == 'resolve') entry['note'],
+              };
+
+              expect(
+                [
+                  for (final entry in thread)
+                    if (entry['kind'] == 'finding')
+                      (
+                        entry['path'],
+                        entry['element'],
+                        entry['round'],
+                        resolved.contains(entry['id']),
+                      ),
+                ],
+                [('S1/notes.txt:2', 'round 1', 1, false)],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing Dockerfile as "FROM scratch" and notes.txt as "first", "image", '
+      'and its server-reviewer\'s findings naming Dockerfile:1, then notes.txt:2,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          final Teammate reviewer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Build the image'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'Dockerfile': 'FROM scratch\n',
+              'notes.txt': 'first\nimage\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          await world.units.findings(
+            reviewer.token,
+            'S1',
+            'fix: Dockerfile:1 — start from a base.\n'
+                'fix: notes.txt:2 — name the image.',
+          );
+        });
+
+        test(
+          'when you open its review from Payments\'s chat, '
+          'then its thread holds a finding on each, S1\'s Dockerfile:1, then its notes.txt:2, with their lines.',
+          () async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            await following(world, pageId);
+
+            expect(
+              [
+                for (final entry in world.pageThreadOf(
+                  coordinator,
+                  'team-payments',
+                ))
+                  if (entry['kind'] == 'finding')
+                    (entry['path'], entry['element']),
+              ],
+              [
+                ('S1/Dockerfile:1', 'FROM scratch'),
+                ('S1/notes.txt:2', 'image'),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, its decisions\' git able to hold a read, S1 handed in with a patch writing notes.txt as "first", "S1 round 1" and a.txt as "a", '
+      'and its review opened from Payments\'s chat, a device following it,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate reviewer;
+        late HeldGit git;
+        late int pageId;
+        late String head;
+
+        setUpAll(() async {
+          git = await HeldGit.make();
+          final team = await teamNamed(
+            'Payments',
+            settings: quietTeam,
+            git: git,
+          );
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Name the round'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              'a.txt': 'a\n',
+              'notes.txt': 'first\nS1 round 1\n',
+            }),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          head = viewOf(await following(world, pageId)).units!.single.head;
+        });
+
+        group(
+          'when its server-reviewer gives findings on notes.txt:2, then a.txt:1, the server stops as the read of a.txt for the second waits, the first written, '
+          'and it comes back, a device following the review again,',
+          () {
+            late List<Object?> paths;
+
+            setUpAll(() async {
+              await git.hold(head, 'a.txt');
+              await world.units.findings(
+                reviewer.token,
+                'S1',
+                'fix: notes.txt:2 — name its round.\n'
+                    'fix: a.txt:1 — say more.',
+              );
+              await until(() => git.held, within: const Duration(seconds: 30));
+              await world.restart();
+              await following(world, pageId);
+              paths = [
+                for (final entry in world.pageThreadOf(
+                  coordinator,
+                  'team-payments',
+                ))
+                  if (entry['kind'] == 'finding') entry['path'],
+              ];
+            });
+
+            test(
+              'then the review\'s thread holds each finding once, notes.txt:2\'s, then a.txt:1\'s.',
+              () {
+                expect(paths, ['S1/notes.txt:2', 'S1/a.txt:1']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch adding "base round 1" to notes.txt, then S2, built over S1, with one adding "dependent" after it; '
+      'S1 given findings, and its round 2, adding "base round 2" instead, handed in, with no review of theirs opened yet,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          final Teammate reviewer;
+          (:world, :coordinator, :implementer, :reviewer) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Lay the base'),
+          );
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S2', 'Build on it'),
+            over: 'S1',
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchAdding(coordinator, 'base round 1'),
+          );
+          await world.watchWith(implementer, 'unit S2 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S2',
+            await world.patchAdding(
+              coordinator,
+              'dependent',
+              over: ['base round 1'],
+            ),
+          );
+          await world.watchWith(reviewer, 'unit S1 to review, round 1');
+          await world.units.findings(
+            reviewer.token,
+            'S1',
+            'fix: notes.txt:2 — name the base\'s round.',
+          );
+          await world.endTurn(reviewer);
+          await world.watchWith(implementer, 'unit S1 findings, round 1');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchAdding(coordinator, 'base round 2'),
+          );
+        });
+
+        group('when you open its review from Payments\'s chat,', () {
+          late ReviewView view;
+
+          setUpAll(() async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+            view = viewOf(await following(world, pageId));
+          });
+
+          test(
+            'then its units are S1 at its round 2, and S2 at its round 1.',
+            () {
+              expect(
+                [for (final unit in view.units!) (unit.name, unit.round)],
+                [('S1', 2), ('S2', 1)],
+              );
+            },
+          );
+
+          test(
+            'then S2 is read over S1\'s round 1, which it was handed in over: it adds "dependent".',
+            () {
+              expect(
+                [
+                  for (final file in view.files)
+                    if (file.folder == 'S2')
+                      for (final change in file.changes)
+                        for (final line in change.lines)
+                          if (line.kind == ReviewLineKind.added) line.text,
+                ],
+                ['dependent'],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given Payments\'s team, S1 handed in with a patch writing a.txt as "a", and Payments running `ruddr review open`, which opens their review,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+
+        setUpAll(() async {
+          final team = await teamNamed('Payments', settings: quietTeam);
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Write a'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {'a.txt': 'a\n'}),
+          );
+          await world.decisions.reviews.openFor(coordinator.token, null);
+        });
+
+        test(
+          'when the app follows its project\'s work, '
+          'then Payments\'s team\'s row waits on you, and says so as Payments asked.',
+          () async {
+            final events = <WorkEvent>[];
+            final subscription = world.decisions.reviews
+                .work(world.chats.agents.chat(coordinator.chatId)!.projectId!)
+                .listen(events.add);
+            addTearDown(subscription.cancel);
+            await until(
+              () => events.isNotEmpty,
+              within: const Duration(seconds: 30),
+            );
+            final row = events.first.rows!.singleWhere(
+              (row) => row.key == 'team:${coordinator.chatId}',
+            );
+
+            expect(
+              [row.group, row.waits],
+              [ReviewGroup.waitingOnYou, WorkWaits.ask],
+            );
+          },
+        );
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}

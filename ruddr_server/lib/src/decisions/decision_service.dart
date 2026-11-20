@@ -18,6 +18,7 @@ import '../reviews/review_diff.dart';
 import '../reviews/review_git.dart';
 import '../reviews/review_servers.dart';
 import '../units/review_worktrees.dart';
+import '../units/team_units.dart';
 import '../team/member_asks.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
@@ -77,6 +78,7 @@ final class DecisionService {
     this.agents,
     this.asks,
     this.units,
+    this.teamUnits,
     this.freshes,
     this.images,
     this.pictures,
@@ -126,6 +128,11 @@ final class DecisionService {
   /// coordinator's team, and what wakes the coordinator, owed as your notes
   /// are; none without it.
   final OwedLines? units;
+
+  /// The coordinators' teams' units (S131): what a team's review reads,
+  /// each unit's latest patch and its reviewer's findings; with none, a
+  /// team's review reads what landed on its coordinator's branch alone.
+  final TeamUnits? teamUnits;
 
   /// The members' Start freshes (S101; FreshLines): each coordinator is
   /// owed a line of each of its members', as your notes are; none without
@@ -291,16 +298,23 @@ final class DecisionService {
   Future<void> start() async {
     try {
       // One read for the decisions, their pages and the reviews.
-      final (rows, pageRows, reviewRows, folderRows) = await withSession(
+      final (
+        rows,
+        pageRows,
+        reviewRows,
+        folderRows,
+        unitRows,
+      ) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
           await Page.db.find(session, orderBy: (t) => t.id),
           await Review.db.find(session, orderBy: (t) => t.id),
           await ReviewFolder.db.find(session, orderBy: (t) => t.id),
+          await ReviewUnit.db.find(session, orderBy: (t) => t.id),
         ),
       );
       // A review's page is titled by its review's row (S115).
-      reviews._take(reviewRows, folderRows);
+      reviews._take(reviewRows, folderRows, unitRows);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
       await pages._start(pageRows);

@@ -110,7 +110,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   String? url;
 
-  /// A PR's title, as GitHub gives it.
+  /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   String? title;
 
   /// A PR's worktree at its head, in the server's clone's `.ruddr/`.
@@ -440,7 +440,7 @@ class ReviewTable extends _is.Table<int?> {
   /// A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   late final _is.ColumnString url;
 
-  /// A PR's title, as GitHub gives it.
+  /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   late final _is.ColumnString title;
 
   /// A PR's worktree at its head, in the server's clone's `.ruddr/`.

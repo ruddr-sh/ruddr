@@ -1,0 +1,12 @@
+### Why a row of a project's work waits on you (A115; S131), its Waiting
+### on you group's reason.
+enum: WorkWaits
+serialized: byName
+default: unknown
+values:
+  ### Its agent asked you to look at it (`ruddr review open`) since you
+  ### last opened its review.
+  - ask
+  ### A note's answer in its review is one you haven't read.
+  - answer
+  - unknown

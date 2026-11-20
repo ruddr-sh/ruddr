@@ -30,3 +30,7 @@ fields:
   ### it, the later; null for neither known.
   at: DateTime?
   group: ReviewGroup
+  ### Why it waits on you (A115): its agent asked since you last opened
+  ### its review, else a note's answer you haven't read; null for a row
+  ### that doesn't.
+  waits: WorkWaits?

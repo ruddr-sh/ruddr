@@ -22,6 +22,11 @@ enum ReviewSource implements _is.SerializableModel {
   /// A pull request on GitHub, by its URL: its head, base and commits
   /// through gh, its code fetched into the server's clone.
   pr,
+
+  /// A coordinator's team's work (S131): each unit not landed with a
+  /// patch, its latest round applied at its base, and what landed on the
+  /// coordinator's branch beyond its default branch.
+  team,
   unknown;
 
   static ReviewSource fromJson(String name) {
@@ -30,6 +35,8 @@ enum ReviewSource implements _is.SerializableModel {
         return ReviewSource.branch;
       case 'pr':
         return ReviewSource.pr;
+      case 'team':
+        return ReviewSource.team;
       case 'unknown':
         return ReviewSource.unknown;
       default:

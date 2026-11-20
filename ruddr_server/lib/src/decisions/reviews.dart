@@ -15,7 +15,12 @@ part of 'decision_service.dart';
 /// and commits through gh ([GitHubClient]), its code fetched into a clone
 /// the server keeps under its data directory, one per repository, as
 /// `reviews/github.com/acme/rocket-sled`, with a worktree per review at
-/// its head ([ReviewWorktrees.prepareAt]).
+/// its head ([ReviewWorktrees.prepareAt]); or a coordinator's team's work
+/// (S131; review.md, Round 3; [_readTeam]): each unit not landed with a
+/// patch, its latest round as a commit over its base in the server's
+/// store, and what landed on the coordinator's branch beyond its default
+/// branch, Landed since main's lens, with its reviewer's findings as
+/// threads on their lines ([_findingsIn]).
 ///
 /// What it shows is read again from git each time its head moves, never
 /// kept: each changed file with its changes, a hunk each, both ends' line
@@ -145,6 +150,13 @@ final class ReviewService {
   /// its sha (S130).
   final _committedAt = <String, DateTime?>{};
 
+  /// Each team's review's units (S131; [_unitsNow]), by its page's id, in
+  /// its units' order.
+  final _units = <int, List<ReviewUnit>>{};
+
+  /// The units' moves (S131): a team's review reads its units again.
+  StreamSubscription<TeamUnit>? _unitMoves;
+
   var _closed = false;
 
   /// The git the reviews read with: what the chats' folders don't commit
@@ -199,9 +211,13 @@ final class ReviewService {
     r'([1-9][0-9]*)(?:[/?#].*)?$',
   );
 
-  /// Takes the rows kept, [rows] and their chats' work's [folders], as
-  /// the decisions' start reads them.
-  void _take(List<Review> rows, List<ReviewFolder> folders) {
+  /// Takes the rows kept, [rows], their chats' work's [folders] and their
+  /// teams' [units] (S131), as the decisions' start reads them.
+  void _take(
+    List<Review> rows,
+    List<ReviewFolder> folders,
+    List<ReviewUnit> units,
+  ) {
     _rows
       ..clear()
       ..addEntries([for (final row in rows) MapEntry(row.pageId, row)]);
@@ -211,6 +227,10 @@ final class ReviewService {
     }
     for (final pageId in _folders.keys.toList()) {
       _folders[pageId] = _ordered(pageId, _folders[pageId]!);
+    }
+    _units.clear();
+    for (final unit in units) {
+      (_units[unit.pageId] ??= []).add(unit);
     }
   }
 
@@ -238,12 +258,14 @@ final class ReviewService {
       _chatMoves = agents.chatChanges.listen(_chatMoved);
       _turns = agents.watchFleet().listen(_turned);
     }
+    _unitMoves = _decisions.teamUnits?.changes.listen(_unitMoved);
   }
 
   Future<void> _close() async {
     _closed = true;
     await _chatMoves?.cancel();
     await _turns?.cancel();
+    await _unitMoves?.cancel();
     // Taken first: a drop's stop may take its own while these end.
     final follows = [..._follows.values];
     _follows.clear();
@@ -262,12 +284,13 @@ final class ReviewService {
   /// Opens the review of chat [chatId]'s work on it, as Review its work in
   /// its menu does (`reviews.open`; S130): every folder its agent worked
   /// in that holds changes of its own ([_foldersOf]), its branch's commits
-  /// beyond its base and what isn't committed yet. Its own, open already,
-  /// is brought back, as a page's open does. Returns its page.
+  /// beyond its base and what isn't committed yet; a coordinator's with a
+  /// team, its team's (S131; [_openTeam]). Its own, open already, is
+  /// brought back, as a page's open does. Returns its page.
   ///
   /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
-  /// chat of no project, or with no review yet and no folder holding its
-  /// changes.
+  /// chat of no project, with no review yet and no folder holding its
+  /// changes, or a team's coordinator on no branch.
   Future<Page> openForChat(int chatId) async {
     await _decisions._read.future;
     final chat = await _decisions.withSession(
@@ -327,6 +350,10 @@ final class ReviewService {
   /// hold, as each chat's work is its own.
   Future<({String topic, String line})> _openBranch(_Caller caller) async {
     await _decisions._read.future;
+    // A coordinator's work is its team's (S131).
+    if (!caller.member && await _leadsTeam(caller.chatId)) {
+      return _openTeam(caller);
+    }
     final anchor = await _git.topOf(caller.folder) ?? caller.folder;
     final held = _workOf(caller.chatId);
     final folders = held == null
@@ -364,6 +391,95 @@ final class ReviewService {
       folders: folders,
       same: (kept) async => kept.pageId == held,
     );
+  }
+
+  /// Whether chat [chatId] leads a team (S131): a member of its, not
+  /// deleted.
+  Future<bool> _leadsTeam(int chatId) async {
+    if (_decisions.agents case final agents?) {
+      return agents.chats.values.any(
+        (chat) => chat.coordinatorChatId == chatId && chat.deletedAt == null,
+      );
+    }
+    final members = await _decisions.withSession(
+      (session) => Chat.db.count(
+        session,
+        where: (t) =>
+            t.coordinatorChatId.equals(chatId) & t.deletedAt.equals(null),
+      ),
+    );
+    return members > 0;
+  }
+
+  /// Opens the review of [caller]'s team's work, on its chat (S131;
+  /// review.md, Round 3): its own, brought back, else a new one under
+  /// `team-<its chat's name>`, numbered past the topics other pages hold,
+  /// reading what landed on its place's branch beyond its default branch,
+  /// and its units ([_readTeam]): its team's worktree when its settings
+  /// name one (S134), else its folder ([_teamTopOf]).
+  ///
+  /// Throws [AgentException] `invalid` for a folder on no branch of a
+  /// repository.
+  Future<({String topic, String line})> _openTeam(_Caller caller) async {
+    final held = _teamOf(caller.chatId);
+    final Review review;
+    final String topic;
+    if (held != null) {
+      review = _rows[held]!;
+      topic = _pages._rows[held]!.topic;
+    } else {
+      final top = await _teamTopOf(caller.chatId, caller.folder);
+      final landed = top == null ? null : await _landedIn(top);
+      if (top == null || landed == null) {
+        throw DecisionService._invalid(
+          '${top ?? caller.folder} is on no branch of a repository: a team\'s review '
+          'reads its units at its coordinator\'s HEAD there',
+        );
+      }
+      final chat =
+          _decisions.agents?.chat(caller.chatId) ??
+          await _decisions.withSession(
+            (session) => Chat.db.findById(session, caller.chatId),
+          );
+      topic = _freeTopic(
+        caller.projectId,
+        'team-${_slugOf(chat?.name ?? 'work')}',
+      );
+      review = Review(
+        pageId: 0,
+        source: ReviewSource.team,
+        folder: top,
+        title: 'The team\'s work',
+        branch: landed.branch,
+        baseBranch: landed.baseBranch,
+        base: landed.base,
+        head: landed.head,
+      );
+    }
+    return _openOn(
+      caller,
+      topic,
+      review,
+      same: (kept) async => kept.pageId == held,
+    );
+  }
+
+  /// The top of the working tree coordinator [chatId]'s team's units are
+  /// checked at (S134; [TeamUnits.folderOf]), [folder]'s with no units to
+  /// say; null for one in no repository.
+  Future<String?> _teamTopOf(int chatId, String folder) async =>
+      _topOf(await _decisions.teamUnits?.folderOf(chatId) ?? folder);
+
+  /// The page of coordinator [chatId]'s team's review (S131), dropped or
+  /// not; null for none.
+  int? _teamOf(int chatId) {
+    for (final MapEntry(key: pageId, value: row) in _rows.entries) {
+      if (row.source == ReviewSource.team &&
+          _pages._rows[pageId]?.chatId == chatId) {
+        return pageId;
+      }
+    }
+    return null;
   }
 
   /// The page of chat [chatId]'s own review of its work (S130), dropped
@@ -491,7 +607,8 @@ final class ReviewService {
         }
         if (kept.source != review.source ||
             kept.url != review.url ||
-            (kept.source == ReviewSource.branch &&
+            ((kept.source == ReviewSource.branch ||
+                    kept.source == ReviewSource.team) &&
                 held.chatId != caller.chatId)) {
           throw DecisionService._invalid(
             '$topic is another review\'s, of ${kept.url ?? kept.branch}: '
@@ -767,6 +884,33 @@ final class ReviewService {
           row.copyWith(seenHead: row.head),
           (t) => [t.seenHead],
         );
+      } else if (row.source == ReviewSource.team) {
+        // What landed, its row's, and each unit's round (S131).
+        final units = _units[pageId] ?? const <ReviewUnit>[];
+        final seen = [
+          for (final unit in units) unit.copyWith(seenHead: unit.head),
+        ];
+        final moved = [
+          for (final (at, unit) in seen.indexed)
+            if (unit.seenHead != units[at].seenHead) unit,
+        ];
+        if (moved.isEmpty && row.seenHead == row.head) return;
+        if (row.seenHead != row.head) {
+          _rows[pageId] = await _updated(
+            row.copyWith(seenHead: row.head),
+            (t) => [t.seenHead],
+          );
+        }
+        if (moved.isNotEmpty) {
+          await _decisions.withSession(
+            (session) => ReviewUnit.db.update(
+              session,
+              moved,
+              columns: (t) => [t.seenHead],
+            ),
+          );
+        }
+        _units[pageId] = seen;
       } else {
         final folders = _folders[pageId] ?? const <ReviewFolder>[];
         final seen = [
@@ -930,12 +1074,16 @@ final class ReviewService {
   /// open, or as its head or index moves.
   Future<void> _followFolders(int pageId) async {
     final follow = _follows[pageId];
-    if (follow == null || _closed) return;
-    final folders = {
-      for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
-        folder.folder,
-      ...?_seenWork[pageId]?.followed,
-    };
+    final row = _rows[pageId];
+    if (follow == null || row == null || _closed) return;
+    // A team's, its coordinator's folder (S131).
+    final folders = row.source == ReviewSource.team
+        ? {row.folder}
+        : {
+            for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
+              folder.folder,
+            ...?_seenWork[pageId]?.followed,
+          };
     for (final gone in [
       for (final path in follow.byFolder.keys)
         if (!folders.contains(path)) path,
@@ -1053,6 +1201,7 @@ final class ReviewService {
     if (_closed || row == null || page == null || page.droppedAt != null) {
       return;
     }
+    if (row.source == ReviewSource.team) return _readTeam(pageId);
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
     final read = await _pullHead(row);
     if (read == null ||
@@ -1189,6 +1338,537 @@ final class ReviewService {
     }
     await _followFolders(pageId);
     _workMoved(pageId);
+  }
+
+  /// Reads team's review [pageId] again (S131; review.md, Round 3): its
+  /// place, which its team's settings may move (S134; [_teamTopOf]); what
+  /// landed on its branch beyond its default branch, its row's
+  /// ([_landedIn]); and its units ([_unitsNow]). When
+  /// either moved, as for a new head ([_headIs]), it's read again in
+  /// place, the marks of changes it no longer has go, and every device is
+  /// told; when only where its units stand moved, every device is told
+  /// that. Its units' findings become threads on their lines, and resolve
+  /// ([_findingsIn]). Its folder is followed as a chat's folders are
+  /// ([_followFolders]): its branch, its default branch and its index.
+  Future<void> _readTeam(int pageId) async {
+    var row = _rows[pageId]!;
+    final page = _pages._rows[pageId]!;
+    final units =
+        _decisions.teamUnits?.unitsOf(page.chatId) ?? const <TeamUnit>[];
+    var moved = false;
+    if (await _teamTopOf(page.chatId, row.folder) case final top?
+        when top != row.folder) {
+      row = _rows[pageId] = await _updated(
+        row.copyWith(folder: top),
+        (t) => [t.folder],
+      );
+      moved = true;
+    }
+    if (await _landedIn(row.folder) case final landed?
+        when landed.branch != row.branch ||
+            landed.baseBranch != row.baseBranch ||
+            landed.base != row.base ||
+            landed.head != row.head) {
+      _rows[pageId] = await _updated(
+        row.copyWith(
+          branch: landed.branch,
+          baseBranch: landed.baseBranch,
+          base: landed.base,
+          head: landed.head,
+        ),
+        (t) => [t.branch, t.baseBranch, t.base, t.head],
+      );
+      if (row.branch != landed.branch) {
+        await _decisions._write(() async {
+          if (_pages._rows[pageId] case final page?) await _pages._told(page);
+        });
+      }
+      moved = true;
+    }
+    if (await _unitsNow(pageId, units)) moved = true;
+    // Its findings before what it tells, which counts their threads.
+    await _findingsIn(pageId, units);
+    final read = _read[pageId];
+    if (moved || read == null) {
+      _keepHead(pageId);
+      final reviewed = _read[pageId] = await _compute(pageId);
+      await _decisions.withSession(
+        (session) => ReviewMark.db.deleteWhere(
+          session,
+          where: (t) =>
+              t.pageId.equals(pageId) &
+              t.change.notInSet(reviewed.pathOf.keys.toSet()),
+        ),
+      );
+      _tell(
+        pageId,
+        ReviewEvent(
+          kind: ReviewEventKind.head,
+          view: reviewed.view,
+          state: await _stateOf(pageId),
+        ),
+      );
+      if ((_viewers[pageId] ?? 0) > 0) {
+        _readCode(pageId);
+      } else {
+        _coding.remove(pageId)?.stopped = true;
+      }
+    } else if (_unitViews(pageId) case final views
+        when jsonEncode(views) != jsonEncode(read.view.units)) {
+      final now = _read[pageId] = _ReadReview(
+        view: read.view.copyWith(units: views),
+        pathOf: read.pathOf,
+        childOf: read.childOf,
+        sources: read.sources,
+      );
+      _tell(
+        pageId,
+        ReviewEvent(
+          kind: ReviewEventKind.head,
+          view: now.view,
+          state: await _stateOf(pageId),
+        ),
+      );
+    }
+    await _followFolders(pageId);
+    _workMoved(pageId);
+  }
+
+  /// What landed on the branch of [top], a working tree's top, beyond its
+  /// default branch (S131): its branch, the default one, where it left it
+  /// and its HEAD; null for a folder on no branch, or one git can't read.
+  Future<({String branch, String baseBranch, String base, String head})?>
+  _landedIn(String top) async {
+    try {
+      final branch = await _git.branchOf(top);
+      final head = await _git.commitOf(top, 'HEAD');
+      if (branch == null || head == null) return null;
+      final baseBranch = await _git.defaultBranchOf(top);
+      final against = branch == baseBranch
+          ? head
+          : await _git.branchCommitOf(top, baseBranch);
+      final base = against == null
+          ? head
+          : await _git.mergeBase(top, against, head) ?? head;
+      return (branch: branch, baseBranch: baseBranch, base: base, head: head);
+    } on ReviewGitException catch (error) {
+      _decisions._log('$top can\'t be read for its team\'s review: $error');
+      return null;
+    }
+  }
+
+  /// Takes team's review [pageId]'s [units] as they are now (S131): each
+  /// not landed or dropped whose latest round left a patch is read at its
+  /// round's base, its place's HEAD as the round is first read (S134; its
+  /// team's worktree, or its coordinator's folder), with the patches of
+  /// the units it's built over applied, its own patch over
+  /// that, both commits in the server's store ([ReviewGit.patched]), and
+  /// in a worktree of its own under `.ruddr/` holding its head's files
+  /// ([_unitTree]), where its code is read; at the commit its round was
+  /// handed in on once its patches no longer apply at HEAD ([_roundRead]).
+  /// A new round reads it again, the head you last looked at kept; one
+  /// whose patches apply at neither keeps the round before. A land of another unit doesn't move it.
+  /// Those landed, dropped or gone leave, their worktrees removed. Returns
+  /// whether any joined, moved or left.
+  Future<bool> _unitsNow(int pageId, List<TeamUnit> units) async {
+    final row = _rows[pageId]!;
+    final teamUnits = _decisions.teamUnits;
+    final kept = {
+      for (final unit in _units[pageId] ?? const <ReviewUnit>[])
+        unit.unit: unit,
+    };
+    final now = <ReviewUnit>[];
+    var moved = false;
+    for (final unit in units) {
+      if (teamUnits == null ||
+          unit.status == UnitStatus.landed ||
+          unit.status == UnitStatus.dropped ||
+          unit.round < 1 ||
+          !await File(teamUnits.patchOf(unit, unit.round)).exists()) {
+        continue;
+      }
+      final was = kept[unit.name];
+      if (was != null && was.round == unit.round) {
+        now.add(was);
+        continue;
+      }
+      final read = await _unitRead(row, unit, was);
+      if (read != null) moved = true;
+      if (read ?? was case final taken?) now.add(taken);
+    }
+    final gone = [
+      for (final unit in kept.values)
+        if (!now.any((each) => each.unit == unit.unit)) unit,
+    ];
+    if (gone.isNotEmpty) {
+      await _decisions.withSession(
+        (session) => ReviewUnit.db.delete(session, gone),
+      );
+      for (final unit in gone) {
+        try {
+          await _worktrees.removeAt(row.folder, _unitTree(pageId, unit.unit));
+        } on Object catch (error) {
+          _decisions._log(
+            'review $pageId: ${unit.unit}\'s worktree not removed: $error',
+          );
+        }
+      }
+      moved = true;
+    }
+    _units[pageId] = now;
+    return moved;
+  }
+
+  /// [unit]'s latest round read for team's review [row] (S131), as
+  /// [_unitsNow] says, its row written, its round before [was]'s; null
+  /// when its patches apply neither at its place's HEAD nor where its
+  /// round was handed in ([_roundRead]), or git can't write it.
+  Future<ReviewUnit?> _unitRead(
+    Review row,
+    TeamUnit unit,
+    ReviewUnit? was,
+  ) async {
+    try {
+      final round = await _roundRead(row, unit, unit.round);
+      if (round == null) return null;
+      final (:at, :base, :head, :patches) = round;
+      final worktree = await _worktrees.prepareAt(
+        row.folder,
+        _unitTree(row.pageId, unit.name),
+        at,
+        patches: patches,
+      );
+      final read = ReviewUnit(
+        id: was?.id,
+        pageId: row.pageId,
+        unit: unit.name,
+        round: unit.round,
+        base: base,
+        head: head,
+        worktree: worktree,
+        seenHead: was?.seenHead,
+      );
+      return await _decisions.withSession(
+        (session) => was == null
+            ? ReviewUnit.db.insertRow(session, read)
+            : ReviewUnit.db.updateRow(session, read),
+      );
+    } on ReviewGitException catch (error) {
+      _decisions._log(
+        'review ${row.pageId}: ${unit.name}\'s round ${unit.round} can\'t be '
+        'read: $error',
+      );
+      return null;
+    } on ReviewWorktreeException catch (error) {
+      _decisions._log(
+        'review ${row.pageId}: ${unit.name}\'s round ${unit.round} has no '
+        'worktree: $error',
+      );
+      return null;
+    }
+  }
+
+  /// [unit]'s round [round] read at [at], a commit of its team's review
+  /// [row]'s repository (S131): its base, the patches of the units it's
+  /// built over, [over], each at its round there, applied at [at], and its
+  /// head, its own patch of [round] over that, both commits in the
+  /// server's store ([ReviewGit.patched]); with the patches applied, in
+  /// order.
+  ///
+  /// Throws [ReviewGitException] when a patch doesn't apply there.
+  Future<_RoundRead> _roundAt(
+    Review row,
+    TeamUnit unit,
+    int round,
+    String at,
+    List<({TeamUnit unit, int round})> over,
+  ) async {
+    final teamUnits = _decisions.teamUnits!;
+    final under = [
+      for (final (unit: each, :round) in over) teamUnits.patchOf(each, round),
+    ];
+    final own = teamUnits.patchOf(unit, round);
+    final base = over.isEmpty
+        ? at
+        : await _git.patched(
+            row.folder,
+            at,
+            under,
+            store: _store,
+            message:
+                '${[for (final (unit: each, round: _) in over) each.name].join(' and ')}, '
+                'which ${unit.name} is built over',
+            author: unit.member,
+          );
+    final head = await _git.patched(
+      row.folder,
+      base,
+      [own],
+      store: _store,
+      message: '${unit.name} round $round: ${unit.title}',
+      author: unit.member,
+    );
+    return (at: at, base: base, head: head, patches: [...under, own]);
+  }
+
+  /// Where [unit]'s round [round] is read for team's review [row] (S131),
+  /// as [_roundAt] reads it: at its place's HEAD now, over the latest
+  /// rounds of the units it's built over, as the round is first read;
+  /// else, its patches no longer applying there, as it was checked when it
+  /// was handed in ([TeamUnits.checkedOf]): at HEAD over those units'
+  /// rounds then, as one of them took a new round since, then at the
+  /// commit it was checked on, so a unit handed in before HEAD or the
+  /// units under it moved on stays. Null when they apply at none, why
+  /// logged.
+  Future<_RoundRead?> _roundRead(Review row, TeamUnit unit, int round) async {
+    final teamUnits = _decisions.teamUnits!;
+    final now = await _git.commitOf(row.folder, 'HEAD');
+    final latest = [
+      for (final each in teamUnits.overOf(unit))
+        (unit: each, round: each.round),
+    ];
+    final checked = await teamUnits.checkedOf(unit, round);
+    final tries = [
+      if (now != null) (at: now, over: latest),
+      if (now != null && checked != null) (at: now, over: checked.over),
+      if (checked != null) (at: checked.base, over: checked.over),
+    ];
+    Object why = 'its place has no HEAD';
+    final tried = <String>{};
+    for (final (:at, :over) in tries) {
+      final named = [
+        at,
+        for (final (unit: each, :round) in over) '${each.name}:$round',
+      ].join(' ');
+      if (!tried.add(named)) continue;
+      try {
+        return await _roundAt(row, unit, round, at, over);
+      } on ReviewGitException catch (error) {
+        why = error;
+      }
+    }
+    _decisions._log(
+      'review ${row.pageId}: ${unit.name}\'s round $round can\'t be read: '
+      '$why',
+    );
+    return null;
+  }
+
+  /// The name of team's review [pageId]'s unit [unit]'s worktree under
+  /// `.ruddr/` (S131), never a reviewer's `review-<unit>`.
+  static String _unitTree(int pageId, String unit) =>
+      'team-$pageId-${unit.toLowerCase()}';
+
+  /// Team's review [pageId]'s units as the app draws them (S131), each
+  /// where it stands now; null for another review.
+  List<ReviewUnitView>? _unitViews(int pageId) {
+    if (_rows[pageId]?.source != ReviewSource.team) return null;
+    final chatId = _pages._rows[pageId]!.chatId;
+    final units = {
+      for (final unit
+          in _decisions.teamUnits?.unitsOf(chatId) ?? const <TeamUnit>[])
+        unit.name: unit,
+    };
+    return [
+      for (final kept in _units[pageId] ?? const <ReviewUnit>[])
+        if (units[kept.unit] case final unit?)
+          ReviewUnitView(
+            key: kept.unit,
+            name: unit.name,
+            title: unit.title,
+            member: unit.member,
+            reviewer: unit.reviewer,
+            status: unit.status,
+            round: kept.round,
+            unitRound: unit.round,
+            base: kept.base,
+            head: kept.head,
+          ),
+    ];
+  }
+
+  /// Writes the findings of team's review [pageId]'s [units] that name a
+  /// file's lines as threads on them (S131; review.md, Round 3), by their
+  /// reviewer: the open ones alone, a unit's latest findings while it's
+  /// neither passed, landed nor dropped. Each is on the lines of its
+  /// round's head, the unit's name before the path, as
+  /// `S131/lib/x.dart:12`: the round the review reads, or the one before,
+  /// read for it ([_roundRead]), as round 1's findings stay open while its
+  /// round 2 waits for its review. A line naming several files' lines
+  /// takes the first whose file that head has, with those lines
+  /// ([_namedIn]); one naming none there, as a probe's file's, stays its
+  /// findings' text alone. Each is written once, by its step and its place
+  /// among the step's, so a stop between two writes leaves the rest to the
+  /// next read; a review stopped writes none. A finding resolves once its
+  /// unit's next findings come, or it passed, landed or was dropped: a
+  /// round's findings are the ones still open.
+  Future<void> _findingsIn(int pageId, List<TeamUnit> units) async {
+    final teamUnits = _decisions.teamUnits;
+    final page = _pages._rows[pageId];
+    if (teamUnits == null || page == null || page.droppedAt != null) return;
+    final thread = await _pages._threadOf(page);
+    final resolved = {
+      for (final entry in thread)
+        if (entry['kind'] == 'resolve') entry['note'],
+    };
+    // Each finding written, by its step and its place among the step's.
+    final written = <String>{};
+    final open = <String, ({String unit, int round})>{};
+    for (final entry in thread) {
+      if (entry case {
+        'kind': 'finding',
+        'id': final String id,
+        'path': final String path,
+        'round': final int round,
+      } when path.contains('/')) {
+        final unit = path.substring(0, path.indexOf('/'));
+        if (entry case {'step': final int step, 'finding': final int at}) {
+          written.add('$step/$at');
+        }
+        if (!resolved.contains(id)) open[id] = (unit: unit, round: round);
+      }
+    }
+    final row = _rows[pageId]!;
+    final kept = {
+      for (final unit in _units[pageId] ?? const <ReviewUnit>[])
+        unit.unit: unit,
+    };
+    final latest = <String, int>{};
+    // A unit it doesn't show is landed, dropped or gone: its threads
+    // resolve by that alone.
+    for (final unit in units) {
+      final source = kept[unit.name];
+      if (source == null) continue;
+      final found = await teamUnits.findingsOf(unit);
+      if (found.isEmpty) continue;
+      final round = found.last.round;
+      latest[unit.name] = round;
+      if (unit.status == UnitStatus.passed) continue;
+      // Its round's head, read once a finding needs it.
+      var headRead = false;
+      String? head;
+      for (final step in found) {
+        if (step.round != round) continue;
+        for (final (at, finding) in _findingsOf(step.text ?? '').indexed) {
+          if (_closed) return;
+          if (written.contains('${step.id}/$at')) continue;
+          if (!headRead) {
+            headRead = true;
+            head = round == source.round
+                ? source.head
+                : (await _roundRead(row, unit, round))?.head;
+          }
+          final address = head;
+          if (address == null) break;
+          final named = await _namedIn(row.folder, address, finding.names);
+          if (named == null) continue;
+          final (:path, :first, :last, :lines) = named;
+          await _decisions._write(() async {
+            final page = _pages._rows[pageId];
+            if (_closed || page == null || page.droppedAt != null) return;
+            await _pages._addToThread(page, {
+              'kind': 'finding',
+              'id': 'n${PageService._nextNumber(await _pages._threadOf(page))}',
+              'path':
+                  '${unit.name}/$path:'
+                  '${first == last ? '$first' : '$first-$last'}',
+              'element': lines,
+              'address': address,
+              'text': finding.text,
+              'by': step.by,
+              'round': step.round,
+              'step': step.id,
+              'finding': at,
+            });
+          });
+        }
+      }
+    }
+    final byName = {for (final unit in units) unit.name: unit};
+    for (final MapEntry(key: id, value: (:unit, :round)) in open.entries) {
+      final now = byName[unit];
+      if (now != null &&
+          now.status != UnitStatus.passed &&
+          now.status != UnitStatus.landed &&
+          now.status != UnitStatus.dropped &&
+          (latest[unit] ?? 0) <= round) {
+        continue;
+      }
+      await _decisions._write(() async {
+        final page = _pages._rows[pageId];
+        if (_closed || page == null || page.droppedAt != null) return;
+        await _pages._resolveIn(page, id, upTo: PageService._numberOf(id));
+      });
+    }
+  }
+
+  /// The first of [names], each a file's lines, whose file [head] has in
+  /// [folder]'s repository, with those lines (S131): its path, its lines
+  /// and their text; null for none.
+  Future<({String path, int first, int last, String lines})?> _namedIn(
+    String folder,
+    String head,
+    List<_LinesNamed> names,
+  ) async {
+    for (final (:path, :first, :last) in names) {
+      final String? text;
+      try {
+        text = await _git.show(folder, head, path);
+      } on ReviewGitException {
+        continue;
+      }
+      if (text == null) continue;
+      final all = _linesIn(text);
+      if (last > all.length) continue;
+      return (
+        path: path,
+        first: first,
+        last: last,
+        lines: all.sublist(first - 1, last).join('\n'),
+      );
+    }
+    return null;
+  }
+
+  /// What a finding names of a file's lines (S131): `path:line` or
+  /// `path:first-last`, its path from the repository's top, as
+  /// `ruddr_server/lib/x.dart:12` or `Dockerfile:1`. Whether it's a file's
+  /// is the head's to say ([_namedIn]).
+  static final _namedLines = RegExp(
+    r'(?<![\w./@+-])((?:[\w.@+-]+/)*[\w.@+-]+):([1-9][0-9]*)'
+    r'(?:-([1-9][0-9]*))?',
+  );
+
+  /// The findings of [text], a round's, that name a file's lines (S131):
+  /// a line each that names some ([_namedLines]), its names in order, its
+  /// words the line's.
+  static List<({List<_LinesNamed> names, String text})> _findingsOf(
+    String text,
+  ) {
+    final findings = <({List<_LinesNamed> names, String text})>[];
+    for (final line in text.split('\n')) {
+      final names = <_LinesNamed>[
+        for (final match in _namedLines.allMatches(line))
+          if ((
+                path: match.group(1)!,
+                first: int.parse(match.group(2)!),
+                last: int.parse(match.group(3) ?? match.group(2)!),
+              )
+              case final named when named.last >= named.first)
+            named,
+      ];
+      if (names.isNotEmpty) findings.add((names: names, text: line.trim()));
+    }
+    return findings;
+  }
+
+  /// [unit] moved (S131): its coordinator's team's review is read again
+  /// while it's followed, and its row of its project's work.
+  void _unitMoved(TeamUnit unit) {
+    if (_closed) return;
+    final pageId = _teamOf(unit.coordinatorChatId);
+    if (pageId != null && _follows.containsKey(pageId)) _moved(pageId);
+    _work.unitMoved(unit.coordinatorChatId);
   }
 
   /// Whether [row] moves to mirror [folder]: whether its branch, its base
@@ -2361,7 +3041,10 @@ final class ReviewService {
 
   /// What review [pageId] reads now, folder by folder ([_Source]): a PR's
   /// clone, from its row; a chat's work's folders, the one it started in
-  /// first (S130), each keyed by its path from there. With none left, the
+  /// first (S130), each keyed by its path from there; a team's, what landed
+  /// on its coordinator's branch, key empty, then each unit's round, keyed
+  /// by its name, read in its coordinator's folder, its code in its
+  /// worktree (S131). With none left, the
   /// one it started in, as its row mirrors it ([_readFolders]), not shown,
   /// where its code is read.
   List<_Source> _sourcesOf(int pageId) {
@@ -2379,6 +3062,33 @@ final class ReviewService {
           seenHead: row.seenHead,
           started: true,
         ),
+      ];
+    }
+    if (row.source == ReviewSource.team) {
+      // What landed on its coordinator's branch, then each unit's round
+      // (S131).
+      return [
+        _Source(
+          key: '',
+          folder: row.folder,
+          branch: row.branch,
+          baseBranch: row.baseBranch,
+          base: row.base,
+          head: row.head,
+          seenHead: row.seenHead,
+          started: true,
+        ),
+        for (final unit in _units[pageId] ?? const <ReviewUnit>[])
+          _Source(
+            key: unit.unit,
+            folder: row.folder,
+            worktree: unit.worktree,
+            branch: row.branch,
+            baseBranch: row.branch,
+            base: unit.base,
+            head: unit.head,
+            seenHead: unit.seenHead,
+          ),
       ];
     }
     final folders = _folders[pageId] ?? const <ReviewFolder>[];
@@ -2489,12 +3199,18 @@ final class ReviewService {
         head: first?.at ?? row.head,
         files: files,
         commits: commits,
+        units: _unitViews(pageId),
         folders: [
           for (final source in sources)
             ReviewFolderView(
               key: source.key,
-              path: source.folder,
-              name: _nameOf(source.folder),
+              // A team's unit's, its worktree and its name (S131).
+              path: row.source == ReviewSource.team
+                  ? source.root
+                  : source.folder,
+              name: row.source == ReviewSource.team && source.key.isNotEmpty
+                  ? source.key
+                  : _nameOf(source.folder),
               branch: source.branch,
               baseBranch: source.baseBranch,
               base: source.base,
@@ -2530,7 +3246,8 @@ final class ReviewService {
     final List<GitCommit> commits;
     final Set<String> leftOut;
     try {
-      leftOut = row.source == ReviewSource.pr
+      // Only a chat's work leaves another's files out.
+      leftOut = row.source != ReviewSource.branch
           ? const <String>{}
           : _leftOut[pageId]?[folder] ??
                 await _leftOutIn(
@@ -2865,7 +3582,11 @@ final class ReviewService {
             marked: commit.changes.where(marked.contains).length,
           ),
       ],
-      changed: await _changedIn(pageId, notes),
+      // A finding's too, as its unit's next round moves its lines (S131).
+      changed: await _changedIn(pageId, [
+        ...notes,
+        ..._notesIn(thread, kind: 'finding'),
+      ]),
     );
   }
 
@@ -2882,17 +3603,20 @@ final class ReviewService {
   }
 
   /// The notes on lines of a review's [thread], those you deleted aside,
-  /// in its order.
-  static List<_LinesNote> _notesIn(List<Map<String, Object?>> thread) {
+  /// in its order; with [kind] `finding`, its reviewers' findings (S131).
+  static List<_LinesNote> _notesIn(
+    List<Map<String, Object?>> thread, {
+    String kind = 'note',
+  }) {
     final gone = PageService._deletedIn(thread);
     return [
       for (final entry in thread)
         if (entry case {
-          'kind': 'note',
+          'kind': final String entryKind,
           'id': final String id,
           'path': final String path,
           'address': final String address,
-        } when !gone.contains(id))
+        } when entryKind == kind && !gone.contains(id))
           if (fileLinesOf(path) case (
             path: final file,
             :final first,
@@ -3489,4 +4213,17 @@ typedef _Pull = ({
   String cloneUrl,
   String? title,
   bool changed,
+});
+
+/// A file's lines a finding names (S131): its path, and its first and
+/// last line, from 1.
+typedef _LinesNamed = ({String path, int first, int last});
+
+/// A team's unit's round as its review reads it (S131): the commit it's
+/// read at, its base and its head, and the patches applied, in order.
+typedef _RoundRead = ({
+  String at,
+  String base,
+  String head,
+  List<String> patches,
 });

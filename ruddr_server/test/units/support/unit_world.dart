@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
@@ -41,19 +42,24 @@ final class UnitWorld {
     this._now,
     this._timers,
     this._landEnvironment,
+    this._git,
+    this._gitEnvironment,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
   /// given, [gather] how long the coordinator's wakes wait for those that
   /// come with them, [now] the units' clock, the wall clock's unless
   /// given, and [timers] their timers, held until the test fires them,
-  /// when given.
+  /// when given; the decisions run [git] with [gitEnvironment] too, as a
+  /// HeldGit's script and its folder (S131).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
     Duration gather = const Duration(milliseconds: 300),
     DateTime Function()? now,
     HeldTimers? timers,
+    String git = 'git',
+    Map<String, String> gitEnvironment = const {},
   }) async {
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
@@ -107,6 +113,8 @@ final class UnitWorld {
       now,
       timers,
       landEnvironment,
+      git,
+      gitEnvironment,
     );
     await world._startUnits();
     return world;
@@ -141,6 +149,11 @@ final class UnitWorld {
 
   /// What a land's git and its commands run with.
   final Map<String, String> _landEnvironment;
+
+  /// The git the decisions run, and what it runs with beside the scratch
+  /// configuration.
+  final String _git;
+  final Map<String, String> _gitEnvironment;
 
   String get teamYaml => '$directory/team.yaml';
 
@@ -188,7 +201,10 @@ final class UnitWorld {
       agents: chats.agents,
       asks: chats.asks,
       units: units,
-      environment: scratchGit,
+      // A team's review reads the units (S131).
+      teamUnits: units,
+      git: _git,
+      environment: {...scratchGit, ..._gitEnvironment},
     );
     await units.start();
     await decisions.start();
@@ -313,6 +329,44 @@ final class UnitWorld {
     addTearDown(() => folder.delete(recursive: true));
     final path = '${folder.path}/unit.patch';
     await File(path).writeAsString(diff.stdout as String);
+    return path;
+  }
+
+  /// The lines of the thread of [coordinator]'s project's page on
+  /// [topic], each decoded (S131).
+  List<Map<String, Object?>> pageThreadOf(Teammate coordinator, String topic) {
+    final projectId = chats.agents.chat(coordinator.chatId)!.projectId;
+    final file = File('$directory/pages/$projectId/$topic/thread.jsonl');
+    if (!file.existsSync()) return [];
+    return [
+      for (final line in file.readAsLinesSync())
+        jsonDecode(line) as Map<String, Object?>,
+    ];
+  }
+
+  /// A patch of [coordinator]'s repository at its HEAD that writes
+  /// [files], each path's text whole, a new one added (S131), written to a
+  /// file of its own; returns its path. Made in a scratch worktree, so the
+  /// coordinator's folder stays as it was.
+  Future<String> patchWriting(
+    Teammate coordinator,
+    Map<String, String> files,
+  ) async {
+    final repository = repositoryOf(coordinator);
+    final folder = await Directory('/dev/shm').createTemp('patch.');
+    addTearDown(() => folder.delete(recursive: true));
+    final tree = '${folder.path}/tree';
+    await git(repository, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
+    for (final MapEntry(key: name, value: text) in files.entries) {
+      final file = File('$tree/$name');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(text);
+    }
+    await git(tree, ['add', '-A']);
+    final diff = await git(tree, ['diff', '--cached']);
+    await git(repository, ['worktree', 'remove', '--force', tree]);
+    final path = '${folder.path}/unit.patch';
+    await File(path).writeAsString('$diff\n');
     return path;
   }
 

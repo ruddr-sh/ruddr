@@ -25,7 +25,7 @@ fields:
   baseBranch: String
   ### A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   url: String?
-  ### A PR's title, as GitHub gives it.
+  ### A PR's title, as GitHub gives it; a team's, The team's work (S131).
   title: String?
   ### A PR's worktree at its head, in the server's clone's `.ruddr/`.
   worktree: String?

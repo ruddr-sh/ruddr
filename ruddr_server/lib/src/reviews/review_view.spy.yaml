@@ -9,7 +9,8 @@ fields:
   source: ReviewSource
   ### A PR's URL; null for a chat's branch.
   url: String?
-  ### A PR's title; null for a chat's branch.
+  ### A PR's title; a team's, The team's work (S131); null for a chat's
+  ### work.
   title: String?
   ### The branch it follows, and the one it's against: a chat's work's,
   ### its first folder's.
@@ -21,8 +22,14 @@ fields:
   base: String
   head: String
   ### A chat's work's folders (S130), in order, the one it started in
-  ### first, each its files' group; a PR's one, its clone.
+  ### first, each its files' group; a PR's one, its clone. A team's
+  ### (S131): its coordinator's folder first, key empty, what landed on
+  ### its branch beyond its default branch, Landed since main's lens; then
+  ### each unit's, keyed by its name ([units]).
   folders: List<ReviewFolderView>?
+  ### A team's units (S131), each with a patch and not landed, in the
+  ### order they were added: the Units key's rows.
+  units: List<ReviewUnitView>?
   ### Each changed file, in git's order, the generated ones among them,
   ### marked so.
   files: List<ReviewFile>

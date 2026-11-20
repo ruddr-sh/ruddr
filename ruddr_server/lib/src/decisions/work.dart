@@ -10,16 +10,17 @@ part of 'decision_service.dart';
 /// its agent's ask and your notes' answers. Before that, it's read from
 /// its folders as its review would be ([ReviewService._foldersOf]): what
 /// changed there that's its own, nothing marked. A coordinator with
-/// members has its team's row instead, whose units S131 fills, its own
-/// folders on it until then; a member has no row of its own, its work
-/// being its units; a chat detached from its team has its own. Archived
-/// and deleted chats have none, ended ones do.
+/// members has its team's row instead (S131; [_teamRow]), its units on
+/// it; a member has no row of its own, its work being its units; a chat
+/// detached from its team has its own. Archived and deleted chats have
+/// none, ended ones do.
 ///
 /// A row is read again as its review moves ([ReviewService._workMoved]),
 /// as a folder its chat worked in moves (its branch, its base branch or
 /// its index), a chat with no row yet's too, so its first change brings
 /// its row in, as its chat's agent ends a turn having worked in a folder
-/// its row doesn't hold, and as its chat or a member of its team changes.
+/// its row doesn't hold, as its chat or a member of its team changes, and
+/// as a unit of its team moves (S131).
 final class _WorkRows {
   _WorkRows(this._reviews);
 
@@ -175,12 +176,30 @@ final class _WorkRows {
   /// review, which reads its turns itself.
   Future<void> _turned(int projectId, Chat chat) async {
     final key = _keyOfChat(chat);
-    if (key == null || _rows[projectId]?[key]?.pageId != null) return;
+    // A team's row moves with its units and its folder (S131).
+    if (key == null ||
+        key.startsWith('team:') ||
+        _rows[projectId]?[key]?.pageId != null) {
+      return;
+    }
     final work = await _decisions.chatWork?.call(chat.id!);
     if (work == null) return;
     if (await _reviews._workMovedSince(_seenWork[key], work)) {
       _queue(projectId, key);
     }
+  }
+
+  /// A unit of coordinator [chatId]'s team moved (S131): its team's row
+  /// is read again, where its project is followed.
+  void unitMoved(int chatId) {
+    final chat = _decisions.agents?.chat(chatId);
+    final projectId = chat?.projectId;
+    if (chat == null ||
+        projectId == null ||
+        !_watchers.containsKey(projectId)) {
+      return;
+    }
+    if (_keyOfChat(chat) case final key?) _queue(projectId, key);
   }
 
   static (int?, int?, bool, bool) _shapeOf(Chat chat) => (
@@ -381,15 +400,15 @@ final class _WorkRows {
     );
   }
 
-  /// The row of [chat]'s work, or its team's; null for a chat with no
-  /// review whose folders hold none of its work, unless its team's.
+  /// The row of [chat]'s work, or its team's ([_teamRow]); null for a
+  /// chat with no review whose folders hold none of its work.
   Future<WorkRow?> _chatRow(Chat chat) async {
     final chatId = chat.id!;
     final members = _membersOf(chatId);
-    final team = members.isNotEmpty;
-    final key = team ? 'team:$chatId' : 'chat:$chatId';
-    final faces = [chatId, ...members];
-    final kind = team ? WorkRowKind.team : WorkRowKind.chat;
+    if (members.isNotEmpty) return _teamRow(chat, members);
+    final key = 'chat:$chatId';
+    final faces = [chatId];
+    const kind = WorkRowKind.chat;
     final work = await _decisions.chatWork?.call(chatId) ?? ChatWork.none();
     final pageId = _reviews._workOf(chatId);
     if (pageId != null && _reviews._pages._rows[pageId]?.droppedAt == null) {
@@ -461,7 +480,7 @@ final class _WorkRows {
         removed += file.removed;
       }
     }
-    if (files == 0 && !team) return null;
+    if (files == 0) return null;
     return WorkRow(
       key: key,
       kind: kind,
@@ -480,6 +499,118 @@ final class _WorkRows {
       added: added,
       removed: removed,
       at: _lastWrite(work, [for (final folder in folders) folder.folder]),
+      group: ReviewGroup.toReview,
+    );
+  }
+
+  /// The row of coordinator [chat]'s team (S131; review.md, Round 3): its
+  /// faces, its [members]' after its own; its units with a patch, not
+  /// landed, by name; its folder and its branch; and what changed, its
+  /// review's once one is open, else what landed on its branch beyond its
+  /// default branch and each unit's latest patch, nothing marked; when its
+  /// units were last handed in. With no review, its folder is followed, so
+  /// a land moves it.
+  Future<WorkRow> _teamRow(Chat chat, List<int> members) async {
+    final chatId = chat.id!;
+    final key = 'team:$chatId';
+    final faces = [chatId, ...members];
+    final teamUnits = _decisions.teamUnits;
+    final units = [
+      for (final unit in teamUnits?.unitsOf(chatId) ?? const <TeamUnit>[])
+        if (unit.status != UnitStatus.landed &&
+            unit.status != UnitStatus.dropped &&
+            unit.round > 0)
+          unit,
+    ];
+    final done = _latest([for (final unit in units) unit.doneAt]);
+    final pageId = _reviews._teamOf(chatId);
+    if (pageId != null && _reviews._pages._rows[pageId]?.droppedAt == null) {
+      final review = _reviews._rows[pageId]!;
+      final read = await _reviews._inReview(pageId, () async {
+        final read = await _reviews._readOf(pageId);
+        return (
+          read: read,
+          state: await _reviews._stateOf(pageId),
+          unread: await _reviews._answerUnread(pageId),
+        );
+      });
+      _seenWork.remove(key);
+      return _rowOf(
+        key: key,
+        kind: WorkRowKind.team,
+        chatId: chatId,
+        pageId: pageId,
+        faces: faces,
+        folders: [
+          WorkFolder(
+            name: ReviewService._nameOf(review.folder),
+            branch: review.branch,
+            uncommitted: false,
+          ),
+        ],
+        units: [
+          for (final unit in read.read.view.units ?? const <ReviewUnitView>[])
+            unit.name,
+        ],
+        review: review,
+        read: read.read,
+        state: read.state,
+        unread: read.unread,
+        at: _latest([review.askedAt, done]),
+      );
+    }
+    // No review yet: what landed, and each unit's latest patch.
+    // Its units' place (S134).
+    final top = await _reviews._teamTopOf(chatId, chat.cwd) ?? chat.cwd;
+    (_seenWork[key] = _WorkRead()).followed.add(top);
+    final landed = await _reviews._landedIn(top);
+    var files = 0;
+    var added = 0;
+    var removed = 0;
+    if (landed != null && landed.base != landed.head) {
+      for (final file in await _reviews._git.numstat(
+        top,
+        landed.base,
+        landed.head,
+      )) {
+        files++;
+        added += file.added;
+        removed += file.removed;
+      }
+    }
+    final names = <String>[];
+    for (final unit in units) {
+      final patch = teamUnits!.patchOf(unit, unit.round);
+      if (!await File(patch).exists()) continue;
+      names.add(unit.name);
+      try {
+        for (final file in await _reviews._git.patchStat(top, patch)) {
+          files++;
+          added += file.added;
+          removed += file.removed;
+        }
+      } on ReviewGitException catch (error) {
+        _decisions._log('${unit.name}\'s patch can\'t be read: $error');
+      }
+    }
+    return WorkRow(
+      key: key,
+      kind: WorkRowKind.team,
+      chatId: chatId,
+      faces: faces,
+      folders: [
+        if (landed != null)
+          WorkFolder(
+            name: ReviewService._nameOf(top),
+            branch: landed.branch,
+            uncommitted: false,
+          ),
+      ],
+      units: names,
+      files: files,
+      added: added,
+      removed: removed,
+      at: done,
       group: files == 0 ? ReviewGroup.reviewed : ReviewGroup.toReview,
     );
   }
@@ -496,6 +627,7 @@ final class _WorkRows {
     required int pageId,
     required List<int> faces,
     required List<WorkFolder> folders,
+    List<String> units = const [],
     String? title,
     required Review review,
     required _ReadReview read,
@@ -516,7 +648,13 @@ final class _WorkRows {
     final asked =
         review.askedAt != null &&
         (review.openedAt == null || review.askedAt!.isAfter(review.openedAt!));
-    final group = asked || unread
+    // Why it waits on you (A115): its ask first.
+    final waits = asked
+        ? WorkWaits.ask
+        : unread
+        ? WorkWaits.answer
+        : null;
+    final group = waits != null
         ? ReviewGroup.waitingOnYou
         : state.since.isNotEmpty ||
               state.files.any((file) => file.group == ReviewGroup.toReview)
@@ -529,13 +667,14 @@ final class _WorkRows {
       pageId: pageId,
       faces: faces,
       folders: folders,
-      units: const [],
+      units: units,
       title: title,
       files: read.view.files.length,
       added: added,
       removed: removed,
       at: at,
       group: group,
+      waits: waits,
     );
   }
 

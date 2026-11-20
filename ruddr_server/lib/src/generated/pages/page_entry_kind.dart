@@ -71,6 +71,14 @@ enum PageEntryKind implements _is.SerializableModel {
   /// the chat as `Folder <name> · <branch>`, its `text` the folder's
   /// name and branch.
   folder,
+
+  /// A finding of a unit's reviewer on a line of its patch (S131), in
+  /// its team's review: its file and lines in `path`, carrying the
+  /// unit's name, at its round's commit, `address`; its words in `text`,
+  /// by its reviewer, `by`, in its `round`. Its thread is the reviewer's,
+  /// read-only to you, resolved once a later round's findings come or
+  /// the unit passes.
+  finding,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -101,6 +109,8 @@ enum PageEntryKind implements _is.SerializableModel {
         return PageEntryKind.commit;
       case 'folder':
         return PageEntryKind.folder;
+      case 'finding':
+        return PageEntryKind.finding;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

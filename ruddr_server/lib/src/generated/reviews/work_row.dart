@@ -15,6 +15,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../reviews/review_group.dart' as _ida7mh3n;
 import '../reviews/work_folder.dart' as _il8ungrm;
 import '../reviews/work_row_kind.dart' as _ir59cfv2;
+import '../reviews/work_waits.dart' as _i1bp5t7n;
 
 /// A row of a project's work, as Code's Work lists it (S130; review.md,
 /// Round 3): a chat's work, a team's, or a PR's review, with its faces, its
@@ -35,6 +36,7 @@ abstract class WorkRow
     required this.removed,
     this.at,
     required this.group,
+    this.waits,
   });
 
   factory WorkRow({
@@ -51,6 +53,7 @@ abstract class WorkRow
     required int removed,
     DateTime? at,
     required _ida7mh3n.ReviewGroup group,
+    _i1bp5t7n.WorkWaits? waits,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -80,6 +83,11 @@ abstract class WorkRow
       group: _ida7mh3n.ReviewGroup.fromJson(
         (jsonSerialization['group'] as String),
       ),
+      waits: jsonSerialization['waits'] == null
+          ? null
+          : _i1bp5t7n.WorkWaits.fromJson(
+              (jsonSerialization['waits'] as String),
+            ),
     );
   }
 
@@ -123,6 +131,11 @@ abstract class WorkRow
 
   _ida7mh3n.ReviewGroup group;
 
+  /// Why it waits on you (A115): its agent asked since you last opened
+  /// its review, else a note's answer you haven't read; null for a row
+  /// that doesn't.
+  _i1bp5t7n.WorkWaits? waits;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -140,6 +153,7 @@ abstract class WorkRow
     int? removed,
     DateTime? at = const _is.$UndefinedDateTime(),
     _ida7mh3n.ReviewGroup? group,
+    _i1bp5t7n.WorkWaits? waits,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -158,6 +172,7 @@ abstract class WorkRow
       'removed': removed,
       if (at != null) 'at': at?.toJson(),
       'group': group.toJson(),
+      if (waits != null) 'waits': waits?.toJson(),
     };
   }
 
@@ -178,6 +193,7 @@ abstract class WorkRow
       'removed': removed,
       if (at != null) 'at': at?.toJson(),
       'group': group.toJson(),
+      if (waits != null) 'waits': waits?.toJson(),
     };
   }
 
@@ -204,6 +220,7 @@ class _WorkRowImpl extends WorkRow {
     required int removed,
     DateTime? at,
     required _ida7mh3n.ReviewGroup group,
+    _i1bp5t7n.WorkWaits? waits,
   }) : super._(
          key: key,
          kind: kind,
@@ -218,6 +235,7 @@ class _WorkRowImpl extends WorkRow {
          removed: removed,
          at: at,
          group: group,
+         waits: waits,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -238,6 +256,7 @@ class _WorkRowImpl extends WorkRow {
     int? removed,
     DateTime? at = const _is.$UndefinedDateTime(),
     _ida7mh3n.ReviewGroup? group,
+    Object? waits = _Undefined,
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -253,6 +272,7 @@ class _WorkRowImpl extends WorkRow {
       removed: removed ?? this.removed,
       at: at is _is.UndefinedSentinel ? this.at : at,
       group: group ?? this.group,
+      waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
     );
   }
 }

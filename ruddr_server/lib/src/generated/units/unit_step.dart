@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../units/unit_step_kind.dart' as _iu6em1oa;
 
@@ -28,6 +29,8 @@ abstract class UnitStep
     required this.round,
     this.text,
     this.patchSha,
+    this.base,
+    this.over,
   });
 
   factory UnitStep({
@@ -39,6 +42,8 @@ abstract class UnitStep
     required int round,
     String? text,
     String? patchSha,
+    String? base,
+    List<String>? over,
   }) = _UnitStepImpl;
 
   factory UnitStep.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +58,12 @@ abstract class UnitStep
       round: jsonSerialization['round'] as int,
       text: jsonSerialization['text'] as String?,
       patchSha: jsonSerialization['patchSha'] as String?,
+      base: jsonSerialization['base'] as String?,
+      over: jsonSerialization['over'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['over'],
+            ),
     );
   }
 
@@ -80,6 +91,16 @@ abstract class UnitStep
 
   String? patchSha;
 
+  /// A done's: the commit its patch was checked on as it was handed in,
+  /// its place's HEAD then, where a team's review reads its round once
+  /// HEAD moved on (S131); null for another step, and a done from before.
+  String? base;
+
+  /// A done's: the units it was checked over, the one on the branch
+  /// first, each as `<unit>:<round>`, its round then (S131); null for
+  /// another step, and a done from before.
+  List<String>? over;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -95,6 +116,8 @@ abstract class UnitStep
     int? round,
     String? text,
     String? patchSha,
+    String? base,
+    List<String>? over = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -108,6 +131,8 @@ abstract class UnitStep
       'round': round,
       if (text != null) 'text': text,
       if (patchSha != null) 'patchSha': patchSha,
+      if (base != null) 'base': base,
+      if (over != null) 'over': over?.toJson(),
     };
   }
 
@@ -123,6 +148,8 @@ abstract class UnitStep
       'round': round,
       if (text != null) 'text': text,
       if (patchSha != null) 'patchSha': patchSha,
+      if (base != null) 'base': base,
+      if (over != null) 'over': over?.toJson(),
     };
   }
 
@@ -166,6 +193,8 @@ class _UnitStepImpl extends UnitStep {
     required int round,
     String? text,
     String? patchSha,
+    String? base,
+    List<String>? over,
   }) : super._(
          id: id,
          unitId: unitId,
@@ -175,6 +204,8 @@ class _UnitStepImpl extends UnitStep {
          round: round,
          text: text,
          patchSha: patchSha,
+         base: base,
+         over: over,
        );
 
   /// Returns a shallow copy of this [UnitStep]
@@ -190,6 +221,8 @@ class _UnitStepImpl extends UnitStep {
     int? round,
     Object? text = _Undefined,
     Object? patchSha = _Undefined,
+    Object? base = _Undefined,
+    List<String>? over = const _is.$UndefinedList<String>(),
   }) {
     return UnitStep(
       id: id is int? ? id : this.id,
@@ -200,6 +233,10 @@ class _UnitStepImpl extends UnitStep {
       round: round ?? this.round,
       text: text is String? ? text : this.text,
       patchSha: patchSha is String? ? patchSha : this.patchSha,
+      base: base is String? ? base : this.base,
+      over: over is _is.UndefinedSentinel
+          ? this.over?.map((e0) => e0).toList()
+          : over,
     );
   }
 }
@@ -243,6 +280,17 @@ class UnitStepUpdateTable extends _is.UpdateTable<UnitStepTable> {
     table.patchSha,
     value,
   );
+
+  _is.ColumnValue<String, String> base(String? value) => _is.ColumnValue(
+    table.base,
+    value,
+  );
+
+  _is.ColumnValue<List<String>, List<String>> over(List<String>? value) =>
+      _is.ColumnValue(
+        table.over,
+        value,
+      );
 }
 
 class UnitStepTable extends _is.Table<int?> {
@@ -277,6 +325,14 @@ class UnitStepTable extends _is.Table<int?> {
       'patchSha',
       this,
     );
+    base = _is.ColumnString(
+      'base',
+      this,
+    );
+    over = _is.ColumnSerializable<List<String>>(
+      'over',
+      this,
+    );
   }
 
   late final UnitStepUpdateTable updateTable;
@@ -298,6 +354,16 @@ class UnitStepTable extends _is.Table<int?> {
 
   late final _is.ColumnString patchSha;
 
+  /// A done's: the commit its patch was checked on as it was handed in,
+  /// its place's HEAD then, where a team's review reads its round once
+  /// HEAD moved on (S131); null for another step, and a done from before.
+  late final _is.ColumnString base;
+
+  /// A done's: the units it was checked over, the one on the branch
+  /// first, each as `<unit>:<round>`, its round then (S131); null for
+  /// another step, and a done from before.
+  late final _is.ColumnSerializable<List<String>> over;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -308,6 +374,8 @@ class UnitStepTable extends _is.Table<int?> {
     round,
     text,
     patchSha,
+    base,
+    over,
   ];
 }
 

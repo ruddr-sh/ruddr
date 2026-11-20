@@ -924,6 +924,15 @@ final class PageService {
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
       final thread = await _threadOf(row);
+      // A reviewer's finding's thread is its reviewer's (S131).
+      if (thread.any(
+        (entry) => entry['kind'] == 'finding' && entry['id'] == note,
+      )) {
+        throw DecisionService._invalid(
+          '${row.topic}/$note is a finding of its unit\'s reviewer: its thread '
+          'is read-only',
+        );
+      }
       final starter = _noteOf(thread, note);
       if (starter == null) {
         throw DecisionService._notFound('${row.topic} has no note $note');
@@ -1735,6 +1744,8 @@ final class PageService {
     yours: line['yours'] as bool?,
     fromChatId: line['fromChatId'] as int?,
     toChatId: line['toChatId'] as int?,
+    by: line['by'] as String?,
+    round: line['round'] as int?,
   );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.

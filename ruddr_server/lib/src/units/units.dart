@@ -13,15 +13,19 @@ import '../team/team_service.dart';
 import 'landing.dart';
 import 'review_worktrees.dart';
 import 'team_settings.dart';
+import 'team_units.dart';
 import 'unit_files.dart';
 
-/// A step written with a unit's row: its kind, who took it, its text and
-/// its patch's sha256.
+/// A step written with a unit's row: its kind, who took it, its text, its
+/// patch's sha256, and a done's base and the units it was checked over
+/// ([UnitStep.base], [UnitStep.over]).
 typedef _Step = ({
   UnitStepKind kind,
   String by,
   String? text,
   String? patchSha,
+  String? base,
+  List<String>? over,
 });
 
 /// A line written with a unit's row, owed to chat [chatId]: a member's, or
@@ -47,7 +51,16 @@ _Step _stepOf(
   String by, {
   String? text,
   String? patchSha,
-}) => (kind: kind, by: by, text: text, patchSha: patchSha);
+  String? base,
+  List<String>? over,
+}) => (
+  kind: kind,
+  by: by,
+  text: text,
+  patchSha: patchSha,
+  base: base,
+  over: over,
+);
 
 /// A coordinator's team through Ruddr (S79; design page 10, The team
 /// through Ruddr): its units, each with its brief, its place in its
@@ -76,7 +89,7 @@ _Step _stepOf(
 /// the lines they owe and its item's line in the coordinator's state are
 /// written in one transaction, so a restart finds all of them or none, and
 /// a line goes only once its item says it.
-final class Units implements OwedLines {
+final class Units implements OwedLines, TeamUnits {
   Units({
     required this.withSession,
     required this.team,
@@ -153,6 +166,10 @@ final class Units implements OwedLines {
   final _landedAs = <int, String>{};
 
   final _owed = StreamController<int>.broadcast(sync: true);
+
+  /// Each unit as it's written, for a team's review (S131): told after
+  /// its write, never inside it.
+  final _unitChanges = StreamController<TeamUnit>.broadcast();
 
   /// Each coordinator's timer for its gathered wakes.
   final _gathers = <int, Timer>{};
@@ -284,6 +301,84 @@ final class Units implements OwedLines {
     _stallTimer?.cancel();
     await _writing;
     await _owed.close();
+    await _unitChanges.close();
+  }
+
+  // A team's review's (S131).
+
+  @override
+  List<TeamUnit> unitsOf(int chatId) => [
+    for (final unit in _units.values)
+      if (unit.coordinatorChatId == chatId) unit,
+  ]..sort((a, b) => a.id!.compareTo(b.id!));
+
+  @override
+  Stream<TeamUnit> get changes => _unitChanges.stream;
+
+  @override
+  String patchOf(TeamUnit unit, int round) =>
+      files.patchOf(unit.coordinatorChatId, unit.name, round);
+
+  @override
+  List<TeamUnit> overOf(TeamUnit unit) => _overChain(unit);
+
+  @override
+  Future<List<UnitStep>> findingsOf(TeamUnit unit) => withSession(
+    (session) => UnitStep.db.find(
+      session,
+      where: (t) =>
+          t.unitId.equals(unit.id!) & t.kind.equals(UnitStepKind.findings),
+      orderBy: (t) => t.id,
+    ),
+  );
+
+  @override
+  Future<({String base, List<({TeamUnit unit, int round})> over})?> checkedOf(
+    TeamUnit unit,
+    int round,
+  ) async {
+    final dones = await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) =>
+            t.unitId.equals(unit.id!) &
+            t.kind.equals(UnitStepKind.done) &
+            t.round.equals(round),
+        orderBy: (t) => t.id,
+      ),
+    );
+    final done = dones.lastOrNull;
+    final base = done?.base;
+    if (done == null || base == null) return null;
+    final over = <({TeamUnit unit, int round})>[];
+    for (final named in done.over ?? const <String>[]) {
+      final cut = named.lastIndexOf(':');
+      final number = cut < 0 ? null : int.tryParse(named.substring(cut + 1));
+      final under = cut < 0
+          ? null
+          : _units.values
+                .where(
+                  (each) =>
+                      each.coordinatorChatId == unit.coordinatorChatId &&
+                      each.name == named.substring(0, cut),
+                )
+                .firstOrNull;
+      if (under == null || number == null) return null;
+      over.add((unit: under, round: number));
+    }
+    return (base: base, over: over);
+  }
+
+  @override
+  Future<String?> folderOf(int chatId) async {
+    final coordinator = agents.chat(chatId);
+    if (coordinator == null) return null;
+    return (await _placeOf(coordinator, checked: false)).folder;
+  }
+
+  /// Tells a team's review [unit] as it's kept now (S131).
+  void _told(TeamUnit unit) {
+    if (!_unitChanges.isClosed) _unitChanges.add(unit);
   }
 
   // The coordinator's verbs.
@@ -815,10 +910,18 @@ final class Units implements OwedLines {
     }
     final place = await _placeOf(agents.chat(teamId)!);
     final chain = _overChain(named);
+    // The commit it's checked on, where a team's review reads it once HEAD
+    // moved on (S131).
+    String? base;
+    try {
+      base = await worktrees.headOf(place.folder);
+    } on ReviewWorktreeException {
+      base = null;
+    }
     final words = await worktrees.check(place.folder, [
       ..._patchesOf(chain),
       patch,
-    ]);
+    ], at: base ?? 'HEAD');
     if (words != null) {
       throw _invalid(
         '${named.name}\'s patch doesn\'t apply on ${place.head}'
@@ -847,6 +950,8 @@ final class Units implements OwedLines {
             current.member,
             text: note.trim().isEmpty ? null : note,
             patchSha: kept.sha,
+            base: base,
+            over: [for (final each in chain) '${each.name}:${each.round}'],
           ),
         ],
         lines: [
@@ -2042,6 +2147,7 @@ final class Units implements OwedLines {
       (session) => TeamUnit.db.updateRow(session, unit),
     );
     _units[saved.id!] = saved;
+    _told(saved);
     // Its coordinator's Today and Next (S102).
     await state?.unitChanged(saved);
     return saved;
@@ -2090,6 +2196,8 @@ final class Units implements OwedLines {
               round: saved.round,
               text: step.text,
               patchSha: step.patchSha,
+              base: step.base,
+              over: step.over,
             ),
             transaction: transaction,
           );
@@ -2116,6 +2224,7 @@ final class Units implements OwedLines {
         ? await written((_, _) async {})
         : await state.unitItem(row.coordinatorChatId, _itemOf(row), written);
     _units[saved.id!] = saved;
+    _told(saved);
     // Its coordinator's Today and Next, its steps' bars (S102).
     await state?.unitChanged(saved);
     for (final step in steps) {
