@@ -43,6 +43,7 @@ import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
 import 'pause_all.dart';
+import 'project_rename.dart' show ChatProjectName, RenamingAfter;
 import 'project_view.dart';
 import 'rail_state.dart';
 import 'role_menu.dart';
@@ -828,7 +829,8 @@ class _Name extends StatelessWidget {
 /// `.ch-proj`), which opens the project in Projects, on its Overview (the
 /// shell page, chat, note 2). Hovered, it darkens to ink, as a small change
 /// of state does (motion.md). A chat the server hasn't placed in a project
-/// yet names its folder, which opens nothing.
+/// yet names its folder, which opens nothing. While its project renames,
+/// it names the name it takes, then Renaming… ([ChatProjectName]).
 class ProjectLink extends HookConsumerWidget {
   const ProjectLink({super.key, required this.chat});
 
@@ -839,10 +841,9 @@ class ProjectLink extends HookConsumerWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final project = chat.projectId;
-    Widget name(Color? color) => Text(
-      chat.project,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    // While its project renames, the name it takes, then Renaming….
+    Widget name(Color? color) => ChatProjectName(
+      chat: chat,
       style: TextStyle(fontSize: FontSizes.s, color: color),
     );
     if (project == null) return name(palette.ink3);
@@ -904,9 +905,15 @@ class _MemberName extends StatelessWidget {
           Flexible(
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: ChatName(
+              // While its project renames, Renaming… after it, as after a
+              // chat's project.
+              child: RenamingAfter(
                 chat: member,
                 style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                child: ChatName(
+                  chat: member,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
               ),
             ),
           ),

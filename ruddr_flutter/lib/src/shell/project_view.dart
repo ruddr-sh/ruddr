@@ -42,6 +42,7 @@ import 'notes_state.dart';
 import 'open_chat.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
+import 'project_rename.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
 import 'send_note.dart';
@@ -210,16 +211,23 @@ class _WithFind extends StatelessWidget {
 
 /// A view's name and, muted after it, what it is of (app.css's `.ch-name`):
 /// the name takes the room it needs, and the rest gives way first; in less
-/// room than the name needs, it ends in … too.
+/// room than the name needs, it ends in … too. [named] stands in the
+/// name's place, and [detailed] in the rest's, each in its type, when
+/// given: the Overview's project's name, which renames it, and Renaming…
+/// while it does.
 class _Heading extends StatelessWidget {
   const _Heading({
     required this.title,
     required this.detail,
     this.fills = true,
+    this.named,
+    this.detailed,
   });
 
   final String title;
   final String detail;
+  final Widget Function(TextStyle style)? named;
+  final Widget Function(TextStyle style)? detailed;
 
   /// Whether it takes its room's width, or only what it needs, as Code's
   /// does with its switch after it.
@@ -228,6 +236,12 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final titled = TextStyle(
+      fontSize: FontSizes.l,
+      fontWeight: FontWeight.w600,
+      color: palette.ink,
+    );
+    final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return LayoutBuilder(
       builder: (context, room) => Row(
         mainAxisSize: fills ? MainAxisSize.max : MainAxisSize.min,
@@ -236,28 +250,28 @@ class _Heading extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: room.maxWidth),
-            child: Text(
-              title,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.l,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-            ),
+            child:
+                named?.call(titled) ??
+                Text(
+                  title,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: titled,
+                ),
           ),
           Flexible(
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                detail,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-              ),
+              child:
+                  detailed?.call(muted) ??
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
             ),
           ),
         ],
@@ -291,8 +305,29 @@ class _DecisionsHeader extends ConsumerWidget {
   }
 }
 
+/// How many chats and agents [project] has among [chats], as its
+/// Overview's header counts them: its chats listed, but its archived ones
+/// (design page 17, parchived), and each with its members.
+({int chats, int agents}) projectCounts(List<Chat> chats, ProjectId project) {
+  final its = [
+    for (final chat in chats)
+      if (chat.projectId == project) chat,
+  ];
+  final listed = [
+    for (final chat in listedChats(its))
+      if (!chat.archived) chat,
+  ];
+  return (
+    chats: listed.length,
+    agents: [
+      for (final chat in listed) ...[chat, ...membersOf(chat, its)],
+    ].length,
+  );
+}
+
 /// The Overview's header: the project's dot, which opens its colour (A94),
-/// its name, how many chats and agents it has and its folder, and New
+/// its name, which renames it ([ProjectName]), how many chats and agents it
+/// has and its folder, Renaming… in their place while it renames, and New
 /// chat, which opens a new chat in it.
 class _OverviewHeader extends ConsumerWidget {
   const _OverviewHeader({required this.project});
@@ -301,22 +336,12 @@ class _OverviewHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(
+    final (:chats, :agents) = ref.watch(
       chatsProvider.select(
-        (chats) => [
-          for (final chat in chats.value ?? const <Chat>[])
-            if (chat.projectId == project.id) chat,
-        ],
+        (chats) => projectCounts(chats.value ?? const <Chat>[], project.id),
       ),
     );
-    // Its archived chats aren't counted (design page 17, parchived).
-    final listed = [
-      for (final chat in listedChats(chats))
-        if (!chat.archived) chat,
-    ];
-    final agents = [
-      for (final chat in listed) ...[chat, ...membersOf(chat, chats)],
-    ];
+    final renaming = ref.watch(projectRenamingProvider(project.id)) != null;
     return Row(
       children: [
         ProjectColourDot(project: project),
@@ -324,11 +349,15 @@ class _OverviewHeader extends ConsumerWidget {
         Expanded(
           child: _Heading(
             title: project.name,
+            named: (style) => ProjectName(project: project, style: style),
             detail: overviewSummary(
-              chats: listed.length,
-              agents: agents.length,
+              chats: chats,
+              agents: agents,
               folder: project.folder,
             ),
+            detailed: renaming
+                ? (style) => RenamingWords(project: project.id, style: style)
+                : null,
           ),
         ),
         const SizedBox(width: 10),

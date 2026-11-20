@@ -671,10 +671,13 @@ class Chat {
   /// [stopForward] take null, as an agent that pauses, resumes or ends a
   /// compaction has them, and a stop that ends; so do [pick] and
   /// [newsThread] when given null. [palette] draws it in its project's
-  /// colours, as one tried on it.
+  /// colours, as one tried on it; [project] and [folder] place it where its
+  /// project moved, as a rename moves it (S129).
   Chat copyWith({
     String? name,
     bool? titled,
+    String? project,
+    String? folder,
     ProjectPalette? palette,
     AgentState? state,
     List<Approval>? approvals,
@@ -716,7 +719,7 @@ class Chat {
     id: id,
     name: name ?? this.name,
     titled: titled ?? this.titled,
-    project: project,
+    project: project ?? this.project,
     projectId: projectId,
     palette: palette ?? this.palette,
     state: state ?? this.state,
@@ -727,7 +730,7 @@ class Chat {
     command: command ?? this.command,
     commandSince: commandSince ?? this.commandSince,
     seed: seed,
-    folder: folder,
+    folder: folder ?? this.folder,
     kind: kind,
     agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
     hadTerminal: hadTerminal ?? this.hadTerminal,

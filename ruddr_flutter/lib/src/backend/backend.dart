@@ -346,6 +346,15 @@ abstract interface class Backend {
   /// it as they change.
   Future<Project> setProjectColour(ProjectId project, Color colour);
 
+  /// Renames [project] [name], its folder too, in the same parent: its
+  /// agents pause while it moves and resume there as they ran (S129;
+  /// agents.md, *Rename*). It answers the project as it is once the rename
+  /// ended; the projects tell its [Project.renaming] meanwhile, and its new
+  /// name and folder as it ends. A name the server refuses, such as one
+  /// taken, or a rename that couldn't be done, is [Refused], in the
+  /// server's words, nothing changed unless they say so.
+  Future<Project> renameProject(ProjectId project, String name);
+
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
   Future<List<ProjectFolder>> projectFolders();

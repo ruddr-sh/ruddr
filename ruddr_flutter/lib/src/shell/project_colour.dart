@@ -20,6 +20,26 @@ import '../widgets/touch_target.dart';
 // round 2): the swatches New project picks from, and its Overview's dot,
 // which opens them again to change it.
 
+/// Asks a project's colour to open, as Colour… in its menu does: the
+/// project, until its dot in its Overview's head takes the ask
+/// ([ProjectColourDot]).
+final projectColourAskProvider = NotifierProvider<ProjectColourAsk, ProjectId?>(
+  ProjectColourAsk.new,
+);
+
+class ProjectColourAsk extends Notifier<ProjectId?> {
+  @override
+  ProjectId? build() => null;
+
+  /// Asks [project]'s colour to open.
+  void ask(ProjectId project) => state = project;
+
+  /// [project]'s dot took the ask.
+  void taken(ProjectId project) {
+    if (state == project) state = null;
+  }
+}
+
 /// The colours [projects] hold, but [except]'s, each project's main colour
 /// by that colour, with the name of the first project that holds it, as
 /// the swatches ring them.
@@ -457,6 +477,8 @@ class AnyColourPanel extends HookWidget {
 /// stays tried while it shows, and its own takes it back. Leaving it, in
 /// any way, with another picked keeps that one, for every device; there
 /// are no buttons. On the phone, it is the phone's sheet, a touch picking.
+/// Colour… in the project's menu opens it as a click does
+/// ([projectColourAskProvider]), once it shows.
 class ProjectColourDot extends HookConsumerWidget {
   const ProjectColourDot({super.key, required this.project, this.size = 14});
 
@@ -484,6 +506,21 @@ class ProjectColourDot extends HookConsumerWidget {
     // Each time its colour opens, the try it makes is that opening's: a
     // save that ends after it was opened again ends only its own.
     final opening = useRef<Object?>(null);
+    // Colour… in its menu opens it once it shows, as a click does.
+    final asked = ref.watch(
+      projectColourAskProvider.select((ask) => ask == this.project.id),
+    );
+    final opens = useState(0);
+    useEffect(() {
+      if (!asked) return null;
+      final id = this.project.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ref.read(projectColourAskProvider.notifier).taken(id);
+        opens.value++;
+      });
+      return null;
+    }, [asked]);
     // Gone while its colour is open, as its Overview gives way to another
     // project's, it ends the try, after the frame that takes it away.
     useEffect(() {
@@ -507,6 +544,7 @@ class ProjectColourDot extends HookConsumerWidget {
     }
 
     return Popover(
+      openOn: opens.value == 0 ? null : opens.value,
       onOpen: (open) {
         if (open) {
           opening.value = Object();

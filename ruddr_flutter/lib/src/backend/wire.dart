@@ -221,7 +221,8 @@ Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
 }
 
 /// [view] as the Projects view lists it: in its colour's five shades, or
-/// its named palette while it has none (S106).
+/// its named palette while it has none (S106), with its rename while one
+/// runs (S129).
 Project projectOfView(wire.ProjectView view) => Project(
   id: ProjectId(view.id),
   name: view.name,
@@ -231,6 +232,13 @@ Project projectOfView(wire.ProjectView view) => Project(
     null => paletteOf(view.palette),
   },
   notes: view.notes,
+  renaming: switch (view.renaming) {
+    final renaming? => ProjectRenaming(
+      name: renaming.name,
+      waiting: renaming.waiting,
+    ),
+    null => null,
+  },
 );
 
 /// The colour [hex] writes, `#rrggbb` in either case; null for none, or

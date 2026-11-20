@@ -200,6 +200,9 @@ abstract interface class ServerApi {
   /// `projects.setColor(projectId, color)`.
   Future<wire.ProjectView> setProjectColor(int projectId, String color);
 
+  /// `projects.rename(projectId, name)` (S129).
+  Future<wire.ProjectView> renameProject(int projectId, String name);
+
   /// `projects.folders()`: New project's folders.
   Future<List<wire.ProjectFolder>> projectFolders();
 
@@ -674,6 +677,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ProjectView> setProjectColor(int projectId, String color) =>
       client.projects.setColor(projectId, color);
+
+  @override
+  Future<wire.ProjectView> renameProject(int projectId, String name) =>
+      client.projects.rename(projectId, name);
 
   @override
   Future<List<wire.ProjectFolder>> projectFolders() =>

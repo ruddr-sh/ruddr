@@ -14,6 +14,8 @@ import '../widgets/beam.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_doors.dart' show projectPagesWaitingProvider;
@@ -21,6 +23,8 @@ import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
 import 'new_project.dart';
 import 'project_work.dart' show workWaitingProvider;
+import 'project_menu.dart';
+import 'project_rename.dart' show RenamingWords, projectRenamingProvider;
 import 'rail_state.dart';
 
 // The rail's Projects view (the shell page, project), around its one list
@@ -325,7 +329,11 @@ class ProjectList extends ConsumerWidget {
 /// and at its end, its dot when one of its agents needs you. The open one
 /// is drawn in ink, a little bolder, and folded, it counts the folded
 /// projects that need you beside its dot, which it carries for them too.
-class ProjectRow extends HookWidget {
+/// Its menu ([ProjectMenu]) opens from ⋯, which takes its end's place as
+/// you rest on it on the desktop, and from a right-click on it, under the
+/// pointer, the row keeping its ground meanwhile. While it renames, it
+/// shows the name it takes, then Renaming… ([RenamingWords]).
+class ProjectRow extends HookConsumerWidget {
   const ProjectRow({
     super.key,
     required this.project,
@@ -354,11 +362,16 @@ class ProjectRow extends HookWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
+    // The row keeps its ground while its menu shows, from ⋯ or a
+    // right-click.
+    final menuShows = useState(false);
+    final renaming = ref.watch(projectRenamingProvider(project.id));
     final dot = needsYou || foldedNeeding > 0;
     // What its dot and its count say.
     final needs = [
@@ -366,25 +379,37 @@ class ProjectRow extends HookWidget {
       if (foldedNeeding == 1) '1 folded project needs you',
       if (foldedNeeding > 1) '$foldedNeeding folded projects need you',
     ].join(', ');
-    return TouchTarget(
+    final said = [
+      if (needs.isNotEmpty) needs,
+      if (renaming != null) 'Renaming…',
+    ].join(', ');
+    // ⋯ as you rest on it, on the desktop, over its end.
+    final more = !phone && (hovered.value || menuShows.value);
+    void showsMenu(bool shows) {
+      if (context.mounted) menuShows.value = shows;
+    }
+
+    final row = TouchTarget(
       child: Semantics(
         button: true,
         selected: open,
         expanded: open ? !folded : null,
-        label: project.name,
-        value: needs.isEmpty ? null : needs,
+        label: renaming ?? project.name,
+        value: said.isEmpty ? null : said,
         onTap: onTap,
         excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value || open,
-              builder: (context, t, _) => Container(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: StateFade(
+            on: hovered.value || menuShows.value || open,
+            builder: (context, t, _) {
+              final name = TextStyle(
+                fontSize: sizes.rowName,
+                fontWeight: open ? FontWeight.w500 : null,
+                color: Color.lerp(palette.ink2, palette.ink, t),
+              );
+              return Container(
                 height: sizes.menuRow,
                 padding: sizes.projectRowPadding,
                 // The open one's ground is the selection's, drawn under it.
@@ -404,54 +429,126 @@ class ProjectRow extends HookWidget {
                     ),
                     SizedBox(width: sizes.projectRowSpacing),
                     Expanded(
-                      child: Text(
-                        project.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: sizes.rowName,
-                          fontWeight: open ? FontWeight.w500 : null,
-                          color: Color.lerp(palette.ink2, palette.ink, t),
+                      child: Row(
+                        children: [
+                          // The name it takes while it renames, then
+                          // Renaming… (agents.md, *Rename*).
+                          Flexible(
+                            child: Text(
+                              renaming ?? project.name,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: name,
+                            ),
+                          ),
+                          if (renaming != null) ...[
+                            SizedBox(width: sizes.projectRowSpacing),
+                            Flexible(
+                              child: RenamingWords(
+                                project: project.id,
+                                style: TextStyle(
+                                  fontSize: FontSizes.xs,
+                                  color: palette.ink3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    // Its count and its dot give way to ⋯ as you rest on
+                    // it, which takes their place.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: phone ? 0 : _moreRoom,
+                      ),
+                      child: ShownFade(
+                        shown: !more,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (foldedNeeding > 0) ...[
+                              SizedBox(width: sizes.projectRowSpacing),
+                              Text(
+                                '$foldedNeeding',
+                                style: TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: sizes.foldedCount,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1,
+                                  color: palette.ink3,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (dot) ...[
+                              // Beside the count, the dot stays in its
+                              // column.
+                              SizedBox(
+                                width:
+                                    sizes.projectRowSpacing +
+                                    (foldedNeeding > 0 ? 6 : 0),
+                              ),
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: palette.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    if (foldedNeeding > 0) ...[
-                      SizedBox(width: sizes.projectRowSpacing),
-                      Text(
-                        '$foldedNeeding',
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: sizes.foldedCount,
-                          fontWeight: FontWeight.w500,
-                          height: 1,
-                          color: palette.ink3,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                    if (dot) ...[
-                      // Beside the count, the dot stays in its column.
-                      SizedBox(
-                        width:
-                            sizes.projectRowSpacing +
-                            (foldedNeeding > 0 ? 6 : 0),
-                      ),
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
+    // A right-click opens its menu under the pointer, as ⋯ does under
+    // itself (navigation.md, *Doors, menus and keys*, rule 2).
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: RightClickMenu(
+        menu: (context, asked) =>
+            ProjectMenu(project: project.id, openOn: asked, onOpen: showsMenu),
+        child: Stack(
+          children: [
+            row,
+            if (!phone)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: _moreInset,
+                child: Center(
+                  child: ShownFade(
+                    shown: more,
+                    child: ProjectMenuButton(
+                      project: project.id,
+                      onOpen: showsMenu,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
+
+  /// How far from the row's end ⋯ stands, and the room its count and dot
+  /// keep for it, so that the name gives it room.
+  static const _moreInset = 3.0;
+  static const _moreRoom = 24.0 + _moreInset - 8;
 }

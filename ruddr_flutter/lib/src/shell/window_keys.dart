@@ -8,6 +8,8 @@ import '../widgets/escape_order.dart';
 import 'chat_doors.dart';
 import 'chat_menu.dart' show renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
+import 'project_rename.dart' show projectRenameAskProvider;
+import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'live_pages.dart';
@@ -35,7 +37,7 @@ abstract final class Keys {
   static const find = SingleActivator(LogicalKeyboardKey.keyF, control: true);
 
   /// The rename field of what's open: a thread open in the panel, else the
-  /// chat.
+  /// project whose Overview shows, else the chat.
   static const rename = SingleActivator(LogicalKeyboardKey.f2);
 
   /// The chat's three doors, in their order.
@@ -137,8 +139,9 @@ void windowKey(WidgetRef ref, SiteKey key) {
 }
 
 /// Opens the rename field of what's open, as F2 does: the thread the panel
-/// shows open, whole in its card or given the panel, else the chat the
-/// window shows, a new one's name too (L178); with neither, nothing.
+/// shows open, whole in its card or given the panel, else a new chat's
+/// name (L178), else the project whose Overview the window shows (A111),
+/// else the chat it shows; with none, nothing.
 void renameWhatsOpen(WidgetRef ref) {
   final panel = ref.read(sidePanelProvider);
   if (panel.threadsShown != null) {
@@ -149,6 +152,10 @@ void renameWhatsOpen(WidgetRef ref) {
   }
   if (ref.read(newChatProvider) case NewChat(started: null)) {
     ref.read(renameAskProvider.notifier).ask(NewChat.id);
+    return;
+  }
+  if (ref.read(openPageProvider) case (final project, ProjectPage.overview)) {
+    ref.read(projectRenameAskProvider.notifier).ask(project.id);
     return;
   }
   if (ref.read(panelOwnerProvider) case final ChatId chat) {

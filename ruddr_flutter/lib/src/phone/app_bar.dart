@@ -15,6 +15,7 @@ class PhoneBarTitle extends StatelessWidget {
     this.detail,
     this.leading,
     this.named,
+    this.detailed,
   });
 
   final String title;
@@ -22,6 +23,10 @@ class PhoneBarTitle extends StatelessWidget {
   /// What stands in its title's place, in the title's type, when given:
   /// a name that renames what it names, as a thread's title does.
   final Widget Function(TextStyle style)? named;
+
+  /// What stands in [detail]'s place, in its type, when given: a name that
+  /// renames what it names, as a project's under its Overview's title.
+  final Widget Function(TextStyle style)? detailed;
 
   /// What it is of, such as the chat's name; none while it isn't known.
   final String? detail;
@@ -35,11 +40,17 @@ class PhoneBarTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
+    final detailed = this.detailed;
     final style = TextStyle(
       fontSize: _titleSize,
       fontWeight: FontWeight.w600,
       height: 1.25,
       color: palette.ink,
+    );
+    final under = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.25,
+      color: palette.ink3,
     );
     final words = DefaultTextStyle.merge(
       maxLines: 1,
@@ -50,15 +61,10 @@ class PhoneBarTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           named?.call(style) ?? Text(title, style: style),
-          if (detail != null)
-            Text(
-              detail,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.25,
-                color: palette.ink3,
-              ),
-            ),
+          if (detailed != null)
+            detailed(under)
+          else if (detail != null)
+            Text(detail, style: under),
         ],
       ),
     );

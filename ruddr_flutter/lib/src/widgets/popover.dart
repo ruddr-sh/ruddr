@@ -1952,7 +1952,8 @@ class SheetHead extends StatelessWidget {
 /// `.menu.plus`), as tall as its two lines. One that is a place, as New
 /// project's folders are, keeps its glyph chosen, its check at its end, on
 /// the raised hover's ground, and its detail, a path, is in the mono font
-/// (design page 17's round 2's `.fo`).
+/// (design page 17's round 2's `.fo`). One with a [lead] draws it where
+/// its glyph stands, as a project's Colour… its swatch.
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
@@ -1960,13 +1961,13 @@ class MenuItem extends StatefulWidget {
     this.detail,
     this.chosen = false,
     this.glyph,
+    this.lead,
     this.onTap,
     this.trailing,
     this.keys,
     this.negative = false,
     this.place = false,
-  }) : lead = null,
-       _line = false;
+  }) : _line = false;
 
   /// A line among the items that says what the menu can't offer yet, as
   /// New project's folders while they're on their way (agents.md): [lead]
@@ -1985,7 +1986,8 @@ class MenuItem extends StatefulWidget {
 
   final String label;
 
-  /// What a line draws where an item's glyph stands, as big as [size].
+  /// What a line, or an item, draws where an item's glyph stands, as big as
+  /// [size].
   final Widget Function(double size)? lead;
 
   /// Whether it is a line that says something rather than an item.

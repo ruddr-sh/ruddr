@@ -2465,6 +2465,70 @@ class FakeBackend implements Backend {
     return coloured;
   }
 
+  /// Each rename asked for, in order: the project and the name.
+  final projectRenames = <(ProjectId, String)>[];
+
+  /// What each next rename waits for before anything moves, in order, its
+  /// project waiting meanwhile, as for a land or a review running in it.
+  final renamesWaitForWork = <Future<void>>[];
+
+  /// What each next rename waits for while it moves, in order, its project
+  /// renaming meanwhile, as from a server with agents to pause.
+  final renamesWait = <Future<void>>[];
+
+  /// The server's words each next rename is refused in, in order, nothing
+  /// moved, as for a name taken or an agent that couldn't pause.
+  final renameRefusals = <String>[];
+
+  /// As the server renames it (S129): the project tells its renaming,
+  /// waiting first while [renamesWaitForWork] holds one, then moves to
+  /// [name] in its folder's parent, and its chats with it, or is refused
+  /// in [renameRefusals]' words with nothing changed.
+  @override
+  Future<Project> renameProject(ProjectId project, String name) async {
+    projectRenames.add((project, name));
+    final named = name.trim();
+    Project now() => _projects.firstWhere((each) => each.id == project);
+    void tell(Project told) => projects = [
+      for (final each in _projects) each.id == project ? told : each,
+    ];
+    final from = now().folder;
+    final to = '${from.substring(0, from.lastIndexOf('/'))}/$named';
+    if (to == from) return now();
+    if (renamesWaitForWork.isNotEmpty) {
+      tell(
+        now().renamed(renaming: ProjectRenaming(name: named, waiting: true)),
+      );
+      await renamesWaitForWork.removeAt(0);
+    }
+    tell(now().renamed(renaming: ProjectRenaming(name: named)));
+    try {
+      if (renamesWait.isNotEmpty) await renamesWait.removeAt(0);
+      if (renameRefusals.isNotEmpty) throw Refused(renameRefusals.removeAt(0));
+    } catch (_) {
+      tell(now().renamed(renaming: null));
+      rethrow;
+    }
+    chats = [
+      for (final chat in _chats)
+        if (chat.projectId != project)
+          chat
+        else
+          chat.copyWith(
+            project: named,
+            folder: switch (chat.folder) {
+              final folder?
+                  when folder == from || folder.startsWith('$from/') =>
+                '$to${folder.substring(from.length)}',
+              final folder => folder,
+            },
+          ),
+    ];
+    final renamed = now().renamed(name: named, folder: to, renaming: null);
+    tell(renamed);
+    return renamed;
+  }
+
   /// The projects [chats] are in, as the server lists them when none are
   /// set: in the order they were made, each named, coloured and placed as
   /// its first chat has it.

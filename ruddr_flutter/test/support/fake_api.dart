@@ -558,6 +558,21 @@ class FakeApi implements ServerApi {
     return colouredViews[projectId]!;
   }
 
+  /// What each rename answers, as the server keeps the project once it
+  /// moved, by its id; a refusal when set; and what it waits for before it
+  /// is answered, as a rename that runs, none when null.
+  final renamedViews = <int, wire.ProjectView>{};
+  Object? renameRefusal;
+  Completer<void>? holdRename;
+
+  @override
+  Future<wire.ProjectView> renameProject(int projectId, String name) async {
+    calls.add(['renameProject', projectId, name]);
+    await holdRename?.future;
+    if (renameRefusal case final refusal?) throw refusal;
+    return renamedViews[projectId]!;
+  }
+
   /// The folders New project offers, which [projectFolders] answers.
   var folderViews = <wire.ProjectFolder>[];
 

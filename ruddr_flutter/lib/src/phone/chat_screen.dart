@@ -10,6 +10,7 @@ import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
+import '../shell/project_rename.dart' show ChatProjectName, RenamingAfter;
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
 import '../theme/form_factor.dart';
@@ -185,15 +186,17 @@ class ChatScreen extends ConsumerWidget {
                   // under it (design page 21, New chat).
                   if (draft == null)
                     if (coordinator != null)
-                      ChatName(chat: chat, style: under)
-                    else
-                      Text(
-                        chat.project,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
+                      // While its project renames, Renaming… after it,
+                      // as after a chat's project.
+                      RenamingAfter(
+                        chat: chat,
                         style: under,
-                      ),
+                        child: ChatName(chat: chat, style: under),
+                      )
+                    else
+                      // While its project renames, the name it takes,
+                      // then Renaming….
+                      ChatProjectName(chat: chat, style: under),
                 ],
               ),
             ),

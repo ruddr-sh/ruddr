@@ -80,6 +80,11 @@ final class ServerBackend implements Backend {
   var _tellings = 0;
   final _toldAt = <int, int>{};
 
+  /// The last time the stream told of each project as not renaming, by id:
+  /// a rename's answer is newer than what the stream told while it moved,
+  /// and older than what it told once the project no longer renames (S129).
+  final _settledAt = <int, int>{};
+
   /// How many of the rail's rows' and the projects' watches follow the
   /// projects' stream, which runs while one does.
   var _following = 0;
@@ -221,14 +226,16 @@ final class ServerBackend implements Backend {
           for (final view in event.projects ?? const <wire.ProjectView>[])
             view.id: projectOfView(view),
         };
-        for (final id in _told.keys) {
-          _toldAt[id] = telling;
+        for (final view in event.projects ?? const <wire.ProjectView>[]) {
+          _toldAt[view.id] = telling;
+          if (view.renaming == null) _settledAt[view.id] = telling;
         }
       case wire.ProjectEventKind.changed:
         final view = event.project;
         if (view == null) return;
         _told[view.id] = projectOfView(view);
-        _toldAt[view.id] = ++_tellings;
+        final telling = _toldAt[view.id] = ++_tellings;
+        if (view.renaming == null) _settledAt[view.id] = telling;
       case wire.ProjectEventKind.unknown:
         return;
     }
@@ -256,10 +263,17 @@ final class ServerBackend implements Backend {
 
   /// [view], as the server answered a call asked when the stream had told
   /// [asked] times, shown at once as its stream would tell it; unless the
-  /// stream has told of its project since, which is newer.
-  Project _answered(wire.ProjectView view, {required int asked}) {
+  /// stream has told of its project since, which is newer. A rename's
+  /// answer, [moved], gives way only to what it told once the project no
+  /// longer renamed: its renaming, told while it moved, is older.
+  Project _answered(
+    wire.ProjectView view, {
+    required int asked,
+    bool moved = false,
+  }) {
     final project = projectOfView(view);
-    if ((_toldAt[view.id] ?? 0) > asked) return project;
+    final since = moved ? _settledAt[view.id] : _toldAt[view.id];
+    if ((since ?? 0) > asked) return project;
     _told[view.id] = project;
     _show();
     return project;
@@ -291,6 +305,22 @@ final class ServerBackend implements Backend {
       await _api.setProjectColor(project.value, hexOfColour(colour)),
       asked: asked,
     );
+  }
+
+  /// A rename the server refuses, or one that fails, comes as [Refused], in
+  /// its words. Its answer is the project once it moved, newer than its
+  /// renaming as the stream told it meanwhile, and older than what the
+  /// stream told once it no longer renamed ([_answered]).
+  @override
+  Future<Project> renameProject(ProjectId project, String name) async {
+    final asked = _tellings;
+    final wire.ProjectView moved;
+    try {
+      moved = await _api.renameProject(project.value, name);
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+    return _answered(moved, asked: asked, moved: true);
   }
 
   @override

@@ -79,8 +79,31 @@ class ProjectFolder {
   String toString() => 'ProjectFolder($name, $folder)';
 }
 
+/// A project's rename while it runs (S129; agents.md, *Rename*): the name
+/// it takes, its folder's too, and whether it waits for a land or a review
+/// running in it to end before anything moves.
+@immutable
+class ProjectRenaming {
+  const ProjectRenaming({required this.name, this.waiting = false});
+
+  final String name;
+  final bool waiting;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProjectRenaming &&
+      other.name == name &&
+      other.waiting == waiting;
+
+  @override
+  int get hashCode => Object.hash(name, waiting);
+
+  @override
+  String toString() => 'ProjectRenaming($name, waiting: $waiting)';
+}
+
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
-/// palette and how many notes it has.
+/// palette, how many notes it has, and its rename while one runs.
 @immutable
 class Project {
   const Project({
@@ -89,6 +112,7 @@ class Project {
     required this.folder,
     required this.palette,
     this.notes = 0,
+    this.renaming,
   });
 
   final ProjectId id;
@@ -104,6 +128,9 @@ class Project {
   /// How many notes it has.
   final int notes;
 
+  /// Its rename while it runs; null otherwise.
+  final ProjectRenaming? renaming;
+
   /// It with [notes] notes.
   Project withNotes(int notes) => Project(
     id: id,
@@ -111,6 +138,7 @@ class Project {
     folder: folder,
     palette: palette,
     notes: notes,
+    renaming: renaming,
   );
 
   /// It drawn in [palette], as a colour tried on it.
@@ -120,6 +148,22 @@ class Project {
     folder: folder,
     palette: palette,
     notes: notes,
+    renaming: renaming,
+  );
+
+  /// It renamed [name], its folder [folder], as the server keeps it once
+  /// it moved, or with its [renaming] while it does.
+  Project renamed({
+    String? name,
+    String? folder,
+    required ProjectRenaming? renaming,
+  }) => Project(
+    id: id,
+    name: name ?? this.name,
+    folder: folder ?? this.folder,
+    palette: palette,
+    notes: notes,
+    renaming: renaming,
   );
 
   @override
@@ -129,10 +173,11 @@ class Project {
       other.name == name &&
       other.folder == folder &&
       other.palette == palette &&
-      other.notes == notes;
+      other.notes == notes &&
+      other.renaming == renaming;
 
   @override
-  int get hashCode => Object.hash(id, name, folder, palette, notes);
+  int get hashCode => Object.hash(id, name, folder, palette, notes, renaming);
 
   @override
   String toString() => 'Project(${id.value}, $name)';

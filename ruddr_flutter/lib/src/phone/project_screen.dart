@@ -1,9 +1,12 @@
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
 import '../shell/chat_pages.dart';
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
+import '../shell/project_menu.dart';
+import '../shell/project_rename.dart';
 import '../shell/project_view.dart';
 import '../shell/project_work.dart';
 import '../shell/rail_state.dart';
@@ -15,7 +18,11 @@ import 'page_screen.dart';
 /// and the desktop header's action in its app bar, the Overview's New chat,
 /// Decisions' and Notes' Find, or Pages' Find and style button; then the
 /// desktop's view, Code's with its switch and Find over its work. ←
-/// brings Projects back.
+/// brings Projects back. The Overview's is the project's own: its name
+/// under Overview renames it ([ProjectName]), Renaming… after it while it
+/// does, and ⋮ after New chat holds the project's menu
+/// ([ProjectMenuButton]; navigation.md, *Doors, menus and keys*, the
+/// phone).
 class ProjectScreen extends StatelessWidget {
   const ProjectScreen({super.key, required this.project, required this.page});
 
@@ -26,6 +33,9 @@ class ProjectScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
     detail: project.name,
+    detailed: page == ProjectPage.overview
+        ? (style) => _OverviewName(project: project, style: style)
+        : null,
     // The Overview's dot, which opens its colour, a touch picking (A94).
     leading: page == ProjectPage.overview
         ? ProjectColourDot(project: project)
@@ -38,7 +48,10 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.code => null,
     },
     actions: switch (page) {
-      ProjectPage.overview => const [OverviewNewChat()],
+      ProjectPage.overview => [
+        const OverviewNewChat(),
+        ProjectMenuButton(project: project.id, appBar: true),
+      ],
       ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => [NewNoteButton(project: project)],
       ProjectPage.decisions || ProjectPage.code => const [],
@@ -51,4 +64,28 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.code => ProjectWork(project: project),
     },
   );
+}
+
+/// The project's name under its Overview's title, which renames it, then
+/// Renaming… while it does.
+class _OverviewName extends ConsumerWidget {
+  const _OverviewName({required this.project, required this.style});
+
+  final Project project;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = ProjectName(project: project, style: style);
+    if (ref.watch(projectRenamingProvider(project.id)) == null) return name;
+    return Row(
+      spacing: 6,
+      children: [
+        Flexible(child: name),
+        Flexible(
+          child: RenamingWords(project: project.id, style: style),
+        ),
+      ],
+    );
+  }
 }

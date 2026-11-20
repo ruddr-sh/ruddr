@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -6,8 +9,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/floating.dart';
+import '../widgets/popover.dart' show PopPanel;
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
@@ -129,11 +135,14 @@ class NewChatName extends ConsumerWidget {
 
 /// A name that a click or a tap turns into a field in its place
 /// ([NameField]) to rename what it names: a chat's in its header
-/// ([ChatName]), a thread's in its card's head. Enter, a click or a touch
-/// elsewhere keeps what you typed, and Esc leaves the name as it was; what
-/// was in the field as it opened, kept as it was, changes nothing. On the
-/// desktop its tip says Rename. [asked] opens the field as a click does,
-/// once the name shows, not warming out of sight, and tells [onAskTaken].
+/// ([ChatName]), a thread's in its card's head, a project's in its
+/// Overview's ([ProjectName]). Enter, a click or a touch elsewhere keeps
+/// what you typed, and Esc leaves the name as it was; what was in the field
+/// as it opened, kept as it was, changes nothing, or [unchanged] when
+/// given. On the desktop its tip says Rename. [asked] opens the field as a
+/// click does, once the name shows, not warming out of sight, and tells
+/// [onAskTaken]. While the field is open, [refusal] floats under it in the
+/// negative's ink, until you type or it closes, which it tells [onEdited].
 class NameInPlace extends HookWidget {
   const NameInPlace({
     super.key,
@@ -144,6 +153,9 @@ class NameInPlace extends HookWidget {
     this.shownStyle,
     this.asked = false,
     this.onAskTaken,
+    this.unchanged,
+    this.refusal,
+    this.onEdited,
   });
 
   /// The name shown.
@@ -166,26 +178,46 @@ class NameInPlace extends HookWidget {
   final bool asked;
   final VoidCallback? onAskTaken;
 
+  /// What keeping changes nothing from, when it isn't what the field opens
+  /// with: the name as it is, while the field opens again holding a name
+  /// refused.
+  final String? unchanged;
+
+  /// Why what was kept last was refused, in the server's words.
+  final String? refusal;
+
+  /// Tells once you type in the field, or as it closes.
+  final VoidCallback? onEdited;
+
   @override
   Widget build(BuildContext context) {
     final editing = useState(false);
     final field = useTextEditingController();
     final focus = useFocusNode(debugLabel: 'Name');
-    // What the field renames, and what was in it as it opened.
+    // What the field renames, what was in it as it opened, and what keeping
+    // changes nothing from.
     final renaming = useRef(onKeep);
     final opened = useRef('');
+    final same = useRef('');
+    final edited = useRef(onEdited)..value = onEdited;
+
+    void close() {
+      editing.value = false;
+      edited.value?.call();
+    }
 
     void keep() {
       if (!editing.value) return;
-      editing.value = false;
+      close();
       final typed = foldedName(field.text);
-      if (typed == foldedName(opened.value)) return;
+      if (typed == foldedName(same.value)) return;
       renaming.value(typed);
     }
 
     void startEditing() {
       renaming.value = onKeep;
       opened.value = opening;
+      same.value = unchanged ?? opening;
       field.value = TextEditingValue(
         text: opening,
         selection: TextSelection(baseOffset: 0, extentOffset: opening.length),
@@ -219,13 +251,30 @@ class NameInPlace extends HookWidget {
       return () => focus.removeListener(moved);
     }, [focus]);
 
+    // Typing takes a refusal away.
+    useEffect(() {
+      void typed() {
+        if (editing.value && field.text != opened.value) {
+          edited.value?.call();
+        }
+      }
+
+      field.addListener(typed);
+      return () => field.removeListener(typed);
+    }, [field]);
+
+    // A refusal's words grow from the field and fold back into it, the
+    // field's place keeping them as it turns back into the name.
     if (editing.value) {
-      return NameField(
-        field: field,
-        focus: focus,
-        style: style,
-        onKeep: keep,
-        onLeave: () => editing.value = false,
+      return RefusalUnder(
+        words: refusal,
+        child: NameField(
+          field: field,
+          focus: focus,
+          style: style,
+          onKeep: keep,
+          onLeave: close,
+        ),
       );
     }
 
@@ -245,9 +294,109 @@ class NameInPlace extends HookWidget {
         ),
       ),
     );
-    return FormFactor.of(context) == FormFactor.phone
-        ? shown
-        : Tip(tip: 'Rename', keys: Keys.rename, child: shown);
+    return RefusalUnder(
+      words: null,
+      child: FormFactor.of(context) == FormFactor.phone
+          ? shown
+          : Tip(tip: 'Rename', keys: Keys.rename, child: shown),
+    );
+  }
+}
+
+/// [child], a field, with [words] floating under it, the server's on what
+/// was kept in it last, in the negative's ink (agents.md, *Rename*): on the
+/// one placer for what floats from an anchor ([Floating]). They grow from
+/// it from the frame after they come, once it's laid out, and fold back
+/// into it as they go, null, as menus and popovers do (motion.md); words
+/// that change show in place.
+class RefusalUnder extends HookWidget {
+  const RefusalUnder({super.key, required this.words, required this.child});
+
+  final String? words;
+  final Widget child;
+
+  /// How wide its words run at the most.
+  static const width = 320.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final portal = useMemoized(OverlayPortalController.new);
+    final growth = useAnimationController(duration: motion.short);
+    growth.duration = motion.short;
+    final growing = useMemoized(() => Motion.curved(growth), [growth]);
+    useEffect(() => growing.dispose, [growing]);
+    // Folded back, the words go: after the frame, when they folded in its
+    // build, as a fold that takes no time does with reduced motion, since
+    // an overlay can't hide while the tree is being built.
+    void hide() {
+      if (!portal.isShowing) return;
+      if (SchedulerBinding.instance.schedulerPhase !=
+          SchedulerPhase.persistentCallbacks) {
+        portal.hide();
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && growth.isDismissed && portal.isShowing) {
+          portal.hide();
+        }
+      });
+    }
+
+    useEffect(() {
+      void ended(AnimationStatus status) {
+        if (status.isDismissed) hide();
+      }
+
+      growth.addStatusListener(ended);
+      return () => growth.removeStatusListener(ended);
+    }, [growth]);
+    // The words it shows, kept as they fold back.
+    final shown = useRef(words);
+    if (words != null) shown.value = words;
+    final coming = words != null;
+    useEffect(() {
+      if (coming) {
+        // From the frame after they come, once the field is laid out.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted || growth.status.isForwardOrCompleted) return;
+          portal.show();
+          unawaited(growth.forward());
+        });
+      } else if (portal.isShowing) {
+        unawaited(growth.reverse());
+        // A reverse that takes no time doesn't report it ended.
+        if (growth.isDismissed) hide();
+      }
+      return null;
+    }, [coming]);
+    return Floating(
+      controller: portal,
+      place: const FloatBelow(gap: 6),
+      growth: growing,
+      floating: (context) => Semantics(
+        liveRegion: true,
+        // Its words wrap, whatever the name's place cuts to one line.
+        child: DefaultTextStyle(
+          style: DefaultTextStyle.of(context).style,
+          child: PopPanel(
+            width: RefusalUnder.width,
+            children: [
+              Text(
+                shown.value ?? '',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  height: 1.4,
+                  color: palette.negative,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      child: child,
+    );
   }
 }
 
