@@ -1,6 +1,6 @@
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 final launchedAt = DateTime.utc(2026, 11, 7, 12);

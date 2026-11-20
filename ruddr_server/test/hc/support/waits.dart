@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:ruddr_server/src/hc/gateway.dart';
-import 'package:ruddr_server/src/hc/mirror.dart';
+import 'package:hc_client/hc_client.dart';
 
 /// The gateway's next change of type [T] that passes [where]. Call it before
 /// the action that causes the change: the changes are not replayed.

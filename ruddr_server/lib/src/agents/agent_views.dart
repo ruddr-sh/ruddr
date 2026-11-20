@@ -1,6 +1,7 @@
+import 'package:hc_client/hc_client.dart';
+
 import '../approvals/pending_approvals.dart';
 import '../generated/protocol.dart';
-import '../hc/terminal.dart';
 
 /// The chat a ruddr terminal belongs to, from its `ruddr.chat` label.
 int? chatIdOf(HcTerminal terminal) =>

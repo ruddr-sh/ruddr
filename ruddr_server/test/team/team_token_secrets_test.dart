@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/tokens.dart';
 import 'package:test/test.dart';
@@ -87,7 +88,11 @@ void main() {
         final core = await FakeHcCore.start();
         addTearDown(core.stop);
         agents = AgentService(
-          gateway: HcGateway(socketPath: core.socketPath),
+          gateway: HcGateway(
+            socketPath: core.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          ),
           hooksDirectory: '/srv/ruddr/hooks',
           withSession: <T>(action) => action(builder.build()),
         );
@@ -153,7 +158,11 @@ void main() {
             return answer;
           };
           final agents = AgentService(
-            gateway: HcGateway(socketPath: core.socketPath),
+            gateway: HcGateway(
+              socketPath: core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) async {
               if (holdNext case final hold?) {
@@ -190,7 +199,11 @@ void main() {
 
             setUpAll(() async {
               final restarted = AgentService(
-                gateway: HcGateway(socketPath: core.socketPath),
+                gateway: HcGateway(
+                  socketPath: core.socketPath,
+                  filter: ServerHc.filter,
+                  requiredFeatures: ServerHc.requiredFeatures,
+                ),
                 hooksDirectory: '/srv/ruddr/hooks',
                 withSession: <T>(action) => action(builder.build()),
               );

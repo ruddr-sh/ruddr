@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -113,6 +114,8 @@ final class ChatWorld {
     }
     final gateway = HcGateway(
       socketPath: hc.socketPath,
+      filter: ServerHc.filter,
+      requiredFeatures: ServerHc.requiredFeatures,
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
     );

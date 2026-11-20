@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -28,7 +29,11 @@ void main() {
         // delivered to the client. No database or hc connection is opened.
         runZonedGuarded(() {
           agents = AgentService(
-            gateway: HcGateway(socketPath: '/unused/start-read-error.sock'),
+            gateway: HcGateway(
+              socketPath: '/unused/start-read-error.sock',
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/unused/hooks',
             withSession: <T>(action) async {
               await releaseRead.future;

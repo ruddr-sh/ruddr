@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
-import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -70,7 +70,11 @@ void main() {
         );
         final failed = Completer<void>();
         agents = AgentService(
-          gateway: HcGateway(socketPath: hc.socketPath),
+          gateway: HcGateway(
+            socketPath: hc.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          ),
           hooksDirectory: '/scratch/hooks',
           withSession: <T>(action) => action(sessionBuilder.build()),
           log: (message) {
@@ -143,7 +147,11 @@ void main() {
           reply = TimerGate(const Duration(hours: 1));
           appearance = TimerGate(const Duration(hours: 2));
           agents = AgentService(
-            gateway: HcGateway(socketPath: terminals.core.socketPath),
+            gateway: HcGateway(
+              socketPath: terminals.core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/scratch/hooks',
             runTimeout: reply.delay,
             attentionAfter: appearance.delay,
@@ -238,7 +246,11 @@ void main() {
               ? answer.future
               : throw FakeHcError('unknown_method', method);
           agents = AgentService(
-            gateway: HcGateway(socketPath: hc.socketPath),
+            gateway: HcGateway(
+              socketPath: hc.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/scratch/hooks',
             withSession: <T>(action) => action(sessionBuilder.build()),
           );

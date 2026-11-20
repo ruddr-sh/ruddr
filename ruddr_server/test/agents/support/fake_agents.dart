@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../../hc/support/scratch_core.dart';
+import 'package:hc_client/testing.dart' show ScratchCore;
 
 /// Stand-ins for `claude` and `codex` on the PATH of [core]'s login shells:
 /// the scratch HOME's `.profile` puts `$HOME/bin` first, as the owner's puts

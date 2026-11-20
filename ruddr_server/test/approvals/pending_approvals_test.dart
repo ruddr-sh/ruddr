@@ -1,8 +1,8 @@
 import 'dart:convert';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/approvals/pending_approvals.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 /// 2026-11-07 08:00:00 UTC.

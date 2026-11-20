@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/team/tokens.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:test/test.dart';
@@ -48,6 +49,8 @@ void main() {
       world.agents = AgentService(
         gateway: HcGateway(
           socketPath: core.socketPath,
+          filter: ServerHc.filter,
+          requiredFeatures: ServerHc.requiredFeatures,
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         ),
@@ -210,7 +213,11 @@ void main() {
 
           setUpAll(() async {
             final restarted = AgentService(
-              gateway: HcGateway(socketPath: world.core.socketPath),
+              gateway: HcGateway(
+                socketPath: world.core.socketPath,
+                filter: ServerHc.filter,
+                requiredFeatures: ServerHc.requiredFeatures,
+              ),
               hooksDirectory: '/srv/ruddr/hooks',
               withSession: <T>(action) => action(sessionBuilder.build()),
             );

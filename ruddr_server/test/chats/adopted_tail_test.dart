@@ -1,11 +1,12 @@
 import 'dart:convert';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -54,7 +55,11 @@ void main() {
             labels: _labels(chat.id!, session, path),
           );
           core.terminals = terminals.records.values.toList();
-          final gateway = HcGateway(socketPath: core.socketPath);
+          final gateway = HcGateway(
+            socketPath: core.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          );
           agents = AgentService(
             gateway: gateway,
             hooksDirectory: '/scratch/hooks',

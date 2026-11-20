@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+
 import '../generated/protocol.dart';
-import '../hc/terminal.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import 'agent_service.dart';
@@ -326,7 +327,7 @@ final class FoundAgents {
   Future<List<HcTerminal>> _herdrTerminals() async {
     try {
       return [
-        for (final terminal in await agents.gateway.listAll())
+        for (final terminal in await agents.gateway.list())
           if (terminal.live && !_isTheApps(terminal)) terminal,
       ];
     } on Object {

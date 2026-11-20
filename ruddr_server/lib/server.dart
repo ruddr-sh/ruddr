@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
@@ -12,6 +13,7 @@ import 'src/agents/outside_sessions.dart';
 import 'src/agents/own_defaults.dart';
 import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
+import 'src/agents/server_hc.dart';
 import 'src/agents/settings_file.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
@@ -38,8 +40,6 @@ import 'src/languages/languages.dart';
 import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
-import 'src/hc/gateway.dart';
-import 'src/hc/socket_path.dart';
 import 'src/loopback.dart';
 import 'src/machine/machine_service.dart';
 import 'src/pages/page_pictures.dart';
@@ -80,6 +80,8 @@ Future<Serverpod> run(List<String> args) async {
   }
   final gateway = HcGateway(
     socketPath: hcSocketPath(Platform.environment),
+    filter: ServerHc.filter,
+    requiredFeatures: ServerHc.requiredFeatures,
     log: (message) => stderr.writeln('hc: $message'),
   );
   Future<T> withSession<T>(Future<T> Function(Session) action) async {

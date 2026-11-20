@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -282,7 +283,11 @@ void main() {
         core,
         FakeTerminals(core, outside: homes.sessions),
       );
-      final gateway = HcGateway(socketPath: core.socketPath);
+      final gateway = HcGateway(
+        socketPath: core.socketPath,
+        filter: ServerHc.filter,
+        requiredFeatures: ServerHc.requiredFeatures,
+      );
       Future<T> withSession<T>(Future<T> Function(Session) action) async {
         if (held.holdWhen case final due? when due()) {
           held.holdWhen = null;

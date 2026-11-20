@@ -2,13 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
-import '../hc/gateway.dart';
-import '../hc/mirror.dart';
-import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_links.dart';
 import 'chat_map.dart';

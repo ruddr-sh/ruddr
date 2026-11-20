@@ -4,16 +4,13 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
-import '../hc/errors.dart';
-import '../hc/gateway.dart';
-import '../hc/mirror.dart';
-import '../hc/terminal.dart';
 import '../projects/repositories.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';

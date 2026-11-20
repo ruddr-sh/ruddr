@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../../hc/support/scratch_core.dart';
+import 'package:hc_client/testing.dart' show ScratchCore;
 
 /// Waits until [condition] holds, for up to 30 s: hooks start `jq` and `hc`.
 Future<void> waitFor(bool Function() condition) async {

@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
-import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/transcripts/claude_adapter.dart';
@@ -65,6 +65,8 @@ void main() {
       }) async {
         final gateway = HcGateway(
           socketPath: core.socketPath,
+          filter: ServerHc.filter,
+          requiredFeatures: ServerHc.requiredFeatures,
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         );
@@ -190,63 +192,6 @@ void main() {
                   ('s-2', '/home/me/.claude/projects/demo/s-2.jsonl', 'clear'),
                 ]);
               });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a service synced with a chat whose Claude terminal, launched before the rename, labelled its startup session under command.* and its /clear under ruddr.*, through the new hooks,',
-        () {
-          late FakeHcCore core;
-          late Chat chat;
-          late TranscriptService service;
-
-          setUp(() async {
-            core = await FakeHcCore.start();
-            addTearDown(core.stop);
-            chat = await chatIn('t1');
-            core.terminals = [
-              terminalRecord(
-                't1',
-                labels: {
-                  'app': 'ruddr',
-                  'command.agent': 'claude',
-                  'command.chat': '${chat.id}',
-                  'command.session': 's-1',
-                  'command.transcript':
-                      '/home/me/.claude/projects/demo/s-1.jsonl',
-                  'command.source': 'startup',
-                  'command.s.s-1': jsonEncode({
-                    'path': '/home/me/.claude/projects/demo/s-1.jsonl',
-                    'source': 'startup',
-                    'at': 1794034700000,
-                  }),
-                  'ruddr.session': 's-2',
-                  'ruddr.transcript':
-                      '/home/me/.claude/projects/demo/s-2.jsonl',
-                  'ruddr.source': 'clear',
-                  'ruddr.s.s-2': jsonEncode({
-                    'path': '/home/me/.claude/projects/demo/s-2.jsonl',
-                    'source': 'clear',
-                    'at': 1794034760000,
-                  }),
-                },
-              ),
-            ];
-            service = await started(core, [chat]);
-          });
-
-          test(
-            'when the chat transcripts are read, '
-            'then they are the session from before the rename, then the one after.',
-            () async {
-              final rows = await service.transcriptsOf(chat.id!);
-
-              expect(rowsOf(rows), [
-                ('s-1', '/home/me/.claude/projects/demo/s-1.jsonl', 'startup'),
-                ('s-2', '/home/me/.claude/projects/demo/s-2.jsonl', 'clear'),
-              ]);
             },
           );
         },

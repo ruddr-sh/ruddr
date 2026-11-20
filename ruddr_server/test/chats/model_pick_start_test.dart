@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -41,7 +42,11 @@ void main() {
           release = Completer<void>();
           var held = false;
           after = AgentService(
-            gateway: HcGateway(socketPath: before.core.socketPath),
+            gateway: HcGateway(
+              socketPath: before.core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/srv/ruddr/hooks',
             models: lists,
             withSession: <T>(action) async {

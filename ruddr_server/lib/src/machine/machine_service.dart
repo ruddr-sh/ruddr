@@ -3,10 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:hc_client/hc_client.dart';
+
 import '../generated/protocol.dart';
-import '../hc/gateway.dart';
-import '../hc/mirror.dart';
-import '../hc/terminal.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 

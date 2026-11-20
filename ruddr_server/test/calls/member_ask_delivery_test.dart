@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/team/member_asks.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -152,7 +153,11 @@ void main() {
           setUpAll(() async {
             Future<T> withSession<T>(Future<T> Function(Session) action) =>
                 action(builder.build());
-            final gateway = HcGateway(socketPath: before.chats.core.socketPath);
+            final gateway = HcGateway(
+              socketPath: before.chats.core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            );
             final agents = AgentService(
               gateway: gateway,
               withSession: withSession,

@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
@@ -50,6 +51,8 @@ void main() {
       final agents = AgentService(
         gateway: HcGateway(
           socketPath: core.socketPath,
+          filter: ServerHc.filter,
+          requiredFeatures: ServerHc.requiredFeatures,
           minBackoff: const Duration(milliseconds: 10),
           maxBackoff: const Duration(milliseconds: 40),
         ),

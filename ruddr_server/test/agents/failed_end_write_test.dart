@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -50,7 +51,11 @@ void main() {
           core = await FakeHcCore.start();
           addTearDown(core.stop);
           agents = AgentService(
-            gateway: HcGateway(socketPath: core.socketPath),
+            gateway: HcGateway(
+              socketPath: core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/scratch/hooks',
             withSession: <T>(action) => action(builder.build()),
             log: (message) {
@@ -108,7 +113,11 @@ void main() {
                 'DROP TRIGGER reject_chat_end',
               );
               final restarted = AgentService(
-                gateway: HcGateway(socketPath: core.socketPath),
+                gateway: HcGateway(
+                  socketPath: core.socketPath,
+                  filter: ServerHc.filter,
+                  requiredFeatures: ServerHc.requiredFeatures,
+                ),
                 hooksDirectory: '/scratch/hooks',
                 withSession: <T>(action) => action(builder.build()),
               );

@@ -87,17 +87,12 @@ labelled its terminals `app=command` and `command.*`, and its agents carried
   the live one's are under `command`. At each start, before Serverpod
   migrates, the server renames that record `ruddr` if it has no `ruddr` one
   (`lib/src/former_migrations.dart`), so no migration runs twice.
-- At each connect, before it subscribes, the gateway labels every terminal
-  labelled `app=command`, finished ones too, `app=ruddr`, and leaves its other
-  labels. The server reads a `command.*` label as its `ruddr.*` name unless
-  the terminal has that one too (`lib/src/hc/terminal.dart`), and removes it
-  under the name hc holds it by, so those chats keep their agents, sessions
-  and transcripts.
+- The terminals labelled `app=command` and `command.*` were followed under
+  their new names until the server's hc client became the `hc_client`
+  package (S135, 2026-11-20), when none was left on the core: it reads each
+  label by its own name now.
 - The hooks read `COMMAND_AGENT` and `COMMAND_HOOKS` when the `RUDDR_*` ones
-  are missing (`hooks/README.md`). A hook from before the rename, still
-  waiting at the switch, asks under `command.ask.<id>` and waits on
-  `command.reply.<id>`: the server writes that reply, the one `command.*`
-  label it writes.
+  are missing (`hooks/README.md`).
 - Codex's `SessionStart` entry from before the rename runs
   `$COMMAND_HOOKS/on-session-start.sh`: `dart run bin/install_codex_hooks.dart`
   turns it into the new command in place, and Codex asks you to trust it again
@@ -164,16 +159,24 @@ use fakes for `dart` and `systemctl` and check the unit with an offline
 `systemd-analyze verify`; nothing reaches your systemd.
 
 `dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
-core of their own (`test/hc/support/scratch_core.dart`): their own
+core of their own (the package's `ScratchCore`,
+`package:hc_client/testing.dart`): their own
 `HC_SESSION` and XDG folders, a clean environment, and `hc server stop` at the
 end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
 
 ## hc
 
-`lib/src/hc/` is the HcGateway (SPEC §5.3, §7, Appendix B): one framed
+The HcGateway is the open-source `hc_client` package's (SPEC §5.3, §7,
+Appendix B), by git at a release's tag (`pubspec.yaml`): one framed
 connection to an existing core, never starting one, the JSON-RPC calls of
 §7.2, and a mirror of the terminals labelled `app=ruddr`, rebuilt from a
-fresh snapshot at every reconnect, core restart and `missed`.
+fresh snapshot at every reconnect, core restart and `missed`. The server
+scopes it to those terminals and requires `status` of the core
+(`lib/server.dart`); the package's defaults are every terminal, from any
+core. A change to the client is a release of the package, which the server
+takes by its tag. The tests' fakes are the package's too
+(`package:hc_client/testing.dart`), through `test/hc/support/fake_core.dart`,
+whose `terminalRecord` labels a terminal `app=ruddr` unless told otherwise.
 
 ## Agents
 

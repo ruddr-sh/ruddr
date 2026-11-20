@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
@@ -527,6 +528,8 @@ Future<AgentService> startedService(
   final agents = AgentService(
     gateway: HcGateway(
       socketPath: core.socketPath,
+      filter: ServerHc.filter,
+      requiredFeatures: ServerHc.requiredFeatures,
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
     ),

@@ -1,14 +1,11 @@
 import 'dart:async';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
 
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../generated/protocol.dart';
-import '../hc/errors.dart';
-import '../hc/gateway.dart';
-import '../hc/mirror.dart';
-import '../hc/terminal.dart';
 import 'approval_lines.dart';
 import 'pending_approvals.dart';
 
@@ -20,11 +17,6 @@ import 'pending_approvals.dart';
 /// those labels, so a restarted server finds it again in the snapshot; this
 /// service keeps in memory only the answers in flight and the outcomes it
 /// saw, for the answers that come after.
-///
-/// A hook from before the rename to Ruddr asks under `command.ask.<id>`: its
-/// reply goes beside it, `command.reply.<id>`, the one `command.*` label the
-/// server writes, and its labels are removed under the names hc holds them
-/// by ([heldAs]).
 ///
 /// Claude's own dialog is answered with its keys, Enter or Esc, only while
 /// hc reports the agent still blocked at the turn the card showed. Its
@@ -231,8 +223,8 @@ final class ApprovalService {
       try {
         // With its reason in the same write: the hook reads both at once.
         after = await gateway.label(terminal.address, {
-          replyLabel(terminal, id): allow ? 'allow' : 'deny',
-          if (!allow && reason != null) whyLabel(terminal, id): reason,
+          '$replyPrefix$id': allow ? 'allow' : 'deny',
+          if (!allow && reason != null) '$whyPrefix$id': reason,
         });
       } on HcException catch (error) {
         // hc refused it: nothing was written.
@@ -490,7 +482,7 @@ final class ApprovalService {
     unawaited(
       gateway
           .label(address, {
-            for (final key in removing) heldAs(terminal, key): '',
+            for (final key in removing) key: '',
           })
           .then<void>(
             (_) {},

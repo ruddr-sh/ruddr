@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
@@ -58,7 +59,11 @@ void main() {
           final release = Completer<void>();
           var hold = true;
           final agents = AgentService(
-            gateway: HcGateway(socketPath: earlier.core.socketPath),
+            gateway: HcGateway(
+              socketPath: earlier.core.socketPath,
+              filter: ServerHc.filter,
+              requiredFeatures: ServerHc.requiredFeatures,
+            ),
             hooksDirectory: '/srv/ruddr/hooks',
             withSession: <T>(action) async {
               final result = await action(sessionBuilder.build());

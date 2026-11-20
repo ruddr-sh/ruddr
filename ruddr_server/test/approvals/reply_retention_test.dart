@@ -4,8 +4,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/mirror.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';

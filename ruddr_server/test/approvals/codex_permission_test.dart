@@ -1,8 +1,8 @@
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/approvals/pending_approvals.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/terminal.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';

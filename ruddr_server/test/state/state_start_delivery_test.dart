@@ -1,6 +1,7 @@
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
@@ -62,7 +63,11 @@ void main() {
 
             setUpAll(() async {
               final agents = AgentService(
-                gateway: HcGateway(socketPath: before.chats.core.socketPath),
+                gateway: HcGateway(
+                  socketPath: before.chats.core.socketPath,
+                  filter: ServerHc.filter,
+                  requiredFeatures: ServerHc.requiredFeatures,
+                ),
                 hooksDirectory: '/srv/ruddr/hooks',
                 withSession: <T>(action) => action(builder.build()),
               );
