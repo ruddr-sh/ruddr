@@ -2617,6 +2617,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['color'],
                   ),
         ),
+        'rename': _is.MethodConnector(
+          name: 'rename',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).rename(
+                    session,
+                    params['projectId'],
+                    params['name'],
+                  ),
+        ),
         'folders': _is.MethodConnector(
           name: 'folders',
           params: {},

@@ -15,6 +15,7 @@ import 'chats/pauses.dart';
 import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
 import 'machine/machine_service.dart';
+import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'state/state_service.dart';
@@ -179,6 +180,15 @@ abstract final class RuddrServices {
       _projects ?? (throw StateError('the projects are not set up'));
 
   static set projects(ProjectService? projects) => _projects = projects;
+
+  static ProjectRenames? _renames;
+
+  /// A project's rename, its folder and its agents with it (S129). Throws
+  /// [StateError] before `run` set it up.
+  static ProjectRenames get renames =>
+      _renames ?? (throw StateError('renames are not set up'));
+
+  static set renames(ProjectRenames? renames) => _renames = renames;
 
   static DecisionService? _decisions;
 

@@ -12,6 +12,7 @@ import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/relaunches.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/hc/gateway.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
@@ -72,7 +73,8 @@ final class PauseWorld {
   /// [models] are the lists a chat's agent can be picked to run on (S85);
   /// with [picking], your picks go into the agents as the server types them
   /// (Picks), a compaction waited for its [compactWait] at most and each
-  /// command's take for its [takeWithin].
+  /// command's take for its [takeWithin]. With [projects], each chat
+  /// joins its folder's project, as the server's do.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -94,6 +96,7 @@ final class PauseWorld {
     Future<bool> Function(int chatId)? backgroundRunning,
     ModelLists? models,
     ({Duration compactWait, Duration takeWithin})? picking,
+    ProjectService? projects,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -115,6 +118,9 @@ final class PauseWorld {
       outside: outside,
       models: models,
       now: now,
+      projectOf: projects?.projectFor,
+      projectHeld: projects?.projectHolding,
+      projectFolder: projects?.folderOf,
       log: logLines.add,
     );
     final team = TeamService(

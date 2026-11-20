@@ -253,7 +253,7 @@ void main() {
           });
 
           test(
-            'then hc runs Codex with -m gpt-6-luna at effort high, on on-request, on its thread.',
+            'then hc runs Codex with -m gpt-6-luna at effort high, on on-request, on its thread in its folder.',
             () {
               expect(argv.sublist(7), [
                 '-m',
@@ -262,6 +262,8 @@ void main() {
                 'model_reasoning_effort=high',
                 '-a',
                 'on-request',
+                '-C',
+                paused.cwd,
                 'resume',
                 'k-codex',
               ]);

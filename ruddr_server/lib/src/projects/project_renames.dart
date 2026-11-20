@@ -1,0 +1,497 @@
+import 'dart:async';
+import 'dart:io';
+
+import '../agents/agent_service.dart';
+import '../chats/pauses.dart';
+import '../generated/protocol.dart';
+import '../units/team_settings.dart';
+import 'agent_keeps.dart';
+import 'folder_moves.dart';
+import 'folder_work.dart';
+import 'project_service.dart';
+
+/// A project's rename (S129; projects/p1 A; agents.md, Rename): its name
+/// is its folder's, and the folder takes it, in the same parent, its
+/// agents moving with it. In order:
+///
+/// 1. It waits for a land or a review running in the project, the
+///    server's work ([FolderWork]) in any of its folders: its own, each
+///    of its repository's worktrees, and each of its chats', its view
+///    saying so.
+/// 2. Every agent of the project pauses, as Pause all pauses them
+///    (Pauses.pauseEach): one that can't stops the rename before anything
+///    moves. Then it waits for that work again, which a last turn may
+///    have started, and pauses each agent of it started meanwhile, until
+///    none more runs. One rename runs these steps at a time, two
+///    projects' too: a later one waits before its first, its view saying
+///    so, its agents running on, and then finds its new name still free,
+///    as before it waited.
+/// 3. The folder moves to its new name, its old path left a link to the
+///    new one, so a transcript, a script or an agent's context that names
+///    it still reaches it.
+/// 4. What each agent keeps by the folder's path moves or is carried
+///    ([AgentKeeps]): Claude's folders for its sessions, memories and
+///    scratchpads, each old one a link to the new, and Claude's and
+///    Codex's trust of the folders inside it.
+/// 5. The project points at its new folder: its folder, its git
+///    directory and its name, each chat's folder inside it, and the
+///    team's settings' land, which they name by the project's name. Its
+///    repository's linked worktrees find it there: `git worktree repair`
+///    for those that moved with it, and the `.git` file of each outside
+///    it, which git leaves naming the old path while the link reaches it.
+/// 6. Every agent it paused resumes, as it ran, in its new folder.
+///
+/// A step that fails takes back the ones before it, the last first, and
+/// the agents resume where they were: when one doesn't resume in the new
+/// folder, those that did pause again first. Units, decisions, pages
+/// and threads are kept by the project's id, and stay as they are.
+final class ProjectRenames {
+  ProjectRenames({
+    required this.projects,
+    required this.agents,
+    required this.pauses,
+    required this.keeps,
+    FolderWork? work,
+    this.teamSettings,
+    this.git = 'git',
+    this.environment,
+    void Function(String message)? log,
+  }) : work = work ?? FolderWork.server,
+       _log = log ?? ((_) {});
+
+  final ProjectService projects;
+  final AgentService agents;
+  final Pauses pauses;
+
+  /// What the agents keep by a folder's path.
+  final AgentKeeps keeps;
+
+  /// The server's work in the projects' folders, which a rename waits for.
+  final FolderWork work;
+
+  /// The team's settings, `team.yaml`, whose `projects:` name each
+  /// project's land by the project's name; none, and nothing there is
+  /// carried.
+  final String? teamSettings;
+
+  /// The git to run, and what its environment adds to the server's.
+  final String git;
+  final Map<String, String>? environment;
+
+  final void Function(String message) _log;
+
+  /// The projects renaming now.
+  final _running = <int>{};
+
+  /// The moves of the renames, one at a time ([_alone]): the latest's
+  /// end, and how many move or wait to.
+  Future<void> _moves = Future<void>.value();
+  var _moving = 0;
+
+  /// Renames project [projectId] to [name], its folder's new name in the
+  /// same parent, as the steps above say, and returns it as the rename
+  /// ends. Its view says it renames while it runs. Its own name again
+  /// renames nothing.
+  ///
+  /// Throws [AgentException], with nothing moved: `invalid` for a name
+  /// that isn't a folder's (empty, with `/`, `.`, `..` or hidden), one
+  /// taken in the folder's parent, before it waits or once it has, a
+  /// project at the machine's root, or one renaming now; `notFound` for no
+  /// such project; `blocked` while one of its agents is blocked; `stopped`
+  /// when one didn't pause; `failed` when a step failed, everything taken
+  /// back, or an agent didn't resume in its new folder: then those that
+  /// did pause again at once, their turns ended as Pause now ends them,
+  /// everything is taken back and each resumes where it was; unless one
+  /// of them is blocked, on an Allow? or its own dialog, or doesn't
+  /// pause, and it stays renamed, saying which.
+  Future<ProjectView> rename(int projectId, String name) async {
+    final project = await projects.project(projectId);
+    final from = project.folder;
+    final named = name.trim();
+    _checkName(named);
+    if (from == '/') {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'the machine\'s root folder has no name to change',
+      );
+    }
+    final parent = from.substring(0, from.lastIndexOf('/'));
+    final to = '$parent/$named';
+    if (to == from) return projects.view(projectId);
+    if (!_running.add(projectId)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'project $projectId renames now',
+      );
+    }
+    try {
+      await _checkFree(from, to);
+      await agents.untilRead();
+      // Claude's folder for a new path, taken, refuses it before anything
+      // pauses.
+      await keeps.plan(from, to, await _foldersOf(project));
+      await projects.renaming(
+        projectId,
+        ProjectRenaming(name: named, waiting: false),
+      );
+      await _alone(projectId, named, () async {
+        // The agents it paused that haven't resumed yet.
+        final paused = <int>[];
+        try {
+          await _moved(project, to, named, paused);
+        } finally {
+          // Those it paused, where the project is, when it stopped
+          // before 6.
+          await pauses.resumeEach(paused);
+        }
+      });
+    } finally {
+      _running.remove(projectId);
+      await projects.renaming(projectId, null);
+    }
+    return projects.view(projectId);
+  }
+
+  /// Steps 1 to 6 of [project]'s rename to [name], its folder's new
+  /// path [to], once no other rename runs: each agent it pauses is in
+  /// [paused] until it resumes.
+  Future<void> _moved(
+    Project project,
+    String to,
+    String name,
+    List<int> paused,
+  ) async {
+    final projectId = project.id!;
+    final from = project.folder;
+    // 1 and 2. A land or a review in it ends, then every agent of it
+    // pauses; and again, for one started meanwhile, until none more runs.
+    while (true) {
+      await _untilQuiet(projectId, name, await _foldersOf(project));
+      final more = await pauses.pauseEach([
+        for (final chat in _chatsOf(projectId))
+          if (!paused.contains(chat.id)) chat.id!,
+      ]);
+      if (more.isEmpty) break;
+      paused.addAll(more);
+    }
+    // A name taken while it waited.
+    await _checkFree(from, to);
+    final plan = await keeps.plan(from, to, await _foldersOf(project));
+    final undos = Undos();
+    try {
+      // 3. The folder.
+      await moveLinked(from, to, undos);
+      // 4. What the agents keep by its path.
+      await keeps.apply(plan, undos);
+      // 5. The project, its chats, its land and its worktrees.
+      await _point(project, to, name, undos);
+    } on Object catch (error) {
+      _log('project $projectId\'s rename to $name failed: $error');
+      await undos.run(_log);
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'nothing moved: ${error is AgentException ? error.message : error}',
+      );
+    }
+    // 6. Its agents, where it is now.
+    final resuming = [...paused];
+    paused.clear();
+    final notBack = await pauses.resumeEach(resuming);
+    if (notBack.isNotEmpty) {
+      await _takeBack(projectId, to, undos, [
+        for (final chatId in resuming)
+          if (!notBack.containsKey(chatId)) chatId,
+      ], notBack);
+    }
+    _log('project $projectId rename to $name, from $from');
+  }
+
+  /// Throws [AgentException] `invalid` when [to] isn't free for [from]:
+  /// something there but a link to [from], or another project's folder.
+  Future<void> _checkFree(String from, String to) async {
+    if (!await freeFor(to, from) || await projects.holdsFolder(to)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'nothing moved: $to is there already',
+      );
+    }
+  }
+
+  /// The chats of project [projectId].
+  List<Chat> _chatsOf(int projectId) => [
+    for (final chat in agents.chats.values)
+      if (chat.projectId == projectId) chat,
+  ];
+
+  /// [project]'s folders as they are now: its own, its repository's
+  /// linked worktrees, and its chats'.
+  Future<Set<String>> _foldersOf(Project project) async => {
+    project.folder,
+    if (project.gitDir != null) ...await _worktreesOf(project.folder),
+    for (final chat in _chatsOf(project.id!)) chat.cwd,
+  };
+
+  /// Runs [moves], project [projectId]'s rename to [name] from its first
+  /// wait to its agents' resume, once no other rename's run: what each
+  /// carries in Claude's and Codex's configs and the team's settings is
+  /// read and written whole, and what it pauses and moves is read once
+  /// the one before it is done. Its view says it waits meanwhile.
+  Future<void> _alone(
+    int projectId,
+    String name,
+    Future<void> Function() moves,
+  ) async {
+    final waits = _moving > 0;
+    _moving++;
+    final before = _moves;
+    final mine = Completer<void>();
+    _moves = mine.future;
+    try {
+      if (waits) {
+        await projects.renaming(
+          projectId,
+          ProjectRenaming(name: name, waiting: true),
+        );
+        _log('project $projectId\'s rename waits for another\'s moves');
+        await before;
+        await projects.renaming(
+          projectId,
+          ProjectRenaming(name: name, waiting: false),
+        );
+      }
+      await moves();
+    } finally {
+      _moving--;
+      mine.complete();
+    }
+  }
+
+  /// Step 6 failed: [notBack] didn't resume in [to], each with why. Those
+  /// that did, [back], pause again at once, their turns ended as Pause
+  /// now ends them; then what [undos] keeps is taken back, and each
+  /// resumes where it was. When one of [back] is blocked, on an Allow?
+  /// or its own dialog, which no pause ends, or doesn't pause, the
+  /// rename stays, naming it, those it paused again resuming in [to].
+  ///
+  /// Throws [AgentException] `failed`, always.
+  Future<Never> _takeBack(
+    int projectId,
+    String to,
+    Undos undos,
+    List<int> back,
+    Map<int, String> notBack,
+  ) async {
+    final why = [
+      for (final MapEntry(:key, :value) in notBack.entries)
+        'chat $key didn\'t resume in $to: $value',
+    ].join(' · ');
+    _log('project $projectId\'s rename failed: $why');
+    final blocks = [for (final chatId in back) ?pauses.blockOf(chatId)];
+    if (blocks.isNotEmpty) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            '$why · it stays renamed: answer '
+            '${blocks.length > 1 ? 'them' : 'it'} first · '
+            '${blocks.join(' · ')}',
+      );
+    }
+    final List<int> again;
+    try {
+      again = await pauses.pauseEach(back, now: true);
+    } on AgentException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: '$why · it stays renamed: ${error.message}',
+      );
+    }
+    await undos.run(_log);
+    await pauses.resumeEach([...notBack.keys, ...again]);
+    throw AgentException(
+      kind: AgentErrorKind.failed,
+      message: 'nothing moved: $why',
+    );
+  }
+
+  /// Throws [AgentException] `invalid` for a [name] that isn't a folder's
+  /// own: empty, with `/`, `.` or `..`, or hidden.
+  static void _checkName(String name) {
+    final why = name.isEmpty
+        ? 'a project\'s name is its folder\'s, and can\'t be empty'
+        : name.contains('/') || name.contains('\x00')
+        ? 'a folder\'s name has no / in it: $name'
+        : name == '.' || name == '..'
+        ? '$name is no folder\'s name'
+        : name.startsWith('.')
+        ? 'a project\'s folder isn\'t hidden: $name'
+        : null;
+    if (why != null) {
+      throw AgentException(kind: AgentErrorKind.invalid, message: why);
+    }
+  }
+
+  /// Waits until none of the server's work runs in any of [folders],
+  /// project [projectId]'s, its view saying it waits meanwhile.
+  Future<void> _untilQuiet(
+    int projectId,
+    String name,
+    Set<String> folders,
+  ) async {
+    String? busy() => folders.where(work.busyIn).firstOrNull;
+    if (busy() == null) return;
+    await projects.renaming(
+      projectId,
+      ProjectRenaming(name: name, waiting: true),
+    );
+    _log('project $projectId\'s rename waits for the work in ${busy()}');
+    for (var folder = busy(); folder != null; folder = busy()) {
+      await work.untilIdleIn(folder);
+    }
+    await projects.renaming(
+      projectId,
+      ProjectRenaming(name: name, waiting: false),
+    );
+  }
+
+  /// Step 5: [project], its folder moved to [to], points there, named
+  /// [name], and so do its chats in it and its repository's worktrees,
+  /// each step kept in [undos].
+  Future<void> _point(
+    Project project,
+    String to,
+    String name,
+    Undos undos,
+  ) async {
+    final from = project.folder;
+    final gitDir = project.gitDir;
+    final movedGit = gitDir != null && holds(from, gitDir)
+        ? movedTo(gitDir, from, to)
+        : gitDir;
+    await projects.moved(
+      project.id!,
+      folder: to,
+      gitDir: movedGit,
+      name: name,
+    );
+    undos.add('project ${project.id}\'s folder', () async {
+      await projects.moved(
+        project.id!,
+        folder: from,
+        gitDir: gitDir,
+        name: project.name,
+      );
+    });
+    final chats = await agents.moveFolder(from, to);
+    undos.add('the chats\' folders', () async {
+      await agents.moveFolder(to, from, only: chats.toSet());
+    });
+    await _carryLand(project.name, name, undos);
+    if (gitDir != null && movedGit != null) {
+      await _repair(from, to, gitDir, movedGit, undos);
+    }
+  }
+
+  /// The team's settings' land for project [from], which they name by
+  /// the project's name, renamed [to] as text ([withProjectRenamed]), the
+  /// rest byte for byte, and kept in [undos]; nothing when they name none,
+  /// or name [to] already.
+  Future<void> _carryLand(String from, String to, Undos undos) async {
+    final path = teamSettings;
+    if (path == null) return;
+    final file = File(path);
+    if (!await file.exists()) return;
+    final renamed = withProjectRenamed(await file.readAsString(), from, to);
+    if (renamed == null) return;
+    await replaceFile(file, renamed);
+    _log('the team\'s settings land $to as they landed $from');
+    undos.add('the team\'s settings\' land for $to', () async {
+      final back = withProjectRenamed(await file.readAsString(), to, from);
+      if (back != null) await replaceFile(file, back);
+    });
+  }
+
+  /// The linked worktrees of [folder]'s repository, as git lists them.
+  Future<List<String>> _worktreesOf(String folder) async {
+    final listed = await _git(folder, ['worktree', 'list', '--porcelain']);
+    if (listed.exitCode != 0) return const [];
+    final paths = [
+      for (final line in '${listed.stdout}'.split('\n'))
+        if (line.startsWith('worktree ')) line.substring('worktree '.length),
+    ];
+    // The first is the main worktree.
+    return paths.skip(1).toList();
+  }
+
+  /// Repairs the links between the repository moved from [from] to [to],
+  /// its git directory from [gitDir] to [movedGit], and its linked
+  /// worktrees: `git worktree repair` with the new path of each that
+  /// moved with it, then the `.git` file of each outside it pointed at
+  /// [movedGit]. Each file it changes is kept as it was in [undos].
+  Future<void> _repair(
+    String from,
+    String to,
+    String gitDir,
+    String movedGit,
+    Undos undos,
+  ) async {
+    final admin = Directory('$movedGit/worktrees');
+    if (!await admin.exists()) return;
+    final inside = <String>[];
+    final outside = <String>[];
+    final before = <String, String>{};
+    await for (final entry in admin.list(followLinks: false)) {
+      if (entry is! Directory) continue;
+      final backlink = File('${entry.path}/gitdir');
+      if (!await backlink.exists()) continue;
+      final text = await backlink.readAsString();
+      final dotGit = text.trim();
+      if (!dotGit.endsWith('/.git')) continue;
+      final worktree = dotGit.substring(0, dotGit.length - '/.git'.length);
+      before[backlink.path] = text;
+      if (holds(from, worktree)) {
+        final moved = movedTo(worktree, from, to);
+        inside.add(moved);
+        final file = File('$moved/.git');
+        if (await file.exists()) before[file.path] = await file.readAsString();
+      } else {
+        outside.add(worktree);
+      }
+    }
+    undos.add('the worktrees\' links', () async {
+      for (final MapEntry(:key, :value) in before.entries) {
+        await File(key).writeAsString(value, flush: true);
+      }
+    });
+    if (inside.isNotEmpty) {
+      final repaired = await _git(to, ['worktree', 'repair', ...inside]);
+      if (repaired.exitCode != 0) {
+        throw AgentException(
+          kind: AgentErrorKind.failed,
+          message:
+              'git worktree repair failed: '
+              '${'${repaired.stderr}'.trim()}',
+        );
+      }
+    }
+    for (final worktree in outside) {
+      final file = File('$worktree/.git');
+      if (!await file.exists()) continue;
+      final text = await file.readAsString();
+      final points = RegExp(
+        r'^gitdir: (.*)$',
+        multiLine: true,
+      ).firstMatch(text);
+      final named = points?.group(1)?.trim();
+      if (named == null || !holds(gitDir, named)) continue;
+      before.putIfAbsent(file.path, () => text);
+      await file.writeAsString(
+        text.replaceFirst(named, movedTo(named, gitDir, movedGit)),
+        flush: true,
+      );
+    }
+  }
+
+  Future<ProcessResult> _git(String folder, List<String> args) =>
+      Process.run(git, ['-C', folder, ...args], environment: environment);
+}

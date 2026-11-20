@@ -213,7 +213,7 @@ void main() {
 
       test(
         'when it is brought in with high effort, '
-        'then hc runs Codex\'s recipe resuming the thread with that effort.',
+        'then hc runs Codex\'s recipe resuming the thread in its folder with that effort.',
         () async {
           await world.agents.launch(
             LaunchRequest(
@@ -234,6 +234,8 @@ void main() {
             'check_for_update_on_startup=false',
             '-c',
             'model_reasoning_effort=high',
+            '-C',
+            folder,
             'resume',
             thread,
           ]);

@@ -2170,6 +2170,7 @@ final class AgentService {
       effort: kept.effort,
       permissionMode: kept.permissionMode,
       session: session,
+      cwd: chat.cwd,
       instructions: chat.roleBody,
       token: token,
       // The quiet skill for the agent you talk to, never a member.
@@ -2879,6 +2880,7 @@ final class AgentService {
       effort: kept.launchKept ? kept.effort : _given(request.effort),
       permissionMode: kept.launchKept ? kept.permissionMode : null,
       session: session,
+      cwd: chat.cwd,
       // Its role's body as it was first launched with it (§19).
       instructions: chat.roleBody,
       token: token,
@@ -5461,6 +5463,7 @@ final class AgentService {
       effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,
       session: fresh ? null : session,
+      cwd: chat.cwd,
       instructions: chat.roleBody,
       token: token,
       quiet: chat.coordinatorChatId == null,
@@ -6087,6 +6090,47 @@ final class AgentService {
         _announce(_chats[chatId]!);
       }
     }
+  }
+
+  /// Points each chat whose folder is [from] or inside it at its place
+  /// under [to] (S129; a project's rename, its folder moved): the rows
+  /// written in one transaction, then told; [only], when given, limits it
+  /// to those chats. Returns the chats it moved.
+  Future<List<int>> moveFolder(
+    String from,
+    String to, {
+    Set<int>? only,
+  }) async {
+    await _readBoth();
+    bool inside(String folder) =>
+        folder == from || folder.startsWith(from == '/' ? '/' : '$from/');
+    final moving = [
+      for (final chat in _chats.values)
+        if (inside(chat.cwd) && (only?.contains(chat.id) ?? true))
+          chat.copyWith(cwd: '$to${chat.cwd.substring(from.length)}'),
+    ];
+    if (moving.isEmpty) return const [];
+    await withSession(
+      (db) => db.db.transaction((transaction) async {
+        for (final chat in moving) {
+          await Chat.db.updateRow(
+            db,
+            chat,
+            columns: (t) => [t.cwd],
+            transaction: transaction,
+          );
+        }
+      }),
+    );
+    // Only the folder: any other write may have changed a row meanwhile.
+    for (final chat in moving) {
+      if (_chats[chat.id] case final current?) {
+        _chats[chat.id!] = current.copyWith(cwd: chat.cwd);
+        _announce(_chats[chat.id]!);
+      }
+    }
+    _log('chats ${[for (final chat in moving) chat.id].join(', ')} run in $to');
+    return [for (final chat in moving) chat.id!];
   }
 
   /// [agentId]'s view. Throws [AgentException]: `unavailable` until hc

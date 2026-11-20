@@ -1696,6 +1696,25 @@ class EndpointProjects extends _isc.EndpointRef {
     },
   );
 
+  /// Renames project [projectId] to [name], its folder's new name in the
+  /// same parent, its agents pausing while it moves and resuming there as
+  /// they ran (S129; agents.md, Rename), and answers it as the rename
+  /// ends; [watch] tells its `renaming` meanwhile. A name that isn't a
+  /// folder's, or is taken, is refused before anything moves, and a step
+  /// that fails takes back what moved. An agent's process is refused (§20,
+  /// Only the app speaks for you).
+  _ida.Future<_ijf67sg8.ProjectView> rename(
+    int projectId,
+    String name,
+  ) => caller.callServerEndpoint<_ijf67sg8.ProjectView>(
+    'projects',
+    'rename',
+    {
+      'projectId': projectId,
+      'name': name,
+    },
+  );
+
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
   _ida.Future<List<_izorrmay.ProjectFolder>> folders() =>

@@ -10,8 +10,10 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../projects/project_palette.dart' as _icg83g0k;
+import '../projects/project_renaming.dart' as _i51mxicm;
 
 /// A project as the rail's Projects view lists it (SPEC §19; shell.md, A
 /// Projects view).
@@ -24,6 +26,7 @@ abstract class ProjectView
     required this.palette,
     this.color,
     required this.notes,
+    this.renaming,
   });
 
   factory ProjectView({
@@ -33,6 +36,7 @@ abstract class ProjectView
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required int notes,
+    _i51mxicm.ProjectRenaming? renaming,
   }) = _ProjectViewImpl;
 
   factory ProjectView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +49,11 @@ abstract class ProjectView
       ),
       color: jsonSerialization['color'] as String?,
       notes: jsonSerialization['notes'] as int,
+      renaming: jsonSerialization['renaming'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i51mxicm.ProjectRenaming>(
+              jsonSerialization['renaming'],
+            ),
     );
   }
 
@@ -63,6 +72,9 @@ abstract class ProjectView
   /// How many notes it has.
   int notes;
 
+  /// Its rename while it runs (S129); null otherwise.
+  _i51mxicm.ProjectRenaming? renaming;
+
   /// Returns a shallow copy of this [ProjectView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -73,6 +85,8 @@ abstract class ProjectView
     _icg83g0k.ProjectPalette? palette,
     String? color,
     int? notes,
+    _i51mxicm.ProjectRenaming? renaming =
+        const _UndefinedProjectView$renaming(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -84,6 +98,7 @@ abstract class ProjectView
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'notes': notes,
+      if (renaming != null) 'renaming': renaming?.toJson(),
     };
   }
 
@@ -97,6 +112,7 @@ abstract class ProjectView
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'notes': notes,
+      if (renaming != null) 'renaming': renaming?.toJsonForProtocol(),
     };
   }
 
@@ -108,6 +124,11 @@ abstract class ProjectView
 
 class _Undefined {}
 
+class _UndefinedProjectView$renaming extends _isc.UndefinedSentinel
+    implements _i51mxicm.ProjectRenaming {
+  const _UndefinedProjectView$renaming();
+}
+
 class _ProjectViewImpl extends ProjectView {
   _ProjectViewImpl({
     required int id,
@@ -116,6 +137,7 @@ class _ProjectViewImpl extends ProjectView {
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required int notes,
+    _i51mxicm.ProjectRenaming? renaming,
   }) : super._(
          id: id,
          name: name,
@@ -123,6 +145,7 @@ class _ProjectViewImpl extends ProjectView {
          palette: palette,
          color: color,
          notes: notes,
+         renaming: renaming,
        );
 
   /// Returns a shallow copy of this [ProjectView]
@@ -136,6 +159,8 @@ class _ProjectViewImpl extends ProjectView {
     _icg83g0k.ProjectPalette? palette,
     Object? color = _Undefined,
     int? notes,
+    _i51mxicm.ProjectRenaming? renaming =
+        const _UndefinedProjectView$renaming(),
   }) {
     return ProjectView(
       id: id ?? this.id,
@@ -144,6 +169,9 @@ class _ProjectViewImpl extends ProjectView {
       palette: palette ?? this.palette,
       color: color is String? ? color : this.color,
       notes: notes ?? this.notes,
+      renaming: renaming is _isc.UndefinedSentinel
+          ? this.renaming?.copyWith()
+          : renaming,
     );
   }
 }

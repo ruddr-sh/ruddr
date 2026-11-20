@@ -35,6 +35,8 @@ import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/github/github_client.dart';
 import 'src/languages/languages.dart';
+import 'src/projects/agent_keeps.dart';
+import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/hc/gateway.dart';
 import 'src/hc/socket_path.dart';
@@ -432,6 +434,21 @@ Future<Serverpod> run(List<String> args) async {
     compactor: compactor,
     team: team,
     logLine: (message) => stderr.writeln('pause: $message'),
+  );
+  // A project's rename (S129): its folder, what its agents keep by its
+  // path as they find it themselves, and its agents with it.
+  RuddrServices.renames = ProjectRenames(
+    projects: projects,
+    agents: agents,
+    pauses: pauses,
+    keeps: AgentKeeps.of(
+      environment,
+      home,
+      log: (message) => stderr.writeln('projects: $message'),
+    ),
+    // The team's settings name each project's land by its name (S80).
+    teamSettings: units.settings.path,
+    log: (message) => stderr.writeln('projects: $message'),
   );
   // Delete: each service forgets the chat (S101).
   RuddrServices.deletes = ChatDeletes(

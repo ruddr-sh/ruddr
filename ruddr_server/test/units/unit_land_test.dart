@@ -359,6 +359,80 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, checked by a command that waits for a gate, and S80 passed in round 1,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String scripts;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            scripts = await scratchFolder('land');
+            final gate = await Process.run('mkfifo', ['$scripts/gate']);
+            if (gate.exitCode != 0) throw StateError('${gate.stderr}');
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    check: touch $scripts/started; read go < $scripts/gate
+''');
+            await world.inReview(
+              coordinator,
+              implementer,
+              reviewer,
+              'S80',
+              round: 1,
+            );
+            await world.units.pass(reviewer.token, 'S80');
+            repository = world.repositoryOf(coordinator);
+          });
+
+          group(
+            'when you land it, and its check ends once it has waited at the gate,',
+            () {
+              late List<bool> busy;
+
+              setUpAll(() async {
+                final work = world.units.worktrees.work;
+                busy = [work.busyIn(repository)];
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80\'s line');
+                await until(
+                  () => File('$scripts/started').existsSync(),
+                  within: const Duration(seconds: 30),
+                );
+                busy.add(work.busyIn(repository));
+                await File('$scripts/gate').writeAsString('go\n');
+                await world.units.lands;
+                busy.add(work.busyIn(repository));
+              });
+
+              test(
+                'then the server\'s work in its repository holds the land while its check waits, and none before or after it, so a rename of its project waits for it.',
+                () {
+                  expect(busy, [false, true, false]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, pushed to its remote, with an after-land script that prints "the build broke" and fails with exit 2, S80 passed in round 1, and S81 queued for server-implementer to start after S80\'s land,',
         () {
           late UnitWorld world;

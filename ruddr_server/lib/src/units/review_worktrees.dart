@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../projects/folder_work.dart';
+
 /// What git said when a unit's patches didn't apply, or its worktree
 /// couldn't be made.
 final class ReviewWorktreeException implements Exception {
@@ -21,7 +23,8 @@ final class ReviewWorktreeException implements Exception {
 /// land's worktree, `land-<units>`, is made the same way at its branch's
 /// tip, the patches applied to its index too (S80).
 final class ReviewWorktrees {
-  ReviewWorktrees({this.git = 'git', this.environment});
+  ReviewWorktrees({this.git = 'git', this.environment, FolderWork? work})
+    : work = work ?? FolderWork.server;
 
   /// The git to run.
   final String git;
@@ -29,6 +32,10 @@ final class ReviewWorktrees {
   /// What git's environment adds to the server's, such as a test's
   /// scratch configuration.
   final Map<String, String>? environment;
+
+  /// Where its git work is counted, by the folder it's asked in, which a
+  /// project's rename waits on (S129).
+  final FolderWork work;
 
   /// Git's work, one at a time.
   Future<void> _last = Future.value();
@@ -54,7 +61,7 @@ final class ReviewWorktrees {
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
-  }) => _locked(() async {
+  }) => _locked(cwd, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
       final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
@@ -84,7 +91,7 @@ final class ReviewWorktrees {
     String cwd,
     String unit,
     List<String> patches,
-  ) => _locked(() async {
+  ) => _locked(cwd, () async {
     final head = await headOf(cwd);
     final path = await _prepare(
       cwd,
@@ -107,6 +114,7 @@ final class ReviewWorktrees {
     String at,
     List<String> patches,
   ) => _locked(
+    cwd,
     () => _prepare(cwd, 'land-${name.toLowerCase()}', at, patches, index: true),
   );
 
@@ -116,11 +124,11 @@ final class ReviewWorktrees {
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<String> prepareAt(String cwd, String name, String at) =>
-      _locked(() => _prepare(cwd, name, at, const []));
+      _locked(cwd, () => _prepare(cwd, name, at, const []));
 
   /// Removes land [name]'s worktree of [cwd]'s repository, if any.
   Future<void> removeLand(String cwd, String name) =>
-      _locked(() => _remove(cwd, 'land-${name.toLowerCase()}'));
+      _locked(cwd, () => _remove(cwd, 'land-${name.toLowerCase()}'));
 
   /// The worktree [name] of [cwd]'s repository, made or reset detached at
   /// [at], with [patches] applied in order, to its index too with [index].
@@ -179,7 +187,7 @@ final class ReviewWorktrees {
 
   /// Removes unit [unit]'s review worktree of [cwd]'s repository, if any.
   Future<void> remove(String cwd, String unit) =>
-      _locked(() => _remove(cwd, 'review-${unit.toLowerCase()}'));
+      _locked(cwd, () => _remove(cwd, 'review-${unit.toLowerCase()}'));
 
   Future<void> _remove(String cwd, String name) async {
     final String repository;
@@ -223,11 +231,14 @@ final class ReviewWorktrees {
     );
   }
 
-  Future<T> _locked<T>(Future<T> Function() work) {
-    final done = _last.then((_) => work());
-    _last = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
+  /// [run], once git's work before it ended, counted in [cwd] from the
+  /// call on.
+  Future<T> _locked<T>(String cwd, Future<T> Function() run) =>
+      work.run(cwd, () {
+        final done = _last.then((_) => run());
+        _last = done.then<void>((_) {}, onError: (Object _) {});
+        return done;
+      });
 
   Future<ProcessResult> _git(
     String cwd,

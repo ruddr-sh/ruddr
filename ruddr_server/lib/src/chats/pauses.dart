@@ -146,7 +146,7 @@ final class Pauses {
       for (final chat in agents.chats.values)
         if (_isLive(chat.id!)) chat.id!,
     ];
-    final blocks = [for (final chatId in running) ?_blockOf(chatId)];
+    final blocks = [for (final chatId in running) ?blockOf(chatId)];
     if (blocks.isNotEmpty) {
       throw AgentException(
         kind: AgentErrorKind.blocked,
@@ -162,10 +162,110 @@ final class Pauses {
     }
   }
 
+  /// Pauses the running agents of [chatIds] (S129: a project's rename), all
+  /// at once, each as [pause] pauses one, after its turn's end, or with
+  /// [now] at once, its turn interrupted as Pause now interrupts it,
+  /// and completes once each is paused. Returns each of [chatIds] that's
+  /// paused then and wasn't before: those it paused, and a member its
+  /// coordinator's pause paused with it, as one whose launch hc answered
+  /// only meanwhile. Pause all's mark holds none of them: Resume all
+  /// leaves them, and a restart finishes a pause under way and resumes
+  /// none.
+  ///
+  /// Throws [AgentException]: `blocked` while one of them is blocked, as
+  /// [pauseAll] names it, nothing paused; `stopped`, naming each, when one
+  /// didn't pause, as one that reported no session, or ended, once the
+  /// others' pauses ended and those it paused resumed (resumeEach).
+  Future<List<int>> pauseEach(
+    Iterable<int> chatIds, {
+    bool now = false,
+  }) async {
+    await agents.untilRead();
+    final asked = chatIds.toList();
+    final pausedBefore = {
+      for (final chatId in asked)
+        if (agents.chat(chatId)?.pausedAt != null) chatId,
+    };
+    final running = [
+      for (final chatId in asked)
+        if (_isLive(chatId)) chatId,
+    ];
+    final blocks = [for (final chatId in running) ?blockOf(chatId)];
+    if (blocks.isNotEmpty) {
+      throw AgentException(
+        kind: AgentErrorKind.blocked,
+        message:
+            'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
+            'first · ${blocks.join(' · ')}',
+      );
+    }
+    final errors = <int, String>{};
+    await Future.wait([
+      for (final chatId in running)
+        pause(chatId, now: now).catchError((Object error) {
+          errors[chatId] = error is AgentException ? error.message : '$error';
+        }),
+    ]);
+    final paused = [
+      for (final chatId in asked)
+        if (!pausedBefore.contains(chatId) &&
+            agents.chat(chatId)?.pausedAt != null)
+          chatId,
+    ];
+    final failed = [
+      for (final chatId in running)
+        if (!paused.contains(chatId))
+          'chat $chatId didn\'t pause'
+              '${errors[chatId] == null ? '' : ': ${errors[chatId]}'}',
+    ];
+    if (failed.isEmpty) return paused;
+    await resumeEach(paused);
+    throw AgentException(
+      kind: AgentErrorKind.stopped,
+      message: failed.join(' · '),
+    );
+  }
+
+  /// Resumes each of [chatIds] that's paused, as [AgentService.resume]
+  /// does, with its session in its folder, a coordinator before its
+  /// members (S129). Completes once each resume ended, with each chat
+  /// that didn't resume and why: one that can't is logged, and stays
+  /// paused.
+  Future<Map<int, String>> resumeEach(List<int> chatIds) async {
+    final failed = <int, String>{};
+    Future<void> back(int chatId) async {
+      if (_going[chatId] case final going?) {
+        await going.then<void>((_) {}, onError: (Object _) {});
+      }
+      if (agents.chat(chatId)?.pausedAt == null) return;
+      try {
+        await agents.resume(chatId);
+      } on Object catch (error) {
+        _logLine('could not resume chat $chatId: $error');
+        failed[chatId] = error is AgentException ? error.message : '$error';
+      }
+    }
+
+    final leads = [
+      for (final chatId in chatIds)
+        if (!chatIds.contains(agents.chat(chatId)?.coordinatorChatId)) chatId,
+    ];
+    await Future.wait([
+      for (final lead in leads)
+        back(lead).then(
+          (_) => Future.wait([
+            for (final chatId in chatIds)
+              if (agents.chat(chatId)?.coordinatorChatId == lead) back(chatId),
+          ]),
+        ),
+    ]);
+    return failed;
+  }
+
   /// What blocks [chatId]'s agent from pausing, as Pause all names it, or
   /// null: an Allow?, whoever has it, or hc's word that it's blocked, on
   /// its own dialog. Either holds its turn, and refuses its keys.
-  String? _blockOf(int chatId) {
+  String? blockOf(int chatId) {
     final agent = agents.agentOf(chatId);
     if (agent == null) return null;
     if (agent.pendingApprovals.firstOrNull case final ask?) {

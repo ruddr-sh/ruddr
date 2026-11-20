@@ -479,13 +479,15 @@ void main() {
               });
 
               test(
-                'then its agent comes back on its thread, with plugins and image_generation off.',
+                'then its agent comes back on its thread in its folder, with plugins and image_generation off.',
                 () {
-                  expect(resumed.sublist(resumed.length - 6), [
+                  expect(resumed.sublist(resumed.length - 8), [
                     '-c',
                     'features.plugins=false',
                     '-c',
                     'features.image_generation=false',
+                    '-C',
+                    world.chatOf(old.chatId).cwd,
                     'resume',
                     's124-lean',
                   ]);

@@ -1,0 +1,346 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/agent_keeps.dart';
+import 'package:ruddr_server/src/projects/folder_work.dart';
+import 'package:ruddr_server/src/projects/project_renames.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:serverpod/serverpod.dart' show Session;
+import 'package:test/test.dart';
+
+import '../../chats/support/chat_world.dart' show scratchGit;
+import '../../chats/support/compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply,
+        codexTurnEnd;
+import '../../chats/support/pause_world.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show tokenOf;
+import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
+
+/// A project to rename, as `run` wires a rename (S129; agents.md,
+/// Rename): its folder a git repository with one commit, in a scratch
+/// parent of its own on one file system with the rest; Claude's home, its
+/// config and its temporary folder, and Codex's home, in scratch folders
+/// there, none of yours; a pause world whose chats join their folders'
+/// projects, its fake core loading a resumed session from those homes; and
+/// the renames, which count the server's work in a folder ([work]) of
+/// their own. Stopped after the test or group that started it.
+final class RenameWorld {
+  RenameWorld._(
+    this.chats,
+    this.projects,
+    this.renames,
+    this.work,
+    this.parent,
+    this.folder,
+    this.projectId,
+    this.claudeHome,
+    this.claudeConfig,
+    this.claudeTemp,
+    this.codexHome,
+    this.teamSettings,
+    this.events,
+  );
+
+  /// Starts the services, with project [name] made of its folder, `name`
+  /// in the scratch parent, before any chat runs there; [roles] are the
+  /// roles a team starts members in, and [sessionWithin] how long after
+  /// its terminal started an agent may report its session.
+  static Future<RenameWorld> start(
+    TestSessionBuilder builder, {
+    required String name,
+    Roles? roles,
+    Duration sessionWithin = const Duration(minutes: 1),
+  }) async {
+    final scratch = await Directory('/dev/shm').createTemp('rename.');
+    addTearDown(() => scratch.delete(recursive: true));
+    final root = await scratch.resolveSymbolicLinks();
+    final parent = '$root/work';
+    final folder = '$parent/$name';
+    await Directory(folder).create(recursive: true);
+    await git(folder, ['init', '-q']);
+    await git(folder, ['commit', '-q', '--allow-empty', '-m', 'One']);
+    final claudeHome = '$root/claude';
+    final claudeConfig = '$root/claude.json';
+    final claudeTemp = '$root/tmp/claude-1000';
+    final codexHome = '$root/codex';
+    final teamSettings = '$root/team.yaml';
+    for (final made in [claudeHome, claudeTemp, codexHome]) {
+      await Directory(made).create(recursive: true);
+    }
+    Future<T> withSession<T>(Future<T> Function(Session) action) =>
+        action(builder.build());
+    final projects = ProjectService(
+      withSession: withSession,
+      environment: scratchGit,
+    );
+    await projects.start();
+    final made = await projects.make(folder, name: name);
+    final outside = OutsideSessions(
+      claudeHome: claudeHome,
+      codexHome: codexHome,
+    );
+    final chats = await PauseWorld.start(
+      builder,
+      projects: projects,
+      outside: outside,
+      roles: roles,
+      sessionWithin: sessionWithin,
+    );
+    chats.terminals.outside = outside;
+    final work = FolderWork();
+    final renames = ProjectRenames(
+      projects: projects,
+      agents: chats.agents,
+      pauses: chats.pauses,
+      keeps: AgentKeeps(
+        claudeHome: claudeHome,
+        claudeConfig: claudeConfig,
+        claudeTemp: claudeTemp,
+        codexHome: codexHome,
+        log: chats.logLines.add,
+      ),
+      work: work,
+      teamSettings: teamSettings,
+      environment: scratchGit,
+      log: chats.logLines.add,
+    );
+    final events = <ProjectEvent>[];
+    final told = projects.watch().listen(events.add);
+    addTearDown(told.cancel);
+    return RenameWorld._(
+      chats,
+      projects,
+      renames,
+      work,
+      parent,
+      folder,
+      made.id,
+      claudeHome,
+      claudeConfig,
+      claudeTemp,
+      codexHome,
+      teamSettings,
+      events,
+    );
+  }
+
+  final PauseWorld chats;
+  final ProjectService projects;
+  final ProjectRenames renames;
+
+  /// The server's work in the folders, which a rename waits for.
+  final FolderWork work;
+
+  /// The project's folder's parent, and the project's folder.
+  final String parent;
+  final String folder;
+
+  final int projectId;
+
+  /// Claude's home, its config and its temporary folder, `claude-<uid>`.
+  final String claudeHome;
+  final String claudeConfig;
+  final String claudeTemp;
+
+  /// Codex's home.
+  final String codexHome;
+
+  /// The team's settings, `team.yaml`, which no world writes: a test
+  /// that needs them does.
+  final String teamSettings;
+
+  /// What the projects' stream told, from the world's start.
+  final List<ProjectEvent> events;
+
+  /// Claude's folder for [path], under its home's `projects/`.
+  String claudeFolderOf(String path) =>
+      '$claudeHome/projects/${OutsideSessions.claudeProjectOf(path)}';
+
+  /// Claude's folder of scratchpads for [path], under its temporary
+  /// folder.
+  String scratchpadsOf(String path) =>
+      '$claudeTemp/${OutsideSessions.claudeProjectOf(path)}';
+
+  /// Launches Claude in [cwd], the project's folder unless given, on
+  /// [model] at [effort], reporting [session], its transcript in Claude's
+  /// folder for [cwd] with one turn that ended, hc saying it's idle once
+  /// its row read that turn's end. Returns its agent.
+  Future<AgentView> claude({
+    required String session,
+    required String model,
+    required String effort,
+    String? cwd,
+  }) async {
+    final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+    final place = cwd ?? folder;
+    return _launch(
+      AgentKind.claude,
+      cwd: place,
+      model: model,
+      effort: effort,
+      session: session,
+      path: '${claudeFolderOf(place)}/$session.jsonl',
+      lines: [
+        claudeReply(
+          'reply-$session',
+          'Ready.',
+          at,
+          tokens: 40000,
+          model: model,
+        ),
+        claudeTurnEnd('end-$session', at),
+      ],
+    );
+  }
+
+  /// Launches Codex in the project's folder on [model] at [effort],
+  /// reporting thread [session], its rollout in Codex's home with one turn
+  /// that ended, hc saying it's idle once its row read that turn's end.
+  /// Returns its agent.
+  Future<AgentView> codex({
+    required String session,
+    required String model,
+    required String effort,
+  }) async {
+    final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+    return _launch(
+      AgentKind.codex,
+      cwd: folder,
+      model: model,
+      effort: effort,
+      session: session,
+      path:
+          '$codexHome/sessions/2026/11/19/'
+          'rollout-2026-11-19T10-00-00-$session.jsonl',
+      lines: [
+        codexPrompt('prompt-$session', 'Ready?', at),
+        codexReply('reply-$session', 'Ready.', at),
+        codexTurnEnd(at),
+      ],
+    );
+  }
+
+  Future<AgentView> _launch(
+    AgentKind kind, {
+    required String cwd,
+    required String model,
+    required String effort,
+    required String session,
+    required String path,
+    required List<String> lines,
+  }) async {
+    final agent = await chats.agents.launch(
+      LaunchRequest(kind: kind, cwd: cwd, model: model, effort: effort),
+    );
+    await until(
+      () => chats.agents.agents.containsKey(agent.id),
+    );
+    await File(path).parent.create(recursive: true);
+    await writeLines(path, lines);
+    await chats.labelSession(agent.id, sessionId: session, path: path);
+    await until(
+      () => chats.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
+    );
+    await chats.status(agent.id, 'idle');
+    return agent;
+  }
+
+  /// Starts [coordinator]'s member in [role], in its folder, or in the
+  /// worktree of branch [worktree] beside its repository, its task
+  /// [task] typed in and in its transcript, in Claude's folder for it,
+  /// its turn ended, reporting [session], idle. Returns its agent.
+  Future<AgentView> member(
+    AgentView coordinator, {
+    required String role,
+    required String task,
+    required String session,
+    String? worktree,
+  }) async {
+    final name = await chats.team.start(
+      tokenOf(chats.core, coordinator.chatId),
+      role: role,
+      task: task,
+      worktree: worktree,
+    );
+    final chat = chats.agents.chats.values.singleWhere(
+      (chat) =>
+          chat.coordinatorChatId == coordinator.chatId &&
+          chat.memberName == name,
+    );
+    await until(() => chats.agentOf(chat.id!) != null);
+    final member = chats.agentOf(chat.id!)!;
+    await chats.status(member.id, 'idle');
+    await until(() => chats.agents.waitingCount(chat.id!) == 0);
+    final path = '${claudeFolderOf(chat.cwd)}/$session.jsonl';
+    await File(path).parent.create(recursive: true);
+    await writeLines(path, []);
+    await chats.labelSession(member.id, sessionId: session, path: path);
+    final at = DateTime.now().toUtc();
+    await appendLines(path, [
+      claudePrompt('task-$session', task, at),
+      claudeReply('reply-$session', 'Done.', at, tokens: 40000),
+      claudeTurnEnd('end-$session', at),
+    ]);
+    await until(() => chats.list.rowOf(chat.id!)?.lastTurnEndedAt == at);
+    await until(() => chats.agents.heldOf(chat.id!).isEmpty);
+    return member;
+  }
+
+  /// The `terminal.run` calls hc was asked for [chatIds]' chats, in
+  /// order: each one's chat and the terminal it runs under.
+  List<(int, String?)> runsUnder(Set<int> chatIds) => [
+    for (final (method, params) in chats.core.calls)
+      if (method == 'terminal.run' &&
+          chatIds.contains(
+            int.tryParse('${(params['labels'] as Map?)?['ruddr.chat']}'),
+          ))
+        (
+          int.parse('${(params['labels'] as Map)['ruddr.chat']}'),
+          params['parent'] as String?,
+        ),
+  ];
+
+  /// The folders hc was asked to run [chatId]'s agents in, in order.
+  List<String> foldersRunFor(int chatId) => [
+    for (final (method, params) in chats.core.calls)
+      if (method == 'terminal.run' &&
+          (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+        params['cwd']! as String,
+  ];
+
+  /// The value after [flag] in [argv], or null.
+  static String? valueAfter(List<String> argv, String flag) {
+    final at = argv.indexOf(flag);
+    return at < 0 || at + 1 >= argv.length ? null : argv[at + 1];
+  }
+
+  /// What git printed for [args] in [folder], trimmed, under a scratch
+  /// configuration; throws when it fails.
+  static Future<String> git(String folder, List<String> args) async {
+    final ran = await Process.run(
+      'git',
+      ['-C', folder, ...args],
+      environment: {
+        ...scratchGit,
+        'GIT_AUTHOR_NAME': 'Test',
+        'GIT_AUTHOR_EMAIL': 'test@example.com',
+        'GIT_COMMITTER_NAME': 'Test',
+        'GIT_COMMITTER_EMAIL': 'test@example.com',
+      },
+    );
+    if (ran.exitCode != 0) {
+      throw StateError('git ${args.join(' ')} in $folder: ${ran.stderr}');
+    }
+    return '${ran.stdout}'.trim();
+  }
+}

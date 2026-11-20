@@ -58,4 +58,59 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'Given Codex resuming a thread in the folder /work/ruddlet, '
+    'when its recipe is built, '
+    'then argv names that folder with -C before the resume, so Codex runs there and not where the thread was recorded (S129).',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        session: session,
+        cwd: '/work/ruddlet',
+      );
+
+      expect(recipe.argv.sublist(7), [
+        '-C',
+        '/work/ruddlet',
+        'resume',
+        session,
+      ]);
+    },
+  );
+
+  test(
+    'Given Codex starting a new thread in the folder /work/ruddlet, '
+    'when its recipe is built, '
+    'then argv has no -C: hc starts it there.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 3,
+        hooksDirectory: '/srv/ruddr/hooks',
+        cwd: '/work/ruddlet',
+      );
+
+      expect(recipe.argv.contains('-C'), isFalse);
+    },
+  );
+
+  test(
+    'Given Claude resuming a session in the folder /work/ruddlet, '
+    'when its recipe is built, '
+    'then argv has no -C, Claude resuming in hc\'s folder.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        session: session,
+        cwd: '/work/ruddlet',
+      );
+
+      expect(recipe.argv.contains('-C'), isFalse);
+    },
+  );
 }

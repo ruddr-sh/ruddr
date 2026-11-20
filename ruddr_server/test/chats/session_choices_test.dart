@@ -307,7 +307,7 @@ void main() {
 
           test(
             'when you resume it, '
-            'then hc runs Codex on gpt-6-luna at high, on on-request, on its thread.',
+            'then hc runs Codex on gpt-6-luna at high, on on-request, on its thread in its folder.',
             () async {
               await world.agents.resume(agent.chatId);
               final argv = world.runsOf(agent.chatId).last;
@@ -319,6 +319,8 @@ void main() {
                 'model_reasoning_effort=high',
                 '-a',
                 'on-request',
+                '-C',
+                world.chatOf(agent.chatId).cwd,
                 'resume',
                 'c-codex',
               ]);

@@ -76,6 +76,38 @@ void main() {
     },
   );
 
+  test(
+    'Given a folder with an accented letter and an emoji, '
+    'when Claude\'s directory for it is named, '
+    'then each of their UTF-16 units is a dash.',
+    () {
+      expect(
+        OutsideSessions.claudeProjectOf('/home/me/café/🙂'),
+        '-home-me-caf----',
+      );
+    },
+  );
+
+  test(
+    'Given a folder 213 characters long, sixteen deep-folder folders deep, '
+    'when Claude\'s directory for it is named, '
+    'then it is its first 200 as dashes and letters, a dash and its hash in base 36, as Claude 2.1.328 names it.',
+    () {
+      expect(
+        OutsideSessions.claudeProjectOf(
+          '/home/me/projects/deep-folder/deep-folder/deep-folder/'
+          'deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/'
+          'deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/'
+          'deep-folder/deep-folder/deep-folder/app',
+        ),
+        '-home-me-projects-deep-folder-deep-folder-deep-folder-deep-folder-'
+        'deep-folder-deep-folder-deep-folder-deep-folder-deep-folder-'
+        'deep-folder-deep-folder-deep-folder-deep-folder-deep-folder-'
+        'deep-folder-de-8lv1i6',
+      );
+    },
+  );
+
   group('Given three Claude sessions of a folder, written at three times,', () {
     late OutsideHomes homes;
     late String folder;

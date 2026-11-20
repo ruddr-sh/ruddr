@@ -134,6 +134,7 @@ import 'projects/project_event.dart' as _iei4gihb;
 import 'projects/project_event_kind.dart' as _isay0ulr;
 import 'projects/project_folder.dart' as _iv2p20wl;
 import 'projects/project_palette.dart' as _iwd98cku;
+import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
 import 'reviews/review_change.dart' as _ilnq2her;
 import 'reviews/review_code.dart' as _ioo9tun8;
@@ -296,6 +297,7 @@ export 'projects/project_event.dart';
 export 'projects/project_event_kind.dart';
 export 'projects/project_folder.dart';
 export 'projects/project_palette.dart';
+export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
 export 'reviews/review_change.dart';
 export 'reviews/review_code.dart';
@@ -473,6 +475,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isay0ulr.ProjectEventKind>,
           _isc.getType<_iv2p20wl.ProjectFolder>,
           _isc.getType<_iwd98cku.ProjectPalette>,
+          _isc.getType<_i4z6w5vh.ProjectRenaming>,
           _isc.getType<_i9095ikn.ProjectView>,
           _isc.getType<_ilnq2her.ReviewChange>,
           _isc.getType<_ioo9tun8.ReviewCode>,
@@ -635,6 +638,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_isay0ulr.ProjectEventKind?>,
           _isc.getType<_iv2p20wl.ProjectFolder?>,
           _isc.getType<_iwd98cku.ProjectPalette?>,
+          _isc.getType<_i4z6w5vh.ProjectRenaming?>,
           _isc.getType<_i9095ikn.ProjectView?>,
           _isc.getType<_ilnq2her.ReviewChange?>,
           _isc.getType<_ioo9tun8.ReviewCode?>,
@@ -876,6 +880,7 @@ class Protocol extends _isc.SerializationManager
           'ProjectEventKind',
           'ProjectFolder',
           'ProjectPalette',
+          'ProjectRenaming',
           'ProjectView',
           'ReviewChange',
           'ReviewCode',
@@ -1262,6 +1267,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iwd98cku.ProjectPalette) {
       return _iwd98cku.ProjectPalette.fromJson(data) as T;
+    }
+    if (t == _i4z6w5vh.ProjectRenaming) {
+      return _i4z6w5vh.ProjectRenaming.fromJson(data) as T;
     }
     if (t == _i9095ikn.ProjectView) {
       return _i9095ikn.ProjectView.fromJson(data) as T;
@@ -1789,6 +1797,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iwd98cku.ProjectPalette?>()) {
       return (data != null ? _iwd98cku.ProjectPalette.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i4z6w5vh.ProjectRenaming?>()) {
+      return (data != null ? _i4z6w5vh.ProjectRenaming.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i9095ikn.ProjectView?>()) {
@@ -2583,6 +2595,7 @@ class Protocol extends _isc.SerializationManager
       _isay0ulr.ProjectEventKind => 'ProjectEventKind',
       _iv2p20wl.ProjectFolder => 'ProjectFolder',
       _iwd98cku.ProjectPalette => 'ProjectPalette',
+      _i4z6w5vh.ProjectRenaming => 'ProjectRenaming',
       _i9095ikn.ProjectView => 'ProjectView',
       _ilnq2her.ReviewChange => 'ReviewChange',
       _ioo9tun8.ReviewCode => 'ReviewCode',
@@ -2858,6 +2871,8 @@ class Protocol extends _isc.SerializationManager
         return 'ProjectFolder';
       case _iwd98cku.ProjectPalette():
         return 'ProjectPalette';
+      case _i4z6w5vh.ProjectRenaming():
+        return 'ProjectRenaming';
       case _i9095ikn.ProjectView():
         return 'ProjectView';
       case _ilnq2her.ReviewChange():
@@ -3290,6 +3305,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ProjectPalette') {
       return deserialize<_iwd98cku.ProjectPalette>(data['data']);
+    }
+    if (dataClassName == 'ProjectRenaming') {
+      return deserialize<_i4z6w5vh.ProjectRenaming>(data['data']);
     }
     if (dataClassName == 'ProjectView') {
       return deserialize<_i9095ikn.ProjectView>(data['data']);

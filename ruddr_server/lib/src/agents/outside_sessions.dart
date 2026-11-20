@@ -65,10 +65,33 @@ final class OutsideSessions {
   );
 
   /// The directory Claude keeps [folder]'s sessions in, under its
-  /// `projects/`: the folder with every character but an ASCII letter or
-  /// digit as `-`, as the directories' names show.
-  static String claudeProjectOf(String folder) =>
-      folder.replaceAll(RegExp('[^A-Za-z0-9]'), '-');
+  /// `projects/`, and its scratchpads under its temporary folder: the
+  /// folder with every UTF-16 unit but an ASCII letter or digit as `-`;
+  /// past [claudeKeyLength] of them, its first [claudeKeyLength] and `-`,
+  /// then its hash in base 36, as Claude 2.1.328 names them (S129: a
+  /// string's 32-bit hash, `h * 31 + unit` on each, its absolute value).
+  static String claudeProjectOf(String folder) {
+    final units = [
+      for (final unit in folder.codeUnits)
+        _isAsciiLetterOrDigit(unit) ? unit : 0x2d,
+    ];
+    if (units.length <= claudeKeyLength) return String.fromCharCodes(units);
+    var hash = 0;
+    for (final unit in folder.codeUnits) {
+      hash = (hash * 31 + unit).toSigned(32);
+    }
+    return '${String.fromCharCodes(units.take(claudeKeyLength))}-'
+        '${hash.abs().toRadixString(36)}';
+  }
+
+  /// How long a folder's name in Claude's `projects/` grows before its
+  /// end is its hash.
+  static const claudeKeyLength = 200;
+
+  static bool _isAsciiLetterOrDigit(int unit) =>
+      (unit >= 0x30 && unit <= 0x39) ||
+      (unit >= 0x41 && unit <= 0x5a) ||
+      (unit >= 0x61 && unit <= 0x7a);
 
   /// [folder]'s sessions of [kind] that [held] doesn't name, the most
   /// recently written first, at most [limit]. For Claude, each says whether

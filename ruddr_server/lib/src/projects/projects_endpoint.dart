@@ -51,6 +51,22 @@ class ProjectsEndpoint extends Endpoint {
     return RuddrServices.projects.setColor(projectId, color);
   }
 
+  /// Renames project [projectId] to [name], its folder's new name in the
+  /// same parent, its agents pausing while it moves and resuming there as
+  /// they ran (S129; agents.md, Rename), and answers it as the rename
+  /// ends; [watch] tells its `renaming` meanwhile. A name that isn't a
+  /// folder's, or is taken, is refused before anything moves, and a step
+  /// that fails takes back what moved. An agent's process is refused (§20,
+  /// Only the app speaks for you).
+  Future<ProjectView> rename(
+    Session session,
+    int projectId,
+    String name,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.renames.rename(projectId, name);
+  }
+
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
   Future<List<ProjectFolder>> folders(Session session) =>

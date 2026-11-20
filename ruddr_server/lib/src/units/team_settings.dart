@@ -280,6 +280,46 @@ TeamWorkflow parseTeamWorkflow(String text) {
   );
 }
 
+/// [text], a team.yaml ([TeamSettings]), with project [from]'s key under
+/// `projects:` renamed [to] (S129; agents.md, Rename): that key's text
+/// alone, the rest byte for byte, so its land holds under its new name.
+/// Null when there's nothing to rename: no project [from], one named [to]
+/// already, or text that isn't YAML or holds no `projects:` map.
+String? withProjectRenamed(String text, String from, String to) {
+  final Object? document;
+  try {
+    document = loadYaml(text);
+  } on YamlException {
+    return null;
+  }
+  if (document is! YamlMap) return null;
+  final projects = document.nodes['projects'];
+  if (projects is! YamlMap) return null;
+  YamlNode? key;
+  for (final each in projects.nodes.keys) {
+    if (each is! YamlNode) continue;
+    if (each.value == to) return null;
+    if (each.value == from) key = each;
+  }
+  if (key == null) return null;
+  return text.replaceRange(
+    key.span.start.offset,
+    key.span.end.offset,
+    _yamlKey(to),
+  );
+}
+
+/// [name] as a YAML key: plain when it's letters, digits, `_`, `.` and `-`
+/// that YAML reads back as itself, as `herdlet`, though not `true` or
+/// `1.5`; else double-quoted.
+String _yamlKey(String name) {
+  if (RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$').hasMatch(name) &&
+      loadYaml(name) == name) {
+    return name;
+  }
+  return '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+}
+
 ProjectLand _project(YamlNode node, String name) {
   final fields = _map(node, 'project $name');
   _known(fields, const {'branch', 'push', 'guard', 'check', 'after'});

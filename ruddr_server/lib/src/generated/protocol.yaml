@@ -107,6 +107,7 @@ projects:
   - watch:
   - make:
   - setColor:
+  - rename:
   - folders:
   - complete:
 reviews:

@@ -11,3 +11,5 @@ fields:
   color: String?
   ### How many notes it has.
   notes: int
+  ### Its rename while it runs (S129); null otherwise.
+  renaming: ProjectRenaming?

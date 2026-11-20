@@ -193,6 +193,8 @@ void main() {
                 'check_for_update_on_startup=false',
                 '-c',
                 'developer_instructions="You coordinate this chat."',
+                '-C',
+                folder,
                 'resume',
                 thread,
               ]);

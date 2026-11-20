@@ -1099,16 +1099,21 @@ final class Units implements OwedLines {
       ?land.check,
       ?check,
     ].where((each) => each.trim().isNotEmpty).toList();
-    final done = _lands.then(
-      (_) => _landRun(
-        teamId,
-        cwd,
-        project,
-        land,
-        units,
-        patches,
-        message: message.trim(),
-        checks: command,
+    // Counted in its folder from here to its end, which a rename of its
+    // project waits for (S129).
+    final done = worktrees.work.run(
+      cwd,
+      () => _lands.then(
+        (_) => _landRun(
+          teamId,
+          cwd,
+          project,
+          land,
+          units,
+          patches,
+          message: message.trim(),
+          checks: command,
+        ),
       ),
     );
     _lands = done.then<void>((_) {}, onError: (Object _) {});

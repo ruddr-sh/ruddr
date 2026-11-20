@@ -36,7 +36,10 @@ final class LaunchRecipe {
   /// features, each a `-c features.<name>=false`. That is what Codex's
   /// `--disable` sets, but a name Codex doesn't know passes, where
   /// `--disable` refuses the launch, so a mistyped name in a role never
-  /// stops its agents.
+  /// stops its agents. A Codex resume passes its [cwd], the folder hc
+  /// runs it in, as `-C` (S129): Codex resumes a session in the folder
+  /// it recorded while that path is there, as a renamed project's old
+  /// path is, a link to its new one.
   /// Its terminal is labelled with the recipe's [version] (§8.6).
   /// Throws [ArgumentError] for an unknown kind.
   ///
@@ -51,6 +54,7 @@ final class LaunchRecipe {
     String? effort,
     String? permissionMode,
     String? session,
+    String? cwd,
     String? instructions,
     String? token,
     bool quiet = false,
@@ -97,7 +101,11 @@ final class LaunchRecipe {
           '-c',
           'features.$feature=false',
         ],
-        if (session != null) ...['resume', session],
+        if (session != null) ...[
+          if (cwd != null) ...['-C', cwd],
+          'resume',
+          session,
+        ],
       ],
       AgentKind.unknown => throw ArgumentError.value(kind, 'kind'),
     };

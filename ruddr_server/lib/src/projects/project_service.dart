@@ -31,6 +31,9 @@ typedef MadeProject = ({Project project, Set<String> clonesName});
 /// colour picked. Its folders come from Bring in's (`FoundAgents.folders`);
 /// Another folder… completes as you type ([complete]).
 ///
+/// A project's rename (S129; `ProjectRenames`) shows in its view while it
+/// runs ([renaming]), and points it at its new folder and name ([moved]).
+///
 /// A note is yours: a title and text, its id a UUID v4 the app made. A save
 /// creates it or overwrites it, the last one winning; a deleted note's id is
 /// kept, so a later save of it is refused as gone. The images its text
@@ -70,8 +73,8 @@ final class ProjectService {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// Each project made and each colour picked, told to [watch]'s listeners
-  /// as it's kept.
+  /// Each project made, each colour picked and each rename's step, told to
+  /// [watch]'s listeners as it's kept.
   final _changes = StreamController<ProjectEvent>.broadcast(sync: true);
 
   /// Each project made, by New project or a chat's start, told at once as
@@ -106,6 +109,9 @@ final class ProjectService {
 
   /// The projects, in the order they were made.
   final _projects = <Project>[];
+
+  /// Each rename while it runs, by its project's id (S129).
+  final _renaming = <int, ProjectRenaming>{};
 
   /// The finding, making and colouring of projects, one at a time: two
   /// chats in one new folder make one project, and [watch]'s snapshot falls
@@ -291,6 +297,79 @@ final class ProjectService {
     _finding = found.then<void>((_) {}, onError: (Object _) {});
     return found;
   }
+
+  /// Project [projectId] as it's kept now (S129).
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<Project> project(int projectId) async {
+    await _read.future;
+    return _project(projectId);
+  }
+
+  /// Project [projectId] as the app shows it now (S129).
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<ProjectView> view(int projectId) async {
+    await _read.future;
+    return _counted(_project(projectId));
+  }
+
+  /// Whether a project's folder is [folder] (S129).
+  Future<bool> holdsFolder(String folder) async {
+    await _read.future;
+    return _projects.any((project) => project.folder == folder);
+  }
+
+  /// Project [projectId]'s rename while it runs, as [watch]'s listeners
+  /// see it, or with null, no longer (S129).
+  Future<void> renaming(int projectId, ProjectRenaming? renaming) =>
+      _find(() async {
+        await _read.future;
+        final project = _project(projectId);
+        if (renaming == null) {
+          if (_renaming.remove(projectId) == null) return;
+        } else {
+          _renaming[projectId] = renaming;
+        }
+        _changes.add(
+          ProjectEvent(
+            kind: ProjectEventKind.changed,
+            project: await _counted(project),
+          ),
+        );
+      });
+
+  /// Points project [projectId] at [folder], its repository's git
+  /// directory at [gitDir], named [name] (S129: its rename moved its
+  /// folder): kept, and told to [watch]'s listeners. Its remotes are read
+  /// again from its new folder. Returns it as kept.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<Project> moved(
+    int projectId, {
+    required String folder,
+    required String? gitDir,
+    required String name,
+  }) => _find(() async {
+    await _read.future;
+    final project = _project(projectId);
+    final kept = await withSession(
+      (session) => Project.db.updateRow(
+        session,
+        project.copyWith(folder: folder, gitDir: gitDir, name: name),
+      ),
+    );
+    _projects[_projects.indexOf(project)] = kept;
+    _remotes.remove(projectId);
+    _log('project $projectId is $name, at $folder');
+    _changes.add(
+      ProjectEvent(
+        kind: ProjectEventKind.changed,
+        project: await _counted(kept),
+      ),
+    );
+    return kept;
+  });
 
   /// Project [projectId]'s folder, where its own roles and team templates
   /// are (S101; Roles); null for no such project.
@@ -508,14 +587,16 @@ final class ProjectService {
     return _view(project, notes);
   }
 
-  /// [project] as the app shows it, with [notes] notes.
-  static ProjectView _view(Project project, int notes) => ProjectView(
+  /// [project] as the app shows it, with [notes] notes, and its rename
+  /// while it runs.
+  ProjectView _view(Project project, int notes) => ProjectView(
     id: project.id!,
     name: project.name,
     folder: project.folder,
     palette: project.palette,
     color: project.color,
     notes: notes,
+    renaming: _renaming[project.id],
   );
 
   /// Project [projectId]'s notes, the last updated first.

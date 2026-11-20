@@ -297,7 +297,7 @@ void main() {
 
           test(
             'when it is brought in naming no model or effort, '
-            'then hc runs Codex on gpt-6-luna at medium, on on-request, resuming it.',
+            'then hc runs Codex on gpt-6-luna at medium, on on-request, resuming it in its folder.',
             () async {
               final (agents, core) = await start(homes);
               await agents.bringIn(
@@ -315,6 +315,8 @@ void main() {
                 'model_reasoning_effort=medium',
                 '-a',
                 'on-request',
+                '-C',
+                folder,
                 'resume',
                 thread,
               ]);
