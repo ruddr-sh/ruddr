@@ -18,6 +18,7 @@ class FollowsFoot extends StatefulWidget {
     super.key,
     required this.entries,
     this.padding,
+    this.opensAtFoot = false,
     required this.child,
   });
 
@@ -25,6 +26,10 @@ class FollowsFoot extends StatefulWidget {
   /// foot from a view the thread doesn't fill yet too, as what came in
   /// fills it.
   final int entries;
+
+  /// Whether it opens at its foot, its newest line's end in sight, rather
+  /// than at its top. In a phone's sheet that pulls up, it opens at its top.
+  final bool opensAtFoot;
 
   final EdgeInsetsGeometry? padding;
   final Widget child;
@@ -74,6 +79,7 @@ class _FollowsFootState extends State<FollowsFoot> {
     controller: _scroll,
     physics: _physics,
     padding: widget.padding,
+    opensAtEnd: widget.opensAtFoot,
     child: widget.child,
   );
 }

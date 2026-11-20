@@ -10,8 +10,14 @@ import 'selection_lines.dart';
 /// with a short ease, as a browser's does, where Flutter moves all of it in
 /// one frame (chat.md, *Fixes you asked for*, 2). A notch that comes while
 /// the last one glides adds its step to where that one ends. A trackpad's
-/// scroll comes as a drag, and follows the fingers as it did.
+/// scroll comes as a drag, and follows the fingers as it did. [opensAtEnd],
+/// its view opens at its end, in its first frame, as a thread's that rests on
+/// its foot does.
 class WheelGlideController extends ScrollController {
+  WheelGlideController({this.opensAtEnd = false});
+
+  final bool opensAtEnd;
+
   @override
   ScrollPosition createScrollPosition(
     ScrollPhysics physics,
@@ -25,13 +31,17 @@ class WheelGlideController extends ScrollController {
       keepScrollOffset: keepScrollOffset,
       oldPosition: oldPosition,
       debugLabel: debugLabel,
+      opensAtEnd: opensAtEnd,
     );
   }
 }
 
-/// A [WheelGlideController] of the hook's widget's own, disposed with it.
-WheelGlideController useWheelGlideController() {
-  final scroll = useMemoized(WheelGlideController.new);
+/// A [WheelGlideController] of the hook's widget's own, disposed with it,
+/// opening at its end when [opensAtEnd].
+WheelGlideController useWheelGlideController({bool opensAtEnd = false}) {
+  final scroll = useMemoized(
+    () => WheelGlideController(opensAtEnd: opensAtEnd),
+  );
   useEffect(() => scroll.dispose, [scroll]);
   return scroll;
 }
@@ -48,6 +58,7 @@ class GlideScrollView extends HookWidget {
     this.padding,
     this.controller,
     this.physics,
+    this.opensAtEnd = false,
     this.child,
   });
 
@@ -55,11 +66,15 @@ class GlideScrollView extends HookWidget {
   final EdgeInsetsGeometry? padding;
   final ScrollController? controller;
   final ScrollPhysics? physics;
+
+  /// Whether its own scroll, with no [controller], opens at its end.
+  final bool opensAtEnd;
+
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
-    final own = useWheelGlideController();
+    final own = useWheelGlideController(opensAtEnd: opensAtEnd);
     final child = this.child;
     return SingleChildScrollView(
       scrollDirection: scrollDirection,
@@ -105,7 +120,25 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
     super.keepScrollOffset,
     super.oldPosition,
     super.debugLabel,
+    required this.opensAtEnd,
   });
+
+  final bool opensAtEnd;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final first = !hasContentDimensions;
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    // Its first layout, at its end: laid out again there, in the same frame.
+    if (opensAtEnd && first && applied && pixels != maxScrollExtent) {
+      correctPixels(maxScrollExtent);
+      return false;
+    }
+    return applied;
+  }
 }
 
 /// A notch's glide to [to]. Unlike `animateTo`'s, it lets the pointer

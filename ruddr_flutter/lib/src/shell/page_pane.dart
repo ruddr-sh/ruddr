@@ -5025,9 +5025,11 @@ class _NoteCard extends HookConsumerWidget {
                 ),
               ),
               Flexible(
-                // At its foot, it follows what comes in (L69).
+                // It opens at its foot, its newest reply in sight, and
+                // follows what comes in there (L69; L171).
                 child: FollowsFoot(
                   entries: note.thread.length,
+                  opensAtFoot: true,
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: _CardThread(
                     page: page,

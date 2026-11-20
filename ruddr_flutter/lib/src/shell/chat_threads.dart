@@ -1133,8 +1133,9 @@ Future<void> resolveThread(
 /// An open or whole card's messages and box (`.tc` open and `.tc.focus`):
 /// [head], then its messages, the first and the last with N more between
 /// unless [whole], a band saying who resolved it once resolved, and the
-/// box. Whole, it follows what comes in at its foot (L69), scrolling in the
-/// room the margin gives it.
+/// box. Its messages scroll between its head and its box, opening at their
+/// foot and following what comes in there (L69; L171): whole, in the room
+/// the margin gives it; open, in at most half of it.
 class _CardBody extends HookConsumerWidget {
   const _CardBody({
     super.key,
@@ -1177,7 +1178,7 @@ class _CardBody extends HookConsumerWidget {
       gap: 8,
       children: [?useThreadOnItsWay(ref, chat, thread.id), ...shown, ?band],
     );
-    return Padding(
+    final body = Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1185,22 +1186,34 @@ class _CardBody extends HookConsumerWidget {
         spacing: 8,
         children: [
           head,
-          if (whole)
-            Flexible(
-              // It rests on its newest message as the chat does, so that
-              // what comes at its foot opens there (motion.md, The thread).
-              child: FollowsFoot(
-                entries: notes.length,
-                child: RestsOnFoot(child: messages),
-              ),
-            )
-          else
-            messages,
+          Flexible(
+            // It rests on its newest message as the chat does, so that
+            // what comes at its foot opens there (motion.md, The thread),
+            // and opens there, the last message's end in sight above the
+            // box (threads.md, *A card open whole scrolls to its foot*;
+            // L171).
+            child: FollowsFoot(
+              entries: notes.length,
+              opensAtFoot: true,
+              child: RestsOnFoot(child: messages),
+            ),
+          ),
           DefaultTextStyle.merge(
             style: TextStyle(color: palette.ink),
             child: ThreadBox(chat: chat, thread: thread),
           ),
         ],
+      ),
+    );
+    if (whole) return body;
+    // Open, it takes at most half the room the margin gives it, so that it
+    // stands under its group's head rather than in a pile, its head and box
+    // in sight (L171). On the phone's screen, which scrolls, it is as tall
+    // as it is.
+    return LayoutBuilder(
+      builder: (context, room) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
+        child: body,
       ),
     );
   }

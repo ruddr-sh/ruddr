@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
+import '../shell/chat_threads_test.dart' show longReply;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -180,4 +181,44 @@ void main() {
       );
     });
   });
+
+  group(
+    'Given A context with no window open on the phone, its last message a 40-line reply of yours,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = Threaded.backend()
+          ..writeToThread(Threaded.context.id, [longReply]);
+      });
+
+      testWidgets(
+        'when its Threads is tapped in the app bar, '
+        'then its card stands whole as the screen scrolls, nothing overflowing.',
+        (tester) async {
+          await startThreadedPhone(tester, backend);
+
+          await goThrough(tester, PanelKind.threads);
+          await settle(tester);
+
+          expect(
+            (
+              overflow: tester.takeException(),
+              boxInside:
+                  tester
+                      .getRect(
+                        find.descendant(
+                          of: cardOf(Threaded.context),
+                          matching: find.byType(ThreadBox),
+                        ),
+                      )
+                      .bottom <=
+                  tester.getRect(cardOf(Threaded.context)).bottom,
+            ),
+            (overflow: null, boxInside: true),
+          );
+        },
+      );
+    },
+  );
 }
