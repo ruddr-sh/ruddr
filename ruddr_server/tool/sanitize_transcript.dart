@@ -104,6 +104,20 @@ const claudeTasks = {
   'toolUseResult.task_id',
 };
 
+/// The fields that tell a Claude agent's goal (L182), kept on its
+/// `goal_status` attachments alone: those `/goal` writes as it sets or
+/// clears one (`sentinel`), and its Stop hook's as it checks the condition,
+/// met or not, with why (`reason`), and once met, how long it took.
+const claudeGoals = {
+  'attachment.met',
+  'attachment.sentinel',
+  'attachment.condition',
+  'attachment.reason',
+  'attachment.iterations',
+  'attachment.durationMs',
+  'attachment.tokens',
+};
+
 /// The fields the Codex adapter reads to draw a line.
 const codexDrawn = {
   'timestamp',
@@ -146,6 +160,19 @@ const codexCommands = {
   'payload.item.process_id',
 };
 
+/// The fields that tell a Codex agent's goal (L182), read whatever the
+/// line: a `thread_goal_updated` event's goal, which the user's `/goal`
+/// writes as it sets, pauses, resumes or edits one, and what started a
+/// turn, `goal` for one the goal started by itself.
+const codexGoals = {
+  'payload.goal.objective',
+  'payload.goal.status',
+  'payload.goal.tokenBudget',
+  'payload.goal.tokensUsed',
+  'payload.goal.timeUsedSeconds',
+  'payload.turn_attribution.turn_trigger',
+};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -186,14 +213,18 @@ String sanitizeLine(AgentKind kind, String line) {
     });
   }
   final drawn = adapterFor(kind).parse(line) is! Skipped;
+  final goal = switch (json['attachment']) {
+    {'type': 'goal_status'} => claudeGoals,
+    _ => const <String>{},
+  };
   return jsonEncode(
     project(
       json,
       switch ((codex, drawn)) {
-        (true, true) => {...codexDrawn, ...codexCommands},
-        (true, false) => {...codexClassified, ...codexCommands},
-        (false, true) => {...claudeDrawn, ...claudeTasks},
-        (false, false) => {...claudeClassified, ...claudeTasks},
+        (true, true) => {...codexDrawn, ...codexCommands, ...codexGoals},
+        (true, false) => {...codexClassified, ...codexCommands, ...codexGoals},
+        (false, true) => {...claudeDrawn, ...claudeTasks, ...goal},
+        (false, false) => {...claudeClassified, ...claudeTasks, ...goal},
       },
     ),
   );

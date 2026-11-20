@@ -32,19 +32,20 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are thirty-two of them.', () {
-      expect(fixtures.length, 32);
+        'then there are thirty-four of them.', () {
+      expect(fixtures.length, 34);
     });
 
     test(
       'when their attachments are read, '
-      'then each but a queued message holds its type only: no body, no prompt snapshot.',
+      "then each but a queued message or a goal's status holds its type only: no body, no prompt snapshot.",
       () {
         expect(
           breaking(
             (line) => switch (line['attachment']) {
               final Map<String, Object?> attachment =>
                 attachment['type'] != 'queued_command' &&
+                    attachment['type'] != 'goal_status' &&
                     attachment.keys.any((key) => key != 'type'),
               _ => false,
             },
@@ -95,7 +96,7 @@ void main() {
 
     test(
       'when every field in them is read, '
-      'then each is one the adapters read to classify or draw a line, or one that tells a background task or command.',
+      'then each is one the adapters read to classify or draw a line, or one that tells a background task, a command or a goal.',
       () {
         // Paths: `.` between keys, `[]` for a list's elements, `.*` for
         // anything below (a tool call's input, which its card reads).
@@ -148,6 +149,13 @@ void main() {
           'attachment.origin.from',
           'attachment.origin.verifiedPeerPid',
           'attachment.origin.body',
+          'attachment.met',
+          'attachment.sentinel',
+          'attachment.condition',
+          'attachment.reason',
+          'attachment.iterations',
+          'attachment.durationMs',
+          'attachment.tokens',
           'compactMetadata.trigger',
           'compactMetadata.preTokens',
           'compactMetadata.postTokens',
@@ -189,6 +197,12 @@ void main() {
           'payload.output[].text',
           'payload.info.last_token_usage.input_tokens',
           'payload.info.model_context_window',
+          'payload.goal.objective',
+          'payload.goal.status',
+          'payload.goal.tokenBudget',
+          'payload.goal.tokensUsed',
+          'payload.goal.timeUsedSeconds',
+          'payload.turn_attribution.turn_trigger',
         };
         Iterable<String> fields(Object? value, String path) sync* {
           switch (value) {
