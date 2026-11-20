@@ -37,7 +37,8 @@ class ProjectScreen extends StatelessWidget {
     actions: switch (page) {
       ProjectPage.overview => const [OverviewNewChat()],
       ProjectPage.pages => const [PagesStyleButton()],
-      ProjectPage.decisions || ProjectPage.notes => const [],
+      ProjectPage.notes => [NewNoteButton(project: project)],
+      ProjectPage.decisions => const [],
     },
     child: switch (page) {
       ProjectPage.overview => ProjectOverview(project: project),

@@ -264,23 +264,25 @@ void main() {
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
-    testWidgets('when you open +, '
-        'then New project… follows Bring in…, before Roles and teams.', (
-      tester,
-    ) async {
-      await showAgentsPage(tester, backend);
+    testWidgets(
+      'when you open +, '
+      'then New project… follows Bring in… and New note…, before Roles and teams.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
 
-      await tester.tap(plusButton);
-      await settle(tester);
+        await tester.tap(plusButton);
+        await settle(tester);
 
-      expect(menuLabels(tester), [
-        'New chat',
-        'New team…',
-        'Bring in…',
-        'New project…',
-        'Roles and teams',
-      ]);
-    });
+        expect(menuLabels(tester), [
+          'New chat',
+          'New team…',
+          'Bring in…',
+          'New note…',
+          'New project…',
+          'Roles and teams',
+        ]);
+      },
+    );
 
     testWidgets(
       'when you open +, '

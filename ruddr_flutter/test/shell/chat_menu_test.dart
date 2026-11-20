@@ -55,7 +55,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      'then its menu holds New thread, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -64,7 +64,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, New page, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -378,7 +378,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      'then its menu holds New thread, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, Rename, Start fresh, Review, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -387,7 +387,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
+          'New thread, New page, Rename, Start fresh, Review, Pause, —, Archive, Delete…',
         );
       },
     );

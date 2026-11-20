@@ -20,6 +20,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
+import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/state_fade.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
@@ -36,7 +37,7 @@ import 'pages_state.dart';
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
-import 'web_page_pane.dart' show LivePageRow, addressShownOf;
+import 'web_page_pane.dart' show LiveMore, LivePageRow, addressShownOf;
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
 // navigation.md, *One door per kind* and *Every list in three groups*):
@@ -771,8 +772,9 @@ String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
 /// elsewhere glides there (motion.md), and a change of style cross-fades
 /// the list in place. A pick opens the page as the panel is, its bar going
 /// back here. Over them, the chat's open live pages, each awake or asleep
-/// (live.md, *The chat's Pages*; L105), which a click shows again: rows in
-/// every style, as a live page has no picture. After its pages, its
+/// (live.md, *The chat's Pages*; L105), which a click shows again, and a
+/// right-click opens its head's ⋯ menu on the desktop ([LiveMore.onRow]):
+/// rows in every style, as a live page has no picture. After its pages, its
 /// artifacts (design page 15's round 2), in the list's style too: a row
 /// each, its version and the file it was published from; a row led by its
 /// picture; or a tile, its version and claude.ai under its title. Then
@@ -878,6 +880,11 @@ class ChatPagesList extends HookConsumerWidget {
     final live = ref.read(livePagesProvider.notifier);
     void remove(String url) =>
         ref.read(chatLinksProvider(chat!).notifier).remove(url);
+    // Shows one of the chat's open live pages again, in the panel.
+    void showLive(LivePage page) {
+      live.show(page.id);
+      panel.openWeb(page.url, from: chat);
+    }
 
     // How many pictures a line of the gallery holds in [look]'s room,
     // [width] wide, and how wide each is.
@@ -1131,14 +1138,22 @@ class ChatPagesList extends HookConsumerWidget {
                       open,
                       (pages) => [
                         for (final page in pages)
-                          LivePageRow(
+                          // A right-click opens its head's ⋯ menu under
+                          // the pointer, on the desktop (navigation.md,
+                          // *Doors, menus and keys*, rule 2).
+                          RightClickMenu(
                             key: ValueKey(('live', page.id)),
-                            page: page,
-                            padding: look.listRow,
-                            onTap: () {
-                              live.show(page.id);
-                              panel.openWeb(page.url, from: chat);
-                            },
+                            enabled: !phone,
+                            menu: (context, asked) => LiveMore.onRow(
+                              page: page,
+                              openOn: asked,
+                              onShow: () => showLive(page),
+                            ),
+                            child: LivePageRow(
+                              page: page,
+                              padding: look.listRow,
+                              onTap: () => showLive(page),
+                            ),
                           ),
                       ],
                     ),

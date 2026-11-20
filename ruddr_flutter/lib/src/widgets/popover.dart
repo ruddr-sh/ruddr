@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -2209,6 +2210,62 @@ class _SheetFadeState extends State<SheetFade> {
           child: widget.child,
         ),
       ),
+    );
+  }
+}
+
+/// A thing's menu as [MenuPanel] holds it: its items [groups] in their
+/// order, a line between each two that hold any (navigation.md, *Doors,
+/// menus and keys*, rule 2).
+List<Widget> menuGroups(List<List<Widget>> groups) => [
+  for (final (index, group)
+      in groups.where((each) => each.isNotEmpty).indexed) ...[
+    if (index > 0) const MenuDivider(),
+    ...group,
+  ],
+];
+
+/// [child], a row whose right-click opens its thing's menu under the
+/// pointer (navigation.md, *Doors, menus and keys*, rule 2), the menu its
+/// ⋯ opens: [menu], given how many times it was asked for, which it opens
+/// on as that changes ([Popover.openOn]), stands where the pointer was,
+/// there before it is asked for. With [enabled] false, a right-click does
+/// nothing.
+class RightClickMenu extends HookWidget {
+  const RightClickMenu({
+    super.key,
+    required this.menu,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final Widget Function(BuildContext context, int asked) menu;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = useState<Offset?>(null);
+    final asked = useState(0);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        GestureDetector(
+          onSecondaryTapUp: enabled
+              ? (details) {
+                  at.value = details.localPosition;
+                  asked.value++;
+                }
+              : null,
+          child: child,
+        ),
+        if (enabled)
+          Positioned(
+            left: at.value?.dx ?? 0,
+            top: at.value?.dy ?? 0,
+            child: menu(context, asked.value),
+          ),
+      ],
     );
   }
 }

@@ -86,24 +86,108 @@ final _foundProvider = Provider.autoDispose
     });
 
 /// What Find found for what [shown] looks for in [project], or in every
-/// project, each with its row; while the server answers a new text, what it
-/// found for the last. Null while it looks for nothing, and before its
-/// first answer.
+/// project when it is null, each with its row, those [keeps] takes alone
+/// when given; while the server answers a new text, what it found for the
+/// last. Null while it looks for nothing, and before its first answer.
 List<(Decision, DecisionMatch)>? _useFound(
   WidgetRef ref,
-  ProjectId project,
-  DecisionsShown shown,
-) {
-  final found = ref.watch(
-    _foundProvider((shown.find.trim(), shown.everywhere ? null : project)),
-  );
+  ProjectId? project,
+  DecisionsShown shown, {
+  bool Function(Decision decision)? keeps,
+}) {
+  final found = ref.watch(_foundProvider((shown.find.trim(), project)));
   final last = useRef<List<(Decision, DecisionMatch)>?>(null);
   if (!shown.finding) {
     last.value = null;
   } else if (found != null) {
-    last.value = found;
+    last.value = keeps == null
+        ? found
+        : [
+            for (final each in found)
+              if (keeps(each.$1)) each,
+          ];
   }
   return last.value;
+}
+
+/// What Find says while it holds nothing, in a project's Decisions view and
+/// a chat's alike, as both look with the server's Find (navigation.md,
+/// *Doors, menus and keys*, rules 1 and 4).
+const decisionsFindHint = 'Find a decision, a topic or a code';
+
+/// What Find found in chat [chat]'s Decisions ([ChatDecisionsFind]): what
+/// the server's Find found in its project, or in every project for a chat
+/// no project holds yet, kept to the chat's own and its team's.
+List<(Decision, DecisionMatch)>? _useChatFound(
+  WidgetRef ref,
+  ChatId chat,
+  DecisionsShown shown,
+) {
+  final project = ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.where((each) => each.id == chat).firstOrNull?.projectId,
+    ),
+  );
+  final listed = {
+    for (final decision in ref.watch(chatDecisionsProvider(chat))) decision.id,
+  };
+  return _useFound(
+    ref,
+    project,
+    shown,
+    keeps: (decision) => listed.contains(decision.id),
+  );
+}
+
+/// Find, the first row of a chat's Decisions in the side panel
+/// ([PanelDecisions]; navigation.md, *Doors, menus and keys*, rule 4): the
+/// one Find, as the project's view's ([DecisionsFind]), looking with the
+/// server's Find among the chat's decisions and its team's as you type,
+/// saying how many it found, × or Escape clearing it, and as wide as the
+/// list.
+class ChatDecisionsFind extends HookConsumerWidget {
+  const ChatDecisionsFind({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(chatDecisionsShownProvider(chat));
+    final views = ref.read(chatDecisionsShownProvider(chat).notifier);
+    final found = _useChatFound(ref, chat, shown);
+    return FindField(
+      hint: decisionsFindHint,
+      text: shown.find,
+      onChanged: views.look,
+      found: found?.length,
+      maxWidth: double.infinity,
+    );
+  }
+}
+
+/// Chat [chat]'s Decisions in the side panel: Find as its first row
+/// ([ChatDecisionsFind]), in the list's room, then the list
+/// ([ChatDecisions]), as the panel's Pages has its Find over its list.
+class PanelDecisions extends StatelessWidget {
+  const PanelDecisions({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Palette.of(context).page,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+          child: ChatDecisionsFind(chat: chat),
+        ),
+        Expanded(child: ChatDecisions(chat: chat)),
+      ],
+    ),
+  );
 }
 
 /// Find, at the right of a project's Decisions view's header (the decisions
@@ -121,9 +205,9 @@ class DecisionsFind extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(decisionsShownProvider(project.id));
     final views = ref.read(decisionsShownProvider(project.id).notifier);
-    final found = _useFound(ref, project.id, shown);
+    final found = _useFound(ref, shown.everywhere ? null : project.id, shown);
     return FindField(
-      hint: 'Find a decision',
+      hint: decisionsFindHint,
       text: shown.find,
       onChanged: views.look,
       found: found?.length,
@@ -179,7 +263,7 @@ class ProjectDecisions extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
-    final found = _useFound(ref, project.id, shown);
+    final found = _useFound(ref, shown.everywhere ? null : project.id, shown);
     final filters = shown.finding
         ? Tabs<bool>(
             key: const ValueKey('where'),
@@ -303,7 +387,8 @@ final chatDecisionsProvider = Provider.autoDispose
 /// on the phone's screen: the Decisions view's list (How it behaves 2 to
 /// 5), by where each stands, over [chatDecisionsProvider]'s, narrowed to
 /// two lines where it is narrow. A row opens its decision, and a page's
-/// question its page.
+/// question its page. While its Find looks ([ChatDecisionsFind]), what it
+/// found, in the same groups, cross-fading in, as the view's does.
 class ChatDecisions extends HookConsumerWidget {
   const ChatDecisions({super.key, required this.chat});
 
@@ -338,25 +423,48 @@ class ChatDecisions extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
+    final found = _useChatFound(ref, chat, shown);
+    final motion = Motion.of(context);
     return ColoredBox(
       color: palette.page,
       child: LayoutBuilder(
-        builder: (context, room) => GlideScrollView(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-          child: _DecisionList(
-            decisions: decisions,
-            shown: shown,
-            views: views,
-            look: _RowLook(
-              narrow: room.maxWidth < ProjectDecisions.narrowBelow,
-              now: now,
-              selected: selected,
-              find: '',
-              home: home,
-              projects: projects,
+        builder: (context, room) {
+          final look = _RowLook(
+            narrow: room.maxWidth < ProjectDecisions.narrowBelow,
+            now: now,
+            selected: selected,
+            find: shown.finding ? shown.find.trim() : '',
+            home: home,
+            projects: projects,
+          );
+          // What Find found cross-fades in over the list, and the list back
+          // once it's cleared, as in the project's view.
+          return AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: KeyedSubtree(
+              key: ValueKey(shown.finding),
+              child: GlideScrollView(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                child: shown.finding
+                    ? _FoundList(
+                        found: found,
+                        find: shown.find.trim(),
+                        look: look,
+                      )
+                    : _DecisionList(
+                        decisions: decisions,
+                        shown: shown,
+                        views: views,
+                        look: look,
+                      ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

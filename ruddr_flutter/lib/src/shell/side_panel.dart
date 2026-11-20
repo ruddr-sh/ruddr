@@ -1667,7 +1667,7 @@ class _DecisionsShows extends StatelessWidget {
             showing: showing,
           ),
         ),
-        (null, final chat?) => ChatDecisions(
+        (null, final chat?) => PanelDecisions(
           key: ValueKey((ChatDecisions, chat)),
           chat: chat,
         ),
@@ -1826,6 +1826,12 @@ class _PanelHead extends ConsumerWidget {
     ];
     final alone = kind == PanelKind.pages && shown.newPageOf != null;
     final live = shown.webShown != null || alone;
+    // The chat whose threads' list shows, not a thread given the whole
+    // panel, whose bar is its own.
+    final threadsListed = switch (shown.threadShows) {
+      ThreadFocus(panel: true) => null,
+      _ => shown.threadsShown,
+    };
     return WindowDrag(
       child: Container(
         height: WindowBody.panelHead,
@@ -1894,9 +1900,11 @@ class _PanelHead extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // + and the style button, while the chat's pages
-                          // show (design page 15; live.md, *A new page*),
-                          // coming and going with them, their room opening
-                          // and closing as they do.
+                          // show (design page 15; live.md, *A new page*), and
+                          // + while its threads' list does (navigation.md,
+                          // *Doors, menus and keys*, rule 3), coming and going
+                          // with them, their room opening and closing as they
+                          // do.
                           GlideSize(
                             alignment: Alignment.centerRight,
                             child: AnimatedSwitcher(
@@ -1912,12 +1920,12 @@ class _PanelHead extends ConsumerWidget {
                                   ?current,
                                 ],
                               ),
-                              child: switch (shown.pagesShown) {
-                                null => const SizedBox.shrink(
-                                  key: ValueKey(false),
-                                ),
-                                final chat => Padding(
-                                  key: const ValueKey(true),
+                              child: switch ((
+                                shown.pagesShown,
+                                threadsListed,
+                              )) {
+                                (final chat?, _) => Padding(
+                                  key: const ValueKey(PanelKind.pages),
                                   padding: const EdgeInsets.only(right: 8),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -1927,6 +1935,14 @@ class _PanelHead extends ConsumerWidget {
                                       const PagesStyleButton(),
                                     ],
                                   ),
+                                ),
+                                (_, final chat?) => Padding(
+                                  key: const ValueKey(PanelKind.threads),
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: NewThreadButton(chat: chat),
+                                ),
+                                _ => const SizedBox.shrink(
+                                  key: ValueKey(false),
                                 ),
                               },
                             ),

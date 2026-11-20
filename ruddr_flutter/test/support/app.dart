@@ -159,6 +159,12 @@ const halfScreenWindow = Size(960, 800);
 Finder inChatArea(String text) =>
     find.descendant(of: find.byType(ChatArea), matching: find.text(text));
 
+/// + in the head of a project's Notes, or in the phone's app bar over them,
+/// which opens a new note (navigation.md, *Doors, menus and keys*, rule 3).
+Finder get notesPlus => find.byWidgetPredicate(
+  (widget) => widget is IconButtonGhost && widget.label == 'New note',
+);
+
 /// Opens [project] in the rail's Projects, on [page], its Overview unless
 /// given, as its name in a chat's header and its views do, or on none, its
 /// views and chats alone, as the phone's Projects opens; and lets the

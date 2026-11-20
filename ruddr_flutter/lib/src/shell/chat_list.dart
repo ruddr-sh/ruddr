@@ -15,6 +15,7 @@ import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
@@ -201,7 +202,7 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// (chat/p1, B; A65), which shows as its preview only while Ctrl is held,
 /// held as the pointer goes on (L141). While a chat's preview shows in
 /// place of yours, the other rows dim, but its and yours (chat/p2, A). A
-/// right-click opens its menu under the pointer ([RowMenu]). An archived
+/// right-click opens its menu under the pointer ([ChatMenu]). An archived
 /// chat's says when it was archived in place of its latest's time.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
@@ -248,8 +249,6 @@ class ChatRow extends HookConsumerWidget {
     // A right-click asks for its menu where the pointer is (design page
     // 17, menu), and the row keeps its ground while the menu, or the sheet
     // it opens, shows.
-    final menuAt = useState<Offset?>(null);
-    final menuAsked = useState(0);
     final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
     // Coming in, where it was found, and the chat it waits for (S100).
@@ -316,12 +315,6 @@ class ChatRow extends HookConsumerWidget {
                 ? () => ref
                       .read(openChatIdProvider.notifier)
                       .open(chat.id, fromRail: true)
-                : null,
-            onSecondaryTapUp: warms
-                ? (details) {
-                    menuAt.value = details.localPosition;
-                    menuAsked.value++;
-                  }
                 : null,
             child: PendingDim(
               on: previewed != null && previewed != chat.id && !selected,
@@ -450,25 +443,16 @@ class ChatRow extends HookConsumerWidget {
         ),
       ),
     );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        row,
-        // There before it is asked for, so that the ask is a change it
-        // opens on, under the pointer.
-        if (warms)
-          Positioned(
-            left: menuAt.value?.dx ?? 0,
-            top: menuAt.value?.dy ?? 0,
-            child: RowMenu(
-              chat: chat.id,
-              asked: menuAsked.value,
-              onOpen: (shows) {
-                if (context.mounted) menuShows.value = shows;
-              },
-            ),
-          ),
-      ],
+    return RightClickMenu(
+      enabled: warms,
+      menu: (context, asked) => ChatMenu(
+        chat: chat.id,
+        openOn: asked,
+        onOpen: (shows) {
+          if (context.mounted) menuShows.value = shows;
+        },
+      ),
+      child: row,
     );
   }
 }

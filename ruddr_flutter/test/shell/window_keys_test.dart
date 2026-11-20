@@ -153,17 +153,30 @@ void main() {
       });
 
       testWidgets("when Ctrl+F is pressed in its Threads' box, "
-          'then the box keeps the keys, Threads having no Find.', (
-        tester,
-      ) async {
+          'then the Find of its threads holds the keys.', (tester) async {
         await openDesignPages(tester, withAllDoors());
         await clickThreadsBox(tester);
 
         await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
         await tester.pump();
 
-        expect(threadsBoxHasKeys(tester), isTrue);
+        expect(findHasKeys(tester), isTrue);
       });
+
+      testWidgets(
+        'when its Decisions are open and Ctrl+F pressed in its composer, '
+        'then the Find of its decisions holds the keys.',
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+          await goThrough(tester, PanelKind.decisions);
+          await clickComposer(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await tester.pump();
+
+          expect(findHasKeys(tester), isTrue);
+        },
+      );
 
       testWidgets('when Ctrl+F is pressed in its composer, its panel closed, '
           'then the composer keeps the keys.', (tester) async {

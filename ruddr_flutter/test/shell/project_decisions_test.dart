@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -6,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -96,49 +98,77 @@ void main() {
     },
   );
 
-  testWidgets('Given Larch, its Search P3 waiting on you, '
-      'when Projects opens on Larch, '
-      'then its Decisions view counts 1.', (tester) async {
-    setDesktopDrawingSize(tester);
-    await pumpApp(tester, backend: DecisionsView.backend());
-    await readDecisions(tester);
+  testWidgets(
+    'Given Larch, its Search P3 waiting on you and its Home P1 going on without you, '
+    'when Projects opens on Larch, '
+    "then its Decisions view counts 2, as a chat's door counts.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: DecisionsView.backend());
+      await readDecisions(tester);
 
-    await showProject(tester, Projects.larch.id);
+      await showProject(tester, Projects.larch.id);
 
-    expect(
-      tester.getSemantics(
-        find.descendant(
-          of: find.byType(ProjectViews),
-          matching: find.text('Decisions'),
+      expect(
+        tester.getSemantics(
+          find.descendant(
+            of: find.byType(ProjectViews),
+            matching: find.text('Decisions'),
+          ),
         ),
-      ),
-      isSemantics(label: 'Decisions', value: '1'),
-    );
-  });
+        isSemantics(label: 'Decisions', value: '2'),
+      );
+    },
+  );
 
-  testWidgets('Given herdr, none of its decisions waiting on you, '
-      'when Projects opens on herdr, '
-      'then its Decisions view counts nothing.', (tester) async {
-    setDesktopDrawingSize(tester);
-    await pumpApp(tester, backend: DecisionsView.backend());
-    await readDecisions(tester);
+  testWidgets(
+    'Given herdr, none of its decisions waiting on you but the four its agents go on without, '
+    'when Projects opens on herdr, '
+    "then its Decisions view counts the four, as a chat's door counts.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: DecisionsView.backend());
+      await readDecisions(tester);
 
-    await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.herdr.id);
 
-    expect(
-      find.descendant(of: projectView('Decisions'), matching: find.text('0')),
-      findsNothing,
-    );
-    expect(
-      tester.getSemantics(
-        find.descendant(
-          of: find.byType(ProjectViews),
-          matching: find.text('Decisions'),
+      expect(
+        tester.getSemantics(
+          find.descendant(
+            of: find.byType(ProjectViews),
+            matching: find.text('Decisions'),
+          ),
         ),
-      ),
-      isSemantics(label: 'Decisions', value: ''),
-    );
-  });
+        isSemantics(label: 'Decisions', value: '4'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Larch, its Search P3 waiting on you and its Home P1 going on without you, '
+    'when Projects opens on Larch, '
+    "then its Decisions view's count stands on the accent, as a chat's door's does.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: DecisionsView.backend());
+      await readDecisions(tester);
+
+      await showProject(tester, Projects.larch.id);
+
+      // The count's words, and the ground right under them.
+      final count = find.descendant(
+        of: projectView('Decisions'),
+        matching: find.text('2'),
+      );
+      final ground = find
+          .ancestor(of: count, matching: find.byType(Container))
+          .first;
+      expect(
+        (tester.widget<Container>(ground).decoration as BoxDecoration?)?.color,
+        Palette.of(tester.element(count)).accent,
+      );
+    },
+  );
 
   group("Given the view state's decisions,", () {
     late FakeBackend backend;

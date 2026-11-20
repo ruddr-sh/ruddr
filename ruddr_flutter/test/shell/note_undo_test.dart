@@ -286,12 +286,12 @@ void main() {
     });
   });
 
-  group("Given herdr's Notes open, + Note clicked,", () {
+  group("Given herdr's Notes open, Notes' + clicked,", () {
     testWidgets('when you write a title, erase it and stop, '
         'then a moment later nothing is saved.', (tester) async {
       final backend = herdrsNotes();
       await openHerdrsNotes(tester, backend);
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       final note = find.byType(NoteCard).first;
 
@@ -306,7 +306,7 @@ void main() {
     testWidgets('when you click away, '
         'then no toast shows.', (tester) async {
       await openHerdrsNotes(tester, herdrsNotes());
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
 
       await clickAway(tester);

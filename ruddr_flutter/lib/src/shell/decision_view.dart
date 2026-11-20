@@ -309,8 +309,9 @@ class DecisionPane extends HookConsumerWidget {
                   onPressed: ref.read(sidePanelProvider.notifier).toggleThread,
                 ),
               if (!onPage) const HistoryButton(),
-              // The page's expanded header has no More.
-              if (!expanded && !onPage) CopyIdButton(decision: decision),
+              // Copy its id stays once it's expanded (navigation.md, *Doors,
+              // menus and keys*).
+              if (!onPage) CopyIdButton(decision: decision),
             ],
           );
     // Inset, its body and its foot stand on its own ground, rounded where
@@ -1105,9 +1106,10 @@ class HistoryButton extends ConsumerWidget {
   );
 }
 
-/// Copy, in a docked decision's header, in place of the page's More (shell.md,
-/// *An item's actions are icons*; decisions-app.md, A38's answer 5): it
-/// copies the decision's id as its project knows it, as `shell/p8`.
+/// Copy, in a decision's header, docked or expanded, in place of the page's
+/// More (shell.md, *An item's actions are icons*; decisions-app.md, A38's
+/// answer 5; navigation.md, *Doors, menus and keys*): it copies the
+/// decision's id as its project knows it, as `shell/p8`.
 class CopyIdButton extends StatelessWidget {
   const CopyIdButton({super.key, required this.decision});
 

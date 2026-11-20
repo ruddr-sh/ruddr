@@ -36,6 +36,7 @@ import 'save_template.dart';
 import 'status_bar.dart';
 import 'team.dart';
 import 'time.dart';
+import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
 import 'window_keys.dart' show Keys;
 
 // A chat's menu and what it does (agents.md, *A chat's menu*; design page
@@ -128,6 +129,14 @@ class ChatActions {
     _ref.read(newThreadAskProvider.notifier).ask(chat);
   }
 
+  /// New page (design page 23, Menus): shows [chat], then asks for a new
+  /// page in it, as Ctrl+T there and + in the head of its Pages do
+  /// ([LiveNewPage.ask]).
+  void newPage(ChatId chat) {
+    _ref.read(openChatIdProvider.notifier).open(chat);
+    _ref.read(liveNewPageProvider.notifier).ask(chat);
+  }
+
   /// Review (A101; review.md, *A page of its chat*): opens the review of
   /// [chat]'s branch in its Pages, given the window, the chat shown first;
   /// one the server refuses, as a branch with no commit beyond its base,
@@ -199,8 +208,9 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
     chats?.where((each) => each.id == chat).firstOrNull;
 
 /// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
-/// menu*), from its row, its header and the phone's ⋮ alike: New thread
-/// (threads.md, L162), Rename, Save
+/// menu*; design page 23, Menus), from its row, its header and the phone's
+/// ⋮ alike, its items in their groups ([menuGroups]): New thread
+/// (threads.md, L162), New page on the desktop, Rename, Save
 /// as a template… for a coordinator with members, which asks in its sheet
 /// ([onSaveAsTemplate]), Start fresh, Pause or Resume as its header's
 /// Pause offers them, Archive, and Delete… in red, which asks in Delete's
@@ -295,115 +305,96 @@ class ChatMenuPanel extends ConsumerWidget {
       ),
       PauseOffer.none => null,
     };
+    // Its items in their groups, one list for every way it opens (design
+    // page 23, Menus). On the phone's sheet, New page and Review wait on
+    // their phone ways in, and Archive stays over Delete's line.
+    final made = [
+      MenuItem(
+        glyph: Glyphs.thread,
+        label: 'New thread',
+        onTap: then(() => actions.newThread(chat.id)),
+      ),
+      if (!sheet)
+        MenuItem(
+          glyph: Glyphs.web,
+          label: 'New page',
+          keys: Keys.newPage,
+          onTap: then(() => actions.newPage(chat.id)),
+        ),
+      MenuItem(
+        glyph: Glyphs.rename,
+        label: 'Rename',
+        keys: Keys.rename,
+        onTap: then(() {
+          // It shows the chat first, whose header's name takes the ask:
+          // from its row, opening it, and from behind a project's view or
+          // its agent's screen, which leave it, as opening it does.
+          opening.open(chat.id);
+          rename.ask(chat.id);
+        }),
+      ),
+      if (saves)
+        MenuItem(
+          glyph: Glyphs.role,
+          label: 'Save as a template…',
+          onTap: then(onSaveAsTemplate),
+        ),
+      MenuItem(
+        glyph: Glyphs.fresh,
+        label: 'Start fresh',
+        onTap: then(() => actions.startFresh(chat.id)),
+      ),
+      // Its branch's review, on the desktop (A101): the phone's is A103.
+      if (!sheet)
+        MenuItem(
+          glyph: Glyphs.review,
+          label: 'Review',
+          onTap: then(() => actions.review(chat.id)),
+        ),
+      ?pause,
+    ];
+    final archive = MenuItem(
+      glyph: Glyphs.archive,
+      label: 'Archive',
+      onTap: then(() => actions.archive(chat.id)),
+    );
     return MenuPanel(
       sheetTitle: title,
-      children: [
-        MenuItem(
-          glyph: Glyphs.thread,
-          label: 'New thread',
-          onTap: then(() => actions.newThread(chat.id)),
-        ),
-        MenuItem(
-          glyph: Glyphs.rename,
-          label: 'Rename',
-          keys: Keys.rename,
-          onTap: then(() {
-            // It shows the chat first, whose header's name takes the ask:
-            // from its row, opening it, and from behind a project's view or
-            // its agent's screen, which leave it, as opening it does.
-            opening.open(chat.id);
-            rename.ask(chat.id);
-          }),
-        ),
-        if (saves)
-          MenuItem(
-            glyph: Glyphs.role,
-            label: 'Save as a template…',
-            onTap: then(onSaveAsTemplate),
-          ),
-        MenuItem(
-          glyph: Glyphs.fresh,
-          label: 'Start fresh',
-          onTap: then(() => actions.startFresh(chat.id)),
-        ),
-        // Its branch's review, on the desktop (A101): the phone's is A103.
-        if (!sheet)
-          MenuItem(
-            glyph: Glyphs.review,
-            label: 'Review',
-            onTap: then(() => actions.review(chat.id)),
-          ),
-        ?pause,
-        if (!sheet) const MenuDivider(),
-        MenuItem(
-          glyph: Glyphs.archive,
-          label: 'Archive',
-          onTap: then(() => actions.archive(chat.id)),
-        ),
-        if (sheet) const MenuDivider(),
-        delete,
-      ],
+      children: menuGroups(
+        sheet
+            ? [
+                [...made, archive],
+                [delete],
+              ]
+            : [
+                made,
+                [archive, delete],
+              ],
+      ),
     );
   }
 }
 
-/// ⋯ at a chat's header's end, and ⋮ in the phone's app bar ([appBar]),
-/// which opens its menu under it, its end on the button's, or the phone's
-/// sheet; Delete… in it opens Delete's sheet, growing from the button.
-class ChatMenuButton extends HookWidget {
-  const ChatMenuButton({super.key, required this.chat, this.appBar = false});
-
-  final ChatId chat;
-
-  /// Whether it is in the phone's app bar, at the bar's buttons' size.
-  final bool appBar;
-
-  @override
-  Widget build(BuildContext context) {
-    final deleting = useState(0);
-    final saving = useState(0);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Popover(
-          toEnd: true,
-          anchor: (context, toggle) => Tip(
-            tip: 'More',
-            child: IconButtonGhost(
-              glyph: Glyphs.more,
-              label: 'More',
-              small: !appBar,
-              onPressed: toggle,
-            ),
-          ),
-          panel: (context, close) => ChatMenuPanel(
-            chat: chat,
-            close: close,
-            onDelete: () => deleting.value++,
-            onSaveAsTemplate: () => saving.value++,
-          ),
-        ),
-        DeleteSheetPopover(chat: chat, asked: deleting.value),
-        SaveTemplatePopover(chat: chat, asked: saving.value),
-      ],
-    );
-  }
-}
-
-/// A chat's menu where a right-click on its row asked for it, under the
-/// pointer, opening as [asked] changes, with Delete's sheet it opens; it
-/// tells [onOpen] while either shows, as the row keeps its ground then.
-class RowMenu extends HookWidget {
-  const RowMenu({
+/// A chat's one menu ([ChatMenuPanel]; navigation.md, *Doors, menus and
+/// keys*, rule 2), with the sheets its Delete… and Save as a template…
+/// open, growing from where it stands: opened by [anchor]'s toggle, as its
+/// header's ⋯ and the phone's ⋮ open it, or with none, under the pointer
+/// as [openOn] changes, as a right-click on its row does. It tells
+/// [onOpen] while it or one of its sheets shows, as the row keeps its
+/// ground then.
+class ChatMenu extends HookWidget {
+  const ChatMenu({
     super.key,
     required this.chat,
-    required this.asked,
-    required this.onOpen,
+    this.anchor,
+    this.openOn,
+    this.onOpen,
   });
 
   final ChatId chat;
-  final Object? asked;
-  final ValueChanged<bool> onOpen;
+  final Widget Function(BuildContext context, VoidCallback toggle)? anchor;
+  final Object? openOn;
+  final ValueChanged<bool>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -412,44 +403,73 @@ class RowMenu extends HookWidget {
     final menu = useRef(false);
     final sheet = useRef(false);
     final template = useRef(false);
-    void told() => onOpen(menu.value || sheet.value || template.value);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Popover(
-          gap: 0,
-          openOn: asked,
-          onOpen: (open) {
-            menu.value = open;
-            told();
-          },
-          anchor: (context, toggle) => const SizedBox.shrink(),
-          panel: (context, close) => ChatMenuPanel(
-            chat: chat,
-            close: close,
-            onDelete: () => deleting.value++,
-            onSaveAsTemplate: () => saving.value++,
-          ),
-        ),
-        DeleteSheetPopover(
+    void told() => onOpen?.call(menu.value || sheet.value || template.value);
+    final anchor = this.anchor;
+    final parts = [
+      Popover(
+        toEnd: anchor != null,
+        gap: anchor != null ? 6 : 0,
+        openOn: openOn,
+        onOpen: (open) {
+          menu.value = open;
+          told();
+        },
+        anchor: anchor ?? (context, toggle) => const SizedBox.shrink(),
+        panel: (context, close) => ChatMenuPanel(
           chat: chat,
-          asked: deleting.value,
-          onOpen: (open) {
-            sheet.value = open;
-            told();
-          },
+          close: close,
+          onDelete: () => deleting.value++,
+          onSaveAsTemplate: () => saving.value++,
         ),
-        SaveTemplatePopover(
-          chat: chat,
-          asked: saving.value,
-          onOpen: (open) {
-            template.value = open;
-            told();
-          },
-        ),
-      ],
-    );
+      ),
+      DeleteSheetPopover(
+        chat: chat,
+        asked: deleting.value,
+        onOpen: (open) {
+          sheet.value = open;
+          told();
+        },
+      ),
+      SaveTemplatePopover(
+        chat: chat,
+        asked: saving.value,
+        onOpen: (open) {
+          template.value = open;
+          told();
+        },
+      ),
+    ];
+    return anchor != null
+        ? Row(mainAxisSize: MainAxisSize.min, children: parts)
+        : Stack(clipBehavior: Clip.none, children: parts);
   }
+}
+
+/// ⋯ at a chat's header's end, and ⋮ in the phone's app bar ([appBar]),
+/// which opens its menu under it, its end on the button's, or the phone's
+/// sheet ([ChatMenu]); Delete… in it opens Delete's sheet, growing from the
+/// button.
+class ChatMenuButton extends StatelessWidget {
+  const ChatMenuButton({super.key, required this.chat, this.appBar = false});
+
+  final ChatId chat;
+
+  /// Whether it is in the phone's app bar, at the bar's buttons' size.
+  final bool appBar;
+
+  @override
+  Widget build(BuildContext context) => ChatMenu(
+    chat: chat,
+    anchor: (context, toggle) => Tip(
+      tip: 'More',
+      child: IconButtonGhost(
+        glyph: Glyphs.more,
+        label: 'More',
+        small: !appBar,
+        onPressed: toggle,
+      ),
+    ),
+  );
 }
 
 /// Delete's sheet, opening as [asked] changes from where it stands, which

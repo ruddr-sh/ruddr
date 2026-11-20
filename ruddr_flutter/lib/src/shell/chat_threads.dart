@@ -36,6 +36,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'composer.dart';
 import 'decisions_state.dart';
+import 'find_field.dart';
 import 'history_wait.dart';
 import 'info_run.dart';
 import 'list_groups.dart';
@@ -618,7 +619,9 @@ class NewThreadAsk extends Notifier<ChatId?> {
 /// margin's ground, the cards in every list's three groups, a thread given
 /// the whole panel in their place; and the box that starts one at the
 /// foot. A chat with no thread yet has the margin's ground alone over its
-/// box, no group's head on it (L159).
+/// box, no group's head on it (L159). In the side panel, Find is its first
+/// row ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4), and
+/// while it looks, the cards it finds alone, Settled open for them.
 class ChatThreads extends ConsumerWidget {
   const ChatThreads({super.key, required this.chat});
 
@@ -644,6 +647,15 @@ class ChatThreads extends ConsumerWidget {
         );
       }
     }
+    // Find, in the side panel (navigation.md, *Doors, menus and keys*, rule
+    // 4): the threads whose title or words hold what it looks for.
+    final find = phone ? '' : ref.watch(threadsFindProvider(chat)).trim();
+    final listed = find.isEmpty
+        ? threads
+        : [
+            for (final thread in threads)
+              if (_threadHolds(ref, chat, thread, find)) thread,
+          ];
     return MentionsFor(
       chat: chat,
       child: ReadSelection(
@@ -653,13 +665,22 @@ class ChatThreads extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!phone)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                  child: ThreadsFind(
+                    chat: chat,
+                    found: find.isEmpty ? null : listed.length,
+                  ),
+                ),
               Expanded(
                 child: phone
                     ? _PhoneCards(chat: chat, threads: threads, shows: shows)
                     : _MarginThreads(
                         chat: chat,
-                        threads: threads,
+                        threads: listed,
                         shows: shows,
+                        finding: find.isNotEmpty,
                       ),
               ),
               Padding(
@@ -672,6 +693,44 @@ class ChatThreads extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What chat [ChatId]'s Threads' Find looks for, while its Threads shows.
+final threadsFindProvider = NotifierProvider.autoDispose
+    .family<FindText, String, ChatId>((_) => FindText());
+
+/// Whether [thread]'s title holds what [find] looks for, or the words of one
+/// of its messages as the window reads them: its newest page, read for it
+/// while Find looks, as its card reads it.
+bool _threadHolds(WidgetRef ref, ChatId chat, ChatThread thread, String find) {
+  if (findsIn(find, [titleOf(ref, chat, thread)])) return true;
+  final items = ref.watch(
+    chatThreadItemsProvider((chat, thread.id)).select((read) => read.items),
+  );
+  return findsIn(find, [
+    for (final item in items)
+      if (item case YourMessage(:final text) || AgentMessage(:final text)) text,
+  ]);
+}
+
+/// Find, the first row of a chat's Threads in the side panel (navigation.md,
+/// *Doors, menus and keys*, rule 4): "Find a thread", which looks among
+/// them by their titles and their words as you type, how many it [found]
+/// while it looks, and × or Escape clearing it, as wide as the list.
+class ThreadsFind extends ConsumerWidget {
+  const ThreadsFind({super.key, required this.chat, this.found});
+
+  final ChatId chat;
+  final int? found;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => FindField(
+    hint: 'Find a thread',
+    text: ref.watch(threadsFindProvider(chat)),
+    onChanged: ref.read(threadsFindProvider(chat).notifier).look,
+    found: found,
+    maxWidth: double.infinity,
+  );
 }
 
 /// [threads] by where they stand, those [held] still waiting, the latest
@@ -714,18 +773,21 @@ ThreadCardLook _lookOf(
 /// down from the top, piles at the top and foot when they don't fit, a
 /// card you rest on opening whole where it stands, under the pointer, by
 /// the margin's rule (threads/p9 B; A110);
-/// Settled folded under its row until a click; a new thread's card from a
+/// Settled folded under its row until a click, open while Find looks
+/// ([finding]), as every group of a Find is; a new thread's card from a
 /// message on top, Reply in thread's.
 class _MarginThreads extends HookConsumerWidget {
   const _MarginThreads({
     required this.chat,
     required this.threads,
     required this.shows,
+    this.finding = false,
   });
 
   final ChatId chat;
   final List<ChatThread> threads;
   final ThreadShows shows;
+  final bool finding;
 
   static const _top = 2.0;
 
@@ -783,7 +845,7 @@ class _MarginThreads extends HookConsumerWidget {
               'resolved',
               (_) => ResolvedRow(
                 count: group.length,
-                open: settledOpen.value,
+                open: settledOpen.value || finding,
                 onTap: () => settledOpen.value = !settledOpen.value,
               ),
               rests: false,
@@ -791,6 +853,7 @@ class _MarginThreads extends HookConsumerWidget {
           for (final thread in group)
             if (standing != Standing.settled ||
                 settledOpen.value ||
+                finding ||
                 thread.id == focused)
               cardOf(thread),
         ],
@@ -1101,7 +1164,7 @@ class _CardHead extends ConsumerWidget {
                 tipped(
                   'Open in the panel',
                   IconButtonGhost(
-                    glyph: Glyphs.expand,
+                    glyph: Glyphs.panel,
                     label: 'Open in the panel',
                     onPressed: () =>
                         panel.openThread(chat, thread.id, panel: true),
@@ -1658,12 +1721,33 @@ class _TitleField extends StatelessWidget {
   }
 }
 
+/// + in the head of a chat's Threads (navigation.md, *Doors, menus and
+/// keys*, rule 3), as Pages' head has its own: an icon
+/// button, its tip "New thread", which puts the cursor in the box at the
+/// Threads' foot ([NewThreadBox]), as New thread in the chat's menu does.
+class NewThreadButton extends ConsumerWidget {
+  const NewThreadButton({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tip(
+    tip: 'New thread',
+    child: IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: 'New thread',
+      onPressed: () => ref.read(newThreadAskProvider.notifier).ask(chat),
+    ),
+  );
+}
+
 /// The box at the Threads panel's foot (design page 11's `.composer.tnew`;
 /// threads.md, *A thread starts from a message, or from nothing*): a title
 /// row you can leave empty over the one message box (A70); Enter in the
 /// title goes to the message, and Enter there starts the thread, titled,
 /// or named by your first words, which then shows whole in its card. New
-/// thread in the chat's menu has it take the cursor as it shows
+/// thread in the chat's menu, and + in the head of its Threads
+/// ([NewThreadButton]), have it take the cursor as it shows
 /// ([newThreadAskProvider]; threads.md, *Threads is the chat's third
 /// door*; L162), with threads or none; not where it warms out of sight.
 class NewThreadBox extends HookConsumerWidget {

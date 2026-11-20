@@ -732,6 +732,14 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-panel` (design page 23's): the side panel, a window with its panel
+  /// at its right: Open in the panel (navigation.md, *Doors, menus and
+  /// keys*, rule 6), [expand] keeping the panel's Expand.
+  static const panel = GlyphData([
+    RectMark(2.5, 3, 11, 10, radius: 2, stroke: 1.3),
+    PathMark('M9.5 3.2v9.6', stroke: 1.3),
+  ]);
+
   /// `#i-collapse`: docks a panel given the whole window again.
   static const collapse = GlyphData([
     PathMark(

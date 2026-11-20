@@ -493,7 +493,9 @@ void main() {
 
   testWidgets('Given herdr with three notes, '
       'when it opens in Projects, '
-      'then its Notes counts 3.', (tester) async {
+      'then its Notes counts none, nothing in it waiting on you.', (
+    tester,
+  ) async {
     setDesktopDrawingSize(tester);
     await pumpApp(
       tester,
@@ -512,7 +514,7 @@ void main() {
           matching: find.text('Notes'),
         ),
       ),
-      isSemantics(label: 'Notes', value: '3'),
+      isSemantics(label: 'Notes', value: ''),
     );
   });
 

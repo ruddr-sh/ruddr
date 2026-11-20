@@ -22,6 +22,7 @@ import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -127,6 +128,7 @@ class ProjectPageView extends ConsumerWidget {
                             detail: project.name,
                           ),
                           find: NotesFind(project: project),
+                          action: NewNoteButton(project: project),
                         ),
                       },
                     ),
@@ -431,7 +433,8 @@ class _ArchivedHeading extends StatelessWidget {
 
 /// An archived chat in its project's Overview (design page 17's `.ar`): its
 /// avatar, its name, its team or its agent muted after it, when it was
-/// archived, Reopen, and its menu, which holds Reopen and Delete. A tap
+/// archived, Reopen, and its menu, which holds Reopen and Delete, and which
+/// a right-click on it opens too. A tap
 /// opens the chat, Reopen at its foot. Its columns stand as drawn while the
 /// row has room for them beside a name; narrower, as on the phone, when it
 /// was archived goes under its name, and Reopen and its menu follow it.
@@ -478,40 +481,48 @@ class _ArchivedRow extends HookConsumerWidget {
       onPressed: () => ref.read(chatActionsProvider).reopen(chat.id),
     );
     final menu = ChatMenuButton(chat: chat.id);
-    return LayoutBuilder(
-      builder: (context, room) => TreeRowFrame(
-        chat: chat,
-        member: false,
-        height: 44,
-        hangFrom: 0,
-        ring: palette.page,
-        onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-        children: room.maxWidth >= TreeColumns._least + _columns
-            ? [
-                Expanded(child: name),
-                const SizedBox(width: 10),
-                SizedBox(width: 240, child: archived),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 92,
-                  child: Align(alignment: Alignment.centerLeft, child: reopen),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(width: 28, child: Center(child: menu)),
-              ]
-            : [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [name, archived],
+    // A right-click on it opens the menu its ⋯ does, under the pointer
+    // (navigation.md, *Doors, menus and keys*, rule 2).
+    return RightClickMenu(
+      menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
+      child: LayoutBuilder(
+        builder: (context, room) => TreeRowFrame(
+          chat: chat,
+          member: false,
+          height: 44,
+          hangFrom: 0,
+          ring: palette.page,
+          onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+          children: room.maxWidth >= TreeColumns._least + _columns
+              ? [
+                  Expanded(child: name),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 240, child: archived),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 92,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: reopen,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                reopen,
-                const SizedBox(width: 4),
-                menu,
-              ],
+                  const SizedBox(width: 10),
+                  SizedBox(width: 28, child: Center(child: menu)),
+                ]
+              : [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [name, archived],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  reopen,
+                  const SizedBox(width: 4),
+                  menu,
+                ],
+        ),
       ),
     );
   }
@@ -938,10 +949,33 @@ class NotesFind extends ConsumerWidget {
   }
 }
 
+/// + in the head of a project's Notes, and in the phone's app bar over them
+/// (navigation.md, *Doors, menus and keys*, rule 3), as Pages' head has its
+/// own: an icon button, its tip "New note", which opens a new note at the
+/// top of the list.
+class NewNoteButton extends ConsumerWidget {
+  const NewNoteButton({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tip(
+    tip: 'New note',
+    child: IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: 'New note',
+      // Read as it's pressed: Notes' own list keeps its notes while it
+      // shows, and saves what's left as it goes.
+      onPressed: () => ref.read(notesProvider(project.id).notifier).add(),
+    ),
+  );
+}
+
 /// A project's Notes (the shell page, notes): the last updated first, each
-/// a title and some text with the day it was last updated, and + Note,
-/// which opens a new one at the top. A note opens where it sits as you tap
-/// it, its title and text written in place; it is saved a moment after you
+/// a title and some text with the day it was last updated, under its head's
+/// + ([NewNoteButton]), which opens a new one at the top. A note opens
+/// where it sits as you tap it, its title and text written in place; it is
+/// saved a moment after you
 /// stop writing, and as you leave it. While Find looks, only the notes it
 /// finds show ([notesFound]). A new note opens in at its place, and one
 /// that goes folds away, as one Find leaves out does (motion.md).
@@ -954,7 +988,6 @@ class ProjectNotes extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final notes = ref.watch(notesProvider(project.id));
-    final notifier = ref.read(notesProvider(project.id).notifier);
     final shown = notesFound(notes, ref.watch(notesFindProvider(project.id)));
     return GlideScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -968,24 +1001,9 @@ class ProjectNotes extends ConsumerWidget {
               Padding(
                 // Its margin, and the gap between the notes.
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4 + 2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Recently updated',
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
-                        ),
-                      ),
-                    ),
-                    Button(
-                      label: 'Note',
-                      glyph: Glyphs.plus,
-                      small: true,
-                      onPressed: notifier.add,
-                    ),
-                  ],
+                child: Text(
+                  'Recently updated',
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
                 ),
               ),
               // The notes read show at once; only what changes after

@@ -8,6 +8,8 @@ import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/message_frame.dart' show MessageFrame;
 import 'package:ruddr_flutter/src/shell/rail.dart' show PlusMenu;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyphs;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
 import '../support/app.dart';
@@ -268,6 +270,28 @@ void main() {
           expect(
             tipSays(inThreadBar('Back to Threads'), 'Back to Threads'),
             findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when A context with no window's line is clicked, "
+        "then its card's Open in the panel draws the panel's glyph, the panel's Expand its own.",
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+
+          await tapThenSettle(tester, lineOf(Threaded.context));
+
+          expect(
+            (
+              openInPanel: tester
+                  .widget<IconButtonGhost>(iconNamed('Open in the panel'))
+                  .glyph,
+              expand: tester
+                  .widget<IconButtonGhost>(inPanel(iconNamed('Expand')))
+                  .glyph,
+            ),
+            (openInPanel: Glyphs.panel, expand: Glyphs.expand),
           );
         },
       );

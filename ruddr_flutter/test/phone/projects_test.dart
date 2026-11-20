@@ -12,7 +12,6 @@ import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/theme/sizes.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../shell/projects_rail_test.dart'
@@ -480,7 +479,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tapAndSettle(tester, viewLink('Projects'));
       await tapAndSettle(tester, projectView('Notes'));
-      await tapAndSettle(tester, find.widgetWithText(Button, 'Note'));
+      await tapAndSettle(tester, notesPlus);
       final text = find
           .descendant(
             of: find.byType(NoteCard),
@@ -514,7 +513,7 @@ void main() {
       );
       await tapAndSettle(tester, viewLink('Projects'));
       await tapAndSettle(tester, projectView('Notes'));
-      await tapAndSettle(tester, find.widgetWithText(Button, 'Note'));
+      await tapAndSettle(tester, notesPlus);
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);
       await tester.pump();
       final text = find

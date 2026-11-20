@@ -11,6 +11,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
+import '../widgets/count_pill.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
@@ -42,9 +43,11 @@ bool needsYouIn(
 }
 
 /// The open project's views (app.css's `.pmenu`): Overview, Decisions with
-/// how many of them wait on you (the decisions page's view state, How it
-/// behaves 1), Pages with how many of its pages wait on you (L121), then
-/// Notes with how many it has, each with its icon. The one
+/// how many of them wait on you, Not blocking ones among them, as a chat's
+/// door counts its own (the decisions page's view state, How it behaves 1),
+/// Pages with how many of its pages wait on you (L121), then Notes, which
+/// counts none, as nothing in it waits on you (navigation.md, *Doors, menus
+/// and keys*, rule 6), each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
 /// open. On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
@@ -62,7 +65,7 @@ class ProjectViews extends ConsumerWidget {
       decisionsProvider.select(
         (decisions) => [
           for (final decision in decisions.value ?? const <Decision>[])
-            if (decision.project == project.id && decision.needsYou) decision,
+            if (decision.project == project.id && decision.onYou) decision,
         ].length,
       ),
     );
@@ -104,7 +107,6 @@ class ProjectViews extends ConsumerWidget {
             key: const ValueKey(ProjectPage.notes),
             glyph: Glyphs.note,
             label: ProjectPage.notes.label,
-            count: project.notes,
             selected: page == ProjectPage.notes,
             onTap: () => views.openPage(ProjectPage.notes),
           ),
@@ -130,7 +132,8 @@ class _RailSelection extends StatelessWidget {
 }
 
 /// One of a project's views (app.css's `.prow`): its icon, its name, and how
-/// many it holds at its end, none when it holds nothing. Hovered, or
+/// many of what it holds wait on you at its end, a [CountPill] on the
+/// accent, as a chat's doors count them, none while none does. Hovered, or
 /// selected, it is drawn in ink on a list row's ground ([rowGround]), at
 /// the form factor's size.
 class ProjectViewRow extends HookWidget {
@@ -155,6 +158,15 @@ class ProjectViewRow extends HookWidget {
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
     final hovered = useState(false);
+    // Its count at the size a chat's doors count theirs: the header's on the
+    // desktop, the doors row's on the phone.
+    final (
+      countAcross,
+      countSide,
+      countSize,
+    ) = FormFactor.of(context) == FormFactor.phone
+        ? (18.0, 5.0, 11.5)
+        : (16.0, 4.0, 10.5);
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -207,12 +219,19 @@ class ProjectViewRow extends HookWidget {
                       ),
                     ),
                     if (count > 0)
-                      Text(
-                        '$count',
+                      CountPill(
+                        count,
+                        across: countAcross,
+                        side: countSide,
+                        decoration: BoxDecoration(
+                          color: palette.accent,
+                          borderRadius: BorderRadius.circular(countAcross / 2),
+                        ),
                         style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          fontSize: countSize,
+                          fontWeight: FontWeight.w600,
+                          height: 1,
+                          color: palette.onAccent,
                         ),
                       ),
                   ],

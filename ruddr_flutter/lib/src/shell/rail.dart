@@ -29,6 +29,7 @@ import 'new_chat.dart';
 import 'new_project.dart';
 import 'new_team.dart';
 import 'projects_rail.dart';
+import 'quick_note.dart' show quickNoteAskProvider;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'whats_new.dart';
@@ -105,11 +106,12 @@ class Rail extends ConsumerWidget {
 /// + above the list, and in the phone's app bar over Home, at the form
 /// factor's size unless [small] (design page 17, +): its menu of what you
 /// can start, in plain words, each with what it does under it: New chat,
-/// New team…, whose sheet grows from it, Bring in…, New project…, whose
-/// sheet grows from it too (A94), and Roles and teams, in the chat area's
-/// place (A90). On the phone, its sheet, with New chat, Bring in… and New
-/// project…, as page 17 draws New team… and Roles and teams on the desktop
-/// only.
+/// New team…, whose sheet grows from it, Bring in…, New note…, the note
+/// dialog (design page 23), New project…, whose sheet grows from it too
+/// (A94), and Roles and teams, in the chat area's place (A90), each with
+/// its key where it has one. On the phone, its sheet, with New chat, Bring
+/// in… and New project…, as page 17 draws New team… and Roles and teams on
+/// the desktop only.
 class PlusMenu extends HookConsumerWidget {
   const PlusMenu({super.key, this.small = true});
 
@@ -165,6 +167,19 @@ class PlusMenu extends HookConsumerWidget {
               ref.read(bringInProvider.notifier).open();
             },
           ),
+          // The note dialog, as Ctrl+Shift+N opens it (design page 23,
+          // Menus); the phone's comes with its own way in.
+          if (!phone)
+            MenuItem(
+              glyph: Glyphs.rename,
+              label: 'New note…',
+              detail: "Write a note into a project's Notes",
+              keys: Keys.newNote,
+              onTap: () {
+                close();
+                ref.read(quickNoteAskProvider.notifier).ask();
+              },
+            ),
           const MenuDivider(),
           MenuItem(
             glyph: Glyphs.folder,

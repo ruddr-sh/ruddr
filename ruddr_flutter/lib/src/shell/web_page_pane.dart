@@ -621,21 +621,52 @@ class _HeadButton extends StatelessWidget {
 /// one. In the phone's app bar ([appBar]), which has no room for them, the
 /// site's Back and Reload stand at its top (A93).
 class LiveMore extends ConsumerWidget {
-  const LiveMore({super.key, required this.page, this.appBar = false});
+  const LiveMore({super.key, required this.page, this.appBar = false})
+    : openOn = null,
+      onShow = null;
+
+  /// Its menu alone, with no ⋯, under the pointer as [openOn] changes, as a
+  /// right-click on the page's row in its chat's Pages opens it
+  /// (navigation.md, *Doors, menus and keys*, rule 2): Address… shows the
+  /// page first ([onShow]), its field being in the page's head.
+  const LiveMore.onRow({
+    super.key,
+    required this.page,
+    required Object this.openOn,
+    required VoidCallback this.onShow,
+  }) : appBar = false;
 
   final LivePage page;
 
   /// Whether it is in the phone's app bar, at the bar's buttons' size.
   final bool appBar;
 
+  /// What opens it from the page's row, as it changes; null for ⋯'s.
+  final Object? openOn;
+
+  /// Shows the page, from its row.
+  final VoidCallback? onShow;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Popover(
-    toEnd: true,
-    anchor: (context, toggle) =>
-        _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
-    panel: (context, close) =>
-        _MoreMenu(id: page.id, siteButtons: appBar, close: close),
-  );
+  Widget build(BuildContext context, WidgetRef ref) => openOn == null
+      ? Popover(
+          toEnd: true,
+          anchor: (context, toggle) =>
+              _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
+          panel: (context, close) =>
+              _MoreMenu(id: page.id, siteButtons: appBar, close: close),
+        )
+      : Popover(
+          gap: 0,
+          openOn: openOn,
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) => _MoreMenu(
+            id: page.id,
+            siteButtons: false,
+            close: close,
+            onShow: onShow,
+          ),
+        );
 }
 
 /// What ⋯ holds, the site's Back and Reload first when [siteButtons]. On
@@ -647,11 +678,16 @@ class _MoreMenu extends ConsumerWidget {
     required this.id,
     required this.siteButtons,
     required this.close,
+    this.onShow,
   });
 
   final int id;
   final bool siteButtons;
   final VoidCallback close;
+
+  /// Shows the page before Address… opens its field, from its row; null in
+  /// its head, where it shows.
+  final VoidCallback? onShow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -709,7 +745,10 @@ class _MoreMenu extends ConsumerWidget {
           glyph: Glyphs.address,
           label: 'Address…',
           keys: Keys.address,
-          onTap: then(() => ref.read(liveAddressProvider.notifier).edit(id)),
+          onTap: then(() {
+            onShow?.call();
+            ref.read(liveAddressProvider.notifier).edit(id);
+          }),
         ),
         MenuItem(
           glyph: Glyphs.copy,

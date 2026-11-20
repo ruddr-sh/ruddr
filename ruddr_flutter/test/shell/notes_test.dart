@@ -199,7 +199,7 @@ void main() {
       },
     );
 
-    testWidgets('when you click + Note, '
+    testWidgets("when you click Notes' +, "
         'then an empty note opens at the top, its title taking the focus.', (
       tester,
     ) async {
@@ -207,7 +207,7 @@ void main() {
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
 
       final first = find.byType(NoteCard).first;
@@ -218,13 +218,13 @@ void main() {
       );
     });
 
-    testWidgets('when you click + Note, '
+    testWidgets("when you click Notes' +, "
         'then midway it is opening in at the top.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await tester.pump();
       await tester.pump(midMotion);
       final opening = cardShown(tester, find.byType(NoteCard).first);
@@ -236,14 +236,14 @@ void main() {
       );
     });
 
-    testWidgets('when you click + Note and write its title, '
+    testWidgets("when you click Notes' + and write its title, "
         'then nothing is saved while you write.', (tester) async {
       setDesktopDrawingSize(tester);
       final backend = herdrsNotes();
       await pumpApp(tester, backend: backend);
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       await tester.enterText(
         titleField(find.byType(NoteCard).first),
@@ -254,14 +254,14 @@ void main() {
       expect(backend.savedNotes, isEmpty);
     });
 
-    testWidgets('when you click + Note, write its title and stop, '
+    testWidgets("when you click Notes' +, write its title and stop, "
         'then a moment later it is saved, with its title.', (tester) async {
       setDesktopDrawingSize(tester);
       final backend = herdrsNotes();
       await pumpApp(tester, backend: backend);
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       await tester.enterText(
         titleField(find.byType(NoteCard).first),
@@ -279,13 +279,15 @@ void main() {
       );
     });
 
-    testWidgets('when you click + Note, write its title and stop, '
-        'then Notes counts 4.', (tester) async {
+    testWidgets("when you click Notes' +, write its title and stop, "
+        'then Notes still counts none, nothing in it waiting on you.', (
+      tester,
+    ) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       await tester.enterText(
         titleField(find.byType(NoteCard).first),
@@ -294,17 +296,17 @@ void main() {
       await tester.pump(NotesNotifier.saveAfter);
       await settle(tester);
 
-      expect(notesCount(tester), '4');
+      expect(notesCount(tester), '');
     });
 
-    testWidgets('when you click + Note and then away from it, '
+    testWidgets("when you click Notes' + and then away from it, "
         'then it goes, unsaved.', (tester) async {
       setDesktopDrawingSize(tester);
       final backend = herdrsNotes();
       await pumpApp(tester, backend: backend);
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       await clickAway(tester);
 
@@ -491,14 +493,14 @@ void main() {
       },
     );
 
-    testWidgets('when you click + Note, write its title and click its Copy, '
+    testWidgets("when you click Notes' +, write its title and click its Copy, "
         'then the clipboard holds its title alone.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: herdrsNotes());
       await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
       final copied = clipboardOf(tester);
 
-      await tester.tap(find.text('Note'));
+      await tester.tap(notesPlus);
       await settle(tester);
       final note = find.byType(NoteCard).first;
       await tester.enterText(titleField(note), 'Archive old chats');
@@ -690,23 +692,25 @@ void main() {
       expect(backend.deletedNotes, [NotesState.emulator.id]);
     });
 
-    testWidgets('when you open the first note and click Delete, '
-        'and its toast goes, '
-        'then Notes counts 2.', (tester) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
-      final note = noteCard('Native fidelity through the emulator');
+    testWidgets(
+      'when you open the first note and click Delete, and its toast goes, '
+      'then Notes still counts none, nothing in it waiting on you.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: herdrsNotes());
+        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        final note = noteCard('Native fidelity through the emulator');
 
-      await tester.tap(textField(note));
-      await settle(tester);
-      await tester.tap(deleteIn(note));
-      await settle(tester);
-      await tester.pump(toastStays);
-      await settle(tester);
+        await tester.tap(textField(note));
+        await settle(tester);
+        await tester.tap(deleteIn(note));
+        await settle(tester);
+        await tester.pump(toastStays);
+        await settle(tester);
 
-      expect(notesCount(tester), '2');
-    });
+        expect(notesCount(tester), '');
+      },
+    );
   });
 
   testWidgets(

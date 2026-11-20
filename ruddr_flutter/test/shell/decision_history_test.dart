@@ -906,11 +906,32 @@ void main() {
     expect(copied, ['shell/p8']);
   });
 
-  testWidgets('Given P8 at v1, '
-      'when it shows expanded over the window, '
-      'then its header has History, but no Copy, as the page draws it.', (
-    tester,
-  ) async {
+  testWidgets(
+    'Given P8 at v1, '
+    'when it shows expanded over the window, '
+    'then its header has History and Copy its id, which stays once it is expanded.',
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(),
+        DecisionsPage.p8.id,
+        expanded: true,
+      );
+
+      expect(
+        (
+          history: inPanel(find.byTooltip('History')).evaluate().length,
+          copy: inPanel(find.byTooltip('Copy its id')).evaluate().length,
+        ),
+        (history: 1, copy: 1),
+      );
+    },
+  );
+
+  testWidgets('Given P8 expanded over the window, '
+      'when you click Copy its id, '
+      'then the clipboard holds shell/p8.', (tester) async {
+    final copied = clipboardOf(tester);
     await showDecision(
       tester,
       DecisionsPage.backend(),
@@ -918,7 +939,9 @@ void main() {
       expanded: true,
     );
 
-    expect(inPanel(find.byTooltip('History')), findsOneWidget);
-    expect(inPanel(find.byTooltip('Copy its id')), findsNothing);
+    await tester.tap(inPanel(find.byTooltip('Copy its id')));
+    await tester.pump();
+
+    expect(copied, ['shell/p8']);
   });
 }
