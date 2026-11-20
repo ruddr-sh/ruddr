@@ -326,6 +326,10 @@ abstract interface class ServerApi {
   /// and each move of its state.
   Stream<wire.ReviewEvent> watchReview(int pageId);
 
+  /// `reviews.work(projectId)`: a snapshot of the project's work, then
+  /// each row as it changes, comes or goes.
+  Stream<wire.WorkEvent> watchWork(int projectId);
+
   /// `reviews.mark(pageId, changes, marked)`.
   Future<void> markReview(int pageId, List<String> changes, bool marked);
 
@@ -822,6 +826,10 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.ReviewEvent> watchReview(int pageId) =>
       client.reviews.get(pageId);
+
+  @override
+  Stream<wire.WorkEvent> watchWork(int projectId) =>
+      client.reviews.work(projectId);
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>

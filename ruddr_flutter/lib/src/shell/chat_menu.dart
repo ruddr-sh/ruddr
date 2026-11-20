@@ -27,7 +27,7 @@ import '../widgets/tip.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
-import 'decisions_state.dart' show sidePanelProvider;
+import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
@@ -89,6 +89,9 @@ class ChatActions {
   ChatActions(this._ref);
 
   final Ref _ref;
+
+  /// How many reviews of Code's rows were asked for ([reviewWork]).
+  var _reviewsAsked = 0;
 
   /// A new session in [chat], its name, face, place and role kept; its
   /// toast shows once the server has started it.
@@ -208,6 +211,39 @@ class ChatActions {
             : 'At its next idle moment, on its own session.',
       );
     }, 'while giving a chat a role');
+  }
+
+  /// A row of a project's Code (A115; review.md, *Round 3*): opens its
+  /// review given the window, in Code's own panel, whose ‹ comes back to
+  /// Code ([pagesBackToView]): [page], once one is open, else the review of
+  /// [chat]'s work, which the server opens; one it refuses says why in the
+  /// menu's toast, as Review's does. Nothing opens once the chat area has
+  /// left Code meanwhile, or once a later row was asked for: the last one
+  /// asked for stays, whichever the server answers first.
+  void reviewWork(ChatId chat, {PageId? page}) {
+    final owner = _ref.read(panelOwnerProvider);
+    final asked = ++_reviewsAsked;
+    final toast = _ref.read(menuToastProvider.notifier);
+    _ask((backend) async {
+      final PageId opened;
+      try {
+        opened = page ?? await backend.openReview(chat);
+      } on Refused catch (refusal) {
+        final name = _chatIn(_ref.read(chatsProvider).value, chat)?.name;
+        toast.show(
+          'No review of ${name ?? 'this chat'} yet',
+          line: refusal.reason,
+        );
+        return;
+      }
+      await _listed(opened);
+      if (asked != _reviewsAsked || _ref.read(panelOwnerProvider) != owner) {
+        return;
+      }
+      _ref.read(sidePanelProvider.notifier)
+        ..openPage(opened)
+        ..expand();
+    }, "while opening a work's review");
   }
 
   /// Writes coordinator [chat]'s team as team template [name] in [place];

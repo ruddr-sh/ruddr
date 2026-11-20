@@ -227,3 +227,125 @@ class ListButton extends StatelessWidget {
     ),
   );
 }
+
+/// A group's heading that folds its rows away (design page 4's round 2,
+/// `.ct-h` with its chevron), as a review's Reviewed and a project's
+/// Work's: its name and how many it holds, which a click opens or folds,
+/// its chevron turning, [padding] around its name as [ListSection]'s.
+class FoldingSection extends HookWidget {
+  const FoldingSection({
+    super.key,
+    required this.name,
+    required this.count,
+    required this.open,
+    required this.onTap,
+    this.padding = const EdgeInsets.fromLTRB(6, 12, 8, 4),
+  });
+
+  final String name;
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    return ListButton(
+      hovered: useState(false),
+      label: '$name, $count',
+      expanded: open,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+              left: 8,
+              top: padding.top - padding.bottom,
+            ),
+            child: AnimatedRotation(
+              turns: open ? .25 : 0,
+              duration: motion.short,
+              curve: Motion.curve,
+              child: Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
+            ),
+          ),
+          Expanded(child: ListSection(name, count, padding: padding)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A list's row's ground, as a page's (design page 14's `.pl-r`, page 15's
+/// `.pr`) and a project's work's (round 3 of design page 4, `.wr`): none
+/// until the pointer rests on it, then the hover's, as a small change of
+/// state, telling [onHover] as the pointer comes and goes; a click on it
+/// opens what it lists. One given its [ground] keeps it at rest, as the page on
+/// screen in the phone's sheet, in corners [radius] round.
+class ListRowGround extends HookWidget {
+  const ListRowGround({
+    super.key,
+    required this.padding,
+    required this.onTap,
+    this.onHover,
+    this.ground,
+    this.radius = Radii.control,
+    this.minHeight = 0,
+    required this.child,
+  });
+
+  final EdgeInsets padding;
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHover;
+  final Color? ground;
+  final double radius;
+
+  /// How tall it is at the least.
+  final double minHeight;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          hovered.value = true;
+          onHover?.call(true);
+        },
+        onExit: (_) {
+          hovered.value = false;
+          onHover?.call(false);
+        },
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, row) => Container(
+                constraints: BoxConstraints(minHeight: minHeight),
+                alignment: minHeight > 0 ? Alignment.centerLeft : null,
+                padding: padding,
+                decoration: BoxDecoration(
+                  color:
+                      ground ??
+                      palette.hover.withValues(alpha: palette.hover.a * t),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                child: row,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

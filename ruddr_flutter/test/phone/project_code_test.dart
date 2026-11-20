@@ -1,0 +1,214 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/work.dart';
+import 'package:ruddr_flutter/src/phone/page_screen.dart';
+
+import '../shell/project_code_test.dart' show workListed, workRow;
+import '../shell/projects_rail_test.dart' show projectView;
+import '../support/pages.dart';
+import '../support/phone.dart';
+import '../support/reviews.dart';
+import '../support/work_fixtures.dart';
+import 'projects_test.dart' show screenTitle, viewNames;
+
+// A project's Code on the phone (A115; review.md, *Round 3*; round 3 of
+// design page 4, `#p-pwork`): among the project's views on Home, a screen
+// of its own over it, the same work in its three groups, a row opening its
+// review as the phone's review does, Back coming back to Code.
+
+void main() {
+  group(
+    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Home in Projects on herdr on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = CodeWork.backend());
+
+      testWidgets(
+        'when it shows, '
+        "then herdr's views are Overview, Decisions, Pages, Notes and Code.",
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+
+          expect(viewNames(tester), [
+            'Overview',
+            'Decisions',
+            'Pages',
+            'Notes',
+            'Code',
+          ]);
+        },
+      );
+
+      testWidgets('when you tap Code, '
+          'then its screen reads Code over herdr.', (tester) async {
+        await startOnHerdrPhone(tester, backend);
+
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        expect(screenTitle(tester), ('Code', 'herdr'));
+      });
+
+      testWidgets('when you tap Code, '
+          'then it lists Optimizer waiting on you, Design pages and Brief to review, and Reviewed folded, each row its name, what it is and its chips.', (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        expect(workListed(tester), [
+          'WAITING ON YOU 1',
+          'Optimizer / asks you to check / herdr-optimizer · measure-tokens / herdr · not committed',
+          'TO REVIEW 2',
+          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects',
+          'Brief / Claude / herdr · not committed',
+          'REVIEWED 1',
+        ]);
+      });
+
+      testWidgets("when you tap Code and then Design pages' row, "
+          "then its review stands over Code as the phone's review.", (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        await tester.tap(workRow('Design pages'));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            stack: phoneStack(tester).join(' / '),
+            page: tester.widget<PageScreen>(find.byType(PageScreen)).page,
+            review: theReview.evaluate().length,
+          ),
+          (
+            stack: 'Home / ProjectScreen / PageScreen',
+            page: CodeWork.teamWork.page,
+            review: 1,
+          ),
+        );
+      });
+
+      testWidgets("when you tap Code, Design pages' row and Android's Back, "
+          'then Code shows again, its review gone.', (tester) async {
+        await startOnHerdrPhone(tester, backend);
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+        await tester.tap(workRow('Design pages'));
+        await letPageSettle(tester);
+
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+
+        expect(
+          (
+            stack: phoneStack(tester).join(' / '),
+            title: screenTitle(tester),
+            review: theReview.evaluate().length,
+          ),
+          (stack: 'Home / ProjectScreen', title: ('Code', 'herdr'), review: 0),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Brief, renamed Implement project Code and review navigation, with its work to review, and Home in Projects on herdr on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = CodeWork.backend(work: [CodeWork.briefWork]);
+        backend.chats = [
+          for (final chat in backend.chats)
+            if (chat.id == CodeWork.brief.id)
+              chat.copyWith(
+                name: 'Implement project Code and review navigation',
+              )
+            else
+              chat,
+        ];
+      });
+
+      testWidgets('when you tap Code, '
+          "then Brief's row cuts its name short inside the row.", (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        final row = workRow('Implement project Code and review navigation');
+        final name = tester.getRect(
+          find.descendant(
+            of: row,
+            matching: find.text('Implement project Code and review navigation'),
+          ),
+        );
+        expect(name.right, lessThanOrEqualTo(tester.getRect(row).right));
+      });
+    },
+  );
+
+  group(
+    "Given Brief's work to review on branch feature/project-code-review-navigation, and Home in Projects on herdr on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            WorkRow(
+              key: 'chat:9',
+              kind: WorkKind.chat,
+              chat: CodeWork.brief.id,
+              faces: [CodeWork.brief.id],
+              folders: const [
+                WorkFolder(
+                  name: 'herdr',
+                  branch: 'feature/project-code-review-navigation',
+                ),
+              ],
+              files: 2,
+              group: ReviewGroup.toReview,
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when you tap Code, '
+          "then the branch's chip cuts its label short inside Brief's row.", (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        final chip = tester.getRect(
+          find.descendant(
+            of: workRow('Brief'),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Text &&
+                  widget.data ==
+                      'herdr · feature/project-code-review-navigation',
+            ),
+          ),
+        );
+        expect(
+          chip.right,
+          lessThanOrEqualTo(tester.getRect(workRow('Brief')).right),
+        );
+      });
+    },
+  );
+}

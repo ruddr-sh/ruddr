@@ -488,10 +488,23 @@ class SidePanel {
 /// it was picked from, or else, in a chat's panel, that chat's, however it
 /// opened, from its line or card in the chat, from Needs you or by Reopen;
 /// in another's, as a project view's, [pageChat]'s, the chat its page
-/// belongs to. Null for a web page there. The phone's Back goes there too,
-/// a page standing over that list (A79).
+/// belongs to. Null for a web page there, and for a page in a project's
+/// Code, which goes back to Code ([pagesBackToView]). The phone's Back goes
+/// there too, a page standing over that list (A79).
 ChatId? pagesBackOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
-    panel.pagesOf ?? (owner is ChatId ? owner : pageChat);
+    panel.pagesOf ??
+    (owner is ChatId
+        ? owner
+        : pagesBackToView(owner)
+        ? null
+        : pageChat);
+
+/// Whether a page in [owner]'s panel goes back to what the chat area shows
+/// under it, the panel closing, rather than to a chat's pages: a review a
+/// row of a project's Code opened, whose ‹ returns to Code (A115), once it
+/// has given the panel its width back (L167).
+bool pagesBackToView(Object? owner) =>
+    owner is (Object?, ProjectPage) && owner.$2 == ProjectPage.code;
 
 /// The chat whose decisions the decision in [panel] goes back to, by its ‹
 /// or Escape: the list it was picked from, or passed on from one picked

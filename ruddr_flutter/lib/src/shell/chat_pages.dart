@@ -21,7 +21,6 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart' show RightClickMenu;
-import '../widgets/state_fade.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
@@ -1289,76 +1288,6 @@ class PanelPages extends StatelessWidget {
   );
 }
 
-/// A page's row's ground (design page 14's `.pl-r`, page 15's `.pr`): none
-/// until the pointer rests on it, then the hover's, as a small change of
-/// state, telling [onHover] as the pointer comes and goes; a click on it
-/// opens its page. One given its [ground] keeps it at rest, as the page on
-/// screen in the phone's sheet, in corners [radius] round.
-class _RowGround extends HookWidget {
-  const _RowGround({
-    required this.padding,
-    required this.onTap,
-    this.onHover,
-    this.ground,
-    this.radius = Radii.control,
-    this.minHeight = 0,
-    required this.child,
-  });
-
-  final EdgeInsets padding;
-  final VoidCallback onTap;
-  final ValueChanged<bool>? onHover;
-  final Color? ground;
-  final double radius;
-
-  /// How tall it is at the least.
-  final double minHeight;
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final hovered = useState(false);
-    return TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) {
-          hovered.value = true;
-          onHover?.call(true);
-        },
-        onExit: (_) {
-          hovered.value = false;
-          onHover?.call(false);
-        },
-        child: Unselected(
-          joins: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value,
-              builder: (context, t, row) => Container(
-                constraints: BoxConstraints(minHeight: minHeight),
-                alignment: minHeight > 0 ? Alignment.centerLeft : null,
-                padding: padding,
-                decoration: BoxDecoration(
-                  color:
-                      ground ??
-                      palette.hover.withValues(alpha: palette.hover.a * t),
-                  borderRadius: BorderRadius.circular(radius),
-                ),
-                child: row,
-              ),
-              child: child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// What a page's row says after its title (design page 14's `.pl-r .w
 /// span`): its version, what stands it where it is ([standsLabel]), and,
 /// for another chat's, that chat.
@@ -1585,7 +1514,7 @@ class ListedRow extends HookWidget {
         ),
       ],
     );
-    return _RowGround(
+    return ListRowGround(
       padding: padding,
       onTap: onTap,
       onHover: (on) => hovered.value = on,
@@ -1643,7 +1572,7 @@ class _PictureRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final at = this.at;
-    return _RowGround(
+    return ListRowGround(
       padding: look.pictureRow,
       onTap: onTap,
       child: Row(

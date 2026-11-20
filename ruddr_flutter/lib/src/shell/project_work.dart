@@ -1,0 +1,582 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/project.dart';
+import '../model/review.dart';
+import '../model/work.dart';
+import '../theme/form_factor.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/chips.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
+import 'chat_avatar.dart';
+import 'chat_menu.dart' show chatActionsProvider;
+import 'find_field.dart';
+import 'list_groups.dart';
+import 'team.dart' show hasEnded;
+import 'time.dart';
+
+// A project's Code (A115; review.md, *Round 3: where Review lives*; round
+// 3 of design page 4, `#d-code`): its Work, the work to review in the
+// project's repository, whoever did it and wherever, in the three groups
+// every list has. Its Files comes with A118.
+
+/// Project [id]'s work, as the server tells it (S130's reviews.work): a row
+/// for each chat's work, each team's and each PR's review a chat holds,
+/// read while Code or its count shows.
+final projectWorkProvider = StreamProvider.autoDispose
+    .family<List<WorkRow>, ProjectId>(
+      (ref, project) => ref.watch(backendProvider).watchWork(project),
+      retry: (_, _) => null,
+    );
+
+/// How many rows of project [id]'s work wait on you, as Code's row in the
+/// project's views counts them.
+final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
+  (ref, project) => ref.watch(
+    projectWorkProvider(project).select(
+      (rows) => [
+        for (final row in rows.value ?? const <WorkRow>[])
+          if (row.group == ReviewGroup.waitingOnYou) row,
+      ].length,
+    ),
+  ),
+);
+
+/// What the Find of project [id]'s Work looks for, while it shows.
+final workFindProvider = NotifierProvider.autoDispose
+    .family<FindText, String, ProjectId>((_) => FindText());
+
+/// What Code's head switches between (`.ct-sw`): its Work, then its Files,
+/// which A118 brings.
+enum CodeShows {
+  work('Work');
+
+  const CodeShows(this.label);
+
+  final String label;
+}
+
+/// Code's switch (`.ct-sw`), in its head and, on the phone, over its list:
+/// Work, alone until Files comes.
+class CodeSwitch extends StatelessWidget {
+  const CodeSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context) => Tabs<CodeShows>(
+    values: CodeShows.values,
+    chosen: CodeShows.work,
+    labelOf: (shows) => shows.label,
+    onChosen: (_) {},
+    compact: true,
+  );
+}
+
+/// What a row of the work says after its name (round 3 of design page 4,
+/// `.wr .l1`): a chat's its agent, as Claude; a team's that it is one, with
+/// how many units it has once it has any, or that its units landed once
+/// every one has; a PR's review its PR's title. Then that its chat ended,
+/// as its own row says ([hasEnded]), and why it waits on you, while it
+/// does: its agent asks you to check its work, or answered your note. On
+/// the [phone], a row that waits says why alone, and shorter.
+String workWhatOf(WorkRow row, Chat chat, {bool phone = false}) {
+  final waits = switch (row.waits) {
+    WorkWaits.ask => phone ? 'asks you to check' : 'asks you to check its work',
+    WorkWaits.answer => 'answered your note',
+    null => null,
+  };
+  if (phone && waits != null) return waits;
+  final units = row.units.length;
+  return [
+    switch (row.kind) {
+      WorkKind.chat => chat.kind.label,
+      WorkKind.team when row.landed => 'a team · its units landed',
+      WorkKind.team when units == 0 => 'a team',
+      WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
+      WorkKind.pr => row.title ?? chat.kind.label,
+    },
+    if (hasEnded(chat)) 'ended',
+    ?waits,
+  ].join(' · ');
+}
+
+/// [folder] as its chip names it: its name and branch, or that what it
+/// holds isn't committed yet.
+String workFolderLabel(WorkFolder folder) => folder.uncommitted
+    ? '${folder.name} · not committed'
+    : '${folder.name} · ${folder.branch}';
+
+/// [count] of lines as a row says it, a thousand and more in thousands, as
+/// 3.1k.
+String _linesLabel(int count) {
+  if (count < 1000) return '$count';
+  final thousands = (count / 1000).toStringAsFixed(1);
+  return '${thousands.endsWith('.0') ? thousands.substring(0, thousands.length - 2) : thousands}k';
+}
+
+/// Whether [row], of the chat named [name], holds what Find looks for: in
+/// its chat's name, a folder's name or branch, a unit, or its PR's title.
+bool workFinds(String find, WorkRow row, String name) => findsIn(find, [
+  name,
+  for (final folder in row.folders) ...[folder.name, folder.branch],
+  ...row.units,
+  ?row.title,
+]);
+
+/// The rows of a project's work by their group, each the latest first and
+/// those of no time last, and only those whose chat the window has, by its
+/// name in [names].
+Map<ReviewGroup, List<WorkRow>> workByGroup(
+  List<WorkRow> rows,
+  Map<ChatId, String> names, {
+  String find = '',
+}) {
+  final groups = <ReviewGroup, List<WorkRow>>{};
+  for (final row in rows) {
+    final name = names[row.chat];
+    if (name == null || !workFinds(find, row, name)) continue;
+    (groups[row.group] ??= []).add(row);
+  }
+  for (final group in groups.values) {
+    group.sort((a, b) {
+      final (at, other) = (a.at, b.at);
+      if (at == null || other == null) {
+        return at == other ? 0 : (at == null ? 1 : -1);
+      }
+      return other.compareTo(at);
+    });
+  }
+  return groups;
+}
+
+/// The names of the chats whose work [rows] holds, by their ids, of those
+/// the window has: each chat read alone, so that another chat's message
+/// never rebuilds what reads them, nor a chat's message what reads its name.
+Map<ChatId, String> workNames(WidgetRef ref, List<WorkRow> rows) => {
+  for (final id in {for (final row in rows) row.chat})
+    id: ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, id)?.name)),
+};
+
+/// Chat [id] among [chats], once the window has it.
+Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
+    chats.value?.where((chat) => chat.id == id).firstOrNull;
+
+/// Code's Work (round 3 of design page 4, `.wl`): Find first, by a row's
+/// chat, folder or unit, then the three groups every list has, Waiting on
+/// you, To review and Reviewed, each under its heading with how many it
+/// holds, while it holds any, Reviewed folded until a click opens it. While
+/// Find looks, what it finds, every group open on it, and a group left
+/// with none folding away. A row that comes to stand in another group
+/// glides there (motion.md, *Lists*). A row opens its review
+/// ([ChatActions.reviewWork]). On the phone, Code's switch stands over it,
+/// and its rows have no time or lines.
+class ProjectWork extends HookConsumerWidget {
+  const ProjectWork({super.key, required this.project});
+
+  final Project project;
+
+  /// How wide its rows keep, given the window (`.wl > *`).
+  static const reading = 900.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final rows =
+        ref.watch(projectWorkProvider(project.id)).value ?? const <WorkRow>[];
+    final find = ref.watch(workFindProvider(project.id));
+    final finding = find.trim().isNotEmpty;
+    final groups = workByGroup(rows, workNames(ref, rows), find: find);
+    final reviewedOpen = useState(false);
+    final now = useTime(ref.watch(clockProvider), (now) {
+      DateTime? soonest;
+      for (final row in rows) {
+        final at = row.at;
+        final next = at == null ? null : whenLabelChanges(at, now);
+        if (next != null && (soonest == null || next.isBefore(soonest))) {
+          soonest = next;
+        }
+      }
+      return soonest;
+    });
+    final heading = phone
+        ? const EdgeInsets.fromLTRB(10, 14, 10, 4)
+        : const EdgeInsets.fromLTRB(12, 18, 12, 6);
+    return Semantics(
+      container: true,
+      label: "The project's work",
+      child: GlideScrollView(
+        padding: phone
+            ? const EdgeInsets.fromLTRB(8, 6, 8, 16)
+            : const EdgeInsets.fromLTRB(24, 14, 24, 24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: reading),
+            child: GlideColumn(
+              children: [
+                if (phone)
+                  const Padding(
+                    key: ValueKey('switch'),
+                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: CodeSwitch(),
+                    ),
+                  ),
+                KeyedSubtree(
+                  key: const ValueKey('find'),
+                  child: WorkFind(project: project.id),
+                ),
+                for (final group in ReviewGroup.values)
+                  if (groups[group] case final shown?
+                      when shown.isNotEmpty) ...[
+                    if (group == ReviewGroup.reviewed)
+                      FoldingSection(
+                        key: ValueKey(group),
+                        name: group.label,
+                        count: shown.length,
+                        open: finding || reviewedOpen.value,
+                        padding: heading,
+                        onTap: () => reviewedOpen.value = !reviewedOpen.value,
+                      )
+                    else
+                      ListSection(
+                        group.label,
+                        shown.length,
+                        key: ValueKey(group),
+                        padding: heading,
+                      ),
+                    if (group != ReviewGroup.reviewed ||
+                        finding ||
+                        reviewedOpen.value)
+                      for (final row in shown)
+                        WorkRowTile(
+                          key: ValueKey(row.key),
+                          row: row,
+                          now: now,
+                          onTap: () => ref
+                              .read(chatActionsProvider)
+                              .reviewWork(row.chat, page: row.page),
+                        ),
+                  ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Find of project [project]'s Work (`.wl .fnd`): "Find work by its
+/// chat, folder or unit", "Find work" on the phone, as wide as the list,
+/// and how many rows it finds while it looks.
+class WorkFind extends ConsumerWidget {
+  const WorkFind({super.key, required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(workFindProvider(project));
+    final rows = find.trim().isEmpty
+        ? null
+        : ref.watch(projectWorkProvider(project)).value ?? const <WorkRow>[];
+    final found = rows == null
+        ? null
+        : workByGroup(
+            rows,
+            workNames(ref, rows),
+            find: find,
+          ).values.fold<int>(0, (sum, group) => sum + group.length);
+    return FindField(
+      hint: FormFactor.of(context) == FormFactor.phone
+          ? 'Find work'
+          : 'Find work by its chat, folder or unit',
+      text: find,
+      onChanged: ref.read(workFindProvider(project).notifier).look,
+      found: found,
+      maxWidth: double.infinity,
+    );
+  }
+}
+
+/// A row of a project's work (`.wr`): its faces, a team's coordinator's
+/// with a member's; its chat's name and what it is ([workWhatOf]); its
+/// folders as chips, a branch's or one not committed, after a team's units;
+/// and at its end, but on the phone, how many files it changes with their
+/// lines added and removed, and its time. One waiting on you carries the
+/// dot at its start. A click opens its review. It reads its chat and the
+/// chats of its faces, two at the most, each alone.
+class WorkRowTile extends ConsumerWidget {
+  const WorkRowTile({
+    super.key,
+    required this.row,
+    required this.now,
+    required this.onTap,
+  });
+
+  final WorkRow row;
+  final DateTime now;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(
+      chatsProvider.select((chats) => _chatOf(chats, row.chat)),
+    );
+    if (chat == null) return const SizedBox.shrink();
+    final faces = [
+      for (final face in row.faces.take(2))
+        ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, face))),
+    ];
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final padding = phone
+        ? const EdgeInsets.all(10)
+        : const EdgeInsets.symmetric(horizontal: 12, vertical: 10);
+    final at = row.at;
+    final chips = [
+      for (final unit in row.units) WorkChip(label: unit, mono: false),
+      for (final folder in row.folders)
+        WorkChip(
+          glyph: folder.uncommitted ? Glyphs.folder : Glyphs.branch,
+          label: workFolderLabel(folder),
+          outlined: folder.uncommitted,
+        ),
+    ];
+    final detail = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    return Semantics(
+      button: true,
+      label: chat.name,
+      child: ListRowGround(
+        padding: padding,
+        radius: Radii.card,
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: phone ? 40 : 52,
+                  child: WorkFaces(chats: faces, size: phone ? 28 : 32),
+                ),
+                SizedBox(width: phone ? 12 : 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      // Its name takes the room it needs, cut short at
+                      // the row's; what it is takes what's left.
+                      LayoutBuilder(
+                        builder: (context, room) => Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: room.maxWidth,
+                              ),
+                              child: Text(
+                                chat.name,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: phone ? 15 : 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.ink,
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text(
+                                  workWhatOf(row, chat, phone: phone),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    color: palette.ink3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (chips.isNotEmpty)
+                        Wrap(spacing: 6, runSpacing: 6, children: chips),
+                    ],
+                  ),
+                ),
+                if (!phone) ...[
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 5,
+                    children: [
+                      WorkChanges(row: row),
+                      if (at != null) Text(whenLabel(at, now), style: detail),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+            if (row.group == ReviewGroup.waitingOnYou)
+              Positioned(
+                left: -padding.left - 2,
+                top: 0,
+                bottom: 0,
+                child: const Center(child: UnreadDot()),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How many files [row] changes, with their lines added, in green, and
+/// removed, in red (`.dl`): "4 files · +219 −1", or "no changes".
+class WorkChanges extends StatelessWidget {
+  const WorkChanges({super.key, required this.row});
+
+  final WorkRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 12,
+      color: palette.ink3,
+    );
+    final files = row.files;
+    if (files == 0) return Text('no changes', style: style);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$files ${files == 1 ? 'file' : 'files'} · '),
+          TextSpan(
+            text: '+${_linesLabel(row.added)}',
+            style: TextStyle(color: palette.positive),
+          ),
+          const TextSpan(text: ' '),
+          TextSpan(
+            text: '−${_linesLabel(row.removed)}',
+            style: TextStyle(color: palette.negative),
+          ),
+        ],
+      ),
+      style: style,
+    );
+  }
+}
+
+/// A row's faces (`.faces`): the first chat's, and the second's after it,
+/// the second over the first, ringed by the page.
+class WorkFaces extends StatelessWidget {
+  const WorkFaces({super.key, required this.chats, required this.size});
+
+  final List<Chat> chats;
+  final double size;
+
+  /// How much of the first the second leaves showing.
+  static const _shift = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return SizedBox(
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final (index, chat) in chats.take(2).indexed)
+            Positioned(
+              left: index * _shift - (index == 0 ? 0 : 2),
+              top: index == 0 ? 0 : -2,
+              child: index == 0
+                  ? ChatAvatar(chat: chat, size: size, dot: false)
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.page,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: ChatAvatar(chat: chat, size: size, dot: false),
+                      ),
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chip of a row of the work (`.fd`): a folder's, in mono under its
+/// glyph, on the raised hover's ground, or [outlined] for one not
+/// committed; or a unit's, by its code in the face's type. One wider than
+/// its row cuts its label short.
+class WorkChip extends StatelessWidget {
+  const WorkChip({
+    super.key,
+    required this.label,
+    this.glyph,
+    this.outlined = false,
+    this.mono = true,
+  });
+
+  final String label;
+  final GlyphData? glyph;
+  final bool outlined;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final glyph = this.glyph;
+    return Container(
+      height: 21,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: BoxDecoration(
+        color: outlined ? null : palette.hoverRaised,
+        borderRadius: BorderRadius.circular(Radii.control),
+        border: outlined ? Border.all(color: palette.line2) : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          if (glyph != null) Glyph(glyph, size: 11, color: palette.ink3),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: mono ? Fonts.mono : null,
+                fontSize: 11.5,
+                fontWeight: mono ? null : FontWeight.w500,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -24,7 +24,10 @@ enum ProjectPage {
 
   /// Every page of its chats (L121).
   pages('Pages'),
-  notes('Notes');
+  notes('Notes'),
+
+  /// The work to review in its repository (A115; review.md, *Round 3*).
+  code('Code');
 
   const ProjectPage(this.label);
 

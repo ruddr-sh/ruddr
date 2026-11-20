@@ -962,6 +962,16 @@ class FakeApi implements ServerApi {
   Future<void> get reviewOpened => (_reviewOpened ??= Completer()).future;
   Completer<void>? _reviewOpened;
 
+  /// Each opening of each project's work's stream, by its id, in order.
+  final workStreams = <int, List<StreamController<wire.WorkEvent>>>{};
+
+  @override
+  Stream<wire.WorkEvent> watchWork(int projectId) {
+    final stream = StreamController<wire.WorkEvent>();
+    (workStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
   /// What the server throws at a mark, when it refuses it.
   Object? reviewRefusal;
 

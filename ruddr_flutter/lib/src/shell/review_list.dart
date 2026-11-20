@@ -4,12 +4,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
-import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
@@ -147,7 +145,7 @@ class ReviewList extends HookWidget {
             for (final group in ReviewGroup.values)
               if (groups[group] case final keys? when keys.isNotEmpty) ...[
                 if (group == ReviewGroup.reviewed)
-                  _FoldingSection(
+                  FoldingSection(
                     key: ValueKey(group),
                     name: group.label,
                     count: keys.length,
@@ -161,55 +159,6 @@ class ReviewList extends HookWidget {
               ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Reviewed's heading (round 2's `.ct-h` with its chevron): its name and how
-/// many it holds, which a click opens or folds, its chevron turning.
-class _FoldingSection extends HookWidget {
-  const _FoldingSection({
-    super.key,
-    required this.name,
-    required this.count,
-    required this.open,
-    required this.onTap,
-  });
-
-  final String name;
-  final int count;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    return ListButton(
-      hovered: useState(false),
-      label: '$name, $count',
-      expanded: open,
-      onTap: onTap,
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 8, top: 8),
-            child: AnimatedRotation(
-              turns: open ? .25 : 0,
-              duration: motion.short,
-              curve: Motion.curve,
-              child: Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
-            ),
-          ),
-          Expanded(
-            child: ListSection(
-              name,
-              count,
-              padding: const EdgeInsets.fromLTRB(6, 12, 8, 4),
-            ),
-          ),
-        ],
       ),
     );
   }

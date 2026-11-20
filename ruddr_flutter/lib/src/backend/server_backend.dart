@@ -19,6 +19,7 @@ import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/work.dart';
 import 'backend.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
@@ -1281,6 +1282,43 @@ final class ServerBackend implements Backend {
       return [review!];
     });
   }
+
+  /// By their keys: a changed row keeps its place, and a new one comes
+  /// last. After a drop, the server's snapshot gives them again, whole; a
+  /// row or an event of a kind the server adds later changes nothing.
+  @override
+  Stream<List<WorkRow>> watchWork(ProjectId project) => Stream.multi((
+    listener,
+  ) {
+    final rows = <String, WorkRow>{};
+    final changes =
+        reconnecting(() => _api.watchWork(project.value), wait: wait).listen((
+          event,
+        ) {
+          switch (event) {
+            case wire.WorkEvent(kind: wire.WorkEventKind.snapshot):
+              rows
+                ..clear()
+                ..addAll({
+                  for (final row in [
+                    for (final row in event.rows ?? const <wire.WorkRow>[])
+                      ?workRowOf(row),
+                  ])
+                    row.key: row,
+                });
+            case wire.WorkEvent(kind: wire.WorkEventKind.changed, :final row?):
+              final shown = workRowOf(row);
+              if (shown == null) return;
+              rows[shown.key] = shown;
+            case wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?):
+              if (rows.remove(key) == null) return;
+            default:
+              return;
+          }
+          listener.add(List.unmodifiable(rows.values));
+        }, onError: listener.addError);
+    listener.onCancel = changes.cancel;
+  });
 
   @override
   Future<void> markReview(PageId page, List<String> changes, bool marked) =>

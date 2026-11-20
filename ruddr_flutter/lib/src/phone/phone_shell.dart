@@ -616,14 +616,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 }
 
 /// Whether the page or live page in [panel] stands over a project's Pages,
-/// [owner], as picked from them: Back goes up to that list, which looks as
-/// a chat's Pages does, with none of its chat's between, so that it lands
-/// on Pages once (L154). The desktop's bar still goes back to the chat's
-/// pages in its panel, beside the project's ([pagesBackOf]).
+/// [owner], as picked from them, or over its Code, as a row of its work
+/// opened it (A115): Back goes up to that list, which looks as a chat's
+/// Pages does, with none of its chat's between, so that it lands on Pages
+/// or Code once (L154). The desktop's bar still goes back to the chat's
+/// pages in its panel, beside the project's Pages ([pagesBackOf]).
 bool _overProjectPages(SidePanel panel, Object? owner) =>
     panel.pagesOf == null &&
     owner is (Object?, ProjectPage) &&
-    owner.$2 == ProjectPage.pages;
+    (owner.$2 == ProjectPage.pages || owner.$2 == ProjectPage.code);
 
 /// The page of decision [value] over what opened it: one at most.
 class _DecisionKey extends ValueKey<DecisionId> {

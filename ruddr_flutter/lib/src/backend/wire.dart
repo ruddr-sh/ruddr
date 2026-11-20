@@ -18,6 +18,7 @@ import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/work.dart';
 
 /// The app's own types from the server's envelopes (SPEC §12.1): the window
 /// switches over its sealed types, and a kind the server adds later maps to
@@ -734,6 +735,49 @@ ReviewState reviewStateOf(wire.ReviewState state) {
     files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
     commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),
     changed: Set.unmodifiable(state.changed),
+  );
+}
+
+/// [row] of a project's work as its Code lists it (S130): null for a kind
+/// the app doesn't know yet; one of a group it doesn't know stands to
+/// review. Why it waits and whether a team's units have landed come with
+/// S131, which adds them to the row; none until then.
+WorkRow? workRowOf(wire.WorkRow row) {
+  final kind = switch (row.kind) {
+    wire.WorkRowKind.chat => WorkKind.chat,
+    wire.WorkRowKind.team => WorkKind.team,
+    wire.WorkRowKind.pr => WorkKind.pr,
+    _ => null,
+  };
+  if (kind == null) return null;
+  return WorkRow(
+    key: row.key,
+    kind: kind,
+    chat: ChatId(row.chatId),
+    page: switch (row.pageId) {
+      final page? => PageId(page),
+      null => null,
+    },
+    faces: List.unmodifiable([for (final face in row.faces) ChatId(face)]),
+    folders: List.unmodifiable([
+      for (final folder in row.folders)
+        WorkFolder(
+          name: folder.name,
+          branch: folder.branch,
+          uncommitted: folder.uncommitted,
+        ),
+    ]),
+    units: List.unmodifiable(row.units),
+    title: row.title,
+    files: row.files,
+    added: row.added,
+    removed: row.removed,
+    at: row.at,
+    group: switch (row.group) {
+      wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
+      wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
+      _ => ReviewGroup.toReview,
+    },
   );
 }
 

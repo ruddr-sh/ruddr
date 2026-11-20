@@ -1420,15 +1420,17 @@ class SidePanelView extends HookConsumerWidget {
     final palette = Palette.of(context);
     final kind = shown.shows;
     final page = shown.agentPage;
+    // A page there goes back to a chat's pages, or to Code under it.
     final pagesBack =
         pagesBackOf(
-          shown,
-          owner,
-          pageChat: page == null
-              ? null
-              : ref.watch(agentPageProvider(page))?.chat,
-        ) !=
-        null;
+              shown,
+              owner,
+              pageChat: page == null
+                  ? null
+                  : ref.watch(agentPageProvider(page))?.chat,
+            ) !=
+            null ||
+        (page != null && pagesBackToView(owner));
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,

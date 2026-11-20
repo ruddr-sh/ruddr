@@ -1,0 +1,261 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/work.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+
+import 'app.dart';
+import 'captures.dart' show desktopDrawing;
+import 'decision_fixtures.dart';
+import 'fixtures.dart';
+import 'pages.dart' show FakePageWeb;
+import 'phone.dart' show setPhoneDrawingSize;
+import 'review_fixtures.dart';
+
+/// Starts the app as a desktop drawing on [backend], telling the time by
+/// Code's drawing ([CodeWork.now]), with herdr open in Projects on its
+/// Overview.
+Future<void> startOnHerdr(WidgetTester tester, FakeBackend backend) async {
+  tester.view
+    ..physicalSize = desktopDrawing
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(CodeWork.now),
+    overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+  );
+  await showProject(tester, Projects.herdr.id);
+}
+
+/// Starts the app on the phone, at its drawing's size, on [backend],
+/// telling the time by Code's drawing, with Home in Projects on herdr.
+Future<void> startOnHerdrPhone(WidgetTester tester, FakeBackend backend) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(CodeWork.now),
+    overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+  );
+  await showProject(tester, Projects.herdr.id, page: null);
+}
+
+/// herdr's Code as round 3 of design page 4 draws it (`#d-code`): this
+/// repository's own work, the Optimizer chat made up. Optimizer asks you to
+/// check its work in two folders; Design pages' team, its coordinator and
+/// app-implementer, holds four units, its review open; Brief has written in
+/// herdr, not committed, with no review yet; and app-implementer-2, which
+/// ended, has nothing left beyond main. Each but app-implementer-2 runs.
+abstract final class CodeWork {
+  /// When the page draws it: the phone's 15:42.
+  static final now = DateTime(2026, 11, 19, 15, 42);
+
+  static final designPages = DecisionsPage.designPages.copyWith(agentId: 't3');
+  static final brief = DecisionsPage.brief.copyWith(agentId: 't9');
+
+  static final optimizer = Chat(
+    id: const ChatId(31),
+    name: 'Optimizer',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: '~/code/herdr-optimizer',
+    latest: 'Could you look before I merge it?',
+    latestAt: DateTime(2026, 11, 19, 15, 40),
+    seed: 'a4k2',
+    agentId: 't31',
+  );
+
+  /// Design pages' member.
+  static final implementer = Chat(
+    id: const ChatId(32),
+    name: 'app-implementer',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: '~/code/herdr',
+    coordinator: designPages.id,
+    memberName: 'app-implementer',
+    seed: 'a8pp',
+    agentId: 't32',
+  );
+
+  static final implementer2 = Chat(
+    id: const ChatId(33),
+    name: 'app-implementer-2',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: '~/code/kestrel-app2',
+    latest: 'A106 landed; nothing left.',
+    latestAt: DateTime(2026, 11, 17, 18, 5),
+    hadTerminal: true,
+    seed: 'a2ap',
+  );
+
+  /// Optimizer's work, which it asked you to check: its worktree's branch
+  /// and what herdr holds of it, not committed.
+  static final optimizerWork = WorkRow(
+    key: 'chat:31',
+    kind: WorkKind.chat,
+    chat: optimizer.id,
+    page: const PageId(41),
+    faces: [optimizer.id],
+    folders: const [
+      WorkFolder(name: 'herdr-optimizer', branch: 'measure-tokens'),
+      WorkFolder(name: 'herdr', branch: 'projects', uncommitted: true),
+    ],
+    files: 4,
+    added: 219,
+    removed: 1,
+    at: DateTime(2026, 11, 19, 15, 40),
+    group: ReviewGroup.waitingOnYou,
+    waits: WorkWaits.ask,
+  );
+
+  /// Optimizer's work once you opened it, to review.
+  static final optimizerToReview = WorkRow(
+    key: optimizerWork.key,
+    kind: WorkKind.chat,
+    chat: optimizer.id,
+    page: optimizerWork.page,
+    faces: optimizerWork.faces,
+    folders: optimizerWork.folders,
+    files: 4,
+    added: 219,
+    removed: 1,
+    at: optimizerWork.at,
+    group: ReviewGroup.toReview,
+  );
+
+  /// Brief's work once its agent answered your note on it.
+  static final briefAnswered = WorkRow(
+    key: briefWork.key,
+    kind: WorkKind.chat,
+    chat: brief.id,
+    page: briefReview,
+    faces: briefWork.faces,
+    folders: briefWork.folders,
+    files: 2,
+    added: 14,
+    removed: 3,
+    at: DateTime(2026, 11, 19, 15, 41),
+    group: ReviewGroup.waitingOnYou,
+    waits: WorkWaits.answer,
+  );
+
+  /// Design pages' team's work once every one of its units landed.
+  static final teamLanded = WorkRow(
+    key: teamWork.key,
+    kind: WorkKind.team,
+    chat: designPages.id,
+    page: ReviewPage.id,
+    faces: teamWork.faces,
+    folders: teamWork.folders,
+    units: teamWork.units,
+    at: teamWork.at,
+    group: ReviewGroup.reviewed,
+    landed: true,
+  );
+
+  /// Design pages' team's work, its review open ([ReviewPage]).
+  static final teamWork = WorkRow(
+    key: 'team:${designPages.id.value}',
+    kind: WorkKind.team,
+    chat: designPages.id,
+    page: ReviewPage.id,
+    faces: [designPages.id, implementer.id],
+    folders: const [WorkFolder(name: 'herdr', branch: 'projects')],
+    units: const ['A110', 'S125', 'S128', 'L167'],
+    files: 61,
+    added: 3100,
+    removed: 240,
+    at: DateTime(2026, 11, 19, 15, 42),
+    group: ReviewGroup.toReview,
+  );
+
+  /// Brief's work, in herdr, not committed, with no review yet.
+  static final briefWork = WorkRow(
+    key: 'chat:9',
+    kind: WorkKind.chat,
+    chat: brief.id,
+    faces: [brief.id],
+    folders: const [
+      WorkFolder(name: 'herdr', branch: 'projects', uncommitted: true),
+    ],
+    files: 2,
+    added: 14,
+    removed: 3,
+    at: DateTime(2026, 11, 19, 14, 20),
+    group: ReviewGroup.toReview,
+  );
+
+  /// app-implementer-2's work, nothing left beyond main.
+  static final implementer2Work = WorkRow(
+    key: 'chat:33',
+    kind: WorkKind.chat,
+    chat: implementer2.id,
+    faces: [implementer2.id],
+    folders: const [WorkFolder(name: 'kestrel-app2', branch: 'app2')],
+    at: DateTime(2026, 11, 17, 18, 5),
+    group: ReviewGroup.reviewed,
+  );
+
+  /// Every row, in no order, as the server sends them.
+  static final rows = [implementer2Work, briefWork, optimizerWork, teamWork];
+
+  /// The review Brief's row opens, which the server opens on Brief.
+  static const briefReview = PageId(42);
+  static final briefRow = AgentPage(
+    id: briefReview,
+    project: Projects.herdr.id,
+    topic: 'review-brief',
+    chat: brief.id,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: DateTime(2026, 11, 19, 15, 41),
+  );
+
+  /// The backend with herdr's [work] and the chats it names, Design pages'
+  /// review listed, and Brief's opening.
+  static FakeBackend backend({List<WorkRow>? work}) {
+    final review = ReviewPage.reviewOf();
+    return FakeBackend(
+      chats: [
+        for (final chat in DecisionsPage.chats)
+          chat.id == designPages.id
+              ? designPages
+              : chat.id == brief.id
+              ? brief
+              : chat,
+        optimizer,
+        implementer,
+        implementer2,
+      ],
+      projects: Projects.all,
+      pages: [ReviewPage.row],
+      pageViews: {ReviewPage.id: ReviewPage.viewOf()},
+      reviews: {
+        ReviewPage.id: review,
+        briefReview: Review(
+          page: briefReview,
+          branch: 'projects',
+          baseBranch: 'main',
+          base: review.base,
+          head: review.head,
+          files: review.files,
+          commits: review.commits,
+          state: review.state,
+        ),
+      },
+      reviewOpens: {brief.id: briefRow},
+      work: {Projects.herdr.id: work ?? rows},
+      clock: drawingClock(now),
+    );
+  }
+}

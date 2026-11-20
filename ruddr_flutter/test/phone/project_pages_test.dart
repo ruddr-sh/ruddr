@@ -37,12 +37,18 @@ void main() {
     }
 
     testWidgets('when it shows, '
-        "then herdr's views are Overview, Decisions, Pages and Notes.", (
+        "then herdr's views are Overview, Decisions, Pages, Notes and Code.", (
       tester,
     ) async {
       await showHerdr(tester);
 
-      expect(viewNames(tester), ['Overview', 'Decisions', 'Pages', 'Notes']);
+      expect(viewNames(tester), [
+        'Overview',
+        'Decisions',
+        'Pages',
+        'Notes',
+        'Code',
+      ]);
     });
 
     testWidgets(

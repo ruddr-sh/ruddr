@@ -20,6 +20,7 @@ import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
 import 'new_project.dart';
+import 'project_work.dart' show workWaitingProvider;
 import 'rail_state.dart';
 
 // The rail's Projects view (the shell page, project), around its one list
@@ -47,7 +48,8 @@ bool needsYouIn(
 /// door counts its own (the decisions page's view state, How it behaves 1),
 /// Pages with how many of its pages wait on you (L121), then Notes, which
 /// counts none, as nothing in it waits on you (navigation.md, *Doors, menus
-/// and keys*, rule 6), each with its icon. The one
+/// and keys*, rule 6), and Code with how many rows of its work wait on you
+/// (A115), each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
 /// open. On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
@@ -109,6 +111,14 @@ class ProjectViews extends ConsumerWidget {
             label: ProjectPage.notes.label,
             selected: page == ProjectPage.notes,
             onTap: () => views.openPage(ProjectPage.notes),
+          ),
+          ProjectViewRow(
+            key: const ValueKey(ProjectPage.code),
+            glyph: Glyphs.code,
+            label: ProjectPage.code.label,
+            count: ref.watch(workWaitingProvider(project.id)),
+            selected: page == ProjectPage.code,
+            onTap: () => views.openPage(ProjectPage.code),
           ),
         ],
       ),

@@ -20,6 +20,7 @@ import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/work.dart';
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
@@ -548,6 +549,11 @@ abstract interface class Backend {
   /// changes and commits with where it stands, then again after each new
   /// head and each move of its marks, notes or Seen.
   Stream<Review> watchReview(PageId page);
+
+  /// Project [project]'s work, as its Code lists it (S130's reviews.work):
+  /// a row for each chat's work, each team's and each PR's review a chat
+  /// holds, in no order, then again as each changes, comes or goes.
+  Stream<List<WorkRow>> watchWork(ProjectId project);
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.

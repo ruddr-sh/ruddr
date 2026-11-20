@@ -42,6 +42,7 @@ import 'notes_state.dart';
 import 'open_chat.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
+import 'project_work.dart';
 import 'rail_state.dart';
 import 'send_note.dart';
 import 'team.dart';
@@ -69,7 +70,8 @@ String overviewSummary({
 ].join(' · ');
 
 /// One of [project]'s views, [page], with its header: its Overview, its
-/// Decisions, its Pages, with Find and the style button, or its Notes. It
+/// Decisions, its Pages, with Find and the style button, its Notes, or its
+/// Code, its folder after its name and its switch after them (A115). It
 /// takes the keyboard, clicks and taps only while the chat area shows it.
 class ProjectPageView extends ConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
@@ -130,6 +132,20 @@ class ProjectPageView extends ConsumerWidget {
                           find: NotesFind(project: project),
                           action: NewNoteButton(project: project),
                         ),
+                        ProjectPage.code => Row(
+                          children: [
+                            Flexible(
+                              child: _Heading(
+                                title: ProjectPage.code.label,
+                                detail:
+                                    '${project.name} · ${homeShortened(project.folder)}',
+                                fills: false,
+                              ),
+                            ),
+                            const SizedBox(width: 18),
+                            const CodeSwitch(),
+                          ],
+                        ),
                       },
                     ),
                   ],
@@ -145,6 +161,7 @@ class ProjectPageView extends ConsumerWidget {
                   wide: true,
                 ),
                 ProjectPage.notes => ProjectNotes(project: project),
+                ProjectPage.code => ProjectWork(project: project),
               },
             ),
           ],
@@ -195,16 +212,25 @@ class _WithFind extends StatelessWidget {
 /// the name takes the room it needs, and the rest gives way first; in less
 /// room than the name needs, it ends in … too.
 class _Heading extends StatelessWidget {
-  const _Heading({required this.title, required this.detail});
+  const _Heading({
+    required this.title,
+    required this.detail,
+    this.fills = true,
+  });
 
   final String title;
   final String detail;
+
+  /// Whether it takes its room's width, or only what it needs, as Code's
+  /// does with its switch after it.
+  final bool fills;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return LayoutBuilder(
       builder: (context, room) => Row(
+        mainAxisSize: fills ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [

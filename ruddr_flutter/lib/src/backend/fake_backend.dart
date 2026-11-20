@@ -21,6 +21,7 @@ import '../model/review.dart';
 import '../model/role.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/work.dart';
 import 'backend.dart';
 
 /// A backend held in memory, whose chats, projects, decisions and machine
@@ -60,6 +61,7 @@ class FakeBackend implements Backend {
     Map<(PageId, int, String), Uint8List> pageFiles = const {},
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
+    Map<ProjectId, List<WorkRow>> work = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -98,6 +100,10 @@ class FakeBackend implements Backend {
        _pageFiles = {...pageFiles},
        _reviews = {...reviews},
        _reviewOpens = {...reviewOpens},
+       _work = {
+         for (final MapEntry(:key, :value) in work.entries)
+           key: List.unmodifiable(value),
+       },
        _reviewFiles = {...reviewFiles},
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
@@ -3620,9 +3626,14 @@ class FakeBackend implements Backend {
   /// Each review you said Seen to, in order.
   final reviewsSeen = <PageId>[];
 
+  /// What the next opens of a chat's review wait for before the server
+  /// answers them, in order, as from a slow server.
+  final reviewOpensWait = <Future<void>>[];
+
   @override
   Future<PageId> openReview(ChatId chat) async {
     reviewsOpened.add(chat);
+    await _waitFirst(reviewOpensWait);
     final row =
         _reviewOpens[chat] ??
         (throw Refused(
@@ -3673,6 +3684,27 @@ class FakeBackend implements Backend {
 
   /// Review [page] as the server reads it now.
   Review? reviewOf(PageId page) => _reviews[page];
+
+  /// Each project's work as the server reads it now (S130), by its id.
+  final Map<ProjectId, List<WorkRow>> _work;
+  final _workChanges = StreamController<ProjectId>.broadcast();
+
+  @override
+  Stream<List<WorkRow>> watchWork(ProjectId project) =>
+      Stream.multi((listener) {
+        listener.add(_work[project] ?? const []);
+        final changes = _workChanges.stream
+            .where((changed) => changed == project)
+            .listen((_) => listener.add(_work[project] ?? const []));
+        listener.onCancel = changes.cancel;
+      });
+
+  /// Tells each watch of [project]'s work its rows as they are now, as the
+  /// server tells each that changes, comes or goes.
+  void tellWork(ProjectId project, List<WorkRow> rows) {
+    _work[project] = List.unmodifiable(rows);
+    _workChanges.add(project);
+  }
 
   /// Tells each watch of [review] as it is now, as the server tells a new
   /// head or a move of its state.
