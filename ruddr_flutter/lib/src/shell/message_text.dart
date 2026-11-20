@@ -26,24 +26,34 @@ import 'open_chat.dart';
 /// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
 /// written, each mention of an agent [targets] has a [_WrittenMention] or a
 /// [_Mention], and each token of one of the [images] the message carried an
-/// [_ImageToken]. Read as a line's words ([line]), each mention written out
-/// reads its name alone ([_MentionAsName]).
+/// [_ImageToken], and each chat it lists written by its number, `chat 26`,
+/// that chat's [_ChatByNumber]. Read as a line's words ([line]), each
+/// mention written out reads its name alone ([_MentionAsName]), and each
+/// chat [chats] lists written by its number `@name`.
 List<md.Node> _parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
+  ChatNames chats = ChatNames.none,
   int images = 0,
   bool line = false,
-}) => md.Document(
-  extensionSet: md.ExtensionSet.gitHubFlavored,
-  encodeHtml: false,
-  inlineSyntaxes: [
-    if (line) _MentionAsName(),
-    if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
-      _WrittenMention(targets),
-    if (targets.bare.isNotEmpty) _Mention(targets.bare),
-    if (images > 0) _ImageToken(images),
-  ],
-).parseLines(const LineSplitter().convert(text));
+}) {
+  final nodes = md.Document(
+    extensionSet: md.ExtensionSet.gitHubFlavored,
+    encodeHtml: false,
+    inlineSyntaxes: [
+      if (line) _MentionAsName(),
+      if (line && !chats.isEmpty) _ChatByNumber(chats, line: true),
+      if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
+        _WrittenMention(targets),
+      if (targets.bare.isNotEmpty) _Mention(targets.bare),
+      if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
+      if (images > 0) _ImageToken(images),
+    ],
+  ).parseLines(const LineSplitter().convert(text));
+  return targets.chats.isEmpty && chats.isEmpty
+      ? nodes
+      : _chatsInLinksAsWritten(nodes);
+}
 
 /// The numbers of the images, of the [images] a message of yours carried,
 /// whose tokens its [text] holds where your bubble draws them as markers:
@@ -150,6 +160,81 @@ class _WrittenMention extends md.InlineSyntax {
   }
 }
 
+/// A chat written by its number, `chat 26` or `chat:26`, as agents write one
+/// (mentions.md, *A chat written by its number is its chip too*; L181),
+/// read among Markdown's own syntaxes, so that one in code or in a URL
+/// stays as written: of a chat [chats] lists, it parses to that chat's
+/// mention, by its name now, as a mention's element ([_MentionMark]) that
+/// keeps its words ([_MentionMark.written]), or, read as a line's words
+/// ([line]), to `@name`, plain. A number the app lists no chat by stays as
+/// written. `@name (chat N)` is the written mention's, whole, before this
+/// reads its `chat N` ([_WrittenMention]).
+class _ChatByNumber extends md.InlineSyntax {
+  _ChatByNumber(this.chats, {this.line = false}) : super(chatNumbers.pattern);
+
+  final ChatNames chats;
+  final bool line;
+
+  /// The code units of the `c` and the `C` it starts with.
+  static const _lower = 0x63, _upper = 0x43;
+
+  /// The tag of a chat by its number as a line reads it, its words `@name`,
+  /// which a line draws plain.
+  static const _lineTag = 'chat-name';
+
+  /// Leaves a number the app lists no chat by to the other syntaxes, as
+  /// written, as [_ImageToken.tryMatch] does.
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
+    final at = startMatchPos ?? parser.pos;
+    final unit = parser.source.codeUnitAt(at);
+    if (unit != _lower && unit != _upper) return false;
+    final match = pattern.matchAsPrefix(parser.source, at);
+    final number = match == null ? null : int.tryParse(match[1]!);
+    return number != null &&
+        chats.numbered(number) != null &&
+        super.tryMatch(parser, startMatchPos);
+  }
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final mention = chats.numbered(int.parse(match[1]!))!;
+    parser.addNode(
+      (line
+            ? md.Element.text(_lineTag, '@${mention.name}')
+            : _MentionMark.element(mention))
+        ..attributes[_MentionMark.written] = match[0]!,
+    );
+    return true;
+  }
+}
+
+/// [nodes], with each chat written by its number inside a link's words
+/// back as written ([_ChatByNumber]): a link's words are the link's, and a
+/// chip in them would take a click away from it.
+List<md.Node> _chatsInLinksAsWritten(List<md.Node> nodes) {
+  void unmark(md.Element element, {required bool inLink}) {
+    final children = element.children;
+    if (children == null) return;
+    final linked = inLink || element.tag == 'a';
+    for (final (index, child) in children.indexed) {
+      if (child is! md.Element) continue;
+      switch (child.attributes[_MentionMark.written]) {
+        case final words? when linked:
+          children[index] = md.Text(words);
+        case null:
+          unmark(child, inLink: linked);
+        case _:
+      }
+    }
+  }
+
+  for (final node in nodes) {
+    if (node is md.Element) unmark(node, inLink: false);
+  }
+  return nodes;
+}
+
 /// A mention written out, `@app-reviewer (chat 92)`, as a line's words read
 /// it, the rail's and a notification's, read most (the coordinator's gate on
 /// A85): `@app-reviewer`, plain, its chat's number left out; one in code
@@ -166,9 +251,10 @@ class _MentionAsName extends md.InlineSyntax {
 }
 
 /// The first line of a message's words as its Markdown reads them, with no
-/// marks: those its line draws ([MessageLine]).
-String firstLineOf(String text) =>
-    _linesOf(text, first: true).map((run) => run.words).join();
+/// marks: those its line draws ([MessageLine]), each chat [chats] lists
+/// written by its number `@name`.
+String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
+    _linesOf(text, first: true, chats: chats).map((run) => run.words).join();
 
 /// A message's words where they show on a line, or a title's few, as its
 /// bubble reads them (A69): their bold, italic, struck and code words drawn
@@ -184,6 +270,10 @@ String firstLineOf(String text) =>
 /// its own, a list's item after its disc or its number. Where Markdown reads
 /// none, its first line, or its words, as written. Words that hold no
 /// blocks, [inline], as a table's cell's, are read as GitHub reads a cell.
+///
+/// A mention written out reads `@name` alone, and so does a chat [chats]
+/// lists written by its number, `chat 26` (L181), as the rail's line and a
+/// notification's have it.
 class MessageLine extends StatelessWidget {
   const MessageLine(
     this.text, {
@@ -196,6 +286,7 @@ class MessageLine extends StatelessWidget {
     this.textAlign,
     this.first,
     this.inline = false,
+    this.chats = ChatNames.none,
   });
 
   final String text;
@@ -207,6 +298,7 @@ class MessageLine extends StatelessWidget {
   final TextAlign? textAlign;
   final bool? first;
   final bool inline;
+  final ChatNames chats;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +313,7 @@ class MessageLine extends StatelessWidget {
             fontSize: around.style.merge(style).fontSize ?? FontSizes.m,
             first: first ?? (maxLines ?? around.maxLines) == 1,
             inline: inline,
+            chats: chats,
           ),
         ],
       ),
@@ -235,44 +328,64 @@ class MessageLine extends StatelessWidget {
 
 /// [text]'s words as [MessageLine] draws them, in a type of [fontSize]: its
 /// [first] line alone, or else all its blocks', a block a line; read as a
-/// table's cell where [inline].
+/// table's cell where [inline]; each chat [chats] lists written by its
+/// number `@name`.
 List<TextSpan> messageLineSpans(
   String text, {
   required Palette palette,
   required double fontSize,
   bool first = true,
   bool inline = false,
+  ChatNames chats = ChatNames.none,
 }) => [
-  for (final run in _linesOf(text, first: first, inline: inline))
+  for (final run in _linesOf(text, first: first, inline: inline, chats: chats))
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 
 /// The runs of [text]'s line, or of its lines, as [MessageLine] reads them,
 /// which each text keeps once read: a long message is read once, however
-/// often its row is drawn.
-List<_Run> _linesOf(String text, {required bool first, bool inline = false}) {
-  final key = (text, first, inline);
+/// often its row is drawn. Words that write no chat by its number read
+/// alike whatever [chats] lists.
+List<_Run> _linesOf(
+  String text, {
+  required bool first,
+  bool inline = false,
+  ChatNames chats = ChatNames.none,
+}) {
+  final named = chats.isEmpty || !chatNumbers.hasMatch(text)
+      ? ChatNames.none
+      : chats;
+  final key = (text, first, inline, named);
   if (_read.remove(key) case final runs?) return _read[key] = runs;
   if (_read.length == _readMost) _read.remove(_read.keys.first);
   return _read[key] = inline
-      ? _readCell(text, first: first)
-      : _readLines(text, first: first);
+      ? _readCell(text, first: first, chats: named)
+      : _readLines(text, first: first, chats: named);
 }
 
-final _read = <(String, bool, bool), List<_Run>>{};
+final _read = <(String, bool, bool, ChatNames), List<_Run>>{};
 
 /// How many texts' lines are kept read: more than a screen shows at once.
 const _readMost = 512;
 
 /// The runs of [text] read as GitHub reads a table's cell, its words alone.
-List<_Run> _readCell(String text, {required bool first}) {
+List<_Run> _readCell(
+  String text, {
+  required bool first,
+  required ChatNames chats,
+}) {
   final runs = <_Run>[];
   _runsOf(
-    md.Document(
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      encodeHtml: false,
-      inlineSyntaxes: [_MentionAsName()],
-    ).parseInline(text),
+    _chatsInLinksAsWritten(
+      md.Document(
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+        encodeHtml: false,
+        inlineSyntaxes: [
+          _MentionAsName(),
+          if (!chats.isEmpty) _ChatByNumber(chats, line: true),
+        ],
+      ).parseInline(text),
+    ),
     const _Marks(),
     runs,
     first: first,
@@ -282,7 +395,11 @@ List<_Run> _readCell(String text, {required bool first}) {
       : [_Run(text.trim())];
 }
 
-List<_Run> _readLines(String text, {required bool first}) {
+List<_Run> _readLines(
+  String text, {
+  required bool first,
+  required ChatNames chats,
+}) {
   final lines = <List<_Run>>[];
   // What the next line leads with on lines of their own: its list item's
   // disc, or its number and a stop, as the bubble draws them.
@@ -316,7 +433,7 @@ List<_Run> _readLines(String text, {required bool first}) {
     close();
   }
 
-  visit(_parseMessage(text, line: true));
+  visit(_parseMessage(text, chats: chats, line: true));
   if (lines.isEmpty) {
     final written = text.trim();
     return [_Run(first ? written.split('\n').first.trim() : written)];
@@ -1093,6 +1210,10 @@ class _MentionMark extends MarkdownElementBuilder {
 
   /// The code unit of the @ a mention starts with.
   static const at = 0x40;
+
+  /// The attribute that keeps the words of a chat written by its number
+  /// ([_ChatByNumber]), as they were written.
+  static const written = 'written';
 
   /// The element [mention] parses to: its name its words, its chat's number
   /// its attribute.

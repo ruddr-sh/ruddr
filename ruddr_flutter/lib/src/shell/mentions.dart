@@ -97,14 +97,63 @@ List<Chat> everyChatFor(Chat? open, List<Chat> chats) {
   ];
 }
 
+/// Every chat the app lists by its number, archived and ended ones too, each
+/// by its name as it is now: what a chat written by its number, `chat 26`,
+/// names (mentions.md, *A chat written by its number is its chip too*;
+/// L181).
+@immutable
+final class ChatNames {
+  const ChatNames._(this._names);
+
+  factory ChatNames.of(List<Chat> chats) =>
+      ChatNames._({for (final chat in chats) chat.id: chat.name});
+
+  static const none = ChatNames._({});
+
+  final Map<ChatId, String> _names;
+
+  /// Chat [number] as a mention of it, by its name now; null for a number
+  /// the app lists no chat by.
+  Mention? numbered(int number) => switch (_names[ChatId(number)]) {
+    final name? => Mention(ChatId(number), name),
+    null => null,
+  };
+
+  bool get isEmpty => _names.isEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatNames && mapEquals(other._names, _names);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+    _names.entries.map((each) => Object.hash(each.key, each.value)),
+  );
+}
+
+/// The chats the app lists by their numbers ([ChatNames]), as they are now.
+final chatNamesProvider = Provider<ChatNames>(
+  (ref) => ChatNames.of(ref.watch(chatsProvider).value ?? const <Chat>[]),
+);
+
+/// A chat written by its number, as agents write one: `chat 26` or
+/// `chat:26`, its first letter in either case, its number the group. It
+/// comes after no letter, digit, `_`, `-`, `@` or `/`, and before no letter,
+/// digit or `_`, so that `chat 26's` leaves its 's, and `webchat 2` or
+/// `chat 26th` names none.
+final chatNumbers = RegExp(
+  r'(?<![A-Za-z0-9_@/-])[Cc]hat[ :]([0-9]+)(?![A-Za-z0-9_])',
+);
+
 /// What the app lists that a mention can name, as a box and a message read
 /// it, for the chat [open] (mentions.md, *Every message draws its mentions
 /// as chips*): each chat by the names a mention written out may call it
-/// ([names]), and each name a bare @ gives to its chat ([bare]): [open]'s
-/// team's first, then the chats' under Every chat, in the rail's order.
+/// ([names]), each name a bare @ gives to its chat ([bare]): [open]'s
+/// team's first, then the chats' under Every chat, in the rail's order; and
+/// each chat by its number ([chats]).
 @immutable
 final class MentionTargets {
-  const MentionTargets._(this.names, this.bare);
+  const MentionTargets._(this.names, this.bare, this.chats);
 
   factory MentionTargets.of(Chat? open, List<Chat> chats) {
     final names = <ChatId, Set<String>>{};
@@ -126,10 +175,10 @@ final class MentionTargets {
     for (final chat in everyChatFor(open, chats)) {
       bare.putIfAbsent(chat.name, () => chat.id);
     }
-    return MentionTargets._(names, bare);
+    return MentionTargets._(names, bare, ChatNames.of(chats));
   }
 
-  static const none = MentionTargets._({}, {});
+  static const none = MentionTargets._({}, {}, ChatNames.none);
 
   /// The names each chat may be written out by: its title, its name in its
   /// team, and `coordinator` for a team's coordinator.
@@ -137,6 +186,9 @@ final class MentionTargets {
 
   /// The chat each name a bare @ names.
   final Map<String, ChatId> bare;
+
+  /// Every chat the app lists, by its number.
+  final ChatNames chats;
 
   /// The mention written out as `@<name> (chat <chat>)`, where [chat] is
   /// one the app lists and [name] one it goes by; else null.
@@ -147,6 +199,7 @@ final class MentionTargets {
   bool operator ==(Object other) =>
       other is MentionTargets &&
       mapEquals(other.bare, bare) &&
+      other.chats == chats &&
       other.names.length == names.length &&
       names.entries.every(
         (entry) => setEquals(other.names[entry.key], entry.value),
@@ -158,6 +211,7 @@ final class MentionTargets {
       bare.entries.map((e) => Object.hash(e.key, e.value)),
     ),
     names.length,
+    chats,
   );
 }
 

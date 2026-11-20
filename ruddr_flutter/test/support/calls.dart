@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/call_toast.dart';
+import 'package:ruddr_flutter/src/shell/mentions.dart' show ChatNames;
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -136,13 +137,19 @@ class FakeNotifications implements SystemNotifications {
   /// Each call shown, in order.
   final shown = <Call>[];
 
+  /// Each call shown, as Windows' notification's XML, in order.
+  final shownXml = <String>[];
+
   /// Each call taken down, in order.
   final removed = <Call>[];
 
   final _opened = StreamController<OpenedCall>.broadcast();
 
   @override
-  Future<void> show(Call call) async => shown.add(call);
+  Future<void> show(Call call, {ChatNames chats = ChatNames.none}) async {
+    shown.add(call);
+    shownXml.add(toastXml(call, chats: chats));
+  }
 
   @override
   Future<void> remove(Call call) async => removed.add(call);

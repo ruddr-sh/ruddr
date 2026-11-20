@@ -13,6 +13,7 @@ import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'note_toast.dart';
 import 'quick_note.dart' show QuickNoteKeptLayer;
+import 'mentions.dart' show chatNamesProvider;
 import 'menu_toast.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -238,7 +239,7 @@ void Function(Call) _useNotifications(
     if (notifications == null) return;
     final waits = ref.read(waitingItemsProvider)?.contains(call.item);
     out.value[call.id] = (call: call, seen: waits ?? false);
-    unawaited(notifications.show(call));
+    unawaited(notifications.show(call, chats: ref.read(chatNamesProvider)));
   };
 }
 

@@ -12,6 +12,7 @@ import '../widgets/toast.dart';
 import '../widgets/zoom.dart';
 import 'calls.dart';
 import 'chat_avatar.dart';
+import 'mentions.dart' show chatNamesProvider;
 import 'message_text.dart';
 import 'open_item.dart';
 import 'window_bar.dart';
@@ -148,7 +149,8 @@ class _Toast extends ConsumerWidget {
             ),
           ],
         ),
-        // Words its agent wrote as their bubble reads them (A69).
+        // Words its agent wrote as their bubble reads them (A69), a chat
+        // by its number as @name (L181).
         line: title != null && call.titleWritten
             ? MessageLine(
                 title,
@@ -156,6 +158,7 @@ class _Toast extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
+                chats: ref.watch(chatNamesProvider),
               )
             : Text(
                 title == null ? call.kind : '${call.kind} · $title',

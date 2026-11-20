@@ -8,14 +8,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import 'mentions.dart' show ChatNames;
 import 'message_text.dart' show firstLineOf;
 
 /// The desktop's notifications, for the calls made while its window is
 /// behind (shell page, Calls; calls.md, *A42's answers*).
 abstract interface class SystemNotifications {
   /// Shows [call]: its chat and kind over its item's title, with Open and
-  /// the system's own Dismiss.
-  Future<void> show(Call call);
+  /// the system's own Dismiss; each chat [chats] lists written by its
+  /// number in the title `@name`.
+  Future<void> show(Call call, {ChatNames chats = ChatNames.none});
 
   /// Takes [call]'s notification down, once its item no longer waits or
   /// you open it.
@@ -38,12 +40,13 @@ final systemNotificationsProvider = Provider<SystemNotifications?>(
 /// [call] as a Windows notification (the shell page's Calls state): its
 /// chat and kind over its title, Open, which a click on it does too, both
 /// giving back its call's id and its item, and Windows' own Dismiss, which
-/// the app never hears.
-String toastXml(Call call) {
+/// the app never hears. Its title reads each chat [chats] lists written by
+/// its number as `@name` (L181).
+String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
   final opened = _escaped(
     jsonEncode({'call': '${call.id}', ...call.item.data}),
   );
-  final title = notifiedTitle(call);
+  final title = notifiedTitle(call, chats: chats);
   return '<toast launch="$opened">'
       '<visual><binding template="ToastGeneric">'
       '<text>${_escaped(call.heading)}</text>'
@@ -58,11 +61,14 @@ String toastXml(Call call) {
 
 /// [call]'s title as a system notification says it, which draws no marks:
 /// words its agent wrote as their first line's words, as their bubble reads
-/// them (A69); any other as written.
-String? notifiedTitle(Call call) => switch (call.title) {
-  final title? when call.titleWritten => firstLineOf(title),
-  final title => title,
-};
+/// them (A69), each chat [chats] lists written by its number `@name`
+/// (L181); any other as written. The phone's push, read with no chats,
+/// leaves `chat 26` as written.
+String? notifiedTitle(Call call, {ChatNames chats = ChatNames.none}) =>
+    switch (call.title) {
+      final title? when call.titleWritten => firstLineOf(title, chats: chats),
+      final title => title,
+    };
 
 /// [text] as XML's text and attributes take it.
 String _escaped(String text) => text
@@ -140,8 +146,8 @@ final class WindowsNotifications implements SystemNotifications {
   Stream<OpenedCall> get opened => _opened.stream;
 
   @override
-  Future<void> show(Call call) =>
-      _call('show', {'tag': '${call.id}', 'xml': toastXml(call)});
+  Future<void> show(Call call, {ChatNames chats = ChatNames.none}) =>
+      _call('show', {'tag': '${call.id}', 'xml': toastXml(call, chats: chats)});
 
   @override
   Future<void> remove(Call call) => _call('remove', {'tag': '${call.id}'});

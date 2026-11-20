@@ -22,6 +22,7 @@ import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
+import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -115,13 +116,15 @@ class ChatList extends ConsumerWidget {
 /// found, and after [coordinator], the chat it waits for, else why its
 /// agent stopped, while it is stopped, else which thread has news for you
 /// until you read it (threads.md, *The list's dot*; the coordinator's p5),
-/// else its latest message, as its bubble reads it (A69), and before its
+/// else its latest message, as its bubble reads it (A69), each chat
+/// [chats] lists written by its number `@name` (L181), and before its
 /// first, where it came in from, once in (page 17's Bringing in).
 Widget latestOf(
   Chat chat,
   TextStyle style, {
   FoundAgent? from,
   String? coordinator,
+  ChatNames chats = ChatNames.none,
 }) => switch (chat) {
   Chat(:final comingIn?) => Text(
     comingLabel(comingIn, place: from?.place, coordinator: coordinator),
@@ -153,6 +156,7 @@ Widget latestOf(
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
+    chats: chats,
   ),
 };
 
@@ -254,6 +258,10 @@ class ChatRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     // Coming in, where it was found, and the chat it waits for (S100).
     final from = ref.watch(broughtFromProvider.select((from) => from[chat.id]));
+    // The chats its latest names by their numbers, while it names any.
+    final named = chatNumbers.hasMatch(chat.latest ?? '')
+        ? ref.watch(chatNamesProvider)
+        : ChatNames.none;
     final coordinatorName = chat.comingIn == ComingIn.afterCoordinator
         ? ref.watch(
             chatsProvider.select(
@@ -419,6 +427,7 @@ class ChatRow extends HookConsumerWidget {
                                     muted.copyWith(fontSize: sizes.rowText),
                                     from: from,
                                     coordinator: coordinatorName,
+                                    chats: named,
                                   ),
                                 ),
                               ),

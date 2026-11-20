@@ -1,0 +1,50 @@
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+
+import 'fixtures.dart';
+import 'mention_fixtures.dart';
+
+/// A chat written by its number, as agents write one (L181): Design pages'
+/// thread on the mentions page's chats, with Payments, chat 26, beside
+/// them, at the page's 19:31. Its lines are made up, as the page's are.
+abstract final class ChatNumbers {
+  /// Payments, herdr's coordinator on the app's plans: chat 26.
+  static final payments = Chat(
+    id: const ChatId(26),
+    name: 'Payments',
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: Projects.herdr.folder,
+    seed: 'a2p6',
+    role: 'coordinator',
+    latest: 'The plans show in the app.',
+    latestAt: MentionsPage.at(18, 40),
+  );
+
+  /// The mentions page's chats, and Payments.
+  static final chats = [...MentionsPage.chats, payments];
+
+  /// Design pages' agent's word at 19:20, its words [text].
+  static AgentMessage says(String text) => AgentMessage(
+    id: 'says',
+    at: MentionsPage.at(19, 20),
+    messageId: 'says',
+    text: text,
+  );
+
+  /// Your message at 19:21, its words [text].
+  static YourMessage yours(String text) =>
+      YourMessage(id: 'yours', at: MentionsPage.at(19, 21), text: text);
+
+  /// [chats], Payments and the rest, with Design pages' thread its first
+  /// word, then [thread].
+  static FakeBackend backend(List<ThreadItem> thread, {List<Chat>? chats}) =>
+      FakeBackend(
+        chats: chats ?? ChatNumbers.chats,
+        threads: {
+          MentionsPage.designPages.id: [MentionsPage.landed, ...thread],
+        },
+      );
+}
