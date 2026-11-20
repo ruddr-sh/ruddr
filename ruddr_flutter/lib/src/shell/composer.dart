@@ -797,15 +797,18 @@ class MessageBox extends HookConsumerWidget {
 
     // The images that come in wait in the box they came to, whichever is
     // open once they are read, their markers where you write, in place of
-    // what you selected, or after the words when the box is gone.
+    // what you selected, or after the words when the box is gone. Each
+    // marker stands as a word of its own, a space on each side and the
+    // caret past the space after it, so that a phone's keyboard never
+    // reads it as part of the word you type, nor suggests a character from
+    // it (L173).
     void place(Object? to, List<YourImage> came) {
       final marks = [for (final image in images.mark(to, came)) image.mark];
       if (marks.isEmpty) return;
       if (!context.mounted || to != draft) {
         final had = ref.read(composerDraftsProvider)[to] ?? '';
-        ref
-            .read(composerDraftsProvider.notifier)
-            .write(to, '$had${marks.join()}');
+        final (:text, caret: _) = _markedIn(had, had.length, had.length, marks);
+        ref.read(composerDraftsProvider.notifier).write(to, text);
         return;
       }
       final value = controller.value;
@@ -813,9 +816,10 @@ class MessageBox extends HookConsumerWidget {
       final (start, end) = selection.isValid
           ? (selection.start, selection.end)
           : (value.text.length, value.text.length);
+      final (:text, :caret) = _markedIn(value.text, start, end, marks);
       controller.value = TextEditingValue(
-        text: value.text.replaceRange(start, end, marks.join()),
-        selection: TextSelection.collapsed(offset: start + marks.length),
+        text: text,
+        selection: TextSelection.collapsed(offset: caret),
       );
     }
 
@@ -1420,6 +1424,26 @@ class MessageBox extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// [text] with [marks], images' markers, in place of its [start] to [end],
+/// each a word of its own (L173): a space between them, one before them
+/// after a word and one after them, unless one is there already, with the
+/// [caret] past the space after them.
+({String text, int caret}) _markedIn(
+  String text,
+  int start,
+  int end,
+  List<String> marks,
+) {
+  bool spaced(String char) => char.trim().isEmpty;
+  final before = start > 0 && !spaced(text[start - 1]) ? ' ' : '';
+  final spaceAfter = end < text.length && spaced(text[end]);
+  final placed = '$before${marks.join(' ')}${spaceAfter ? '' : ' '}';
+  return (
+    text: text.replaceRange(start, end, placed),
+    caret: start + placed.length + (spaceAfter ? 1 : 0),
+  );
 }
 
 /// The marks of images [text] holds, in their order there.

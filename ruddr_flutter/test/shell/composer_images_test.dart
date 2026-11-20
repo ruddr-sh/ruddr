@@ -438,7 +438,7 @@ void main() {
 
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this<1> with B.');
+          expect(drawnInComposer(tester), 'Compare this <1> with B.');
         },
       );
 
@@ -467,11 +467,12 @@ void main() {
         expect(drawnInComposer(tester), 'Compare this with B.');
       });
 
-      testWidgets('when you press Ctrl+V and then Backspace, '
+      testWidgets('when you press Ctrl+V and then Backspace twice, '
           'then no image waits there.', (tester) async {
         await openWithCaret(tester, GivenImages(clipboard: searchScreen()));
 
         await pasteWithCtrlV(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
         await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
         await tester.pump();
 
@@ -586,7 +587,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
 
           await pressCtrl(tester, LogicalKeyboardKey.keyZ);
-          caretAt(tester, 'Compare this'.length + 1);
+          caretAt(tester, 'Compare this '.length + 1);
           await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
           await tester.pump();
 
@@ -617,10 +618,10 @@ void main() {
         (tester) async {
           final clipboard = await openPasted(tester);
 
-          selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+          selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
           await pressCtrl(tester, LogicalKeyboardKey.keyC);
 
-          expect(clipboard.text, 'Compare this[image 1] with B.');
+          expect(clipboard.text, 'Compare this [image 1] with B.');
         },
       );
 
@@ -630,12 +631,12 @@ void main() {
         (tester) async {
           await openPasted(tester);
 
-          selectIn(tester, 'Compare this'.length, 'Compare this'.length + 1);
+          selectIn(tester, 'Compare this '.length, 'Compare this '.length + 1);
           await pressCtrl(tester, LogicalKeyboardKey.keyX);
-          caretAt(tester, 'Compare this with B.'.length);
+          caretAt(tester, 'Compare this  with B.'.length);
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this with B.<1>');
+          expect(drawnInComposer(tester), 'Compare this  with B.<1>');
         },
       );
 
@@ -645,9 +646,9 @@ void main() {
         (tester) async {
           await openPasted(tester);
 
-          selectIn(tester, 'Compare this'.length, 'Compare this'.length + 1);
+          selectIn(tester, 'Compare this '.length, 'Compare this '.length + 1);
           await pressCtrl(tester, LogicalKeyboardKey.keyX);
-          caretAt(tester, 'Compare this with B.'.length);
+          caretAt(tester, 'Compare this  with B.'.length);
           await pasteWithCtrlV(tester);
 
           expect(numberOf(tester, 'pasted-1432.png'), 1);
@@ -660,14 +661,14 @@ void main() {
         (tester) async {
           await openPasted(tester);
 
-          selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+          selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
           await pressCtrl(tester, LogicalKeyboardKey.keyC);
           await showChat(tester, ChatState.designPages.id);
           await tester.tap(composerField);
           await tester.pump();
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this[image 1] with B.');
+          expect(drawnInComposer(tester), 'Compare this [image 1] with B.');
         },
       );
 
@@ -677,11 +678,11 @@ void main() {
         (tester) async {
           await openPasted(tester);
 
-          selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+          selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
           await pressCtrl(tester, LogicalKeyboardKey.keyC);
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this<1> with B.');
+          expect(drawnInComposer(tester), 'Compare this <1> with B.');
         },
       );
 
@@ -691,7 +692,7 @@ void main() {
         (tester) async {
           await openPasted(tester);
 
-          selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+          selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
           await pressCtrl(tester, LogicalKeyboardKey.keyC);
           await pasteWithCtrlV(tester);
 
@@ -705,11 +706,11 @@ void main() {
       ) async {
         await openPasted(tester);
 
-        selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+        selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
         await pressCtrl(tester, LogicalKeyboardKey.keyX);
         await pasteWithCtrlV(tester);
 
-        expect(drawnInComposer(tester), 'Compare this<1> with B.');
+        expect(drawnInComposer(tester), 'Compare this <1> with B.');
       });
 
       testWidgets(
@@ -721,7 +722,7 @@ void main() {
           // edits.
           await tester.pump(const Duration(seconds: 1));
 
-          selectIn(tester, 0, 'Compare this'.length + 1 + ' with B.'.length);
+          selectIn(tester, 0, 'Compare this '.length + 1 + ' with B.'.length);
           await pressCtrl(tester, LogicalKeyboardKey.keyX);
           await tester.pump(const Duration(seconds: 1));
           await pasteWithCtrlV(tester);
@@ -753,18 +754,18 @@ void main() {
       await writeInComposer(tester, 'Before Middle After');
       caretAt(tester, 'Before'.length);
       await pasteWithCtrlV(tester);
-      caretAt(tester, 'Before Middle'.length + 1);
+      caretAt(tester, 'Before  Middle'.length + 1);
       await pasteWithCtrlV(tester);
       images.clipboard = null;
-      selectIn(tester, 0, 'Before Middle After'.length + 2);
+      selectIn(tester, 0, 'Before  Middle  After'.length + 2);
       await pressCtrl(tester, LogicalKeyboardKey.keyC);
 
-      selectIn(tester, 0, 'Before'.length + 1);
+      selectIn(tester, 0, 'Before '.length + 1);
       await pasteWithCtrlV(tester);
 
       expect(
         drawnInComposer(tester),
-        'Before<1> Middle[image 2] After Middle<2> After',
+        'Before <1> Middle [image 2] After Middle <2> After',
       );
     },
   );

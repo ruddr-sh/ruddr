@@ -139,7 +139,7 @@ void main() {
             .controller
             .selection = TextSelection(
           baseOffset: 0,
-          extentOffset: 'Before After'.length + 1,
+          extentOffset: 'Before  After'.length + 1,
         );
         await tester.pump();
         return clipboard;
@@ -162,7 +162,7 @@ void main() {
 
           await tapOnMenu(tester, 'Copy');
 
-          expect(clipboard.text, 'Before[image 1] After');
+          expect(clipboard.text, 'Before [image 1] After');
         },
       );
 
@@ -178,11 +178,11 @@ void main() {
               .controller
               .selection = TextSelection(
             baseOffset: 0,
-            extentOffset: 'Before After'.length + 1,
+            extentOffset: 'Before  After'.length + 1,
           );
           await tapOnMenu(tester, 'Paste');
 
-          expect(drawnInComposer(tester), 'Before<1> After');
+          expect(drawnInComposer(tester), 'Before <1> After');
         },
       );
     },
