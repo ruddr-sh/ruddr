@@ -14,8 +14,11 @@ import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
@@ -67,7 +70,9 @@ final class DecisionWorld {
   /// scratch git's, as a test's that holds a read (S117), and their
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
-  /// [work] keep it, when given, else in memory alone.
+  /// [work] keep it, when given, else in memory alone; their pages are read
+  /// by what [pager] makes, and their maps kept by [maps], when given. The
+  /// active chats read the decisions, as `run` wires them (S140).
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -87,6 +92,8 @@ final class DecisionWorld {
     ChatLinkReader? links,
     ChatWorkReader? work,
     FolderWatch? watch,
+    TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    MapKeeper? maps,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -105,6 +112,8 @@ final class DecisionWorld {
       images: images,
       links: links,
       work: work,
+      pager: pager,
+      maps: maps,
       recordedLines: (chatId) async => [
         ...world.chats.agents.pauseLinesOf(chatId),
         ...await world.decisions.chatLinesOf(chatId),
@@ -199,6 +208,7 @@ final class DecisionWorld {
     decisions.chatWork = chats.transcripts.work;
     await decisions.start();
     addTearDown(decisions.close);
+    chats.warmsWith(decisions);
     return decisions;
   }
 

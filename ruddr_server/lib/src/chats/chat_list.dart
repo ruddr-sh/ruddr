@@ -132,6 +132,10 @@ final class ChatList {
   final _ready = Completer<void>();
   var _isReady = false;
 
+  /// Done once the rows are ready and each read its transcripts' end once
+  /// ([summarized]).
+  final _summarized = Completer<void>();
+
   /// Builds the rows and starts following the fleet and the headlines.
   /// Call it after the agent service started.
   void start() {
@@ -189,6 +193,7 @@ final class ChatList {
   Future<void> close() async {
     _closed = true;
     if (!_ready.isCompleted) _ready.complete();
+    if (!_summarized.isCompleted) _summarized.complete();
     // A record being read for its artifacts keeps what it read first.
     await _artifactReads;
     await _fleet?.cancel();
@@ -242,6 +247,11 @@ final class ChatList {
   /// [chatId]'s row now, or null.
   ChatListRow? rowOf(int chatId) => _rows[chatId];
 
+  /// Done once the rows know their agents, as hc's first snapshot has
+  /// them, and each read its transcripts' end once, so that when each chat
+  /// last wrote holds (S140); or once the list closes.
+  Future<void> get summarized => _summarized.future;
+
   /// Whether [chatId]'s row has read its transcripts once since the server
   /// started, so that what it says of them, as its last turn's end, holds
   /// (S85: a pick compacts a session that had a turn).
@@ -289,7 +299,11 @@ final class ChatList {
         if (!_ready.isCompleted) _ready.complete();
         // Each snapshot may bring transcripts made while the server was
         // away: read every chat's end again.
-        unawaited(_summarizeAll());
+        unawaited(
+          _summarizeAll().whenComplete(() {
+            if (!_summarized.isCompleted) _summarized.complete();
+          }),
+        );
       case FleetEventKind.added || FleetEventKind.changed:
         final agent = event.agent;
         if (agent == null) return;
@@ -563,7 +577,8 @@ final class ChatList {
     if (_tails.containsKey(chatId) || !_opening.add(chatId)) return;
     unawaited(() async {
       try {
-        final tail = await transcripts.follow(chatId);
+        // Its lines keep the chat's newest page too (S140).
+        final tail = await transcripts.follow(chatId, feedsNewest: true);
         if (tail == null) return;
         if (_closed || !_rows.containsKey(chatId)) {
           await tail.close();

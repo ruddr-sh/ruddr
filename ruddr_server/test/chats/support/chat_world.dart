@@ -9,6 +9,8 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/chat_warming.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -43,7 +45,11 @@ final class ChatWorld {
     this._withSession, {
     PagePictures? pictures,
     String? artifactPictures,
-  }) : streams = ChatStreams(
+    DateTime Function()? now,
+    Future<void> Function()? warmingPace,
+  }) : _now = now,
+       _warmingPace = warmingPace,
+       streams = ChatStreams(
          agents: agents,
          transcripts: transcripts,
          pictures: pictures,
@@ -51,6 +57,13 @@ final class ChatWorld {
        ),
        asks = MemberAsks(withSession: _withSession, agents: agents) {
     list = ChatList(agents: agents, transcripts: transcripts, asks: asks);
+    warming = ChatWarming(
+      list: list,
+      transcripts: transcripts,
+      now: now,
+      pace: warmingPace,
+    );
+    transcripts.keepsNewest = warming.isActive;
   }
 
   /// Starts the services on a new fake core; [home] is the server's home,
@@ -76,7 +89,9 @@ final class ChatWorld {
   /// runs once the agents start, before the rail's rows and their tails, as
   /// `run` starts the threads there (S94). On [core] and its [terminals],
   /// it is a server started again on the hc a first one left; a session
-  /// coming in looks at where it runs every [sessionPoll].
+  /// coming in looks at where it runs every [sessionPoll]. The active
+  /// chats keep their newest pages, as `run` has them (S140); the
+  /// warming, once started, waits for [warmingPace] before each chat.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -102,6 +117,7 @@ final class ChatWorld {
     String? artifactPictures,
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
+    Future<void> Function()? warmingPace,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -164,6 +180,8 @@ final class ChatWorld {
       withSession,
       pictures: pictures,
       artifactPictures: artifactPictures,
+      now: now,
+      warmingPace: warmingPace,
     );
     transcripts.start();
     await projects?.start();
@@ -187,6 +205,26 @@ final class ChatWorld {
   final ChatStreams streams;
   late final ChatList list;
 
+  /// The active chats (S140), as `run` has them.
+  late ChatWarming warming;
+  final DateTime Function()? _now;
+  final Future<void> Function()? _warmingPace;
+
+  /// Has the active chats read [decisions] (S140), as `run` wires them: a
+  /// chat a decision of whose waits on you is active. Before the warming
+  /// starts.
+  void warmsWith(DecisionService decisions) {
+    unawaited(warming.close());
+    warming = ChatWarming(
+      list: list,
+      transcripts: transcripts,
+      decisions: decisions,
+      now: _now,
+      pace: _warmingPace,
+    );
+    transcripts.keepsNewest = warming.isActive;
+  }
+
   /// The members' asks (S55), which the rail's rows carry the forwards of.
   final MemberAsks asks;
   final WithSession _withSession;
@@ -209,6 +247,7 @@ final class ChatWorld {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    await warming.close();
     await list.close();
     await asks.close();
     await transcripts.close();

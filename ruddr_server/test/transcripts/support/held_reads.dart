@@ -34,6 +34,50 @@ Future<ChatTail> followHeld(
   return tail!;
 }
 
+/// The reads of the transcript at [path] that what [run] starts makes, as
+/// a world started in it makes its rail's tails' (S140): once [hold] is
+/// called, each read that finds bytes waits until [release], and [held]
+/// tells one waits. A read made outside [run], as a request's, goes on.
+final class HeldReads {
+  HeldReads(this.path);
+
+  final String path;
+  final _held = Completer<void>();
+  final _released = Completer<void>();
+  var _holding = false;
+
+  /// Done once a read waits.
+  Future<void> get held => _held.future;
+
+  /// Holds the reads from now on.
+  void hold() => _holding = true;
+
+  /// Lets every read go, those waiting and those after.
+  void release() {
+    if (!_released.isCompleted) _released.complete();
+  }
+
+  /// Runs [body], each file at [path] that it, or what it starts, makes
+  /// read as [hold] says.
+  T run<T>(T Function() body) {
+    final outside = Zone.current;
+    return IOOverrides.runZoned(
+      body,
+      createFile: (name) {
+        final file = outside.run(() => File(name));
+        if (name != path) return file;
+        return _HeldFile(file, Completer<void>(), _beforeRead);
+      },
+    );
+  }
+
+  Future<void> _beforeRead() async {
+    if (!_holding || _released.isCompleted) return;
+    if (!_held.isCompleted) _held.complete();
+    await _released.future;
+  }
+}
+
 /// [file], whose handles' reads that find bytes wait for [beforeRead].
 final class _HeldFile implements File {
   _HeldFile(this.file, this.watching, this.beforeRead);
@@ -63,6 +107,9 @@ final class _HeldFile implements File {
 
   @override
   DateTime lastModifiedSync() => file.lastModifiedSync();
+
+  @override
+  Future<DateTime> lastModified() => file.lastModified();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

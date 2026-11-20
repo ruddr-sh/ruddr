@@ -65,6 +65,10 @@ final class FileTail {
   /// The offset the next read starts at.
   int get offset => _offset;
 
+  /// Where the whole lines it handed on end (S140): the start of the line
+  /// it reads next, which a partial line waits at.
+  int get wholeTo => _partialStart;
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

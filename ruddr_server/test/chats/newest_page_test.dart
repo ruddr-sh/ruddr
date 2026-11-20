@@ -1,0 +1,1269 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:test/test.dart';
+
+import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/held_reads.dart';
+import 'support/chat_world.dart';
+import 'support/compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        codexCommandCall,
+        codexCommandOutput,
+        codexCompaction,
+        codexPrompt,
+        codexReply,
+        codexSettings,
+        codexTokenCount;
+
+/// A chat's newest page, kept (S140; chat.md, An active chat opens at
+/// once): an active chat's, built once with its cursor, grows with the
+/// lines its rail's tail reads, and is built again once it grew a page,
+/// opened or not; a line the tail hasn't told yet, a reply, a call's
+/// output or a compaction, is in the page as a page read now has it; a
+/// page asked with a cursor is read as before; the page and the stream
+/// after it agree; an archived or ended chat's is let go; and as the
+/// server starts, the active chats' newest pages and maps are built in the
+/// background, one at a time, never in a request's way, a chat whose
+/// decision waits on you among them.
+
+/// Where the live app's window goes: options A, the recommendation, and B.
+const window =
+    "# Where does the live app's window go?\n"
+    "It's a frameless WebView2 with its own title bar and size presets.\n"
+    '## A. Docked, with Pop out {rec}\n'
+    'In the side panel, scaled to fit.\n'
+    '## B. Always its own window\n'
+    'Real size every time, snapped beside the app.';
+
+void main() {
+  withServerpod('A chat\'s newest page, kept', (sessionBuilder, _) {
+    /// Each page a world reads, counted in [reads], stopping at [minItems]
+    /// items, read in windows of [window] bytes when given.
+    TranscriptPager Function(TranscriptAdapter adapter) pagerOf(
+      Reads reads, {
+      required int minItems,
+      int? window,
+    }) => (adapter) {
+      reads.count++;
+      return window == null
+          ? TranscriptPager(adapter: adapter, minItems: minItems)
+          : TranscriptPager(
+              adapter: adapter,
+              minItems: minItems,
+              window: window,
+              firstWindow: window,
+            );
+    };
+
+    /// A chat services world whose pages stop at [minItems] items, read in
+    /// windows of [window] bytes when given, each page it reads counted in
+    /// [reads], on the clock [now], each chat's map kept by [maps]; the
+    /// warming, once started, waits for [warmingPace] before each chat.
+    Future<ChatWorld> worldOf(
+      Reads reads, {
+      int minItems = 50,
+      int? window,
+      DateTime Function()? now,
+      MapKeeper? maps,
+      Future<void> Function()? warmingPace,
+    }) => ChatWorld.start(
+      sessionBuilder,
+      now: now,
+      maps: maps,
+      warmingPace: warmingPace,
+      pager: pagerOf(reads, minItems: minItems, window: window),
+    );
+
+    /// Gives [agent], in [world]'s [chats], its agent in [state], a record
+    /// of [session] at [path], else in a scratch folder, holding [lines],
+    /// last written at [writtenAt] when given; waits until its rail read
+    /// the record's last message, [last]. Returns the record's path.
+    Future<String> recordOf(
+      ChatWorld chats,
+      AgentView agent,
+      List<String> lines, {
+      String session = 'session',
+      String? path,
+      required String last,
+      required String state,
+      DateTime? writtenAt,
+    }) async {
+      chats.terminals.status(agent.id, state);
+      await until(
+        () =>
+            chats.agents.agents[agent.id]?.status?.state ==
+            AgentState.values.byName(state),
+      );
+      final record = path ?? '${(await scratchFolder()).path}/$session.jsonl';
+      await writeLines(record, lines);
+      if (writtenAt != null) await File(record).setLastModified(writtenAt);
+      await chats.labelSession(agent.id, sessionId: session, path: record);
+      await until(
+        () => chats.list.rowOf(agent.chatId)?.latestMessage == last,
+      );
+      return record;
+    }
+
+    /// Launches a [kind] chat in [world] whose record of [session], at
+    /// [path] when given, holds [lines], as [recordOf] gives it. Returns
+    /// its agent and its record's path.
+    Future<(AgentView, String)> chatOf(
+      ChatWorld world,
+      List<String> lines, {
+      String session = 'session',
+      String? path,
+      required AgentKind kind,
+      required String last,
+      required String state,
+      DateTime? writtenAt,
+    }) async {
+      final agent = await world.launch(kind: kind);
+      final record = await recordOf(
+        world,
+        agent,
+        lines,
+        session: session,
+        path: path,
+        last: last,
+        state: state,
+        writtenAt: writtenAt,
+      );
+      return (agent, record);
+    }
+
+    /// The ids of [page]'s items, in its order.
+    List<String> idsOf(ChatPage page) => [
+      for (final item in page.items) item.id,
+    ];
+
+    /// The texts of [page]'s items, in its order.
+    List<String?> textsOf(ChatPage page) => [
+      for (final item in page.items) item.text,
+    ];
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page read once,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late ChatPage first;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          first = await world.streams.page(agent.chatId);
+        });
+
+        group('when its newest page is asked again,', () {
+          late ChatPage again;
+          late int read;
+
+          setUpAll(() async {
+            reads.count = 0;
+            again = await world.streams.page(agent.chatId);
+            read = reads.count;
+          });
+
+          test('then its transcript is read for no page.', () {
+            expect(read, 0);
+          });
+
+          test(
+            'then it holds what the first did: your message and its reply.',
+            () {
+              expect(
+                [textsOf(again), textsOf(first)],
+                [
+                  ['Plan the parser.', 'Planned.'],
+                  ['Plan the parser.', 'Planned.'],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, and its rail\'s reads of the record held,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late HeldReads held;
+
+        setUpAll(() async {
+          path = '${(await scratchFolder()).path}/session.jsonl';
+          held = HeldReads(path);
+          world = await held.run(() => worldOf(reads));
+          addTearDown(held.release);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            path: path,
+            kind: AgentKind.claude,
+            last: 'Planned.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          held.hold();
+        });
+
+        group(
+          'when its agent writes its reply "Shipped." and the newest page is asked before its rail reads it,',
+          () {
+            late ChatPage page;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                claudeReply(
+                  'r2',
+                  'Shipped.',
+                  DateTime.utc(2026, 11, 20, 9, 2),
+                  tokens: 1100,
+                ),
+              ]);
+              await held.held;
+              page = await world.streams.page(agent.chatId);
+            });
+
+            test(
+              'then the page holds it after your message and "Planned.".',
+              () {
+                expect(textsOf(page), [
+                  'Plan the parser.',
+                  'Planned.',
+                  'Shipped.',
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Codex chat whose record holds your message "Run the tests." and its call "dart test", running, its newest page kept, and its rail\'s reads of the record held,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late HeldReads held;
+
+        setUpAll(() async {
+          path = '${(await scratchFolder()).path}/session.jsonl';
+          held = HeldReads(path);
+          world = await held.run(() => worldOf(reads));
+          addTearDown(held.release);
+          (agent, _) = await chatOf(
+            world,
+            [
+              codexPrompt(
+                'p1',
+                'Run the tests.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              codexCommandCall(
+                'call-1',
+                'dart test',
+                DateTime.utc(2026, 11, 20, 9, 1),
+              ),
+            ],
+            path: path,
+            kind: AgentKind.codex,
+            last: 'Run the tests.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          held.hold();
+        });
+
+        group(
+          'when the call\'s output "All tests passed." is written and the newest page is asked before its rail reads it,',
+          () {
+            late ChatPage page;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                codexCommandOutput(
+                  'call-1',
+                  'All tests passed.',
+                  DateTime.utc(2026, 11, 20, 9, 2),
+                ),
+              ]);
+              await held.held;
+              page = await world.streams.page(agent.chatId);
+            });
+
+            test(
+              'then the page holds your message alone: the output took the running call away.',
+              () {
+                expect(idsOf(page), ['p1']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Codex chat whose record holds your message "Review the parser." and its context read at 25,000 tokens, its newest page kept, and its rail\'s reads of the record held,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late HeldReads held;
+
+        setUpAll(() async {
+          path = '${(await scratchFolder()).path}/session.jsonl';
+          held = HeldReads(path);
+          world = await held.run(() => worldOf(reads));
+          addTearDown(held.release);
+          (agent, _) = await chatOf(
+            world,
+            [
+              codexPrompt(
+                'p1',
+                'Review the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              codexTokenCount(25000, DateTime.utc(2026, 11, 20, 9, 1)),
+            ],
+            path: path,
+            kind: AgentKind.codex,
+            last: 'Review the parser.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          held.hold();
+        });
+
+        group(
+          'when its compaction is written and the newest page is asked before its rail reads it,',
+          () {
+            late ChatPage page;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                codexCompaction('compacted', DateTime.utc(2026, 11, 20, 9, 2)),
+              ]);
+              await held.held;
+              page = await world.streams.page(agent.chatId);
+            });
+
+            test(
+              'then the page\'s compaction holds the 25,000 tokens of context before it.',
+              () {
+                expect(
+                  page.items
+                      .singleWhere((item) => item.id == 'compacted')
+                      .contextBefore,
+                  25000,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, then its reply "Tested." read by its rail,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          final String path;
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          await appendLines(path, [
+            claudeReply(
+              'r2',
+              'Tested.',
+              DateTime.utc(2026, 11, 20, 9, 2),
+              tokens: 1100,
+            ),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'Tested.',
+          );
+        });
+
+        test(
+          'when its newest page is asked, '
+          'then it holds "Tested." last, its transcript read for no page.',
+          () async {
+            reads.count = 0;
+            final page = await world.streams.page(agent.chatId);
+
+            expect([textsOf(page).last, reads.count], ['Tested.', 0]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat, its pages two items each, whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, then its replies "One.", "Two." and "Three." read by its rail,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads, minItems: 2);
+          final String path;
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          await appendLines(path, [
+            for (final (index, reply) in ['One.', 'Two.', 'Three.'].indexed)
+              claudeReply(
+                'r${index + 2}',
+                reply,
+                DateTime.utc(2026, 11, 20, 9, index + 2),
+                tokens: 1100,
+              ),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'Three.',
+          );
+        });
+
+        test(
+          'when its newest page is asked, '
+          'then it holds "One.", "Two." and "Three." after your message and "Planned.".',
+          () async {
+            final page = await world.streams.page(agent.chatId);
+
+            expect(textsOf(page), [
+              'Plan the parser.',
+              'Planned.',
+              'One.',
+              'Two.',
+              'Three.',
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Codex chat, its pages two items at least, read in windows of 512 bytes, whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, then in one write its replies "One.", "Two." and "Three.", its model changed, and its replies "Four." to "Seven.", read by its rail,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads, minItems: 2, window: 512);
+          final String path;
+          (agent, path) = await chatOf(
+            world,
+            [
+              codexPrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              codexReply('r1', 'Planned.', DateTime.utc(2026, 11, 20, 9, 1)),
+            ],
+            kind: AgentKind.codex,
+            last: 'Planned.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          await appendLines(path, [
+            codexReply('r2', 'One.', DateTime.utc(2026, 11, 20, 9, 2)),
+            codexReply('r3', 'Two.', DateTime.utc(2026, 11, 20, 9, 3)),
+            codexReply('r4', 'Three.', DateTime.utc(2026, 11, 20, 9, 4)),
+            codexSettings('gpt-5.5', 'high', DateTime.utc(2026, 11, 20, 9, 5)),
+            codexReply('r5', 'Four.', DateTime.utc(2026, 11, 20, 9, 6)),
+            codexReply('r6', 'Five.', DateTime.utc(2026, 11, 20, 9, 7)),
+            codexReply('r7', 'Six.', DateTime.utc(2026, 11, 20, 9, 8)),
+            codexReply('r8', 'Seven.', DateTime.utc(2026, 11, 20, 9, 9)),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'Seven.',
+          );
+        });
+
+        test(
+          'when its newest page is asked, '
+          'then it holds the newest replies alone, in order, as a page read now does: "Five.", "Six." and "Seven.".',
+          () async {
+            final page = await world.streams.page(agent.chatId);
+
+            expect(textsOf(page), ['Five.', 'Six.', 'Seven.']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat, its pages two items at least, read in windows of 512 bytes, whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await worldOf(reads, minItems: 2, window: 512);
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            kind: AgentKind.claude,
+            last: 'Planned.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+        });
+
+        group(
+          'when its agent writes 200 replies, "Reply 0." to "Reply 199.", which its rail reads, and no page is asked,',
+          () {
+            setUpAll(() async {
+              reads.count = 0;
+              await appendLines(path, [
+                for (var index = 0; index < 200; index++)
+                  claudeReply(
+                    'later-$index',
+                    'Reply $index.',
+                    DateTime.utc(2026, 11, 20, 9, 2, index),
+                    tokens: 1000,
+                  ),
+              ]);
+              await until(
+                () =>
+                    world.list.rowOf(agent.chatId)?.latestMessage ==
+                    'Reply 199.',
+              );
+              await until(() => reads.count > 0);
+            });
+
+            test(
+              'then its transcript is read for its page all the same: grown a page past what it was built with, it\'s built anew.',
+              () {
+                expect(reads.count, greaterThan(0));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat, its pages two items at least, read in windows of 512 bytes, whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, then 200 replies, "Reply 0." to "Reply 199.", read by its rail,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads, minItems: 2, window: 512);
+          final String path;
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            kind: AgentKind.claude,
+            last: 'Planned.',
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          await appendLines(path, [
+            for (var index = 0; index < 200; index++)
+              claudeReply(
+                'later-$index',
+                'Reply $index.',
+                DateTime.utc(2026, 11, 20, 9, 2, index),
+                tokens: 1000,
+              ),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'Reply 199.',
+          );
+        });
+
+        test(
+          'when its newest page is asked, '
+          'then it holds the newest replies alone, as a page read now does: "Reply 198." and "Reply 199.".',
+          () async {
+            final page = await world.streams.page(agent.chatId);
+
+            expect(textsOf(page), ['Reply 198.', 'Reply 199.']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat, its pages two items each, whose agent ran two sessions, the first your message "Plan the parser." and its reply "Planned.", the second after it, your message "Run the tests." and its reply "They pass.", its newest page read and the older page read by its cursor,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late String cursor;
+
+        setUpAll(() async {
+          world = await worldOf(reads, minItems: 2);
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          // Written whole before it's the chat's, as the map's tests write
+          // theirs: its rail's tail reads it from its end.
+          await world.recordFor(agent, [
+            claudePrompt(
+              'p2',
+              'Run the tests.',
+              DateTime.utc(2026, 11, 20, 9, 2),
+            ),
+            claudeReply(
+              'r2',
+              'They pass.',
+              DateTime.utc(2026, 11, 20, 9, 3),
+              tokens: 1100,
+            ),
+          ], session: 'cleared');
+          cursor = (await world.streams.page(agent.chatId)).before!;
+          await world.streams.page(agent.chatId, before: cursor);
+        });
+
+        group(
+          'when "Planned." is written over in its record as "Plotted.", in place, and the older page is asked by the cursor again,',
+          () {
+            late ChatPage older;
+
+            setUpAll(() async {
+              final record = File(path);
+              final text = await record.readAsString();
+              await record.writeAsString(
+                text.replaceFirst('"Planned."', '"Plotted."'),
+              );
+              older = await world.streams.page(agent.chatId, before: cursor);
+            });
+
+            test(
+              'then it holds your message and "Plotted.": read anew from its transcript.',
+              () {
+                expect(textsOf(older), ['Plan the parser.', 'Plotted.']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept, then its reply "Done." read by its rail,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          (agent, path) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+          await appendLines(path, [
+            claudeReply(
+              'r2',
+              'Done.',
+              DateTime.utc(2026, 11, 20, 9, 2),
+              tokens: 1100,
+            ),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'Done.',
+          );
+        });
+
+        group(
+          'when the app watches the chat and asks its newest page, then its agent writes "Shipped.", which the stream sends, and the app asks its newest page again,',
+          () {
+            late ChatPage page;
+            late List<ChatItem> streamed;
+            late ChatPage after;
+
+            setUpAll(() async {
+              final events = <ChatEvent>[];
+              final watching = world.streams
+                  .watch(agent.chatId)
+                  .listen(events.add);
+              addTearDown(watching.cancel);
+              await until(
+                () => events.any(
+                  (event) => event.kind == ChatEventKind.resync,
+                ),
+              );
+              page = await world.streams.page(agent.chatId);
+              await appendLines(path, [
+                claudeReply(
+                  'r3',
+                  'Shipped.',
+                  DateTime.utc(2026, 11, 20, 9, 3),
+                  tokens: 1200,
+                ),
+              ]);
+              List<ChatItem> sent() => [
+                for (final event in events)
+                  if (event.kind == ChatEventKind.items) ...?event.items,
+              ];
+              await until(() => sent().any((item) => item.text == 'Shipped.'));
+              streamed = sent();
+              after = await world.streams.page(agent.chatId);
+            });
+
+            test(
+              'then the page holds "Done." and the stream sends "Shipped." alone: each line comes once.',
+              () {
+                expect(
+                  [
+                    textsOf(page),
+                    [for (final item in streamed) item.text],
+                  ],
+                  [
+                    ['Plan the parser.', 'Planned.', 'Done.'],
+                    ['Shipped.'],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then the page asked again holds "Shipped." last, as the stream sent it.',
+              () {
+                expect(
+                  [after.items.last.id, after.items.last.text],
+                  [streamed.single.id, streamed.single.text],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+        });
+
+        group('when the chat is archived and its newest page is asked,', () {
+          late int read;
+
+          setUpAll(() async {
+            await world.agents.markArchived([
+              agent.chatId,
+            ], at: DateTime.utc(2026, 11, 20, 10));
+            reads.count = 0;
+            await world.streams.page(agent.chatId);
+            read = reads.count;
+          });
+
+          test(
+            'then its transcript is read for it: an archived chat\'s page is let go.',
+            () {
+              expect(read, greaterThan(0));
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page kept,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          await world.streams.page(agent.chatId);
+        });
+
+        group(
+          'when its agent\'s terminal ends and its newest page is asked,',
+          () {
+            late int read;
+
+            setUpAll(() async {
+              world.terminals.exit(agent.id);
+              await until(
+                () =>
+                    world.list.rowOf(agent.chatId)?.stopped == AgentStop.exited,
+              );
+              reads.count = 0;
+              await world.streams.page(agent.chatId);
+              read = reads.count;
+            });
+
+            test(
+              'then its transcript is read for it: an ended chat\'s page is let go.',
+              () {
+                expect(read, greaterThan(0));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given, on a clock at 12:00 on 20 November, three idle Claude chats, each record your message and its reply, pages of two items, each map kept: A\'s written at 11:50, B\'s at 10:00, and C\'s at 09:00, its agent working,',
+      () {
+        final clock = DateTime.utc(2026, 11, 20, 12);
+        final reads = Reads();
+        late ChatWorld world;
+        late Directory kept;
+        late Map<String, AgentView> chats;
+
+        setUpAll(() async {
+          kept = await scratchFolder();
+          world = await worldOf(
+            reads,
+            minItems: 2,
+            now: () => clock,
+            maps: MapKeeper(directory: kept.path),
+          );
+          List<String> record(String name) => [
+            claudePrompt(
+              '$name-p',
+              'Plan $name.',
+              DateTime.utc(2026, 11, 20, 8),
+            ),
+            claudeReply(
+              '$name-r',
+              'Planned $name.',
+              DateTime.utc(2026, 11, 20, 8, 1),
+              tokens: 1000,
+            ),
+          ];
+          chats = {
+            for (final (name, writtenAt, state) in [
+              ('A', DateTime.utc(2026, 11, 20, 11, 50), 'idle'),
+              ('B', DateTime.utc(2026, 11, 20, 10), 'idle'),
+              ('C', DateTime.utc(2026, 11, 20, 9), 'working'),
+            ])
+              name: (await chatOf(
+                world,
+                record(name),
+                session: 'session-$name',
+                last: 'Planned $name.',
+                kind: AgentKind.claude,
+                state: state,
+                writtenAt: writtenAt,
+              )).$1,
+          };
+        });
+
+        group(
+          'when the server warms its active chats, and each chat\'s newest page is asked,',
+          () {
+            late Map<String, int> read;
+
+            setUpAll(() async {
+              world.warming.start();
+              await world.warming.warmed;
+              read = {};
+              for (final MapEntry(key: name, value: agent) in chats.entries) {
+                reads.count = 0;
+                await world.streams.page(agent.chatId);
+                read[name] = reads.count;
+              }
+            });
+
+            test('then A\'s and C\'s maps are kept, and B\'s isn\'t.', () {
+              expect(
+                {
+                  for (final MapEntry(key: name, value: agent) in chats.entries)
+                    name: File(
+                      '${kept.path}/${agent.chatId}.json',
+                    ).existsSync(),
+                },
+                {'A': true, 'B': false, 'C': true},
+              );
+            });
+
+            test(
+              'then A\'s and C\'s newest pages are read from no transcript, and B\'s is.',
+              () {
+                expect(read, {'A': 0, 'B': greaterThan(0), 'C': 0});
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given, on a clock at 12:00 on 20 November, two idle Claude chats, each in a project of its own, each record your message and its reply, last written at 09:00, pages of two items, each map kept: D\'s decision "Where does the live app\'s window go?" waits on you, and E\'s, answered A, waits on its agent,',
+      () {
+        final clock = DateTime.utc(2026, 11, 20, 12);
+        final reads = Reads();
+        late DecisionWorld world;
+        late Directory kept;
+        late Teammate d;
+        late Teammate e;
+
+        setUpAll(() async {
+          kept = await scratchFolder();
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            chatsNow: () => clock,
+            maps: MapKeeper(directory: kept.path),
+            pager: pagerOf(reads, minItems: 2),
+          );
+          d = await world.coordinatorOf('d');
+          await recordOf(
+            world.chats,
+            d.agent,
+            [
+              claudePrompt('d-p', 'Plan D.', DateTime.utc(2026, 11, 20, 8)),
+              claudeReply(
+                'd-r',
+                'Planned D.',
+                DateTime.utc(2026, 11, 20, 8, 1),
+                tokens: 1000,
+              ),
+            ],
+            session: 'session-d',
+            last: 'Planned D.',
+            state: 'idle',
+            writtenAt: DateTime.utc(2026, 11, 20, 9),
+          );
+          await world.decisions.open(
+            d.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: window,
+          );
+          e = await world.coordinatorOf('e');
+          await recordOf(
+            world.chats,
+            e.agent,
+            [
+              claudePrompt('e-p', 'Plan E.', DateTime.utc(2026, 11, 20, 8)),
+              claudeReply(
+                'e-r',
+                'Planned E.',
+                DateTime.utc(2026, 11, 20, 8, 1),
+                tokens: 1000,
+              ),
+            ],
+            session: 'session-e',
+            last: 'Planned E.',
+            state: 'idle',
+            writtenAt: DateTime.utc(2026, 11, 20, 9),
+          );
+          await world.decisions.open(
+            e.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: window,
+          );
+          await world.decisions.answer(
+            (await world.rowsOf(e)).single.id!,
+            version: 1,
+            options: ['A'],
+          );
+        });
+
+        group(
+          'when the server warms its active chats, and each chat\'s newest page is asked,',
+          () {
+            late Map<String, int> read;
+
+            setUpAll(() async {
+              world.chats.warming.start();
+              await world.chats.warming.warmed;
+              read = {};
+              for (final (name, chat) in [('D', d), ('E', e)]) {
+                reads.count = 0;
+                await world.chats.streams.page(chat.chatId);
+                read[name] = reads.count;
+              }
+            });
+
+            test('then D\'s map is kept, and E\'s isn\'t.', () {
+              expect(
+                {
+                  for (final (name, chat) in [('D', d), ('E', e)])
+                    name: File('${kept.path}/${chat.chatId}.json').existsSync(),
+                },
+                {'D': true, 'E': false},
+              );
+            });
+
+            test(
+              'then D\'s newest page is read from no transcript, and E\'s is.',
+              () {
+                expect(read, {'D': 0, 'E': greaterThan(0)});
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", and the warming started but held before its first chat,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final held = Completer<void>();
+          addTearDown(held.complete);
+          world = await worldOf(reads, warmingPace: () => held.future);
+          (agent, _) = await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          world.warming.start();
+        });
+
+        group('when the app asks its newest page and its map,', () {
+          late ChatPage page;
+          late ChatMap map;
+
+          setUpAll(() async {
+            page = await world.streams.page(agent.chatId);
+            map = await world.streams.map(agent.chatId);
+          });
+
+          test(
+            'then the page answers with your message and its reply, built for it.',
+            () {
+              expect(textsOf(page), ['Plan the parser.', 'Planned.']);
+            },
+          );
+
+          test(
+            'then the map answers with their one stretch, built for it.',
+            () {
+              expect(
+                [
+                  for (final stretch in map.stretches)
+                    (stretch.messages, stretch.cursor),
+                ],
+                [(2, null)],
+              );
+            },
+          );
+        });
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+/// How many pages a world's transcripts were read for.
+final class Reads {
+  var count = 0;
+}

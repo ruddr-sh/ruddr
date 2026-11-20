@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
@@ -187,9 +188,14 @@ final class ChatTail {
     this.onClose,
     this.queuedImages,
     this.threadIdOf,
+    this.heard,
   }) : _log = log ?? ((_) {}) {
     if (key != null && path != null) _follow(key, path);
   }
+
+  /// Hears each event as it's told, before its stream does (S140): what
+  /// keeps the chat's newest page as its lines come.
+  final void Function(TailEvent event)? heard;
 
   final TranscriptAdapter adapter;
 
@@ -228,6 +234,19 @@ final class ChatTail {
   /// The events, from where the tail started. Single-subscription.
   Stream<TailEvent> get events => _events.stream;
 
+  /// Tells [event] to [heard], then to the stream.
+  void _tell(TailEvent event) {
+    heard?.call(event);
+    _events.add(event);
+  }
+
+  /// Where the lines it read in [path] end (S140): every line before it
+  /// was told, or was before where it started.
+  int get readTo => max(_startedAt, _file?.wholeTo ?? 0);
+
+  /// Where it started in [path].
+  var _startedAt = 0;
+
   /// Your messages queued now, oldest first.
   List<ChatItem> get queued =>
       List.unmodifiable([for (final queued in _queued) ?queued.item]);
@@ -257,10 +276,10 @@ final class ChatTail {
     await _stopFile();
     if (_closed) return;
     if (queued.isNotEmpty) {
-      _events.add(TailItems(const [], [for (final q in queued) q.id]));
+      _tell(TailItems(const [], [for (final q in queued) q.id]));
     }
     _queued.clear();
-    _events.add(TailSwitched(key: key, path: path));
+    _tell(TailSwitched(key: key, path: path));
     // A session's first transcript is read from its start: its first
     // lines may already be there when its label arrives. A resumed
     // session's holds its earlier runs, up to 1.3 GiB of the owner's (S91),
@@ -311,6 +330,7 @@ final class ChatTail {
     _path = path;
     _turn.reset();
     _routing = ThreadRouting();
+    _startedAt = 0;
     _ready = () async {
       var start = 0;
       try {
@@ -321,8 +341,9 @@ final class ChatTail {
         _log('could not read $path: $error');
       }
       if (_closed) return;
+      _startedAt = start;
       if (announce && queued.isNotEmpty) {
-        _events.add(TailItems(queued, const []));
+        _tell(TailItems(queued, const []));
       }
       final file = _file = FileTail(path, from: start, log: _log);
       _lines = file.lines.listen(_onLines);
@@ -384,7 +405,7 @@ final class ChatTail {
       }
     }
     if (_routing.run case (:final threadId, start: final from, :final at)) {
-      _events.add(
+      _tell(
         TailThreadSpan(
           path: path,
           threadId: threadId,
@@ -453,7 +474,7 @@ final class ChatTail {
     ContextReading? reading;
     void flush() {
       if (items.isNotEmpty || removed.isNotEmpty) {
-        _events.add(
+        _tell(
           TailItems(
             adapter.settle(List.of(items)),
             List.of(removed),
@@ -466,7 +487,7 @@ final class ChatTail {
         pulled.clear();
         noCommand.clear();
       }
-      if (reading case final reading?) _events.add(TailContext(reading));
+      if (reading case final reading?) _tell(TailContext(reading));
       reading = null;
     }
 
@@ -478,7 +499,7 @@ final class ChatTail {
       flush();
       int lineEnd() => line.offset + utf8.encode(line.text ?? '').length + 1;
       if (step.ended case (:final threadId, :final start, at: final from)) {
-        _events.add(
+        _tell(
           TailThreadSpan(
             path: path,
             threadId: threadId,
@@ -490,7 +511,7 @@ final class ChatTail {
         );
       }
       if (step.opens case final kind?) {
-        _events.add(
+        _tell(
           TailThreadSpan(
             path: path,
             threadId: step.threadId!,
@@ -509,7 +530,7 @@ final class ChatTail {
       final run = _routing.endTurn();
       if (path == null || run == null) return;
       flush();
-      _events.add(
+      _tell(
         TailThreadSpan(
           path: path,
           threadId: run.threadId,
@@ -565,11 +586,11 @@ final class ChatTail {
             if (dequeued.pulled) pulled.add(item.id);
             queuedImages?.left(item, dequeued);
           }
-          _events.add(TailDequeued(message, pulled: dequeued.pulled));
+          _tell(TailDequeued(message, pulled: dequeued.pulled));
         case TurnFinished(:final at, :final duration):
           flush();
           turnEnded(line);
-          _events.add(
+          _tell(
             TailTurnFinished(
               at: at,
               duration: duration,
@@ -578,14 +599,14 @@ final class ChatTail {
           );
         case TitleEntry(:final title):
           flush();
-          _events.add(TailTitle(title));
+          _tell(TailTitle(title));
         // Codex's interrupt (S82): the turn it stops answered no one.
         case TurnAborted():
           _turn.reset();
           turnEnded(line);
         case RunsOnEntry(:final model, :final effort):
           flush();
-          _events.add(TailRunsOn(model: model, effort: effort));
+          _tell(TailRunsOn(model: model, effort: effort));
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in.
         case Skipped() || ImageSources():
@@ -595,7 +616,7 @@ final class ChatTail {
     final path = _path;
     if (lines.isEmpty || path == null) return;
     try {
-      _events.add(TailWrote(File(path).lastModifiedSync().toUtc()));
+      _tell(TailWrote(File(path).lastModifiedSync().toUtc()));
     } on FileSystemException catch (error) {
       _log('could not read when $path was written: $error');
     }

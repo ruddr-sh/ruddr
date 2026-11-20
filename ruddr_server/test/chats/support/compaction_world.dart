@@ -449,6 +449,56 @@ String codexReply(String id, String text, DateTime at) => jsonEncode({
   },
 });
 
+/// Codex's call [callId] of `exec_command` running [command], as its
+/// function call tells it: a running call the chat shows until its output.
+String codexCommandCall(String callId, String command, DateTime at) =>
+    jsonEncode({
+      'timestamp': at.toUtc().toIso8601String(),
+      'type': 'response_item',
+      'payload': {
+        'type': 'function_call',
+        'call_id': callId,
+        'name': 'exec_command',
+        'arguments': jsonEncode({'cmd': command}),
+      },
+    });
+
+/// The [output] of Codex's call [callId], which ends it.
+String codexCommandOutput(String callId, String output, DateTime at) =>
+    jsonEncode({
+      'timestamp': at.toUtc().toIso8601String(),
+      'type': 'response_item',
+      'payload': {
+        'type': 'function_call_output',
+        'call_id': callId,
+        'output': output,
+      },
+    });
+
+/// Codex's reading of its context at [at]: its last request's [tokens], of
+/// a window of 258,400.
+String codexTokenCount(int tokens, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'token_count',
+    'info': {
+      'last_token_usage': {'input_tokens': tokens},
+      'model_context_window': 258400,
+    },
+  },
+});
+
+/// Codex's compaction [id] of its context.
+String codexCompaction(String id, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {
+    'type': 'item_completed',
+    'item': {'id': id, 'type': 'ContextCompaction'},
+  },
+});
+
 /// The end of Codex's turn.
 String codexTurnEnd(DateTime at) => jsonEncode({
   'timestamp': at.toUtc().toIso8601String(),
