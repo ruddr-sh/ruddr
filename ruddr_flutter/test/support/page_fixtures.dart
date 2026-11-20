@@ -155,6 +155,16 @@ abstract final class PagesPage {
       ),
   ];
 
+  /// v1 with your two notes and the first four of [eightMore], all six
+  /// open: a list a little longer than the phone's sheet has room for at
+  /// rest, which all fits once it's pulled up (L183).
+  static final v1SixNotes = AgentPageView(
+    page: id,
+    version: 1,
+    file: file,
+    thread: [note, reply, addIt, n4, ...eightMore.take(4)],
+  );
+
   /// v1 with your two notes and [eightMore], all ten open.
   static final v1TenNotes = AgentPageView(
     page: id,

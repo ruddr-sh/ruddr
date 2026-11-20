@@ -1464,6 +1464,12 @@ class _Sheet extends InheritedWidget {
 /// hands [sheet] a pull down past its top, and a pull up while the sheet
 /// rises (A96): the popover's sheet's, and a page's list's, thread's and
 /// question's.
+///
+/// It takes a drag whether or not what it holds is longer than it (L183):
+/// a pull up by its list grows the list as the sheet rises, and once all
+/// it holds fits, a scroll that took drags only while there was more to
+/// scroll would let the pull go at once, the sheet settling back to its
+/// rest under the finger.
 class SheetScroll extends ScrollController {
   SheetScroll(this.sheet);
 
@@ -1476,7 +1482,7 @@ class SheetScroll extends ScrollController {
     ScrollPosition? oldPosition,
   ) => _SheetScrollPosition(
     sheet: sheet,
-    physics: physics,
+    physics: AlwaysScrollableScrollPhysics(parent: physics),
     context: context,
     initialPixels: initialScrollOffset,
     keepScrollOffset: keepScrollOffset,
