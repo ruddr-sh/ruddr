@@ -123,6 +123,12 @@ YourMessage queued(String id, String text) => YourMessage(
 YourMessage taken(String id, String text) =>
     YourMessage(id: id, at: DateTime(2026, 11, 6, 14, 32), text: text);
 
+/// Your queued message as Claude writes it once it took it mid-turn:
+/// stamped when it was queued, 32 ms before its queued copy's time, as in
+/// L176's probe.
+YourMessage takenBeforeQueued(String id, String text) =>
+    YourMessage(id: id, at: DateTime(2026, 11, 6, 14, 29, 59, 968), text: text);
+
 /// What you asked Design pages' agent before it set to work.
 YourMessage asked(String text) =>
     YourMessage(id: 'ask', at: DateTime(2026, 11, 6, 14, 10), text: text);
@@ -521,6 +527,132 @@ void main() {
         final full = shownOf(tester, 'And the same in dark theme.');
 
         expect(first, greaterThanOrEqualTo(full));
+      },
+    );
+
+    testWidgets(
+      'when the agent takes it mid-turn in one change and its message, stamped 32 ms before it was queued, comes in the next, '
+      'then it shows once, with no Queued.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          queued('live:q:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.write(ChatState.designPages.id, const [], gone: ['live:q:1']);
+        await deliver(tester);
+        backend.write(ChatState.designPages.id, [
+          takenBeforeQueued('m:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(inThread('And the same in dark theme.'), findsOneWidget);
+        expect(find.textContaining('Queued'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when the agent takes it mid-turn and its message, stamped 32 ms before it was queued, comes in the same change, '
+      'then it shows once, with no Queued.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          queued('live:q:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.write(
+          ChatState.designPages.id,
+          [takenBeforeQueued('m:1', 'And the same in dark theme.')],
+          gone: ['live:q:1'],
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(inThread('And the same in dark theme.'), findsOneWidget);
+        expect(find.textContaining('Queued'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when its message, stamped 32 ms before it was queued, comes before the agent takes it, '
+      'then it shows once, with no Queued.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          queued('live:q:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.write(ChatState.designPages.id, [
+          takenBeforeQueued('m:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        backend.write(ChatState.designPages.id, const [], gone: ['live:q:1']);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(inThread('And the same in dark theme.'), findsOneWidget);
+        expect(find.textContaining('Queued'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when a message of yours with its words, stamped 2 s before it was queued, comes, '
+      'then it stays queued beside that one.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.chats,
+          threads: {
+            ChatState.designPages.id: [asked('Draw the Projects view.')],
+          },
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        backend.write(ChatState.designPages.id, [
+          queued('live:q:1', 'And the same in dark theme.'),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        backend.write(ChatState.designPages.id, [
+          YourMessage(
+            id: 'm:0',
+            at: DateTime(2026, 11, 6, 14, 29, 58),
+            text: 'And the same in dark theme.',
+          ),
+        ]);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(inThread('And the same in dark theme.'), findsNWidgets(2));
+        expect(find.textContaining('Queued'), findsOneWidget);
       },
     );
 

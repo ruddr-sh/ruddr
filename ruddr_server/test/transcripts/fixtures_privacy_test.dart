@@ -32,8 +32,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are thirty-one of them.', () {
-      expect(fixtures.length, 31);
+        'then there are thirty-two of them.', () {
+      expect(fixtures.length, 32);
     });
 
     test(
@@ -205,12 +205,17 @@ void main() {
           }
         }
 
+        // What the sanitizer keeps whole: a path named with `.*` and all
+        // below it, such as a call's empty input, `{}` (L176's Yield).
         bool allowed(Set<String> set, String path) =>
             set.contains(path) ||
             set.any(
               (pattern) =>
                   pattern.endsWith('.*') &&
-                  path.startsWith(pattern.substring(0, pattern.length - 1)),
+                  (path == pattern.substring(0, pattern.length - 2) ||
+                      path.startsWith(
+                        pattern.substring(0, pattern.length - 1),
+                      )),
             );
 
         expect(

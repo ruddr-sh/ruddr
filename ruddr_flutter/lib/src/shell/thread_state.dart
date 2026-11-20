@@ -217,6 +217,12 @@ const _startPages = 3;
 /// later is a new one; one pulled back into its input leaves at once (S57).
 const _taking = Duration(seconds: 2);
 
+/// How much before its queued copy Claude can stamp the line of a message
+/// it took mid-turn, which it stamps when it queued it, the copy when it
+/// wrote its `enqueue` (L176's probe): 29 ms on the median, 195 ms at most,
+/// of 124 in the owner's transcripts. Its line takes it within this.
+const _queuedFirst = Duration(seconds: 1);
+
 /// How long a message you sent waits for the first of yours with its words
 /// once the send went through, before its line says it wasn't sent (chat.md,
 /// *Your message shows as you send it*).
@@ -799,8 +805,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// owner's answer to chat/p5, C): your messages go in in the order you
   /// sent them, so each copy from a later stage ([_stageOf]), in the order
   /// they came, takes the oldest waiting copy with its words, the first
-  /// from the top as [_matchOf] finds it, that was sent no later than it,
-  /// each taken once; and a message taken means every one waiting above it
+  /// from the top as [_matchOf] finds it, that was sent no later than it
+  /// (Claude's queued copy, for its line, no later than [_queuedFirst] after
+  /// it), each taken once; and a message taken means every one waiting above it
   /// went in too, matched or not, which then shows as sent. A copy takes
   /// its message once, and later only a copy of it from a stage it went
   /// past, which came after it ([_tookTo]); one on its way from this window
@@ -860,9 +867,12 @@ class ThreadNotifier extends Notifier<Thread> {
         final at = _stageOf(other)!;
         if (!waits(other)) return false;
         if (at >= stage || at <= took) return false;
-        return at == 0
-            ? isNew && (sendable?.contains(other.id) ?? true)
-            : !other.at.isAfter(item.at);
+        return switch (at) {
+          0 => isNew && (sendable?.contains(other.id) ?? true),
+          // Claude's queued copy, which its line can be stamped before.
+          2 when stage == 3 => !other.at.isAfter(item.at.add(_queuedFirst)),
+          _ => !other.at.isAfter(item.at),
+        };
       }
 
       final waiting = [

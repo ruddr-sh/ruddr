@@ -401,7 +401,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
           yourWords: joined == null ? null : '$marks${joined.words}',
           joined: joined?.note,
           at: at,
-          fromAgent: hcMessageIn(text) != null || peerMessageIn(text) != null,
+          fromAgent:
+              hcMessageIn(text) != null ||
+              peerMessageIn(text) != null ||
+              _wholeHandBack.hasMatch(text),
           // Its enqueue names no origin: only its text tells it.
           notice: task || hcNoticeIn(text) != null,
           taskNotice: task,
@@ -539,6 +542,18 @@ final class ClaudeAdapter implements TranscriptAdapter {
     r'^<task-notification>'
     r'(?:(?!</?task-notification>)[\s\S])*'
     r'</task-notification>$',
+  );
+
+  /// A background sub-agent's hand-back, the whole message, as its enqueue
+  /// holds it (2.1.329, L176's probe): one `<agent-message>` block naming
+  /// its task in `from`, its report on lines of its own, and no second
+  /// block in it. Its enqueue names no origin, so only this tells it from
+  /// a message of yours, which it never shows as, even queued; the line
+  /// where it went in names it as another agent's (`origin.kind: peer`).
+  static final _wholeHandBack = RegExp(
+    r'^<agent-message from="[^"]+">'
+    r'(?:(?!</?agent-message[\s>])[\s\S])*'
+    r'</agent-message>$',
   );
 
   /// What Claude Code names another session's message by: its user line's
