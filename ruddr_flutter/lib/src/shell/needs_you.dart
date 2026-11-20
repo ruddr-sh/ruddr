@@ -13,6 +13,7 @@ import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../theme/motion.dart';
 import '../widgets/buttons.dart';
+import '../widgets/count_pill.dart';
 import '../widgets/floating.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
@@ -760,24 +761,20 @@ class NeedCount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 18),
-      height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      alignment: Alignment.center,
+    return CountPill(
+      count,
+      across: 18,
+      side: 5,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(9),
         border: PixelBorder.allOf(context, color: palette.line2),
       ),
-      child: Text(
-        '$count',
-        style: TextStyle(
-          fontSize: 11,
-          height: 1,
-          fontWeight: FontWeight.w600,
-          color: palette.ink2,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      style: TextStyle(
+        fontSize: 11,
+        height: 1,
+        fontWeight: FontWeight.w600,
+        color: palette.ink2,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }

@@ -159,6 +159,26 @@ void main() {
 
       expect(countSaying('1'), findsOneWidget);
     });
+
+    testWidgets('when its line is tapped, '
+        "then the app bar's count stands in a ring 24 across, "
+        'inside its 32 to tap.', (tester) async {
+      await showDesignPages(tester, web);
+
+      await openArtifact(tester);
+
+      expect(
+        tester.getSize(
+          find
+              .ancestor(
+                of: countSaying('1'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        ),
+        const Size(24, 24),
+      );
+    });
   });
 
   group(

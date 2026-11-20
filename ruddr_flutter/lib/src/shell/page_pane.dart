@@ -27,6 +27,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/count_pill.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
@@ -2082,11 +2083,10 @@ class _BarButtonState extends State<_BarButton> {
                       ),
                     ),
                   if (count != null)
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 16),
-                      height: 16,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      alignment: Alignment.center,
+                    CountPill(
+                      count,
+                      across: 16,
+                      side: 4,
                       decoration: BoxDecoration(
                         color: widget.you
                             ? palette.accent
@@ -2095,14 +2095,11 @@ class _BarButtonState extends State<_BarButton> {
                             : palette.hoverRaised,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(
-                        '$count',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1,
-                          color: widget.you ? palette.onAccent : palette.ink,
-                        ),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1,
+                        color: widget.you ? palette.onAccent : palette.ink,
                       ),
                     ),
                 ],

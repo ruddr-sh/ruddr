@@ -16,6 +16,7 @@ import '../model/project.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/count_pill.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -255,27 +256,19 @@ class ChatDoor extends HookConsumerWidget {
                                     padding: const EdgeInsetsDirectional.only(
                                       start: 6,
                                     ),
-                                    child: Container(
-                                      constraints: const BoxConstraints(
-                                        minWidth: 16,
-                                      ),
-                                      height: 16,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      alignment: Alignment.center,
+                                    child: CountPill(
+                                      waiting,
+                                      across: 16,
+                                      side: 4,
                                       decoration: BoxDecoration(
                                         color: palette.accent,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: Text(
-                                        '$waiting',
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1,
-                                          color: palette.onAccent,
-                                        ),
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1,
+                                        color: palette.onAccent,
                                       ),
                                     ),
                                   ),
@@ -319,24 +312,20 @@ class _PhoneDoor extends StatelessWidget {
     // How many wait on you, on the accent, [across] high with its [ring],
     // the page's where it sits on the icon's corner.
     Widget count(double across, double fontSize, double side, {Color? ring}) =>
-        Container(
-          constraints: BoxConstraints(minWidth: across),
-          height: across,
-          padding: EdgeInsets.symmetric(horizontal: side),
-          alignment: Alignment.center,
+        CountPill(
+          waiting,
+          across: across,
+          side: side,
           decoration: BoxDecoration(
             color: palette.accent,
             borderRadius: BorderRadius.circular(across / 2),
             border: ring == null ? null : Border.all(color: ring, width: 1.5),
           ),
-          child: Text(
-            '$waiting',
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: FontWeight.w600,
-              height: 1,
-              color: palette.onAccent,
-            ),
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w600,
+            height: 1,
+            color: palette.onAccent,
           ),
         );
     return StateFade(

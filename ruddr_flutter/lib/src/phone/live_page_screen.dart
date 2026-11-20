@@ -7,6 +7,7 @@ import '../shell/list_groups.dart' show ListSection;
 import '../shell/live_pages.dart';
 import '../shell/web_page_pane.dart';
 import '../theme/palette.dart';
+import '../widgets/count_pill.dart';
 import '../widgets/popover.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
@@ -116,25 +117,19 @@ class LiveOpenPages extends ConsumerWidget {
             child: SizedBox.square(
               dimension: 32,
               child: Center(
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minWidth: _ring,
-                    minHeight: _ring,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
+                child: CountPill(
+                  count,
+                  across: _ring,
+                  side: 6,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(7),
                     border: Border.all(color: palette.ink2, width: 1.5),
                   ),
-                  child: Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1,
-                      color: palette.ink,
-                    ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1,
+                    color: palette.ink,
                   ),
                 ),
               ),
