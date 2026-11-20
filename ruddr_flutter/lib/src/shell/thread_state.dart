@@ -13,6 +13,7 @@ import '../model/page.dart';
 import '../model/thread.dart';
 import 'chat_map_state.dart';
 import 'draft_sync.dart';
+import 'newest_pages.dart';
 import 'open_chat.dart';
 import 'staged.dart';
 import 'time.dart';
@@ -496,14 +497,77 @@ class ThreadNotifier extends Notifier<Thread> {
         ref.invalidateSelf();
       }
     });
-    unawaited(_readNewest(backend, known: const [], sent: const {}));
+    // An active chat's newest page, as the window keeps it, draws at once,
+    // and its thread keeps it as it draws it (L186).
+    final pages = thread == null && ref.read(newestPagesProvider.exists)
+        ? ref.read(newestPagesProvider)
+        : null;
+    if (pages != null) listenSelf((_, now) => _keepNewest(pages, now));
     // A thread of the chat starts with what the live tail brought it that
     // no page holds, as a reply you queued in it before it opened.
-    return Thread(
+    final first = Thread(
       items: _place(switch (thread) {
         final thread? => heard.liveOf(thread),
         null => const [],
       }, _pieces),
+    );
+    final kept = pages?.of(chat);
+    if (kept == null) {
+      unawaited(_readNewest(backend, known: const [], sent: const {}));
+      return first;
+    }
+    // It then checks with the server, as after a dropped connection: what
+    // came while it was closed takes its place below what's drawn, which
+    // stays, as part of what the chat holds as it opens, not news.
+    final opened = _withNewest(
+      first,
+      kept,
+      const {},
+      known: const [],
+      sent: const {},
+    );
+    unawaited(
+      _readNewest(backend, known: opened.items, sent: const {}, news: false),
+    );
+    return opened;
+  }
+
+  /// The ids of the newest page the thread last took, where it ends, and
+  /// how its turns stand as it begins: what of the thread it keeps as the
+  /// chat's newest page (L186).
+  Set<String>? _newestIds;
+  String? _newestBefore;
+  PageLead? _newestLead;
+
+  /// Keeps what [now] draws from its newest page on as the chat's newest
+  /// page in [pages], while the chat is active: what the stream brought
+  /// after it too, but none of what only the window or the live tail
+  /// holds. One away from the chat's foot, or ended, keeps none.
+  void _keepNewest(NewestPages pages, Thread now) {
+    final ids = _newestIds;
+    if (ids == null ||
+        !pages.keeps(chat) ||
+        !now.loaded ||
+        now.away ||
+        now.ended != null) {
+      return;
+    }
+    final from = now.items.indexWhere((item) => ids.contains(item.id));
+    if (from < 0) return;
+    pages.keep(
+      chat,
+      ThreadPage(
+        items: [
+          for (final item in now.items.skip(from))
+            if (!_liveOnly(item) &&
+                item is! Asked &&
+                item is! Stopped &&
+                item is! ApprovalLine)
+              item,
+        ],
+        before: _newestBefore,
+        lead: _newestLead,
+      ),
     );
   }
 
@@ -1036,11 +1100,13 @@ class ThreadNotifier extends Notifier<Thread> {
   /// leaves its card, whichever of the page and the stream brought its
   /// move's line (S114). One that fails is asked for again while the thread
   /// is held ([_Again]), and at once when the stream reconnects or brings
-  /// anything, until one comes: the first of a run is reported.
+  /// anything, until one comes: the first of a run is reported. What it
+  /// brings new opens in unless it isn't [news] ([_withNewest]).
   Future<void> _readNewest(
     Backend backend, {
     required List<ThreadItem> known,
     required Set<String> sent,
+    bool news = true,
   }) async {
     final read = _newest = _PageRead();
     final ThreadPage page;
@@ -1064,18 +1130,44 @@ class ThreadNotifier extends Notifier<Thread> {
     _newest = null;
     _newestAgain.reset();
     if (state.retryAt != null) state = state.copyWith(retryAt: null);
+    state = _withNewest(
+      state,
+      page,
+      read.heard,
+      known: known,
+      sent: sent,
+      news: news,
+    );
+  }
+
+  /// [from] with [page], the chat's newest, taken in as [_readNewest]
+  /// says, but what the stream took since it was asked for, [heard]: the
+  /// page the thread read, or the one the window kept of an active chat
+  /// as the thread opens (L186). What it brings that the thread didn't
+  /// hold opens in when it's [news], and takes its place at once when it
+  /// isn't, as what came while a kept chat was closed.
+  Thread _withNewest(
+    Thread from,
+    ThreadPage page,
+    Set<String> heard, {
+    required List<ThreadItem> known,
+    required Set<String> sent,
+    bool news = true,
+  }) {
+    _newestIds = {for (final item in page.items) item.id};
+    _newestBefore = page.before;
+    _newestLead = page.lead;
     _olderAgain.reset();
     _older = null;
     _answers.addAll(page.answers);
-    final heard = read.heard;
     final held = {for (final item in page.items) _taken(item)};
     bool holds(ThreadItem item) => held.contains(_taken(item));
-    final had = {for (final item in state.items) item.id: item};
+    final had = {for (final item in from.items) item.id: item};
     // A page that moved from this chat since the chat took it leaves its
     // card, whichever of the page and the stream brought its move's line;
     // the page's take of that card is an old one, and a card the stream
     // brought as the page came back stays where the thread holds it (S114).
-    final left = _leftIn([...page.items, ...state.items]);
+    final left = _leftIn([...page.items, ...from.items]);
     final standing = [
       for (final item in _once(page.items))
         if (!_isLeft(item, left)) item,
@@ -1090,16 +1182,16 @@ class ThreadNotifier extends Notifier<Thread> {
         else
           ?had[item.id],
     ];
-    final loaded = state.loaded;
+    final loaded = from.loaded;
     final reaches = page.before == null || known.any(holds);
     final restarts = loaded && !reaches;
     // While the thread holds a part of the chat away from its foot, only the
     // foot starts again from the page: what's read away from it stays as it
     // is, and the foot below it begins where the page does (A106).
-    final keepsFar = restarts && state.away;
+    final keepsFar = restarts && from.away;
     final far = <String>{
       if (keepsFar)
-        for (final item in state.items.take(state.drawnEnd)) item.id,
+        for (final item in from.items.take(from.drawnEnd)) item.id,
     };
     // What the thread read before the first item of it the page holds stays
     // before the page, in its order.
@@ -1110,7 +1202,7 @@ class ThreadNotifier extends Notifier<Thread> {
     };
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
-    for (final item in state.items) {
+    for (final item in from.items) {
       if (stands.contains(item.id) || _isLeft(item, left)) continue;
       if (restarts &&
           !_liveOnly(item) &&
@@ -1134,18 +1226,18 @@ class ThreadNotifier extends Notifier<Thread> {
       _before = page.before;
     }
     final atStart = keepsFar
-        ? state.atStart
+        ? from.atStart
         : loaded && reaches
-        ? state.atStart || page.before == null
+        ? from.atStart || page.before == null
         : page.before == null;
     final arrived = {
-      ...state.arrived,
-      if (loaded)
+      ...from.arrived,
+      if (loaded && news)
         for (final item in fresh)
           if (!had.containsKey(item.id)) item.id,
     };
-    final fromQueue = {...state.fromQueue};
-    final taken = {...state.taken};
+    final fromQueue = {...from.fromQueue};
+    final taken = {...from.taken};
     // Your messages pair by order, a page's line taking only what was on
     // its way from this window before the page was asked for.
     final paired = _pair(
@@ -1178,27 +1270,27 @@ class ThreadNotifier extends Notifier<Thread> {
     // Read again after a drop where no page the thread read says where its
     // turns stand, one that says leads from its first item, and what the
     // thread read before it is read as K2 reads (A64).
-    final adopts = loaded && reaches && state.lead == null && page.lead != null;
+    final adopts = loaded && reaches && from.lead == null && page.lead != null;
     final untold = keepsFar
-        ? state.untold
+        ? from.untold
         : !loaded || !reaches
         ? const <String>{}
         : adopts
         ? before
-        : state.untold;
+        : from.untold;
     // Read again after a drop, it brings only what's newer: it counts no
     // page, unless the first turn's start the thread tells is its own while
     // K2 still waits. Once K2 stopped waiting, a start after what it drew as
     // yours tells nothing of it, which stays (A64).
     final start = _startOf(items);
     final pagesWithoutStart = keepsFar
-        ? state.pagesWithoutStart
+        ? from.pagesWithoutStart
         : loaded && reaches
-        ? (start == _startOf(state.items) || !state.waitsForStart
-              ? state.pagesWithoutStart
+        ? (start == _startOf(from.items) || !from.waitsForStart
+              ? from.pagesWithoutStart
               : 0)
         : (start == null ? 1 : 0);
-    state = state.copyWith(
+    return from.copyWith(
       items: items,
       pagesWithoutStart: pagesWithoutStart,
       arrived: arrived,
@@ -1207,13 +1299,13 @@ class ThreadNotifier extends Notifier<Thread> {
       loaded: true,
       atStart: atStart,
       loadingOlder: false,
-      pages: state.pages + 1,
+      pages: from.pages + 1,
       // Where the turns stand as the items begin: as the page says when the
       // thread starts from it or had none, else as the thread had it.
       lead: keepsFar
-          ? state.lead
+          ? from.lead
           : loaded && reaches && !adopts
-          ? _joined(state.lead, page.lead)
+          ? _joined(from.lead, page.lead)
           : page.lead,
       untold: untold,
     );
