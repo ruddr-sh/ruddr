@@ -48,6 +48,7 @@ chat:
 chats:
   - watchList:
   - rename:
+  - setRole:
   - delete:
   - seen:
   - compact:
@@ -158,6 +159,7 @@ team:
   - stop:
   - detach:
   - fresh:
+  - role:
   - addWorktree:
 threads:
   - watch:

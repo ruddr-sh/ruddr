@@ -435,6 +435,28 @@ final class TeamService {
     return 'started $name fresh, chat ${member.id}';
   }
 
+  /// `ruddr agent role`: gives the caller's member [name] [role] (S133;
+  /// AgentService.setRole), which its agent takes as it relaunches at its
+  /// next idle moment, or as it resumes when paused. Returns the CLI's
+  /// line, as `parser takes reviewer at its next idle moment, chat 18`, or
+  /// `parser is in reviewer already, chat 18` for the role it runs in.
+  ///
+  /// Throws [AgentException]: `invalid` for a caller that's a member, or a
+  /// role its project and you don't have; `notFound` for no member [name];
+  /// and what AgentService.setRole throws.
+  Future<String> role(String token, String name, String role) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator gives members a role');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    await agents.setRole(member.id!, role);
+    return agents.chat(member.id!)?.takesRole == null
+        ? '$name is in $role already, chat ${member.id}'
+        : '$name takes $role at its next idle moment, chat ${member.id}';
+  }
+
   /// Starts [template]'s team in [cwd] (S101; agents.md, Templates), as
   /// New team does: its coordinator, then each member as its member, all
   /// idle, each in its role, on its role's agent, model and effort unless

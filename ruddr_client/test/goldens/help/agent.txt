@@ -69,3 +69,9 @@ Usage:
       role, model and effort kept, from its role's instructions alone,
       ended at once if it works. Its earlier session stays, and the owner
       can undo it: `started <name> fresh, chat <id>`.
+  ruddr agent role <name> <role>
+      Gives a member of yours another role, its project's or the owner's:
+      it relaunches at its next idle moment on its own session, model and
+      effort, and each launch from then carries the role's instructions
+      and what it leaves out. Its name stays: `<name> takes <role> at its
+      next idle moment, chat <id>`.

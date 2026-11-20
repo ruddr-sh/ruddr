@@ -897,6 +897,46 @@ void main() {
   );
 
   test(
+    "Given a member to give the reviewer role, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "role", "parser", "reviewer"],
+        replies: ["parser takes reviewer at its next idle moment, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "parser takes reviewer at its next idle moment, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/role",
+            "body": {
+              "token": "test-token",
+              "name": "parser",
+              "role": "reviewer",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given agent role with a name and no role, when the command line is invalid, then the help of agent role is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["agent", "role", "parser"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "role"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given a worktree branch, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

@@ -215,25 +215,32 @@ final class Compactor {
   /// Compacts chat [chatId]'s agent for [cause], as a pause does (§21): now,
   /// if its last turn has ended and nothing waits, recorded first; unless
   /// not [byTurn], once it is idle and nothing waits, as after Pause now's
-  /// interruption, whose turn may mark no end. Returns whether `/compact`
-  /// went in.
+  /// interruption, whose turn may mark no end; with [held], whatever
+  /// waits for it in the database, which waits behind it, as for a
+  /// role's compaction (S133). Returns whether `/compact` went in.
   Future<bool> compactFor(
     int chatId,
     CompactionCause cause, {
     bool byTurn = true,
-  }) => settled(chatId, byTurn: byTurn)
-      ? _send(chatId, cause, byTurn: byTurn)
+    bool held = false,
+  }) => settled(chatId, byTurn: byTurn, held: held)
+      ? _send(chatId, cause, byTurn: byTurn, held: held)
       : Future.value(false);
+
+  /// Whether a `/compact` goes into chat [chatId]'s agent now.
+  bool going(int chatId) => _going.contains(chatId);
 
   /// Whether chat [chatId]'s agent's last turn has ended and nothing waits
   /// (§22): what `/compact` and a pause's mark wait for. Its status is idle
   /// or done; hc answered all the lane typed; Claude's own queue is empty;
-  /// nothing waits for it in the database or is going in (§21); its chat
+  /// nothing waits for it in the database or is going in (§21), unless
+  /// [held], as what waits there waits behind a role's compaction
+  /// (S133); its chat
   /// isn't marked pausing, after which nothing is typed, and its pick
   /// isn't going in (S85; Picks); and, unless not
   /// [byTurn], its transcript marked a turn's end after anything the server
   /// typed, as an interrupted turn may not.
-  bool settled(int chatId, {bool byTurn = true}) {
+  bool settled(int chatId, {bool byTurn = true, bool held = false}) {
     final agent = agents.agentOf(chatId);
     if (agent == null || !agent.live) return false;
     if (agents.chat(chatId)?.pausing ?? true) return false;
@@ -243,7 +250,7 @@ final class Compactor {
     if (state != AgentState.idle && state != AgentState.done) return false;
     if (agents.unansweredIn(agent.id) > 0) return false;
     if (transcripts.queueEmpty(chatId) == false) return false;
-    if (agents.waitingCount(chatId) > 0) return false;
+    if (!held && agents.waitingCount(chatId) > 0) return false;
     if (!byTurn) return true;
     final ended = list.rowOf(chatId)?.lastTurnEndedAt;
     final typed = agents.typedAt(agent.id);
@@ -374,12 +381,14 @@ final class Compactor {
   /// again once this one is done, as what made it ready meanwhile found
   /// this one going. The idle rule's attempt that doesn't go in, whatever
   /// stopped it, another Compact going among them, is dropped for its
-  /// stretch. Returns whether it went in.
+  /// stretch. With [held], what waits in the database waits behind it
+  /// ([settled]). Returns whether it went in.
   Future<bool> _send(
     int chatId,
     CompactionCause cause, {
     DateTime? idleFrom,
     bool byTurn = true,
+    bool held = false,
   }) async {
     final agent = agents.agentOf(chatId);
     if (agent == null || !_going.add(chatId)) {
@@ -392,7 +401,7 @@ final class Compactor {
         agent.id,
         '/compact',
         ready: () =>
-            settled(chatId, byTurn: byTurn) &&
+            settled(chatId, byTurn: byTurn, held: held) &&
             (idleFrom == null || _idleHolds(chatId, idleFrom)),
         before: () async {
           record = await log.record(chatId, cause, _now().toUtc());

@@ -31,7 +31,8 @@ fields:
   ### chat holds the session, whatever its end and across restarts, since
   ### hc may still run it.
   launchUnanswered: bool, default=false
-  ### The role its agent started in (SPEC §19), or null for none.
+  ### The role its agent runs in (SPEC §19), or null for none: the one it
+  ### started in, or took since ([takesRole], S133).
   role: String?
   ### The role's body its agent gets as its own instructions at every launch
   ### of the chat (SPEC §19), as the chat was first launched with it: the
@@ -192,3 +193,17 @@ fields:
   ### session as before, and neither reads as the other. Last, as a
   ### migration adds its column.
   leftOutHash: String?, scope=serverOnly
+  ### The role it takes at its agent's next launch (S133), given after the
+  ### chat was made: a running agent relaunches for it at its next idle
+  ### moment, a paused one takes it as it resumes. Cleared once that
+  ### launch is in, [role] naming it from then; null for none waiting. A
+  ### restart takes it up again. Last but one, as a migration adds its
+  ### column.
+  takesRole: TakenRole?
+  ### When a Codex launch that took a role it was given (S133) came in
+  ### without the role's instructions, which a resumed Codex session takes
+  ### only from its next compaction: what comes for its agent waits until
+  ### that compaction went in (Relaunches), across a restart too. Null for
+  ### none owed: a Claude's, a fresh start's, or once it went in. Last, as
+  ### a migration adds its column.
+  compactsForRole: DateTime?, scope=serverOnly

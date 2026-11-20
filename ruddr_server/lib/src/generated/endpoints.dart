@@ -1129,6 +1129,31 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
               ),
         ),
+        'setRole': _is.MethodConnector(
+          name: 'setRole',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'role': _is.ParameterDescription(
+              name: 'role',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).setRole(
+                    session,
+                    params['chatId'],
+                    params['role'],
+                  ),
+        ),
         'delete': _is.MethodConnector(
           name: 'delete',
           params: {
@@ -4030,6 +4055,36 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['name'],
+              ),
+        ),
+        'role': _is.MethodConnector(
+          name: 'role',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'role': _is.ParameterDescription(
+              name: 'role',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).role(
+                session,
+                params['token'],
+                params['name'],
+                params['role'],
               ),
         ),
         'addWorktree': _is.MethodConnector(

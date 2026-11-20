@@ -780,6 +780,25 @@ class EndpointChats extends _isc.EndpointRef {
     },
   );
 
+  /// Gives chat [chatId] [role] after it's made (S133), null or blank for
+  /// no role: a running agent takes it as it relaunches at its next idle
+  /// moment, on its own session, model and effort, a paused one as it
+  /// resumes; its row's role names it once it's in. Its own role again
+  /// calls off one waiting. Answers once the role waits on its row. An
+  /// agent's process is refused (§20, Only the app speaks for you): a
+  /// role's instructions are words its agent follows.
+  _ida.Future<void> setRole(
+    int chatId,
+    String? role,
+  ) => caller.callServerEndpoint<void>(
+    'chats',
+    'setRole',
+    {
+      'chatId': chatId,
+      'role': role,
+    },
+  );
+
   /// Delete (S101; agents.md, A chat's menu, Delete): Ruddr forgets chat
   /// [chatId], any chat, archived or not, and a coordinator's members with
   /// it: its messages, its name and its face; its row goes from the list,
@@ -2505,6 +2524,24 @@ class EndpointTeam extends _isc.EndpointRef {
     {
       'token': token,
       'name': name,
+    },
+  );
+
+  /// `ruddr agent role`: gives the caller's member [name] [role] (S133),
+  /// which its agent takes at its next idle moment, relaunched on its own
+  /// session, model and effort. Returns the CLI's line, as `parser takes
+  /// reviewer at its next idle moment, chat 18`.
+  _ida.Future<String> role(
+    String token,
+    String name,
+    String role,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'role',
+    {
+      'token': token,
+      'name': name,
+      'role': role,
     },
   );
 

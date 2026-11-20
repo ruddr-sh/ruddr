@@ -226,6 +226,18 @@ const commandHelps = [
       can undo it: `started <name> fresh, chat <id>`.''',
   ),
   CommandHelp(
+    'agent',
+    'role',
+    'Gives a member of yours another role.',
+    '''
+  $cliName agent role <name> <role>
+      Gives a member of yours another role, its project's or the owner's:
+      it relaunches at its next idle moment on its own session, model and
+      effort, and each launch from then carries the role's instructions
+      and what it leaves out. Its name stays: `<name> takes <role> at its
+      next idle moment, chat <id>`.''',
+  ),
+  CommandHelp(
     'worktree',
     'add',
     'Makes a branch\'s worktree beside the repository.',

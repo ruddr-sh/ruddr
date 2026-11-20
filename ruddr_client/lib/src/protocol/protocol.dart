@@ -93,6 +93,7 @@ import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/staged_message.dart' as _iqgrgmcy;
+import 'chats/taken_role.dart' as _igyhimbz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
@@ -256,6 +257,7 @@ export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
 export 'chats/staged_message.dart';
+export 'chats/taken_role.dart';
 export 'decisions/check_answer.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
@@ -434,6 +436,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_id8excqf.ChatListRow>,
           _isc.getType<_iyntk669.Compaction>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
+          _isc.getType<_igyhimbz.TakenRole>,
           _isc.getType<_ijr8bnqw.CheckAnswer>,
           _isc.getType<_ismbzuvx.Decision>,
           _isc.getType<_idadqy53.DecisionBlock>,
@@ -597,6 +600,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_id8excqf.ChatListRow?>,
           _isc.getType<_iyntk669.Compaction?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
+          _isc.getType<_igyhimbz.TakenRole?>,
           _isc.getType<_ijr8bnqw.CheckAnswer?>,
           _isc.getType<_ismbzuvx.Decision?>,
           _isc.getType<_idadqy53.DecisionBlock?>,
@@ -839,6 +843,7 @@ class Protocol extends _isc.SerializationManager
           'ChatListRow',
           'Compaction',
           'StagedMessage',
+          'TakenRole',
           'CheckAnswer',
           'Decision',
           'DecisionBlock',
@@ -1144,6 +1149,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
+    }
+    if (t == _igyhimbz.TakenRole) {
+      return _igyhimbz.TakenRole.fromJson(data) as T;
     }
     if (t == _ijr8bnqw.CheckAnswer) {
       return _ijr8bnqw.CheckAnswer.fromJson(data) as T;
@@ -1652,6 +1660,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_igyhimbz.TakenRole?>()) {
+      return (data != null ? _igyhimbz.TakenRole.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ijr8bnqw.CheckAnswer?>()) {
       return (data != null ? _ijr8bnqw.CheckAnswer.fromJson(data) : null) as T;
@@ -2554,6 +2565,7 @@ class Protocol extends _isc.SerializationManager
       _id8excqf.ChatListRow => 'ChatListRow',
       _iyntk669.Compaction => 'Compaction',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
+      _igyhimbz.TakenRole => 'TakenRole',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
@@ -2789,6 +2801,8 @@ class Protocol extends _isc.SerializationManager
         return 'Compaction';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
+      case _igyhimbz.TakenRole():
+        return 'TakenRole';
       case _ijr8bnqw.CheckAnswer():
         return 'CheckAnswer';
       case _ismbzuvx.Decision():
@@ -3182,6 +3196,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);
+    }
+    if (dataClassName == 'TakenRole') {
+      return deserialize<_igyhimbz.TakenRole>(data['data']);
     }
     if (dataClassName == 'CheckAnswer') {
       return deserialize<_ijr8bnqw.CheckAnswer>(data['data']);

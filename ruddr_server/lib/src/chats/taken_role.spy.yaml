@@ -1,0 +1,6 @@
+### The role a chat takes at its agent's next launch (S133; SPEC §19):
+### set as you give it a role after it's made, kept until that launch is in.
+class: TakenRole
+fields:
+  ### The role's name, or null for no role.
+  role: String?

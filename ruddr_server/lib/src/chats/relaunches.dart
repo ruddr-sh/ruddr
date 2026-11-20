@@ -11,7 +11,15 @@ import 'compactions.dart';
 /// goes once its members behind went. So does an agent whose role's file
 /// now leaves out other than its launch did (S121, S124; LeftOut): a change
 /// to its `skills-off` or `connectors`, Claude's `tools-off` or Codex's
-/// `features-off`, never its body alone.
+/// `features-off`, never its body alone. And so does one given a role
+/// after it was made (S133; AgentService.setRole), or no role, which the
+/// relaunch takes; a Codex session, which keeps the instructions it
+/// started with when it's resumed, then compacts once it's in, as you
+/// would, so it acts on the role's from then, unless it has had no turn
+/// yet. Its row says it owes that compaction (Chat.compactsForRole),
+/// whichever launch took the role, a resume whose answer hc lost
+/// included, so a restart compacts it too; what comes for its agent
+/// waits until it went in (AgentService.followRoleCompactions).
 ///
 /// The idle moment: its turn ended, as hc says (`idle` or `done`; an
 /// approval waiting is a turn hc says is `blocked`); nothing waits on it,
@@ -41,7 +49,12 @@ final class Relaunches {
     void Function(String message)? logLine,
   }) : roleLooks =
            roleLooks ?? Stream<Object?>.periodic(const Duration(minutes: 1)),
-       _logLine = logLine ?? ((_) {});
+       _logLine = logLine ?? ((_) {}) {
+    // What comes for an agent that owes its role's compaction waits for
+    // it from here, before hc's first report, whose idle agents would
+    // take what waited on disk otherwise.
+    agents.followRoleCompactions();
+  }
 
   final AgentService agents;
   final Compactor compactor;
@@ -70,6 +83,9 @@ final class Relaunches {
   /// The chats waiting for their fresh start whose wait for an idle
   /// moment was logged, once each.
   final _toldWaiting = <int>{};
+
+  /// The chats whose role's compaction is under way ([_compactFor]).
+  final _compacting = <int>{};
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   /// Follows the fleet once the chat rows are read: hc's first report of
@@ -133,9 +149,17 @@ final class Relaunches {
   }
 
   /// A member back from its relaunch, its mark gone as its row says, lets
-  /// its coordinator go. Looked at once the change is told, not within it.
+  /// its coordinator go; a chat given a role is looked at itself, and one
+  /// whose launch owes its role's compaction compacts (S133). Looked at
+  /// once the change is told, not within it.
   void _onChat(Chat chat) {
     if (chat.relaunching) return;
+    if (chat.takesRole != null) {
+      scheduleMicrotask(() => unawaited(_consider(chat.id!)));
+    }
+    if (chat.compactsForRole != null) {
+      scheduleMicrotask(() => _compactOwed(chat.id!));
+    }
     if (chat.coordinatorChatId case final coordinator?) {
       scheduleMicrotask(() => unawaited(_consider(coordinator)));
     }
@@ -152,12 +176,14 @@ final class Relaunches {
       _ => const <int>[],
     };
     for (final chatId in chats) {
+      _compactOwed(chatId);
       unawaited(_consider(chatId));
     }
   }
 
-  /// Relaunches chat [chatId]'s agent if it is behind, or its role's file
-  /// leaves out other than it did (S121, AgentService.leftOutChanged), and
+  /// Relaunches chat [chatId]'s agent if it is behind, takes a role it was
+  /// given (S133, AgentService.takesRole), or its role's file leaves out
+  /// other than it did (S121, AgentService.leftOutChanged), and
   /// at its idle moment, its members behind gone first; never one Pause
   /// all holds, whose resume takes the launch then (S95). Its role's file
   /// is read only at an idle moment. One waiting for its fresh start
@@ -178,7 +204,11 @@ final class Relaunches {
     try {
       // A fresh start takes the launch now too.
       if (fresh) return await _startFresh(chatId);
-      if (!behind && !await agents.leftOutChanged(chatId)) return;
+      if (!behind &&
+          !agents.takesRole(chatId) &&
+          !await agents.leftOutChanged(chatId)) {
+        return;
+      }
       if (!_ready(chatId)) {
         // Its turn ended, but a member of its team is away.
         if (compactor.settled(chatId)) {
@@ -226,6 +256,85 @@ final class Relaunches {
     } on Object catch (error) {
       _toldWaiting.remove(chatId);
       agents.skillsInstead(chatId, error: error);
+    }
+  }
+
+  /// Compacts chat [chatId]'s agent for its role ([_compactFor]) when its
+  /// live launch owes it, unless that's under way; once it ends, again
+  /// for a later launch that owes its own.
+  void _compactOwed(int chatId) {
+    final launch = agents.agentOf(chatId)?.id;
+    if (launch == null ||
+        !agents.owesRoleCompaction(chatId) ||
+        !_compacting.add(chatId)) {
+      return;
+    }
+    unawaited(
+      _compactFor(chatId, launch)
+          .catchError((Object error) {
+            _logLine('could not compact chat $chatId for its role: $error');
+          })
+          .whenComplete(() {
+            _compacting.remove(chatId);
+            if (agents.agentOf(chatId)?.id != launch) _compactOwed(chatId);
+          }),
+    );
+  }
+
+  /// Compacts chat [chatId]'s Codex session, in on a role it was given
+  /// (S133), once its transcripts are read: Codex resumed keeps the
+  /// instructions it started with, and takes its launch's from its next
+  /// compaction. Its `/compact` goes in at its idle moment, ahead of
+  /// what waits for it in the database (Compactor.compactFor's `held`),
+  /// which goes in after it (AgentService.roleCompacted). One that has
+  /// had no turn has nothing to compact, and neither has a session whose
+  /// transcripts aren't read within two minutes, logged: what waits goes
+  /// in at once. One whose agent pauses or ends first owes it still, for
+  /// its next launch. Each is its agent's of terminal [launch]: once
+  /// another is the chat's, it's that one's to compact.
+  Future<void> _compactFor(int chatId, String launch) async {
+    final list = compactor.list;
+    bool owes() =>
+        agents.owesRoleCompaction(chatId) &&
+        agents.agentOf(chatId)?.id == launch;
+    if (!await compactor.until(
+      () => list.transcriptsRead(chatId) || !owes(),
+      timeout: const Duration(minutes: 2),
+    )) {
+      _logLine(
+        'chat $chatId\'s transcripts weren\'t read: it doesn\'t compact for '
+        'its role',
+      );
+      return agents.roleCompacted(chatId, launch: launch);
+    }
+    if (!owes()) return;
+    if (list.rowOf(chatId)?.lastTurnEndedAt == null) {
+      _logLine(
+        'chat $chatId has had no turn: it has nothing to compact for its role',
+      );
+      return agents.roleCompacted(chatId, launch: launch);
+    }
+    _logLine('chat $chatId compacts to take its role\'s instructions');
+    var again = false;
+    while (true) {
+      // A try that didn't go in waits for the next change.
+      var skip = again;
+      await compactor.until(() {
+        if (skip) return skip = false;
+        return !owes() ||
+            (compactor.settled(chatId, held: true) && !compactor.going(chatId));
+      });
+      if (!owes()) return;
+      if (await compactor.compactFor(
+        chatId,
+        CompactionCause.you,
+        held: true,
+      )) {
+        await agents.roleCompacted(chatId, launch: launch);
+        _logLine('chat $chatId\'s /compact went in for its role');
+        return;
+      }
+      again = true;
     }
   }
 

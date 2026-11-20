@@ -116,6 +116,17 @@ class TeamEndpoint extends Endpoint {
   Future<String> fresh(Session session, String token, String name) =>
       RuddrServices.team.fresh(token, name);
 
+  /// `ruddr agent role`: gives the caller's member [name] [role] (S133),
+  /// which its agent takes at its next idle moment, relaunched on its own
+  /// session, model and effort. Returns the CLI's line, as `parser takes
+  /// reviewer at its next idle moment, chat 18`.
+  Future<String> role(
+    Session session,
+    String token,
+    String name,
+    String role,
+  ) => RuddrServices.team.role(token, name, role);
+
   /// The worktree of [branch] beside the caller's repository, made when
   /// missing. Returns its path.
   Future<String> addWorktree(Session session, String token, String branch) =>

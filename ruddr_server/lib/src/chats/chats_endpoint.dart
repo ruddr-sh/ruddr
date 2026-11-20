@@ -16,6 +16,18 @@ class ChatsEndpoint extends Endpoint {
   Future<void> rename(Session session, int chatId, String? name) =>
       RuddrServices.agents.rename(chatId, name);
 
+  /// Gives chat [chatId] [role] after it's made (S133), null or blank for
+  /// no role: a running agent takes it as it relaunches at its next idle
+  /// moment, on its own session, model and effort, a paused one as it
+  /// resumes; its row's role names it once it's in. Its own role again
+  /// calls off one waiting. Answers once the role waits on its row. An
+  /// agent's process is refused (§20, Only the app speaks for you): a
+  /// role's instructions are words its agent follows.
+  Future<void> setRole(Session session, int chatId, String? role) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.agents.setRole(chatId, role);
+  }
+
   /// Delete (S101; agents.md, A chat's menu, Delete): Ruddr forgets chat
   /// [chatId], any chat, archived or not, and a coordinator's members with
   /// it: its messages, its name and its face; its row goes from the list,

@@ -307,6 +307,11 @@ final class AgentService {
   final _freshForSkills = <int>{};
   final _freshesOwed = StreamController<int>.broadcast();
 
+  /// Whether something compacts the Codex launches that took a role
+  /// (S133; [followRoleCompactions]): only then does what comes for
+  /// their agents wait for it.
+  var _roleCompactionsFollowed = false;
+
   /// Each agent's newest pull of its queue (S57), by agent id: its end,
   /// which what the server types into the agent after it waits for.
   final _pulls = <String, Future<void>>{};
@@ -1135,6 +1140,75 @@ final class AgentService {
       }),
     );
     return renamed;
+  }
+
+  /// Gives chat [chatId] [role] after it's made (S133; SPEC §19), or no
+  /// role for a [role] null or blank: the role its agent takes at its next
+  /// launch, kept on its row ([Chat.takesRole]) until that launch is in,
+  /// whose row's role then names it. A running agent relaunches for it at
+  /// its next idle moment, on its own session, as a role's change
+  /// relaunches it (Relaunches, §8.6); a paused one takes it as it
+  /// resumes. Each launch from then carries the role's instructions and
+  /// what it leaves out, on the chat's own agent, model and effort: a
+  /// role's own mean something only to a chat that starts in it. Its name,
+  /// face, team and place stay. The role it runs in already calls off one
+  /// waiting. Returns once its row is written.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have; `running` for one on its way, pausing, resuming, coming in or
+  /// starting fresh; `stopped` for one that has ended; `invalid` for a role
+  /// neither its project nor you have, or a server that keeps no roles.
+  Future<void> setRole(int chatId, String? role) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final name = _given(role?.trim());
+    _checkStands(chat, 'give it a role');
+    if (_liveAgentOf(chatId) == null && chat.pausedAt == null) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message:
+            'chat $chatId has ended: a role is for a chat that runs or is '
+            'paused',
+      );
+    }
+    if (name != null) {
+      if (roles == null) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: 'this server keeps no roles',
+        );
+      }
+      // Its project's own, else yours: refused when neither has it.
+      await _roleFileOf(name, chat.projectId);
+    }
+    final now = _chats[chatId];
+    if (now == null) return;
+    _checkStands(now, 'give it a role');
+    final takes = name == now.role ? null : TakenRole(role: name);
+    await withSession(
+      (db) => Chat.db.updateRow(
+        db,
+        now.copyWith(takesRole: takes),
+        columns: (t) => [t.takesRole],
+      ),
+    );
+    // Only its role to take: any other write may have changed the row
+    // meanwhile.
+    if (_chats[chatId] case final current?) {
+      _chats[chatId] = current.copyWith(takesRole: takes);
+      _announce(_chats[chatId]!);
+    }
+    _log(
+      takes == null
+          ? 'chat $chatId stays in ${name ?? 'no role'}'
+          : 'chat $chatId takes ${name ?? 'no role'} at its next launch',
+    );
   }
 
   /// Marks chat [chatId] seen by you now (S82): the app calls it as the
@@ -3557,9 +3631,14 @@ final class AgentService {
       if (chat == null || has(chat)) return;
       final revived = chat.endedAt != null && terminal.live;
       // A resume whose answer hc lost: its agent joins the chat (§21). A
-      // fresh start's, its mark going too (S101).
+      // fresh start's, its mark going too (S101). Either took the role
+      // its chat was given since it was made, as the run read it (S133).
       final resumed = chat.pausedAt != null && terminal.live;
       final fresh = chat.freshing && terminal.live;
+      final taking = resumed || fresh ? chat.takesRole : null;
+      final owed = resumed || fresh
+          ? _owedBy(chat, took: taking != null, fresh: fresh)
+          : chat.compactsForRole;
       try {
         await withSession(
           (session) => Chat.db.updateRow(
@@ -3575,6 +3654,9 @@ final class AgentService {
               freshing: fresh ? false : chat.freshing,
               // Its agent is in (S100).
               comingIn: null,
+              role: taking == null ? chat.role : taking.role,
+              takesRole: taking == null ? chat.takesRole : null,
+              compactsForRole: owed,
             ),
             columns: (t) => [
               t.hcAddress,
@@ -3588,6 +3670,8 @@ final class AgentService {
                 t.inPauseAll,
               ],
               if (fresh) t.freshing,
+              if (taking != null) ...[t.role, t.takesRole, t.roleBody],
+              if (resumed || fresh) t.compactsForRole,
             ],
           ),
         );
@@ -3608,6 +3692,9 @@ final class AgentService {
         inPauseAll: resumed ? false : current.inPauseAll,
         freshing: fresh ? false : current.freshing,
         comingIn: null,
+        role: taking == null ? current.role : taking.role,
+        takesRole: taking == null ? current.takesRole : null,
+        compactsForRole: owed,
       );
       _announce(_chats[chatId]!);
       if (resumed) await _resumedNow(chatId);
@@ -3833,6 +3920,97 @@ final class AgentService {
   /// Each chat, by its id, as it starts to wait for its fresh start
   /// ([waitsForFresh]).
   Stream<int> get freshesOwed => _freshesOwed.stream;
+
+  /// Says that something compacts the Codex launches that took a role
+  /// (S133; Relaunches, as it's made, before hc's first report): from
+  /// then, what comes for the
+  /// agent of a chat that owes its role's compaction
+  /// ([Chat.compactsForRole]) waits in the database until it went in
+  /// ([roleCompacted]), as during a pick (S85), so its first turn in the
+  /// role runs on the role's instructions.
+  void followRoleCompactions() {
+    _roleCompactionsFollowed = true;
+  }
+
+  /// Whether [chatId]'s live agent owes the compaction that takes its
+  /// role's instructions in (S133; [Chat.compactsForRole]).
+  bool owesRoleCompaction(int chatId) =>
+      _chats[chatId]?.compactsForRole != null && _liveAgentOf(chatId) != null;
+
+  /// [chatId]'s role compaction went into its agent of terminal
+  /// [launch], or there's none to make, as for a session with no turn
+  /// (S133): its row no longer owes it, and what waited for it goes in,
+  /// in the order it came. Only that launch's: once another launch is
+  /// the chat's, which owes its own, nothing is cleared, and a write
+  /// that landed after that launch's own puts its owing back on disk.
+  Future<void> roleCompacted(int chatId, {required String launch}) async {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        chat.compactsForRole == null ||
+        chat.hcAddress != launch) {
+      return;
+    }
+    final done = chat.copyWith(compactsForRole: null);
+    try {
+      await withSession(
+        (db) => Chat.db.updateRow(
+          db,
+          done,
+          columns: (t) => [t.compactsForRole],
+        ),
+      );
+    } on Object catch (error) {
+      // Owed on disk still: a restart compacts it again, which does no
+      // harm.
+      _log('could not record chat $chatId\'s role compaction: $error');
+    }
+    final now = _chats[chatId];
+    if (now == null) return;
+    if (now.hcAddress != launch) {
+      // Another launch came in as it was written: what it owes stands,
+      // on disk too.
+      try {
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            now,
+            columns: (t) => [t.compactsForRole],
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not keep chat $chatId\'s role compaction: $error');
+      }
+      return;
+    }
+    _chats[chatId] = now.copyWith(compactsForRole: null);
+    if (_liveAgentOf(chatId) case final agent?) {
+      if (gateway.terminals[agent.id] case final terminal?) {
+        _typeHeld(terminal);
+      }
+    }
+    _tellReady(chatId);
+  }
+
+  /// Whether what comes for [chatId]'s agent waits for its role's
+  /// compaction (S133; [followRoleCompactions]): its launch owes it, or the
+  /// launch coming back for it, on Codex and on its session, takes a role
+  /// it was given, from before hc runs it, so nothing goes into its new
+  /// terminal before its row says so, whether hc's answer comes or is
+  /// lost.
+  bool _holdsForRole(int chatId) {
+    final chat = _chats[chatId];
+    if (!_roleCompactionsFollowed || chat == null) return false;
+    return chat.compactsForRole != null ||
+        (chat.agentKind == AgentKind.codex &&
+            chat.takesRole != null &&
+            !chat.freshing &&
+            chat.pausedAt != null);
+  }
+
+  /// Whether [chatId]'s live agent takes another role at its next launch
+  /// (S133; [setRole]), which Relaunches relaunches it for.
+  bool takesRole(int chatId) =>
+      _chats[chatId]?.takesRole != null && _liveAgentOf(chatId) != null;
 
   /// [chatId]'s skills typed in after all, as S45 types them, then it's
   /// told ready, when the fresh start it waited for ([waitsForFresh])
@@ -5439,8 +5617,15 @@ final class AgentService {
   Future<AgentView> _runResume(int chatId, String? session) async {
     await _keepLaunchOf(chatId);
     // Its role as its file holds it now, which the row keeps from here
-    // (S101; agents.md, A role), and what it leaves out (S121).
-    final (:body, :role) = await _roleNow(_chats[chatId]!);
+    // (S101; agents.md, A role), and what it leaves out (S121): the one
+    // it was given since it was made, when it was (S133), no role's
+    // instructions none.
+    final taking = _chats[chatId]!.takesRole;
+    final (:body, :role) = await _roleNow(
+      taking == null
+          ? _chats[chatId]!
+          : _chats[chatId]!.copyWith(role: taking.role, roleBody: null),
+    );
     final leaving = await _leavingOut(_chats[chatId]!.agentKind, role);
     _chats[chatId] = _chats[chatId]!.copyWith(roleBody: body);
     final chat = _chats[chatId]!;
@@ -5500,7 +5685,9 @@ final class AgentService {
         // kept as its launch's, the pick waiting gone, unless you made
         // another meanwhile (S85). Started fresh, its mark goes, an ended
         // one runs again, and a Codex session holds its skills (S101); its
-        // hash is of what it left out (S121, S124).
+        // hash is of what it left out (S121, S124). A role it was given
+        // since it was made is its own from here (S133), a Codex session
+        // on its own owing the compaction that takes it in.
         revived: (chat, address) {
           final taken = pick != null && _waitingOf(chat) == pick;
           return chat.copyWith(
@@ -5520,6 +5707,9 @@ final class AgentService {
                 ? CodexSkills.hashOf(skills)
                 : chat.skillsHash,
             leftOutHash: leaving.leftOut.hash,
+            role: taking == null ? chat.role : taking.role,
+            takesRole: taking == null ? chat.takesRole : null,
+            compactsForRole: _owedBy(chat, took: taking != null, fresh: fresh),
           );
         },
         columns: (t) => [
@@ -5536,6 +5726,8 @@ final class AgentService {
           t.roleBody,
           t.leftOutHash,
           if (fresh) ...[t.freshing, t.endedAt, t.skillsHash],
+          if (taking != null) ...[t.role, t.takesRole],
+          t.compactsForRole,
         ],
         joined: (_) async {
           await _resumedNow(chatId);
@@ -5590,6 +5782,17 @@ final class AgentService {
     // It runs on your pick from here (S85).
     if (pick != null) await _recordPick(chatId, pick);
     return _viewFor(terminal, chatId);
+  }
+
+  /// When [chat]'s launch now owes its role's compaction (S133;
+  /// [Chat.compactsForRole]): now for a Codex session resumed on a role
+  /// it [took], which keeps the instructions it started with until it
+  /// compacts; none for a [fresh] start, which starts on them, or for
+  /// Claude, whose resume takes them; else what it owed already, as a
+  /// session paused again before it compacted owes it still.
+  DateTime? _owedBy(Chat chat, {required bool took, required bool fresh}) {
+    if (fresh || chat.agentKind != AgentKind.codex) return null;
+    return took ? _now().toUtc() : chat.compactsForRole;
   }
 
   /// Records that [chatId]'s agent came back, on its latest pause, and
@@ -5766,12 +5969,14 @@ final class AgentService {
 
   /// Whether what comes for [chatId]'s agent waits in the database (§21):
   /// its chat is marked pausing, paused or resuming, its pick goes in
-  /// (S85), or a message waits for it there already, or is going in.
+  /// (S85), its role's compaction is owed (S133), or a message waits for
+  /// it there already, or is going in.
   bool _waitsFor(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return false;
     return chat.pausing ||
         _picking.contains(chatId) ||
+        _holdsForRole(chatId) ||
         chat.pausedAt != null ||
         chat.resuming ||
         _resumes.containsKey(chatId) ||
@@ -6564,6 +6769,8 @@ final class AgentService {
     if (_chats[chatId]?.pausing ?? true) return null;
     // Its pick goes in (S85): what it holds goes after.
     if (_picking.contains(chatId)) return null;
+    // Its role's compaction goes in first (S133).
+    if (_holdsForRole(chatId)) return null;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;

@@ -17,6 +17,7 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
 import '../chats/staged_message.dart' as _ib7n3y56;
+import '../chats/taken_role.dart' as _ip9uheh9;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -69,6 +70,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.archivedAt,
     this.staged,
     this.leftOutHash,
+    this.takesRole,
+    this.compactsForRole,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -127,6 +130,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     String? leftOutHash,
+    _ip9uheh9.TakenRole? takesRole,
+    DateTime? compactsForRole,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -236,6 +241,16 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
               jsonSerialization['staged'],
             ),
       leftOutHash: jsonSerialization['leftOutHash'] as String?,
+      takesRole: jsonSerialization['takesRole'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ip9uheh9.TakenRole>(
+              jsonSerialization['takesRole'],
+            ),
+      compactsForRole: jsonSerialization['compactsForRole'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['compactsForRole'],
+            ),
     );
   }
 
@@ -283,7 +298,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// hc may still run it.
   bool launchUnanswered;
 
-  /// The role its agent started in (SPEC §19), or null for none.
+  /// The role its agent runs in (SPEC §19), or null for none: the one it
+  /// started in, or took since ([takesRole], S133).
   String? role;
 
   /// The role's body its agent gets as its own instructions at every launch
@@ -481,6 +497,22 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// migration adds its column.
   String? leftOutHash;
 
+  /// The role it takes at its agent's next launch (S133), given after the
+  /// chat was made: a running agent relaunches for it at its next idle
+  /// moment, a paused one takes it as it resumes. Cleared once that
+  /// launch is in, [role] naming it from then; null for none waiting. A
+  /// restart takes it up again. Last but one, as a migration adds its
+  /// column.
+  _ip9uheh9.TakenRole? takesRole;
+
+  /// When a Codex launch that took a role it was given (S133) came in
+  /// without the role's instructions, which a resumed Codex session takes
+  /// only from its next compaction: what comes for its agent waits until
+  /// that compaction went in (Relaunches), across a restart too. Null for
+  /// none owed: a Claude's, a fresh start's, or once it went in. Last, as
+  /// a migration adds its column.
+  DateTime? compactsForRole;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -538,6 +570,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
     String? leftOutHash,
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
+    DateTime? compactsForRole = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -593,6 +627,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
       if (leftOutHash != null) 'leftOutHash': leftOutHash,
+      if (takesRole != null) 'takesRole': takesRole?.toJson(),
+      if (compactsForRole != null) 'compactsForRole': compactsForRole?.toJson(),
     };
   }
 
@@ -636,6 +672,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
     };
   }
 
@@ -668,6 +705,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 }
 
 class _Undefined {}
+
+class _UndefinedChat$takesRole extends _is.UndefinedSentinel
+    implements _ip9uheh9.TakenRole {
+  const _UndefinedChat$takesRole();
+}
 
 class _ChatImpl extends Chat {
   _ChatImpl({
@@ -718,6 +760,8 @@ class _ChatImpl extends Chat {
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
     String? leftOutHash,
+    _ip9uheh9.TakenRole? takesRole,
+    DateTime? compactsForRole,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -766,6 +810,8 @@ class _ChatImpl extends Chat {
          archivedAt: archivedAt,
          staged: staged,
          leftOutHash: leftOutHash,
+         takesRole: takesRole,
+         compactsForRole: compactsForRole,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -823,6 +869,8 @@ class _ChatImpl extends Chat {
     List<_ib7n3y56.StagedMessage>? staged =
         const _is.$UndefinedList<_ib7n3y56.StagedMessage>(),
     Object? leftOutHash = _Undefined,
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
+    DateTime? compactsForRole = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -898,6 +946,12 @@ class _ChatImpl extends Chat {
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
       leftOutHash: leftOutHash is String? ? leftOutHash : this.leftOutHash,
+      takesRole: takesRole is _is.UndefinedSentinel
+          ? this.takesRole?.copyWith()
+          : takesRole,
+      compactsForRole: compactsForRole is _is.UndefinedSentinel
+          ? this.compactsForRole
+          : compactsForRole,
     );
   }
 }
@@ -1153,6 +1207,19 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.leftOutHash,
     value,
   );
+
+  _is.ColumnValue<_ip9uheh9.TakenRole, _ip9uheh9.TakenRole> takesRole(
+    _ip9uheh9.TakenRole? value,
+  ) => _is.ColumnValue(
+    table.takesRole,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> compactsForRole(DateTime? value) =>
+      _is.ColumnValue(
+        table.compactsForRole,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1353,6 +1420,14 @@ class ChatTable extends _is.Table<int?> {
       'leftOutHash',
       this,
     );
+    takesRole = _is.ColumnSerializable<_ip9uheh9.TakenRole>(
+      'takesRole',
+      this,
+    );
+    compactsForRole = _is.ColumnDateTime(
+      'compactsForRole',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -1394,7 +1469,8 @@ class ChatTable extends _is.Table<int?> {
   /// hc may still run it.
   late final _is.ColumnBool launchUnanswered;
 
-  /// The role its agent started in (SPEC §19), or null for none.
+  /// The role its agent runs in (SPEC §19), or null for none: the one it
+  /// started in, or took since ([takesRole], S133).
   late final _is.ColumnString role;
 
   /// The role's body its agent gets as its own instructions at every launch
@@ -1592,6 +1668,22 @@ class ChatTable extends _is.Table<int?> {
   /// migration adds its column.
   late final _is.ColumnString leftOutHash;
 
+  /// The role it takes at its agent's next launch (S133), given after the
+  /// chat was made: a running agent relaunches for it at its next idle
+  /// moment, a paused one takes it as it resumes. Cleared once that
+  /// launch is in, [role] naming it from then; null for none waiting. A
+  /// restart takes it up again. Last but one, as a migration adds its
+  /// column.
+  late final _is.ColumnSerializable<_ip9uheh9.TakenRole> takesRole;
+
+  /// When a Codex launch that took a role it was given (S133) came in
+  /// without the role's instructions, which a resumed Codex session takes
+  /// only from its next compaction: what comes for its agent waits until
+  /// that compaction went in (Relaunches), across a restart too. Null for
+  /// none owed: a Claude's, a fresh start's, or once it went in. Last, as
+  /// a migration adds its column.
+  late final _is.ColumnDateTime compactsForRole;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1641,6 +1733,8 @@ class ChatTable extends _is.Table<int?> {
     archivedAt,
     staged,
     leftOutHash,
+    takesRole,
+    compactsForRole,
   ];
 }
 

@@ -15,6 +15,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../chats/staged_message.dart' as _ib7n3y56;
+import '../chats/taken_role.dart' as _ip9uheh9;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
 /// agent's transcripts; the row holds pointers only.
@@ -56,6 +57,7 @@ abstract class Chat
     bool? freshing,
     this.archivedAt,
     this.staged,
+    this.takesRole,
   }) : avatarSeed = avatarSeed ?? 'chat',
        launchUnanswered = launchUnanswered ?? false,
        pausing = pausing ?? false,
@@ -102,6 +104,7 @@ abstract class Chat
     bool? freshing,
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    _ip9uheh9.TakenRole? takesRole,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -183,6 +186,11 @@ abstract class Chat
           : _iiuo4gst.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
               jsonSerialization['staged'],
             ),
+      takesRole: jsonSerialization['takesRole'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ip9uheh9.TakenRole>(
+              jsonSerialization['takesRole'],
+            ),
     );
   }
 
@@ -228,7 +236,8 @@ abstract class Chat
   /// hc may still run it.
   bool launchUnanswered;
 
-  /// The role its agent started in (SPEC §19), or null for none.
+  /// The role its agent runs in (SPEC §19), or null for none: the one it
+  /// started in, or took since ([takesRole], S133).
   String? role;
 
   /// A member's coordinator (SPEC §19, §20): the chat whose token started
@@ -362,6 +371,14 @@ abstract class Chat
   /// migration adds its column.
   List<_ib7n3y56.StagedMessage>? staged;
 
+  /// The role it takes at its agent's next launch (S133), given after the
+  /// chat was made: a running agent relaunches for it at its next idle
+  /// moment, a paused one takes it as it resumes. Cleared once that
+  /// launch is in, [role] naming it from then; null for none waiting. A
+  /// restart takes it up again. Last but one, as a migration adds its
+  /// column.
+  _ip9uheh9.TakenRole? takesRole;
+
   /// Returns a shallow copy of this [Chat]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -402,6 +419,7 @@ abstract class Chat
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -443,6 +461,7 @@ abstract class Chat
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
+      if (takesRole != null) 'takesRole': takesRole?.toJson(),
     };
   }
 
@@ -486,6 +505,7 @@ abstract class Chat
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
     };
   }
 
@@ -496,6 +516,11 @@ abstract class Chat
 }
 
 class _Undefined {}
+
+class _UndefinedChat$takesRole extends _isc.UndefinedSentinel
+    implements _ip9uheh9.TakenRole {
+  const _UndefinedChat$takesRole();
+}
 
 class _ChatImpl extends Chat {
   _ChatImpl({
@@ -534,6 +559,7 @@ class _ChatImpl extends Chat {
     bool? freshing,
     DateTime? archivedAt,
     List<_ib7n3y56.StagedMessage>? staged,
+    _ip9uheh9.TakenRole? takesRole,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -570,6 +596,7 @@ class _ChatImpl extends Chat {
          freshing: freshing,
          archivedAt: archivedAt,
          staged: staged,
+         takesRole: takesRole,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -613,6 +640,7 @@ class _ChatImpl extends Chat {
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    _ip9uheh9.TakenRole? takesRole = const _UndefinedChat$takesRole(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -658,6 +686,9 @@ class _ChatImpl extends Chat {
       staged: staged is _isc.UndefinedSentinel
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
+      takesRole: takesRole is _isc.UndefinedSentinel
+          ? this.takesRole?.copyWith()
+          : takesRole,
     );
   }
 }
