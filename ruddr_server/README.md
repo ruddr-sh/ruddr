@@ -11,23 +11,70 @@ By hand, from this folder:
 dart bin/main.dart --apply-migrations
 ```
 
-The development run mode serves the API on 127.0.0.1:8740 only (SPEC §14):
+The development run mode serves the API on 127.0.0.1 only (SPEC §14), at
+the first free port from 8740 to 8742 (see *What it finds by itself*):
 `lib/src/loopback.dart` turns Serverpod's bind on every interface into the
 loopback. Windows reaches it as `http://localhost:8740`. `GET /readyz` answers
-200 once the server and its database are up. The database is
-`ruddr_dev.db`, next to `config/`. The server finds hc's core as the `hc`
-CLI does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`),
-and never starts one (§9.1).
+200 once the server and its database are up. Its data folder is this one:
+the database is `ruddr_dev.db`, next to `config/`. The server finds hc's
+core as the `hc` CLI does (`HC_SOCKET`, else
+`$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`), and never starts one
+(§9.1).
 
 `--mode production` runs it as the service does, with
-`config/production.yaml`: the same address, and `ruddr.db` in the folder
-it runs from.
+`config/production.yaml`: the same address, and `ruddr.db` in the
+system's data folder, whatever folder it starts from.
+
+## What it finds by itself
+
+At each start, before anything else, the server finds what it needs of
+this machine, once (S137, `lib/src/machine/this_machine.dart`), and every
+other part asks that:
+
+- **Its data folder:** an installed server's is `$XDG_DATA_HOME/ruddr`, by
+  default `~/.local/share/ruddr`, on Linux, and
+  `~/Library/Application Support/Ruddr` on macOS
+  (`../ruddr_client/lib/local_server.dart`). A development run's is the
+  folder it runs from.
+- **The port:** the first free one from 8740 to 8742. It writes the one it
+  serves on in its data folder's `port`, where the agents' CLI finds it
+  when no `RUDDR_SERVER` names one.
+- **Your login shell:** your own, as the system has it (`getent passwd` on
+  Linux, `dscl` on macOS), else `SHELL`.
+- **Each tool:** hc, claude, codex, git, gh, orca, Chromium (or Chrome) and
+  dart, each by its full path: on your login shell's PATH, as an
+  interactive login shell has it, the way agents launch; then in the usual
+  places, `~/.local/bin`, Homebrew's (`/opt/homebrew/bin`,
+  `/usr/local/bin`) on macOS, Linuxbrew's and snap's on Linux, and the
+  system's own; then on the server's own PATH; then, on macOS, as an app in
+  Applications.
+
+What it can't find, it names once in its log (`machine: …`) and in what the
+app reads of the machine (`Machine.missing`), each with what that turns off.
+A missing tool turns off only what needs it.
+
+None of it needs setting. Where it finds something wrong, `settings.yaml` in
+the data folder holds overrides alone, `~/` read as your home:
+
+```yaml
+port: 8741
+shell: /usr/bin/zsh
+tools:
+  gh: ~/bin/gh
+  chromium: /opt/google/chrome/chrome
+```
+
+A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
+`RUDDR_SHELL` for the shell, and `RUDDR_<TOOL>` for a tool, such as
+`RUDDR_GH` or `RUDDR_DART`, which the service's unit sets, and Chromium's
+`CHROME_PATH` too.
 
 ## Run as a service
 
 `ruddr-server.service` is a systemd user unit (SPEC §16): the server built
 for production (`--mode production`, `config/production.yaml`), on
-127.0.0.1:8740, its migrations applied at each start, restarted when it
+127.0.0.1 at the first free port from 8740, its migrations applied at each
+start, restarted when it
 fails, and started with your session. It gets the environment systemd gives
 it, never a shell's (§9.1), and reconnects to hc's core with backoff, so the
 two start in any order.
@@ -46,7 +93,9 @@ path holds a quote, a backslash or a control character, so the script
 refuses such a folder before changing anything.
 
 The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
-`~/.local/share/ruddr`): the built server in `bundle/`, copies of
+`~/.local/share/ruddr`), the one the server finds as its data folder; when
+the install's shell sets `XDG_DATA_HOME`, which systemd doesn't, the unit
+names it. In that folder are the built server in `bundle/`, copies of
 `config/production.yaml` and `config/models.yaml`, `migrations/` and
 `hooks/`, and the database,
 `ruddr.db`, and the roles, `roles/`, which reinstalls and removal keep: an

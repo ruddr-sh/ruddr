@@ -1,0 +1,12 @@
+### Something the server couldn't find on this machine at its start (S137;
+### platform.md, What every machine needs): a tool, your login shell or what
+### its settings file names, with what that turns off.
+class: MachineGap
+fields:
+  ### What it couldn't find: a tool's name, such as `gh` or `chromium`,
+  ### `shell` for your login shell, or `settings` for its settings file.
+  what: String
+  ### What that turns off and why, in words, such as "Reviews of pull
+  ### requests can't read GitHub: there's no gh on your login shell's PATH
+  ### or in the usual places. Install it, or name it in settings.yaml."
+  words: String

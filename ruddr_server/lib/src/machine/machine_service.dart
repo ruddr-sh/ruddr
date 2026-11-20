@@ -38,6 +38,7 @@ final class MachineService {
     this.meminfo = '/proc/meminfo',
     this.df = defaultDf,
     this.codexSessions,
+    this.missing = const [],
     Duration? restartAfter,
     Duration? every,
     Duration? diskEvery,
@@ -47,7 +48,8 @@ final class MachineService {
        every = every ?? const Duration(seconds: 5),
        diskEvery = diskEvery ?? const Duration(minutes: 1),
        _now = now ?? DateTime.now,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}),
+       _machine = Machine(remaining: [], missing: missing);
 
   final HcGateway gateway;
 
@@ -70,6 +72,10 @@ final class MachineService {
 
   /// Codex's sessions, `$CODEX_HOME/sessions`; null reads no Codex window.
   final String? codexSessions;
+
+  /// What the server couldn't find on this machine at its start, as
+  /// ThisMachine named it (S137): in every [Machine] sent.
+  final List<MachineGap> missing;
 
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
@@ -211,7 +217,7 @@ $out.Flush()
   /// The machine as last sent, encoded, so an unchanged one isn't sent
   /// again.
   String? _sent;
-  Machine _machine = Machine(remaining: []);
+  Machine _machine;
 
   /// The machine as it is now.
   Machine get machine => _machine;
@@ -359,6 +365,7 @@ $out.Flush()
         for (final window in [...?_claude?.windows, ...?_codex?.windows])
           _asOf(window, now),
       ],
+      missing: missing,
     );
     final encoded = jsonEncode(machine.toJson());
     if (encoded == _sent) return;

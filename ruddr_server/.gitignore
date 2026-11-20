@@ -10,3 +10,8 @@ config/passwords.yaml
 /decisions/
 /state/
 /images/
+# The port a development run serves on, and the overrides of its machine's
+# settings.yaml, beside its database (S137).
+/port
+/.port.part
+/settings.yaml

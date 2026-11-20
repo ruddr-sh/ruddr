@@ -31,7 +31,8 @@ String topHelp() => [
   '`$cliName <group> <command> --help` one command\'s.',
   for (final help in commandHelps) '  ${help.call.padRight(18)}${help.line}',
   'Only an agent the app started can call, but for savings: it carries',
-  'RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.',
+  'RUDDR_TOKEN. The server is RUDDR_SERVER, else this machine\'s, at the',
+  'port it wrote in its data folder, else http://localhost:8740/.',
 ].join('\n');
 
 /// What `ruddr <group> --help` prints: its intro, then each of its

@@ -15,8 +15,9 @@
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts; `ruddr savings`, read-only, is the owner's too,
-// and needs none (S87). The server is RUDDR_SERVER, else
-// http://localhost:8740/.
+// and needs none (S87). The server is RUDDR_SERVER, else this machine's,
+// at the port it wrote in its data folder, else http://localhost:8740/
+// (lib/local_server.dart).
 //
 // `ruddr decision ask`, Claude's AskUserQuestion hook's own call
 // (ruddr_server/hooks/on-ask.sh), opens a decision for each question of

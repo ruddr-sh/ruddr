@@ -128,6 +128,7 @@ import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
+import 'machine/machine_gap.dart' as _i2lzizib;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'pages/page.dart' as _ig0e5iww;
@@ -315,6 +316,7 @@ export 'files/files_worktree_kind.dart';
 export 'machine/machine.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
+export 'machine/machine_gap.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'pages/page.dart';
@@ -516,6 +518,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ihja130y.Machine>,
           _is.getType<_ii4j2dhl.MachineEvent>,
           _is.getType<_icbqejlz.MachineEventKind>,
+          _is.getType<_i2lzizib.MachineGap>,
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_ig0e5iww.Page>,
@@ -703,6 +706,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ihja130y.Machine?>,
           _is.getType<_ii4j2dhl.MachineEvent?>,
           _is.getType<_icbqejlz.MachineEventKind?>,
+          _is.getType<_i2lzizib.MachineGap?>,
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_ig0e5iww.Page?>,
@@ -841,6 +845,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ip6ybbfe.FilesMatch>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
+          _is.getType<List<_i2lzizib.MachineGap>>,
+          _is.getType<List<_i2lzizib.MachineGap>?>,
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
           _is.getType<List<_i9jqdasl.PageEntry>>,
@@ -985,6 +991,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'Machine',
           'MachineEvent',
           'MachineEventKind',
+          'MachineGap',
           'UsageWindow',
           'UsageWindowKind',
           'Page',
@@ -4267,6 +4274,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _icbqejlz.MachineEventKind) {
       return _icbqejlz.MachineEventKind.fromJson(data) as T;
     }
+    if (t == _i2lzizib.MachineGap) {
+      return _i2lzizib.MachineGap.fromJson(data) as T;
+    }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
     }
@@ -4865,6 +4875,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _icbqejlz.MachineEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i2lzizib.MachineGap?>()) {
+      return (data != null ? _i2lzizib.MachineGap.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i8oxjd3o.UsageWindow?>()) {
       return (data != null ? _i8oxjd3o.UsageWindow.fromJson(data) : null) as T;
     }
@@ -5452,6 +5465,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i2lzizib.MachineGap>) {
+      return (data as List)
+              .map((e) => deserialize<_i2lzizib.MachineGap>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i2lzizib.MachineGap>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2lzizib.MachineGap>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ig0e5iww.Page>) {
       return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
           as T;
@@ -5885,6 +5912,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ihja130y.Machine => 'Machine',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
+      _i2lzizib.MachineGap => 'MachineGap',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _ig0e5iww.Page => 'Page',
@@ -6174,6 +6202,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MachineEvent';
       case _icbqejlz.MachineEventKind():
         return 'MachineEventKind';
+      case _i2lzizib.MachineGap():
+        return 'MachineGap';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -6649,6 +6679,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'MachineEventKind') {
       return deserialize<_icbqejlz.MachineEventKind>(data['data']);
+    }
+    if (dataClassName == 'MachineGap') {
+      return deserialize<_i2lzizib.MachineGap>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);

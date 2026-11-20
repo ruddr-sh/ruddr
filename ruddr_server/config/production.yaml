@@ -1,17 +1,21 @@
-# The server as the owner's service (SPEC §14, §16): the API on 127.0.0.1:8740,
+# The server as the owner's service (SPEC §14, §16): the API on 127.0.0.1,
 # as in development (the server binds the loopback only, see
-# lib/src/loopback.dart). Never use Serverpod's defaults, 8080 to 8082: the
-# owner's other projects hold them.
+# lib/src/loopback.dart), at the first free port from 8740 to 8742, which it
+# finds at its start and writes in its data folder's `port` (S137;
+# lib/src/machine/this_machine.dart). The `port` here is never the one it
+# serves on: a port named in the data folder's settings.yaml, or
+# SERVERPOD_API_SERVER_PORT, is. The public port follows it. Never use
+# Serverpod's defaults, 8080 to 8082: the owner's other projects hold them.
 apiServer:
   port: 8740
   publicHost: localhost
-  publicPort: 8740
+  publicPort: 0
   publicScheme: http
 
 # SQLite (D7): auth and pointers only, never transcript content (SPEC §6).
-# The path is the server folder's: the service runs from its own,
-# $XDG_DATA_HOME/ruddr, so its database outlives reinstalls
-# (tool/install_service.sh).
+# The path is in the server's data folder, XDG's on Linux and Application
+# Support on macOS (S137), which the service runs from, so its database
+# outlives reinstalls (tool/install_service.sh).
 database:
   filePath: ruddr.db
 

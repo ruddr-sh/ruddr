@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/usage_window.dart' as _iig8yivk;
 
 /// The machine's figures and each vendor's remaining (SPEC §23; shell.md,
@@ -34,6 +35,7 @@ abstract class Machine
     this.wslDiskHolds,
     this.wslDiskUses,
     this.remaining,
+    this.missing,
   });
 
   factory Machine({
@@ -49,6 +51,7 @@ abstract class Machine
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
+    List<_itqw3mvr.MachineGap>? missing,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -70,6 +73,11 @@ abstract class Machine
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
               jsonSerialization['remaining'],
+            ),
+      missing: jsonSerialization['missing'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_itqw3mvr.MachineGap>>(
+              jsonSerialization['missing'],
             ),
     );
   }
@@ -115,6 +123,10 @@ abstract class Machine
   /// Each vendor's windows, as last read.
   List<_iig8yivk.UsageWindow>? remaining;
 
+  /// What the server couldn't find on this machine at its start (S137),
+  /// each with what that turns off, in words; empty when it found all.
+  List<_itqw3mvr.MachineGap>? missing;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -132,6 +144,8 @@ abstract class Machine
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining =
         const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+    List<_itqw3mvr.MachineGap>? missing =
+        const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -150,6 +164,8 @@ abstract class Machine
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
         'remaining': remaining?.toJson(valueToJson: (v) => v.toJson()),
+      if (missing != null)
+        'missing': missing?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -172,6 +188,8 @@ abstract class Machine
         'remaining': remaining?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
         ),
+      if (missing != null)
+        'missing': missing?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -197,6 +215,7 @@ class _MachineImpl extends Machine {
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
+    List<_itqw3mvr.MachineGap>? missing,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -210,6 +229,7 @@ class _MachineImpl extends Machine {
          wslDiskHolds: wslDiskHolds,
          wslDiskUses: wslDiskUses,
          remaining: remaining,
+         missing: missing,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -230,6 +250,8 @@ class _MachineImpl extends Machine {
     Object? wslDiskUses = _Undefined,
     List<_iig8yivk.UsageWindow>? remaining =
         const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+    List<_itqw3mvr.MachineGap>? missing =
+        const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
   }) {
     return Machine(
       at: at is _isc.UndefinedSentinel ? this.at : at,
@@ -248,6 +270,9 @@ class _MachineImpl extends Machine {
       remaining: remaining is _isc.UndefinedSentinel
           ? this.remaining?.map((e0) => e0.copyWith()).toList()
           : remaining,
+      missing: missing is _isc.UndefinedSentinel
+          ? this.missing?.map((e0) => e0.copyWith()).toList()
+          : missing,
     );
   }
 }

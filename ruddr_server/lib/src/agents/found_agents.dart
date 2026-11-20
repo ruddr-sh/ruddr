@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
+
+import '../machine/programs.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import 'agent_service.dart';
@@ -480,24 +482,25 @@ final class _Joined {
 /// once, and a timeout each time. A folder Orca names in Windows' way into
 /// WSL, `\\wsl.localhost\<distro>\home\me`, reads as the folder it is here.
 ///
-/// Orca's CLI is found as your login shell would find it (S123): the
-/// server runs as a service, whose PATH lacks the `~/.local/bin` where
-/// Orca puts its CLI in WSL, and agents launch through a login shell for
-/// the same reason (D12, `LaunchRecipe.loginShell`).
+/// Orca's CLI is the one the server found at its start, as your login
+/// shell would find it (S123, S137; ThisMachine): the server runs as a
+/// service, whose PATH lacks the `~/.local/bin` where Orca puts its CLI in
+/// WSL. Without one, none are read: the server named it missing at its
+/// start.
 ///
 /// A test may read its own worktrees in its place, as FoundAgents takes
 /// any.
 interface class OrcaWorktrees {
   OrcaWorktrees({
-    this.orca = 'orca',
+    this.orca,
     this.environment,
     this.timeout = const Duration(seconds: 30),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
-  /// Orca's CLI, a path or a name to find, and what the environment it
-  /// runs in has over the server's.
-  final String orca;
+  /// Orca's CLI, by its full path; null for none. And what the environment
+  /// it runs in has over the server's.
+  final String? orca;
   final Map<String, String>? environment;
 
   /// How long a read may take: no listing waits on it (S123), so it bounds
@@ -512,27 +515,16 @@ interface class OrcaWorktrees {
   /// Each linked worktree's folder, and its name: its display name, else
   /// its folder's; null when they can't be read now.
   Future<Map<String, String>?> list() async {
-    final String? cli;
+    final cli = orca;
+    if (cli == null) return const {};
+    final ProgramRun? ran;
     try {
-      cli = await _cli();
-    } on TimeoutException {
-      _log(
-        'the login shell didn\'t answer within ${timeout.inSeconds} s, '
-        'looking for orca',
+      ran = await runWithin(
+        cli,
+        ['worktree', 'list', '--json', '--limit', '1000'],
+        timeout: timeout,
+        environment: environment,
       );
-      return null;
-    }
-    if (cli == null) {
-      _once(
-        'missing',
-        'no orca on the server\'s PATH or the login shell\'s, nor in '
-            '~/.local/bin: Orca\'s worktrees go unread',
-      );
-      return const {};
-    }
-    final ({int code, String out, String err})? ran;
-    try {
-      ran = await _run(cli, ['worktree', 'list', '--json', '--limit', '1000']);
     } on ProcessException catch (error) {
       _once('missing', '$cli didn\'t start: ${error.message}');
       return null;
@@ -572,93 +564,6 @@ interface class OrcaWorktrees {
       return worktrees;
     }
     return null;
-  }
-
-  /// Orca's CLI as a path: [orca] itself when it names one, else the first
-  /// on the server's PATH, else the login shell's, else in `~/.local/bin`;
-  /// null when none is there.
-  ///
-  /// Throws [TimeoutException] when the login shell didn't answer within
-  /// [timeout] and `~/.local/bin` holds none: whether Orca's CLI is there
-  /// isn't known, so the read fails, and what was read before stands.
-  Future<String?> _cli() async {
-    if (orca.contains('/')) return orca;
-    final env = {...Platform.environment, ...?environment};
-    for (final folder in (env['PATH'] ?? '').split(':')) {
-      if (folder.isNotEmpty && _runnable('$folder/$orca')) {
-        return '$folder/$orca';
-      }
-    }
-    // The login shell's PATH, through `-lc` and never `-lic`: what an
-    // interactive shell's `.bashrc` prints would spoil the answer. What a
-    // profile prints comes before the path, its last line.
-    var unanswered = false;
-    try {
-      final shell = await _run('/bin/bash', [
-        '-lc',
-        r'command -v -- "$0"',
-        orca,
-      ]);
-      final lines = [
-        for (final line in shell?.out.split('\n') ?? const <String>[])
-          if (line.trim().isNotEmpty) line.trim(),
-      ];
-      unanswered = shell == null;
-      if (shell?.code == 0 &&
-          lines.isNotEmpty &&
-          lines.last.startsWith('/') &&
-          _runnable(lines.last)) {
-        return lines.last;
-      }
-    } on ProcessException {
-      // No bash: ~/.local/bin still is.
-    }
-    if (env['HOME'] case final home? when _runnable('$home/.local/bin/$orca')) {
-      return '$home/.local/bin/$orca';
-    }
-    if (unanswered) {
-      throw TimeoutException('the login shell didn\'t answer', timeout);
-    }
-    return null;
-  }
-
-  /// [executable] run with [arguments], its exit code and what it printed;
-  /// null when it didn't end and close its output within [timeout], and
-  /// was stopped. Its output counts in the time: a child it leaves running,
-  /// as a profile may start, can hold the output open past its exit, and
-  /// what it printed is left unread then.
-  Future<({int code, String out, String err})?> _run(
-    String executable,
-    List<String> arguments,
-  ) async {
-    final process = await Process.start(
-      executable,
-      arguments,
-      environment: environment,
-    );
-    const text = Utf8Decoder(allowMalformed: true);
-    final out = StringBuffer();
-    final err = StringBuffer();
-    final outRead = process.stdout.transform(text).listen(out.write);
-    final errRead = process.stderr.transform(text).listen(err.write);
-    try {
-      final (code, _, _) = await (
-        process.exitCode,
-        outRead.asFuture<void>(),
-        errRead.asFuture<void>(),
-      ).wait.timeout(timeout);
-      return (code: code, out: '$out', err: '$err');
-    } on TimeoutException {
-      process.kill();
-      await (outRead.cancel(), errRead.cancel()).wait;
-      return null;
-    }
-  }
-
-  /// Whether [path] is a file that runs: any of its execute bits (0o111).
-  static bool _runnable(String path) {
-    final stat = FileStat.statSync(path);
-    return stat.type == FileSystemEntityType.file && (stat.mode & 0x49) != 0;
   }
 
   /// Logs [message] the first time [failure] happens.

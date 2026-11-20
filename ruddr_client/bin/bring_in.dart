@@ -8,9 +8,11 @@
 //   dart run bin/bring_in.dart <folder> <session> [--codex] [--model <model>]
 //       [--effort <effort>] [--stop]
 //
-// The server is RUDDR_SERVER, else http://localhost:8740/.
+// The server is RUDDR_SERVER, else this machine's, at the port it wrote in
+// its data folder, else http://localhost:8740/.
 import 'dart:io';
 
+import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 const _usage = '''
@@ -28,7 +30,8 @@ Usage:
       Desktop, is refused: close it there first. It's in once its agent
       loaded the session: a resume that fails is refused with the agent's
       words, and its chat goes.
-The server is RUDDR_SERVER, else http://localhost:8740/.''';
+The server is RUDDR_SERVER, else this machine's, at the port it wrote in
+its data folder, else http://localhost:8740/.''';
 
 Future<void> main(List<String> args) async {
   exitCode = await bringIn(args, Platform.environment);
@@ -42,9 +45,8 @@ Future<int> bringIn(List<String> args, Map<String, String> environment) async {
     stderr.writeln(_usage);
     return 2;
   }
-  final server = environment['RUDDR_SERVER'] ?? 'http://localhost:8740/';
   final client = Client(
-    server.endsWith('/') ? server : '$server/',
+    localServerAddress(environment),
     // A session that runs comes in once its turn outside ends.
     connectionTimeout: options.stop
         ? const Duration(hours: 24)

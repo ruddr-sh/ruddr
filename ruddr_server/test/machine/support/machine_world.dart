@@ -27,7 +27,8 @@ final class MachineWorld {
   /// is WSL's /proc/meminfo, and [df] what df prints of WSL's disk's use
   /// ([dfOf]); with no [df], there is none to run. Before it starts, an
   /// agent of each kind in [labelled] runs, in order, its terminal labelled
-  /// `ruddr.limits` with its limits. The server's clock reads [now].
+  /// `ruddr.limits` with its limits. The server's clock reads [now]. What
+  /// the server's start couldn't find on the machine is [missing].
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
@@ -36,6 +37,7 @@ final class MachineWorld {
     String? meminfo,
     String? df,
     DateTime Function()? now,
+    List<MachineGap> missing = const [],
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -84,6 +86,7 @@ final class MachineWorld {
           ? ['${folder.path}/no-df']
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
       codexSessions: world.codexSessions,
+      missing: missing,
       restartAfter: restartAfter,
       every: const Duration(milliseconds: 50),
       now: now,

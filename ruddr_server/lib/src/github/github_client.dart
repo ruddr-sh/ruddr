@@ -115,8 +115,9 @@ final class GitHubClient {
   /// Where the API answers: GitHub's, or a test's fake.
   final Uri api;
 
-  /// The gh to ask for the token.
-  final String gh;
+  /// The gh to ask for the token, by its full path as the server found it
+  /// (S137); null for none, and GitHub is off.
+  final String? gh;
 
   /// How many URLs' last answers are kept for conditional reads, the latest
   /// answered; another URL's next read is a full one, still unchanged when
@@ -470,6 +471,14 @@ final class GitHubClient {
   }
 
   Future<String> _askGh() async {
+    final gh = this.gh;
+    if (gh == null) {
+      const message =
+          'there\'s no gh on this machine: install GitHub\'s CLI, or name it '
+          'in settings.yaml';
+      _say('noLogin', message);
+      throw GitHubException(GitHubFailure.noLogin, message);
+    }
     final ProcessResult result;
     try {
       result = await Process.run(gh, [

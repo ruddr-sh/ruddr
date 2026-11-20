@@ -34,3 +34,6 @@ fields:
   wslDiskUses: int?
   ### Each vendor's windows, as last read.
   remaining: List<UsageWindow>?
+  ### What the server couldn't find on this machine at its start (S137),
+  ### each with what that turns off, in words; empty when it found all.
+  missing: List<MachineGap>?

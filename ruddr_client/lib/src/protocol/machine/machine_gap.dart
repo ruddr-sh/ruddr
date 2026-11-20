@@ -1,0 +1,99 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+
+/// Something the server couldn't find on this machine at its start (S137;
+/// platform.md, What every machine needs): a tool, your login shell or what
+/// its settings file names, with what that turns off.
+abstract class MachineGap
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  MachineGap._({
+    required this.what,
+    required this.words,
+  });
+
+  factory MachineGap({
+    required String what,
+    required String words,
+  }) = _MachineGapImpl;
+
+  factory MachineGap.fromJson(Map<String, dynamic> jsonSerialization) {
+    return MachineGap(
+      what: jsonSerialization['what'] as String,
+      words: jsonSerialization['words'] as String,
+    );
+  }
+
+  /// What it couldn't find: a tool's name, such as `gh` or `chromium`,
+  /// `shell` for your login shell, or `settings` for its settings file.
+  String what;
+
+  /// What that turns off and why, in words, such as "Reviews of pull
+  /// requests can't read GitHub: there's no gh on your login shell's PATH
+  /// or in the usual places. Install it, or name it in settings.yaml."
+  String words;
+
+  /// Returns a shallow copy of this [MachineGap]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  MachineGap copyWith({
+    String? what,
+    String? words,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'MachineGap',
+      'what': what,
+      'words': words,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'MachineGap',
+      'what': what,
+      'words': words,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _MachineGapImpl extends MachineGap {
+  _MachineGapImpl({
+    required String what,
+    required String words,
+  }) : super._(
+         what: what,
+         words: words,
+       );
+
+  /// Returns a shallow copy of this [MachineGap]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  MachineGap copyWith({
+    String? what,
+    String? words,
+  }) {
+    return MachineGap(
+      what: what ?? this.what,
+      words: words ?? this.words,
+    );
+  }
+}

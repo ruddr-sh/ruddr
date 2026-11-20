@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_client/local_server.dart';
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
@@ -43,8 +44,10 @@ import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/machine_service.dart';
+import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
+import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
@@ -52,16 +55,24 @@ import 'src/team/fresh_lines.dart';
 import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
+import 'src/team/worktrees.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/transcript_service.dart';
+import 'src/units/landing.dart';
+import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
+///
+/// This machine is found first (S137; ThisMachine): its data folder, the
+/// server's own for a development run, the port, your login shell and each
+/// tool, which every part below asks. The port it serves on is written in
+/// that folder ([portFileName]), for the agents' CLI and the app.
 ///
 /// hc's socket is the one the `hc` CLI would reach: `HC_SOCKET`, else the
 /// session's in `XDG_RUNTIME_DIR` (SPEC §7.1). The server never starts a
@@ -69,7 +80,32 @@ import 'src/units/units.dart';
 ///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
-  final pod = Serverpod(args, Protocol(), Endpoints());
+  final environment = Platform.environment;
+  final ThisMachine thisMachine;
+  try {
+    thisMachine = await ThisMachine.find(
+      environment: environment,
+      installed: _runModeOf(args, environment) == 'production',
+      serverFolder: Directory.current.absolute.path,
+      log: (message) => stderr.writeln('machine: $message'),
+    );
+  } on MachineException catch (error) {
+    stderr.writeln('machine: $error');
+    await stderr.flush();
+    exit(1);
+  }
+  final pod = Serverpod(
+    args,
+    Protocol(),
+    Endpoints(),
+    serverDirectory: Directory(thisMachine.dataFolder),
+    configOverride: (config) => switch (thisMachine.port) {
+      final port? => config.copyWith(
+        apiServer: config.apiServer.withResolvedPort(port),
+      ),
+      null => config,
+    },
+  );
   if (adoptFormerMigrations(
     database: pod.config.database,
     serverDirectory: pod.serverDirectory,
@@ -95,8 +131,11 @@ Future<Serverpod> run(List<String> args) async {
     }
   }
 
-  final environment = Platform.environment;
-  final home = environment['HOME'];
+  final home = thisMachine.home;
+  // Each tool by the full path the machine found it at (S137); git by its
+  // name when it found none, so each part that reads a repository fails
+  // as it did, its gap named at the start.
+  final git = thisMachine[Tool.git] ?? 'git';
   // Only the app speaks for you (§20): its refusals are logged.
   RuddrServices.ownerVoice = OwnerVoice(
     log: (message) => stderr.writeln('owner: $message'),
@@ -124,15 +163,13 @@ Future<Serverpod> run(List<String> args) async {
     images: images,
     // The folder New project reads `~` as (S106).
     home: home,
+    git: git,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Where the agents keep their own settings and sessions, as they find it
   // themselves.
-  final claudeHome =
-      environment['CLAUDE_CONFIG_DIR'] ??
-      (home == null ? null : '$home/.claude');
-  final codexHome =
-      environment['CODEX_HOME'] ?? (home == null ? null : '$home/.codex');
+  final claudeHome = thisMachine.claudeHome;
+  final codexHome = thisMachine.codexHome;
   // Ruddr's own rules beside yours, for a Codex member's `ruddr unit` verbs
   // and its sends (S107, L161): written before the server starts any Codex, as Codex reads its
   // rules only as it starts, and only when it differs.
@@ -177,6 +214,8 @@ Future<Serverpod> run(List<String> args) async {
   );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
+    // The folder a launch's `~` names.
+    home: home,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: withSession,
     roles: roles,
@@ -210,6 +249,7 @@ Future<Serverpod> run(List<String> args) async {
   }
   final team = RuddrServices.team = TeamService(
     agents: agents,
+    worktrees: Worktrees(git: git),
     log: (message) => stderr.writeln('team: $message'),
   );
   // Your sessions by repository, for the app's Bring in (S100): read from
@@ -223,6 +263,7 @@ Future<Serverpod> run(List<String> args) async {
       outside: outside,
       projects: projects,
       orca: OrcaWorktrees(
+        orca: thisMachine[Tool.orca],
         log: (message) => stderr.writeln('found: $message'),
       ),
     );
@@ -236,6 +277,8 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
+    worktrees: ReviewWorktrees(git: git),
+    landing: Landing(git: git),
     settings: TeamSettings(
       path: '${pod.serverDirectory.path}/team.yaml',
       log: (message) => stderr.writeln('units: $message'),
@@ -264,14 +307,18 @@ Future<Serverpod> run(List<String> args) async {
     freshes: FreshLines(agents),
     // Your notes' images, with their chat's (S84).
     images: images,
+    git: git,
     // A PR's review reads it as your gh login (S115; §26).
-    github: GitHubClient(log: (message) => stderr.writeln('github: $message')),
+    github: GitHubClient(
+      gh: thisMachine[Tool.gh],
+      log: (message) => stderr.writeln('github: $message'),
+    ),
     // A review's code, by its languages' servers, Dart's first (S116).
-    languages: Languages.standardIn(environment),
+    languages: Languages.standardWith(dart: thisMachine[Tool.dart]),
     // Each page version's pictures (S93), by this machine's Chromium, its
     // profile under the home folder; none without either.
     pictures: PagePictures(
-      chromium: home == null ? null : PagePictures.find(environment),
+      chromium: home == null ? null : thisMachine[Tool.chromium],
       home: home ?? '',
       log: (message) => stderr.writeln('pages: $message'),
     ),
@@ -300,9 +347,9 @@ Future<Serverpod> run(List<String> args) async {
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     loop: MachineService.defaultLoop(distro: wslDistro),
-    codexSessions: home == null
-        ? null
-        : '${environment['CODEX_HOME'] ?? '$home/.codex'}/sessions',
+    codexSessions: codexHome == null ? null : '$codexHome/sessions',
+    // What the machine's start couldn't find, as the app reads it (S137).
+    missing: thisMachine.missing,
     log: (message) => stderr.writeln('machine: $message'),
   );
   // The phones calls are pushed to (§24).
@@ -371,7 +418,7 @@ Future<Serverpod> run(List<String> args) async {
   final history = HistoryExpiry(
     transcripts: transcripts,
     chatOf: agents.chat,
-    home: Platform.environment['HOME'],
+    home: home,
     log: (message) => stderr.writeln('history: $message'),
   );
   final chatList = RuddrServices.chatList = ChatList(
@@ -393,10 +440,10 @@ Future<Serverpod> run(List<String> args) async {
     list: chatList,
     log: (message) => stderr.writeln('threads: $message'),
   );
-  // Files reads the projects' repositories as they stand, in the
-  // decisions' languages, who works where from the chats' work, and its
-  // notes on lines are threads (S132). Its files name the WSL distro they
-  // live in (S141).
+  // Files reads the projects' repositories as they stand, with the git
+  // this machine found (S137), in the decisions' languages, who works where
+  // from the chats' work, and its notes on lines are threads (S132). Its
+  // files name the WSL distro they live in (S141).
   RuddrServices.files = FilesService(
     withSession: withSession,
     agents: agents,
@@ -404,6 +451,7 @@ Future<Serverpod> run(List<String> args) async {
     languages: decisions.languages,
     chatWork: transcripts.work,
     wslDistro: wslDistro,
+    git: ReviewGit(git: git),
     log: (message) => stderr.writeln('files: $message'),
   );
   RuddrServices.chats = ChatStreams(
@@ -481,6 +529,7 @@ Future<Serverpod> run(List<String> args) async {
     teamSettings: units.settings.path,
     // Files' notes on lines move with their folder (S132).
     threads: threads,
+    git: git,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Delete: each service forgets the chat (S101).
@@ -516,6 +565,7 @@ Future<Serverpod> run(List<String> args) async {
     ..compactor = compactor
     ..state = state;
   await onLoopbackOnly(pod.start);
+  await _writePort(thisMachine.dataFolder, pod.server.port);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
   approvals.start();
@@ -552,4 +602,36 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(units.follow());
   await history.start();
   return pod;
+}
+
+/// The run mode Serverpod takes from [args] and [environment]: `--mode`'s
+/// or `-m`'s, else `SERVERPOD_RUN_MODE`, else development.
+String _runModeOf(List<String> args, Map<String, String> environment) {
+  for (var i = 0; i < args.length; i++) {
+    final arg = args[i];
+    if ((arg == '--mode' || arg == '-m') && i + 1 < args.length) {
+      return args[i + 1];
+    }
+    if (arg.startsWith('--mode=')) return arg.substring('--mode='.length);
+    if (arg.startsWith('-m') && arg.length > 2) return arg.substring(2);
+  }
+  final named = environment['SERVERPOD_RUN_MODE'] ?? '';
+  return named.isEmpty ? 'development' : named;
+}
+
+/// Writes [port], the one the server serves on, in [folder]'s
+/// [portFileName], whole or not at all, for the agents' CLI and the app's
+/// local connection (S137; local_server.dart).
+Future<void> _writePort(String folder, int port) async {
+  final part = File('$folder/.$portFileName.part');
+  try {
+    await part.writeAsString('$port\n', flush: true);
+    await part.rename('$folder/$portFileName');
+  } on FileSystemException catch (error) {
+    stderr.writeln(
+      'machine: the port, $port, isn\'t written in $folder: '
+      '${error.osError?.message ?? error.message}; the agents\' CLI looks '
+      'for the server at ${serverPorts.first}',
+    );
+  }
 }

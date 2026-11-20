@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:cli_tools/better_command_runner.dart';
 import 'package:config/config.dart';
+import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 import 'arguments.dart';
@@ -47,9 +48,8 @@ final class CliContext {
       );
       return 1;
     }
-    final server = environment['RUDDR_SERVER'] ?? 'http://localhost:8740/';
     final client = Client(
-      server.endsWith('/') ? server : '$server/',
+      localServerAddress(environment),
       connectionTimeout: timeout,
     );
     try {

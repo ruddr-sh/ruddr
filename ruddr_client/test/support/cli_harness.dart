@@ -37,6 +37,10 @@ final class CliHarness {
 
   Future<void> close() => folder.delete(recursive: true);
 
+  /// Runs [entry] with [args] against a fake answering [replies]. The CLI
+  /// finds the fake by RUDDR_SERVER; with a [dataHome], by the port the
+  /// fake writes in its `ruddr/port`, as the server writes its own (S137),
+  /// with that folder as XDG_DATA_HOME and no RUDDR_SERVER.
   Future<Map<String, Object?>> run(
     List<String> args, {
     required List<Object?> replies,
@@ -46,6 +50,7 @@ final class CliHarness {
     String entry = 'ruddr',
     bool trailingSlash = true,
     String? workingDirectory,
+    String? dataHome,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, Object?>>[];
@@ -63,7 +68,12 @@ final class CliHarness {
         entry: entry,
         trailingSlash: trailingSlash,
         workingDirectory: workingDirectory,
+        dataHome: dataHome,
       );
+    }
+    if (dataHome != null) {
+      await Directory('$dataHome/ruddr').create(recursive: true);
+      await File('$dataHome/ruddr/port').writeAsString('${server.port}\n');
     }
     final listener = server.listen((request) {
       handlers.add(() async {
@@ -98,8 +108,11 @@ final class CliHarness {
         '${folder.path}/$entry',
         args,
         environment: {
-          'RUDDR_SERVER':
-              'http://127.0.0.1:${server.port}${trailingSlash ? '/' : ''}',
+          if (dataHome == null)
+            'RUDDR_SERVER':
+                'http://127.0.0.1:${server.port}${trailingSlash ? '/' : ''}'
+          else
+            'XDG_DATA_HOME': dataHome,
           if (token != null) 'RUDDR_TOKEN': token,
         },
         includeParentEnvironment: false,

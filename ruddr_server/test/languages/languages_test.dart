@@ -60,15 +60,14 @@ void main() {
   });
 
   group(
-    'Given the server running as its service does, RUDDR_DART naming /home/owner/fvm/default/bin/dart in its environment,',
+    'Given the server\'s languages with the Dart its machine was found to have, /home/owner/fvm/default/bin/dart,',
     () {
       late Languages languages;
 
       setUp(() {
-        languages = Languages.standardIn(const {
-          'RUDDR_DART': '/home/owner/fvm/default/bin/dart',
-          'PATH': '/usr/bin:/bin',
-        });
+        languages = Languages.standardWith(
+          dart: '/home/owner/fvm/default/bin/dart',
+        );
       });
 
       test(
@@ -100,15 +99,15 @@ void main() {
   );
 
   test(
-    'Given the server run from a shell, with no RUDDR_DART in its environment, '
+    'Given the server\'s languages on a machine where no Dart was found, '
     'when the language of lib/src/recorder_context.dart is asked, '
-    'then its server is started by `dart` on its PATH.',
+    'then it has none, so its review goes on without Dart\'s server.',
     () {
-      final language = Languages.standardIn(const {
-        'PATH': '/home/owner/fvm/default/bin:/usr/bin:/bin',
-      }).of('lib/src/recorder_context.dart');
+      final language = Languages.standardWith(
+        dart: null,
+      ).of('lib/src/recorder_context.dart');
 
-      expect(language?.command, ['dart', 'language-server', '--protocol=lsp']);
+      expect(language, isNull);
     },
   );
 

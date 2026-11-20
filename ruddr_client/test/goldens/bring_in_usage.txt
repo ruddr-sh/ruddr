@@ -12,4 +12,5 @@ Usage:
       Desktop, is refused: close it there first. It's in once its agent
       loaded the session: a resume that fails is refused with the agent's
       words, and its chat goes.
-The server is RUDDR_SERVER, else http://localhost:8740/.
+The server is RUDDR_SERVER, else this machine's, at the port it wrote in
+its data folder, else http://localhost:8740/.

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:test/test.dart';
@@ -145,6 +147,67 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a machine whose server found no orca at its start, and WSL using 13 GiB,',
+    () {
+      late MachineWorld world;
+
+      setUpAll(() async {
+        world = await MachineWorld.start(
+          meminfo: meminfoOf(total: 60, available: 47),
+          missing: [
+            MachineGap(
+              what: 'orca',
+              words:
+                  'Bring in lists no Orca worktrees: there\'s no orca on '
+                  'your login shell\'s PATH or in the usual places. Install '
+                  'it, or name it in settings.yaml.',
+            ),
+          ],
+        );
+      });
+
+      group(
+        'when the app watches the machine through a change of WSL\'s use,',
+        () {
+          late List<MachineEvent> events;
+
+          setUpAll(() async {
+            events = world.watching();
+            await until(() => events.isNotEmpty);
+            await File(
+              world.meminfo,
+            ).writeAsString(meminfoOf(total: 60, available: 40));
+            await until(() => events.length > 1);
+          });
+
+          test(
+            'then every reading names orca missing, with what that turns off and why.',
+            () {
+              expect(
+                [
+                  for (final event in events)
+                    [
+                      for (final gap in event.machine!.missing!)
+                        (gap.what, gap.words),
+                    ],
+                ],
+                everyElement([
+                  (
+                    'orca',
+                    'Bring in lists no Orca worktrees: there\'s no orca on '
+                        'your login shell\'s PATH or in the usual places. '
+                        'Install it, or name it in settings.yaml.',
+                  ),
+                ]),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given Windows\' loop whose first run ends at once, reading nothing, started again 200 ms after it ends, '

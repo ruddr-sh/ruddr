@@ -30,8 +30,9 @@ final class PagePictures {
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
-  /// Chromium's program, by its path or as PATH finds it ([find]); null on
-  /// a machine with none, where no picture is taken.
+  /// Chromium's program, by the full path the server found it at (S137;
+  /// ThisMachine); null on a machine with none, where no picture is
+  /// taken.
   final String? chromium;
 
   /// The folder each browser's profile goes in, a folder of its own: the
@@ -61,24 +62,6 @@ final class PagePictures {
 
   var _closed = false;
   var _toldNone = false;
-
-  /// Chromium on this machine: `CHROME_PATH` in [environment] when it's
-  /// set, else the first of `chromium`, `chromium-browser` and
-  /// `google-chrome` on its `PATH`, else the snap's `/snap/bin/chromium`;
-  /// null for none.
-  static String? find(Map<String, String> environment) {
-    final named = environment['CHROME_PATH'];
-    if (named != null && named.isNotEmpty) return named;
-    final folders = (environment['PATH'] ?? '').split(':');
-    for (final name in ['chromium', 'chromium-browser', 'google-chrome']) {
-      for (final folder in folders) {
-        if (folder.isEmpty) continue;
-        if (File('$folder/$name').existsSync()) return '$folder/$name';
-      }
-    }
-    const snap = '/snap/bin/chromium';
-    return File(snap).existsSync() ? snap : null;
-  }
 
   /// The file [folder]'s picture in its [dark] or light theme is kept in.
   static String fileOf(String folder, {required bool dark}) =>

@@ -57,4 +57,5 @@ Usage: ruddr <group> <command> …, a line each below.
   state reply       Answers the owner's question on a block.
   savings           How often the owner opened where things stand.
 Only an agent the app started can call, but for savings: it carries
-RUDDR_TOKEN. The server is RUDDR_SERVER, else http://localhost:8740/.
+RUDDR_TOKEN. The server is RUDDR_SERVER, else this machine's, at the
+port it wrote in its data folder, else http://localhost:8740/.

@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/pages/headless_chromium.dart';
 import 'package:ruddr_server/src/pages/markdown_page.dart';
-import 'package:ruddr_server/src/pages/page_pictures.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:test/test.dart';
+
+import '../support/tools_here.dart';
 
 /// The element a click on the middle of what [selector] finds lands on,
 /// as the app's script takes a note's (`composedPath()[0]`): its tag and
@@ -27,7 +29,7 @@ void main() {
 
       setUpAll(() async {
         chromium = await HeadlessChromium.launch(
-          PagePictures.find(Platform.environment)!,
+          toolHere(Tool.chromium)!,
           home: Platform.environment['HOME']!,
         );
         addTearDown(chromium.stop);

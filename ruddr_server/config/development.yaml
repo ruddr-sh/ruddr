@@ -1,13 +1,17 @@
-# The server on this machine: the API on 127.0.0.1:8740 (the server binds the
-# loopback only, see lib/src/loopback.dart). Windows reaches it as
-# localhost:8740 through WSL's localhost forwarding, and the phone through
-# `tailscale serve` (SPEC §14). Insights (8741) and the web server (8742) are
-# not configured yet, so nothing else listens. Never use Serverpod's defaults,
+# The server on this machine: the API on 127.0.0.1 (the server binds the
+# loopback only, see lib/src/loopback.dart), at the first free port from 8740
+# to 8742, which it finds at its start and writes in its folder's `port`
+# (S137; lib/src/machine/this_machine.dart). The `port` here is never the one
+# it serves on: a port named in its folder's settings.yaml, or
+# SERVERPOD_API_SERVER_PORT, is. The public port follows it. Windows reaches
+# it as localhost:8740 through WSL's localhost forwarding, and the phone
+# through `tailscale serve` (SPEC §14). Insights and the web server are not
+# configured yet, so nothing else listens. Never use Serverpod's defaults,
 # 8080 to 8082: the owner's other projects hold them.
 apiServer:
   port: 8740
   publicHost: localhost
-  publicPort: 8740
+  publicPort: 0
   publicScheme: http
 
 # SQLite (D7): auth and pointers only, never transcript content (SPEC §6).

@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -21,6 +22,7 @@ import '../../chats/support/chat_world.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart';
+import '../../support/tools_here.dart';
 import '../../team/support/team_support.dart';
 
 /// The decisions as `run` wires them, on a chat world whose chats join
@@ -359,7 +361,7 @@ final class DecisionWorld {
 PagePictures chromiumPictures({void Function(String message)? log}) =>
     PagePictures(
       chromium:
-          PagePictures.find(Platform.environment) ??
+          toolHere(Tool.chromium) ??
           (throw StateError('the pictures\' tests need Chromium')),
       home: Platform.environment['HOME']!,
       log: log,

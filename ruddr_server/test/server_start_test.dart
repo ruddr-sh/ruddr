@@ -3,9 +3,15 @@ library;
 
 import 'dart:io';
 
+import 'package:ruddr_client/ruddr_client.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:test/test.dart';
 
+import 'hc/support/waits.dart';
 import 'support/server_process.dart';
+import 'support/tools_here.dart';
+import 'reviews/support/review_repos.dart';
+import 'team/support/team_support.dart';
 
 void main() {
   group(
@@ -34,6 +40,23 @@ void main() {
           expect(status, HttpStatus.ok, reason: server.output);
         },
       );
+
+      group('when it has served long enough to say where,', () {
+        late String written;
+
+        setUpAll(() async {
+          final file = File('${server.folder}/port');
+          await until(() => file.existsSync());
+          written = file.readAsStringSync();
+        });
+
+        test(
+          'then the port it serves on is written in its folder, for the agents\' CLI.',
+          () {
+            expect(written, '${server.port}\n');
+          },
+        );
+      });
 
       group(
         'when inspecting its listeners and connecting outside 127.0.0.1,',
@@ -128,6 +151,56 @@ webServer:
       );
     },
   );
+
+  group(
+    'Given a repository whose README.md holds Sled, and the server started with a PATH holding no programs, its git named by RUDDR_GIT, with a project of the repository,',
+    () {
+      late StartedServer server;
+      late String repository;
+      late int project;
+
+      setUpAll(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'docs: Name the sled',
+          branch: 'main',
+          at: '2026-11-20T08:00:00Z',
+          files: {'README.md': 'Sled\n'},
+        );
+        server = await StartedServer.start(
+          entrypoint: 'test/fixtures/with_a_project.dart',
+          environment: {
+            'PROJECT_FOLDER': repository,
+            'RUDDR_GIT': toolHere(Tool.git)!,
+            'RUDDR_SHELL': '/bin/sh',
+            'PATH': '/no-programs-here',
+          },
+        );
+        addTearDown(server.stop);
+        final written = File('${server.folder}/project');
+        await until(() => written.existsSync());
+        project = int.parse(await written.readAsString());
+      });
+
+      test(
+        'when Files reads README.md through the server, '
+        'then its text is Sled, read with the git the server found.',
+        () async {
+          final client = Client('http://127.0.0.1:${server.port}/');
+          addTearDown(client.close);
+
+          final file = await client.files.file(
+            project,
+            repository,
+            'README.md',
+          );
+
+          expect(file.text, 'Sled\n', reason: server.output);
+        },
+      );
+    },
+  );
 }
 
 /// The server's real entry point in its own process, run from a scratch
@@ -147,6 +220,9 @@ class StartedServer {
 
   /// The API's port, for a server that serves the API only.
   int get port => ports.single;
+
+  /// The scratch folder it runs from, its data folder as a development run.
+  String get folder => _directory.path;
 
   /// The scratch HOME it runs with, whose `.claude` and `.codex` it reads
   /// the agents' sessions from (§8.5).

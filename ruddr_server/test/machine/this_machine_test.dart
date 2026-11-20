@@ -1,0 +1,928 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart';
+import 'package:test/test.dart';
+
+/// This machine as the server finds it at its start (S137; platform.md,
+/// What every machine needs): its data folder, the port, the login shell
+/// and each tool, with settings.yaml's overrides and the variables over
+/// them, and what it couldn't find. Every folder is a scratch one, the
+/// system's own under a scratch root, every program a stand-in, and every
+/// port the system's choice: the owner's machine, shell and ports are never
+/// read.
+void main() {
+  group('Given an installed server on macOS, with a scratch home,', () {
+    late String home;
+
+    setUp(() async {
+      home = await _scratch();
+    });
+
+    test(
+      'when the machine is found, '
+      'then its data folder is Ruddr in the home\'s Library/Application Support.',
+      () async {
+        final machine = await _find(
+          home,
+          environment: {'HOME': home, 'PATH': '$home/server-bin'},
+          os: MachineOs.macOS,
+          installed: true,
+        );
+
+        expect(machine.dataFolder, '$home/Library/Application Support/Ruddr');
+      },
+    );
+  });
+
+  group('Given a development run from a scratch folder,', () {
+    late String folder;
+
+    setUp(() async {
+      folder = await _scratch();
+    });
+
+    test(
+      'when the machine is found, '
+      'then its data folder is that folder.',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.dataFolder, folder);
+      },
+    );
+  });
+
+  group('Given three free ports, another listener on the first,', () {
+    late String folder;
+    late List<int> ports;
+
+    setUp(() async {
+      folder = await _scratch();
+      ports = await _freePorts();
+      await _hold(ports[0]);
+    });
+
+    test(
+      'when the machine is found, '
+      'then its port is the second.',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+          ports: ports,
+        );
+
+        expect(machine.port, ports[1]);
+      },
+    );
+  });
+
+  group(
+    'Given three free ports, other listeners on the first and the second,',
+    () {
+      late String folder;
+      late List<int> ports;
+
+      setUp(() async {
+        folder = await _scratch();
+        ports = await _freePorts();
+        await _hold(ports[0]);
+        await _hold(ports[1]);
+      });
+
+      test(
+        'when the machine is found, '
+        'then its port is the third.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            ports: ports,
+          );
+
+          expect(machine.port, ports[2]);
+        },
+      );
+    },
+  );
+
+  group('Given three free ports, other listeners on all three,', () {
+    late String folder;
+    late List<int> ports;
+
+    setUp(() async {
+      folder = await _scratch();
+      ports = await _freePorts();
+      for (final port in ports) {
+        await _hold(port);
+      }
+    });
+
+    test(
+      'when the machine is found, '
+      'then it fails, saying the three are taken and where to name a port.',
+      () async {
+        final found = _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+          ports: ports,
+        );
+
+        await expectLater(
+          found,
+          throwsA(
+            isA<MachineException>().having(
+              (error) => error.message,
+              'message',
+              'ports ${ports.first} to ${ports.last} are all taken: name a '
+                  'free one as `port:` in $folder/settings.yaml',
+            ),
+          ),
+        );
+      },
+    );
+  });
+
+  group(
+    'Given three free ports, none taken, and a development run whose settings.yaml names port 9341,',
+    () {
+      late String folder;
+      late List<int> ports;
+
+      setUp(() async {
+        folder = await _scratch();
+        ports = await _freePorts();
+        await File('$folder/settings.yaml').writeAsString('port: 9341\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its port is 9341.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            ports: ports,
+          );
+
+          expect(machine.port, 9341);
+        },
+      );
+
+      test(
+        'when the machine is found with SERVERPOD_API_SERVER_PORT naming 9342, '
+        'then it names no port of its own, as Serverpod serves on its variable\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'SERVERPOD_API_SERVER_PORT': '9342',
+            },
+            os: MachineOs.linux,
+            ports: ports,
+          );
+
+          expect(machine.port, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given gh only in Homebrew\'s folder on macOS, a login shell whose PATH holds neither it nor the server\'s,',
+    () {
+      late String folder;
+      late String homebrew;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        homebrew = await _program('$folder/opt/homebrew/bin/gh');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then gh is Homebrew\'s, by its full path.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.macOS,
+          );
+
+          expect(machine[Tool.gh], homebrew);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given gh in Homebrew\'s folder on macOS, and another on the login shell\'s PATH,',
+    () {
+      late String folder;
+      late String own;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/opt/homebrew/bin/gh');
+        own = await _program('$folder/shell-bin/gh');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then gh is the login shell\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.macOS,
+          );
+
+          expect(machine[Tool.gh], own);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Google Chrome on the login shell\'s PATH, and Chromium in Homebrew\'s folder on macOS,',
+    () {
+      late String folder;
+      late String chrome;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        chrome = await _program('$folder/shell-bin/google-chrome');
+        await _program('$folder/opt/homebrew/bin/chromium');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then Chromium is the login shell\'s Google Chrome, as its PATH comes before the usual places.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.macOS,
+          );
+
+          expect(machine[Tool.chromium], chrome);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given claude only in the home\'s .local/bin on Linux, a login shell whose PATH doesn\'t hold it,',
+    () {
+      late String folder;
+      late String claude;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        claude = await _program('$folder/home/.local/bin/claude');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then claude is the .local/bin one.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine[Tool.claude], claude);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Google Chrome only as an app in macOS\'s Applications, a login shell whose PATH doesn\'t hold it,',
+    () {
+      late String folder;
+      late String chrome;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        chrome = await _program(
+          '$folder/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        );
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then Chromium is the app\'s program.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.macOS,
+          );
+
+          expect(machine[Tool.chromium], chrome);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given gh on the login shell\'s PATH, a development run whose settings.yaml names a gh at ~/tools/gh, and a third gh elsewhere,',
+    () {
+      late String folder;
+      late String named;
+      late String third;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/shell-bin/gh');
+        named = await _program('$folder/home/tools/gh');
+        third = await _program('$folder/variable-bin/gh');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File(
+          '$folder/settings.yaml',
+        ).writeAsString('tools:\n  gh: ~/tools/gh\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then gh is the settings\', its ~ read as the home.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine[Tool.gh], named);
+        },
+      );
+
+      test(
+        'when the machine is found with RUDDR_GH naming the third, '
+        'then gh is RUDDR_GH\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+              'RUDDR_GH': third,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine[Tool.gh], third);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given gh on the login shell\'s PATH, and a development run whose settings.yaml names gh at /nowhere/gh, where none is,',
+    () {
+      late String folder;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/shell-bin/gh');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File(
+          '$folder/settings.yaml',
+        ).writeAsString('tools:\n  gh: /nowhere/gh\n');
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+        });
+
+        test('then it has no gh.', () {
+          expect(machine[Tool.gh], isNull);
+        });
+
+        test(
+          'then gh is missing, as settings.yaml names a path where no program is.',
+          () {
+            expect(_wordsOf(machine.missing, 'gh'), [
+              'Reviews of pull requests can\'t read GitHub: settings.yaml '
+                  'names /nowhere/gh for gh, which isn\'t a program here.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given no orca on the login shell\'s PATH, in the usual places or on the server\'s PATH, on Linux,',
+    () {
+      late String folder;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+        late List<String> logged;
+
+        setUp(() async {
+          logged = [];
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+            log: logged.add,
+          );
+        });
+
+        test(
+          'then orca is missing, with what that turns off and why.',
+          () {
+            expect(_wordsOf(machine.missing, 'orca'), [
+              'Bring in lists no Orca worktrees: there\'s no orca on your '
+                  'login shell\'s PATH or in the usual places. Install it, or '
+                  'name it in settings.yaml.',
+            ]);
+          },
+        );
+
+        test('then the log names orca missing once.', () {
+          expect(logged.where((line) => line.contains('no orca')), [
+            'Bring in lists no Orca worktrees: there\'s no orca on your '
+                'login shell\'s PATH or in the usual places. Install it, or '
+                'name it in settings.yaml.',
+          ]);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a development run whose settings.yaml isn\'t YAML, and gh on the login shell\'s PATH,',
+    () {
+      late String folder;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/shell-bin/gh');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File('$folder/settings.yaml').writeAsString('port: [9341\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its settings are missing, as the file can\'t be read, and nothing in it counts.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(_wordsOf(machine.missing, 'settings'), [
+            allOf(
+              startsWith('$folder/settings.yaml can\'t be read ('),
+              endsWith('), so nothing in it counts.'),
+            ),
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the system naming one login shell as the user\'s, and SHELL another,',
+    () {
+      late String folder;
+      late String system;
+      late String variable;
+
+      setUp(() async {
+        folder = await _scratch();
+        system = await _loginShell('$folder/system-shell', path: []);
+        variable = await _loginShell('$folder/variable-shell', path: []);
+      });
+
+      test(
+        'when the machine is found, '
+        'then its login shell is the system\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'SHELL': variable,
+            },
+            os: MachineOs.linux,
+            systemShell: system,
+          );
+
+          expect(machine.shell, system);
+        },
+      );
+    },
+  );
+
+  group('Given the system naming no login shell, and SHELL naming one,', () {
+    late String folder;
+    late String variable;
+
+    setUp(() async {
+      folder = await _scratch();
+      variable = await _loginShell('$folder/variable-shell', path: []);
+    });
+
+    test(
+      'when the machine is found, '
+      'then its login shell is SHELL\'s.',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {
+            'HOME': '$folder/home',
+            'PATH': '$folder/server-bin',
+            'SHELL': variable,
+          },
+          os: MachineOs.linux,
+        );
+
+        expect(machine.shell, variable);
+      },
+    );
+  });
+
+  group(
+    'Given the system naming one login shell, a development run whose settings.yaml names another, and RUDDR_SHELL a third,',
+    () {
+      late String folder;
+      late String system;
+      late String named;
+      late String variable;
+
+      setUp(() async {
+        folder = await _scratch();
+        system = await _loginShell('$folder/system-shell', path: []);
+        named = await _loginShell('$folder/named-shell', path: []);
+        variable = await _loginShell('$folder/variable-shell', path: []);
+        await File('$folder/settings.yaml').writeAsString('shell: $named\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its login shell is RUDDR_SHELL\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': variable,
+            },
+            os: MachineOs.linux,
+            systemShell: system,
+          );
+
+          expect(machine.shell, variable);
+        },
+      );
+
+      test(
+        'when the machine is found with no RUDDR_SHELL, '
+        'then its login shell is the settings\'.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            systemShell: system,
+          );
+
+          expect(machine.shell, named);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given bash as the login shell, its scratch home\'s .profile printing a greeting, then putting a folder holding orca on its PATH,',
+    () {
+      late String folder;
+      late String orca;
+
+      setUp(() async {
+        folder = await _scratch();
+        orca = await _program('$folder/home/tools/orca/bin/orca');
+        await File('$folder/home/.profile').writeAsString(
+          'echo "Welcome back"\nPATH="\$HOME/tools/orca/bin:\$PATH"\n',
+        );
+      });
+
+      test(
+        'when the machine is found, '
+        'then orca is that folder\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/bash',
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine[Tool.orca], orca);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given bash as the login shell, its scratch home\'s .profile never answering, orca in the home\'s .local/bin, and a second for the shell to answer in,',
+    () {
+      late String folder;
+      late String orca;
+
+      setUp(() async {
+        folder = await _scratch();
+        orca = await _program('$folder/home/.local/bin/orca');
+        await File('$folder/home/.profile').writeAsString('exec sleep 600\n');
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/bash',
+            },
+            os: MachineOs.linux,
+            shellWait: const Duration(seconds: 1),
+          );
+        });
+
+        test('then orca is the .local/bin one.', () {
+          expect(machine[Tool.orca], orca);
+        });
+
+        test(
+          'then the login shell is missing, as it didn\'t answer within the second.',
+          () {
+            expect(_wordsOf(machine.missing, 'shell'), [
+              'Your login shell, /bin/bash, didn\'t answer within 1 s, so '
+                  'tools are looked for in the usual places alone.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given bash as the login shell, its scratch home\'s .profile leaving a child running that holds the shell\'s output and putting orca on its PATH, and a second for the shell to answer in,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/home/tools/orca/bin/orca');
+        await File('$folder/home/.profile').writeAsString(
+          'sleep 600 &\necho \$! > "\$HOME/child.pid"\n'
+          'PATH="\$HOME/tools/orca/bin:\$PATH"\n',
+        );
+        addTearDown(() async {
+          final child = File('$folder/home/child.pid');
+          if (!await child.exists()) return;
+          final pid = int.parse((await child.readAsString()).trim());
+          Process.killPid(pid, ProcessSignal.sigkill);
+        });
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/bash',
+            },
+            os: MachineOs.linux,
+            shellWait: const Duration(seconds: 1),
+          );
+        });
+
+        test('then it has no orca, as the shell\'s PATH went unread.', () {
+          expect(machine[Tool.orca], isNull);
+        });
+
+        test(
+          'then the login shell is missing, as it didn\'t answer within the second.',
+          () {
+            expect(_wordsOf(machine.missing, 'shell'), [
+              'Your login shell, /bin/bash, didn\'t answer within 1 s, so '
+                  'tools are looked for in the usual places alone.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given getent\'s passwd entry for a user whose shell is /usr/bin/fish, '
+    'when its shell is read, '
+    'then it is /usr/bin/fish.',
+    () {
+      final shell = ThisMachine.shellInPasswd(
+        'me:x:1000:1000:Me,,,:/home/me:/usr/bin/fish\n',
+      );
+
+      expect(shell, '/usr/bin/fish');
+    },
+  );
+
+  test(
+    'Given dscl\'s answer for a user whose shell is /bin/zsh, '
+    'when its shell is read, '
+    'then it is /bin/zsh.',
+    () {
+      final shell = ThisMachine.shellInDscl('UserShell: /bin/zsh\n');
+
+      expect(shell, '/bin/zsh');
+    },
+  );
+}
+
+/// Finds the machine for a server run from [folder], [installed] or a
+/// development run, on [os], with [environment] and the system's own
+/// folders under [folder]. No port of the owner's is probed: [ports] when
+/// given, else Serverpod's variable names one. The system names
+/// [systemShell] as the user's login shell, none when it isn't given.
+Future<ThisMachine> _find(
+  String folder, {
+  required Map<String, String> environment,
+  required MachineOs os,
+  bool installed = false,
+  List<int>? ports,
+  String? systemShell,
+  Duration shellWait = const Duration(seconds: 10),
+  void Function(String message)? log,
+}) => ThisMachine.find(
+  environment: {
+    if (ports == null) ThisMachine.portVariable: '0',
+    ...environment,
+  },
+  installed: installed,
+  serverFolder: folder,
+  os: os,
+  ports: ports ?? const [],
+  root: folder,
+  systemShell: () async => systemShell,
+  shellWait: shellWait,
+  log: log,
+);
+
+/// The words of each of [missing] about [what].
+List<String> _wordsOf(List<MachineGap> missing, String what) => [
+  for (final gap in missing)
+    if (gap.what == what) gap.words,
+];
+
+/// A scratch folder, removed after the test that made it.
+Future<String> _scratch() async {
+  final folder = await Directory.systemTemp.createTemp('machine.');
+  addTearDown(() => folder.delete(recursive: true));
+  return folder.path;
+}
+
+/// A program at [path] that does nothing, its folders made; its path.
+Future<String> _program(String path) async {
+  await File(path).create(recursive: true);
+  await File(path).writeAsString('#!/bin/sh\nexit 0\n');
+  final made = await Process.run('chmod', ['755', path]);
+  if (made.exitCode != 0) throw StateError('${made.stderr}');
+  return path;
+}
+
+/// A login shell at [file] whose PATH is [path]: it runs the command it's
+/// given after its flags, as `sh -c` does, with that PATH. Its path.
+Future<String> _loginShell(String file, {required List<String> path}) async {
+  await File(file).create(recursive: true);
+  await File(file).writeAsString(
+    '#!/bin/sh\n'
+    "PATH='${path.join(':')}'\n"
+    'export PATH\n'
+    'shift\n'
+    'exec /bin/sh -c "\$1"\n',
+  );
+  final made = await Process.run('chmod', ['755', file]);
+  if (made.exitCode != 0) throw StateError('${made.stderr}');
+  return file;
+}
+
+/// Three ports free now on 127.0.0.1, none of Serverpod's defaults nor the
+/// owner's server's.
+Future<List<int>> _freePorts() async {
+  const reserved = {8080, 8081, 8082, 8740, 8741, 8742};
+  final sockets = <ServerSocket>[];
+  final ports = <int>[];
+  try {
+    while (ports.length < 3) {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      sockets.add(socket);
+      if (!reserved.contains(socket.port)) ports.add(socket.port);
+    }
+  } finally {
+    for (final socket in sockets) {
+      await socket.close();
+    }
+  }
+  return ports;
+}
+
+/// Another listener on 127.0.0.1's [port], until the test that made it
+/// ends.
+Future<void> _hold(int port) async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+  addTearDown(socket.close);
+}

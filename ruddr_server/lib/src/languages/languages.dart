@@ -133,17 +133,16 @@ final class Languages {
   /// The server's: Dart's first.
   static const standard = Languages([dart]);
 
-  /// The server's ([standard]) as it runs in [environment]: Dart's server
-  /// by `RUDDR_DART` there when it's set, as the service's unit sets it to
-  /// the Dart its install built it with, systemd's PATH having no SDK's;
-  /// else by `dart` on its PATH.
-  static Languages standardIn(Map<String, String> environment) {
-    final named = environment['RUDDR_DART'] ?? '';
-    if (named.isEmpty) return standard;
-    return Languages([
-      dart.withCommand([named, ...dart.command.skip(1)]),
-    ]);
-  }
+  /// The server's ([standard]) with Dart's server run by [dart], the full
+  /// path the server found it at (S137): `RUDDR_DART` when it's set, as the
+  /// service's unit sets it to the Dart its install built it with, else
+  /// found as your login shell finds it. None for no Dart: a review's Dart
+  /// file goes without its tokens, symbols, definitions and hovers.
+  static Languages standardWith({required String? dart}) => dart == null
+      ? none
+      : Languages([
+          Languages.dart.withCommand([dart, ...Languages.dart.command.skip(1)]),
+        ]);
 
   /// The language of the file at [path], by its extension; null for none.
   Language? of(String path) {

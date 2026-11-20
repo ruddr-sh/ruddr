@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the server for production and runs it as the systemd user service
-# ruddr-server (SPEC §16): the API on 127.0.0.1:8740, its migrations applied
-# at each start, restarted when it fails.
+# ruddr-server (SPEC §16): the API on 127.0.0.1, at the first free port from
+# 8740 to 8742, its migrations applied at each start, restarted when it fails.
 #
 #   ruddr_server/tool/install_service.sh
 #
@@ -19,7 +19,10 @@
 # stop the service, swap them in and start it, so the service never runs a
 # half-new set, and a failed build or copy leaves the installed one as it was.
 # It runs with the environment systemd gives it, never a shell's, so it starts
-# no core and passes no session's variables to its agents (SPEC §9.1).
+# no core and passes no session's variables to its agents (SPEC §9.1). The
+# server finds its folder itself, as XDG's (S137; lib/src/machine/
+# this_machine.dart): when this shell sets XDG_DATA_HOME, which systemd
+# doesn't, the unit names it, so the two find the same folder.
 #
 # The roles, roles/*.md, are yours to change (SPEC §19): an install copies the
 # checkout's into the service's roles/ only when one of that name is missing,
@@ -181,11 +184,19 @@ printf '%s\n' "Building the agents' CLI, $cli, into $stage"
 # shell finds it, a link such as fvm's default followed at each start.
 dart_path=$(command -v "$dart") || fail "there's no $dart to name in the unit"
 
+# The data folder as this shell has it, for the server to find the same one:
+# a line of the unit, or none.
+data_env=""
+if [ -n "${XDG_DATA_HOME:-}" ]; then
+  data_env="Environment=\"XDG_DATA_HOME=$(unit_quoted "$XDG_DATA_HOME")\"
+"
+fi
+
 cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
 # Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
 # removes it.
 [Unit]
-Description=The app's server, on 127.0.0.1:8740
+Description=The app's server, on 127.0.0.1
 Documentation=$(doc_url "$source_dir/README.md")
 
 [Service]
@@ -193,7 +204,7 @@ Type=simple
 WorkingDirectory=$(unit_path "$service_dir")
 ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --apply-migrations
 Environment="RUDDR_DART=$(unit_quoted "$dart_path")"
-Restart=on-failure
+${data_env}Restart=on-failure
 RestartSec=2
 
 [Install]

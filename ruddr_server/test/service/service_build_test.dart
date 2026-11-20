@@ -18,6 +18,7 @@ void main() {
     late Directory root;
     late String serviceDir;
     late Map<String, String> unit;
+    late Map<String, String> unitEnvironment;
 
     setUpAll(() async {
       root = await Directory.systemTemp.createTemp('service.');
@@ -50,13 +51,20 @@ void main() {
         );
       }
       serviceDir = '${root.path}/data/ruddr';
+      final lines = File(
+        '${root.path}/config/systemd/user/ruddr-server.service',
+      ).readAsLinesSync();
       unit = {
-        for (final line in File(
-          '${root.path}/config/systemd/user/ruddr-server.service',
-        ).readAsLinesSync())
+        for (final line in lines)
           if (line.indexOf('=') case final at
               when at > 0 && !line.startsWith('#'))
             line.substring(0, at): line.substring(at + 1),
+      };
+      // Each `Environment="NAME=value"`, as systemd gives it the server.
+      unitEnvironment = {
+        for (final line in lines)
+          if (line.startsWith('Environment='))
+            ..._pairOf(jsonDecode(line.substring('Environment='.length))),
       };
     });
 
@@ -70,6 +78,7 @@ void main() {
         late List<String> files;
         late List<String> listeners;
         late bool hasPasswords;
+        late String? portWritten;
         late String latestMigration;
 
         setUpAll(() async {
@@ -93,6 +102,7 @@ void main() {
             arguments,
             workingDirectory: unit['WorkingDirectory'],
             environment: {
+              ...unitEnvironment,
               'HOME': '${root.path}/home',
               'PATH': '/usr/local/bin:/usr/bin:/bin',
               'XDG_RUNTIME_DIR': runtime.path,
@@ -132,6 +142,10 @@ void main() {
           client.close(force: true);
           listeners = await _listeningAddresses(server.pid);
           hasPasswords = File('$serviceDir/config/passwords.yaml').existsSync();
+          final portFile = File('$serviceDir/port');
+          portWritten = portFile.existsSync()
+              ? portFile.readAsStringSync()
+              : null;
           latestMigration = File('migrations/migration_registry.txt')
               .readAsLinesSync()
               .where((line) => line.trim().isNotEmpty && !line.startsWith('#'))
@@ -168,6 +182,13 @@ void main() {
           expect(readyz, 200, reason: output);
         });
 
+        test(
+          'then it wrote the port it serves on in the service\'s folder, for the agents\' CLI.',
+          () {
+            expect(portWritten, '$port\n');
+          },
+        );
+
         test('then it ran in production mode.', () {
           expect(output, contains('runMode: production'));
         });
@@ -194,6 +215,13 @@ void main() {
       },
     );
   });
+}
+
+/// A unit's `NAME=value`, as a map of its one entry.
+Map<String, String> _pairOf(Object? pair) {
+  final text = pair as String;
+  final at = text.indexOf('=');
+  return {text.substring(0, at): text.substring(at + 1)};
 }
 
 /// Inspect only sockets owned by the child server, including IPv6 listeners.

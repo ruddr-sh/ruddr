@@ -71,7 +71,7 @@ void main() {
 # Written by ruddr_server/tool/install_service.sh; tool/remove_service.sh
 # removes it.
 [Unit]
-Description=The app's server, on 127.0.0.1:8740
+Description=The app's server, on 127.0.0.1
 Documentation=file://${scripts.source.replaceAll('%', '%%25').replaceAll(' ', '%%20')}/README.md
 
 [Service]
@@ -79,6 +79,7 @@ Type=simple
 WorkingDirectory=${scripts.serviceDir.replaceAll('%', '%%')}
 ExecStart="${scripts.serviceDir.replaceAll('%', '%%')}/bundle/bin/main" --mode production --apply-migrations
 Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/bin/dart"
+Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/${scripts.dataFolder}"
 Restart=on-failure
 RestartSec=2
 
@@ -707,6 +708,50 @@ WantedBy=default.target
       });
     });
   });
+
+  group(
+    'Given the service scripts in a checkout, run from a shell with no XDG_DATA_HOME,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'default-data');
+      });
+
+      group('when the service is installed,', () {
+        late ProcessResult installed;
+        late String unit;
+
+        setUpAll(() async {
+          installed = await scripts.run(
+            'install_service.sh',
+            withDataHome: false,
+          );
+          unit = scripts.unit.readAsStringSync();
+        });
+
+        test(
+          'then its unit names no XDG_DATA_HOME, as the server finds XDG\'s own folder by itself.',
+          () {
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(unit, isNot(contains('XDG_DATA_HOME')));
+          },
+        );
+
+        test(
+          'then the service runs from ruddr in the home\'s .local/share.',
+          () {
+            expect(
+              unit,
+              contains(
+                '\nWorkingDirectory=${scripts.root}/home/.local/share/ruddr\n',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
 
   group(
     'Given a service folder containing a literal systemd percent specifier,',
@@ -2011,24 +2056,26 @@ printf '%s\n' "$*" >> "$LOGS/systemctl.log"
   };
 
   /// Runs [script] from the checkout, as the owner would, in a clean
-  /// environment.
-  Future<ProcessResult> run(String script) => Process.run(
-    '$source/tool/$script',
-    [],
-    environment: {
-      'HOME': '$root/home',
-      'PATH': '$root/bin:/usr/bin:/bin',
-      'XDG_DATA_HOME': '$root/$dataFolder',
-      'XDG_CONFIG_HOME': '$root/config home',
-      'DART': '$root/bin/dart',
-      // What the fake runs a script with, as `dart run` (S90's bake).
-      'REAL_DART': Platform.resolvedExecutable,
-      'SYSTEMCTL': '$root/bin/systemctl',
-      'LOGS': root,
-      'SERVICE_DIR': serviceDir,
-    },
-    includeParentEnvironment: false,
-  );
+  /// environment, with XDG_DATA_HOME naming [dataFolder] unless
+  /// [withDataHome] is false.
+  Future<ProcessResult> run(String script, {bool withDataHome = true}) =>
+      Process.run(
+        '$source/tool/$script',
+        [],
+        environment: {
+          'HOME': '$root/home',
+          'PATH': '$root/bin:/usr/bin:/bin',
+          if (withDataHome) 'XDG_DATA_HOME': '$root/$dataFolder',
+          'XDG_CONFIG_HOME': '$root/config home',
+          'DART': '$root/bin/dart',
+          // What the fake runs a script with, as `dart run` (S90's bake).
+          'REAL_DART': Platform.resolvedExecutable,
+          'SYSTEMCTL': '$root/bin/systemctl',
+          'LOGS': root,
+          'SERVICE_DIR': serviceDir,
+        },
+        includeParentEnvironment: false,
+      );
 
   /// The checkout's root, where ruddr_server and ruddr_client are.
   String get checkout => '$root/check out %1';
