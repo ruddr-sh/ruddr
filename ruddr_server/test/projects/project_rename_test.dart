@@ -1498,11 +1498,12 @@ void main() {
 
     group(
       'Given project herdlet with two Claude chats in it, idle, reporting sessions "s129-mid" and "s129-shut", '
-      'hc refusing to run chat two\'s agent in ruddlet, and Claude ending its turn at an interrupt,',
+      'hc refusing to run chat two\'s agent in ruddlet once chat one\'s turn there has started, and Claude ending its turn at an interrupt,',
       () {
         late RenameWorld world;
         late AgentView one;
         late AgentView two;
+        late Completer<void> started;
 
         setUpAll(() async {
           world = await RenameWorld.start(builder, name: 'herdlet');
@@ -1516,12 +1517,21 @@ void main() {
             model: 'claude-haiku-5-5',
             effort: 'low',
           );
+          started = Completer<void>();
+          addTearDown(() {
+            if (!started.isCompleted) started.complete();
+          });
           final answer = world.chats.core.onCall;
           world.chats.core.onCall = (method, params) {
             if (method == 'terminal.run' &&
                 params['cwd'] == '${world.parent}/ruddlet' &&
                 (params['labels'] as Map?)?['ruddr.chat'] == '${two.chatId}') {
-              throw FakeHcError('spawn_failed', 'no runs of chat two here');
+              return started.future.then(
+                (_) => throw FakeHcError(
+                  'spawn_failed',
+                  'no runs of chat two here',
+                ),
+              );
             }
             return answer(method, params);
           };
@@ -1554,7 +1564,8 @@ void main() {
                 sessionId: 's129-mid',
                 path: '${world.claudeFolderOf(renamed)}/s129-mid.jsonl',
               );
-              world.chats.terminals.status(resumed.id, 'working');
+              await world.chats.status(resumed.id, 'working');
+              started.complete();
               error = await renaming;
               calls = [
                 for (final method in world.chats.callsTo(resumed.id))
@@ -1609,6 +1620,115 @@ void main() {
                   null,
                   world.folder,
                   's129-shut',
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given project herdlet with two Claude chats in it, idle, reporting sessions "s129-late" and "s129-gone", '
+      'hc refusing to run chat two\'s agent in ruddlet, and Claude ending its turn at an interrupt,',
+      () {
+        late RenameWorld world;
+        late AgentView one;
+        late AgentView two;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          one = await world.claude(
+            session: 's129-late',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          two = await world.claude(
+            session: 's129-gone',
+            model: 'claude-haiku-5-5',
+            effort: 'low',
+          );
+          final answer = world.chats.core.onCall;
+          world.chats.core.onCall = (method, params) {
+            if (method == 'terminal.run' &&
+                params['cwd'] == '${world.parent}/ruddlet' &&
+                (params['labels'] as Map?)?['ruddr.chat'] == '${two.chatId}') {
+              throw FakeHcError('spawn_failed', 'no runs of chat two here');
+            }
+            return answer(method, params);
+          };
+          addTearDown(() => world.chats.core.onCall = answer);
+          world.chats.terminals.onInterrupt = (address) =>
+              world.chats.terminals.status(address, 'idle');
+        });
+
+        group(
+          'when you rename it to ruddlet, and chat one\'s agent, back in ruddlet, starts a turn there only after the interrupt that pauses it again, then reports its session,',
+          () {
+            late AgentException? error;
+            late List<String> calls;
+
+            setUpAll(() async {
+              final renamed = '${world.parent}/ruddlet';
+              final renaming = refusalOf(
+                () => world.renames.rename(world.projectId, 'ruddlet'),
+              );
+              await until(
+                () =>
+                    world.foldersRunFor(one.chatId).last == renamed &&
+                    world.chats.resumedAgentOf(one) != null,
+              );
+              final resumed = world.chats.resumedAgentOf(one)!;
+              await until(
+                () => world.chats
+                    .callsTo(resumed.id)
+                    .contains('terminal.interrupt'),
+                what: 'the interrupt that pauses chat one again',
+              );
+              await until(
+                () =>
+                    world.chats.agentOf(one.chatId)?.status?.state ==
+                    AgentState.idle,
+                what: 'chat one idle after the interrupt',
+              );
+              await world.chats.status(resumed.id, 'working');
+              await world.chats.labelSession(
+                resumed.id,
+                sessionId: 's129-late',
+                path: '${world.claudeFolderOf(renamed)}/s129-late.jsonl',
+              );
+              error = await renaming;
+              calls = [
+                for (final method in world.chats.callsTo(resumed.id))
+                  if (method == 'terminal.interrupt' ||
+                      method == 'terminal.kill')
+                    method,
+              ];
+            });
+
+            test(
+              'then it\'s refused as failed, naming chat two as not resumed in ruddlet.',
+              () {
+                expect(
+                  (
+                    error?.kind,
+                    error?.message.startsWith(
+                      'nothing moved: chat ${two.chatId} didn\'t resume in '
+                      '${world.parent}/ruddlet: ',
+                    ),
+                  ),
+                  (AgentErrorKind.failed, true),
+                );
+              },
+            );
+
+            test(
+              'then the turn it started after the first interrupt is interrupted too before its terminal ends.',
+              () {
+                expect(calls, [
+                  'terminal.interrupt',
+                  'terminal.interrupt',
+                  'terminal.kill',
                 ]);
               },
             );
