@@ -159,6 +159,79 @@ projects:
     },
   );
 
+  test(
+    'Given a team.yaml whose project herdr lands on projects, pushed as projects and main, and names team Payments landing on cloud in herdr-cloud, pushed as cloud, with its own check and after-land script, '
+    'when the server reads it, then Payments lands as it says, herdr as it did.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    push: [projects, main]
+    teams:
+      Payments:
+        branch: cloud
+        worktree: herdr-cloud
+        push: [cloud]
+        check: dart analyze
+        after: ~/after-cloud.sh
+''');
+
+      final herdr = TeamSettings(path: path).current.projects['herdr'];
+      final payments = herdr?.teams['Payments'];
+
+      expect(
+        [
+          [herdr?.branch, herdr?.push],
+          [
+            payments?.branch,
+            payments?.worktree,
+            payments?.push,
+            payments?.check,
+            payments?.after,
+          ],
+        ],
+        [
+          [
+            'projects',
+            ['projects', 'main'],
+          ],
+          [
+            'cloud',
+            'herdr-cloud',
+            ['cloud'],
+            'dart analyze',
+            '~/after-cloud.sh',
+          ],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose team Payments gives its worktree in full, /work/herdr-cloud, '
+    'when the server reads it, then it is refused on that line: a worktree is its path from the repository\'s parent.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    teams:
+      Payments:
+        branch: cloud
+        worktree: /work/herdr-cloud
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 7: team Payments\'s worktree is its path from the repository\'s '
+        'parent, as herdr-cloud, not /work/herdr-cloud',
+      );
+    },
+  );
+
   group('Given a team.yaml read once with stall: 30m,', () {
     late String path;
     late TeamSettings settings;

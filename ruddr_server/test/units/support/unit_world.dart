@@ -282,13 +282,15 @@ final class UnitWorld {
   /// A patch of [coordinator]'s repository that adds [line] to
   /// `notes.txt`, over the lines [over] added before it, as a unit built
   /// over another's patch writes it, written to a file of its own; returns
-  /// its path.
+  /// its path. Made in its worktree [worktree] when given, at that one's
+  /// HEAD, else in the coordinator's folder.
   Future<String> patchAdding(
     Teammate coordinator,
     String line, {
     List<String> over = const [],
+    String? worktree,
   }) async {
-    final repository = repositoryOf(coordinator);
+    final repository = worktree ?? repositoryOf(coordinator);
     final file = File('$repository/notes.txt');
     final before = await file.readAsString();
     Future<void> git(List<String> args) => Process.run('git', [

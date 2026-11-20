@@ -28,11 +28,31 @@ typedef MemberDefaults = ({String lane, String? reviewer});
 /// check, run before a land's own, a shell's script; and the script run
 /// after a land, a command handed its commit and its units. A command
 /// handed words is one a shell runs with them after its own, such as
-/// `GUARD_PROFILE=small guarded-test.sh` or `~/after-land.sh`.
+/// `GUARD_PROFILE=small guarded-test.sh` or `~/after-land.sh`. [teams]
+/// are the coordinators' teams that land on their own ([TeamLand]), by
+/// their coordinators' chats' names (S134).
 typedef ProjectLand = ({
   String branch,
   List<String> push,
   String? guard,
+  String? check,
+  String? after,
+  Map<String, TeamLand> teams,
+});
+
+/// How one coordinator's team's units land in its project (S134;
+/// team/p12 A), each null where it names none: the branch it lands on, the
+/// project's when none; the worktree that branch is checked out in, its
+/// path from the repository's parent, as `herdr-cloud`, the project's own
+/// folder when none; the branches its remote takes the landed commit as;
+/// its check, the project's when none; and its after-land script, run in
+/// its worktree. A team on a branch of its own pushes and runs after its
+/// land only what it names; one on the project's branch, the project's
+/// when it names none. Its check runs under the project's guard.
+typedef TeamLand = ({
+  String? branch,
+  String? worktree,
+  List<String>? push,
   String? check,
   String? after,
 });
@@ -119,7 +139,12 @@ final class TeamWorkflow {
 ///   implementer: before its next, over 250k
 /// stall: 15m
 /// projects:
-///   herdr: { branch: projects, push: [projects, main], check: … }
+///   herdr:
+///     branch: projects
+///     push: [projects, main]
+///     check: …
+///     teams: # by the coordinator's chat's name
+///       Payments: { branch: cloud, worktree: herdr-cloud }
 /// ```
 ///
 /// A file it can't read is refused, logged with its line, and the last
@@ -200,8 +225,9 @@ final class TeamSettingsException implements Exception {
 /// `third round`, a member whose lane isn't one, a compaction other than
 /// `before each unit`, `over <n>k` or `never`, a stall other than
 /// `<n>s`, `<n>m`, `<n>h` or `never`, a number in either over
-/// 1000000000, a project with no branch, or a branch, its own or pushed,
-/// that isn't one's name.
+/// 1000000000, a project with no branch, a branch, its own, a team's or
+/// pushed, that isn't one's name, or a team's worktree that isn't a path
+/// from the repository's parent.
 TeamWorkflow parseTeamWorkflow(String text) {
   final Object? document;
   try {
@@ -263,10 +289,7 @@ TeamWorkflow parseTeamWorkflow(String text) {
   if (document.nodes['stall'] case final node?) stall = _stall(node);
   final projects = <String, ProjectLand>{};
   if (document.nodes['projects'] case final node?) {
-    for (final MapEntry(:key, :value) in _map(
-      node,
-      'projects',
-    ).nodes.entries) {
+    for (final MapEntry(:key, :value) in _map(node, 'projects').nodes.entries) {
       projects[_text(key, 'a project')] = _project(value, '$key');
     }
   }
@@ -322,16 +345,7 @@ String _yamlKey(String name) {
 
 ProjectLand _project(YamlNode node, String name) {
   final fields = _map(node, 'project $name');
-  _known(fields, const {'branch', 'push', 'guard', 'check', 'after'});
-  // A branch by git's rule, as the CLI's server takes one.
-  String branchAt(YamlNode node, String what) {
-    final branch = _text(node, what);
-    if (!isBranchName(branch)) {
-      throw TeamSettingsException('${_at(node)}: $branch is no branch\'s name');
-    }
-    return branch;
-  }
-
+  _known(fields, const {'branch', 'push', 'guard', 'check', 'after', 'teams'});
   final branch = fields.nodes['branch'];
   if (branch == null) {
     throw TeamSettingsException(
@@ -339,28 +353,76 @@ ProjectLand _project(YamlNode node, String name) {
       'projects',
     );
   }
-  final push = <String>[];
-  if (fields.nodes['push'] case final pushed?) {
-    if (pushed is! YamlList) {
-      throw TeamSettingsException(
-        '${_at(pushed)}: project $name\'s push is a list: [projects, main]',
-      );
-    }
-    for (final item in pushed.nodes) {
-      push.add(branchAt(item, 'a branch'));
-    }
-  }
   String? command(String key) => switch (fields.nodes[key]) {
     final node? => _text(node, 'project $name\'s $key'),
     null => null,
   };
+  final teams = <String, TeamLand>{};
+  if (fields.nodes['teams'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(
+      node,
+      'project $name\'s teams',
+    ).nodes.entries) {
+      final team = _text(key, 'a team');
+      teams[team] = _team(value, team);
+    }
+  }
   return (
-    branch: branchAt(branch, 'project $name\'s branch'),
-    push: push,
+    branch: _branchAt(branch, 'project $name\'s branch'),
+    push: _pushOf(fields.nodes['push'], 'project $name') ?? const [],
     guard: command('guard'),
     check: command('check'),
     after: command('after'),
+    teams: teams,
   );
+}
+
+/// Team [name]'s land, as its line under its project's `teams:` gives it
+/// (S134).
+TeamLand _team(YamlNode node, String name) {
+  final fields = _map(node, 'team $name');
+  _known(fields, const {'branch', 'worktree', 'push', 'check', 'after'});
+  String? text(String key) => switch (fields.nodes[key]) {
+    final node? => _text(node, 'team $name\'s $key'),
+    null => null,
+  };
+  final worktree = text('worktree');
+  if (worktree != null && worktree.startsWith('/')) {
+    throw TeamSettingsException(
+      '${_at(fields.nodes['worktree']!)}: team $name\'s worktree is its path '
+      'from the repository\'s parent, as herdr-cloud, not $worktree',
+    );
+  }
+  return (
+    branch: switch (fields.nodes['branch']) {
+      final node? => _branchAt(node, 'team $name\'s branch'),
+      null => null,
+    },
+    worktree: worktree,
+    push: _pushOf(fields.nodes['push'], 'team $name'),
+    check: text('check'),
+    after: text('after'),
+  );
+}
+
+/// [node]'s branch, by git's rule, as the CLI's server takes one.
+String _branchAt(YamlNode node, String what) {
+  final branch = _text(node, what);
+  if (!isBranchName(branch)) {
+    throw TeamSettingsException('${_at(node)}: $branch is no branch\'s name');
+  }
+  return branch;
+}
+
+/// The branches [node], [whose] `push`, names; null for no node.
+List<String>? _pushOf(YamlNode? node, String whose) {
+  if (node == null) return null;
+  if (node is! YamlList) {
+    throw TeamSettingsException(
+      '${_at(node)}: $whose\'s push is a list: [projects, main]',
+    );
+  }
+  return [for (final item in node.nodes) _branchAt(item, 'a branch')];
 }
 
 Lane _lane(YamlNode node, String name) {

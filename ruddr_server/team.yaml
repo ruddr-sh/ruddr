@@ -31,3 +31,6 @@ projects: # how each project's units land (S80), by its name
     guard: GUARD_PROFILE=small .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
     check: dart run tool/changelog.dart check # before a land's own --check
     after: ~/.local/share/ruddr/after-land/herdr.sh # given the commit and its units
+    # teams: # a coordinator's team on a branch of its own (S134), by its chat's name;
+    #   # it pushes and runs after its land only what it names
+    #   Payments: { branch: cloud, worktree: herdr-cloud } # its path from the repository's parent

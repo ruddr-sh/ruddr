@@ -7,6 +7,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../projects/repositories.dart' show Repositories;
 import '../state/state_service.dart';
 import '../team/team_service.dart';
 import 'landing.dart';
@@ -26,6 +27,20 @@ typedef _Step = ({
 /// A line written with a unit's row, owed to chat [chatId]: a member's, or
 /// with [wakes] its coordinator's wake.
 typedef _Line = ({int chatId, String line, bool wakes});
+
+/// Where a team's units are checked and land ([Units._placeOf], S134): its
+/// project's name; how they land; the folder whose HEAD a done is checked
+/// at and a review made at, whose repository a land is made in and whose
+/// branch it moves, where its after-land script runs, and those words of
+/// it; and the team the settings name, null for none: its name, its
+/// worktree as they name it, and its branch.
+typedef _Place = ({
+  String? project,
+  ProjectLand? land,
+  String folder,
+  String head,
+  ({String name, String named, String branch})? team,
+});
 
 _Step _stepOf(
   UnitStepKind kind,
@@ -766,7 +781,8 @@ final class Units implements OwedLines {
 
   /// Hands the caller's unit [unit] on, done with its patch at [patch], an
   /// absolute path, and [note]: to its reviewer, or the coordinator for a
-  /// light one. The patch must apply on the coordinator's HEAD, over the
+  /// light one. The patch must apply on the coordinator's HEAD, or its
+  /// team's worktree's when its settings give it one ([_placeOf]), over the
   /// patches of the units it's built over, the whole chain of those not
   /// landed yet ([_overChain]). Returns the CLI's line, as
   /// `S79 · to server-reviewer, round 1 · sha256 3b10923f1846 · end your
@@ -774,8 +790,9 @@ final class Units implements OwedLines {
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a unit not the caller's, one not worked on or
-  /// fixed now, or a patch that can't be read or doesn't apply; `notFound`
-  /// for a unit the team hasn't.
+  /// fixed now, a patch that can't be read or doesn't apply, or a team
+  /// whose settings put it where it can't be ([_placeOf]); `notFound` for
+  /// a unit the team hasn't.
   Future<String> done(
     String token,
     String unit,
@@ -796,15 +813,15 @@ final class Units implements OwedLines {
     if (!await File(patch).exists() || await File(patch).length() == 0) {
       throw _invalid('no patch at $patch');
     }
-    final coordinator = agents.chat(teamId)!;
+    final place = await _placeOf(agents.chat(teamId)!);
     final chain = _overChain(named);
-    final words = await worktrees.check(coordinator.cwd, [
+    final words = await worktrees.check(place.folder, [
       ..._patchesOf(chain),
       patch,
     ]);
     if (words != null) {
       throw _invalid(
-        '${named.name}\'s patch doesn\'t apply on the coordinator\'s HEAD'
+        '${named.name}\'s patch doesn\'t apply on ${place.head}'
         '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words',
       );
     }
@@ -1030,8 +1047,9 @@ final class Units implements OwedLines {
   // The land's (S80).
 
   /// Lands the caller's units [names], each passed, as one commit with
-  /// [message] on its project's branch, as `ruddr unit land` does (design
-  /// page 10, The land; the team's settings' `projects`): it returns once
+  /// [message] on its project's branch, or its team's own ([_placeOf],
+  /// S134), as `ruddr unit land` does (design page 10, The land; the
+  /// team's settings' `projects`): it returns once
   /// they're found ready, and the land runs on. In a scratch worktree of
   /// the branch's tip with each unit's patch applied, the one its pass
   /// names, those it's built over first, the project's check, then
@@ -1054,10 +1072,10 @@ final class Units implements OwedLines {
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no message, a unit not passed
   /// or landing now, one built over a unit not landed that the land
-  /// doesn't take, a project the team's settings have no land for, a
-  /// branch the repository hasn't, a patch changed since its pass, or
-  /// patches that don't apply on the branch; `notFound` for a unit the
-  /// team hasn't.
+  /// doesn't take, a project the team's settings have no land for, a team
+  /// they put where it can't be, a branch the repository hasn't, a patch
+  /// changed since its pass, or patches that don't apply on the branch;
+  /// `notFound` for a unit the team hasn't.
   Future<String> land(
     String token,
     List<String> names, {
@@ -1071,9 +1089,16 @@ final class Units implements OwedLines {
         "pipe the commit's message in: unit land ${names.join(' ')} <<'MD'",
       );
     }
-    final (:project, :land) = await _projectOf(caller);
+    final place = await _placeOf(caller);
+    final land =
+        place.land ??
+        (throw _invalid(
+          'the team\'s settings say nothing of how ${place.project ?? 'your '
+                  'chat\'s project'} lands: give it projects: '
+          '${place.project ?? '<project>'}: branch: <branch>',
+        ));
     final units = _toLand(teamId, names);
-    final cwd = caller.cwd;
+    final cwd = place.folder;
     final tip =
         await landing.tipOf(cwd, land.branch) ??
         (throw _invalid('$cwd has no branch ${land.branch} to land on'));
@@ -1106,8 +1131,7 @@ final class Units implements OwedLines {
       () => _lands.then(
         (_) => _landRun(
           teamId,
-          cwd,
-          project,
+          place,
           land,
           units,
           patches,
@@ -1124,10 +1148,27 @@ final class Units implements OwedLines {
   /// Completes once the lands called so far have ended (S80).
   Future<void> get lands => _lands;
 
-  /// The caller's project, by its chat's, and how its units land, as the
-  /// team's settings say.
-  Future<({String project, ProjectLand land})> _projectOf(Chat caller) async {
-    final projectId = caller.projectId;
+  /// Where [coordinator]'s team's units are checked and land, as the
+  /// team's settings say ([_Place]): its project's name, null for none;
+  /// how they land, null when the settings say nothing of it; the folder
+  /// whose HEAD a done is checked at, a review made at and a land made
+  /// from, where its after-land script runs, and those words of it. Its
+  /// coordinator's folder and its project's land, unless the project's
+  /// `teams:` name its chat (S134; team/p12 A): then the worktree there,
+  /// `<parent>/<worktree>` beside the repository, by its real path
+  /// ([Repositories.realPath]), on its branch, the project's when it names
+  /// none, with its check, the project's when it names none, under the
+  /// project's guard. A team on its project's branch is in the project's
+  /// own folder when it names no worktree; one on a branch of its own
+  /// names its worktree, pushes and runs after its land only what it
+  /// names, its after-land script in its worktree. Without [checked], it
+  /// isn't refused.
+  ///
+  /// Throws [AgentException] `invalid` for a team on its project's branch
+  /// in a worktree that isn't the project's, one on a branch of its own
+  /// that names no worktree, or a worktree that isn't on its branch.
+  Future<_Place> _placeOf(Chat coordinator, {bool checked = true}) async {
+    final projectId = coordinator.projectId;
     final project = projectId == null
         ? null
         : await withSession(
@@ -1136,14 +1177,82 @@ final class Units implements OwedLines {
     final land = project == null
         ? null
         : settings.current.projects[project.name];
-    if (project == null || land == null) {
-      throw _invalid(
-        'the team\'s settings say nothing of how ${project?.name ?? 'your '
-                'chat\'s project'} lands: give it projects: '
-        '${project?.name ?? '<project>'}: branch: <branch>',
+    final name = coordinator.name;
+    final team = name == null ? null : land?.teams[name];
+    if (project == null || land == null || name == null || team == null) {
+      return (
+        project: project?.name,
+        land: land,
+        folder: coordinator.cwd,
+        head: 'the coordinator\'s HEAD',
+        team: null,
       );
     }
-    return (project: project.name, land: land);
+    final home = await Repositories.realPath(project.folder);
+    final parent = home.substring(0, home.lastIndexOf('/'));
+    final named = team.worktree ?? home.substring(parent.length + 1);
+    final worktree = await Repositories.realPath('$parent/$named');
+    final branch = team.branch ?? land.branch;
+    final placed = (name: name, named: named, branch: branch);
+    final own = branch != land.branch;
+    if (checked && !own && worktree != home) {
+      throw _invalid(
+        'team $name lands on ${land.branch}, ${project.name}\'s own branch, '
+        'so its worktree is ${project.name}\'s, not $named: give it a branch '
+        'of its own, or no worktree',
+      );
+    }
+    if (checked && own && team.worktree == null) {
+      final holder = await landing.holderOf(home, branch);
+      throw _invalid(
+        'team $name lands on $branch, a branch of its own, so it names its '
+        'worktree: '
+        '${holder == null ? 'no worktree has $branch checked out' : '$branch is checked out in $holder'}',
+      );
+    }
+    if (checked) {
+      if (await _offBranch(
+            placed,
+            worktree,
+            await landing.holderOf(home, branch),
+          )
+          case final words?) {
+        throw _invalid(words);
+      }
+    }
+    return (
+      project: project.name,
+      land: (
+        branch: branch,
+        push: team.push ?? (own ? const <String>[] : land.push),
+        guard: land.guard,
+        check: team.check ?? land.check,
+        after: team.after ?? (own ? null : land.after),
+        teams: const <String, TeamLand>{},
+      ),
+      folder: worktree,
+      head: '$branch\'s HEAD in $named',
+      team: placed,
+    );
+  }
+
+  /// Why [team]'s worktree, at [worktree], isn't where its units land
+  /// (S134): it isn't on its branch, which [holder] has checked out, or no
+  /// worktree has, as `git worktree list` says, [now] when it was before;
+  /// null when it is, by their real paths.
+  static Future<String?> _offBranch(
+    ({String name, String named, String branch}) team,
+    String worktree,
+    String? holder, {
+    bool now = false,
+  }) async {
+    if (holder != null && await Repositories.realPath(holder) == worktree) {
+      return null;
+    }
+    return 'team ${team.name}\'s worktree ${team.named} isn\'t on its branch '
+        '${team.branch}${now ? ' now' : ''}, '
+        '${holder == null ? 'which no worktree has' : 'which $holder has'} '
+        'checked out';
   }
 
   /// Team [teamId]'s units [names], each passed and landing in no land now,
@@ -1182,20 +1291,22 @@ final class Units implements OwedLines {
     return ordered;
   }
 
-  /// The land of team [teamId]'s [units], with their [patches], in [cwd]'s
-  /// repository as [land] says, run on once [Units.land] returned: what
-  /// fails wakes the coordinator, and once it committed, holds the units
-  /// that start after its land.
+  /// The land of team [teamId]'s [units], with their [patches], in its
+  /// [place]'s folder's repository as [land] says, its after-land script
+  /// run in that folder, run on once [Units.land] returned: what fails
+  /// wakes the coordinator, and once it committed, holds the units that
+  /// start after its land. A team the settings name has its worktree on
+  /// its branch still once its checks ran, or nothing is committed.
   Future<void> _landRun(
     int teamId,
-    String cwd,
-    String project,
+    _Place place,
     ProjectLand land,
     List<TeamUnit> units,
     List<String> patches, {
     required String message,
     required List<String> checks,
   }) async {
+    final cwd = place.folder;
     final names = [for (final unit in units) unit.name];
     final name = names.join('-').toLowerCase();
     String? commit;
@@ -1236,6 +1347,11 @@ final class Units implements OwedLines {
         }
       }
       final holder = await landing.holderOf(cwd, land.branch);
+      if (place.team case final team?) {
+        if (await _offBranch(team, cwd, holder, now: true) case final words?) {
+          throw LandException('$words, so nothing was committed');
+        }
+      }
       String? unsynced;
       await _locked(() async {
         for (final unit in units) {
@@ -1340,7 +1456,9 @@ final class Units implements OwedLines {
         tail: '',
       );
     } on Object catch (error) {
-      _log('the land of ${_namesOf(units)} in $project stopped: $error');
+      _log(
+        'the land of ${_namesOf(units)} in ${place.project} stopped: $error',
+      );
       failed = (
         words: commit == null
             ? 'not landed: $error'
@@ -1467,7 +1585,10 @@ final class Units implements OwedLines {
       );
       final coordinator = agents.chat(coordinatorChatId);
       if (coordinator != null && saved.reviewer != null) {
-        await worktrees.remove(coordinator.cwd, saved.name);
+        await worktrees.remove(
+          (await _placeOf(coordinator, checked: false)).folder,
+          saved.name,
+        );
       }
       _changed(saved);
       for (final waiting in _units.values.toList()) {
@@ -1672,13 +1793,23 @@ final class Units implements OwedLines {
     if (review) {
       final coordinator = agents.chat(teamId);
       if (coordinator == null) return null;
+      final _Place place;
       try {
-        await worktrees.prepare(coordinator.cwd, unit.name, [
+        place = await _placeOf(coordinator);
+      } on AgentException catch (error) {
+        await _bounce(unit, 'its review can\'t be made: ${error.message}');
+        return null;
+      }
+      try {
+        await worktrees.prepare(place.folder, unit.name, [
           ..._patchesOf(_overChain(unit)),
           files.patchOf(teamId, unit.name, unit.round),
         ]);
       } on ReviewWorktreeException catch (error) {
-        await _bounce(unit, error.message);
+        await _bounce(
+          unit,
+          'its patch doesn\'t apply on ${place.head} now: ${error.message}',
+        );
         return null;
       }
     }
@@ -1824,14 +1955,12 @@ final class Units implements OwedLines {
     return true;
   }
 
-  /// Sends [unit]'s review back to its member: its patch doesn't apply on
-  /// the coordinator's HEAD now, git says [words].
-  Future<void> _bounce(TeamUnit unit, String words) => _locked(() async {
+  /// Sends [unit]'s review back to its member, for [text]: its patch
+  /// doesn't apply where its review is made now, or its review can't be
+  /// made there.
+  Future<void> _bounce(TeamUnit unit, String text) => _locked(() async {
     final current = _units[unit.id];
     if (current == null || current.status != UnitStatus.review) return;
-    final text =
-        'its patch doesn\'t apply on the coordinator\'s HEAD now: '
-        '$words';
     final saved = await _write(
       current.copyWith(status: UnitStatus.fixing, handedAt: _now().toUtc()),
       steps: [_stepOf(UnitStepKind.findings, 'ruddr', text: text)],
@@ -2428,10 +2557,11 @@ final class Units implements OwedLines {
       ..._queueAfter(teamId, name, unit),
       if (review) ...[
         if (coordinator != null)
-          'worktree ${await worktrees.pathOf(coordinator.cwd, unit.name)}, '
-              'at the coordinator\'s HEAD with '
-              '${over.isEmpty ? '' : '$overs patch${over.length > 1 ? 'es' : ''} and '}its '
-              'patch applied',
+          if (await _placeOf(coordinator, checked: false) case final place)
+            'worktree ${await worktrees.pathOf(place.folder, unit.name)}, '
+                'at ${place.head} with '
+                '${over.isEmpty ? '' : '$overs patch${over.length > 1 ? 'es' : ''} and '}its '
+                'patch applied',
         'patch ${files.patchOf(teamId, unit.name, unit.round)} · sha256 '
             '${unit.patchSha}',
         if (_laneOf(unit).tests == 'reviewer')
