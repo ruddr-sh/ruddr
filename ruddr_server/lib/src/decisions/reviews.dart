@@ -7,8 +7,11 @@ part of 'decision_service.dart';
 /// no file and no versions, its thread the page's, so its notes on lines,
 /// their threads, Send notes and Resolve go as every page's do, and its
 /// agent answers with `ruddr note reply`. Its row ([Review]) says what it
-/// reads: a chat's branch against its repository's default branch, read in
-/// the chat's own folder, where nothing is written; or a PR, its head, base
+/// reads: a chat's work (S130; review.md, Round 3), each folder its agent
+/// started in, wrote in or ran commands in ([_foldersOf]) that holds
+/// changes of its own, on a branch of the project's repository, its
+/// [ReviewFolder] rows, read in the folder itself, where nothing is
+/// written; or a PR, its head, base
 /// and commits through gh ([GitHubClient]), its code fetched into a clone
 /// the server keeps under its data directory, one per repository, as
 /// `reviews/github.com/acme/rocket-sled`, with a worktree per review at
@@ -116,12 +119,54 @@ final class ReviewService {
   /// servers stop as its chat rests (S116).
   StreamSubscription<Chat>? _chatMoves;
 
+  /// The agents' turns, as hc tells them: a chat's work is read again
+  /// for a folder it wasn't in (S130).
+  StreamSubscription<FleetEvent>? _turns;
+
+  /// Each chat's work's folders (S130), by its review's page's id, the
+  /// one it started in first, then in the order they joined.
+  final _folders = <int, List<ReviewFolder>>{};
+
+  /// The files another chat's tools wrote in each of a review's folders,
+  /// which it leaves out (S130; [_leftOutIn]), by its page's id, then by
+  /// the folder: their paths in it.
+  final _leftOut = <int, Map<String, Set<String>>>{};
+
+  /// What each review's chat's work held as its folders were last read,
+  /// by its page's id (S130): a turn with no new folder and no write of
+  /// its tools since reads nothing more.
+  final _seenWork = <int, _WorkRead>{};
+
+  /// The top of the working tree each folder is in, as git said, by the
+  /// folder, one that's there; null for one in no repository (S130).
+  final _tops = <String, String?>{};
+
+  /// When each base a chat's work was read against was committed, by
+  /// its sha (S130).
+  final _committedAt = <String, DateTime?>{};
+
   var _closed = false;
 
+  /// The git the reviews read with: what the chats' folders don't commit
+  /// is read as one commit over their heads, in the server's own store
+  /// (S130; [_store]), its alternate.
   late final _git = ReviewGit(
+    git: _decisions.git,
+    environment: {
+      ...?_decisions.environment,
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES': _store,
+    },
+  );
+
+  /// The git a PR's clone is fetched with, its objects its own alone.
+  late final _clone = ReviewGit(
     git: _decisions.git,
     environment: _decisions.environment,
   );
+
+  /// The server's own store of what the chats' folders don't commit
+  /// (S130; ReviewGit.notCommitted), under its data directory.
+  String get _store => '${_decisions.directory}/reviews/objects';
 
   late final _worktrees = ReviewWorktrees(
     git: _decisions.git,
@@ -129,6 +174,18 @@ final class ReviewService {
   );
 
   PageService get _pages => _decisions.pages;
+
+  /// The projects' work, as Code's Work lists it (S130).
+  late final _work = _WorkRows(this);
+
+  /// Project [projectId]'s work, as `reviews.work` streams it (S130;
+  /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
+  /// goes.
+  Stream<WorkEvent> work(int projectId) => _work.watch(projectId);
+
+  /// Review [pageId] moved: its row of its project's work is read again
+  /// (S130).
+  void _workMoved(int pageId) => _work.moved(pageId);
 
   /// How many files' blames run at once.
   static const _blamesAtOnce = 4;
@@ -142,11 +199,29 @@ final class ReviewService {
     r'([1-9][0-9]*)(?:[/?#].*)?$',
   );
 
-  /// Takes the rows kept, [rows], as the decisions' start reads them.
-  void _take(List<Review> rows) {
+  /// Takes the rows kept, [rows] and their chats' work's [folders], as
+  /// the decisions' start reads them.
+  void _take(List<Review> rows, List<ReviewFolder> folders) {
     _rows
       ..clear()
       ..addEntries([for (final row in rows) MapEntry(row.pageId, row)]);
+    _folders.clear();
+    for (final folder in folders) {
+      (_folders[folder.pageId] ??= []).add(folder);
+    }
+    for (final pageId in _folders.keys.toList()) {
+      _folders[pageId] = _ordered(pageId, _folders[pageId]!);
+    }
+  }
+
+  /// [folders], review [pageId]'s, in its order: the one its chat started
+  /// in first, its row's, then by when each joined.
+  List<ReviewFolder> _ordered(int pageId, List<ReviewFolder> folders) {
+    final anchor = _rows[pageId]?.folder;
+    return [
+      ...folders.where((folder) => folder.folder == anchor),
+      ...folders.where((folder) => folder.folder != anchor),
+    ];
   }
 
   /// Follows the head of each review its chat holds, once the rows were
@@ -161,12 +236,14 @@ final class ReviewService {
         _resting[chat.id!] = _rests(chat);
       }
       _chatMoves = agents.chatChanges.listen(_chatMoved);
+      _turns = agents.watchFleet().listen(_turned);
     }
   }
 
   Future<void> _close() async {
     _closed = true;
     await _chatMoves?.cancel();
+    await _turns?.cancel();
     // Taken first: a drop's stop may take its own while these end.
     final follows = [..._follows.values];
     _follows.clear();
@@ -178,19 +255,19 @@ final class ReviewService {
     }
     _coding.clear();
     await _servers.close();
+    await _work.close();
     await _views.close();
   }
 
-  /// Opens the review of chat [chatId]'s branch on it, as Review in its
-  /// header does (`reviews.open`): its branch against its repository's
-  /// default branch, read in its folder, once the branch has a commit
-  /// beyond where it left it. One open already is the same review, brought
-  /// back or moved to the chat as a page's open does. Returns its page.
+  /// Opens the review of chat [chatId]'s work on it, as Review its work in
+  /// its menu does (`reviews.open`; S130): every folder its agent worked
+  /// in that holds changes of its own ([_foldersOf]), its branch's commits
+  /// beyond its base and what isn't committed yet. Its own, open already,
+  /// is brought back, as a page's open does. Returns its page.
   ///
   /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
-  /// chat of no project, a folder in no repository or on no branch, the
-  /// default branch itself, a branch with no commit beyond it, or a topic
-  /// another page or review holds.
+  /// chat of no project, or with no review yet and no folder holding its
+  /// changes.
   Future<Page> openForChat(int chatId) async {
     await _decisions._read.future;
     final chat = await _decisions.withSession(
@@ -213,9 +290,11 @@ final class ReviewService {
   }
 
   /// Opens a review on the caller's chat, as `ruddr review open` does: of
-  /// the PR at [url], or of the caller's branch with none, as
+  /// the PR at [url], or of the caller's work with none, as
   /// [openForChat]. Returns the CLI's line, as `review-picker · review`,
-  /// with `· back` or `· moved here` as `ruddr page open` says them.
+  /// with `· back` or `· moved here` as `ruddr page open` says them. Its
+  /// agent asked you to look at it (S130): it waits on you until you
+  /// open it, unless a device has it open.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` as [openForChat], for a [url] of no PR, a server that
@@ -226,67 +305,86 @@ final class ReviewService {
     final opened = pull.isEmpty
         ? await _openBranch(caller)
         : await _openPull(caller, pull);
+    if (_pages._pageOf(caller.projectId, opened.topic)?.id case final pageId?) {
+      await _inReview(pageId, () async {
+        final row = _rows[pageId];
+        if (row == null) return;
+        final now = _decisions._now().toUtc();
+        final open = (_viewers[pageId] ?? 0) > 0;
+        _rows[pageId] = await _updated(
+          row.copyWith(askedAt: now, openedAt: open ? now : row.openedAt),
+          (t) => [t.askedAt, t.openedAt],
+        );
+        _workMoved(pageId);
+      });
+    }
     return opened.line;
   }
 
-  /// Opens the review of [caller]'s branch, on its chat.
+  /// Opens the review of [caller]'s work, on its chat (S130): its own,
+  /// brought back, else a new one of its folders now, under
+  /// `review-<branch>` of its first, numbered past the topics other pages
+  /// hold, as each chat's work is its own.
   Future<({String topic, String line})> _openBranch(_Caller caller) async {
-    final top = await _git.topOf(caller.folder);
-    if (top == null) {
+    await _decisions._read.future;
+    final anchor = await _git.topOf(caller.folder) ?? caller.folder;
+    final held = _workOf(caller.chatId);
+    final folders = held == null
+        ? await _foldersOf(caller.chatId, anchor: anchor)
+        : const <ReviewFolder>[];
+    if (held == null && folders.isEmpty) {
       throw DecisionService._invalid(
-        '${caller.folder} is in no git repository: a review reads one',
+        'no folder holds your work yet: a review opens once one you started '
+        'in, wrote in or ran commands in holds a change of yours, on a '
+        'branch of your project\'s repository',
       );
     }
-    final branch = await _git.branchOf(top);
-    if (branch == null) {
-      throw DecisionService._invalid(
-        'your folder is on no branch: a review follows one',
-      );
-    }
-    final baseBranch = await _git.defaultBranchOf(top);
-    if (branch == baseBranch) {
-      throw DecisionService._invalid(
-        '$branch is your repository\'s default branch: a review is of a '
-        'branch against it',
-      );
-    }
-    final head = await _git.commitOf(top, 'refs/heads/$branch');
-    final against = await _git.branchCommitOf(top, baseBranch);
-    if (head == null || against == null) {
-      throw DecisionService._invalid(
-        'no $baseBranch to review $branch against',
-      );
-    }
-    final base = await _git.mergeBase(top, against, head);
-    if (base == null) {
-      throw DecisionService._invalid(
-        '$branch and $baseBranch share no commit',
-      );
-    }
-    if (base == head) {
-      throw DecisionService._invalid(
-        '$branch has no commit beyond $baseBranch yet: a review opens once '
-        'it has one',
-      );
-    }
-    final common = await _git.commonDirOf(top);
-    return _openOn(
-      caller,
-      'review-${_slugOf(branch)}',
-      Review(
+    final Review review;
+    final String topic;
+    if (held != null) {
+      review = _rows[held]!;
+      topic = _pages._rows[held]!.topic;
+    } else {
+      final first = folders.first;
+      topic = _freeTopic(caller.projectId, 'review-${_slugOf(first.branch)}');
+      review = Review(
         pageId: 0,
         source: ReviewSource.branch,
-        folder: top,
-        branch: branch,
-        baseBranch: baseBranch,
-        base: base,
-        head: head,
-      ),
-      same: (held) async =>
-          held.source == ReviewSource.branch &&
-          held.branch == branch &&
-          await _inRepository(held.folder, common),
+        folder: anchor,
+        branch: first.branch,
+        baseBranch: first.baseBranch,
+        base: first.base,
+        head: first.uncommitted ?? first.head,
+      );
+    }
+    return _openOn(
+      caller,
+      topic,
+      review,
+      folders: folders,
+      same: (kept) async => kept.pageId == held,
     );
+  }
+
+  /// The page of chat [chatId]'s own review of its work (S130), dropped
+  /// or not; null for none.
+  int? _workOf(int chatId) {
+    for (final MapEntry(key: pageId, value: row) in _rows.entries) {
+      if (row.source == ReviewSource.branch &&
+          _pages._rows[pageId]?.chatId == chatId) {
+        return pageId;
+      }
+    }
+    return null;
+  }
+
+  /// [topic], or the first of `<topic>-2`, `<topic>-3` and on that no page
+  /// of project [projectId] holds.
+  String _freeTopic(int projectId, String topic) {
+    if (_pages._pageOf(projectId, topic) == null) return topic;
+    for (var n = 2; ; n++) {
+      if (_pages._pageOf(projectId, '$topic-$n') == null) return '$topic-$n';
+    }
   }
 
   /// Opens the review of the PR at [url] on [caller]'s chat: read through
@@ -337,14 +435,15 @@ final class ReviewService {
   }
 
   /// Opens [review] under [topic] on [caller]'s chat, as a page's open
-  /// does ([PageService._openOrTake]): a new page and its row; else the
-  /// topic's review, when [same] says it's this one, brought back or moved
-  /// here, a branch's read in the caller's folder from then on. Its head is
-  /// followed, and read once more.
+  /// does ([PageService._openOrTake]): a new page and its row, with a
+  /// chat's work's [folders] beside it; else the topic's review, when
+  /// [same] says it's this one, brought back or, a PR's, moved here. Its
+  /// head is followed, and read once more.
   Future<({String topic, String line})> _openOn(
     _Caller caller,
     String topic,
     Review review, {
+    List<ReviewFolder> folders = const [],
     required Future<bool> Function(Review held) same,
   }) async {
     await _decisions._read.future;
@@ -365,12 +464,20 @@ final class ReviewService {
           caller,
           topic,
           beside: (inserted) async {
-            _rows[inserted.id!] = await _decisions.withSession(
-              (session) => Review.db.insertRow(
-                session,
-                review.copyWith(pageId: inserted.id!),
+            final pageId = inserted.id!;
+            final (row, kept) = await _decisions.withSession(
+              (session) async => (
+                await Review.db.insertRow(
+                  session,
+                  review.copyWith(pageId: pageId),
+                ),
+                await ReviewFolder.db.insert(session, [
+                  for (final folder in folders) folder.copyWith(pageId: pageId),
+                ]),
               ),
             );
+            _rows[pageId] = row;
+            if (kept.isNotEmpty) _folders[pageId] = _ordered(pageId, kept);
           },
         );
         return '$topic · review';
@@ -384,7 +491,8 @@ final class ReviewService {
         }
         if (kept.source != review.source ||
             kept.url != review.url ||
-            kept.branch != review.branch) {
+            (kept.source == ReviewSource.branch &&
+                held.chatId != caller.chatId)) {
           throw DecisionService._invalid(
             '$topic is another review\'s, of ${kept.url ?? kept.branch}: '
             'one topic has one page',
@@ -392,16 +500,7 @@ final class ReviewService {
         }
       },
       line: (_) => '$topic · review',
-      taken: (page) async {
-        final kept = _rows[page.id]!;
-        if (kept.source == ReviewSource.branch &&
-            kept.folder != review.folder) {
-          _rows[page.id!] = await _updated(
-            kept.copyWith(folder: review.folder),
-            (t) => [t.folder],
-          );
-        }
-      },
+      taken: (_) async {},
     );
     final page = _pages._pageOf(caller.projectId, topic)!;
     _follow(page.id!);
@@ -413,6 +512,7 @@ final class ReviewService {
   /// again in place, and each move of its state: your marks, your Seen, and
   /// its notes and their threads. Taken among the review's work, so the
   /// snapshot and the events after it miss nothing and repeat nothing.
+  /// Its open is yours (S130): its row keeps when.
   ///
   /// Each file's code of a language follows its head's view (S116): read
   /// by its language's server, started for it as it's first needed, its
@@ -432,6 +532,13 @@ final class ReviewService {
         try {
           await _reviewOf(pageId);
           await _inReview(pageId, () async {
+            // You opened it (S130): its agent's ask no longer waits on you.
+            final row = _rows[pageId]!;
+            _rows[pageId] = await _updated(
+              row.copyWith(openedAt: _decisions._now().toUtc()),
+              (t) => [t.openedAt],
+            );
+            _workMoved(pageId);
             final read = await _readOf(pageId);
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
@@ -507,7 +614,7 @@ final class ReviewService {
       if (asked == null) return const [];
       return [
         for (final place in asked.answer)
-          ?await _placeOf(asked.row, asked.folders, place),
+          ?await _placeOf(asked.source, asked.folders, place),
       ];
     } on LspException catch (error) {
       _decisions._log(
@@ -588,13 +695,17 @@ final class ReviewService {
     String sha, {
     required bool marked,
   }) => _marking(pageId, marked, (read) {
-    final commit = read.view.commits
-        .where(
-          (commit) =>
-              commit.sha == sha ||
-              (sha.length >= 7 && commit.sha.startsWith(sha)),
-        )
-        .firstOrNull;
+    // By its key, as a commit two folders share is one of each (S130),
+    // else by its sha, the folder the chat started in first.
+    final commit =
+        read.view.commits.where((commit) => commit.key == sha).firstOrNull ??
+        read.view.commits
+            .where(
+              (commit) =>
+                  commit.sha == sha ||
+                  (sha.length >= 7 && commit.sha.startsWith(sha)),
+            )
+            .firstOrNull;
     if (commit == null) {
       throw DecisionService._invalid('the review has no commit $sha');
     }
@@ -636,39 +747,65 @@ final class ReviewService {
         pageId,
         ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
       );
+      _workMoved(pageId);
     });
   }
 
   /// Seen on review [pageId]: its head is the one you last looked at, for
-  /// every device, so what's since your review starts there.
+  /// every device, so what's since your review starts there; a chat's
+  /// work's, each folder's head, or what wasn't committed in it then
+  /// (S130).
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<void> seen(int pageId) async {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       final row = _rows[pageId]!;
-      if (row.seenHead == row.head) return;
-      _rows[pageId] = await _updated(
-        row.copyWith(seenHead: row.head),
-        (t) => [t.seenHead],
-      );
+      if (row.source == ReviewSource.pr) {
+        if (row.seenHead == row.head) return;
+        _rows[pageId] = await _updated(
+          row.copyWith(seenHead: row.head),
+          (t) => [t.seenHead],
+        );
+      } else {
+        final folders = _folders[pageId] ?? const <ReviewFolder>[];
+        final seen = [
+          for (final folder in folders)
+            folder.copyWith(seenHead: folder.uncommitted ?? folder.head),
+        ];
+        final moved = [
+          for (final (at, folder) in seen.indexed)
+            if (folder.seenHead != folders[at].seenHead) folder,
+        ];
+        if (moved.isEmpty) return;
+        await _decisions.withSession(
+          (session) => ReviewFolder.db.update(
+            session,
+            moved,
+            columns: (t) => [t.seenHead],
+          ),
+        );
+        _folders[pageId] = seen;
+      }
       await _readOf(pageId);
       _tell(
         pageId,
         ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
       );
+      _workMoved(pageId);
     });
   }
 
   /// The entry's fields of a note on [path], review [page]'s lines at the
-  /// commit [address] names, its head when null, as [PageService.note]
+  /// commit [address] names, its folder's head when null, what isn't
+  /// committed there when there is that (S130), as [PageService.note]
   /// keeps them: the file and lines as `lib/picker.dart:58-60`, or `:58`
-  /// for one; those lines' text there, as `element`; the commit in full,
-  /// as `address`.
+  /// for one, a path carrying its folder ([ReviewFile.path]); those lines'
+  /// text there, as `element`; the commit in full, as `address`.
   ///
-  /// Throws [AgentException] `invalid` for a [path] of no file's lines, a
-  /// commit the review's repository lacks, or lines its file doesn't have
-  /// there.
+  /// Throws [AgentException] `invalid` for a [path] of no file's lines, or
+  /// of none of its folders', a commit its folder's repository lacks, or
+  /// lines its file doesn't have there.
   Future<Map<String, Object?>> _linesOf(
     Page page, {
     required String path,
@@ -686,12 +823,19 @@ final class ReviewService {
       );
     }
     final (path: file, :first, :last) = named;
-    final at = address == null || address.isEmpty ? review.head : address;
-    final commit = await _git.commitOf(review.folder, at);
+    final found = _sourceFor(page.id!, file);
+    if (found == null) {
+      throw DecisionService._invalid(
+        '$file is in none of the review\'s folders',
+      );
+    }
+    final (:source, :local) = found;
+    final at = address == null || address.isEmpty ? source.at : address;
+    final commit = await _git.commitOf(source.folder, at);
     if (commit == null) {
       throw DecisionService._invalid('the review has no commit $at');
     }
-    final text = await _git.show(review.folder, commit, file);
+    final text = await _git.show(source.folder, commit, local);
     if (text == null) {
       throw DecisionService._invalid('$file isn\'t at ${_short(commit)}');
     }
@@ -741,6 +885,8 @@ final class ReviewService {
   /// entry came. Its state is told again, once for all that came meanwhile,
   /// to every device that follows it.
   void _threadMoved(int pageId) {
+    // Its notes' answers move its row of the work list (S130).
+    if (!_closed) _workMoved(pageId);
     if (_closed || !_views.hasListener || !_stateQueued.add(pageId)) return;
     unawaited(
       _inReview(pageId, () async {
@@ -760,7 +906,8 @@ final class ReviewService {
   }
 
   /// Follows review [pageId]'s head, unless it is followed already; either
-  /// way, reads it now.
+  /// way, reads it now. A chat's work's folders are each followed as its
+  /// reads find them ([_followFolders]).
   void _follow(int pageId) {
     final row = _rows[pageId];
     if (_closed || row == null) return;
@@ -771,41 +918,101 @@ final class ReviewService {
         _decisions.pullEvery,
         (_) => _moved(pageId),
       );
-      _moved(pageId);
-      return;
     }
-    unawaited(() async {
-      try {
-        final gitDir = await _git.commonDirOf(row.folder);
-        // Its base branch's too, as main taking some of its commits moves
-        // its base: the ref its base is read from ([ReviewGit.branchCommitOf]).
-        final against =
-            await _git.commitOf(row.folder, 'refs/heads/${row.baseBranch}') !=
-                null
-            ? 'refs/heads/${row.baseBranch}'
-            : 'refs/remotes/origin/${row.baseBranch}';
-        for (final ref in ['refs/heads/${row.branch}', against]) {
-          final following = await RefFollow.start(
+    _moved(pageId);
+  }
+
+  /// Follows each folder of the repository review [pageId]'s chat worked
+  /// in, as its work was last read, its own or not yet, that isn't
+  /// followed yet, and stops following those it left (S130; [_followOne]):
+  /// a folder that gains a commit or an add joins as it does. What its
+  /// agent writes without moving them is read at its turn's end, its next
+  /// open, or as its head or index moves.
+  Future<void> _followFolders(int pageId) async {
+    final follow = _follows[pageId];
+    if (follow == null || _closed) return;
+    final folders = {
+      for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
+        folder.folder,
+      ...?_seenWork[pageId]?.followed,
+    };
+    for (final gone in [
+      for (final path in follow.byFolder.keys)
+        if (!folders.contains(path)) path,
+    ]) {
+      for (final ref in follow.byFolder.remove(gone)!) {
+        await ref.stop();
+      }
+    }
+    for (final path in folders) {
+      if (follow.byFolder.containsKey(path)) continue;
+      final refs = follow.byFolder[path] = await _followOne(
+        path,
+        moved: () => _moved(pageId),
+        failed: (error) =>
+            _decisions._log('could not watch $path for review $pageId: $error'),
+      );
+      if (_follows[pageId] != follow || _closed) {
+        for (final ref in refs) {
+          await ref.stop();
+        }
+        return;
+      }
+    }
+  }
+
+  /// Follows the folder at [path], a working tree's top (S130): its index,
+  /// which a commit, an add or a checkout moves, its branch's ref, and its
+  /// default branch's, as main taking some of its commits moves its base.
+  /// [moved] is called for each move, not for the follows' first calls,
+  /// and once they've all started: what moved between the read before
+  /// them and their start is read then.
+  Future<List<RefFollow>> _followOne(
+    String path, {
+    required void Function() moved,
+    required void Function(Object error) failed,
+  }) async {
+    final refs = <RefFollow>[];
+    var started = false;
+    void each() {
+      if (started) moved();
+    }
+
+    try {
+      final gitDir = await _git.commonDirOf(path);
+      final branch = await _git.branchOf(path);
+      final baseBranch = await _git.defaultBranchOf(path);
+      final against =
+          await _git.commitOf(path, 'refs/heads/$baseBranch') != null
+          ? 'refs/heads/$baseBranch'
+          : 'refs/remotes/origin/$baseBranch';
+      refs.add(
+        await RefFollow.file(
+          path: await _git.indexOf(path),
+          every: _decisions.mainEvery,
+          moved: each,
+          failed: failed,
+          watch: _decisions.folderWatch,
+        ),
+      );
+      for (final ref in {if (branch != null) 'refs/heads/$branch', against}) {
+        refs.add(
+          await RefFollow.start(
             gitDir: gitDir,
             ref: ref,
             every: _decisions.mainEvery,
-            moved: () => _moved(pageId),
-            failed: (error) => _decisions._log(
-              'could not watch $ref for review $pageId: $error',
-            ),
-          );
-          if (_follows[pageId] == follow && !_closed) {
-            follow.refs.add(following);
-          } else {
-            await following.stop();
-          }
-        }
-      } on Object catch (error) {
-        _decisions._log(
-          'could not follow ${row.branch} for review $pageId: $error',
+            moved: each,
+            failed: failed,
+            watch: _decisions.folderWatch,
+          ),
         );
       }
-    }());
+    } on Object catch (error) {
+      failed(error);
+    }
+    started = true;
+    if (refs.isNotEmpty) moved();
+    return refs;
   }
 
   /// Stops following review [pageId]'s head, as its agent dropped it, and
@@ -837,36 +1044,438 @@ final class ReviewService {
   }
 
   /// Reads review [pageId]'s head and base, and takes them when either
-  /// moved ([_headIs]): its branch's ref, and where it leaves its base
-  /// branch, which main taking some of its commits moves; or its PR
-  /// through gh, fetched, its base retargeted to another branch or moved
-  /// under it.
+  /// moved ([_headIs]): its PR through gh, fetched, its base retargeted to
+  /// another branch or moved under it; a chat's work's folders read again
+  /// ([_readFolders]).
   Future<void> _readHead(int pageId) async {
     final row = _rows[pageId];
     final page = _pages._rows[pageId];
     if (_closed || row == null || page == null || page.droppedAt != null) {
       return;
     }
-    if (row.source == ReviewSource.pr) {
-      final read = await _pullHead(row);
-      if (read == null ||
-          (read.head == row.head &&
-              read.base == row.base &&
-              read.baseBranch == row.baseBranch)) {
-        return;
-      }
-      return _headIs(pageId, read.head, baseBranch: read.baseBranch);
+    if (row.source != ReviewSource.pr) return _readFolders(pageId);
+    final read = await _pullHead(row);
+    if (read == null ||
+        (read.head == row.head &&
+            read.base == row.base &&
+            read.baseBranch == row.baseBranch)) {
+      return;
     }
-    final head = await _git.commitOf(row.folder, 'refs/heads/${row.branch}');
-    if (head == null) return;
-    final against = await _git.branchCommitOf(row.folder, row.baseBranch);
-    final base =
-        (against == null
+    return _headIs(pageId, read.head, baseBranch: read.baseBranch);
+  }
+
+  /// Reads review [pageId]'s chat's work's folders again ([_foldersOf]) and
+  /// takes what moved (S130): a folder that now holds changes of its own
+  /// joins, with its line in the chat, `Folder <name> · <branch>`; one with
+  /// none left goes; one whose head, base or what isn't committed moved
+  /// takes them, a new head with its line, `Commit <sha> <subject>`, as a
+  /// branch's did. Then, as for a new head ([_headIs]), the review is read
+  /// again in place, the marks of changes it no longer has go, and every
+  /// device is told. Its row takes its first folder's branch and ends,
+  /// which title it; with no folder left, those of the folder the chat
+  /// started in as they are now, which its code is read in then.
+  Future<void> _readFolders(int pageId) async {
+    final row = _rows[pageId]!;
+    final page = _pages._rows[pageId]!;
+    final before = _folders[pageId] ?? const <ReviewFolder>[];
+    final seen = _seenWork[pageId] = _WorkRead();
+    final read = await _foldersOf(
+      page.chatId,
+      anchor: row.folder,
+      pageId: pageId,
+      read: seen,
+    );
+    final was = {for (final folder in before) folder.folder: folder};
+    final now = {for (final folder in read) folder.folder: folder};
+    final joined = [
+      for (final folder in read)
+        if (!was.containsKey(folder.folder)) folder,
+    ];
+    final gone = [
+      for (final folder in before)
+        if (!now.containsKey(folder.folder)) folder,
+    ];
+    final moved = [
+      for (final folder in read)
+        if (was[folder.folder] case final old? when _differs(old, folder))
+          folder.copyWith(id: old.id, seenHead: old.seenHead),
+    ];
+    // The folder it started in, read with nothing of its own, once no
+    // folder is left.
+    final bare = read.isEmpty ? seen.anchor : null;
+    if (joined.isEmpty &&
+        gone.isEmpty &&
+        moved.isEmpty &&
+        (bare == null || !_mirrorMoves(row, bare))) {
+      return _followFolders(pageId);
+    }
+    final inserted = await _decisions.withSession((session) async {
+      if (gone.isNotEmpty) await ReviewFolder.db.delete(session, gone);
+      if (moved.isNotEmpty) await ReviewFolder.db.update(session, moved);
+      return joined.isEmpty
+          ? <ReviewFolder>[]
+          : await ReviewFolder.db.insert(session, joined);
+    });
+    final updated = {for (final folder in moved) folder.folder: folder};
+    _folders[pageId] = _ordered(pageId, [
+      for (final folder in before)
+        if (now.containsKey(folder.folder)) updated[folder.folder] ?? folder,
+      ...inserted,
+    ]);
+    final first = _folders[pageId]!.firstOrNull ?? bare;
+    if (first != null && _mirrorMoves(row, first)) {
+      _rows[pageId] = await _updated(
+        row.copyWith(
+          branch: first.branch,
+          baseBranch: first.baseBranch,
+          base: first.base,
+          head: first.uncommitted ?? first.head,
+        ),
+        (t) => [t.branch, t.baseBranch, t.base, t.head],
+      );
+      if (row.branch != first.branch) {
+        await _decisions._write(() async {
+          if (_pages._rows[pageId] case final page?) await _pages._told(page);
+        });
+      }
+    }
+    _keepHead(pageId);
+    final reviewed = _read[pageId] = await _compute(pageId);
+    await _decisions.withSession(
+      (session) => ReviewMark.db.deleteWhere(
+        session,
+        where: (t) =>
+            t.pageId.equals(pageId) &
+            t.change.notInSet(reviewed.pathOf.keys.toSet()),
+      ),
+    );
+    final lines = <(String, String?)>[
+      for (final folder in moved)
+        if (was[folder.folder]!.head != folder.head)
+          (folder.folder, folder.head),
+      for (final folder in inserted) (folder.folder, null),
+    ];
+    for (final (path, head) in lines) {
+      final folder = now[path]!;
+      final subject = head == null
+          ? null
+          : reviewed.view.commits
+                    .where((commit) => commit.sha == head)
+                    .firstOrNull
+                    ?.subject ??
+                await _git.subjectOf(path, head);
+      await _decisions._write(() async {
+        final page = _pages._rows[pageId];
+        if (page == null || page.droppedAt != null) return;
+        if (head == null) {
+          await _pages._addFolder(page, '${_nameOf(path)} · ${folder.branch}');
+        } else {
+          await _pages._addCommit(page, head, subject!);
+        }
+      });
+    }
+    _tell(
+      pageId,
+      ReviewEvent(
+        kind: ReviewEventKind.head,
+        view: reviewed.view,
+        state: await _stateOf(pageId),
+      ),
+    );
+    if ((_viewers[pageId] ?? 0) > 0) {
+      _readCode(pageId);
+    } else {
+      _coding.remove(pageId)?.stopped = true;
+    }
+    await _followFolders(pageId);
+    _workMoved(pageId);
+  }
+
+  /// Whether [row] moves to mirror [folder]: whether its branch, its base
+  /// branch, its base or its head isn't [folder]'s, its head what isn't
+  /// committed once there's some.
+  static bool _mirrorMoves(Review row, ReviewFolder folder) =>
+      row.branch != folder.branch ||
+      row.baseBranch != folder.baseBranch ||
+      row.base != folder.base ||
+      row.head != (folder.uncommitted ?? folder.head);
+
+  /// Whether [now], a folder as read again, moved from [was].
+  static bool _differs(ReviewFolder was, ReviewFolder now) =>
+      was.branch != now.branch ||
+      was.baseBranch != now.baseBranch ||
+      was.base != now.base ||
+      was.head != now.head ||
+      was.uncommitted != now.uncommitted;
+
+  /// [path]'s own name, its last part.
+  static String _nameOf(String path) =>
+      path.substring(path.lastIndexOf('/') + 1);
+
+  /// The folders of chat [chatId]'s work as they are now (S130; review.md,
+  /// Round 3), those of review [pageId] when given keeping their ids and
+  /// Seen: each its agent started in (its row's folder), wrote in with its
+  /// own tools, or ran commands in, as its transcripts tell
+  /// ([DecisionService.chatWork]), taken to the top of its working tree,
+  /// [anchor]'s first. One joins only on a branch of its project's
+  /// repository (the same common git folder), outside Ruddr's own
+  /// `.ruddr/` and any folder the working tree around it ignores
+  /// ([_ignoredIn]), and holding a change of its own ([_ownIn]):
+  /// scratchpads and temp folders, outside the repository, a detached
+  /// worktree, one made in an ignored folder and one whose changes were
+  /// dropped stay out, the one the chat started in too. What isn't
+  /// committed is read only where some of it is its own. Its base is
+  /// where its branch left its repository's default branch, its head on
+  /// that branch itself; what isn't committed is one commit over its head
+  /// in the server's store ([ReviewGit.notCommitted]). What it read of
+  /// the work goes in [read], when given, [anchor]'s folder as read there
+  /// too, its own or not.
+  Future<List<ReviewFolder>> _foldersOf(
+    int chatId, {
+    required String anchor,
+    int? pageId,
+    _WorkRead? read,
+  }) async {
+    final chat =
+        _decisions.agents?.chat(chatId) ??
+        await _decisions.withSession(
+          (session) => Chat.db.findById(session, chatId),
+        );
+    if (chat == null) return const [];
+    final work = await _decisions.chatWork?.call(chatId) ?? ChatWork.none();
+    final common = await _commonOf(chat, anchor);
+    if (common == null) return const [];
+    final tops = <String>{};
+    for (final folder in {
+      anchor,
+      chat.cwd,
+      for (final path in work.wrote.keys)
+        path.substring(0, path.lastIndexOf('/')),
+      ...work.worked.keys,
+    }) {
+      if (await _topOf(folder) case final top?) tops.add(top);
+    }
+    read?.tops.addAll(tops);
+    for (final at in work.wrote.values) {
+      if (read != null && (read.wroteAt == null || at.isAfter(read.wroteAt!))) {
+        read.wroteAt = at;
+      }
+    }
+    final kept = {
+      for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
+        folder.folder: folder,
+    };
+    final folders = <ReviewFolder>[];
+    for (final top in tops) {
+      if (top.split('/').contains('.ruddr') ||
+          !await _inRepository(top, common) ||
+          await _ignoredIn(top)) {
+        continue;
+      }
+      read?.followed.add(top);
+      try {
+        final branch = await _git.branchOf(top);
+        final head = await _git.commitOf(top, 'HEAD');
+        if (branch == null || head == null) continue;
+        final baseBranch = await _git.defaultBranchOf(top);
+        final against = branch == baseBranch
+            ? head
+            : await _git.branchCommitOf(top, baseBranch);
+        final base = against == null
             ? null
-            : await _git.mergeBase(row.folder, against, head)) ??
-        row.base;
-    if (head == row.head && base == row.base) return;
-    await _headIs(pageId, head);
+            : await _git.mergeBase(top, against, head);
+        if (base == null) continue;
+        final leftOut = await _leftOutIn(
+          chatId,
+          chat.projectId,
+          top,
+          base,
+          work,
+        );
+        if (pageId != null) (_leftOut[pageId] ??= {})[top] = leftOut;
+        // What isn't committed counts only where some of it is its own.
+        var uncommitted = await _git.notCommitted(top, head, store: _store);
+        if (uncommitted != null &&
+            !await _ownIn(top, head, uncommitted, leftOut)) {
+          uncommitted = null;
+        }
+        final folder = ReviewFolder(
+          id: kept[top]?.id,
+          pageId: pageId ?? 0,
+          folder: top,
+          branch: branch,
+          baseBranch: baseBranch,
+          base: base,
+          head: head,
+          uncommitted: uncommitted,
+          seenHead: kept[top]?.seenHead,
+        );
+        if (top == anchor) read?.anchor = folder;
+        if (!await _ownIn(top, base, uncommitted ?? head, leftOut)) continue;
+        folders.add(folder);
+      } on ReviewGitException catch (error) {
+        _decisions._log('chat $chatId\'s folder $top can\'t be read: $error');
+      }
+    }
+    return folders;
+  }
+
+  /// The common git folder of [chat]'s project's repository: its project's
+  /// folder's, else [anchor]'s; null for neither in a repository.
+  Future<String?> _commonOf(Chat chat, String anchor) async {
+    final projectId = chat.projectId;
+    final project = projectId == null
+        ? null
+        : await _decisions.withSession(
+            (session) => Project.db.findById(session, projectId),
+          );
+    for (final folder in [?project?.folder, anchor]) {
+      try {
+        if (await _topOf(folder) != null) return await _git.commonDirOf(folder);
+      } on ReviewGitException {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  /// Whether [top], a working tree's top, is in a folder the working
+  /// tree around it ignores (S130), as a worktree made under `scratch/`
+  /// with `scratch/` in its repository's `.gitignore` is: what's there is
+  /// left out of that tree, and of a review.
+  Future<bool> _ignoredIn(String top) async {
+    final cut = top.lastIndexOf('/');
+    if (cut <= 0) return false;
+    final around = await _topOf(top.substring(0, cut));
+    if (around == null || !top.startsWith('$around/')) return false;
+    return _git.ignores(around, top.substring(around.length + 1));
+  }
+
+  /// The top of the working tree [folder] is in, or the nearest folder
+  /// above it that's there, as a file's folder may have gone; null for one
+  /// in no repository. Kept for a folder that's there.
+  Future<String?> _topOf(String folder) async {
+    var at = folder;
+    while (at.length > 1 && !await Directory(at).exists()) {
+      at = at.substring(0, at.lastIndexOf('/'));
+      if (at.isEmpty) return null;
+    }
+    if (_tops.containsKey(at)) return _tops[at];
+    try {
+      return _tops[at] = await _git.topOf(at);
+    } on ReviewGitException {
+      return null;
+    }
+  }
+
+  /// Whether [folder] holds a change of its own from [base] to [at], its
+  /// head or what isn't committed: one of a file not [leftOut].
+  Future<bool> _ownIn(
+    String folder,
+    String base,
+    String at,
+    Set<String> leftOut,
+  ) async {
+    if (base == at) return false;
+    for (final file in await _git.numstat(folder, base, at)) {
+      if (!leftOut.contains(file.path) &&
+          (file.from == null || !leftOut.contains(file.from))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The files in [folder] that another chat of project [projectId] wrote
+  /// with its tools since [base] was committed, and chat [chatId], whose
+  /// work is [mine], didn't (S130): by their paths in the folder. Every
+  /// other change there counts as [chatId]'s own, a command's, a
+  /// generator's and a `git mv`'s among them, and yours too.
+  Future<Set<String>> _leftOutIn(
+    int chatId,
+    int? projectId,
+    String folder,
+    String base,
+    ChatWork mine,
+  ) async {
+    final chatWork = _decisions.chatWork;
+    if (chatWork == null || projectId == null) return {};
+    final since = _committedAt.containsKey(base)
+        ? _committedAt[base]
+        : _committedAt[base] = await _git.committedAt(folder, base);
+    final left = <String>{};
+    final List<Chat> chats =
+        _decisions.agents?.chats.values.toList() ??
+        await _decisions.withSession<List<Chat>>(
+          (session) => Chat.db.find(
+            session,
+            where: (t) => t.projectId.equals(projectId),
+          ),
+        );
+    for (final other in chats) {
+      if (other.id == chatId ||
+          other.projectId != projectId ||
+          other.deletedAt != null) {
+        continue;
+      }
+      final theirs = await chatWork(other.id!);
+      for (final MapEntry(key: path, value: at) in theirs.wrote.entries) {
+        if (path.startsWith('$folder/') &&
+            !mine.wrote.containsKey(path) &&
+            (since == null || at.isAfter(since))) {
+          left.add(path.substring(folder.length + 1));
+        }
+      }
+    }
+    return left;
+  }
+
+  /// An agent's turn moved (S130): a turn's end of a chat whose work's
+  /// review is followed reads its work again, and its folders when it
+  /// worked in one they don't hold.
+  void _turned(FleetEvent event) {
+    final agent = event.agent;
+    final state = agent?.status?.state;
+    if (event.kind != FleetEventKind.changed ||
+        agent == null ||
+        (state != AgentState.idle && state != AgentState.done)) {
+      return;
+    }
+    final pageId = _workOf(agent.chatId);
+    if (pageId == null || !_follows.containsKey(pageId)) return;
+    unawaited(
+      _workedIn(pageId, agent.chatId).catchError((Object error) {
+        _decisions._log('could not read chat ${agent.chatId}\'s work: $error');
+      }),
+    );
+  }
+
+  /// Reads chat [chatId]'s work again, and review [pageId]'s folders when
+  /// its tools wrote a file since they were last read, or it worked in a
+  /// folder that read didn't know.
+  Future<void> _workedIn(int pageId, int chatId) async {
+    final work = await _decisions.chatWork?.call(chatId);
+    if (work == null) return;
+    if (await _workMovedSince(_seenWork[pageId], work)) _moved(pageId);
+  }
+
+  /// Whether [work] moved since [seen], what a read of its folders took:
+  /// a write of its tools since, or a folder it didn't know; true for no
+  /// read yet.
+  Future<bool> _workMovedSince(_WorkRead? seen, ChatWork work) async {
+    if (seen == null) return true;
+    for (final at in work.wrote.values) {
+      if (seen.wroteAt == null || at.isAfter(seen.wroteAt!)) return true;
+    }
+    for (final folder in {
+      for (final path in work.wrote.keys)
+        path.substring(0, path.lastIndexOf('/')),
+      ...work.worked.keys,
+    }) {
+      final top = await _topOf(folder);
+      if (top != null && !seen.tops.contains(top)) return true;
+    }
+    return false;
   }
 
   /// Takes [head] as review [pageId]'s head, a PR's on [baseBranch] when
@@ -899,8 +1508,8 @@ final class ReviewService {
       ),
       (t) => [t.head, t.base, t.baseBranch],
     );
-    if (head != row.head) _keepHead(pageId);
-    final read = _read[pageId] = await _compute(moved);
+    if (head != moved.head || head != row.head) _keepHead(pageId);
+    final read = _read[pageId] = await _compute(pageId);
     await _decisions.withSession(
       (session) => ReviewMark.db.deleteWhere(
         session,
@@ -970,13 +1579,17 @@ final class ReviewService {
     );
   }
 
-  /// What a review's code is read at: its view's base and head.
-  static String _rangeOf(ReviewView view) => '${view.base}..${view.head}';
+  /// What a review's code is read at: its folders' bases and heads.
+  static String _rangeOf(ReviewView view) => [
+    for (final folder in view.folders ?? const <ReviewFolderView>[])
+      '${folder.key}:${folder.base}..${folder.uncommitted ?? folder.head}',
+  ].join(' ');
 
   /// Reads the code of [view]'s files into [codes], those not read yet,
-  /// one at a time, until [reading] is stopped. A binary or generated file
-  /// has none, nor one of no language. A file its server can't read is
-  /// left out, and read at the next need.
+  /// one at a time, until [reading] is stopped, each in its own folder, by
+  /// its servers (S130). A binary or generated file has none, nor one of
+  /// no language. A file its server can't read is left out, and read at
+  /// the next need.
   Future<void> _codeRead(
     int pageId,
     ReviewView view,
@@ -984,94 +1597,101 @@ final class ReviewService {
     _CodeRead reading,
   ) async {
     await _keeping[pageId];
-    final row = _rows[pageId];
-    if (row == null) return;
-    final files = [
-      for (final file in view.files)
-        if (!file.binary &&
-            !file.generated &&
-            _decisions.languages.of(file.path) != null)
-          file,
-    ];
-    // Its head's folder, a PR's worktree or the chat's folder, and its
-    // base's, written for it.
-    final root = row.worktree ?? row.folder;
-    final String base;
-    try {
-      base = await _baseFolder(pageId, row, view.base, [
-        for (final file in files) file.from ?? file.path,
-      ]);
-    } on Exception catch (error) {
-      if (!reading.stopped) {
-        _decisions._log('review $pageId: its base can\'t be read: $error');
-      }
-      return;
-    }
-    try {
-      var failed = false;
-      for (final file in files) {
-        if (reading.stopped || _closed) return;
-        if (codes.files.containsKey(file.path)) continue;
-        final server = await _servers.of(
-          pageId,
-          file.path,
-          root: root,
-          also: [base],
-        );
-        if (reading.stopped || _closed) return;
-        if (server == null) continue;
-        try {
-          final code = await _codeOf(
-            pageId,
-            row.folder,
-            view,
+    final read = _read[pageId];
+    if (_rows[pageId] == null || read == null) return;
+    var failed = false;
+    for (final source in read.sources) {
+      final files = [
+        for (final file in view.files)
+          if (file.folder == source.key &&
+              !file.binary &&
+              !file.generated &&
+              _decisions.languages.of(file.path) != null)
             file,
-            server,
-            (head: root, base: base),
-          );
-          // Null at a view no longer the review's: its next read follows.
-          if (code == null || reading.stopped || _closed) return;
-          codes.files[file.path] = code;
-          _tell(pageId, ReviewEvent(kind: ReviewEventKind.code, code: code));
-        } on Exception catch (error) {
-          if (reading.stopped || _closed) return;
-          failed = true;
-          _decisions._log(
-            'review $pageId: ${file.path}\'s code can\'t be read: $error',
-          );
+      ];
+      if (files.isEmpty) continue;
+      // Its head's folder, a PR's worktree or the chat's folder, and its
+      // base's, written for it.
+      final String base;
+      try {
+        base = await _baseFolder(pageId, source, source.base, [
+          for (final file in files) _localIn(source, file.from ?? file.path),
+        ]);
+      } on Exception catch (error) {
+        if (!reading.stopped) {
+          _decisions._log('review $pageId: its base can\'t be read: $error');
         }
+        return;
       }
-      codes.done = !failed;
-    } finally {
-      _leftBase(pageId, base);
+      try {
+        for (final file in files) {
+          if (reading.stopped || _closed) return;
+          if (codes.files.containsKey(file.path)) continue;
+          final server = await _servers.of(
+            pageId,
+            file.path,
+            root: source.root,
+            also: [base],
+          );
+          if (reading.stopped || _closed) return;
+          if (server == null) continue;
+          try {
+            final code = await _codeOf(
+              pageId,
+              source,
+              file,
+              server,
+              (head: source.root, base: base),
+            );
+            // Null at a view no longer the review's: its next read follows.
+            if (code == null || reading.stopped || _closed) return;
+            codes.files[file.path] = code;
+            _tell(pageId, ReviewEvent(kind: ReviewEventKind.code, code: code));
+          } on Exception catch (error) {
+            if (reading.stopped || _closed) return;
+            failed = true;
+            _decisions._log(
+              'review $pageId: ${file.path}\'s code can\'t be read: $error',
+            );
+          }
+        }
+      } finally {
+        _leftBase(pageId, source.key, base);
+      }
     }
+    codes.done = !failed;
   }
 
-  /// [file]'s code at both ends of [view], read in [folder] and by
-  /// [server] for review [pageId], each end's text read at its path in
-  /// that end's folder of [folders] ([LanguageServer.reading]), so a read
-  /// at another base or head meanwhile leaves it its own, and it leaves
-  /// that end's text now ([_leftAt]): the tokens of the lines its changes
-  /// show, by their numbers at each end, and each change's enclosing
-  /// symbol. Null once [view]'s base or head is no longer the review's,
-  /// asked as each text would go in ([LanguageServer.reading]'s
-  /// `current`), so an older head's text never goes in its head's folder
-  /// after a newer head's.
+  /// [path], a path carrying [source]'s key, as its path in [source].
+  static String _localIn(_Source source, String path) =>
+      source.key.isEmpty || !path.startsWith('${source.key}/')
+      ? path
+      : path.substring(source.key.length + 1);
+
+  /// [file]'s code at both ends of [source], review [pageId]'s folder it's
+  /// in, read by [server], each end's text read at its path in that end's
+  /// folder of [folders] ([LanguageServer.reading]), so a read at another
+  /// base or head meanwhile leaves it its own, and it leaves that end's
+  /// text now ([_leftAt]): the tokens of the lines its changes show, by
+  /// their numbers at each end, and each change's enclosing symbol. Null
+  /// once [source]'s base or head is no longer its folder's, asked as each
+  /// text would go in ([LanguageServer.reading]'s `current`), so an older
+  /// head's text never goes in its head's folder after a newer head's.
   Future<ReviewCode?> _codeOf(
     int pageId,
-    String folder,
-    ReviewView view,
+    _Source source,
     ReviewFile file,
     LanguageServer server,
     _Folders folders,
   ) async {
-    final basePath = file.from ?? file.path;
+    final local = _localIn(source, file.path);
+    final basePath = _localIn(source, file.from ?? file.path);
     final atBase = file.status == ReviewFileStatus.added
         ? null
-        : await _git.show(folder, view.base, basePath);
+        : await _git.show(source.folder, source.base, basePath);
     final atHead = file.status == ReviewFileStatus.removed
         ? null
-        : await _git.show(folder, view.head, file.path);
+        : await _git.show(source.folder, source.at, local);
     bool adds(ReviewChange change) =>
         change.lines.any((line) => line.kind == ReviewLineKind.added);
     const none = (tokens: <CodeToken>[], symbols: <CodeSymbol>[]);
@@ -1094,12 +1714,13 @@ final class ReviewService {
         ),
         leaving: () => _leftAt(
           pageId,
+          source.key,
           side,
           path,
-          atBase ? view.base : view.head,
+          atBase ? source.base : source.at,
           text,
         ),
-        current: () => _isNow(pageId, view.base, view.head),
+        current: () => _isNow(pageId, source.key, source.base, source.at),
       );
     }
 
@@ -1116,7 +1737,7 @@ final class ReviewService {
         ? none
         : await read(
             ReviewSide.head,
-            file.path,
+            local,
             atHead,
             symbols: file.changes.any(adds),
           );
@@ -1137,8 +1758,8 @@ final class ReviewService {
       if (symbol != null) symbols[change.id] = symbol;
     }
     return ReviewCode(
-      base: view.base,
-      head: view.head,
+      base: source.base,
+      head: source.at,
       path: file.path,
       oldTokens: _tokensIn(oldTokens, {
         for (final change in file.changes)
@@ -1153,19 +1774,21 @@ final class ReviewService {
   }
 
   /// The lines [from] to [to], from 1, of the file at [path] in review
-  /// [pageId]'s repository, from its top, at its [side] (S117): its text
-  /// there as git holds it, never the working tree's, a range past its end
-  /// cut there; a renamed file's base by its path there, as
-  /// [ReviewFile.from]. Their tokens are [ReviewCode]'s, from its
-  /// language's server, started for it when none runs; none for a file of
-  /// no language, one its server can't read, or one read at a base or
-  /// head the review left as it waited. It names the base and head
-  /// it was read at. A definition outside the repository, as the SDK's,
-  /// has none: its [ReviewPlace.text] is its one line.
+  /// [pageId]'s folder it's in, a path carrying its folder
+  /// ([ReviewFile.path]), from its top, at its [side] (S117): its text
+  /// there as git holds it, a range past its end cut there; a renamed
+  /// file's base by its path there, as [ReviewFile.from]. Their tokens are
+  /// [ReviewCode]'s, from its language's server, started for it when none
+  /// runs; none for a file of no language, one its server can't read, or
+  /// one read at a base or head the folder left as it waited. It names the
+  /// base and head it was read at, its folder's. A definition outside the
+  /// repository, as the SDK's, has none: its [ReviewPlace.text] is its one
+  /// line.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a path outside the repository, absolute or through `..`, a file that
-  /// end doesn't hold, or lines that aren't a range.
+  /// a path outside its folders, absolute or through `..` past its
+  /// folder's key, a file that end doesn't hold, or lines that aren't a
+  /// range.
   Future<ReviewLines> lines(
     int pageId,
     String path,
@@ -1173,7 +1796,7 @@ final class ReviewService {
     int from,
     int to,
   ) async {
-    final row = await _reviewOf(pageId);
+    await _reviewOf(pageId);
     if (side == ReviewSide.unknown) {
       throw DecisionService._invalid('a review\'s end is its base or its head');
     }
@@ -1183,17 +1806,20 @@ final class ReviewService {
         'ends no sooner than it starts',
       );
     }
-    final parts = path.split('/');
-    if (path.startsWith('/') ||
+    final found = _sourceFor(pageId, path);
+    final parts = found?.local.split('/') ?? const <String>[];
+    if (found == null ||
+        found.local.startsWith('/') ||
         parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
       throw DecisionService._invalid(
         '"$path" isn\'t a path in the review\'s repository: a file is named '
         'from its top, as lib/main.dart, never absolute or through ..',
       );
     }
+    final (:source, :local) = found;
     final atBase = side == ReviewSide.base;
-    final commit = atBase ? row.base : row.head;
-    final text = await _git.show(row.folder, commit, path);
+    final commit = atBase ? source.base : source.at;
+    final text = await _git.show(source.folder, commit, local);
     if (text == null) {
       throw DecisionService._invalid(
         '$path isn\'t a file at the review\'s ${side.name}, ${_short(commit)}',
@@ -1208,8 +1834,8 @@ final class ReviewService {
       try {
         final read = await _readingAt(
           pageId,
-          row,
-          path,
+          source,
+          local,
           side,
           text,
           (server, uri) => server.tokensOf(uri),
@@ -1224,8 +1850,8 @@ final class ReviewService {
       }
     }
     return ReviewLines(
-      base: row.base,
-      head: row.head,
+      base: source.base,
+      head: source.at,
       path: path,
       side: side,
       first: from,
@@ -1234,20 +1860,21 @@ final class ReviewService {
     );
   }
 
-  /// What [ask] asks, for [definition] and [hover], of the file at [path]
-  /// at [side], its text there read in its server at its path in that
-  /// end's folder ([_readingAt]), a renamed file's base by its old path;
-  /// with the row and the folders it was read in. Null for a file of no
-  /// language, or one that end doesn't have.
+  /// What [ask] asks, for [definition] and [hover], of the file at [path],
+  /// a path carrying its folder, at [side], its text there read in its
+  /// server at its path in that end's folder ([_readingAt]), a renamed
+  /// file's base by its old path; with the folder and the folders it was
+  /// read in. Null for a file of no language, or one that end doesn't
+  /// have.
   ///
   /// Throws [LspException] when its server can't answer.
-  Future<({Review row, _Folders folders, T answer})?> _askingAt<T>(
+  Future<({_Source source, _Folders folders, T answer})?> _askingAt<T>(
     int pageId,
     String path,
     ReviewSide side,
     Future<T> Function(LanguageServer server, String uri) ask,
   ) async {
-    final row = await _reviewOf(pageId);
+    await _reviewOf(pageId);
     final atBase = side == ReviewSide.base;
     final named = atBase
         ? _read[pageId]?.view.files
@@ -1257,48 +1884,55 @@ final class ReviewService {
               path
         : path;
     if (_decisions.languages.of(named) == null) return null;
+    final found = _sourceFor(pageId, named);
+    if (found == null) return null;
+    final (:source, :local) = found;
     final String? text;
     try {
-      text = await _git.show(row.folder, atBase ? row.base : row.head, named);
+      text = await _git.show(
+        source.folder,
+        atBase ? source.base : source.at,
+        local,
+      );
     } on ReviewGitException {
       return null;
     }
     if (text == null) return null;
-    final read = await _readingAt(pageId, row, named, side, text, ask);
+    final read = await _readingAt(pageId, source, local, side, text, ask);
     if (read == null) return null;
-    return (row: row, folders: read.folders, answer: read.answer);
+    return (source: source, folders: read.folders, answer: read.answer);
   }
 
-  /// What [ask] asks of [text], the file at [path] at [row]'s [side], in
-  /// review [pageId]'s server of its language, started for it when none
-  /// runs: the document at its path in that end's folder holds [text]
-  /// while it asks ([LanguageServer.reading]), so a read at another head
-  /// meanwhile, as the code's, keeps its own, and it leaves that end's
-  /// text now ([_leftAt]); with the folders. Null for a file of no
-  /// language, a base git can't write, or a [row] no longer the review's,
-  /// its base or head moved since: what's read at it is never put in its
-  /// servers, whose documents the current one's resolve through. That's
-  /// asked in the document's turn, as its text would go in, whatever the
-  /// read awaited before ([LanguageServer.reading]'s `current`); asked
-  /// first too, the base folder's guard, so a read at a base that moved
-  /// before it began exports none ([_baseFolder]).
+  /// What [ask] asks of [text], the file at [path] in [source] at its
+  /// [side], in review [pageId]'s server of its language for that folder,
+  /// started for it when none runs: the document at its path in that end's
+  /// folder holds [text] while it asks ([LanguageServer.reading]), so a
+  /// read at another head meanwhile, as the code's, keeps its own, and it
+  /// leaves that end's text now ([_leftAt]); with the folders. Null for a
+  /// file of no language, a base git can't write, or a [source] no longer
+  /// its folder's, its base or head moved since: what's read at it is
+  /// never put in its servers, whose documents the current one's resolve
+  /// through. That's asked in the document's turn, as its text would go
+  /// in, whatever the read awaited before ([LanguageServer.reading]'s
+  /// `current`); asked first too, the base folder's guard, so a read at a
+  /// base that moved before it began exports none ([_baseFolder]).
   ///
   /// Throws [LspException] when its server can't read it or answer.
   Future<({_Folders folders, T answer})?> _readingAt<T>(
     int pageId,
-    Review row,
+    _Source source,
     String path,
     ReviewSide side,
     String text,
     Future<T> Function(LanguageServer server, String uri) ask,
   ) async {
     await _keeping[pageId];
-    if (!_isNow(pageId, row.base, row.head)) return null;
+    if (!_isNow(pageId, source.key, source.base, source.at)) return null;
     final _Folders folders;
     try {
       folders = (
-        head: row.worktree ?? row.folder,
-        base: await _baseFolder(pageId, row, row.base, [path]),
+        head: source.root,
+        base: await _baseFolder(pageId, source, source.base, [path]),
       );
     } on Exception catch (error) {
       _decisions._log('review $pageId: its base can\'t be read: $error');
@@ -1315,80 +1949,86 @@ final class ReviewService {
       final uri = Uri.file(
         '${side == ReviewSide.base ? folders.base : folders.head}/$path',
       ).toString();
-      final commit = side == ReviewSide.base ? row.base : row.head;
+      final commit = side == ReviewSide.base ? source.base : source.at;
       var current = true;
       final answer = await server.reading(
         uri,
         text,
         () => ask(server, uri),
-        leaving: () => _leftAt(pageId, side, path, commit, text),
-        current: () => current = _isNow(pageId, row.base, row.head),
+        leaving: () => _leftAt(pageId, source.key, side, path, commit, text),
+        current: () =>
+            current = _isNow(pageId, source.key, source.base, source.at),
       );
       if (!current) return null;
       return (folders: folders, answer: answer as T);
     } finally {
-      _leftBase(pageId, folders.base);
+      _leftBase(pageId, source.key, folders.base);
     }
   }
 
-  /// Whether [base] and [head] are review [pageId]'s now.
-  bool _isNow(int pageId, String base, String head) {
-    final now = _rows[pageId];
-    return now != null && now.base == base && now.head == head;
+  /// Whether [base] and [at] are review [pageId]'s folder [key]'s now.
+  bool _isNow(int pageId, String key, String base, String at) {
+    final now = _sourceNow(pageId, key);
+    return now != null && now.base == base && now.at == at;
   }
 
-  /// What the document of [path] at [side], read at [commit] holding
-  /// [text], holds once its read ends: [text] while [commit] is that
-  /// end's still; else the head's text now, or none, closed, for a file
-  /// the head lacks, or at a base no longer the review's, whose folder
-  /// goes.
+  /// What the document of [path] at [side] of review [pageId]'s folder
+  /// [key], read at [commit] holding [text], holds once its read ends:
+  /// [text] while [commit] is that end's still; else the head's text now,
+  /// or none, closed, for a file the head lacks, or at a base no longer
+  /// the folder's, whose folder goes.
   Future<String?> _leftAt(
     int pageId,
+    String key,
     ReviewSide side,
     String path,
     String commit,
     String text,
   ) async {
-    final now = _rows[pageId];
+    final now = _sourceNow(pageId, key);
     if (now == null) return null;
     if (side == ReviewSide.base) return now.base == commit ? text : null;
-    if (now.head == commit) return text;
-    return _headTextNow(pageId, path);
+    if (now.at == commit) return text;
+    return _headTextNow(pageId, key, path);
   }
 
-  /// The text of [path] at review [pageId]'s head now; null for a file
-  /// it lacks.
-  Future<String?> _headTextNow(int pageId, String path) async {
-    final row = _rows[pageId];
-    if (row == null) return null;
+  /// The text of [path] at review [pageId]'s folder [key]'s head now, or
+  /// what isn't committed there; null for a file it lacks.
+  Future<String?> _headTextNow(int pageId, String key, String path) async {
+    final now = _sourceNow(pageId, key);
+    if (now == null) return null;
     try {
-      return await _git.show(row.folder, row.head, path);
+      return await _git.show(now.folder, now.at, path);
     } on ReviewGitException {
       return null;
     }
   }
 
-  /// Review [pageId]'s head moved: each document its servers hold in its
-  /// head's folder is given the head's text now, or closed for a file it
+  /// Review [pageId]'s heads moved: each document its servers hold in a
+  /// folder's head is given the head's text now, or closed for a file it
   /// lacks ([LanguageServer.keep]), once the reads of it before ended, so
   /// the documents of the new head resolve through it, never through an
   /// older head's. Its readers wait for it.
   void _keepHead(int pageId) {
     Future<void> keep() async {
-      final row = _rows[pageId];
-      if (row == null) return;
-      final root = row.worktree ?? row.folder;
-      for (final server in _servers.heldOf(pageId)) {
-        for (final uri in server.opened) {
-          final file = Uri.parse(uri).toFilePath();
-          if (!file.startsWith('$root/')) continue;
-          final path = file.substring(root.length + 1);
-          try {
-            await server.keep(uri, () => _headTextNow(pageId, path));
-          } on Exception catch (error) {
-            _decisions._log(
-              'review $pageId: $path not kept at its head: $error',
-            );
+      if (_rows[pageId] == null) return;
+      for (final source in _sourcesOf(pageId)) {
+        final root = source.root;
+        for (final server in _servers.heldOf(pageId)) {
+          for (final uri in server.opened) {
+            final file = Uri.parse(uri).toFilePath();
+            if (!file.startsWith('$root/')) continue;
+            final path = file.substring(root.length + 1);
+            try {
+              await server.keep(
+                uri,
+                () => _headTextNow(pageId, source.key, path),
+              );
+            } on Exception catch (error) {
+              _decisions._log(
+                'review $pageId: $path not kept at its head: $error',
+              );
+            }
           }
         }
       }
@@ -1401,11 +2041,11 @@ final class ReviewService {
 
   /// [place] as the app shows it: one in [folders]' base as its file at
   /// the base, one in their head as its file at the head, each by its path
-  /// from there; one outside both, as an SDK's, by its full path. Its
-  /// line's text is its file's at that end, else on disk. Null for no
-  /// file's.
+  /// carrying [source]'s key; one outside both, as an SDK's, by its full
+  /// path. Its line's text is its file's at that end, else on disk. Null
+  /// for no file's.
   Future<ReviewPlace?> _placeOf(
-    Review row,
+    _Source source,
     _Folders folders,
     CodePlace place,
   ) async {
@@ -1414,7 +2054,7 @@ final class ReviewService {
     final full = uri.toFilePath();
     final atBase = full.startsWith('${folders.base}/');
     final atHead = !atBase && full.startsWith('${folders.head}/');
-    final path = atBase
+    final local = atBase
         ? full.substring(folders.base.length + 1)
         : atHead
         ? full.substring(folders.head.length + 1)
@@ -1422,7 +2062,7 @@ final class ReviewService {
     String? text;
     if (atHead) {
       try {
-        text = await _git.show(row.folder, row.head, path);
+        text = await _git.show(source.folder, source.at, local);
       } on ReviewGitException {
         text = null;
       }
@@ -1438,7 +2078,7 @@ final class ReviewService {
     final lines = text == null ? const <String>[] : _linesIn(text);
     final (:start, :end) = place.range;
     return ReviewPlace(
-      path: path,
+      path: atBase || atHead ? source.pathOf(local) : full,
       side: side,
       line: start.line + 1,
       start: start.character,
@@ -1452,16 +2092,30 @@ final class ReviewService {
   String _basesOf(int pageId) =>
       '${_decisions.directory}/reviews/bases/$pageId';
 
-  /// The folder review [pageId]'s base [base] is read from (S116), so its
-  /// files' imports are the base's: its files as git has them, written as
-  /// `reviews/bases/<page>/<base>` in the server's data directory the first
-  /// time it's needed ([ReviewGit.exportTo]), the folders of its other
-  /// bases removed then: all but the review's base as it is at that
+  /// The folder of the bases of review [pageId]'s folder [key] (S130):
+  /// [_basesOf] itself for the one the chat started in, as a review's
+  /// were, so those written before stay its own; another's, a folder in
+  /// it, `folder-` and a hash of its key.
+  String _baseSlotOf(int pageId, String key) => key.isEmpty
+      ? _basesOf(pageId)
+      : '${_basesOf(pageId)}/$_slotMark'
+            '${sha256.convert(utf8.encode(key)).toString().substring(0, 12)}';
+
+  /// What the name of another folder's bases' folder starts with, never
+  /// a base's.
+  static const _slotMark = 'folder-';
+
+  /// The folder [source]'s base [base] is read from (S116), so its files'
+  /// imports are the base's: its files as git has them, written as
+  /// `reviews/bases/<page>/<base>` in the server's data directory, another
+  /// folder's than the one the chat started in under its own ([_baseSlotOf]),
+  /// the first time it's needed ([ReviewGit.exportTo]), the folders of its
+  /// other bases removed then: all but the folder's base as it is at that
   /// moment, whichever [base] the read carried in, and those a read is
   /// under way in, each of which goes once its last read ends
   /// ([_leftBase]). For each of [paths], what its language's server
   /// reads in its folder or one above it that git keeps none of
-  /// ([Language.untracked]) is taken from [row]'s head's folder when
+  /// ([Language.untracked]) is taken from [source]'s head's folder when
   /// there, as its language moves it. Nothing is written in the review's
   /// repository. One review's at a time. Its read is under way until its
   /// reader calls [_leftBase].
@@ -1469,29 +2123,30 @@ final class ReviewService {
   /// Throws [ReviewGitException] when git can't write it.
   Future<String> _baseFolder(
     int pageId,
-    Review row,
+    _Source source,
     String base,
     List<String> paths,
   ) => _inBase(pageId, () async {
-    final bases = _basesOf(pageId);
+    final bases = _baseSlotOf(pageId, source.key);
     final folder = '$bases/$base';
     if (!await Directory(folder).exists()) {
       final part = Directory('$folder.part');
       if (await part.exists()) await part.delete(recursive: true);
-      await _git.exportTo(row.folder, base, part.path);
+      await _git.exportTo(source.folder, base, part.path);
       await part.rename(folder);
-      // The review's base now stays, never the one an older read carried
+      // The folder's base now stays, never the one an older read carried
       // in, and so does a folder a read is under way in.
-      final now = _rows[pageId]?.base;
+      final now = _sourceNow(pageId, source.key)?.base;
       await for (final other in Directory(bases).list()) {
         if (other.path != folder &&
             other.path != '$bases/$now' &&
+            !other.path.substring(bases.length + 1).startsWith(_slotMark) &&
             !_baseReads.containsKey(other.path)) {
           await other.delete(recursive: true);
         }
       }
     }
-    final head = row.worktree ?? row.folder;
+    final head = source.root;
     for (final path in paths) {
       final language = _decisions.languages.of(path);
       if (language == null) continue;
@@ -1524,10 +2179,10 @@ final class ReviewService {
     return folder;
   });
 
-  /// A read in review [pageId]'s base [folder], given by [_baseFolder],
-  /// ended: once none is under way in a folder no longer its base's, it
-  /// goes.
-  void _leftBase(int pageId, String folder) {
+  /// A read in review [pageId]'s folder [key]'s base [folder], given by
+  /// [_baseFolder], ended: once none is under way in a folder no longer its
+  /// base's, it goes.
+  void _leftBase(int pageId, String key, String folder) {
     final left = (_baseReads[folder] ?? 1) - 1;
     if (left > 0) {
       _baseReads[folder] = left;
@@ -1536,9 +2191,9 @@ final class ReviewService {
     _baseReads.remove(folder);
     unawaited(
       _inBase(pageId, () async {
-        final now = _rows[pageId]?.base;
+        final now = _sourceNow(pageId, key)?.base;
         if (_baseReads.containsKey(folder) ||
-            folder == '${_basesOf(pageId)}/$now') {
+            folder == '${_baseSlotOf(pageId, key)}/$now') {
           return;
         }
         final gone = Directory(folder);
@@ -1702,18 +2357,201 @@ final class ReviewService {
   /// Review [pageId] as last read, read now when it wasn't since the
   /// server started.
   Future<_ReadReview> _readOf(int pageId) async =>
-      _read[pageId] ??= await _compute(_rows[pageId]!);
+      _read[pageId] ??= await _compute(pageId);
 
-  /// [row]'s review read from git: its files and their changes, each line
-  /// with the commit that wrote or removed it, and its commits.
+  /// What review [pageId] reads now, folder by folder ([_Source]): a PR's
+  /// clone, from its row; a chat's work's folders, the one it started in
+  /// first (S130), each keyed by its path from there. With none left, the
+  /// one it started in, as its row mirrors it ([_readFolders]), not shown,
+  /// where its code is read.
+  List<_Source> _sourcesOf(int pageId) {
+    final row = _rows[pageId]!;
+    if (row.source == ReviewSource.pr) {
+      return [
+        _Source(
+          key: '',
+          folder: row.folder,
+          worktree: row.worktree,
+          branch: row.branch,
+          baseBranch: row.baseBranch,
+          base: row.base,
+          head: row.head,
+          seenHead: row.seenHead,
+          started: true,
+        ),
+      ];
+    }
+    final folders = _folders[pageId] ?? const <ReviewFolder>[];
+    if (folders.isEmpty) {
+      return [
+        _Source(
+          key: '',
+          folder: row.folder,
+          branch: row.branch,
+          baseBranch: row.baseBranch,
+          base: row.base,
+          head: row.head,
+          seenHead: row.seenHead,
+          started: true,
+          shown: false,
+        ),
+      ];
+    }
+    return [
+      for (final folder in folders)
+        _Source(
+          key: _keyOf(row.folder, folder.folder),
+          folder: folder.folder,
+          branch: folder.branch,
+          baseBranch: folder.baseBranch,
+          base: folder.base,
+          head: folder.head,
+          uncommitted: folder.uncommitted,
+          seenHead: folder.seenHead,
+          started: folder.folder == row.folder,
+        ),
+    ];
+  }
+
+  /// Review [pageId]'s folder now whose key is [key]; null for none.
+  _Source? _sourceNow(int pageId, String key) {
+    if (_rows[pageId] == null) return null;
+    return _sourcesOf(pageId).where((source) => source.key == key).firstOrNull;
+  }
+
+  /// The folder of review [pageId] [path] is in, a path carrying its
+  /// folder ([ReviewFile.path]), with its path there; the longest key
+  /// that starts it, else the folder the chat started in. Null for none.
+  ({_Source source, String local})? _sourceFor(int pageId, String path) {
+    _Source? found;
+    for (final source in _sourcesOf(pageId)) {
+      final fits = source.key.isEmpty || path.startsWith('${source.key}/');
+      if (fits && (found == null || source.key.length > found.key.length)) {
+        found = source;
+      }
+    }
+    if (found == null) return null;
+    return (
+      source: found,
+      local: found.key.isEmpty ? path : path.substring(found.key.length + 1),
+    );
+  }
+
+  /// [folder]'s path from [anchor], the folder the chat started in, as
+  /// `../herdr-optimizer`, `.claude/worktrees/x`, or empty for itself.
+  static String _keyOf(String anchor, String folder) {
+    if (folder == anchor) return '';
+    final from = anchor.split('/').where((part) => part.isNotEmpty).toList();
+    final to = folder.split('/').where((part) => part.isNotEmpty).toList();
+    var same = 0;
+    while (same < from.length && same < to.length && from[same] == to[same]) {
+      same++;
+    }
+    return [
+      for (var up = same; up < from.length; up++) '..',
+      ...to.skip(same),
+    ].join('/');
+  }
+
+  /// Review [pageId] read from git, folder by folder ([_computeIn]): its
+  /// files and their changes, each line with the commit that wrote or
+  /// removed it, and its commits; a chat's work's folders each a group,
+  /// its files' paths carrying their folder's key.
   ///
   /// Throws [AgentException] `invalid` when git can't read it.
-  Future<_ReadReview> _compute(Review row) async {
-    final folder = row.folder;
+  Future<_ReadReview> _compute(int pageId) async {
+    final row = _rows[pageId]!;
+    final sources = [
+      for (final source in _sourcesOf(pageId))
+        if (source.shown) source,
+    ];
+    final files = <ReviewFile>[];
+    final commits = <ReviewCommit>[];
+    final pathOf = <String, String>{};
+    final childOf = <String, Map<String, String>>{};
+    for (final source in sources) {
+      final read = await _computeIn(pageId, row, source);
+      files.addAll(read.files);
+      commits.addAll(read.commits);
+      pathOf.addAll(read.pathOf);
+      childOf[source.key] = read.childOf;
+    }
+    final first = sources.firstOrNull;
+    return _ReadReview(
+      view: ReviewView(
+        pageId: row.pageId,
+        source: row.source,
+        url: row.url,
+        title: row.title,
+        branch: first?.branch ?? row.branch,
+        baseBranch: first?.baseBranch ?? row.baseBranch,
+        base: first?.base ?? row.base,
+        head: first?.at ?? row.head,
+        files: files,
+        commits: commits,
+        folders: [
+          for (final source in sources)
+            ReviewFolderView(
+              key: source.key,
+              path: source.folder,
+              name: _nameOf(source.folder),
+              branch: source.branch,
+              baseBranch: source.baseBranch,
+              base: source.base,
+              head: source.head,
+              uncommitted: source.uncommitted,
+              started: source.started,
+            ),
+        ],
+      ),
+      pathOf: pathOf,
+      childOf: childOf,
+      sources: sources,
+    );
+  }
+
+  /// [source]'s part of review [pageId], [row]: its files and their
+  /// changes, each line with the commit that wrote or removed it, and its
+  /// commits, what isn't committed last as its own (S130), each keyed by
+  /// [source]'s key. A chat's work leaves out the files another chat's
+  /// tools wrote there ([_leftOutIn]), and then the commits that wrote
+  /// nothing else.
+  Future<
+    ({
+      List<ReviewFile> files,
+      List<ReviewCommit> commits,
+      Map<String, String> pathOf,
+      Map<String, String> childOf,
+    })
+  >
+  _computeIn(int pageId, Review row, _Source source) async {
+    final folder = source.folder;
     final List<DiffFile> files;
     final List<GitCommit> commits;
+    final Set<String> leftOut;
     try {
-      files = await _git.diff(folder, row.base, row.head);
+      leftOut = row.source == ReviewSource.pr
+          ? const <String>{}
+          : _leftOut[pageId]?[folder] ??
+                await _leftOutIn(
+                  _pages._rows[pageId]!.chatId,
+                  (await _decisions.withSession(
+                    (session) =>
+                        Chat.db.findById(session, _pages._rows[pageId]!.chatId),
+                  ))?.projectId,
+                  folder,
+                  source.base,
+                  await _decisions.chatWork?.call(
+                        _pages._rows[pageId]!.chatId,
+                      ) ??
+                      ChatWork.none(),
+                );
+      files = [
+        for (final file in await _git.diff(folder, source.base, source.at))
+          if (!leftOut.contains(file.path) &&
+              (file.from == null || !leftOut.contains(file.from)))
+            file,
+      ];
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
       // commits the base took.
@@ -1723,8 +2561,20 @@ final class ReviewService {
             commit.sha: commit,
       };
       commits = [
-        for (final commit in await _git.commits(folder, row.base, row.head))
+        for (final commit in await _git.commits(
+          folder,
+          source.base,
+          source.head,
+        ))
           told[commit.sha] ?? commit,
+        if (source.uncommitted case final uncommitted?)
+          (
+            sha: uncommitted,
+            parents: [source.head],
+            author: '',
+            at: _decisions._now().toUtc(),
+            subject: 'Not committed',
+          ),
       ];
     } on ReviewGitException catch (error) {
       throw DecisionService._invalid('the review can\'t be read: $error');
@@ -1737,7 +2587,7 @@ final class ReviewService {
         childOf.putIfAbsent(parent, () => commit.sha);
       }
     }
-    final range = '${row.base}..${row.head}';
+    final range = source.range;
     final blamed = <_Blamed>[];
     for (var start = 0; start < files.length; start += _blamesAtOnce) {
       blamed.addAll(
@@ -1750,13 +2600,24 @@ final class ReviewService {
     final reviewFiles = <ReviewFile>[];
     final pathOf = <String, String>{};
     for (final (index, file) in files.indexed) {
+      final path = source.pathOf(file.path);
+      // Its id from the path carrying its folder: the same change in two
+      // folders is two.
       final ids = changeIdsOf(
-        file,
+        DiffFile(
+          status: file.status,
+          path: path,
+          from: file.from == null ? null : source.pathOf(file.from!),
+          oldBlob: file.oldBlob,
+          newBlob: file.newBlob,
+          binary: file.binary,
+          hunks: file.hunks,
+        ),
         lines: hasAlikeChanges(file)
             ? _linesIn(
                 await _git.show(
                       folder,
-                      file.status == 'D' ? row.base : row.head,
+                      file.status == 'D' ? source.base : source.at,
                       file.path,
                     ) ??
                     '',
@@ -1810,39 +2671,47 @@ final class ReviewService {
         );
       }
       for (final change in changes) {
-        pathOf[change.id] = file.path;
+        pathOf[change.id] = path;
       }
+      final uncommitted = source.uncommitted;
       reviewFiles.add(
         ReviewFile(
-          path: file.path,
+          path: path,
+          folder: source.key,
+          folderPath: file.path,
+          uncommitted:
+              uncommitted != null &&
+              changes.any((change) => change.commits.contains(uncommitted)),
           status: switch (file.status) {
             'A' || 'C' => ReviewFileStatus.added,
             'D' => ReviewFileStatus.removed,
             'R' => ReviewFileStatus.renamed,
             _ => ReviewFileStatus.changed,
           },
-          from: file.status == 'R' ? file.from : null,
+          from: file.status == 'R' ? source.pathOf(file.from!) : null,
           generated: isGenerated(file.path),
           binary: file.binary,
           changes: changes,
         ),
       );
     }
-    return _ReadReview(
-      view: ReviewView(
-        pageId: row.pageId,
-        source: row.source,
-        url: row.url,
-        title: row.title,
-        branch: row.branch,
-        baseBranch: row.baseBranch,
-        base: row.base,
-        head: row.head,
-        files: reviewFiles,
-        commits: [
-          for (final commit in commits)
+    return (
+      files: reviewFiles,
+      // Where another chat's files are left out, so are the commits that
+      // wrote nothing of this one's.
+      commits: [
+        for (final commit in commits)
+          if (leftOut.isEmpty ||
+              reviewFiles.any(
+                (file) => file.changes.any(
+                  (change) => change.commits.contains(commit.sha),
+                ),
+              ))
             ReviewCommit(
               sha: commit.sha,
+              key: source.commitKey(commit.sha),
+              folder: source.key,
+              uncommitted: commit.sha == source.uncommitted,
               subject: commit.subject,
               author: commit.author,
               at: commit.at,
@@ -1859,8 +2728,7 @@ final class ReviewService {
                     if (change.commits.contains(commit.sha)) change.id,
               ],
             ),
-        ],
-      ),
+      ],
       pathOf: pathOf,
       childOf: childOf,
     );
@@ -1917,9 +2785,9 @@ final class ReviewService {
 
   /// Review [pageId]'s state now: your marks on its changes at its head,
   /// the commits since your review, its notes whose lines changed since
-  /// their commits, and each file's and commit's group.
+  /// their commits, and each file's and commit's group; a chat's work's
+  /// per folder (S130), its commits by their keys.
   Future<ReviewState> _stateOf(int pageId) async {
-    final row = _rows[pageId]!;
     final read = _read[pageId]!;
     final page = _pages._rows[pageId]!;
     final kept = await _decisions.withSession(
@@ -1937,23 +2805,33 @@ final class ReviewService {
       for (final note in notes)
         if (unread.contains(note.id) && _agentSaidLast(thread, note.id)) note,
     ];
-    final commits = [for (final commit in read.view.commits) commit.sha];
     final waitingOn = {
-      for (final note in waiting)
-        ...await _commitsOfNote(pageId, row, read, note, commits.toSet()),
+      for (final note in waiting) ...await _commitsOfNote(pageId, read, note),
     };
-    final since = row.seenHead == null
-        ? const <String>[]
-        : await _git.notIn(row.folder, row.seenHead!, commits);
+    final since = <String>[];
+    for (final source in read.sources) {
+      final seen = _sourceNow(pageId, source.key)?.seenHead;
+      if (seen == null) continue;
+      final shas = [
+        for (final commit in read.view.commits)
+          if (commit.folder == source.key) commit.sha,
+      ];
+      for (final sha in await _git.notIn(source.folder, seen, shas)) {
+        since.add(source.commitKey(sha));
+      }
+    }
     ReviewGroup groupOf(List<String> changes, bool waits) => waits
         ? ReviewGroup.waitingOnYou
         : changes.any((change) => !marked.contains(change))
         ? ReviewGroup.toReview
         : ReviewGroup.reviewed;
+    final first = read.sources.firstOrNull;
     return ReviewState(
       pageId: pageId,
-      head: row.head,
-      seenHead: row.seenHead,
+      head: first?.at ?? _rows[pageId]!.head,
+      seenHead: first == null
+          ? _rows[pageId]!.seenHead
+          : _sourceNow(pageId, first.key)?.seenHead,
       marked: [
         for (final file in read.view.files)
           for (final change in file.changes)
@@ -1978,13 +2856,28 @@ final class ReviewService {
       commits: [
         for (final commit in read.view.commits)
           ReviewRow(
-            key: commit.sha,
-            group: groupOf(commit.changes, waitingOn.contains(commit.sha)),
+            key: commit.key ?? commit.sha,
+            group: groupOf(
+              commit.changes,
+              waitingOn.contains(commit.key ?? commit.sha),
+            ),
             changes: commit.changes.length,
             marked: commit.changes.where(marked.contains).length,
           ),
       ],
-      changed: await _changedIn(pageId, row, notes),
+      changed: await _changedIn(pageId, notes),
+    );
+  }
+
+  /// Whether a note of review [pageId]'s holds its agent's answer you
+  /// haven't read (S130), its lines in the review now or not: its row in
+  /// Code's Work waits on you while one does.
+  Future<bool> _answerUnread(int pageId) async {
+    final page = _pages._rows[pageId]!;
+    final thread = await _pages._threadOf(page);
+    final unread = PageService._unreadIn(thread, page).toSet();
+    return _notesIn(thread).any(
+      (note) => unread.contains(note.id) && _agentSaidLast(thread, note.id),
     );
   }
 
@@ -2015,22 +2908,32 @@ final class ReviewService {
     ];
   }
 
-  /// The commits of [shas], review [pageId]'s, that [note] is on: those
-  /// that wrote its lines, as they were at its commit, by blame over the
-  /// review's commits to it; for a note at the base, on lines the review
-  /// removed, the commits that removed them ([_compute]). A note at an
-  /// older base, which the base holds since it moved, is on lines the
-  /// review removed too: the commits that removed them are found from its
-  /// own commit, by blame in reverse from it to the head (L147).
+  /// The commits of review [pageId], as [read], that [note] is on, by
+  /// their keys: those of its folder that wrote its lines, as they were at
+  /// its commit, by blame over its folder's commits to it; for a note at
+  /// its folder's base, on lines the review removed, the commits that
+  /// removed them ([_compute]). A note at an older base, which the base
+  /// holds since it moved, is on lines the review removed too: the commits
+  /// that removed them are found from its own commit, by blame in reverse
+  /// from it to the head (L147).
   Future<Set<String>> _commitsOfNote(
     int pageId,
-    Review row,
     _ReadReview read,
     _LinesNote note,
-    Set<String> shas,
   ) async {
-    if (note.address == row.base) {
-      return {
+    final found = _sourceFor(pageId, note.file);
+    if (found == null) return const {};
+    final (:source, :local) = found;
+    final shas = {
+      for (final commit in read.view.commits)
+        if (commit.folder == source.key) commit.sha,
+    };
+    final childOf = read.childOf[source.key] ?? const <String, String>{};
+    Set<String> keyed(Iterable<String> found) => {
+      for (final sha in found) source.commitKey(sha),
+    };
+    if (note.address == source.base) {
+      return keyed({
         for (final file in read.view.files)
           if ((file.from ?? file.path) == note.file &&
               file.status != ReviewFileStatus.added)
@@ -2040,45 +2943,48 @@ final class ReviewService {
                     line.oldLine! >= note.first &&
                     line.oldLine! <= note.last)
                   ?line.commit,
-      };
+      });
     }
     final known = _noteCommits[pageId] ??= {};
-    if (await _atOlderBase(pageId, row, note)) {
-      return known['${note.id}@${row.base}:${note.address}..${row.head}'] ??= {
-        for (final last in (await _git.blame(
-          row.folder,
-          '${note.address}..${row.head}',
-          note.file,
-          reverse: true,
+    if (await _atOlderBase(pageId, source, note)) {
+      return keyed(
+        known['${note.id}@${source.key}:${source.base}:${note.address}..'
+            '${source.at}'] ??= {
+          for (final last in (await _git.blame(
+            source.folder,
+            '${note.address}..${source.at}',
+            local,
+            reverse: true,
+            lines: (first: note.first, last: note.last),
+          )).values)
+            if (childOf[last] case final child? when shas.contains(child))
+              child,
+        },
+      );
+    }
+    return keyed(
+      known['${note.id}@${source.key}:${source.base}..${note.address}'] ??= {
+        for (final sha in (await _git.blame(
+          source.folder,
+          '${source.base}..${note.address}',
+          local,
           lines: (first: note.first, last: note.last),
         )).values)
-          if (read.childOf[last] case final child? when shas.contains(child))
-            child,
-      };
-    }
-    return known['${note.id}@${row.base}..${note.address}'] ??= {
-      for (final sha in (await _git.blame(
-        row.folder,
-        '${row.base}..${note.address}',
-        note.file,
-        lines: (first: note.first, last: note.last),
-      )).values)
-        if (shas.contains(sha)) sha,
-    };
+          if (shas.contains(sha)) sha,
+      },
+    );
   }
 
-  /// Whether [note] was written at an older base of review [pageId], [row]:
-  /// a commit before the base, which the base holds since it moved past it,
-  /// as main taking the review's first commits moves it. Such a note is on
-  /// lines at the base's side, as one at the base itself is (L147).
-  Future<bool> _atOlderBase(int pageId, Review row, _LinesNote note) async {
-    if (note.address == row.base) return false;
+  /// Whether [note] was written at an older base of [source], review
+  /// [pageId]'s: a commit before its base, which the base holds since it
+  /// moved past it, as main taking the review's first commits moves it.
+  /// Such a note is on lines at the base's side, as one at the base itself
+  /// is (L147).
+  Future<bool> _atOlderBase(int pageId, _Source source, _LinesNote note) async {
+    if (note.address == source.base) return false;
     final known = _olderBases[pageId] ??= {};
-    return known['${note.address}@${row.base}'] ??= (await _git.notIn(
-      row.folder,
-      row.base,
-      [note.address],
-    )).isEmpty;
+    return known['${source.key}:${note.address}@${source.base}'] ??=
+        (await _git.notIn(source.folder, source.base, [note.address])).isEmpty;
   }
 
   /// Whether the last word in [note]'s thread, its note, your writes and
@@ -2097,24 +3003,27 @@ final class ReviewService {
     return last == 'reply';
   }
 
-  /// The ids of [notes] whose lines [row]'s head changed since the commit
-  /// each was written on: a change of the diff from it to the head, of the
-  /// note's file, touches them, its removal or a move too. A note written
-  /// on the head, or on the base, whose lines don't move, has none. One at
-  /// an older base, on the base's side as one at the base is, has its lines
-  /// changed only where the base changed them since its commit (L147).
-  Future<List<String>> _changedIn(
-    int pageId,
-    Review row,
-    List<_LinesNote> notes,
-  ) async {
+  /// The ids of [notes] whose lines their folder's head, or what isn't
+  /// committed there, changed since the commit each was written on: a
+  /// change of the diff from it to there, of the note's file, touches them,
+  /// its removal or a move too. A note written there, or on its folder's
+  /// base, whose lines don't move, has none. One at an older base, on the
+  /// base's side as one at the base is, has its lines changed only where
+  /// the base changed them since its commit (L147).
+  Future<List<String>> _changedIn(int pageId, List<_LinesNote> notes) async {
     final known = _changedSince[pageId] ??= {};
     final changed = <String>[];
     for (final note in notes) {
-      if (note.address == row.head || note.address == row.base) continue;
-      final to = await _atOlderBase(pageId, row, note) ? row.base : row.head;
-      final touched = known['${note.id}@$to'] ??= await _touches(
-        row,
+      final found = _sourceFor(pageId, note.file);
+      if (found == null) continue;
+      final (:source, :local) = found;
+      if (note.address == source.at || note.address == source.base) continue;
+      final to = await _atOlderBase(pageId, source, note)
+          ? source.base
+          : source.at;
+      final touched = known['${note.id}@${source.key}:$to'] ??= await _touches(
+        source,
+        local,
         note,
         to,
       );
@@ -2123,20 +3032,26 @@ final class ReviewService {
     return changed;
   }
 
-  /// Whether the diff from [note]'s commit to [to], [row]'s head or its
-  /// base, touches its lines; true for one git can't read.
-  Future<bool> _touches(Review row, _LinesNote note, String to) async {
+  /// Whether the diff from [note]'s commit to [to], in [source]'s folder,
+  /// touches its lines of [file], its path there; true for one git can't
+  /// read.
+  Future<bool> _touches(
+    _Source source,
+    String file,
+    _LinesNote note,
+    String to,
+  ) async {
     try {
       final files = await _git.diff(
-        row.folder,
+        source.folder,
         note.address,
         to,
-        paths: [note.file],
+        paths: [file],
         context: 0,
       );
-      for (final file in files) {
-        if (file.status == 'D' || file.path != note.file) return true;
-        for (final hunk in file.hunks) {
+      for (final diffed in files) {
+        if (diffed.status == 'D' || diffed.path != file) return true;
+        for (final hunk in diffed.hunks) {
           final touches = hunk.oldCount == 0
               ? hunk.oldStart >= note.first && hunk.oldStart < note.last
               : hunk.oldStart <= note.last &&
@@ -2268,8 +3183,8 @@ final class ReviewService {
     () async {
       final number = pull.address.number;
       try {
-        await _git.init(folder);
-        await _git.fetch(folder, pull.cloneUrl, [
+        await _clone.init(folder);
+        await _clone.fetch(folder, pull.cloneUrl, [
           '+refs/pull/$number/head:refs/ruddr/pull/$number/head',
           '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
         ], gh: _decisions.github?.gh ?? 'gh');
@@ -2406,6 +3321,7 @@ final class _ReadReview {
     required this.view,
     required this.pathOf,
     required this.childOf,
+    required this.sources,
   });
 
   final ReviewView view;
@@ -2413,9 +3329,87 @@ final class _ReadReview {
   /// Each change's file, by the change's id.
   final Map<String, String> pathOf;
 
-  /// The review's first commit after each of its commits' parents: the one
-  /// that removed a line, after the last commit the line was in.
-  final Map<String, String> childOf;
+  /// Each folder's first commit after each of its commits' parents, by its
+  /// key: the one that removed a line, after the last commit the line was
+  /// in.
+  final Map<String, Map<String, String>> childOf;
+
+  /// The folders it was read in, as they were then.
+  final List<_Source> sources;
+}
+
+/// What a read of a chat's work's folders took of it (S130): the tops of
+/// the folders it worked in, those of its repository it follows, and its
+/// tools' last write.
+final class _WorkRead {
+  final tops = <String>{};
+  final followed = <String>{};
+  DateTime? wroteAt;
+
+  /// The folder the chat started in as read, its own or not; null when
+  /// it's on no branch, or in no repository.
+  ReviewFolder? anchor;
+}
+
+/// A folder a review reads (S130): one of a chat's work's, or a PR's
+/// clone, as it was at a read.
+final class _Source {
+  const _Source({
+    required this.key,
+    required this.folder,
+    required this.branch,
+    required this.baseBranch,
+    required this.base,
+    required this.head,
+    this.worktree,
+    this.uncommitted,
+    this.seenHead,
+    this.started = false,
+    this.shown = true,
+  });
+
+  /// What its files' paths start with ([ReviewFolderView.key]).
+  final String key;
+
+  /// Where git reads it: a chat's folder, or a PR's clone.
+  final String folder;
+
+  /// A PR's worktree at its head.
+  final String? worktree;
+
+  final String branch;
+  final String baseBranch;
+  final String base;
+
+  /// The commit its branch is at.
+  final String head;
+
+  /// What isn't committed in it, over [head]; null for nothing.
+  final String? uncommitted;
+
+  final String? seenHead;
+
+  /// Whether the chat started in it.
+  final bool started;
+
+  /// Whether the review shows it: the folder the chat started in, with
+  /// none left, is read for its code alone.
+  final bool shown;
+
+  /// What its changes run to.
+  String get at => uncommitted ?? head;
+
+  /// The folder of its head its language servers serve.
+  String get root => worktree ?? folder;
+
+  /// What its changes run over.
+  String get range => '$base..$at';
+
+  /// [local], a path in it, as the review names it.
+  String pathOf(String local) => key.isEmpty ? local : '$key/$local';
+
+  /// The key of its commit [sha] in the review's state.
+  String commitKey(String sha) => key.isEmpty ? sha : '$key@$sha';
 }
 
 /// A review's code as read at [range], its base and head (S116): its
@@ -2441,16 +3435,20 @@ final class _CodeRead {
 /// PR's worktree or the chat's folder, and its base's, written for it.
 typedef _Folders = ({String head, String base});
 
-/// How a review's head is followed: a branch's ref and its base branch's,
-/// or a PR's reads, and whether a read waits to run.
+/// How a review's head is followed: a chat's work's folders' refs and
+/// indexes, or a PR's reads, and whether a read waits to run.
 final class _HeadFollow {
-  final refs = <RefFollow>[];
+  /// A chat's work's folders' refs and indexes (S130), by the folder.
+  final byFolder = <String, List<RefFollow>>{};
   Timer? timer;
   var queued = false;
 
+  /// Stops its refs, those of the folders it follows as it's called: one
+  /// starting meanwhile stops its own, its review no longer followed
+  /// ([ReviewService._followFolders]).
   Future<void> stop() async {
     timer?.cancel();
-    for (final ref in refs) {
+    for (final ref in [for (final refs in byFolder.values) ...refs]) {
       await ref.stop();
     }
   }

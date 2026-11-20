@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:serverpod/serverpod.dart' show Column;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
@@ -21,6 +22,7 @@ import '../team/member_asks.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
+import '../transcripts/chat_work.dart';
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
@@ -29,6 +31,7 @@ import 'thread_file.dart';
 
 part 'pages.dart';
 part 'reviews.dart';
+part 'work.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
 /// agents' CLI and reads it back, and the app follows them and reads their
@@ -81,6 +84,7 @@ final class DecisionService {
     this.environment,
     this.github,
     this.languages = Languages.none,
+    this.folderWatch,
     Duration? hold,
     Duration? grace,
     Duration? mainEvery,
@@ -101,6 +105,12 @@ final class DecisionService {
 
   /// Who calls, from the token a call of the CLI carries (§20).
   final TeamService team;
+
+  /// A chat's work, as its transcripts tell it (S130;
+  /// TranscriptService.work): what a chat's review reads its folders
+  /// from. Set once the transcripts are; without it, a chat's work is
+  /// the folder it started in alone.
+  Future<ChatWork> Function(int chatId)? chatWork;
 
   /// The agents your notes and answers are typed into when no watch waits
   /// for them, and whose chats are told their decisions' and pages' news
@@ -165,6 +175,11 @@ final class DecisionService {
   /// The languages a review's code is read in, each by its server (S116);
   /// with none, a review has no tokens, symbols, definitions or hovers.
   final Languages languages;
+
+  /// What the reviews' follows watch a folder with, an index's or a ref's
+  /// (S130; [RefFollow]): [Directory.watch] unless given, as by a test
+  /// that holds a watch's end.
+  final FolderWatch? folderWatch;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -276,15 +291,16 @@ final class DecisionService {
   Future<void> start() async {
     try {
       // One read for the decisions, their pages and the reviews.
-      final (rows, pageRows, reviewRows) = await withSession(
+      final (rows, pageRows, reviewRows, folderRows) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
           await Page.db.find(session, orderBy: (t) => t.id),
           await Review.db.find(session, orderBy: (t) => t.id),
+          await ReviewFolder.db.find(session, orderBy: (t) => t.id),
         ),
       );
       // A review's page is titled by its review's row (S115).
-      reviews._take(reviewRows);
+      reviews._take(reviewRows, folderRows);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
       await pages._start(pageRows);

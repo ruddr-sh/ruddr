@@ -73,11 +73,15 @@ void main() {
                   (item) => item.pageEntry?.kind == PageEntryKind.commit,
                 ),
               );
+              // Its add may show first as not committed (S130), its index
+              // followed: the head read last is the commit's.
               await until(
                 () =>
                     toldLine() &&
                     reviewTold.any(
-                      (event) => event.kind == ReviewEventKind.head,
+                      (event) =>
+                          event.kind == ReviewEventKind.head &&
+                          event.view!.head == fix,
                     ),
               );
               chat = await world.streams.page(first.chatId);
@@ -139,7 +143,7 @@ void main() {
             test(
               'then the app reading the review is told it read again at its new head, its commits both.',
               () {
-                final head = reviewTold.singleWhere(
+                final head = reviewTold.lastWhere(
                   (event) => event.kind == ReviewEventKind.head,
                 );
 

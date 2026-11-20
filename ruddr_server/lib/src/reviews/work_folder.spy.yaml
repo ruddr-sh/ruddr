@@ -1,0 +1,8 @@
+### A folder of a row of a project's work (S130), as its row names it.
+class: WorkFolder
+fields:
+  ### Its own name, as `herdr-optimizer`, and its branch.
+  name: String
+  branch: String
+  ### Whether it holds changes not committed yet.
+  uncommitted: bool

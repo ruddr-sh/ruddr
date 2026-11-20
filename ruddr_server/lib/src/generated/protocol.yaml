@@ -114,6 +114,7 @@ projects:
 reviews:
   - open:
   - openFor:
+  - work:
   - get:
   - mark:
   - markFile:

@@ -18,7 +18,9 @@ import '../reviews/review_source.dart' as _ip9be2jv;
 /// page, a page of the review kind: what it reads and where, the commits
 /// its changes run between, and the head you last looked at. Its files,
 /// commits and changes are read from git each time its head moves, never
-/// kept; its marks are its `review_mark` rows.
+/// kept; its marks are its `review_mark` rows. A chat's work reads its
+/// folders, its `review_folder` rows (S130), from the first of which
+/// this row's branch, base and heads were taken.
 abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Review._({
     this.id,
@@ -33,6 +35,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.base,
     required this.head,
     this.seenHead,
+    this.askedAt,
+    this.openedAt,
   });
 
   factory Review({
@@ -48,6 +52,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String base,
     required String head,
     String? seenHead,
+    DateTime? askedAt,
+    DateTime? openedAt,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -66,6 +72,12 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       base: jsonSerialization['base'] as String,
       head: jsonSerialization['head'] as String,
       seenHead: jsonSerialization['seenHead'] as String?,
+      askedAt: jsonSerialization['askedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['askedAt']),
+      openedAt: jsonSerialization['openedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
     );
   }
 
@@ -81,10 +93,11 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   _ip9be2jv.ReviewSource source;
 
-  /// The repository's folder it's read in: for a chat's branch, the
-  /// folder of the chat that opened it, where nothing is written; for a
-  /// PR, the server's clone of its repository, `reviews/<host>/<owner>/
-  /// <repository>` in the data directory.
+  /// The repository's folder it's read in: for a chat's work, the top
+  /// of the folder the chat started in, which its folders' paths run
+  /// from (S130), where nothing is written; for a PR, the server's
+  /// clone of its repository, `reviews/<host>/<owner>/<repository>` in
+  /// the data directory.
   String folder;
 
   /// The branch it follows: the chat's, or the PR's head branch.
@@ -114,6 +127,14 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// while nothing is since your review.
   String? seenHead;
 
+  /// When its agent last asked you to look at it, with `ruddr review
+  /// open` (S130); null for never.
+  DateTime? askedAt;
+
+  /// When you last opened it (`reviews.get`), or had it open as its
+  /// agent asked (S130); null for never.
+  DateTime? openedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -133,6 +154,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? base,
     String? head,
     String? seenHead,
+    DateTime? askedAt = const _is.$UndefinedDateTime(),
+    DateTime? openedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -150,6 +173,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'base': base,
       'head': head,
       if (seenHead != null) 'seenHead': seenHead,
+      if (askedAt != null) 'askedAt': askedAt?.toJson(),
+      if (openedAt != null) 'openedAt': openedAt?.toJson(),
     };
   }
 
@@ -202,6 +227,8 @@ class _ReviewImpl extends Review {
     required String base,
     required String head,
     String? seenHead,
+    DateTime? askedAt,
+    DateTime? openedAt,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -215,6 +242,8 @@ class _ReviewImpl extends Review {
          base: base,
          head: head,
          seenHead: seenHead,
+         askedAt: askedAt,
+         openedAt: openedAt,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -234,6 +263,8 @@ class _ReviewImpl extends Review {
     String? base,
     String? head,
     Object? seenHead = _Undefined,
+    DateTime? askedAt = const _is.$UndefinedDateTime(),
+    DateTime? openedAt = const _is.$UndefinedDateTime(),
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -248,6 +279,8 @@ class _ReviewImpl extends Review {
       base: base ?? this.base,
       head: head ?? this.head,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      askedAt: askedAt is _is.UndefinedSentinel ? this.askedAt : askedAt,
+      openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
     );
   }
 }
@@ -311,6 +344,18 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     table.seenHead,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> askedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.askedAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> openedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.openedAt,
+        value,
+      );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -361,6 +406,14 @@ class ReviewTable extends _is.Table<int?> {
       'seenHead',
       this,
     );
+    askedAt = _is.ColumnDateTime(
+      'askedAt',
+      this,
+    );
+    openedAt = _is.ColumnDateTime(
+      'openedAt',
+      this,
+    );
   }
 
   late final ReviewUpdateTable updateTable;
@@ -370,10 +423,11 @@ class ReviewTable extends _is.Table<int?> {
 
   late final _is.ColumnEnum<_ip9be2jv.ReviewSource> source;
 
-  /// The repository's folder it's read in: for a chat's branch, the
-  /// folder of the chat that opened it, where nothing is written; for a
-  /// PR, the server's clone of its repository, `reviews/<host>/<owner>/
-  /// <repository>` in the data directory.
+  /// The repository's folder it's read in: for a chat's work, the top
+  /// of the folder the chat started in, which its folders' paths run
+  /// from (S130), where nothing is written; for a PR, the server's
+  /// clone of its repository, `reviews/<host>/<owner>/<repository>` in
+  /// the data directory.
   late final _is.ColumnString folder;
 
   /// The branch it follows: the chat's, or the PR's head branch.
@@ -403,6 +457,14 @@ class ReviewTable extends _is.Table<int?> {
   /// while nothing is since your review.
   late final _is.ColumnString seenHead;
 
+  /// When its agent last asked you to look at it, with `ruddr review
+  /// open` (S130); null for never.
+  late final _is.ColumnDateTime askedAt;
+
+  /// When you last opened it (`reviews.get`), or had it open as its
+  /// agent asked (S130); null for never.
+  late final _is.ColumnDateTime openedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -417,6 +479,8 @@ class ReviewTable extends _is.Table<int?> {
     base,
     head,
     seenHead,
+    askedAt,
+    openedAt,
   ];
 }
 

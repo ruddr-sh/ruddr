@@ -11,9 +11,9 @@ import '../services.dart';
 /// its call carrying its token. Errors are [AgentException]s; a token of no
 /// live chat is `unauthorized`.
 class ReviewsEndpoint extends Endpoint {
-  /// Review, in chat [chatId]'s header: opens the review of its branch
-  /// against its repository's default branch on it, once the branch has a
-  /// commit beyond it, or brings back the one open. Returns its page. An
+  /// Review its work, in chat [chatId]'s menu: opens the review of its
+  /// work on it (S130), every folder holding changes of its own, or brings
+  /// back the one open. Returns its page. An
   /// agent's process is refused (§20, Only the app speaks for you).
   Future<Page> open(Session session, int chatId) async {
     await RuddrServices.ownerVoice.check(session);
@@ -21,10 +21,17 @@ class ReviewsEndpoint extends Endpoint {
   }
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
-  /// or with none of the caller's branch, on the caller's chat. Returns the
-  /// CLI's line, as `review-picker · review`.
+  /// or with none of the caller's work, on the caller's chat, and asks you
+  /// to look at it (S130). Returns the CLI's line, as
+  /// `review-picker · review`.
   Future<String> openFor(Session session, String token, String? url) =>
       RuddrServices.reviews.openFor(token, url);
+
+  /// Project [projectId]'s work, as Code's Work lists it (S130): a
+  /// snapshot of its rows, a chat's work, a team's or a PR's review each,
+  /// then each row as it changes or goes.
+  Stream<WorkEvent> work(Session session, int projectId) =>
+      RuddrServices.reviews.work(projectId);
 
   /// Review [pageId], its page's id: a snapshot of its files, changes and
   /// commits, with its state; then each new head, read again in place, and

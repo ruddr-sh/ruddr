@@ -1,0 +1,9 @@
+### What a project's work's event tells (S130).
+enum: WorkEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - removed
+  - unknown

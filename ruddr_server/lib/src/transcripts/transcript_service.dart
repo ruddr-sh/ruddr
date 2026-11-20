@@ -12,6 +12,7 @@ import '../hc/terminal.dart';
 import 'adapter.dart';
 import 'chat_links.dart';
 import 'chat_map.dart';
+import 'chat_work.dart';
 import 'chat_tail.dart';
 import 'claude_adapter.dart';
 import 'entry.dart';
@@ -75,12 +76,14 @@ final class TranscriptService {
     this.recordedLines,
     this.images,
     ChatLinkReader? links,
+    ChatWorkReader? work,
     MapKeeper? maps,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     void Function(String message)? log,
   }) : _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
        _log = log ?? ((_) {}),
        _links = links ?? ChatLinkReader(),
+       _work = work ?? ChatWorkReader(),
        _keeper = maps ?? MapKeeper();
 
   final HcGateway gateway;
@@ -125,6 +128,10 @@ final class TranscriptService {
   /// What each transcript told of its chat's artifacts and links (S103),
   /// kept where it says; in memory alone without one given.
   final ChatLinkReader _links;
+
+  /// What each transcript told of its chat's work (S130), kept where it
+  /// says; in memory alone without one given.
+  final ChatWorkReader _work;
 
   /// Where each chat's map is kept (S119), across restarts too.
   final MapKeeper _keeper;
@@ -194,7 +201,8 @@ final class TranscriptService {
   }
 
   /// Forgets what this service keeps of [chatIds], whose rows went with
-  /// their chats' (S101; Delete): its rows, and its tails, ended.
+  /// their chats' (S101; Delete): its rows, what their records told of
+  /// links and work, kept or not (S103, S130), and its tails, ended.
   Future<void> forgetChats(Iterable<int> chatIds) async {
     for (final chatId in chatIds) {
       await _pending[chatId];
@@ -206,6 +214,8 @@ final class TranscriptService {
       await _mapping[chatId];
       _maps.remove(chatId);
       await _keeper.forget(chatId);
+      await _links.forget(chatId);
+      await _work.forget(chatId);
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
@@ -226,6 +236,20 @@ final class TranscriptService {
     return _links.read(chatId, chat.agentKind, [
       for (final transcript in transcripts) transcript.path,
     ], removed: row?.removedLinks);
+  }
+
+  /// Chat [chatId]'s work (S130; review.md, Round 3): the files its
+  /// agent's own tools wrote and the folders it worked in, read from all
+  /// its transcripts, what each told kept, across restarts too, and
+  /// only what was added read again. None for a chat this server
+  /// doesn't have.
+  Future<ChatWork> work(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return ChatWork.none();
+    final transcripts = await transcriptsOf(chatId);
+    return _work.read(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ]);
   }
 
   /// The model, effort and permission mode chat [chatId]'s newest

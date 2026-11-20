@@ -3,8 +3,9 @@ enum: ReviewSource
 serialized: byName
 default: unknown
 values:
-  ### A chat's branch against its repository's default branch, read from
-  ### the chat's own folder.
+  ### A chat's work (S130): each folder it worked in holding changes of
+  ### its own, its branch's commits beyond its base and what isn't
+  ### committed yet, read in the folder itself.
   - branch
   ### A pull request on GitHub, by its URL: its head, base and commits
   ### through gh, its code fetched into the server's clone.

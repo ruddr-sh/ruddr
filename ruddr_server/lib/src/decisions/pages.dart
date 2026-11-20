@@ -341,6 +341,12 @@ final class PageService {
   Future<PageEntry> _addCommit(Page row, String sha, String subject) =>
       _addToThread(row, {'kind': 'commit', 'address': sha, 'text': subject});
 
+  /// Adds a folder that joined review [row] (S130) to its thread, its
+  /// name and branch, as `herdr-optimizer · measure-tokens`, its line in
+  /// the chat `Folder <text>`.
+  Future<PageEntry> _addFolder(Page row, String text) =>
+      _addToThread(row, {'kind': 'folder', 'text': text});
+
   /// Moves [row] to chat [chatId], with its questions, open and settled:
   /// their notes, answers, replies and calls follow it, your notes' images
   /// into that chat's folder (S84). Its card stands in that chat from now
@@ -1604,7 +1610,8 @@ final class PageService {
       PageEntryKind.drop ||
       PageEntryKind.back ||
       PageEntryKind.move ||
-      PageEntryKind.commit =>
+      PageEntryKind.commit ||
+      PageEntryKind.folder =>
         nth == 1 ? entry.kind.name : '${entry.kind.name}$nth',
       _ => null,
     };
@@ -1686,7 +1693,8 @@ final class PageService {
         PageEntryKind.drop ||
         PageEntryKind.back ||
         PageEntryKind.move ||
-        PageEntryKind.commit => (await _threadOf(
+        PageEntryKind.commit ||
+        PageEntryKind.folder => (await _threadOf(
           row,
         )).where((e) => e['kind'] == entry['kind']).length,
         _ => 1,

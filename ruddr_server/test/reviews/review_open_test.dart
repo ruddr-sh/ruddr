@@ -7,10 +7,11 @@ import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 
 /// `ruddr review open` (S115; review.md, Built in Ruddr): an agent opens
-/// the review of its branch on its own chat, as `ruddr page open` opens a
-/// page and prints its topic; opening it again brings it back, and from
-/// another chat moves it there. A review is a page with no file: it takes
-/// no publish, and its topic no page of a file.
+/// the review of its work on its own chat, as `ruddr page open` opens a
+/// page and prints its topic; opening it again brings it back. Each chat's
+/// work is its own review (S130): another chat in the same folder opens
+/// its own, under the next free topic. A review is a page with no file:
+/// it takes no publish, and its topic no page of a file.
 void main() {
   withServerpod('A review opened by its agent', (sessionBuilder, _) {
     group(
@@ -86,7 +87,7 @@ void main() {
 
           test(
             'when a second coordinator in its folder runs `ruddr review open`, '
-            'then it prints that the review moved there, and the second\'s chat holds it.',
+            'then it prints a review of its own, review-picker-2, and each chat holds its own.',
             () async {
               final second = await world.coordinatorBeside(first);
               final line = await world.reviews.openFor(second.token, null);
@@ -95,11 +96,14 @@ void main() {
               expect(
                 [
                   line,
-                  [for (final page in pages) page.chatId],
+                  [for (final page in pages) (page.topic, page.chatId)],
                 ],
                 [
-                  'review-picker · review · moved here',
-                  [second.chatId],
+                  'review-picker-2 · review',
+                  [
+                    ('review-picker', first.chatId),
+                    ('review-picker-2', second.chatId),
+                  ],
                 ],
               );
             },

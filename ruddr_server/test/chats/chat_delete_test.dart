@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/chat_links.dart';
+import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -9,6 +11,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
 import '../decisions/support/decision_world.dart';
 import 'support/chat_world.dart';
+import '../reviews/support/work_records.dart';
 import '../units/support/unit_world.dart';
 
 /// Delete (S101; agents.md, A chat's menu, Delete, p3 A): Ruddr forgets the
@@ -412,6 +415,68 @@ void main() {
               'then its watch receives none of the deleted chat\'s notes.',
               () {
                 expect(notes, isEmpty);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator whose record holds its Write of lib/picker.dart, '
+        'its links and its work read from it, each reading kept in a folder of the server\'s,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late String links;
+          late String work;
+
+          setUpAll(() async {
+            final data = await Directory.systemTemp.createTemp('readings.');
+            addTearDown(() => data.delete(recursive: true));
+            links = '${data.path}/links';
+            work = '${data.path}/work';
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              hold: Duration.zero,
+              links: ChatLinkReader(directory: links),
+              work: ChatWorkReader(directory: work),
+            );
+            coordinator = await world.coordinatorOf('s130-kept');
+            await world.recordFor(coordinator, [
+              claudeWrite(
+                '/work/app/lib/picker.dart',
+                cwd: '/work/app',
+                at: DateTime.utc(2026, 11, 20, 9),
+              ),
+            ], session: 's130-kept');
+            await world.chats.transcripts.links(coordinator.chatId);
+            await world.chats.transcripts.work(coordinator.chatId);
+          });
+
+          group('when it is deleted,', () {
+            late List<bool> before;
+            late List<bool> after;
+
+            setUpAll(() async {
+              List<bool> kept() => [
+                File('$links/${coordinator.chatId}.json').existsSync(),
+                File('$work/${coordinator.chatId}.json').existsSync(),
+              ];
+              before = kept();
+              await deletesWithDecisions(world).delete(coordinator.chatId);
+              after = kept();
+            });
+
+            test(
+              'then neither folder keeps its readings any more, as each did until then.',
+              () {
+                expect(
+                  [before, after],
+                  [
+                    [true, true],
+                    [false, false],
+                  ],
+                );
               },
             );
           });

@@ -272,7 +272,7 @@ void main() {
 
         test(
           'when the app opens its review, '
-          'then it is refused until the branch has a commit beyond main, and the chat holds no page.',
+          'then it is refused until a folder holds a change of its own, and the chat holds no page.',
           () async {
             final refused = await failureOf(
               () => world.reviews.openForChat(first.chatId),
@@ -284,8 +284,9 @@ void main() {
               [
                 agentError(
                   AgentErrorKind.invalid,
-                  'picker has no commit beyond main yet: a review opens once it '
-                  'has one',
+                  'no folder holds your work yet: a review opens once one you '
+                  'started in, wrote in or ran commands in holds a change of '
+                  'yours, on a branch of your project\'s repository',
                 ),
                 isEmpty,
               ],

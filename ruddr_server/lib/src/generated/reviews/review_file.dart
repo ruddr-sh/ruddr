@@ -20,15 +20,22 @@ abstract class ReviewFile
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ReviewFile._({
     required this.path,
+    String? folder,
+    this.folderPath,
+    bool? uncommitted,
     required this.status,
     this.from,
     required this.generated,
     required this.binary,
     required this.changes,
-  });
+  }) : folder = folder ?? '',
+       uncommitted = uncommitted ?? false;
 
   factory ReviewFile({
     required String path,
+    String? folder,
+    String? folderPath,
+    bool? uncommitted,
     required _idwncyza.ReviewFileStatus status,
     String? from,
     required bool generated,
@@ -39,6 +46,11 @@ abstract class ReviewFile
   factory ReviewFile.fromJson(Map<String, dynamic> jsonSerialization) {
     return ReviewFile(
       path: jsonSerialization['path'] as String,
+      folder: jsonSerialization['folder'] as String?,
+      folderPath: jsonSerialization['folderPath'] as String?,
+      uncommitted: jsonSerialization['uncommitted'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['uncommitted']),
       status: _idwncyza.ReviewFileStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
@@ -51,8 +63,20 @@ abstract class ReviewFile
     );
   }
 
-  /// Its path at the head; a removed file's at the base.
+  /// Its path at the head; a removed file's at the base. In a chat's
+  /// work, from the folder the chat started in, carrying its folder's
+  /// ([ReviewFolderView.key]), as `../herdr-optimizer/lib/x.dart`: what
+  /// its marks, notes and lines name it by.
   String path;
+
+  /// Its folder's key, empty for where the chat started (S130).
+  String folder;
+
+  /// Its path in its folder, as its group lists it (S130).
+  String? folderPath;
+
+  /// Whether it has changes not committed yet (S130).
+  bool uncommitted;
 
   _idwncyza.ReviewFileStatus status;
 
@@ -75,6 +99,9 @@ abstract class ReviewFile
   @_is.useResult
   ReviewFile copyWith({
     String? path,
+    String? folder,
+    String? folderPath,
+    bool? uncommitted,
     _idwncyza.ReviewFileStatus? status,
     String? from,
     bool? generated,
@@ -86,6 +113,9 @@ abstract class ReviewFile
     return {
       '__className__': 'ReviewFile',
       'path': path,
+      'folder': folder,
+      if (folderPath != null) 'folderPath': folderPath,
+      'uncommitted': uncommitted,
       'status': status.toJson(),
       if (from != null) 'from': from,
       'generated': generated,
@@ -99,6 +129,9 @@ abstract class ReviewFile
     return {
       '__className__': 'ReviewFile',
       'path': path,
+      'folder': folder,
+      if (folderPath != null) 'folderPath': folderPath,
+      'uncommitted': uncommitted,
       'status': status.toJson(),
       if (from != null) 'from': from,
       'generated': generated,
@@ -118,6 +151,9 @@ class _Undefined {}
 class _ReviewFileImpl extends ReviewFile {
   _ReviewFileImpl({
     required String path,
+    String? folder,
+    String? folderPath,
+    bool? uncommitted,
     required _idwncyza.ReviewFileStatus status,
     String? from,
     required bool generated,
@@ -125,6 +161,9 @@ class _ReviewFileImpl extends ReviewFile {
     required List<_i3h7w6ml.ReviewChange> changes,
   }) : super._(
          path: path,
+         folder: folder,
+         folderPath: folderPath,
+         uncommitted: uncommitted,
          status: status,
          from: from,
          generated: generated,
@@ -138,6 +177,9 @@ class _ReviewFileImpl extends ReviewFile {
   @override
   ReviewFile copyWith({
     String? path,
+    String? folder,
+    Object? folderPath = _Undefined,
+    bool? uncommitted,
     _idwncyza.ReviewFileStatus? status,
     Object? from = _Undefined,
     bool? generated,
@@ -146,6 +188,9 @@ class _ReviewFileImpl extends ReviewFile {
   }) {
     return ReviewFile(
       path: path ?? this.path,
+      folder: folder ?? this.folder,
+      folderPath: folderPath is String? ? folderPath : this.folderPath,
+      uncommitted: uncommitted ?? this.uncommitted,
       status: status ?? this.status,
       from: from is String? ? from : this.from,
       generated: generated ?? this.generated,

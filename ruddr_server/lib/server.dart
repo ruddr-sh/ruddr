@@ -52,6 +52,7 @@ import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
+import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/team_settings.dart';
@@ -330,6 +331,12 @@ Future<Serverpod> run(List<String> args) async {
       directory: '${pod.serverDirectory.path}/links',
       log: (message) => stderr.writeln('links: $message'),
     ),
+    // What each chat's transcripts told of its work, kept as its links
+    // are (S130).
+    work: ChatWorkReader(
+      directory: '${pod.serverDirectory.path}/work',
+      log: (message) => stderr.writeln('work: $message'),
+    ),
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
@@ -337,6 +344,8 @@ Future<Serverpod> run(List<String> args) async {
     ),
     log: (message) => stderr.writeln('transcripts: $message'),
   );
+  // A chat's review reads its folders from its work (S130).
+  decisions.chatWork = transcripts.work;
   // What was left going or typed settles against the transcript (§21).
   agents.readTranscript = transcripts.page;
   // What a chat's agent last ran with, read at each handover (S48), and for

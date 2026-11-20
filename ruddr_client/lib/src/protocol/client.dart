@@ -80,6 +80,7 @@ import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
+import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
     as _i0b319y5;
@@ -1768,9 +1769,9 @@ class EndpointReviews extends _isc.EndpointRef {
   @override
   String get name => 'reviews';
 
-  /// Review, in chat [chatId]'s header: opens the review of its branch
-  /// against its repository's default branch on it, once the branch has a
-  /// commit beyond it, or brings back the one open. Returns its page. An
+  /// Review its work, in chat [chatId]'s menu: opens the review of its
+  /// work on it (S130), every folder holding changes of its own, or brings
+  /// back the one open. Returns its page. An
   /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_i2vynv2w.Page> open(int chatId) =>
       caller.callServerEndpoint<_i2vynv2w.Page>(
@@ -1780,8 +1781,9 @@ class EndpointReviews extends _isc.EndpointRef {
       );
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
-  /// or with none of the caller's branch, on the caller's chat. Returns the
-  /// CLI's line, as `review-picker · review`.
+  /// or with none of the caller's work, on the caller's chat, and asks you
+  /// to look at it (S130). Returns the CLI's line, as
+  /// `review-picker · review`.
   _ida.Future<String> openFor(
     String token,
     String? url,
@@ -1793,6 +1795,20 @@ class EndpointReviews extends _isc.EndpointRef {
       'url': url,
     },
   );
+
+  /// Project [projectId]'s work, as Code's Work lists it (S130): a
+  /// snapshot of its rows, a chat's work, a team's or a PR's review each,
+  /// then each row as it changes or goes.
+  _ida.Stream<_ir1gyqf1.WorkEvent> work(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ir1gyqf1.WorkEvent>,
+        _ir1gyqf1.WorkEvent
+      >(
+        'reviews',
+        'work',
+        {'projectId': projectId},
+        {},
+      );
 
   /// Review [pageId], its page's id: a snapshot of its files, changes and
   /// commits, with its state; then each new head, read again in place, and

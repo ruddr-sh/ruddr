@@ -257,6 +257,19 @@ final class ReviewGit {
     '--git-common-dir',
   ])).trim();
 
+  /// The full path of [folder]'s working tree's index (S130).
+  Future<String> indexOf(String folder) async => (await _out(folder, [
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-path',
+    'index',
+  ])).trim();
+
+  /// Whether [folder]'s working tree ignores [path], a path in it (S130),
+  /// as its `.gitignore` files and its repository's exclude say.
+  Future<bool> ignores(String folder, String path) async =>
+      (await _run(folder, ['check-ignore', '-q', '--', path])).exitCode == 0;
+
   /// The top of [folder]'s working tree; null for a folder in no
   /// repository.
   Future<String?> topOf(String folder) async {
@@ -307,8 +320,12 @@ final class ReviewGit {
     return args.isEmpty ? '' : args.first;
   }
 
-  Future<String> _out(String folder, List<String> args) async {
-    final result = await _run(folder, args);
+  Future<String> _out(
+    String folder,
+    List<String> args, {
+    Map<String, String>? adding,
+  }) async {
+    final result = await _run(folder, args, adding: adding);
     if (result.exitCode != 0) {
       final words = '${result.stderr}'.trim();
       throw ReviewGitException(
@@ -317,6 +334,155 @@ final class ReviewGit {
       );
     }
     return '${result.stdout}';
+  }
+
+  /// The commit of what [folder]'s working tree holds that [head], its
+  /// branch's commit, doesn't (S130): every change git doesn't ignore,
+  /// staged or not, files it doesn't track among them, as one commit
+  /// over [head], its dates and author [head]'s, so the same working tree
+  /// gives the same commit. Its objects are written in [store], an
+  /// object folder of the server's own, the repository's objects read
+  /// through it, and its index is a copy of the folder's: nothing is
+  /// written in the repository. Null when the working tree holds nothing
+  /// more. A reader of it reads [store] as an alternate
+  /// (`GIT_ALTERNATE_OBJECT_DIRECTORIES`).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<String?> notCommitted(
+    String folder,
+    String head, {
+    required String store,
+  }) async {
+    final paths = (await _out(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-path',
+      'index',
+      '--git-path',
+      'objects',
+    ])).trim().split('\n');
+    final (index, objects) = (paths.first, paths.last);
+    for (final made in ['info', 'pack']) {
+      await Directory('$store/$made').create(recursive: true);
+    }
+    final copy = File('$store/../indexes/$pid-${_copies++}');
+    await copy.parent.create(recursive: true);
+    try {
+      final writing = {
+        'GIT_INDEX_FILE': copy.path,
+        'GIT_OBJECT_DIRECTORY': store,
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
+      };
+      // The folder's index, as git keeps what it read of each file: only
+      // the files changed since are read again.
+      if (await File(index).exists()) {
+        await File(index).copy(copy.path);
+        // As old as the folder's own: git reads anew a file whose stat it
+        // took in the instant it wrote that one, which may have changed
+        // unseen (racy git); a copy written now would take it as it was.
+        await copy.setLastModified(await File(index).lastModified());
+      } else {
+        await _out(folder, ['read-tree', head], adding: writing);
+      }
+      final added = await _run(folder, [
+        'add',
+        '-A',
+        '--',
+        ':/',
+      ], adding: writing);
+      if (added.exitCode != 0) {
+        // An index git can't take as a copy, as a split one: the head's.
+        await _out(folder, ['read-tree', head], adding: writing);
+        await _out(folder, ['add', '-A', '--', ':/'], adding: writing);
+      }
+      final tree = (await _out(folder, [
+        'write-tree',
+      ], adding: writing)).trim();
+      final headTree = (await _out(folder, [
+        'rev-parse',
+        '$head^{tree}',
+      ])).trim();
+      if (tree == headTree) return null;
+      final when = (await _out(folder, [
+        'log',
+        '-1',
+        '--format=%aI%x1f%cI%x1f%an%x1f%ae',
+        head,
+      ])).trim().split('\x1f');
+      return (await _out(
+        folder,
+        ['commit-tree', tree, '-p', head, '-m', 'Not committed'],
+        adding: {
+          ...writing,
+          'GIT_AUTHOR_DATE': when[0],
+          'GIT_COMMITTER_DATE': when[1],
+          'GIT_AUTHOR_NAME': when[2],
+          'GIT_AUTHOR_EMAIL': when[3],
+          'GIT_COMMITTER_NAME': when[2],
+          'GIT_COMMITTER_EMAIL': when[3],
+        },
+      )).trim();
+    } finally {
+      if (await copy.exists()) await copy.delete();
+    }
+  }
+
+  /// The index copies [notCommitted] made, numbered.
+  static var _copies = 0;
+
+  /// Each file the diff from [from] to [to] changes, renames found, with
+  /// its lines added and removed, a binary one's none: by its path at
+  /// [to], and a renamed one's at [from].
+  Future<List<({String path, String? from, int added, int removed})>> numstat(
+    String folder,
+    String from,
+    String to,
+  ) async {
+    final out = await _out(folder, [
+      'diff',
+      '--numstat',
+      '-z',
+      '--find-renames',
+      '--no-ext-diff',
+      '--no-textconv',
+      from,
+      to,
+    ]);
+    final parts = out.split('\x00');
+    final files = <({String path, String? from, int added, int removed})>[];
+    for (var at = 0; at < parts.length; at++) {
+      final record = parts[at];
+      if (record.isEmpty) continue;
+      final fields = record.split('\t');
+      if (fields.length < 3) continue;
+      final added = int.tryParse(fields[0]) ?? 0;
+      final removed = int.tryParse(fields[1]) ?? 0;
+      if (fields[2].isEmpty && at + 2 < parts.length) {
+        // A rename: its paths at both ends follow.
+        files.add((
+          path: parts[at + 2],
+          from: parts[at + 1],
+          added: added,
+          removed: removed,
+        ));
+        at += 2;
+      } else {
+        files.add((
+          path: fields[2],
+          from: null,
+          added: added,
+          removed: removed,
+        ));
+      }
+    }
+    return files;
+  }
+
+  /// When [commit] was committed; null for one the repository lacks.
+  Future<DateTime?> committedAt(String folder, String commit) async {
+    final result = await _run(folder, ['log', '-1', '--format=%cI', commit]);
+    if (result.exitCode != 0) return null;
+    return DateTime.tryParse('${result.stdout}'.trim())?.toUtc();
   }
 
   /// Writes [commit]'s files, as `git archive` gives them, into the folder
@@ -356,11 +522,16 @@ final class ReviewGit {
     }
   }
 
-  Future<ProcessResult> _run(String folder, List<String> args) => Process.run(
+  Future<ProcessResult> _run(
+    String folder,
+    List<String> args, {
+    Map<String, String>? adding,
+  }) => Process.run(
     git,
     ['-C', folder, '-c', 'core.quotePath=false', ...args],
     environment: {
       ...?environment,
+      ...?adding,
       'GIT_TERMINAL_PROMPT': '0',
       'GIT_OPTIONAL_LOCKS': '0',
     },

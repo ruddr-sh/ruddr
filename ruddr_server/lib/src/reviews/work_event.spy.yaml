@@ -1,0 +1,11 @@
+### What `reviews.work` streams of a project's work (S130; SPEC §12.1): a
+### snapshot of its rows first, then each row that changes or goes.
+class: WorkEvent
+fields:
+  kind: WorkEventKind
+  ### A snapshot's: every row, in no order the app keeps.
+  rows: List<WorkRow>?
+  ### A change's: the row as it is now, a new one included.
+  row: WorkRow?
+  ### A removal's: the key of the row that went.
+  key: String?

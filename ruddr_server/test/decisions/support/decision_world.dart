@@ -6,12 +6,15 @@ import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
+import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/transcripts/chat_links.dart';
+import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
@@ -40,6 +43,7 @@ final class DecisionWorld {
     this._languages,
     this._git,
     this._gitEnvironment,
+    this._watch,
   );
 
   /// Starts the services; the decisions write their rows through
@@ -58,7 +62,10 @@ final class DecisionWorld {
   /// read again every [pullEvery] when given; with none, there are no PR
   /// reviews. A review's code is read in [languages] (S116), none by
   /// default. The decisions run [git], with [gitEnvironment] beside the
-  /// scratch git's, as a test's that holds a read (S117).
+  /// scratch git's, as a test's that holds a read (S117), and their
+  /// reviews' follows watch folders with [watch] when given (S130). The
+  /// chats keep what their records told of links and work as [links] and
+  /// [work] keep it, when given, else in memory alone.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -75,6 +82,9 @@ final class DecisionWorld {
     Languages languages = Languages.none,
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
+    ChatLinkReader? links,
+    ChatWorkReader? work,
+    FolderWatch? watch,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -91,6 +101,8 @@ final class DecisionWorld {
       roles: roles,
       attentionAfter: attentionAfter,
       images: images,
+      links: links,
+      work: work,
       recordedLines: (chatId) async => [
         ...world.chats.agents.pauseLinesOf(chatId),
         ...await world.decisions.chatLinesOf(chatId),
@@ -111,6 +123,7 @@ final class DecisionWorld {
       languages,
       git,
       gitEnvironment,
+      watch,
     ).._pictures = pictures;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
@@ -147,6 +160,7 @@ final class DecisionWorld {
   final Languages _languages;
   final String _git;
   final Map<String, String> _gitEnvironment;
+  final FolderWatch? _watch;
 
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
@@ -174,9 +188,13 @@ final class DecisionWorld {
       github: _github,
       pullEvery: _pullEvery,
       languages: _languages,
+      folderWatch: _watch,
       now: _now,
       log: logLines.add,
     );
+    // A chat's review reads its folders from its work, as `run` wires it
+    // (S130).
+    decisions.chatWork = chats.transcripts.work;
     await decisions.start();
     addTearDown(decisions.close);
     return decisions;
@@ -207,6 +225,32 @@ final class DecisionWorld {
   /// that repository's project.
   Future<Teammate> coordinatorInRepository(String repository) =>
       coordinatorIn(chats, cwd: repository);
+
+  /// Gives [caller]'s agent a record holding [lines], as its SessionStart
+  /// hook labels its session [session], and waits until its chat's
+  /// transcripts hold it (S130): what its review reads its work from.
+  /// Returns the record's path, gone after the test or group that made it.
+  Future<String> recordFor(
+    Teammate caller,
+    List<String> lines, {
+    required String session,
+  }) async {
+    final folder = await Directory.systemTemp.createTemp('record.');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/$session.jsonl';
+    await File(path).writeAsString(lines.map((line) => '$line\n').join());
+    await chats.labelSession(caller.agent.id, sessionId: session, path: path);
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (!(await chats.transcripts.transcriptsOf(
+      caller.chatId,
+    )).any((row) => row.path == path)) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('chat ${caller.chatId} never took $session');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return path;
+  }
 
   /// [caller]'s project.
   int projectOf(Teammate caller) =>

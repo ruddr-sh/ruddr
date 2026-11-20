@@ -14,8 +14,9 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// What a review reads (S115; review.md, Built in Ruddr).
 enum ReviewSource implements _isc.SerializableModel {
-  /// A chat's branch against its repository's default branch, read from
-  /// the chat's own folder.
+  /// A chat's work (S130): each folder it worked in holding changes of
+  /// its own, its branch's commits beyond its base and what isn't
+  /// committed yet, read in the folder itself.
   branch,
 
   /// A pull request on GitHub, by its URL: its head, base and commits

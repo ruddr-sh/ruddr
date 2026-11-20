@@ -2,6 +2,15 @@
 class: ReviewCommit
 fields:
   sha: String
+  ### What its row in the review's state is keyed by: its sha in the
+  ### folder the chat started in, else `<folder's key>@<sha>`, as a
+  ### commit two folders share is a row in each (S130).
+  key: String?
+  ### Its folder's key ([ReviewFolderView.key]).
+  folder: String, default=''
+  ### Whether it stands for what isn't committed yet in its folder
+  ### (S130), last of its folder's: Not committed.
+  uncommitted: bool, default=false
   ### Its message's first line.
   subject: String
   author: String

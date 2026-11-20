@@ -414,7 +414,11 @@ void main() {
             );
             final main = await gitIn(repository, ['rev-parse', 'main']);
             await until(
-              () => told.any((event) => event.kind == ReviewEventKind.head),
+              () => told.any(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == fix,
+              ),
             );
 
             final lines = await world.reviews.lines(

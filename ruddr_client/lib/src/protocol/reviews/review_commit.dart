@@ -18,15 +18,22 @@ abstract class ReviewCommit
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewCommit._({
     required this.sha,
+    this.key,
+    String? folder,
+    bool? uncommitted,
     required this.subject,
     required this.author,
     required this.at,
     required this.files,
     required this.changes,
-  });
+  }) : folder = folder ?? '',
+       uncommitted = uncommitted ?? false;
 
   factory ReviewCommit({
     required String sha,
+    String? key,
+    String? folder,
+    bool? uncommitted,
     required String subject,
     required String author,
     required DateTime at,
@@ -37,6 +44,11 @@ abstract class ReviewCommit
   factory ReviewCommit.fromJson(Map<String, dynamic> jsonSerialization) {
     return ReviewCommit(
       sha: jsonSerialization['sha'] as String,
+      key: jsonSerialization['key'] as String?,
+      folder: jsonSerialization['folder'] as String?,
+      uncommitted: jsonSerialization['uncommitted'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['uncommitted']),
       subject: jsonSerialization['subject'] as String,
       author: jsonSerialization['author'] as String,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
@@ -50,6 +62,18 @@ abstract class ReviewCommit
   }
 
   String sha;
+
+  /// What its row in the review's state is keyed by: its sha in the
+  /// folder the chat started in, else `<folder's key>@<sha>`, as a
+  /// commit two folders share is a row in each (S130).
+  String? key;
+
+  /// Its folder's key ([ReviewFolderView.key]).
+  String folder;
+
+  /// Whether it stands for what isn't committed yet in its folder
+  /// (S130), last of its folder's: Not committed.
+  bool uncommitted;
 
   /// Its message's first line.
   String subject;
@@ -70,6 +94,9 @@ abstract class ReviewCommit
   @_isc.useResult
   ReviewCommit copyWith({
     String? sha,
+    String? key,
+    String? folder,
+    bool? uncommitted,
     String? subject,
     String? author,
     DateTime? at,
@@ -81,6 +108,9 @@ abstract class ReviewCommit
     return {
       '__className__': 'ReviewCommit',
       'sha': sha,
+      if (key != null) 'key': key,
+      'folder': folder,
+      'uncommitted': uncommitted,
       'subject': subject,
       'author': author,
       'at': at.toJson(),
@@ -94,6 +124,9 @@ abstract class ReviewCommit
     return {
       '__className__': 'ReviewCommit',
       'sha': sha,
+      if (key != null) 'key': key,
+      'folder': folder,
+      'uncommitted': uncommitted,
       'subject': subject,
       'author': author,
       'at': at.toJson(),
@@ -108,9 +141,14 @@ abstract class ReviewCommit
   }
 }
 
+class _Undefined {}
+
 class _ReviewCommitImpl extends ReviewCommit {
   _ReviewCommitImpl({
     required String sha,
+    String? key,
+    String? folder,
+    bool? uncommitted,
     required String subject,
     required String author,
     required DateTime at,
@@ -118,6 +156,9 @@ class _ReviewCommitImpl extends ReviewCommit {
     required List<String> changes,
   }) : super._(
          sha: sha,
+         key: key,
+         folder: folder,
+         uncommitted: uncommitted,
          subject: subject,
          author: author,
          at: at,
@@ -131,6 +172,9 @@ class _ReviewCommitImpl extends ReviewCommit {
   @override
   ReviewCommit copyWith({
     String? sha,
+    Object? key = _Undefined,
+    String? folder,
+    bool? uncommitted,
     String? subject,
     String? author,
     DateTime? at,
@@ -139,6 +183,9 @@ class _ReviewCommitImpl extends ReviewCommit {
   }) {
     return ReviewCommit(
       sha: sha ?? this.sha,
+      key: key is String? ? key : this.key,
+      folder: folder ?? this.folder,
+      uncommitted: uncommitted ?? this.uncommitted,
       subject: subject ?? this.subject,
       author: author ?? this.author,
       at: at ?? this.at,

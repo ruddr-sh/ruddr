@@ -11,13 +11,18 @@ fields:
   url: String?
   ### A PR's title; null for a chat's branch.
   title: String?
-  ### The branch it follows, and the one it's against.
+  ### The branch it follows, and the one it's against: a chat's work's,
+  ### its first folder's.
   branch: String
   baseBranch: String
   ### The commits its changes run between: where its branch left the one
-  ### it's against, and its head.
+  ### it's against, and its head; a chat's work's, its first folder's,
+  ### its uncommitted commit when there is that.
   base: String
   head: String
+  ### A chat's work's folders (S130), in order, the one it started in
+  ### first, each its files' group; a PR's one, its clone.
+  folders: List<ReviewFolderView>?
   ### Each changed file, in git's order, the generated ones among them,
   ### marked so.
   files: List<ReviewFile>

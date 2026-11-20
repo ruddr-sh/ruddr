@@ -1,0 +1,32 @@
+### A row of a project's work, as Code's Work lists it (S130; review.md,
+### Round 3): a chat's work, a team's, or a PR's review, with its faces, its
+### folders or units, what changed, its time and its group.
+class: WorkRow
+fields:
+  ### What keys it in the stream: `chat:<id>`, `team:<coordinator's
+  ### chat>` or `pr:<page>`.
+  key: String
+  kind: WorkRowKind
+  ### The chat whose work it is: the chat's, the team's coordinator's, or
+  ### the one holding the PR's review.
+  chatId: int
+  ### Its review's page, once one is open.
+  pageId: int?
+  ### The chats whose faces it shows: its chat's, and for a team its
+  ### members' after its coordinator's.
+  faces: List<int>
+  ### The folders it wrote in, the one it started in first; a PR's, its
+  ### head branch alone.
+  folders: List<WorkFolder>
+  ### A team's units (S131), by code; none until then.
+  units: List<String>
+  ### A PR's title.
+  title: String?
+  ### How many files it changes, and their lines added and removed.
+  files: int
+  added: int
+  removed: int
+  ### When its agent last wrote what it holds, or asked you to look at
+  ### it, the later; null for neither known.
+  at: DateTime?
+  group: ReviewGroup

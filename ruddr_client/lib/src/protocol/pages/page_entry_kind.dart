@@ -66,6 +66,11 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// `Commit <sha> <subject>`, its `address` the commit and its `text` the
   /// subject.
   commit,
+
+  /// A folder that joined a chat's review (S130): its line comes into
+  /// the chat as `Folder <name> · <branch>`, its `text` the folder's
+  /// name and branch.
+  folder,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -94,6 +99,8 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.move;
       case 'commit':
         return PageEntryKind.commit;
+      case 'folder':
+        return PageEntryKind.folder;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

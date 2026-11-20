@@ -2,7 +2,9 @@
 ### page, a page of the review kind: what it reads and where, the commits
 ### its changes run between, and the head you last looked at. Its files,
 ### commits and changes are read from git each time its head moves, never
-### kept; its marks are its `review_mark` rows.
+### kept; its marks are its `review_mark` rows. A chat's work reads its
+### folders, its `review_folder` rows (S130), from the first of which
+### this row's branch, base and heads were taken.
 class: Review
 serverOnly: true
 table: review
@@ -10,10 +12,11 @@ fields:
   ### Its page's row.
   pageId: int
   source: ReviewSource
-  ### The repository's folder it's read in: for a chat's branch, the
-  ### folder of the chat that opened it, where nothing is written; for a
-  ### PR, the server's clone of its repository, `reviews/<host>/<owner>/
-  ### <repository>` in the data directory.
+  ### The repository's folder it's read in: for a chat's work, the top
+  ### of the folder the chat started in, which its folders' paths run
+  ### from (S130), where nothing is written; for a PR, the server's
+  ### clone of its repository, `reviews/<host>/<owner>/<repository>` in
+  ### the data directory.
   folder: String
   ### The branch it follows: the chat's, or the PR's head branch.
   branch: String
@@ -34,6 +37,12 @@ fields:
   ### The head you last looked at (Seen); null before your first Seen,
   ### while nothing is since your review.
   seenHead: String?
+  ### When its agent last asked you to look at it, with `ruddr review
+  ### open` (S130); null for never.
+  askedAt: DateTime?
+  ### When you last opened it (`reviews.get`), or had it open as its
+  ### agent asked (S130); null for never.
+  openedAt: DateTime?
 indexes:
   review_page_idx:
     fields: pageId

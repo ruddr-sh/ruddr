@@ -1,0 +1,33 @@
+### A folder a chat's review reads (S130; review.md, Round 3), beside its
+### row: a git worktree its agent started in, wrote in or ran commands in,
+### on a branch of the project's repository, holding changes of its own.
+### Its files, commits and changes are read from git each time its head
+### moves, never kept, as a review's are; a folder with nothing left goes.
+class: ReviewFolder
+serverOnly: true
+table: review_folder
+fields:
+  ### Its review's page's row.
+  pageId: int
+  ### The top of its working tree, in full.
+  folder: String
+  ### The branch it has checked out, and the one it's against: its
+  ### repository's default branch, itself for that one.
+  branch: String
+  baseBranch: String
+  ### Where its changes start: where its branch left the one it's against
+  ### (their merge base); its head on the default branch.
+  base: String
+  ### The commit its branch is at, as last read.
+  head: String
+  ### What isn't committed in it yet, as one commit over [head] written
+  ### in the server's own store (ReviewGit.notCommitted), never in the
+  ### repository; null for nothing.
+  uncommitted: String?
+  ### What you last looked at (Seen): its head or its uncommitted commit
+  ### then; null before your first Seen.
+  seenHead: String?
+indexes:
+  review_folder_page_idx:
+    fields: pageId, folder
+    unique: true

@@ -1,0 +1,12 @@
+### What a row of a project's work is (S130).
+enum: WorkRowKind
+serialized: byName
+default: unknown
+values:
+  ### A chat's own work.
+  - chat
+  ### A coordinator's team's, its units (S131).
+  - team
+  ### A PR's review a chat holds.
+  - pr
+  - unknown

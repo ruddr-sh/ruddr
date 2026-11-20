@@ -84,6 +84,8 @@ import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
+import 'package:ruddr_server/src/generated/reviews/work_event.dart'
+    as _i3i4obnl;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
@@ -4047,6 +4049,38 @@ class _ReviewsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_i3i4obnl.WorkEvent> work(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_i3i4obnl.WorkEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'reviews',
+              method: 'work',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'reviews',
+              methodName: 'work',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Stream<_ivwqees2.ReviewEvent> get(

@@ -1,0 +1,23 @@
+### A folder of a chat's review as the app draws it (S130; review.md,
+### Round 3): a group of its list, under its name and branch.
+class: ReviewFolderView
+fields:
+  ### What its files' paths start with ([ReviewFile.path]): empty for the
+  ### folder the chat started in, else this folder's path from there, as
+  ### `../herdr-optimizer` or `.claude/worktrees/x`.
+  key: String
+  ### Its full path, and its own name, as `herdr-optimizer`.
+  path: String
+  name: String
+  ### The branch it has checked out, and the one it's against.
+  branch: String
+  baseBranch: String
+  ### Where its changes start, and the commit its branch is at.
+  base: String
+  head: String
+  ### The commit standing for what isn't committed yet, over [head]: its
+  ### changes run from [base] to it, and the lines it wrote name it. Null
+  ### for nothing, its changes running to [head].
+  uncommitted: String?
+  ### Whether the chat started in it.
+  started: bool, default=false

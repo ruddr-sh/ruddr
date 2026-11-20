@@ -4,7 +4,8 @@ import '../languages/language_server.dart';
 import '../languages/languages.dart';
 
 /// The language servers the reviews ask (S116; SPEC §27, D15): one for
-/// each review and language, made the first time the review needs it,
+/// each review, language and folder its head is read in, as a chat's
+/// work reads several (S130), made the first time the review needs it,
 /// serving the folder of its head and its base's. At most [most] run at
 /// once: the least recently used is stopped first, and a new one is given
 /// only once every server stopping ended. A review's are stopped as its
@@ -30,10 +31,13 @@ final class ReviewServers {
 
   final LanguageServer Function(Language language, List<String> folders) _serve;
 
-  /// The servers held, by review and language, the least recently used
-  /// first, with the folders each serves.
+  /// The servers held, by review, language and the folder of its head,
+  /// the least recently used first, with the folders each serves.
   final _held =
-      <(int, String), ({List<String> folders, LanguageServer server})>{};
+      <
+        (int, String, String),
+        ({List<String> folders, LanguageServer server})
+      >{};
 
   /// The stops of the servers no longer held, until each ended.
   final _stopping = <Future<void>>{};
@@ -69,7 +73,7 @@ final class ReviewServers {
     List<String> folders,
   ) async {
     if (_closed) return null;
-    final key = (review, language.id);
+    final key = (review, language.id, folders.first);
     var held = _held.remove(key);
     if (held != null && !_same(held.folders, folders)) {
       unawaited(_stop(held.server));
@@ -91,7 +95,7 @@ final class ReviewServers {
 
   /// The servers review [review] holds now, none made for it.
   List<LanguageServer> heldOf(int review) => [
-    for (final MapEntry(key: (held, _), :value) in _held.entries)
+    for (final MapEntry(key: (held, _, _), :value) in _held.entries)
       if (held == review) value.server,
   ];
 

@@ -3001,6 +3001,27 @@ class Endpoints extends _is.EndpointDispatch {
                     params['to'],
                   ),
         ),
+        'work': _is.MethodStreamConnector(
+          name: 'work',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).work(
+                session,
+                params['projectId'],
+              ),
+        ),
         'get': _is.MethodStreamConnector(
           name: 'get',
           params: {

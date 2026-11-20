@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -135,6 +136,11 @@ final class HeldGit {
   Future<void> holdExport(String commit) =>
       File('$_folder/armed').writeAsString(commit);
 
+  /// Holds the next call whose last argument is [last], as `index` names
+  /// a working tree's index when its follow asks git for its path (S130).
+  Future<void> holdLast(String last) =>
+      File('$_folder/armed').writeAsString(last);
+
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();
 
@@ -143,6 +149,65 @@ final class HeldGit {
     if (await Directory(_folder).exists()) {
       await File('$_folder/go').writeAsString('');
     }
+  }
+}
+
+/// The folders' watches the decisions' follows make (S130), each the
+/// folder's own [Directory.watch], counted as they start and end, the next
+/// end held when armed: a test's stop of the server can come while one
+/// waits. Released after the test or group that made it.
+final class HeldWatches {
+  HeldWatches() {
+    addTearDown(release);
+  }
+
+  var _started = 0;
+  var _ended = 0;
+  Completer<void>? _armed;
+  Completer<void>? _holding;
+
+  /// How many watches started, and how many ended.
+  int get started => _started;
+  int get ended => _ended;
+
+  /// Whether the end held waits.
+  bool get held => _holding != null;
+
+  /// What the decisions watch a folder with.
+  Stream<FileSystemEvent> watch(Directory folder) {
+    _started++;
+    StreamSubscription<FileSystemEvent>? watching;
+    late final StreamController<FileSystemEvent> events;
+    events = StreamController<FileSystemEvent>(
+      onListen: () {
+        watching = folder.watch().listen(
+          events.add,
+          onError: events.addError,
+          onDone: events.close,
+        );
+      },
+      onCancel: () async {
+        await watching?.cancel();
+        if (_armed case final go?) {
+          _armed = null;
+          _holding = go;
+          await go.future;
+        }
+        _ended++;
+      },
+    );
+    return events.stream;
+  }
+
+  /// Holds the next watch's end until [release].
+  void holdNextEnd() => _armed = Completer<void>();
+
+  /// Lets the end held go on, and none after it hold.
+  void release() {
+    final holding = _holding ?? _armed;
+    _armed = null;
+    _holding = null;
+    if (holding != null && !holding.isCompleted) holding.complete();
   }
 }
 

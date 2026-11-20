@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,8 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
-import 'launch_reads.dart' show inlineBytes, readApart;
-import 'pager.dart' show lastLineEnd;
+import 'transcript_readings.dart';
 
 // A chat's artifacts and links, as its Pages lists them (S103; live.md,
 // The chat's Pages; SPEC §11): read from its agent's record, each line
@@ -245,8 +243,27 @@ final class _Published {
 
 /// What one transcript told of links and artifacts, read up to [readTo],
 /// the end of its last whole line then.
-final class _Told {
+final class _Told implements TranscriptReading {
   _Told();
+
+  /// What takes the lines of a [kind] agent's transcript into [told], each
+  /// through the agent's adapter, every address a command printed past the
+  /// pages' cut too, and each turn's end.
+  static LineTaker takerOf(_Told told, AgentKind kind) {
+    final adapter = adapterFor(kind, wholeToolText: true);
+    return (line) {
+      switch (adapter.parse(line)) {
+        case ItemEntry(:final item, :final after):
+          told.take(item);
+          if (after != null) told.take(after);
+        case TurnFinished():
+          told.turnEnded();
+        case TurnAborted():
+          told.turnAborted();
+        default:
+      }
+    };
+  }
 
   /// The rule a kept reading was read by: one kept by an earlier rule, as
   /// S103's took links from calls and what commands printed, is read anew
@@ -316,6 +333,7 @@ final class _Told {
     return null;
   }
 
+  @override
   int readTo = 0;
   final links = <String, _Went>{};
   final artifacts = <String, _Published>{};
@@ -324,6 +342,7 @@ final class _Told {
   /// once they end it; null for none.
   _LastWords? _last;
 
+  @override
   Map<String, Object?> toJson() => {
     'rule': rule,
     'readTo': readTo,
@@ -474,29 +493,26 @@ final class _Told {
 }
 
 /// Every chat's artifacts and links, read from their agents' records
-/// (S103): each transcript read once, what was added to it read on the
-/// next time, so a chat's Pages reads only what went by since. What each
-/// chat's transcripts told is kept in [directory], `<chat>.json`, so a
-/// server started again reads on from there too: a restart is everyday,
-/// and a first listing of a long record reads it whole (10 s for 1.4 GB).
+/// (S103) as [TranscriptReadings] reads them: each transcript read once,
+/// what was added to it read on the next time, so a chat's Pages reads only
+/// what went by since, and what each chat's transcripts told kept in
+/// [directory], `<chat>.json`, across restarts too.
 final class ChatLinkReader {
-  ChatLinkReader({this.directory, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  ChatLinkReader({String? directory, void Function(String message)? log})
+    : _readings = TranscriptReadings(
+        what: 'links',
+        fresh: _Told.new,
+        fromJson: _Told.fromJson,
+        takerOf: _Told.takerOf,
+        directory: directory,
+        log: log,
+      );
+
+  final TranscriptReadings<_Told> _readings;
 
   /// Where each chat's readings are kept; none, and they're kept in memory
   /// alone.
-  final String? directory;
-
-  final void Function(String message) _log;
-
-  /// What each transcript told, by its path.
-  final _told = <String, _Told>{};
-
-  /// The chats whose kept readings were loaded.
-  final _loaded = <int>{};
-
-  /// Each chat's listing under way, one at a time.
-  final _listings = <int, Future<void>>{};
+  String? get directory => _readings.directory;
 
   /// The artifacts and links of chat [chatId], whose agent, of [kind],
   /// wrote [paths], each once, the newest first; none of the links in
@@ -507,38 +523,27 @@ final class ChatLinkReader {
     AgentKind kind,
     List<String> paths, {
     Map<String, DateTime>? removed,
-  }) {
-    final before = _listings[chatId] ?? Future<void>.value();
-    final listing = before.then((_) => _list(chatId, kind, paths, removed));
-    final tracked = _listings[chatId] = listing.then<void>(
-      (_) {},
-      onError: (Object _) {},
-    );
-    unawaited(
-      tracked.whenComplete(() {
-        if (identical(_listings[chatId], tracked)) _listings.remove(chatId);
-      }),
-    );
-    return listing;
-  }
+  }) => _readings.read(
+    chatId,
+    kind,
+    paths,
+    (readings) => _listOf(chatId, readings, removed),
+  );
 
-  Future<ChatLinks> _list(
+  /// Forgets what chat [chatId]'s readings kept, its file too (S101;
+  /// Delete).
+  Future<void> forget(int chatId) => _readings.forget(chatId);
+
+  /// Chat [chatId]'s transcripts' [readings] together, each link and
+  /// artifact once, the newest first, none of those in [removed] unless it
+  /// went by after that.
+  static ChatLinks _listOf(
     int chatId,
-    AgentKind kind,
-    List<String> paths,
+    List<_Told> readings,
     Map<String, DateTime>? removed,
-  ) async {
-    if (_loaded.add(chatId)) await _load(chatId);
-    var read = false;
-    for (final path in paths.toSet()) {
-      if (await _readNew(path, kind)) read = true;
-    }
-    if (read) await _keep(chatId, paths.toSet());
-    // The chat's transcripts together, each link and artifact once.
+  ) {
     final all = _Told();
-    for (final path in paths.toSet()) {
-      final told = _told[path];
-      if (told == null) continue;
+    for (final told in readings) {
       for (final MapEntry(key: url, value: went) in told.links.entries) {
         all.went((url: url, words: went.title), went.at);
       }
@@ -581,124 +586,5 @@ final class ChatLinkReader {
   static int _newestFirst(DateTime a, String aUrl, DateTime b, String bUrl) {
     final byTime = b.compareTo(a);
     return byTime != 0 ? byTime : aUrl.compareTo(bUrl);
-  }
-
-  /// The file chat [chatId]'s readings are kept in, or null for none.
-  File? _fileOf(int chatId) =>
-      directory == null ? null : File('$directory/$chatId.json');
-
-  /// Takes what chat [chatId]'s kept readings tell, each transcript's
-  /// alone that it holds whole; none from a file that can't be read, its
-  /// transcripts then read anew.
-  Future<void> _load(int chatId) async {
-    final file = _fileOf(chatId);
-    if (file == null || !await file.exists()) return;
-    try {
-      final kept = jsonDecode(await file.readAsString());
-      if (kept case {'transcripts': final Map<String, Object?> transcripts}) {
-        for (final MapEntry(key: path, :value) in transcripts.entries) {
-          if (_Told.fromJson(value) case final told?) _told[path] = told;
-        }
-      } else {
-        _log('chat $chatId\'s kept links are no readings: reading anew');
-      }
-    } on Object catch (error) {
-      _log('could not read chat $chatId\'s kept links: $error');
-    }
-  }
-
-  /// Keeps what chat [chatId]'s transcripts at [paths] told, written whole
-  /// to its file and then put in its place, so a stop midway leaves the
-  /// last whole one. One that fails is logged: memory keeps them.
-  Future<void> _keep(int chatId, Set<String> paths) async {
-    final file = _fileOf(chatId);
-    if (file == null) return;
-    final written = File('${file.path}.new');
-    try {
-      await file.parent.create(recursive: true);
-      await written.writeAsString(
-        jsonEncode({
-          'transcripts': {
-            for (final path in paths)
-              if (_told[path] case final told?) path: told.toJson(),
-          },
-        }),
-        flush: true,
-      );
-      await written.rename(file.path);
-    } on Object catch (error) {
-      _log('could not keep chat $chatId\'s links: $error');
-    }
-  }
-
-  /// The longest line read, as the pager's `maxWindow`: one longer is a
-  /// page's `tooLarge` stub.
-  static const _maxLine = 32 * 1024 * 1024;
-
-  /// Reads what was added to the transcript at [path], of a [kind] agent,
-  /// since it was last read, its whole lines alone; all of it again when it
-  /// was written anew, shorter than what was read. One that went keeps what
-  /// it told. A stretch longer than [inlineBytes] is read apart, as a
-  /// record read back whole is (S91, S113), so the server's loop answers
-  /// meanwhile. Whether it read any line.
-  Future<bool> _readNew(String path, AgentKind kind) async {
-    final file = File(path);
-    if (!await file.exists()) return false;
-    final int end;
-    final raf = await file.open();
-    try {
-      end = await lastLineEnd(raf, await raf.length());
-    } finally {
-      await raf.close();
-    }
-    var told = _told[path] ??= _Told();
-    if (end < told.readTo) told = _told[path] = _Told();
-    if (end == told.readTo) return false;
-    _told[path] = end - told.readTo > inlineBytes
-        ? await _readApart(path, kind, told, end)
-        : await _readOn(path, kind, told, end);
-    return true;
-  }
-
-  /// [told] once it has read on through [path] up to [end], apart: a copy
-  /// goes there, and comes back.
-  static Future<_Told> _readApart(
-    String path,
-    AgentKind kind,
-    _Told told,
-    int end,
-  ) => readApart(() => _readOn(path, kind, told, end));
-
-  /// [told] once it has read on through [path], of a [kind] agent, from
-  /// where it was up to [end], each line through the agent's adapter, and
-  /// each turn's end.
-  static Future<_Told> _readOn(
-    String path,
-    AgentKind kind,
-    _Told told,
-    int end,
-  ) async {
-    // Every address a command printed, past the pages' cut too.
-    final adapter = adapterFor(kind, wholeToolText: true);
-    final lines = File(path)
-        .openRead(told.readTo, end)
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      // One the pages show as too large to read tells nothing here either.
-      if (line.length > _maxLine) continue;
-      switch (adapter.parse(line)) {
-        case ItemEntry(:final item, :final after):
-          told.take(item);
-          if (after != null) told.take(after);
-        case TurnFinished():
-          told.turnEnded();
-        case TurnAborted():
-          told.turnAborted();
-        default:
-      }
-    }
-    told.readTo = end;
-    return told;
   }
 }

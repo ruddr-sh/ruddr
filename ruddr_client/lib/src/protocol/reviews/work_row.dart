@@ -1,0 +1,258 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_group.dart' as _ida7mh3n;
+import '../reviews/work_folder.dart' as _il8ungrm;
+import '../reviews/work_row_kind.dart' as _ir59cfv2;
+
+/// A row of a project's work, as Code's Work lists it (S130; review.md,
+/// Round 3): a chat's work, a team's, or a PR's review, with its faces, its
+/// folders or units, what changed, its time and its group.
+abstract class WorkRow
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  WorkRow._({
+    required this.key,
+    required this.kind,
+    required this.chatId,
+    this.pageId,
+    required this.faces,
+    required this.folders,
+    required this.units,
+    this.title,
+    required this.files,
+    required this.added,
+    required this.removed,
+    this.at,
+    required this.group,
+  });
+
+  factory WorkRow({
+    required String key,
+    required _ir59cfv2.WorkRowKind kind,
+    required int chatId,
+    int? pageId,
+    required List<int> faces,
+    required List<_il8ungrm.WorkFolder> folders,
+    required List<String> units,
+    String? title,
+    required int files,
+    required int added,
+    required int removed,
+    DateTime? at,
+    required _ida7mh3n.ReviewGroup group,
+  }) = _WorkRowImpl;
+
+  factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
+    return WorkRow(
+      key: jsonSerialization['key'] as String,
+      kind: _ir59cfv2.WorkRowKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      chatId: jsonSerialization['chatId'] as int,
+      pageId: jsonSerialization['pageId'] as int?,
+      faces: _iiuo4gst.Protocol().deserialize<List<int>>(
+        jsonSerialization['faces'],
+      ),
+      folders: _iiuo4gst.Protocol().deserialize<List<_il8ungrm.WorkFolder>>(
+        jsonSerialization['folders'],
+      ),
+      units: _iiuo4gst.Protocol().deserialize<List<String>>(
+        jsonSerialization['units'],
+      ),
+      title: jsonSerialization['title'] as String?,
+      files: jsonSerialization['files'] as int,
+      added: jsonSerialization['added'] as int,
+      removed: jsonSerialization['removed'] as int,
+      at: jsonSerialization['at'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      group: _ida7mh3n.ReviewGroup.fromJson(
+        (jsonSerialization['group'] as String),
+      ),
+    );
+  }
+
+  /// What keys it in the stream: `chat:<id>`, `team:<coordinator's
+  /// chat>` or `pr:<page>`.
+  String key;
+
+  _ir59cfv2.WorkRowKind kind;
+
+  /// The chat whose work it is: the chat's, the team's coordinator's, or
+  /// the one holding the PR's review.
+  int chatId;
+
+  /// Its review's page, once one is open.
+  int? pageId;
+
+  /// The chats whose faces it shows: its chat's, and for a team its
+  /// members' after its coordinator's.
+  List<int> faces;
+
+  /// The folders it wrote in, the one it started in first; a PR's, its
+  /// head branch alone.
+  List<_il8ungrm.WorkFolder> folders;
+
+  /// A team's units (S131), by code; none until then.
+  List<String> units;
+
+  /// A PR's title.
+  String? title;
+
+  /// How many files it changes, and their lines added and removed.
+  int files;
+
+  int added;
+
+  int removed;
+
+  /// When its agent last wrote what it holds, or asked you to look at
+  /// it, the later; null for neither known.
+  DateTime? at;
+
+  _ida7mh3n.ReviewGroup group;
+
+  /// Returns a shallow copy of this [WorkRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  WorkRow copyWith({
+    String? key,
+    _ir59cfv2.WorkRowKind? kind,
+    int? chatId,
+    int? pageId,
+    List<int>? faces,
+    List<_il8ungrm.WorkFolder>? folders,
+    List<String>? units,
+    String? title,
+    int? files,
+    int? added,
+    int? removed,
+    DateTime? at = const _isc.$UndefinedDateTime(),
+    _ida7mh3n.ReviewGroup? group,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'WorkRow',
+      'key': key,
+      'kind': kind.toJson(),
+      'chatId': chatId,
+      if (pageId != null) 'pageId': pageId,
+      'faces': faces.toJson(),
+      'folders': folders.toJson(valueToJson: (v) => v.toJson()),
+      'units': units.toJson(),
+      if (title != null) 'title': title,
+      'files': files,
+      'added': added,
+      'removed': removed,
+      if (at != null) 'at': at?.toJson(),
+      'group': group.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'WorkRow',
+      'key': key,
+      'kind': kind.toJson(),
+      'chatId': chatId,
+      if (pageId != null) 'pageId': pageId,
+      'faces': faces.toJson(),
+      'folders': folders.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'units': units.toJson(),
+      if (title != null) 'title': title,
+      'files': files,
+      'added': added,
+      'removed': removed,
+      if (at != null) 'at': at?.toJson(),
+      'group': group.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _WorkRowImpl extends WorkRow {
+  _WorkRowImpl({
+    required String key,
+    required _ir59cfv2.WorkRowKind kind,
+    required int chatId,
+    int? pageId,
+    required List<int> faces,
+    required List<_il8ungrm.WorkFolder> folders,
+    required List<String> units,
+    String? title,
+    required int files,
+    required int added,
+    required int removed,
+    DateTime? at,
+    required _ida7mh3n.ReviewGroup group,
+  }) : super._(
+         key: key,
+         kind: kind,
+         chatId: chatId,
+         pageId: pageId,
+         faces: faces,
+         folders: folders,
+         units: units,
+         title: title,
+         files: files,
+         added: added,
+         removed: removed,
+         at: at,
+         group: group,
+       );
+
+  /// Returns a shallow copy of this [WorkRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  WorkRow copyWith({
+    String? key,
+    _ir59cfv2.WorkRowKind? kind,
+    int? chatId,
+    Object? pageId = _Undefined,
+    List<int>? faces,
+    List<_il8ungrm.WorkFolder>? folders,
+    List<String>? units,
+    Object? title = _Undefined,
+    int? files,
+    int? added,
+    int? removed,
+    DateTime? at = const _isc.$UndefinedDateTime(),
+    _ida7mh3n.ReviewGroup? group,
+  }) {
+    return WorkRow(
+      key: key ?? this.key,
+      kind: kind ?? this.kind,
+      chatId: chatId ?? this.chatId,
+      pageId: pageId is int? ? pageId : this.pageId,
+      faces: faces ?? this.faces.map((e0) => e0).toList(),
+      folders: folders ?? this.folders.map((e0) => e0.copyWith()).toList(),
+      units: units ?? this.units.map((e0) => e0).toList(),
+      title: title is String? ? title : this.title,
+      files: files ?? this.files,
+      added: added ?? this.added,
+      removed: removed ?? this.removed,
+      at: at is _isc.UndefinedSentinel ? this.at : at,
+      group: group ?? this.group,
+    );
+  }
+}

@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+/// What a follow watches a folder with: [Directory.watch]'s events, unless
+/// a test gives its own (S130), as one that holds a watch's end.
+typedef FolderWatch = Stream<FileSystemEvent> Function(Directory folder);
+
 /// Follows a ref of a repository as it moves: the decisions' project's
 /// main, and a review's branch (S115). A watch on the folder its loose
 /// file is in, as `refs/heads` for `refs/heads/main`, takes each event that
@@ -18,17 +22,36 @@ final class RefFollow {
   /// Follows [ref], as `refs/heads/main`, of the repository whose common
   /// git folder is [gitDir], calling [moved] as it may have moved; a watch
   /// that fails says so to [failed], and reads every [every] from then on.
+  /// Its folder is watched by [watch], [Directory.watch] unless given.
   static Future<RefFollow> start({
     required String gitDir,
     required String ref,
     required Duration every,
     required void Function() moved,
     required void Function(Object error) failed,
+    FolderWatch? watch,
+  }) => file(
+    path: '$gitDir/$ref',
+    every: every,
+    moved: moved,
+    failed: failed,
+    watch: watch,
+  );
+
+  /// Follows the file at [path] as a ref is followed ([start]): a
+  /// worktree's index (S130), as `.git/index`, which a commit, an add
+  /// or a checkout moves.
+  static Future<RefFollow> file({
+    required String path,
+    required Duration every,
+    required void Function() moved,
+    required void Function(Object error) failed,
+    FolderWatch? watch,
   }) async {
     final follow = RefFollow._();
-    final at = ref.lastIndexOf('/');
-    final folder = Directory('$gitDir/${ref.substring(0, at)}');
-    final name = ref.substring(at + 1);
+    final at = path.lastIndexOf('/');
+    final folder = Directory(path.substring(0, at));
+    final name = path.substring(at + 1);
     void poll() {
       if (!follow._stopped) {
         follow._timer ??= Timer.periodic(every, (_) => moved());
@@ -36,8 +59,7 @@ final class RefFollow {
     }
 
     if (await folder.exists()) {
-      follow._watch = folder
-          .watch()
+      follow._watch = (watch ?? _watchOf)(folder)
           .where((event) => _names(event, name))
           .listen(
             (_) => moved(),
@@ -52,6 +74,8 @@ final class RefFollow {
     moved();
     return follow;
   }
+
+  static Stream<FileSystemEvent> _watchOf(Directory folder) => folder.watch();
 
   /// Whether [event], in the ref's folder, is of the ref named [name].
   static bool _names(FileSystemEvent event, String name) =>
