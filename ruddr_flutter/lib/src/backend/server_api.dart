@@ -372,6 +372,69 @@ abstract interface class ServerApi {
     int start,
   );
 
+  /// `files.worktrees(projectId)` (S132).
+  Future<List<wire.FilesWorktree>> filesWorktrees(int projectId);
+
+  /// `files.tree(projectId, worktree, folder)`.
+  Future<List<wire.FilesEntry>> filesTree(
+    int projectId,
+    String worktree,
+    String folder,
+  );
+
+  /// `files.file(projectId, worktree, path)`.
+  Future<wire.FilesFile> filesFile(int projectId, String worktree, String path);
+
+  /// `files.hover(projectId, worktree, path, line, start)`.
+  Future<String?> filesHover(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// `files.definition(projectId, worktree, path, line, start)`.
+  Future<List<wire.ReviewPlace>> filesDefinition(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// `files.findByName(projectId, worktree, words)`.
+  Future<wire.FilesNames> filesFindByName(
+    int projectId,
+    String worktree,
+    String words,
+  );
+
+  /// `files.findWords(projectId, worktree, words)`.
+  Future<wire.FilesMatches> filesFindWords(
+    int projectId,
+    String worktree,
+    String words,
+  );
+
+  /// `files.note(projectId, worktree, path, first, last, text, topic:,
+  /// chatId:, images:)`.
+  Future<wire.ChatThread> filesNote(
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<wire.ChatImage>? images,
+  });
+
+  /// `files.notes(projectId, worktree)`: the threads on its files' lines,
+  /// then each change of one.
+  Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree);
+
   /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
   /// then each change.
   Stream<wire.StateEvent> watchState(int chatId);
@@ -879,6 +942,83 @@ class ClientApi implements ServerApi {
     int line,
     int start,
   ) => client.reviews.hover(pageId, path, side, line, start);
+
+  @override
+  Future<List<wire.FilesWorktree>> filesWorktrees(int projectId) =>
+      client.files.worktrees(projectId);
+
+  @override
+  Future<List<wire.FilesEntry>> filesTree(
+    int projectId,
+    String worktree,
+    String folder,
+  ) => client.files.tree(projectId, worktree, folder);
+
+  @override
+  Future<wire.FilesFile> filesFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) => client.files.file(projectId, worktree, path);
+
+  @override
+  Future<String?> filesHover(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => client.files.hover(projectId, worktree, path, line, start);
+
+  @override
+  Future<List<wire.ReviewPlace>> filesDefinition(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => client.files.definition(projectId, worktree, path, line, start);
+
+  @override
+  Future<wire.FilesNames> filesFindByName(
+    int projectId,
+    String worktree,
+    String words,
+  ) => client.files.findByName(projectId, worktree, words);
+
+  @override
+  Future<wire.FilesMatches> filesFindWords(
+    int projectId,
+    String worktree,
+    String words,
+  ) => client.files.findWords(projectId, worktree, words);
+
+  @override
+  Future<wire.ChatThread> filesNote(
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<wire.ChatImage>? images,
+  }) => client.files.note(
+    projectId,
+    worktree,
+    path,
+    first,
+    last,
+    text,
+    topic: topic,
+    chatId: chatId,
+    images: images,
+  );
+
+  @override
+  Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) =>
+      client.files.notes(projectId, worktree);
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) => client.state.watch(chatId);

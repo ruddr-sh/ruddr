@@ -25,7 +25,8 @@ import 'time.dart';
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round
 // 3 of design page 4, `#d-code`): its Work, the work to review in the
 // project's repository, whoever did it and wherever, in the three groups
-// every list has. Its Files comes with A118.
+// every list has; and its Files, the repository itself (A118;
+// files_view.dart).
 
 /// Project [id]'s work, as the server tells it (S130's reviews.work): a row
 /// for each chat's work, each team's and each PR's review a chat holds,
@@ -53,27 +54,44 @@ final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
 final workFindProvider = NotifierProvider.autoDispose
     .family<FindText, String, ProjectId>((_) => FindText());
 
-/// What Code's head switches between (`.ct-sw`): its Work, then its Files,
-/// which A118 brings.
+/// What Code's head switches between (`.ct-sw`): its Work, then its Files.
 enum CodeShows {
-  work('Work');
+  work('Work'),
+  files('Files');
 
   const CodeShows(this.label);
 
   final String label;
 }
 
+/// What project [ProjectId]'s Code shows, its Work until you switch, kept
+/// by the window while it runs.
+final codeShowsProvider =
+    NotifierProvider.family<CodeShown, CodeShows, ProjectId>(
+      (_) => CodeShown(),
+    );
+
+/// Switches what a project's Code shows.
+class CodeShown extends Notifier<CodeShows> {
+  @override
+  CodeShows build() => CodeShows.work;
+
+  void show(CodeShows shows) => state = shows;
+}
+
 /// Code's switch (`.ct-sw`), in its head and, on the phone, over its list:
-/// Work, alone until Files comes.
-class CodeSwitch extends StatelessWidget {
-  const CodeSwitch({super.key});
+/// Work, then Files.
+class CodeSwitch extends ConsumerWidget {
+  const CodeSwitch({super.key, required this.project});
+
+  final ProjectId project;
 
   @override
-  Widget build(BuildContext context) => Tabs<CodeShows>(
+  Widget build(BuildContext context, WidgetRef ref) => Tabs<CodeShows>(
     values: CodeShows.values,
-    chosen: CodeShows.work,
+    chosen: ref.watch(codeShowsProvider(project)),
     labelOf: (shows) => shows.label,
-    onChosen: (_) {},
+    onChosen: ref.read(codeShowsProvider(project).notifier).show,
     compact: true,
   );
 }
@@ -221,12 +239,12 @@ class ProjectWork extends HookConsumerWidget {
             child: GlideColumn(
               children: [
                 if (phone)
-                  const Padding(
-                    key: ValueKey('switch'),
-                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  Padding(
+                    key: const ValueKey('switch'),
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: CodeSwitch(),
+                      child: CodeSwitch(project: project.id),
                     ),
                   ),
                 KeyedSubtree(

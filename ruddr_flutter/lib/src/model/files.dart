@@ -1,0 +1,175 @@
+import 'package:flutter/foundation.dart';
+
+import 'chat.dart';
+import 'review.dart' show CodeTokens, tokensEqual;
+
+// A project's repository as Code's Files reads it (A118; S132; review.md,
+// *Round 3*, Files): its worktrees, what a folder of one holds, a file of
+// it as it stands, with its language's tokens, and what Find finds there.
+
+/// What a worktree of a project's repository is, as Files' picker lists it:
+/// one of the repository's, Ruddr's own under `.ruddr/`, or a member's
+/// check, detached or in a folder git ignores; the picker folds the last
+/// two.
+enum FilesWorktreeKind { worktree, ruddr, check }
+
+/// A worktree of a project's repository (S132's `FilesWorktree`): its full
+/// path, which Files' calls name it by, and its own name; its branch, none
+/// for a detached HEAD; whether it's the main one, listed first; what it
+/// is, and, folded, the worktree it folds under, by its path; the chats
+/// working there, the latest first; and the chat a note on its lines goes
+/// to unless you name another, none for none.
+@immutable
+class FilesWorktree {
+  const FilesWorktree({
+    required this.path,
+    required this.name,
+    this.branch,
+    this.main = false,
+    this.kind = FilesWorktreeKind.worktree,
+    this.within,
+    this.chats = const [],
+    this.answers,
+  });
+
+  final String path;
+  final String name;
+  final String? branch;
+  final bool main;
+  final FilesWorktreeKind kind;
+  final String? within;
+  final List<ChatId> chats;
+  final ChatId? answers;
+
+  /// Whether the picker folds it under another, as Ruddr's own and a
+  /// member's check.
+  bool get folded => kind != FilesWorktreeKind.worktree;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilesWorktree &&
+      other.path == path &&
+      other.name == name &&
+      other.branch == branch &&
+      other.main == main &&
+      other.kind == kind &&
+      other.within == within &&
+      listEquals(other.chats, chats) &&
+      other.answers == answers;
+
+  @override
+  int get hashCode => Object.hash(
+    path,
+    name,
+    branch,
+    main,
+    kind,
+    within,
+    Object.hashAll(chats),
+    answers,
+  );
+
+  @override
+  String toString() => 'FilesWorktree($name, $branch)';
+}
+
+/// What a folder of a worktree holds (S132's `FilesEntry`): a folder, or a
+/// file git tracks or doesn't ignore, by its own name and its path from the
+/// worktree's top.
+typedef FilesEntry = ({String name, String path, bool folder});
+
+/// A file of a worktree as it stands there (S132's `FilesFile`): its
+/// worktree and its path from there, its full path, its size in bytes; its
+/// text, none for a binary file or one over 4 MB; its language's id, as
+/// `dart`, none for none; its tokens by their lines' numbers; and WSL's
+/// distro the server runs in, which Open in VS Code reaches it through,
+/// none outside WSL (S141).
+@immutable
+class FilesFile {
+  const FilesFile({
+    required this.worktree,
+    required this.path,
+    required this.full,
+    this.size = 0,
+    this.text,
+    this.language,
+    this.tokens = const {},
+    this.wslDistro,
+  });
+
+  final String worktree;
+  final String path;
+  final String full;
+  final int size;
+  final String? text;
+  final String? language;
+  final CodeTokens tokens;
+  final String? wslDistro;
+
+  /// Its lines, as its numbers count them from 1; none for no text.
+  List<String> get lines => switch (text) {
+    final text? => fileLinesOf(text),
+    null => const [],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilesFile &&
+      other.worktree == worktree &&
+      other.path == path &&
+      other.full == full &&
+      other.size == size &&
+      other.text == text &&
+      other.language == language &&
+      tokensEqual(other.tokens, tokens) &&
+      other.wslDistro == wslDistro;
+
+  @override
+  int get hashCode => Object.hash(
+    worktree,
+    path,
+    full,
+    size,
+    text,
+    language,
+    Object.hashAllUnordered(tokens.keys),
+    wslDistro,
+  );
+}
+
+/// [text]'s lines, as a file's numbers count them: the last one ending in
+/// a line break adds none after it.
+List<String> fileLinesOf(String text) {
+  final lines = text.split('\n');
+  if (lines.length > 1 && lines.last.isEmpty) lines.removeLast();
+  return [
+    for (final line in lines)
+      line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
+  ];
+}
+
+/// A line of a worktree's file holding the words Find looked for (S132's
+/// `FilesMatch`): its file, from the worktree's top, its number, from 1,
+/// and its text.
+typedef FilesMatch = ({String path, int line, String text});
+
+/// What Files' Find found in a worktree (S132's `findByName` and
+/// `findWords`): the files whose names hold the words, the closest first,
+/// then the lines that hold them, in the files' order; and whether more
+/// were found than each.
+typedef FilesFound = ({
+  List<String> names,
+  bool moreNames,
+  List<FilesMatch> lines,
+  bool moreLines,
+});
+
+/// The lines of a worktree's file a thread is on (S132's `ChatThread`
+/// place): the worktree, by its full path, the file from there, and its
+/// first and last lines, from 1, as the file had them as you wrote.
+typedef FilesLines = ({String folder, String path, int first, int last});
+
+/// A position in a worktree's file, as a hover or a definition asks it: its
+/// worktree, its file from there, its line, from 1, and where its name
+/// starts in it.
+typedef FilesPosition = ({String worktree, String path, int line, int start});

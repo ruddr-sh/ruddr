@@ -1137,6 +1137,138 @@ class FakeApi implements ServerApi {
   /// Each opening of each chat's threads' stream, in order (S94).
   final threadStreams = <int, List<StreamController<wire.ThreadEvent>>>{};
 
+  /// Files' worktrees, folders, files and what Find finds, by project,
+  /// worktree and what they're asked by (S132; A118); a file's notes'
+  /// streams by project and worktree, each opening in order.
+  final filesWorktreesOf = <int, List<wire.FilesWorktree>>{};
+  final filesTrees = <(int, String, String), List<wire.FilesEntry>>{};
+  final filesFiles = <(int, String, String), wire.FilesFile>{};
+  final filesHovers = <(int, String, String, int, int), String>{};
+  final filesPlaces =
+      <(int, String, String, int, int), List<wire.ReviewPlace>>{};
+  final filesNames = <(int, String, String), wire.FilesNames>{};
+  final filesMatches = <(int, String, String), wire.FilesMatches>{};
+  final filesNoteStreams =
+      <(int, String), List<StreamController<wire.ThreadEvent>>>{};
+
+  /// The thread a note of Files' starts; none refuses it.
+  wire.ChatThread? filesNoted;
+
+  @override
+  Future<List<wire.FilesWorktree>> filesWorktrees(int projectId) async {
+    calls.add(['filesWorktrees', projectId]);
+    return filesWorktreesOf[projectId] ?? const [];
+  }
+
+  @override
+  Future<List<wire.FilesEntry>> filesTree(
+    int projectId,
+    String worktree,
+    String folder,
+  ) async {
+    calls.add(['filesTree', projectId, worktree, folder]);
+    return filesTrees[(projectId, worktree, folder)] ?? const [];
+  }
+
+  @override
+  Future<wire.FilesFile> filesFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) async {
+    calls.add(['filesFile', projectId, worktree, path]);
+    return filesFiles[(projectId, worktree, path)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no file $path',
+        ));
+  }
+
+  @override
+  Future<String?> filesHover(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    calls.add(['filesHover', projectId, worktree, path, line, start]);
+    return filesHovers[(projectId, worktree, path, line, start)];
+  }
+
+  @override
+  Future<List<wire.ReviewPlace>> filesDefinition(
+    int projectId,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    calls.add(['filesDefinition', projectId, worktree, path, line, start]);
+    return filesPlaces[(projectId, worktree, path, line, start)] ?? const [];
+  }
+
+  @override
+  Future<wire.FilesNames> filesFindByName(
+    int projectId,
+    String worktree,
+    String words,
+  ) async {
+    calls.add(['filesFindByName', projectId, worktree, words]);
+    return filesNames[(projectId, worktree, words)] ??
+        wire.FilesNames(paths: [], more: false);
+  }
+
+  @override
+  Future<wire.FilesMatches> filesFindWords(
+    int projectId,
+    String worktree,
+    String words,
+  ) async {
+    calls.add(['filesFindWords', projectId, worktree, words]);
+    return filesMatches[(projectId, worktree, words)] ??
+        wire.FilesMatches(matches: [], more: false);
+  }
+
+  @override
+  Future<wire.ChatThread> filesNote(
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    int? chatId,
+    List<wire.ChatImage>? images,
+  }) async {
+    calls.add([
+      'filesNote',
+      projectId,
+      worktree,
+      path,
+      first,
+      last,
+      text,
+      topic,
+      chatId,
+    ]);
+    return filesNoted ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message:
+              'no chat wrote in $worktree: name the chat that answers '
+              'your note',
+        ));
+  }
+
+  @override
+  Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) {
+    final controller = StreamController<wire.ThreadEvent>();
+    (filesNoteStreams[(projectId, worktree)] ??= []).add(controller);
+    return controller.stream;
+  }
+
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) {
     final controller = StreamController<wire.ThreadEvent>();

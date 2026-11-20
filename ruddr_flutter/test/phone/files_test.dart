@@ -1,0 +1,260 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/phone/file_screen.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+
+import '../shell/projects_rail_test.dart' show projectView;
+import '../support/files_fixtures.dart';
+import '../support/pages.dart';
+import '../support/work_fixtures.dart';
+
+// Code's Files on the phone (A118; round 3 of design page 4, `#p-pwork`,
+// `#p-file`): Code's switch, the picker and Find over the tree; a file on
+// its own screen, read in full, a long press on its lines starting a note
+// in the sheet, Back going back to the tree.
+
+/// The phone's file screen, and what [finder] finds in it.
+Finder get fileScreen => find.byType(FilesFileScreen);
+Finder inFileScreen(Finder finder) =>
+    find.descendant(of: fileScreen, matching: finder);
+
+/// The sheet of the file's screen, and what [finder] finds in it.
+Finder inFileSheet(Finder finder) => find.descendant(
+  of: inFileScreen(find.bySemanticsLabel("The page's sheet")),
+  matching: finder,
+);
+
+/// Opens herdr's Code on the phone, on [backend], and taps Files in its
+/// switch.
+Future<void> showFilesOnPhone(WidgetTester tester, FakeBackend backend) async {
+  await startOnHerdrPhone(tester, backend);
+  await tester.tap(projectView('Code'));
+  await letPageSettle(tester);
+  await tester.tap(find.text('Files'));
+  await letPageSettle(tester);
+}
+
+void main() {
+  group(
+    "Given herdr's Files on the phone: herdr on projects, where Design pages works, and your note on socket_path.dart 7–13,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: CodeFiles.files,
+          notes: [CodeFiles.macNote],
+          said: {
+            CodeFiles.macNote.id: <ThreadItem>[CodeFiles.macNoteWords],
+          },
+        ),
+      );
+
+      testWidgets("when Files is tapped in Code's switch, "
+          "then the picker says herdr on projects, over herdr's tree.", (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+        await tester.tap(projectView('Code'));
+        await letPageSettle(tester);
+
+        await tester.tap(find.text('Files'));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            picked: tester.widget<HeaderChip>(worktreeChip).label,
+            rows: filesRows(tester).join(' / '),
+          ),
+          (
+            picked: 'herdr · projects',
+            rows: 'design / docs / ruddr_client / ruddr_flutter / ruddr_server',
+          ),
+        );
+      });
+
+      testWidgets(
+        'when socket_path.dart is tapped in the tree, '
+        'then its screen names it over herdr on projects and its folder, Threads counting its one note.',
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'socket_path.dart',
+          ]);
+
+          final bar = inFileScreen(find.byType(PagePhoneBar));
+          expect(
+            [
+              for (final text in [
+                'socket_path.dart',
+                'herdr · projects · ruddr_server/lib/src/hc',
+                '1',
+              ])
+                find
+                    .descendant(of: bar, matching: find.text(text))
+                    .evaluate()
+                    .length,
+            ].join(' '),
+            '1 1 1',
+          );
+        },
+      );
+
+      testWidgets(
+        "when socket_path.dart's line 4 is long pressed, "
+        'then the sheet holds a new note on socket_path.dart 4 that Design pages answers, as it works here.',
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'socket_path.dart',
+          ]);
+
+          await tester.longPress(
+            inFileScreen(
+              find.text(
+                'String hcSocketPath(Map<String, String> environment) {',
+                findRichText: true,
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final text in [
+                'Your note · socket_path.dart 4',
+                'Design pages',
+                'answers, as it works here',
+              ])
+                inFileSheet(
+                  find.text(text, findRichText: true),
+                ).evaluate().length,
+            ].join(' '),
+            '1 1 1',
+          );
+        },
+      );
+
+      testWidgets(
+        "when a note on socket_path.dart's line 4 is written and sent, "
+        "then it goes to Design pages, the chat that answers in herdr, on socket_path.dart 4.",
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'socket_path.dart',
+          ]);
+          await tester.longPress(
+            inFileScreen(
+              find.text(
+                'String hcSocketPath(Map<String, String> environment) {',
+                findRichText: true,
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+
+          await tester.enterText(
+            inFileSheet(find.byType(EditableText)).last,
+            'Name the session here too.',
+          );
+          await tester.pump();
+          await tester.tap(inFileSheet(find.bySemanticsLabel('Send')));
+          await letPageSettle(tester);
+
+          expect(
+            backend.filesNotes
+                .map(
+                  (note) =>
+                      '${note.path} ${note.first}–${note.last} ${note.chat} '
+                      '${note.text}',
+                )
+                .join(),
+            '${CodeFiles.socketPath} 4–4 ${CodeWork.designPages.id} '
+            'Name the session here too.',
+          );
+        },
+      );
+
+      testWidgets("when Back is pressed on socket_path.dart's screen, "
+          'then the tree comes back, the file closed.', (tester) async {
+        await showFilesOnPhone(tester, backend);
+        await openInTree(tester, [
+          'ruddr_server',
+          'lib',
+          'hc',
+          'socket_path.dart',
+        ]);
+
+        await tester.binding.handlePopRoute();
+        await letPageSettle(tester);
+
+        expect(
+          (
+            screen: fileScreen.evaluate().length,
+            tree: filesTree.evaluate().length,
+            lines: find.byType(ReviewPhoneCode).evaluate().length,
+          ),
+          (screen: 0, tree: 1, lines: 0),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given herdr's Files on the phone, its lib/long.dart of 100 lines, needle alone on line 90,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            CodeFiles.dart(
+              'lib/long.dart',
+              [
+                for (var line = 1; line <= 100; line++)
+                  line == 90
+                      ? 'final needle = 90;'
+                      : 'final value$line = $line;',
+              ].join('\n'),
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when needle is found and its line tapped, '
+          "then the file's screen shows line 90.", (tester) async {
+        await showFilesOnPhone(tester, backend);
+
+        await findInFiles(tester, 'needle');
+        await tester.tap(find.widgetWithText(FilesRow, 'final needle = 90;'));
+        await letPageSettle(tester);
+
+        expect(
+          inFileScreen(
+            find.text('final needle = 90;', findRichText: true).hitTestable(),
+          ).evaluate().length,
+          1,
+        );
+      });
+    },
+  );
+}

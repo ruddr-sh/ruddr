@@ -978,6 +978,12 @@ class _PhoneCards extends HookConsumerWidget {
 /// on the desktop a click on its head, whole, folds it (L170);
 /// [raised] alone, as the pointer rests on it, it rises over the others.
 /// Showing whole, its replies are read.
+///
+/// In the chat's Threads, focusing it opens it in the side panel. Elsewhere,
+/// as in Files' margin (A118), [onFocus] focuses it and [onUnfocus] lets it
+/// go where it is, with no Open in the panel; [under] stands under its head,
+/// as the lines it's on, and [foot] under its box, as the chat that answers
+/// it.
 class ThreadCard extends HookConsumerWidget {
   const ThreadCard({
     super.key,
@@ -986,6 +992,10 @@ class ThreadCard extends HookConsumerWidget {
     required this.look,
     required this.focused,
     this.raised = false,
+    this.onFocus,
+    this.onUnfocus,
+    this.under,
+    this.foot,
   });
 
   final ChatId chat;
@@ -993,6 +1003,10 @@ class ThreadCard extends HookConsumerWidget {
   final ThreadCardLook look;
   final bool focused;
   final bool raised;
+  final VoidCallback? onFocus;
+  final VoidCallback? onUnfocus;
+  final Widget? under;
+  final Widget? foot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1020,8 +1034,11 @@ class ThreadCard extends HookConsumerWidget {
       }
       return null;
     }, [read]);
+    final inPanel = onFocus == null;
     void focus() {
-      if (!focused) panel.openThread(chat, thread.id);
+      if (focused) return;
+      if (onFocus case final onFocus?) return onFocus();
+      panel.openThread(chat, thread.id);
     }
 
     // On the desktop, a click on its head, whole, outside its title and
@@ -1031,30 +1048,47 @@ class ThreadCard extends HookConsumerWidget {
     final headDown = useRef(false);
     final foldsByHead = whole && FormFactor.of(context) != FormFactor.phone;
     void fold() {
-      if (focused) panel.showThreads(const ThreadList());
+      if (focused) {
+        if (onUnfocus case final onUnfocus?) {
+          onUnfocus();
+        } else {
+          panel.showThreads(const ThreadList());
+        }
+      }
       MarginCards.foldCard(context);
     }
 
+    final under = this.under;
     final head = _CardHead(
       chat: chat,
       thread: thread,
       look: look,
       actions: whole,
+      inPanel: inPanel,
       onFold: foldsByHead ? fold : null,
       onFoldDown: () => headDown.value = true,
     );
+    final headed = under == null
+        ? head
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [head, under],
+          );
     final Widget shown = switch (look) {
       ThreadCardLook.line => Padding(
         key: const ValueKey(ThreadCardLook.line),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: head,
+        child: headed,
       ),
       _ => _CardBody(
         key: ValueKey(look),
         chat: chat,
         thread: thread,
         whole: whole,
-        head: head,
+        head: headed,
+        foot: foot,
         onMore: focus,
       ),
     };
@@ -1088,7 +1122,8 @@ class ThreadCard extends HookConsumerWidget {
 
 /// A card's head (`.tc-h`): its thread's icon, a check once resolved, its
 /// topic, and how many replies and when, a dot before them while one is
-/// unread; with [actions], Resolve while it is open and Open in the panel.
+/// unread; with [actions], Resolve while it is open and, [inPanel], Open in
+/// the panel.
 /// With [onFold], a click on it outside its title and icons folds its card
 /// ([FoldingHead]; L170), a pointer down there telling [onFoldDown].
 class _CardHead extends ConsumerWidget {
@@ -1097,6 +1132,7 @@ class _CardHead extends ConsumerWidget {
     required this.thread,
     required this.look,
     required this.actions,
+    this.inPanel = true,
     this.onFold,
     required this.onFoldDown,
   });
@@ -1105,6 +1141,7 @@ class _CardHead extends ConsumerWidget {
   final ChatThread thread;
   final ThreadCardLook look;
   final bool actions;
+  final bool inPanel;
   final VoidCallback? onFold;
   final VoidCallback onFoldDown;
 
@@ -1184,15 +1221,16 @@ class _CardHead extends ConsumerWidget {
                       ),
                     ),
                   ),
-                tipped(
-                  'Open in the panel',
-                  IconButtonGhost(
-                    glyph: Glyphs.panel,
-                    label: 'Open in the panel',
-                    onPressed: () =>
-                        panel.openThread(chat, thread.id, panel: true),
+                if (inPanel)
+                  tipped(
+                    'Open in the panel',
+                    IconButtonGhost(
+                      glyph: Glyphs.panel,
+                      label: 'Open in the panel',
+                      onPressed: () =>
+                          panel.openThread(chat, thread.id, panel: true),
+                    ),
                   ),
-                ),
               ],
             ],
           ),
@@ -1218,8 +1256,8 @@ Future<void> resolveThread(
 
 /// An open or whole card's messages and box (`.tc` open and `.tc.focus`):
 /// [head], then its messages, the first and the last with N more between
-/// unless [whole], a band saying who resolved it once resolved, and the
-/// box. Its messages scroll between its head and its box, opening at their
+/// unless [whole], a band saying who resolved it once resolved, the box,
+/// and [foot] under it. Its messages scroll between its head and its box, opening at their
 /// foot and following what comes in there (L69; L171): whole, in the room
 /// the margin gives it; open, in at most half of it.
 class _CardBody extends HookConsumerWidget {
@@ -1230,6 +1268,7 @@ class _CardBody extends HookConsumerWidget {
     required this.whole,
     required this.head,
     required this.onMore,
+    this.foot,
   });
 
   final ChatId chat;
@@ -1237,6 +1276,7 @@ class _CardBody extends HookConsumerWidget {
   final bool whole;
   final Widget head;
   final VoidCallback onMore;
+  final Widget? foot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1288,6 +1328,7 @@ class _CardBody extends HookConsumerWidget {
             style: TextStyle(color: palette.ink),
             child: ThreadBox(chat: chat, thread: thread),
           ),
+          ?foot,
         ],
       ),
     );
@@ -1564,7 +1605,6 @@ class ReplyCard extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final item = ref.watch(
       threadProvider(chat).select(
         (shown) => shown.items.where((each) => each.id == from).firstOrNull,
@@ -1635,33 +1675,10 @@ class ReplyCard extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
-                Row(
-                  spacing: 8,
-                  children: [
-                    Glyph(Glyphs.thread, size: 13, color: palette.ink3),
-                    Expanded(
-                      child: Container(
-                        height: 26,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        alignment: Alignment.centerLeft,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: palette.line2),
-                        ),
-                        child: _TitleField(
-                          controller: title,
-                          focus: titleFocus,
-                          hint: 'Title (optional)',
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                          onSubmitted: box.requestFocus,
-                        ),
-                      ),
-                    ),
-                  ],
+                NewThreadTitle(
+                  controller: title,
+                  focus: titleFocus,
+                  onSubmitted: box.requestFocus,
                 ),
                 message,
                 MessageBox(
@@ -1690,6 +1707,56 @@ class ReplyCard extends HookConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A new thread's card's head (`.tc-h` of Reply in thread's card): the
+/// thread's icon, then its title's field in its outline, which you can
+/// leave empty; Enter goes on through [onSubmitted], as to the box. Files'
+/// new note's card has it too (A118).
+class NewThreadTitle extends StatelessWidget {
+  const NewThreadTitle({
+    super.key,
+    required this.controller,
+    required this.focus,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focus;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      spacing: 8,
+      children: [
+        Glyph(Glyphs.thread, size: 13, color: palette.ink3),
+        Expanded(
+          child: Container(
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: palette.line2),
+            ),
+            child: _TitleField(
+              controller: controller,
+              focus: focus,
+              hint: 'Title (optional)',
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+              onSubmitted: onSubmitted,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -30,6 +30,7 @@ import 'page_pane.dart';
 import 'page_web.dart' show PagePlaces;
 import 'pages_state.dart';
 import 'read_selection.dart';
+import 'code_peek.dart';
 import 'review_code.dart';
 import 'review_list.dart';
 import 'review_state.dart';
@@ -88,8 +89,19 @@ class ReviewPane extends ConsumerStatefulWidget {
   ConsumerState<ReviewPane> createState() => _ReviewPaneState();
 }
 
+/// What a review's peek was asked over: its line's file, at the head its
+/// file stood at, that file's folder's in a chat's work ([Review.endsOf]),
+/// what the code showed, and the definition's file, when it's one of the
+/// review's.
+typedef _PeekAt = ({
+  String asked,
+  String head,
+  ReviewShows? shows,
+  ReviewFile? file,
+});
+
 class _ReviewPaneState extends ConsumerState<ReviewPane>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, CodePeeks<ReviewPane, _PeekAt> {
   /// How far down the code of what shows is. Each pick scrolls its own, as
   /// the one before cross-fades out with its own; those are kept until
   /// the next pick finds them gone.
@@ -143,34 +155,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _reading = <String>{};
   String? _growing;
 
-  /// A definition's peek, under the line that names it, by that line's
-  /// row, at the head its file stood at as it was asked, that file's
-  /// folder's in a chat's work ([Review.endsOf]); growing open as it comes
-  /// and folding back as it goes (A102; motion.md, *The review*).
-  ({
-    Object under,
-    String asked,
-    String head,
-    ReviewShows? shows,
-    CodePeekRead read,
-    ReviewFile? file,
-  })?
-  _peek;
-  late final _peekIn = AnimationController(vsync: this)
-    ..addListener(() => setState(() {}));
-  late final _peekInCurved = Motion.curved(_peekIn);
-
   /// What the code shows, as the last build read it, which a peek stands
-  /// over.
+  /// over ([CodePeeks]; A102).
   ReviewShows? _shown;
-
-  /// How many times a peek was asked for or closed: a definition's reply
-  /// that comes after a later ask, or after Close, opens none.
-  int _peekAsks = 0;
-
-  /// The name the pointer rests on in the code, which F12 takes to its
-  /// definition.
-  ({CodeLine row, CodeToken name})? _restName;
   late final _foldIn = AnimationController(vsync: this, value: 1)
     ..addListener(() => setState(() {}))
     ..addStatusListener(_grown);
@@ -239,7 +226,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     super.didChangeDependencies();
     _marginIn.duration = Motion.of(context).medium;
     _foldIn.duration = Motion.of(context).medium;
-    _peekIn.duration = Motion.of(context).medium;
+    pacePeek();
     if (!_listOpenSet) {
       _listOpenSet = true;
       _listOpen = _phone && widget.shows is! PageList;
@@ -330,8 +317,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _marginInCurved.dispose();
     _marginIn.dispose();
     _foldInCurved.dispose();
-    _peekInCurved.dispose();
-    _peekIn.dispose();
+    disposePeek();
     _foldIn.dispose();
     _folds.dispose();
     _focus.dispose();
@@ -389,10 +375,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool _escape() {
     if (!mounted || !widget.active || _composing) return false;
     // A peek the code draws, not one over what it no longer shows.
-    if (_peek != null &&
-        _peekIn.status != AnimationStatus.reverse &&
-        _rows.any((row) => row is CodePeek)) {
-      _closePeek();
+    if (peekCloses(_rows)) {
+      closePeek();
       return true;
     }
     if (pageUpOf(widget.shows, threads: widget.threads) != PageUp.toPages) {
@@ -410,8 +394,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Opens the definition of [name], on [row]'s line, in a peek under the
   /// line, as its language's server says where it is (A102): its lines
   /// around it, its own marked, or, for one outside the review's
-  /// repository, as the SDK's are, its one line. It grows open from under
-  /// the line, the code gliding to show it whole. A name with no definition
+  /// repository, as the SDK's are, its one line. A name with no definition
   /// opens none.
   Future<void> _openPeek(CodeLine row, CodeToken name) async {
     final review = ref.read(reviewProvider(widget.page)).value;
@@ -419,11 +402,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final number = numberAt(row.line, side);
     if (review == null || number == null) return;
     final backend = ref.read(backendProvider);
-    final ask = ++_peekAsks;
     final shows = _shown;
-    // Whether this ask is still the last, and the pane still there.
-    bool asked() => mounted && ask == _peekAsks;
-    try {
+    await askPeek(row.id, (asked) async {
       final places = await backend.reviewDefinition(
         widget.page,
         pathAt(row.file, side),
@@ -432,7 +412,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         name.start,
       );
       final place = places.firstOrNull;
-      if (place == null || !asked()) return;
+      if (place == null || !asked()) return null;
       final ({int first, List<String> lines, CodeTokens tokens}) shown;
       if (placeInRepository(place)) {
         final read = await backend.reviewLines(
@@ -446,7 +426,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       } else {
         shown = (first: place.line, lines: [place.text], tokens: const {});
       }
-      if (!asked()) return;
       final file = review.files
           .where((file) => pathAt(file, place.side) == place.path)
           .firstOrNull;
@@ -457,35 +436,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               (line) => numberAt(line, place.side) == place.line,
             ),
           );
-      setState(
-        () => _peek = (
-          under: row.id,
+      return (
+        read: (
+          place: place,
+          first: shown.first,
+          lines: shown.lines,
+          tokens: shown.tokens,
+          inReview: file != null,
+          inDiff: inDiff,
+        ),
+        at: (
           asked: row.file.path,
           head: review.endsOf(row.file.path).head,
           shows: shows,
-          read: (
-            place: place,
-            first: shown.first,
-            lines: shown.lines,
-            tokens: shown.tokens,
-            inReview: file != null,
-            inDiff: inDiff,
-          ),
           file: file,
         ),
       );
-      unawaited(_peekIn.forward(from: 0));
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealPeek());
-    } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while opening a name's definition"),
-        ),
-      );
-    }
+    }, onShown: () => revealPeek(_settled, _settledOffsets, _scroll));
   }
 
   /// How many lines a peek shows above its definition's, and under it, as
@@ -493,57 +460,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   static const _peekAbove = 4;
   static const _peekBelow = 6;
 
-  /// Glides the code so that the peek stands whole in sight, its line
-  /// staying in sight above it, as it grows open.
-  void _revealPeek() {
-    final peek = _peek;
-    if (!mounted || peek == null || !_scroll.hasClients) return;
-    final at = _settled.indexWhere(
-      (row) => row is CodePeek && row.under == peek.under,
-    );
-    if (at < 1 || at >= _settledOffsets.length) return;
-    final position = _scroll.position;
-    final line = _settledOffsets[at - 1];
-    final foot = _settledOffsets[at] + _settled[at].height;
-    final seen = position.pixels + position.viewportDimension;
-    if (foot <= seen) return;
-    final double to = math.min(
-      foot - position.viewportDimension + codeLineHeight,
-      line - codeLineHeight,
-    );
-    if (to <= position.pixels) return;
-    final glide = Motion.of(context).medium;
-    if (glide == Duration.zero) return _scroll.jumpTo(to);
-    unawaited(_scroll.animateTo(to, duration: glide, curve: Motion.curve));
-  }
-
-  /// Folds the peek back under its line, then takes it away, unless
-  /// another was asked for meanwhile; a definition still on its way opens
-  /// none.
-  void _closePeek() {
-    final closing = ++_peekAsks;
-    if (_peek == null) return;
-    _peekIn.reverse().whenCompleteOrCancel(() {
-      if (mounted && closing == _peekAsks) setState(() => _peek = null);
-    });
-  }
-
   /// Opens the peek's file in the code, closing the peek.
   void _openPeekFile() {
-    final file = _peek?.file;
+    final file = peekHeld?.at.file;
     if (file == null) return;
-    _closePeek();
+    closePeek();
     ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
   }
 
   /// Takes the code to the peek's definition among the changes, its file
   /// shown, closing the peek.
   void _goToPeek() {
-    final peek = _peek;
-    final file = peek?.file;
+    final peek = peekHeld;
+    final file = peek?.at.file;
     if (peek == null || file == null) return;
     final place = peek.read.place;
-    _closePeek();
+    closePeek();
     bool defines(CodeRow row) => switch (row) {
       CodeLine(:final line) =>
         row.file.path == file.path && numberAt(line, place.side) == place.line,
@@ -1016,21 +948,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _language = language;
     // The definition's peek, while it stands at its file's head over what
     // it was asked on; once the code shows another, it goes.
-    final peek = switch (_peek) {
+    final peek = switch (peekHeld) {
       final peek?
-          when peek.head == review?.endsOf(peek.asked).head &&
-              peek.shows == shows =>
+          when peek.at.head == review?.endsOf(peek.at.asked).head &&
+              peek.at.shows == shows =>
         peek,
       _ => null,
     };
-    if (_peek != null && peek == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _peek == null) return;
-        _peekAsks++;
-        _peekIn.value = 0;
-        setState(() => _peek = null);
-      });
-    }
+    if (peekHeld != null && peek == null) dropPeek();
     final rows = codeRowsOf(
       sections,
       heads: shows is! ReviewFileShows,
@@ -1042,9 +967,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final key? => (key, _foldInCurved.value),
         null => null,
       },
-      peek: peek == null
-          ? null
-          : (under: peek.under, read: peek.read, grown: _peekInCurved.value),
+      peek: peekGrowing(peek),
     );
     _rows = rows;
     _offsets = codeOffsetsOf(rows);
@@ -1054,9 +977,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       marked: marked,
       unfolded: _unfolded,
       opened: opened,
-      peek: peek == null || _peekIn.status == AnimationStatus.reverse
-          ? null
-          : (under: peek.under, read: peek.read, grown: 1),
+      peek: peekSettled(peek),
     );
     _settledOffsets = codeOffsetsOf(_settled);
     final standing = standingIn(sections, marked, place.at);
@@ -1173,12 +1094,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           }
           // F12 opens the definition of the name the pointer rests on, as
           // Ctrl+click on it does (A102).
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.f12) {
-            if (_restName case (:final row, :final name)) {
-              unawaited(_openPeek(row, name));
-              return KeyEventResult.handled;
-            }
+          if (peekKey(event, (row, name) => unawaited(_openPeek(row, name)))) {
+            return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
         },
@@ -1214,11 +1131,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               _codeFocus.requestFocus();
               unawaited(_openPeek(row, name));
             },
-            onRest: (on) => _restName = on,
+            onRest: (on) => restName = on,
             hoverOf: _hoverOf,
             peekOf: (peek) => ReviewPeek(
               peek.read,
-              onClose: _closePeek,
+              onClose: closePeek,
               onOpenFile: peek.read.inReview ? _openPeekFile : null,
               onGoTo: peek.read.inDiff ? _goToPeek : null,
             ),

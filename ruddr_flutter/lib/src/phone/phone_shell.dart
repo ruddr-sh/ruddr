@@ -6,17 +6,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../model/project.dart';
 import '../shell/agent_card.dart';
 import '../shell/bring_in.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
+import '../shell/files_state.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
 import '../shell/pages_state.dart';
 import '../shell/pause.dart';
+import '../shell/project_work.dart' show CodeShows, codeShowsProvider;
 import '../shell/phone_decision.dart';
 import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
@@ -33,6 +36,7 @@ import 'bring_in_screen.dart';
 import 'chat_screen.dart';
 import 'decision_screen.dart';
 import 'emergency_screen.dart';
+import 'file_screen.dart';
 import 'home.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, liveNewPageProvider;
 import 'decision_history_screen.dart';
@@ -118,6 +122,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// One of the open project's views, from its row in Projects.
   static const _project = ValueKey(ProjectScreen);
 
+  /// A file of its Code's Files, over the tree it was picked from (A118).
+  static const _file = ValueKey(FilesFileScreen);
+
   /// A decision's history over it, from History in its ⋮, and a version
   /// over that, from Show (A114).
   static const _history = ValueKey(DecisionHistoryScreen);
@@ -155,6 +162,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       _ => null,
     };
     final view = ref.watch(openPageProvider);
+    // The project whose Code's Files has a file open over its tree.
+    final filed = switch (view) {
+      (final project, ProjectPage.code)
+          when ref.watch(codeShowsProvider(project.id)) == CodeShows.files &&
+              ref.watch(
+                    filesPlaceProvider(
+                      project.id,
+                    ).select((place) => place.file),
+                  ) !=
+                  null =>
+        project.id,
+      _ => null,
+    };
     final bringing = ref.watch(
       bringInProvider.select((shown) => shown != null),
     );
@@ -359,6 +379,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             child: InputWhileShown(
                               shows: (ref) =>
                                   uncovered(ref) &&
+                                  !_fileOver(ref, project.id) &&
                                   switch (ref.read(openPageProvider)) {
                                     (final open, final page) =>
                                       open.id == project.id && page == shown,
@@ -369,6 +390,20 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                                 project: project,
                                 page: shown,
                               ),
+                            ),
+                          ),
+                        ),
+                      if (filed != null)
+                        PhonePage(
+                          key: _file,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while a decision or a page is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  uncovered(ref) && _fileOver(ref, filed),
+                              child: FilesFileScreen(project: filed),
                             ),
                           ),
                         ),
@@ -583,6 +618,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(railProvider.notifier).leavePage();
       return;
     }
+    if (page.key == _file) {
+      if (ref.read(openPageProvider) case (final project, _)) {
+        ref.read(filesPlaceProvider(project.id).notifier).closeFile();
+      }
+      return;
+    }
     if (page.key == _page || page.key == _web || page.key == _pages) {
       final panel = ref.read(sidePanelProvider.notifier);
       if (page.key == _pages ||
@@ -614,6 +655,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
   }
 }
+
+/// Whether project [project]'s Code shows a file of its Files over its
+/// tree (A118), as read when asked.
+bool _fileOver(WidgetRef ref, ProjectId project) =>
+    ref.read(codeShowsProvider(project)) == CodeShows.files &&
+    ref.read(filesPlaceProvider(project)).file != null;
 
 /// Whether the page or live page in [panel] stands over a project's Pages,
 /// [owner], as picked from them, or over its Code, as a row of its work

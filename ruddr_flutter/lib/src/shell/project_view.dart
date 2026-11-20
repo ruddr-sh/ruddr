@@ -43,6 +43,7 @@ import 'open_chat.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'project_rename.dart';
+import 'files_view.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
 import 'send_note.dart';
@@ -144,7 +145,9 @@ class ProjectPageView extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(width: 18),
-                            const CodeSwitch(),
+                            CodeSwitch(project: project.id),
+                            const Spacer(),
+                            FilesHeadActions(project: project.id),
                           ],
                         ),
                       },
@@ -162,7 +165,7 @@ class ProjectPageView extends ConsumerWidget {
                   wide: true,
                 ),
                 ProjectPage.notes => ProjectNotes(project: project),
-                ProjectPage.code => ProjectWork(project: project),
+                ProjectPage.code => ProjectCode(project: project),
               },
             ),
           ],

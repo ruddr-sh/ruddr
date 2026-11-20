@@ -10,6 +10,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/files.dart';
 import '../model/found.dart';
 import '../model/chat_map.dart';
 import '../model/links.dart';
@@ -611,6 +612,74 @@ abstract interface class Backend {
     int line,
     int start,
   );
+
+  // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
+  // repository read as it stands, any worktree of it, each by its full path,
+  // a file by its path from the worktree's top. A call the server refuses,
+  // as for a worktree that went, is [Refused].
+
+  /// Project [project]'s repository's worktrees, its main one first.
+  Future<List<FilesWorktree>> filesWorktrees(ProjectId project);
+
+  /// What [folder] of [worktree] holds, empty for its top: its folders,
+  /// then its files.
+  Future<List<FilesEntry>> filesTree(
+    ProjectId project,
+    String worktree,
+    String folder,
+  );
+
+  /// The file at [path] of [worktree] as it stands, with its language's
+  /// tokens.
+  Future<FilesFile> filesFile(ProjectId project, String worktree, String path);
+
+  /// What the language's server says of the name at [start] of line [line]
+  /// of the file at [path] of [worktree], as Markdown; null for nothing.
+  Future<String?> filesHover(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// Where the name at [start] of line [line] of the file at [path] of
+  /// [worktree] is defined, as its language's server says: F12. A place in
+  /// the worktree is named from its top, one outside it by its full path.
+  Future<List<ReviewDefinition>> filesDefinition(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  );
+
+  /// Find: the files of [worktree] whose names hold [words], then the lines
+  /// of its files that hold them.
+  Future<FilesFound> filesFind(
+    ProjectId project,
+    String worktree,
+    String words,
+  );
+
+  /// Your note [text] on lines [first] to [last] of the file at [path] of
+  /// [worktree]: a thread of chat [chat], else of the chat whose agent last
+  /// wrote there, titled [topic], else by your first words.
+  Future<ChatThread> filesNote(
+    ProjectId project,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    ChatId? chat,
+    List<YourImage> images = const [],
+  });
+
+  /// The threads on lines of [worktree]'s files, each chat's, in the order
+  /// they were started, then again at each change of one, a new one too.
+  Stream<List<ChatThread>> watchFilesNotes(ProjectId project, String worktree);
 
   /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
   /// last looked, as they are now, then again after each change: a block

@@ -327,17 +327,23 @@ List<CodeRow> codeRowsOf(
       before = change;
     }
   }
-  // A definition's peek, under the line that names it while that stands.
-  if (peek != null) {
-    final at = rows.indexWhere((row) => row.id == peek.under);
-    if (at >= 0) {
-      rows.insert(
-        at + 1,
-        CodePeek(rows[at].file, peek.read, peek.grown, under: peek.under),
-      );
-    }
-  }
-  return rows;
+  return withPeek(rows, peek);
+}
+
+/// [rows] with a definition's [peek] under the line that names it, while
+/// that stands among them; as they are for none.
+List<CodeRow> withPeek(
+  List<CodeRow> rows,
+  ({Object under, CodePeekRead read, double grown})? peek,
+) {
+  if (peek == null) return rows;
+  final at = rows.indexWhere((row) => row.id == peek.under);
+  if (at < 0) return rows;
+  return [
+    ...rows.take(at + 1),
+    CodePeek(rows[at].file, peek.read, peek.grown, under: peek.under),
+    ...rows.skip(at + 1),
+  ];
 }
 
 /// The fold of [file]'s lines between [before] and [after], read from the
@@ -522,8 +528,9 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// A drag down the gutter, over its numbers and signs, takes the lines it
 /// passes for a new note, [onNote], as Ctrl+click on a line takes that
 /// line, and a click does with [noting]; any other click puts its change in
-/// front of you, [onStand]. A click on a fold, or on a reviewed change's
-/// divider, opens it, [onOpen]. A line at the head is noted there; a line a
+/// front of you, [onStand], or, on a line of no change, as a file read
+/// whole in Files (A118), puts the line in front of you, [onLine]. A click
+/// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line at the head is noted there; a line a
 /// change removed, at the base.
 class ReviewCode extends StatefulWidget {
   const ReviewCode({
@@ -547,7 +554,11 @@ class ReviewCode extends StatefulWidget {
     this.onRest,
     this.hoverOf,
     this.peekOf,
+    this.onLine,
   });
+
+  /// A click on a line of no change.
+  final ValueChanged<CodeLine>? onLine;
 
   /// Ctrl+click on a name of a line: its definition's peek (A102).
   final void Function(CodeLine row, CodeToken name)? onName;
@@ -895,7 +906,8 @@ class _ReviewCodeState extends State<ReviewCode>
         side: side,
       ));
     }
-    if (row.change case final change?) widget.onStand(change);
+    if (row.change case final change?) return widget.onStand(change);
+    widget.onLine?.call(row);
   }
 
   /// [row]'s line as the code draws it, its change's marks, the lens's

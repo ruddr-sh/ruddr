@@ -1,0 +1,300 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/files.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/files_state.dart';
+import 'package:ruddr_flutter/src/shell/files_view.dart';
+import 'package:ruddr_flutter/src/shell/find_field.dart';
+import 'package:ruddr_flutter/src/shell/project_work.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
+
+import 'app.dart' show drawingClock;
+import 'calls.dart' show containerOf;
+import 'fixtures.dart';
+import 'pages.dart';
+import 'work_fixtures.dart';
+
+// Code's Files as round 3 of design page 4 draws it (`#d-files`, `#p-file`;
+// A118): herdr's own repository and its worktrees, a file of its server
+// that reaches hc's socket, and your note on its lines, which Design pages
+// answers.
+
+/// The mechanics of Files' tests: what Code shows switched to Files, and
+/// the backend's files built from their paths and texts.
+abstract final class CodeFiles {
+  /// herdr's worktrees: herdr itself, on projects, where Design pages
+  /// works; the Optimizer's own; and Ruddr's review of A117 and a member's
+  /// check, folded under herdr.
+  static const herdr = '/home/you/code/herdr';
+  static const optimizer = '/home/you/code/herdr-optimizer';
+  static const review = '/home/you/code/herdr/.ruddr/review-a117';
+  static const check = '/home/you/code/herdr/.fidelity/a117-check';
+
+  static final worktrees = [
+    FilesWorktree(
+      path: herdr,
+      name: 'herdr',
+      branch: 'projects',
+      main: true,
+      chats: [CodeWork.designPages.id, CodeWork.brief.id],
+      answers: CodeWork.designPages.id,
+    ),
+    FilesWorktree(
+      path: optimizer,
+      name: 'herdr-optimizer',
+      branch: 'measure-tokens',
+      chats: [CodeWork.optimizer.id],
+      answers: CodeWork.optimizer.id,
+    ),
+    const FilesWorktree(
+      path: review,
+      name: 'review-a117',
+      kind: FilesWorktreeKind.ruddr,
+      within: herdr,
+    ),
+    const FilesWorktree(
+      path: check,
+      name: 'a117-check',
+      kind: FilesWorktreeKind.check,
+      within: herdr,
+    ),
+  ];
+
+  /// The file the drawing reads, as this repository has it.
+  static const socketPath = 'ruddr_server/lib/src/hc/socket_path.dart';
+  static const socketPathText =
+      "/// The socket of the core the `hc` CLI would reach from [environment]:\n"
+      "/// `HC_SOCKET` when set, else `\$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`\n"
+      "/// with the session `default` (SPEC §7.1).\n"
+      "String hcSocketPath(Map<String, String> environment) {\n"
+      "  final socket = environment['HC_SOCKET'];\n"
+      "  if (socket != null && socket.isNotEmpty) return socket;\n"
+      "  final runtime = environment['XDG_RUNTIME_DIR'];\n"
+      "  if (runtime == null || runtime.isEmpty) {\n"
+      "    throw StateError(\n"
+      "      'XDG_RUNTIME_DIR is not set, so the hc socket is unknown: '\n"
+      "      'set HC_SOCKET',\n"
+      "    );\n"
+      "  }\n"
+      "  final session = environment['HC_SESSION'];\n"
+      "  return '\$runtime/herdr-core/'\n"
+      "      '\${session == null || session.isEmpty ? 'default' : session}.sock';\n"
+      "}\n";
+
+  /// A file beside it that calls it.
+  static const gateway = 'ruddr_server/lib/src/hc/gateway.dart';
+  static const gatewayText =
+      "import 'socket_path.dart';\n"
+      '\n'
+      'final socket = hcSocketPath(environment);\n';
+
+  /// [path] of [worktree] holding [text], in Dart.
+  static FilesFile dart(
+    String path,
+    String text, {
+    String worktree = herdr,
+    CodeTokens tokens = const {},
+    String? wslDistro,
+  }) => FilesFile(
+    worktree: worktree,
+    path: path,
+    full: '$worktree/$path',
+    size: text.length,
+    text: text,
+    language: 'dart',
+    tokens: tokens,
+    wslDistro: wslDistro,
+  );
+
+  /// socket_path.dart's names, as Dart's server reads them: its function,
+  /// its keywords and StateError.
+  static const socketPathTokens = <int, List<CodeToken>>{
+    4: [CodeToken(0, 6, CodeKind.type), CodeToken(7, 12, CodeKind.method)],
+    5: [CodeToken(2, 5, CodeKind.keyword)],
+    7: [CodeToken(2, 5, CodeKind.keyword)],
+    9: [CodeToken(4, 5, CodeKind.keyword), CodeToken(10, 10, CodeKind.type)],
+  };
+
+  /// gateway.dart's names: its call of hcSocketPath.
+  static const gatewayTokens = <int, List<CodeToken>>{
+    3: [CodeToken(0, 5, CodeKind.keyword), CodeToken(15, 12, CodeKind.method)],
+  };
+
+  /// Where hc's files sit in herdr, each folder of the drawing's tree
+  /// holding a file so that it lists, made up past socket_path.dart and
+  /// gateway.dart.
+  static final files = [
+    dart(socketPath, socketPathText, tokens: socketPathTokens),
+    dart(gateway, gatewayText, tokens: gatewayTokens),
+    dart('ruddr_server/lib/src/hc/connection.dart', 'class Connection {}\n'),
+    dart('ruddr_server/lib/src/hc/terminal.dart', 'class Terminal {}\n'),
+    dart('ruddr_server/lib/src/agents/agents.dart', 'class Agents {}\n'),
+    dart('ruddr_server/lib/src/chats/chats.dart', 'class Chats {}\n'),
+    dart('ruddr_server/lib/src/machine/machine.dart', 'class Machine {}\n'),
+    dart('ruddr_server/lib/src/units/units.dart', 'class Units {}\n'),
+    dart('ruddr_server/hooks/hook.dart', 'void hook() {}\n'),
+    dart('ruddr_server/test/hc_test.dart', 'void main() {}\n'),
+    dart('ruddr_flutter/lib/main.dart', 'void main() {}\n'),
+    dart('ruddr_client/lib/client.dart', 'class Client {}\n'),
+    dart('docs/SPEC.md', '# Ruddr\n'),
+    dart('design/index.html', '<!doctype html>\n'),
+    dart(
+      'ruddr_server/lib/src/hc/socket_path.dart',
+      'String hcSocketPath() => "/tmp/hc.sock";\n',
+      worktree: optimizer,
+    ),
+  ];
+
+  /// Your note on socket_path.dart 7–13, a thread of Design pages', which
+  /// works in herdr, with your words as its first message.
+  static final macNote = ChatThread(
+    id: const ChatThreadId(51),
+    chat: CodeWork.designPages.id,
+    number: 3,
+    topic: 'No XDG_RUNTIME_DIR on a Mac',
+    openedAt: DateTime(2026, 11, 19, 15, 41),
+    lastAt: DateTime(2026, 11, 19, 15, 41),
+    yoursIn: true,
+    lines: (folder: herdr, path: socketPath, first: 7, last: 13),
+  );
+  static final macNoteWords = YourMessage(
+    id: 'thread:51:y1',
+    at: DateTime(2026, 11, 19, 15, 41),
+    text:
+        'On a Mac this throws: there’s no XDG_RUNTIME_DIR. Can hc tell us '
+        'where its socket is?',
+  );
+
+  /// herdr's Code on [chats], its [worktrees] and their [files], with
+  /// [notes] on their lines and each note's messages, [said], what Dart's
+  /// server says of names, [hovers], and where they're defined,
+  /// [definitions].
+  static FakeBackend backend({
+    required List<Chat> chats,
+    required List<FilesWorktree> worktrees,
+    required List<FilesFile> files,
+    List<ChatThread> notes = const [],
+    Map<ChatThreadId, List<ThreadItem>> said = const {},
+    Map<FilesPosition, String> hovers = const {},
+    Map<FilesPosition, List<ReviewDefinition>> definitions = const {},
+  }) {
+    return FakeBackend(
+      chats: chats,
+      projects: Projects.all,
+      worktrees: {Projects.herdr.id: worktrees},
+      files: files,
+      filesHovers: hovers,
+      filesDefinitions: definitions,
+      chatThreads: {
+        for (final thread in notes) thread.chat: [thread],
+      },
+      threadItems: said,
+      clock: drawingClock(CodeWork.now),
+    );
+  }
+}
+
+/// Switches herdr's Code to its Files, as a click on Files in its switch
+/// does, and lets it settle.
+Future<void> showFiles(WidgetTester tester) async {
+  containerOf(
+    tester,
+  ).read(codeShowsProvider(Projects.herdr.id).notifier).show(CodeShows.files);
+  await letPageSettle(tester);
+}
+
+/// Files' tree's rows, while they show.
+Finder get filesTree => find.byType(FilesTreeList);
+
+/// Files' code, and what [finder] finds in it.
+Finder get filesCode => find.byType(FilesCode);
+Finder inFilesCode(Finder finder) =>
+    find.descendant(of: filesCode, matching: finder);
+
+/// Files' margin beside its code.
+Finder get filesMargin => find.bySemanticsLabel("The file's margin");
+
+/// The text of Files' code's line reading [text].
+Finder filesLineText(String text) => inFilesCode(
+  find.byWidgetPredicate(
+    (widget) => widget is RichText && widget.text.toPlainText() == text,
+  ),
+);
+
+/// Each row of Files' column, in its order: its line's number, if a found
+/// line's, its name and its folder, as they read.
+List<String> filesRows(WidgetTester tester) => [
+  for (final row in tester.widgetList<FilesRow>(find.byType(FilesRow)))
+    [?row.lead, row.label, ?row.detail].join(' '),
+];
+
+/// The worktree's picker's chip, and the items its menu lists, each its
+/// name and its branch.
+Finder get worktreeChip => find.descendant(
+  of: find.byType(WorktreePicker),
+  matching: find.byType(HeaderChip),
+);
+List<String> menuItems(WidgetTester tester) => [
+  for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
+    [item.label, ?item.detail].join(' '),
+];
+
+/// Types [words] into Files' Find, and waits out its pause and what it
+/// moves.
+Future<void> findInFiles(WidgetTester tester, String words) async {
+  await tester.enterText(
+    find.descendant(
+      of: find.byType(FindField),
+      matching: find.byType(EditableText),
+    ),
+    words,
+  );
+  await tester.pump(filesFindPause);
+  await letPageSettle(tester);
+}
+
+/// Clicks each of [rows] of Files' tree in turn, the folders on a file's
+/// way, then the file, and waits out what each moves: a folder's rows come
+/// from the server, and those of a folder it holds alone after them, then
+/// open in under it.
+Future<void> openInTree(WidgetTester tester, List<String> rows) async {
+  for (final row in rows) {
+    await tester.tap(find.widgetWithText(FilesRow, row));
+    await letPageSettle(tester);
+    await letPageSettle(tester);
+  }
+}
+
+/// The definition's peek under its line in Files' code, and its lines,
+/// each its number and its text, the definition's own marked `@`.
+List<String> filesDefinitionLines(WidgetTester tester) => [
+  for (final line in tester.widgetList<ReviewPeekLine>(
+    inFilesCode(find.byType(ReviewPeekLine)),
+  ))
+    '${line.defined ? '@' : ''}${line.number} ${line.text.trim()}',
+];
+
+/// Opens the file at [path] in herdr's Files, as its row in the tree does,
+/// and waits out what that moves.
+Future<void> openFileInFiles(WidgetTester tester, String path) async {
+  containerOf(
+    tester,
+  ).read(filesPlaceProvider(Projects.herdr.id).notifier).openFile(path);
+  await letPageSettle(tester);
+}
+
+/// The card of the thread on lines of Files' file, and the new note's.
+Finder get noteCard => find.byType(ThreadCard);
+Finder get newNoteCard => find.byType(FileNoteCard);
+
+/// The new note's box.
+Finder get newNoteBox =>
+    find.descendant(of: newNoteCard, matching: find.byType(EditableText)).last;

@@ -12,6 +12,7 @@ import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
@@ -66,6 +67,10 @@ class FakeBackend implements Backend {
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
     Map<ReviewPosition, String> reviewHovers = const {},
+    Map<ProjectId, List<FilesWorktree>> worktrees = const {},
+    List<FilesFile> files = const [],
+    Map<FilesPosition, String> filesHovers = const {},
+    Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     this._machine = const Machine(),
     this.serverRuns,
     Clock? clock,
@@ -108,6 +113,13 @@ class FakeBackend implements Backend {
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
        _reviewHovers = {...reviewHovers},
+       _worktrees = {
+         for (final MapEntry(:key, :value) in worktrees.entries)
+           key: List.unmodifiable(value),
+       },
+       _files = {for (final file in files) (file.worktree, file.path): file},
+       _filesHovers = {...filesHovers},
+       _filesDefinitions = {...filesDefinitions},
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
@@ -585,6 +597,18 @@ class FakeBackend implements Backend {
   }) async {
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
     if (threadRefusal case final reason?) throw Refused(reason);
+    return _startThread(chat, text, topic: topic, fromItem: fromItem);
+  }
+
+  /// Starts the thread numbered next in [chat], as [startThread] does, on
+  /// a worktree's file's [lines] for a note of Files'.
+  ChatThread _startThread(
+    ChatId chat,
+    String text, {
+    String? topic,
+    String? fromItem,
+    FilesLines? lines,
+  }) {
     final now = _clock.now();
     final items = _threads.putIfAbsent(chat, () => []);
     final from = items.indexWhere((item) => item.id == fromItem);
@@ -606,6 +630,7 @@ class FakeBackend implements Backend {
       replies: from < 0 ? 0 : 1,
       lastAt: now,
       yoursIn: true,
+      lines: lines,
     );
     tellThread(thread);
     final line = ThreadLine(
@@ -649,6 +674,7 @@ class FakeBackend implements Backend {
       agentAt: row.agentAt,
       readAt: row.readAt,
       unread: row.unread,
+      lines: row.lines,
     );
     tellThread(written);
     final yours = threadItemsOf(thread).whereType<YourMessage>().length;
@@ -684,6 +710,7 @@ class FakeBackend implements Backend {
       resolvedAt: _clock.now(),
       resolvedByAgent: false,
       unread: row.unread,
+      lines: row.lines,
     );
     tellThread(resolved);
     return resolved;
@@ -710,6 +737,7 @@ class FakeBackend implements Backend {
       readAt: row.agentAt,
       resolvedAt: row.resolvedAt,
       resolvedByAgent: row.resolvedByAgent,
+      lines: row.lines,
       // Read, it's answered, as the server has it (L163).
     );
     tellThread(read);
@@ -753,6 +781,7 @@ class FakeBackend implements Backend {
       resolvedByAgent: row.resolvedByAgent,
       waitsOnYou: row.waitsOnYou,
       unread: row.unread,
+      lines: row.lines,
     );
     tellThread(retitled);
     return retitled;
@@ -3982,6 +4011,220 @@ class FakeBackend implements Backend {
     await reviewLanguageHeld[at];
     return _reviewHovers[at];
   }
+
+  // ---- Files (S132; A118).
+
+  final Map<ProjectId, List<FilesWorktree>> _worktrees;
+
+  /// Each worktree's files by their worktree and path, which its tree, Find
+  /// and its reads take.
+  final Map<(String, String), FilesFile> _files;
+  final Map<FilesPosition, String> _filesHovers;
+  final Map<FilesPosition, List<ReviewDefinition>> _filesDefinitions;
+
+  /// What Files asked for, in order: each folder's tree, each file, each
+  /// hover and definition, each Find, each note.
+  final filesTreesAsked = <(String, String)>[];
+  final filesAsked = <(String, String)>[];
+  final filesHoversAsked = <FilesPosition>[];
+  final filesDefinitionsAsked = <FilesPosition>[];
+  final filesFindsAsked = <(String, String)>[];
+  final filesNotes =
+      <
+        ({
+          String worktree,
+          String path,
+          int first,
+          int last,
+          String text,
+          String? topic,
+          ChatId? chat,
+        })
+      >[];
+
+  /// What a held file's read waits for, by its worktree and path, as a
+  /// language's server still reading it.
+  final filesHeld = <(String, String), Future<void>>{};
+
+  /// What your notes on a file's lines wait for before the server takes
+  /// them, when set, as over a slow connection.
+  Future<void>? filesNotedAfter;
+
+  /// The file at [path] of [worktree], with its text, or bytes alone for
+  /// a binary one.
+  void tellFile(FilesFile file) => _files[(file.worktree, file.path)] = file;
+
+  @override
+  Future<List<FilesWorktree>> filesWorktrees(ProjectId project) async =>
+      _worktrees[project] ?? const [];
+
+  /// Its folders, then its files, each by its name, as git lists the files
+  /// under [folder].
+  @override
+  Future<List<FilesEntry>> filesTree(
+    ProjectId project,
+    String worktree,
+    String folder,
+  ) async {
+    filesTreesAsked.add((worktree, folder));
+    final under = folder.isEmpty ? '' : '$folder/';
+    final folders = <String>{};
+    final files = <String>{};
+    for (final (top, path) in _files.keys) {
+      if (top != worktree || !path.startsWith(under)) continue;
+      final rest = path.substring(under.length);
+      final slash = rest.indexOf('/');
+      if (slash < 0) {
+        files.add(rest);
+      } else {
+        folders.add(rest.substring(0, slash));
+      }
+    }
+    return [
+      for (final name in folders.toList()..sort())
+        (name: name, path: '$under$name', folder: true),
+      for (final name in files.toList()..sort())
+        (name: name, path: '$under$name', folder: false),
+    ];
+  }
+
+  @override
+  Future<FilesFile> filesFile(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) async {
+    filesAsked.add((worktree, path));
+    await filesHeld[(worktree, path)];
+    return _files[(worktree, path)] ?? (throw Refused('no file $path'));
+  }
+
+  @override
+  Future<String?> filesHover(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    final at = (worktree: worktree, path: path, line: line, start: start);
+    filesHoversAsked.add(at);
+    return _filesHovers[at];
+  }
+
+  @override
+  Future<List<ReviewDefinition>> filesDefinition(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) async {
+    final at = (worktree: worktree, path: path, line: line, start: start);
+    filesDefinitionsAsked.add(at);
+    return _filesDefinitions[at] ?? const [];
+  }
+
+  /// The files whose names hold [words], the closest first: named them,
+  /// then starting with them, then holding them; then the lines of its
+  /// files that hold them, each file's in its order. Ten of each at the
+  /// most, more saying more were found.
+  @override
+  Future<FilesFound> filesFind(
+    ProjectId project,
+    String worktree,
+    String words,
+  ) async {
+    filesFindsAsked.add((worktree, words));
+    final wanted = words.toLowerCase();
+    final files = [
+      for (final MapEntry(key: (top, path), value: file) in _files.entries)
+        if (top == worktree) (path: path, file: file),
+    ]..sort((a, b) => a.path.compareTo(b.path));
+    int closeness(String path) {
+      final name = path.split('/').last.toLowerCase();
+      return name == wanted
+          ? 0
+          : name.startsWith(wanted)
+          ? 1
+          : 2;
+    }
+
+    final names = [
+      for (final (:path, file: _) in files)
+        if (path.split('/').last.toLowerCase().contains(wanted)) path,
+    ]..sort((a, b) => closeness(a).compareTo(closeness(b)));
+    final lines = [
+      for (final (:path, :file) in files)
+        for (final (at, line) in file.lines.indexed)
+          if (line.toLowerCase().contains(wanted))
+            (path: path, line: at + 1, text: line),
+    ];
+    const most = 10;
+    return (
+      names: List<String>.unmodifiable(names.take(most)),
+      moreNames: names.length > most,
+      lines: List<FilesMatch>.unmodifiable(lines.take(most)),
+      moreLines: lines.length > most,
+    );
+  }
+
+  /// A thread of [chat], else of the chat whose agent last wrote in
+  /// [worktree]; none there refuses it, as the server does.
+  @override
+  Future<ChatThread> filesNote(
+    ProjectId project,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    ChatId? chat,
+    List<YourImage> images = const [],
+  }) async {
+    filesNotes.add((
+      worktree: worktree,
+      path: path,
+      first: first,
+      last: last,
+      text: text,
+      topic: topic,
+      chat: chat,
+    ));
+    await filesNotedAfter;
+    if (threadRefusal case final reason?) throw Refused(reason);
+    final answers =
+        chat ??
+        _worktrees[project]
+            ?.where((each) => each.path == worktree)
+            .firstOrNull
+            ?.answers ??
+        (throw Refused(
+          'no chat wrote in $worktree: name the chat that answers your note',
+        ));
+    return _startThread(
+      answers,
+      text,
+      topic: topic,
+      lines: (folder: worktree, path: path, first: first, last: last),
+    );
+  }
+
+  @override
+  Stream<List<ChatThread>> watchFilesNotes(
+    ProjectId project,
+    String worktree,
+  ) => Stream.multi((listener) {
+    List<ChatThread> notes() => [
+      for (final threads in _chatThreads.values)
+        for (final thread in threads)
+          if (thread.lines?.folder == worktree) thread,
+    ]..sort((a, b) => a.openedAt.compareTo(b.openedAt));
+    listener.add(notes());
+    final changes = _threadsChanged.stream.listen((_) => listener.add(notes()));
+    listener.onCancel = changes.cancel;
+  });
 
   /// Each chat's state as the server has it now; a chat with none has no
   /// blocks.

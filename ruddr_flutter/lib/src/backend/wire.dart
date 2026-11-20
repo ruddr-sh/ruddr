@@ -9,6 +9,7 @@ import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/files.dart';
 import '../model/found.dart';
 import '../model/highlight.dart';
 import '../model/machine.dart';
@@ -181,6 +182,17 @@ ChatThread chatThreadOf(wire.ChatThread thread) => ChatThread(
   resolvedByAgent: thread.resolvedByAgent,
   waitsOnYou: thread.waitsOnYou ?? false,
   unread: thread.unread ?? false,
+  // A note of Files' on a worktree's file's lines (S132).
+  lines: switch (thread) {
+    wire.ChatThread(
+      :final folder?,
+      :final path?,
+      firstLine: final first?,
+      lastLine: final last?,
+    ) =>
+      (folder: folder, path: path, first: first, last: last),
+    _ => null,
+  },
 );
 
 /// [runsOn], a model by its name and an effort, as the app has it; null for
@@ -739,6 +751,44 @@ ReviewDefinition reviewPlaceOf(wire.ReviewPlace place) => (
   start: place.start,
   length: place.length,
   text: place.text,
+);
+
+/// [worktree] as Files' picker lists it (S132): one of a kind the app
+/// doesn't know yet stands as one of the repository's, unfolded.
+FilesWorktree filesWorktreeOf(wire.FilesWorktree worktree) => FilesWorktree(
+  path: worktree.path,
+  name: worktree.name,
+  branch: worktree.branch,
+  main: worktree.main,
+  kind: switch (worktree.kind) {
+    wire.FilesWorktreeKind.ruddr => FilesWorktreeKind.ruddr,
+    wire.FilesWorktreeKind.check => FilesWorktreeKind.check,
+    _ => FilesWorktreeKind.worktree,
+  },
+  within: worktree.within,
+  chats: List.unmodifiable([for (final chat in worktree.chats) ChatId(chat)]),
+  answers: switch (worktree.answers) {
+    final chat? => ChatId(chat),
+    null => null,
+  },
+);
+
+/// [entry] of a worktree's folder, as Files' tree lists it (S132).
+FilesEntry filesEntryOf(wire.FilesEntry entry) =>
+    (name: entry.name, path: entry.path, folder: entry.folder);
+
+/// [file] of a worktree as Files reads it (S132), its tokens by their
+/// lines' numbers as a review's code has them, and WSL's distro the server
+/// runs in, which Open in VS Code reaches it through (S141).
+FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
+  worktree: file.worktree,
+  path: file.path,
+  full: file.full,
+  size: file.size,
+  text: file.text,
+  language: file.language,
+  tokens: codeTokensOf(file.tokens),
+  wslDistro: file.wslDistro,
 );
 
 /// [state] of a review as its page draws it (S115): a row of a group the app

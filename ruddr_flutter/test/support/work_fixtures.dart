@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -16,8 +17,12 @@ import 'review_fixtures.dart';
 
 /// Starts the app as a desktop drawing on [backend], telling the time by
 /// Code's drawing ([CodeWork.now]), with herdr open in Projects on its
-/// Overview.
-Future<void> startOnHerdr(WidgetTester tester, FakeBackend backend) async {
+/// Overview, with any other [overrides].
+Future<void> startOnHerdr(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   tester.view
     ..physicalSize = desktopDrawing
     ..devicePixelRatio = 1;
@@ -26,7 +31,7 @@ Future<void> startOnHerdr(WidgetTester tester, FakeBackend backend) async {
     tester,
     backend: backend,
     clock: drawingClock(CodeWork.now),
-    overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+    overrides: [pageWebProvider.overrideWithValue(FakePageWeb()), ...overrides],
   );
   await showProject(tester, Projects.herdr.id);
 }
@@ -221,22 +226,25 @@ abstract final class CodeWork {
     openedAt: DateTime(2026, 11, 19, 15, 41),
   );
 
+  /// The chats herdr's work names, with the others of the card state.
+  static final chats = [
+    for (final chat in DecisionsPage.chats)
+      chat.id == designPages.id
+          ? designPages
+          : chat.id == brief.id
+          ? brief
+          : chat,
+    optimizer,
+    implementer,
+    implementer2,
+  ];
+
   /// The backend with herdr's [work] and the chats it names, Design pages'
   /// review listed, and Brief's opening.
   static FakeBackend backend({List<WorkRow>? work}) {
     final review = ReviewPage.reviewOf();
     return FakeBackend(
-      chats: [
-        for (final chat in DecisionsPage.chats)
-          chat.id == designPages.id
-              ? designPages
-              : chat.id == brief.id
-              ? brief
-              : chat,
-        optimizer,
-        implementer,
-        implementer2,
-      ],
+      chats: chats,
       projects: Projects.all,
       pages: [ReviewPage.row],
       pageViews: {ReviewPage.id: ReviewPage.viewOf()},

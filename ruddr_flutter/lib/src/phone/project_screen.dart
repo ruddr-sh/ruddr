@@ -8,7 +8,7 @@ import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
 import '../shell/project_rename.dart';
 import '../shell/project_view.dart';
-import '../shell/project_work.dart';
+import '../shell/files_view.dart';
 import '../shell/rail_state.dart';
 import 'page_screen.dart';
 
@@ -17,7 +17,8 @@ import 'page_screen.dart';
 /// screen ([ListScreen]), with ← and the view's name over the project's,
 /// and the desktop header's action in its app bar, the Overview's New chat,
 /// Decisions' and Notes' Find, or Pages' Find and style button; then the
-/// desktop's view, Code's with its switch and Find over its work. ←
+/// desktop's view, Code's with its switch and Find over its work, or over
+/// its Files (A118), a file opening on its own screen over it. ←
 /// brings Projects back. The Overview's is the project's own: its name
 /// under Overview renames it ([ProjectName]), Renaming… after it while it
 /// does, and ⋮ after New chat holds the project's menu
@@ -61,7 +62,7 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => ProjectDecisions(project: project),
       ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
-      ProjectPage.code => ProjectWork(project: project),
+      ProjectPage.code => ProjectCode(project: project),
     },
   );
 }

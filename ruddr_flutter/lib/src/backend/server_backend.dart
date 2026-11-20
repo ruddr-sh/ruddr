@@ -10,6 +10,7 @@ import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
 import '../model/machine.dart';
@@ -1516,35 +1517,40 @@ final class ServerBackend implements Backend {
   /// again, whole, and the last list stands until it comes. A kind the
   /// server adds later changes nothing.
   @override
-  Stream<List<ChatThread>> watchThreads(ChatId chat) {
+  Stream<List<ChatThread>> watchThreads(ChatId chat) =>
+      _threadsOf(() => _api.watchThreads(chat.value));
+
+  /// The threads [events] tells, a snapshot first, then each change of
+  /// one, as [watchThreads] and [watchFilesNotes] read them.
+  Stream<List<ChatThread>> _threadsOf(
+    Stream<wire.ThreadEvent> Function() events,
+  ) {
     List<ChatThread>? threads;
-    return reconnecting(() => _api.watchThreads(chat.value), wait: wait).expand(
-      (event) {
-        final listed = threads;
-        switch (event.kind) {
-          case wire.ThreadEventKind.snapshot:
-            threads = List.unmodifiable([
-              for (final thread in event.threads ?? const <wire.ChatThread>[])
-                chatThreadOf(thread),
-            ]);
-          // One whole as it is now, in its place, or last when it's new.
-          case wire.ThreadEventKind.changed:
-            final thread = event.thread;
-            if (listed == null || thread == null) {
-              return const <List<ChatThread>>[];
-            }
-            final changed = chatThreadOf(thread);
-            final known = listed.any((each) => each.id == changed.id);
-            threads = List.unmodifiable([
-              for (final each in listed) each.id == changed.id ? changed : each,
-              if (!known) changed,
-            ]);
-          default:
+    return reconnecting(events, wait: wait).expand((event) {
+      final listed = threads;
+      switch (event.kind) {
+        case wire.ThreadEventKind.snapshot:
+          threads = List.unmodifiable([
+            for (final thread in event.threads ?? const <wire.ChatThread>[])
+              chatThreadOf(thread),
+          ]);
+        // One whole as it is now, in its place, or last when it's new.
+        case wire.ThreadEventKind.changed:
+          final thread = event.thread;
+          if (listed == null || thread == null) {
             return const <List<ChatThread>>[];
-        }
-        return [threads!];
-      },
-    );
+          }
+          final changed = chatThreadOf(thread);
+          final known = listed.any((each) => each.id == changed.id);
+          threads = List.unmodifiable([
+            for (final each in listed) each.id == changed.id ? changed : each,
+            if (!known) changed,
+          ]);
+        default:
+          return const <List<ChatThread>>[];
+      }
+      return [threads!];
+    });
   }
 
   @override
@@ -1602,6 +1608,130 @@ final class ServerBackend implements Backend {
       throw Refused(error.message);
     }
   }
+
+  /// Each call the server refuses comes as [Refused], in its words.
+  static Future<T> _files<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on wire.AgentException catch (error) {
+      throw Refused(error.message);
+    }
+  }
+
+  @override
+  Future<List<FilesWorktree>> filesWorktrees(ProjectId project) => _files(
+    () async => [
+      for (final worktree in await _api.filesWorktrees(project.value))
+        filesWorktreeOf(worktree),
+    ],
+  );
+
+  @override
+  Future<List<FilesEntry>> filesTree(
+    ProjectId project,
+    String worktree,
+    String folder,
+  ) => _files(
+    () async => [
+      for (final entry in await _api.filesTree(project.value, worktree, folder))
+        filesEntryOf(entry),
+    ],
+  );
+
+  @override
+  Future<FilesFile> filesFile(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) => _files(
+    () async =>
+        filesFileOf(await _api.filesFile(project.value, worktree, path)),
+  );
+
+  @override
+  Future<String?> filesHover(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) =>
+      _files(() => _api.filesHover(project.value, worktree, path, line, start));
+
+  @override
+  Future<List<ReviewDefinition>> filesDefinition(
+    ProjectId project,
+    String worktree,
+    String path,
+    int line,
+    int start,
+  ) => _files(
+    () async => [
+      for (final place in await _api.filesDefinition(
+        project.value,
+        worktree,
+        path,
+        line,
+        start,
+      ))
+        reviewPlaceOf(place),
+    ],
+  );
+
+  /// By name and by words at once.
+  @override
+  Future<FilesFound> filesFind(
+    ProjectId project,
+    String worktree,
+    String words,
+  ) => _files(() async {
+    final (names, lines) = await (
+      _api.filesFindByName(project.value, worktree, words),
+      _api.filesFindWords(project.value, worktree, words),
+    ).wait;
+    return (
+      names: List<String>.unmodifiable(names.paths),
+      moreNames: names.more,
+      lines: List<FilesMatch>.unmodifiable([
+        for (final match in lines.matches)
+          (path: match.path, line: match.line, text: match.text),
+      ]),
+      moreLines: lines.more,
+    );
+  });
+
+  @override
+  Future<ChatThread> filesNote(
+    ProjectId project,
+    String worktree,
+    String path,
+    int first,
+    int last,
+    String text, {
+    String? topic,
+    ChatId? chat,
+    List<YourImage> images = const [],
+  }) => _thread(
+    () => _api.filesNote(
+      project.value,
+      worktree,
+      path,
+      first,
+      last,
+      text,
+      topic: topic,
+      chatId: chat?.value,
+      images: wireImagesOf(images),
+    ),
+  );
+
+  /// After a drop, the server's first snapshot gives the threads again,
+  /// whole, as [watchThreads] does.
+  @override
+  Stream<List<ChatThread>> watchFilesNotes(
+    ProjectId project,
+    String worktree,
+  ) => _threadsOf(() => _api.watchFilesNotes(project.value, worktree));
 
   /// After a drop, the server's first reading gives the machine again,
   /// whole, and the last one stands until it comes. A kind the server adds

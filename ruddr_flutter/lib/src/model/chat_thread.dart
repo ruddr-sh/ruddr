@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'files.dart';
 
 /// A chat's thread, by its row's id on the server (S94).
 extension type const ChatThreadId(int value) {}
@@ -31,6 +32,7 @@ class ChatThread {
     this.resolvedByAgent,
     this.waitsOnYou = false,
     this.unread = false,
+    this.lines,
   });
 
   final ChatThreadId id;
@@ -84,6 +86,10 @@ class ChatThread {
   /// Whether a message of its agent's in it is one you haven't read.
   final bool unread;
 
+  /// The lines of a worktree's file it's on, a note of Files' (S132; A118);
+  /// none for a thread on no file's lines.
+  final FilesLines? lines;
+
   bool get open => resolvedAt == null;
 
   /// Its tag, as its agent knows it: `t4`.
@@ -113,7 +119,8 @@ class ChatThread {
       other.resolvedAt == resolvedAt &&
       other.resolvedByAgent == resolvedByAgent &&
       other.waitsOnYou == waitsOnYou &&
-      other.unread == unread;
+      other.unread == unread &&
+      other.lines == lines;
 
   @override
   int get hashCode => Object.hash(
@@ -135,6 +142,7 @@ class ChatThread {
     resolvedByAgent,
     waitsOnYou,
     unread,
+    lines,
   );
 
   @override

@@ -1,0 +1,1894 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/chat_thread.dart';
+import '../model/files.dart';
+import '../model/highlight.dart';
+import '../model/project.dart';
+import '../model/review.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/chips.dart';
+import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/tip.dart';
+import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
+import '../widgets/whole_pixels.dart';
+import 'chat_area.dart' show viewRise;
+import 'chat_avatar.dart';
+import 'chat_threads.dart';
+import 'code_peek.dart';
+import 'composer.dart';
+import 'files_state.dart';
+import 'find_field.dart';
+import 'list_groups.dart';
+import 'margin.dart';
+import 'mentions.dart';
+import 'message_text.dart' show launchLinkProvider;
+import 'page_pane.dart' show marginHead;
+import 'project_work.dart';
+import 'rail_state.dart';
+import 'read_selection.dart';
+import 'review_code.dart';
+import 'review_list.dart' show reviewListWidth;
+import 'side_panel.dart' show sideWidthsProvider;
+import 'side_widths.dart';
+
+// Code's Files (A118; review.md, *Round 3*, Files; round 3 of design page
+// 4, `#d-files`): the repository itself, the tree of the worktree you pick,
+// Find first, a file read in the review's code view with its language's
+// server, and notes on any lines, each a thread of the chat that answers
+// it, in a margin beside the code as a review's are.
+
+/// What project [project]'s Code shows: its Work or its Files, as its
+/// switch says, the one it switches to fading in as another view does
+/// (motion.md, *Another view fades in*): Files, forward, from below, and
+/// Work, back, from above; the one it leaves only fades.
+class ProjectCode extends ConsumerWidget {
+  const ProjectCode({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shows = ref.watch(codeShowsProvider(project.id));
+    final view = switch (shows) {
+      CodeShows.work => ProjectWork(
+        key: const ValueKey(CodeShows.work),
+        project: project,
+      ),
+      CodeShows.files => ProjectFiles(
+        key: const ValueKey(CodeShows.files),
+        project: project,
+      ),
+    };
+    final rise = shows == CodeShows.files ? viewRise : -viewRise;
+    return AnimatedSwitcher(
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(0, child.key == view.key ? rise : 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: view,
+    );
+  }
+}
+
+/// What Code's head holds after its switch while Files shows (`.cvh .wt`,
+/// `.ib2`): the worktree's picker and Open in VS Code.
+class FilesHeadActions extends ConsumerWidget {
+  const FilesHeadActions({super.key, required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // They fade with Files' view.
+    return AnimatedSwitcher(
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      child: ref.watch(codeShowsProvider(project)) != CodeShows.files
+          ? const SizedBox.shrink(key: ValueKey(CodeShows.work))
+          : Row(
+              key: const ValueKey(CodeShows.files),
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                WorktreePicker(project: project),
+                OpenInVsCode(project: project),
+              ],
+            ),
+    );
+  }
+}
+
+/// What [worktree]'s row and chip say: its name and its branch, or that
+/// its HEAD is detached.
+String worktreeLabel(FilesWorktree worktree) =>
+    '${worktree.name} · ${worktree.branch ?? 'detached'}';
+
+/// The worktree picker (`.wt`; A118's answer 3): a chip saying the worktree
+/// Files reads, whose menu lists every worktree of the repository, the main
+/// one first, each with the faces of the chats working there; Ruddr's own
+/// and the members' checks folded under the worktree they sit in, as N
+/// more, until a click opens them. A pick reads that worktree, its tree
+/// closed and no file open.
+class WorktreePicker extends HookConsumerWidget {
+  const WorktreePicker({super.key, required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final worktrees =
+        ref.watch(filesWorktreesProvider(project)).value ??
+        const <FilesWorktree>[];
+    final shown = ref.watch(filesWorktreeProvider(project));
+    if (shown == null) return const SizedBox.shrink();
+    final large = FormFactor.of(context) == FormFactor.phone;
+    return Semantics(
+      label: 'Worktree',
+      child: Popover(
+        anchor: (context, toggle) => HeaderChip(
+          label: worktreeLabel(shown),
+          onTap: toggle,
+          large: large,
+        ),
+        panel: (context, close) => _WorktreeMenu(
+          project: project,
+          worktrees: worktrees,
+          shown: shown,
+          onPick: (worktree) {
+            close();
+            ref.read(filesPlaceProvider(project).notifier).pick(worktree.path);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The picker's rows (A118's answer 3): each worktree that stands on its
+/// own, the main one first, then the others in their order, with the
+/// folded ones under it, Ruddr's own and the checks: each under the one it
+/// sits in, or, where that one is folded too, under the one that holds
+/// it, so that every worktree is in reach. The main one stands on its own
+/// whatever it is, as at a detached HEAD, which the server holds as a
+/// check within itself, and so does a folded one whose holder isn't
+/// listed.
+List<({FilesWorktree worktree, List<FilesWorktree> folded})> worktreeRowsOf(
+  List<FilesWorktree> worktrees,
+) {
+  final byPath = {for (final each in worktrees) each.path: each};
+  final main = worktrees.where((each) => each.main).firstOrNull;
+  bool stands(FilesWorktree worktree) => worktree.main || !worktree.folded;
+  final under = <String, List<FilesWorktree>>{};
+  final rows = <FilesWorktree>[];
+  for (final worktree in worktrees) {
+    if (stands(worktree)) {
+      rows.add(worktree);
+      continue;
+    }
+    final seen = {worktree.path};
+    FilesWorktree? holder;
+    for (var at = worktree; ;) {
+      final next = byPath[at.within ?? main?.path];
+      if (next == null || !seen.add(next.path)) break;
+      if (stands(next)) {
+        holder = next;
+        break;
+      }
+      at = next;
+    }
+    if (holder == null) {
+      rows.add(worktree);
+    } else {
+      (under[holder.path] ??= []).add(worktree);
+    }
+  }
+  return [
+    for (final worktree in [
+      ...rows.where((each) => each.main),
+      ...rows.where((each) => !each.main),
+    ])
+      (worktree: worktree, folded: under[worktree.path] ?? const []),
+  ];
+}
+
+/// The picker's menu: [worktreeRowsOf]'s rows, each worktree folded under
+/// another behind its N more, which opens them downward from its row and
+/// folds them back into it (motion.md, *Lists*).
+class _WorktreeMenu extends HookConsumerWidget {
+  const _WorktreeMenu({
+    required this.project,
+    required this.worktrees,
+    required this.shown,
+    required this.onPick,
+  });
+
+  final ProjectId project;
+  final List<FilesWorktree> worktrees;
+  final FilesWorktree shown;
+  final ValueChanged<FilesWorktree> onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = worktreeRowsOf(worktrees);
+    // The folded ones whose rows show, by the worktree they fold under;
+    // the one shown's, from the start.
+    final opened = useState<Set<String>>({
+      for (final (:worktree, :folded) in rows)
+        if (folded.any((each) => each.path == shown.path)) worktree.path,
+    });
+    MenuItem itemOf(FilesWorktree worktree) => MenuItem(
+      key: ValueKey(worktree.path),
+      label: worktree.name,
+      detail: worktree.branch ?? 'detached',
+      glyph: Glyphs.branch,
+      chosen: worktree.path == shown.path,
+      trailing: _Faces(chats: worktree.chats),
+      onTap: () => onPick(worktree),
+    );
+    return MenuPanel(
+      width: 300,
+      sheetTitle: const SheetTitle(title: Text('Worktrees')),
+      children: [
+        for (final (:worktree, :folded) in rows) ...[
+          itemOf(worktree),
+          if (folded.isNotEmpty) ...[
+            MenuItem(
+              key: ValueKey('more:${worktree.path}'),
+              label: '${folded.length} more',
+              glyph: opened.value.contains(worktree.path)
+                  ? Glyphs.chevronDown
+                  : Glyphs.chevronRight,
+              onTap: () => opened.value = opened.value.contains(worktree.path)
+                  ? ({...opened.value}..remove(worktree.path))
+                  : {...opened.value, worktree.path},
+            ),
+            Fold(
+              key: ValueKey('folded:${worktree.path}'),
+              child: opened.value.contains(worktree.path)
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final each in folded) itemOf(each)],
+                    )
+                  : null,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// The faces of [chats], the latest first, two at the most, as a row of
+/// Work has them.
+class _Faces extends ConsumerWidget {
+  const _Faces({required this.chats});
+
+  final List<ChatId> chats;
+
+  /// How big each face is.
+  static const _size = 18.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = [
+      for (final id in chats.take(2))
+        ?ref.watch(
+          chatsProvider.select(
+            (all) => all.value?.where((each) => each.id == id).firstOrNull,
+          ),
+        ),
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    // As wide as the faces stand, the second past the first.
+    return SizedBox(
+      width: _size + (shown.length - 1) * _size,
+      child: WorkFaces(chats: shown, size: _size),
+    );
+  }
+}
+
+/// The link that opens [file] at [line] in VS Code (BRIEF §3; review.md,
+/// *Round 3*, Files): through WSL's distro the server runs in, when it
+/// does, else at its full path on this machine.
+Uri vsCodeLinkOf(FilesFile file, int line) => switch (file.wslDistro) {
+  final distro? => Uri.parse(
+    'vscode://vscode-remote/wsl+$distro${file.full}:$line',
+  ),
+  null => Uri.parse('vscode://file${file.full}:$line'),
+};
+
+/// Open in VS Code (`.ib2`), with its tip: the file open, at the line in
+/// front of you, the first while none is; nothing while no file is open.
+class OpenInVsCode extends ConsumerWidget {
+  const OpenInVsCode({super.key, required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final worktree = ref.watch(filesWorktreeProvider(project));
+    final place = ref.watch(filesPlaceProvider(project));
+    final path = place.file;
+    final file = worktree == null || path == null
+        ? null
+        : ref
+              .watch(
+                filesFileProvider((
+                  project: project,
+                  worktree: worktree.path,
+                  path: path,
+                )),
+              )
+              .value;
+    if (file == null) return const SizedBox.shrink();
+    final line = place.line ?? 1;
+    return Tip(
+      tip: 'Open in VS Code, at line $line',
+      child: IconButtonGhost(
+        glyph: Glyphs.pop,
+        label: 'Open in VS Code',
+        onPressed: () => unawaited(
+          ref.read(launchLinkProvider)(
+            vsCodeLinkOf(file, line),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Code's Files (`.rv3`): given the window, the tree's column with Find
+/// first at the left, then the file open, its margin of threads beside it;
+/// on the phone, Code's switch, the picker and Find over the tree, a file
+/// opening on its own screen ([FilesFileScreen]).
+class ProjectFiles extends ConsumerWidget {
+  const ProjectFiles({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final worktree = ref.watch(filesWorktreeProvider(project.id));
+    final column = worktree == null
+        ? const SizedBox.shrink()
+        : _FilesColumn(project: project.id, worktree: worktree);
+    if (phone) {
+      return Semantics(
+        container: true,
+        label: "The project's files",
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+              child: Row(
+                spacing: 10,
+                children: [
+                  CodeSwitch(project: project.id),
+                  Flexible(child: WorktreePicker(project: project.id)),
+                ],
+              ),
+            ),
+            Expanded(child: column),
+          ],
+        ),
+      );
+    }
+    final path = ref.watch(
+      filesPlaceProvider(project.id).select((place) => place.file),
+    );
+    return Semantics(
+      container: true,
+      label: "The project's files",
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: reviewListWidth,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: PixelBorder.of(
+                  context,
+                  right: BorderSide(color: palette.line),
+                ),
+              ),
+              child: column,
+            ),
+          ),
+          Expanded(
+            child: switch ((worktree, path)) {
+              (final worktree?, final path?) => FilesCode(
+                key: ValueKey((worktree.path, path)),
+                project: project.id,
+                worktree: worktree,
+                path: path,
+              ),
+              _ => Center(
+                child: Text(
+                  'Pick a file, or find one',
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
+              ),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [text] once it has stood still for [pause], so that Find asks the
+/// server once you stop typing; the empty text at once.
+String useSettled(String text, {Duration pause = filesFindPause}) {
+  final settled = useState(text);
+  useEffect(() {
+    if (text.trim().isEmpty) {
+      settled.value = text;
+      return null;
+    }
+    final wait = Timer(pause, () => settled.value = text);
+    return wait.cancel;
+  }, [text]);
+  return settled.value;
+}
+
+/// How long Find waits after your last key before it looks (A118's answer
+/// 4).
+const filesFindPause = Duration(milliseconds: 250);
+
+/// The tree's column (`.rv3 .ct`): Find, "Find a file, or words in all",
+/// then the tree of [worktree], or what Find found while it looks.
+class _FilesColumn extends HookConsumerWidget {
+  const _FilesColumn({required this.project, required this.worktree});
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(filesFindProvider(project));
+    final words = useSettled(find).trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+          child: FindField(
+            hint: 'Find a file, or words in all',
+            text: find,
+            maxWidth: double.infinity,
+            onChanged: ref.read(filesFindProvider(project).notifier).look,
+          ),
+        ),
+        Expanded(
+          child: words.isEmpty
+              ? FilesTreeList(project: project, worktree: worktree)
+              : _FoundList(project: project, worktree: worktree, words: words),
+        ),
+      ],
+    );
+  }
+}
+
+/// A row of Files' column (`.ct-r.tr`): [glyph], then [label], [detail]
+/// muted after it, in from the column's side by [depth] steps, on the
+/// hover's ground once [chosen], with a dot at its end when [dot].
+class FilesRow extends StatelessWidget {
+  const FilesRow({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onTap,
+    this.detail,
+    this.depth = 0,
+    this.chosen = false,
+    this.dot = false,
+    this.mono = true,
+    this.lead,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final String? detail;
+  final int depth;
+  final bool chosen;
+  final bool dot;
+  final bool mono;
+  final String? lead;
+  final VoidCallback onTap;
+
+  /// How far in each step down the tree stands.
+  static const step = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final size = phone ? 13.5 : 12.0;
+    final lead = this.lead;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      label: label,
+      excludeSemantics: true,
+      child: ListRowGround(
+        padding: EdgeInsets.fromLTRB(8 + depth * step, 0, 8, 0),
+        minHeight: phone ? 40 : 26,
+        ground: chosen ? palette.hover : null,
+        onTap: onTap,
+        child: Row(
+          spacing: 6,
+          children: [
+            Glyph(glyph, size: phone ? 15 : 13, color: palette.ink3),
+            if (lead != null)
+              Text(
+                lead,
+                style: TextStyle(
+                  fontFamily: Fonts.code,
+                  fontSize: size - 1,
+                  color: palette.ink3,
+                ),
+              ),
+            // Its name keeps what room there is, its folder after it.
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: label),
+                    if (detail case final detail?)
+                      TextSpan(
+                        text: '  $detail',
+                        style: TextStyle(
+                          fontSize: size - 1,
+                          color: palette.ink3,
+                        ),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: mono ? Fonts.code : null,
+                  fontSize: size,
+                  color: palette.ink,
+                ),
+              ),
+            ),
+            if (dot) const UnreadDot(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The tree of [worktree] (`.rv3 .ct`): each folder's folders, then its
+/// files, a folder's held open by a click on it, its rows opening under
+/// it, one step in, an open one holding one folder alone standing as one row with
+/// it, as `lib/src`; a click on a file opens it, its row chosen; a file
+/// with an open thread on its lines has a dot.
+class FilesTreeList extends ConsumerWidget {
+  const FilesTreeList({
+    super.key,
+    required this.project,
+    required this.worktree,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final place = ref.watch(filesPlaceProvider(project));
+    final places = ref.read(filesPlaceProvider(project).notifier);
+    final noted = {
+      for (final thread
+          in ref
+                  .watch(
+                    filesNotesProvider((
+                      project: project,
+                      worktree: worktree.path,
+                    )),
+                  )
+                  .value ??
+              const <ChatThread>[])
+        if (thread.open) ?thread.lines?.path,
+    };
+    final rows = <Widget>[];
+    List<FilesEntry>? entriesOf(String folder) => ref
+        .watch(
+          filesTreeProvider((
+            project: project,
+            worktree: worktree.path,
+            folder: folder,
+          )),
+        )
+        .value;
+    void rowsOf(String folder, int depth) {
+      for (final entry in entriesOf(folder) ?? const <FilesEntry>[]) {
+        final open = place.open.contains(entry.path);
+        // An open folder holding one folder alone stands as one row with
+        // it, as `lib/src`, its rows those of the last.
+        var label = entry.name;
+        var under = entry.path;
+        if (entry.folder && open) {
+          while (true) {
+            final inner = entriesOf(under);
+            if (inner == null || inner.length != 1 || !inner.single.folder) {
+              break;
+            }
+            label = '$label/${inner.single.name}';
+            under = inner.single.path;
+          }
+        }
+        rows.add(
+          FilesRow(
+            key: ValueKey(entry.path),
+            glyph: entry.folder
+                ? (open ? Glyphs.chevronDown : Glyphs.chevronRight)
+                : Glyphs.file,
+            label: label,
+            depth: depth,
+            chosen: !entry.folder && entry.path == place.file,
+            dot: !entry.folder && noted.contains(entry.path),
+            onTap: entry.folder
+                ? () => places.toggle(entry.path)
+                : () => places.openFile(entry.path),
+          ),
+        );
+        if (entry.folder && open) rowsOf(under, depth + 1);
+      }
+    }
+
+    // Its top's rows take their places at once as they first come, as what
+    // a list's start brings does; a folder's open in under it.
+    if (entriesOf('') == null) return const SizedBox.shrink();
+    rowsOf('', 0);
+    return Semantics(
+      container: true,
+      label: 'Its tree',
+      // A folder's rows open in under it as it opens, and fold away into
+      // it as it closes, the rows below gliding (motion.md, *Lists*).
+      child: GlideScrollView(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+        child: GlideColumn(children: rows),
+      ),
+    );
+  }
+}
+
+/// What Find found in [worktree] for [words] (A118's answer 4): Files, by
+/// name, the closest first, each in its folder; then In files, the lines
+/// that hold the words under their files, each line's number and text;
+/// More found under either when the server found more. A file opens; a
+/// line opens its file there.
+class _FoundList extends ConsumerWidget {
+  const _FoundList({
+    required this.project,
+    required this.worktree,
+    required this.words,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+  final String words;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final found = ref
+        .watch(
+          filesFoundProvider((
+            project: project,
+            worktree: worktree.path,
+            words: words,
+          )),
+        )
+        .value;
+    if (found == null) return const SizedBox.shrink();
+    final places = ref.read(filesPlaceProvider(project).notifier);
+    final file = ref.watch(
+      filesPlaceProvider(project).select((place) => place.file),
+    );
+    final more = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Text(
+        'More found',
+        style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+      ),
+    );
+    String folderOf(String path) {
+      final at = path.lastIndexOf('/');
+      return at < 0 ? '' : path.substring(0, at + 1);
+    }
+
+    final byFile = <String, List<FilesMatch>>{};
+    for (final match in found.lines) {
+      (byFile[match.path] ??= []).add(match);
+    }
+    return Semantics(
+      container: true,
+      label: 'What Find found',
+      child: GlideScrollView(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (found.names.isEmpty && found.lines.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                child: Text(
+                  'Nothing found',
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
+              ),
+            if (found.names.isNotEmpty) ...[
+              ListSection('Files', found.names.length),
+              for (final path in found.names)
+                FilesRow(
+                  key: ValueKey('name:$path'),
+                  glyph: Glyphs.file,
+                  label: path.split('/').last,
+                  detail: folderOf(path),
+                  chosen: path == file,
+                  onTap: () => places.openFile(path),
+                ),
+              if (found.moreNames) more,
+            ],
+            if (found.lines.isNotEmpty) ...[
+              ListSection('In files', found.lines.length),
+              for (final MapEntry(key: path, value: lines)
+                  in byFile.entries) ...[
+                FilesRow(
+                  key: ValueKey('in:$path'),
+                  glyph: Glyphs.file,
+                  label: path.split('/').last,
+                  detail: folderOf(path),
+                  onTap: () => places.openFile(path),
+                ),
+                for (final line in lines)
+                  FilesRow(
+                    key: ValueKey('line:$path:${line.line}'),
+                    glyph: Glyphs.search,
+                    lead: '${line.line}',
+                    label: line.text.trim(),
+                    depth: 1,
+                    onTap: () => places.openFile(path, line: line.line),
+                  ),
+              ],
+              if (found.moreLines) more,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [file]'s rows as the review's code draws them, a line each, its
+/// numbers in the gutter, and no change's box: a file read whole.
+List<CodeRow> fileRowsOf(String path, List<String> lines) {
+  final file = ReviewFile(path: path, changes: const []);
+  return [
+    for (final (at, text) in lines.indexed)
+      CodeLine(
+        file,
+        null,
+        ReviewLine(
+          kind: ReviewLineKind.context,
+          text: text,
+          oldLine: at + 1,
+          newLine: at + 1,
+        ),
+        first: false,
+      ),
+  ];
+}
+
+/// [thread]'s lines as the code rings them.
+CodeLines? fileLinesOf(ChatThread thread) => switch (thread.lines) {
+  final lines? => (
+    file: lines.path,
+    first: lines.first,
+    last: lines.last,
+    side: CodeSide.head,
+  ),
+  null => null,
+};
+
+/// What the code's head says of [file] (`.cd-h`): how many lines it has,
+/// and which language's server read it.
+String fileHeadOf(FilesFile file) {
+  final text = file.text;
+  if (text == null) return file.size > 4 << 20 ? 'Over 4 MB' : 'Binary';
+  final count = file.lines.length;
+  return '$count ${count == 1 ? 'line' : 'lines'}';
+}
+
+/// [language], an LSP id, as the code's head names it: `dart` as Dart.
+String languageLabel(String language) => switch (language) {
+  'dart' => 'Dart',
+  'typescript' => 'TypeScript',
+  'javascript' => 'JavaScript',
+  'yaml' => 'YAML',
+  'json' => 'JSON',
+  'html' => 'HTML',
+  'css' => 'CSS',
+  'markdown' => 'Markdown',
+  'python' => 'Python',
+  'rust' => 'Rust',
+  'go' => 'Go',
+  'shellscript' => 'Shell',
+  _ =>
+    language.isEmpty
+        ? language
+        : '${language[0].toUpperCase()}${language.substring(1)}',
+};
+
+/// The file open, given the window (`.rv3 .cd`, `.mg`): its head, its
+/// path, how many lines and its language's server; its lines in the
+/// review's code view, highlighted, a hover on a name showing its type and
+/// doc, and Ctrl+click or F12 opening its definition in a peek under its
+/// line ([CodePeeks]); its threads in a margin beside it, each card level
+/// with its lines, the lines of the one focused or rested on ringed. A
+/// note starts as a review's does: Ctrl+click on a line, or a drag down
+/// the gutter, its card opening level with them, the box focused. The
+/// margin stands while the file has a thread or a note is written, until
+/// you put it away; Threads on the head brings it back.
+class FilesCode extends ConsumerStatefulWidget {
+  const FilesCode({
+    super.key,
+    required this.project,
+    required this.worktree,
+    required this.path,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+  final String path;
+
+  @override
+  ConsumerState<FilesCode> createState() => _FilesCodeState();
+}
+
+class _FilesCodeState extends ConsumerState<FilesCode>
+    with TickerProviderStateMixin, CodePeeks<FilesCode, String> {
+  final _scroll = WheelGlideController();
+  final _cards = ValueNotifier<Map<String, Rect>>(const {});
+  final _rested = ValueNotifier<String?>(null);
+  late final _marginIn = AnimationController(vsync: this);
+  late final _marginInCurved = Motion.curved(_marginIn);
+  bool _marginInSet = false;
+  final _codeFocus = FocusNode();
+  final _noteFocus = FocusNode();
+
+  /// The lines a new note takes, and whether it's being written.
+  CodeLines? _new;
+  bool _composing = false;
+
+  /// Whether you put the margin away.
+  bool _putAway = false;
+
+  /// The rows last laid out, where each starts, and as they come to rest.
+  List<CodeRow> _rows = const [];
+  List<double> _offsets = const [codeTop + codeFoot];
+  List<CodeRow> _settled = const [];
+  List<double> _settledOffsets = const [codeTop + codeFoot];
+
+  /// The read of the file its rows were last made of, those rows, where
+  /// each starts, its language, and what its head says of it
+  /// ([fileHeadOf]); then the peek as it grew and as it settled when the
+  /// rows last took it. A build makes them again only once these change,
+  /// not for each frame of another motion.
+  FilesFile? _readFor;
+  List<CodeRow> _plain = const [];
+  List<double> _plainOffsets = const [codeTop + codeFoot];
+  CodeLanguage _language = CodeLanguage.none;
+  String? _head;
+  Object? _grownFor = _unlaid;
+  Object? _settledFor = _unlaid;
+
+  /// What no peek is: rows not laid out yet.
+  static const _unlaid = Object();
+
+  /// Lays the rows out for [read], the file as it's read, with the peek
+  /// as it grows, [grown], and as it settles, [settled]: what changed
+  /// alone.
+  void _layOut(FilesFile? read, CodePeekDrawn? grown, CodePeekDrawn? settled) {
+    if (!identical(read, _readFor) || identical(_grownFor, _unlaid)) {
+      _readFor = read;
+      _plain = fileRowsOf(widget.path, read?.lines ?? const []);
+      _plainOffsets = codeOffsetsOf(_plain);
+      _head = read == null ? null : fileHeadOf(read);
+      _language = read == null
+          ? CodeLanguage.none
+          : CodeLanguage(
+              code: {widget.path: ReviewFileCode(head: read.tokens)},
+            );
+      _grownFor = _settledFor = _unlaid;
+    }
+    if (grown != _grownFor) {
+      _grownFor = grown;
+      _rows = withPeek(_plain, grown);
+      _offsets = grown == null ? _plainOffsets : codeOffsetsOf(_rows);
+    }
+    if (settled != _settledFor) {
+      _settledFor = settled;
+      _settled = withPeek(_plain, settled);
+      _settledOffsets = settled == null
+          ? _plainOffsets
+          : codeOffsetsOf(_settled);
+    }
+  }
+
+  /// The go to a line it went for last.
+  int _wentFor = -1;
+
+  late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
+
+  FilesAt get _at => (
+    project: widget.project,
+    worktree: widget.worktree.path,
+    path: widget.path,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _leaveEscapes;
+    _wentFor = ref.read(filesPlaceProvider(widget.project)).goes - 1;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    pacePeek();
+    _marginIn.duration = Motion.of(context).medium;
+  }
+
+  @override
+  void dispose() {
+    _leaveEscapes();
+    _scroll.dispose();
+    _cards.dispose();
+    _rested.dispose();
+    _marginInCurved.dispose();
+    _marginIn.dispose();
+    disposePeek();
+    _codeFocus.dispose();
+    _noteFocus.dispose();
+    super.dispose();
+  }
+
+  bool _marginShowsWith(List<ChatThread> notes) =>
+      _composing || (!_putAway && notes.isNotEmpty);
+
+  void _moveMargin(bool shows) {
+    if (!_marginInSet) {
+      _marginInSet = true;
+      _marginIn.value = shows ? 1 : 0;
+      return;
+    }
+    if (shows) {
+      if (_marginIn.status != AnimationStatus.forward &&
+          !_marginIn.isCompleted) {
+        unawaited(_marginIn.forward());
+      }
+    } else if (_marginIn.status != AnimationStatus.reverse &&
+        !_marginIn.isDismissed) {
+      unawaited(_marginIn.reverse());
+    }
+  }
+
+  /// Escape, while Files shows: the peek closes, then the note being
+  /// written, then the card focused lets go.
+  bool _escape() {
+    if (!mounted || !_shows()) return false;
+    if (peekCloses(_rows)) {
+      closePeek();
+      return true;
+    }
+    if (_composing) {
+      _closeComposer();
+      return true;
+    }
+    final places = ref.read(filesPlaceProvider(widget.project).notifier);
+    if (ref.read(filesPlaceProvider(widget.project)).focused != null) {
+      places.focus(null);
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether the window shows this project's Files.
+  bool _shows() =>
+      switch (ref.read(openPageProvider)) {
+        (final project, ProjectPage.code) => project.id == widget.project,
+        _ => false,
+      } &&
+      ref.read(codeShowsProvider(widget.project)) == CodeShows.files;
+
+  /// Opens the definition of [name], on [row]'s line, in a peek under it
+  /// (A102): its lines around it when it's in the worktree, one of the
+  /// SDK's its one line.
+  Future<void> _openPeek(CodeLine row, CodeToken name) async {
+    final number = row.line.newLine;
+    if (number == null) return;
+    final backend = ref.read(backendProvider);
+    final worktree = widget.worktree.path;
+    await askPeek(row.id, (asked) async {
+      final places = await backend.filesDefinition(
+        widget.project,
+        worktree,
+        widget.path,
+        number,
+        name.start,
+      );
+      final place = places.firstOrNull;
+      if (place == null || !asked()) return null;
+      final inWorktree = placeInRepository(place);
+      final ({int first, List<String> lines, CodeTokens tokens}) shown;
+      if (inWorktree) {
+        final file = await backend.filesFile(
+          widget.project,
+          worktree,
+          place.path,
+        );
+        final all = file.lines;
+        final first = math.max(1, place.line - _peekAbove);
+        final last = math.min(all.length, place.line + _peekBelow);
+        shown = (
+          first: first,
+          lines: last < first ? const [] : all.sublist(first - 1, last),
+          tokens: {
+            for (var line = first; line <= last; line++)
+              line: ?file.tokens[line],
+          },
+        );
+      } else {
+        shown = (first: place.line, lines: [place.text], tokens: const {});
+      }
+      return (
+        read: (
+          place: place,
+          first: shown.first,
+          lines: shown.lines,
+          tokens: shown.tokens,
+          inReview: inWorktree,
+          inDiff: false,
+        ),
+        at: widget.path,
+      );
+    }, onShown: () => revealPeek(_settled, _settledOffsets, _scroll));
+  }
+
+  /// How many lines a peek shows above its definition's, and under it.
+  static const _peekAbove = 4;
+  static const _peekBelow = 6;
+
+  /// Opens the peek's file in Files, at its definition, closing the peek.
+  void _openPeekFile() {
+    final place = peekHeld?.read.place;
+    if (place == null) return;
+    closePeek();
+    ref
+        .read(filesPlaceProvider(widget.project).notifier)
+        .openFile(place.path, line: place.line);
+  }
+
+  /// What the language's server says of [name], on [row]'s line.
+  Future<String?> _hoverOf(CodeLine row, CodeToken name) {
+    final number = row.line.newLine;
+    if (number == null) return Future.value();
+    return ref
+        .read(backendProvider)
+        .filesHover(
+          widget.project,
+          widget.worktree.path,
+          widget.path,
+          number,
+          name.start,
+        );
+  }
+
+  /// Starts a note on [lines], its card opening level with them, the box
+  /// focused, the margin coming in for it.
+  void _startNote(CodeLines lines) {
+    setState(() {
+      _new = lines;
+      _composing = true;
+    });
+    ref.read(filesPlaceProvider(widget.project).notifier).at(lines.first);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _composing) _noteFocus.requestFocus();
+    });
+  }
+
+  void _closeComposer() {
+    if (!_composing) return;
+    setState(() => _composing = false);
+    _codeFocus.requestFocus();
+  }
+
+  /// The note sent, its thread's card focused where it stands; nothing
+  /// once Files no longer shows the file.
+  void _sent(ChatThread thread) {
+    if (!mounted) return;
+    setState(() => _composing = false);
+    ref.read(filesPlaceProvider(widget.project).notifier).focus(thread.id);
+  }
+
+  /// Takes the code to [line], in sight with some room above it.
+  void _goToLine(int line) {
+    if (!_scroll.hasClients) return;
+    final at = _settled.indexWhere(
+      (row) => row is CodeLine && row.line.newLine == line,
+    );
+    if (at < 0 || at >= _settledOffsets.length) return;
+    final position = _scroll.position;
+    final to = clampDouble(
+      _settledOffsets[at] - position.viewportDimension / 3,
+      0,
+      position.maxScrollExtent,
+    );
+    _scroll.jumpTo(to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final file = ref.watch(filesFileProvider(_at));
+    final notes = notesOnFile(
+      ref
+              .watch(
+                filesNotesProvider((
+                  project: widget.project,
+                  worktree: widget.worktree.path,
+                )),
+              )
+              .value ??
+          const [],
+      widget.path,
+    );
+    // What of Files' place the code takes: the card focused and the goes
+    // to a line, not a folder of the tree or the line in front of you.
+    final (focused: placeFocused, goes: goes) = ref.watch(
+      filesPlaceProvider(
+        widget.project,
+      ).select((place) => (focused: place.focused, goes: place.goes)),
+    );
+    final places = ref.read(filesPlaceProvider(widget.project).notifier);
+    final shows = _marginShowsWith(notes);
+    _moveMargin(shows);
+    final read = file.value;
+    final peek = switch (peekHeld) {
+      final peek? when peek.at == widget.path => peek,
+      _ => null,
+    };
+    _layOut(read, peekGrowing(peek), peekSettled(peek));
+    final rows = _rows;
+    final language = _language;
+    // A found line's go takes the code there, once its lines are here.
+    if (read != null && goes != _wentFor) {
+      _wentFor = goes;
+      if (ref.read(filesPlaceProvider(widget.project)).line case final line?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _goToLine(line);
+        });
+      }
+    }
+    CodeLines? linesOf(String? key) => switch (key) {
+      final key? when key.startsWith('thread:') => switch (notes
+          .where((each) => 'thread:${each.id.value}' == key)
+          .firstOrNull) {
+        final thread? => fileLinesOf(thread),
+        null => null,
+      },
+      _ => null,
+    };
+    final focusedKey = switch (placeFocused) {
+      final id? => 'thread:${id.value}',
+      null => null,
+    };
+    final head = Container(
+      height: marginHead,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          // Its path keeps what room there is, its lines after it.
+          Expanded(
+            child: Row(
+              spacing: 10,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.path,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: Fonts.code,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+                if (_head case final head?)
+                  Text(
+                    head,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (read?.language case final language? when language.isNotEmpty)
+            Text(
+              '${languageLabel(language)} · its language server',
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+          if (!shows && notes.isNotEmpty)
+            Button(
+              label: 'Threads',
+              glyph: Glyphs.thread,
+              detail: '${notes.length}',
+              look: ButtonLook.ghost,
+              small: true,
+              onPressed: () => setState(() => _putAway = false),
+            ),
+        ],
+      ),
+    );
+    final Widget body;
+    if (read == null) {
+      body = const SizedBox.shrink();
+    } else if (read.text == null) {
+      body = Center(
+        child: Text(
+          "It can't be read here: Open in VS Code reads it",
+          style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+        ),
+      );
+    } else {
+      body = Focus(
+        focusNode: _codeFocus,
+        onKeyEvent: (_, event) =>
+            peekKey(event, (row, name) => unawaited(_openPeek(row, name)))
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored,
+        child: ValueListenableBuilder(
+          valueListenable: _rested,
+          builder: (context, rested, _) => ReviewCode(
+            rows: rows,
+            offsets: _offsets,
+            language: language,
+            scroll: _scroll,
+            marked: const {},
+            ringed: linesOf(rested) ?? linesOf(focusedKey),
+            taken: _composing ? _new : null,
+            onMark: (_, _) {},
+            onNote: (lines) {
+              _codeFocus.requestFocus();
+              _startNote(lines);
+            },
+            onStand: (_) {},
+            onOpen: (_) {},
+            onLine: (row) {
+              _codeFocus.requestFocus();
+              if (row.line.newLine case final line?) places.at(line);
+            },
+            onName: (row, name) {
+              _codeFocus.requestFocus();
+              unawaited(_openPeek(row, name));
+            },
+            onRest: (on) => restName = on,
+            hoverOf: _hoverOf,
+            peekOf: (peek) => ReviewPeek(
+              peek.read,
+              onClose: closePeek,
+              onOpenFile: peek.read.inReview ? _openPeekFile : null,
+            ),
+            onRinged: () {
+              final key = linesOf(rested) != null ? rested : focusedKey;
+              if (key == null) return;
+              places.focus(ChatThreadId(int.parse(key.substring(7))));
+            },
+          ),
+        ),
+      );
+    }
+    final marginWidth = ref.watch(
+      sideWidthsProvider.select((widths) => widths.margin),
+    );
+    return LayoutBuilder(
+      builder: (context, room) => ListenableBuilder(
+        listenable: _marginIn,
+        builder: (context, _) {
+          final width = room.maxWidth;
+          final grown = _marginInCurved.value;
+          final marginAtRest = SideWidths.marginWithin(
+            marginWidth,
+            room: width,
+          );
+          final beside = shows || grown > 0;
+          final codeWidth = beside
+              ? math.max(0.0, width - marginAtRest)
+              : width;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: codeWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    head,
+                    Expanded(child: body),
+                  ],
+                ),
+              ),
+              if (beside)
+                Positioned(
+                  left: width - marginAtRest * grown,
+                  top: 0,
+                  bottom: 0,
+                  width: marginAtRest,
+                  child: _FilesMargin(
+                    project: widget.project,
+                    worktree: widget.worktree,
+                    path: widget.path,
+                    notes: notes,
+                    focused: placeFocused,
+                    rects: _cards,
+                    rested: _rested,
+                    scroll: _scroll,
+                    offsetOf: (line) {
+                      final at = _rows.indexWhere(
+                        (row) => row is CodeLine && row.line.newLine == line,
+                      );
+                      return at < 0 || at >= _offsets.length
+                          ? null
+                          : _offsets[at];
+                    },
+                    composer: switch (_new) {
+                      final lines? => (
+                        lines: lines,
+                        open: _composing,
+                        focus: _noteFocus,
+                        onClose: _closeComposer,
+                        onGone: () => setState(() => _new = null),
+                        onSent: _sent,
+                      ),
+                      null => null,
+                    },
+                    onClose: () => setState(() {
+                      _putAway = true;
+                      _composing = false;
+                    }),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A new note's card as Files' margin holds it: its lines, whether it's
+/// still being written, its box's focus, and what it does as it closes,
+/// folds away and is sent.
+typedef FilesComposer = ({
+  CodeLines lines,
+  bool open,
+  FocusNode focus,
+  VoidCallback onClose,
+  VoidCallback onGone,
+  ValueChanged<ChatThread> onSent,
+});
+
+/// Files' margin (`.mg`): Threads and how many on its head, with ×, which
+/// puts it away; then the file's threads' cards ([ThreadCard]), each level
+/// with its lines as the code scrolls, the one focused whole, and a new
+/// note's card level with its lines while it's written ([FileNoteCard]).
+class _FilesMargin extends ConsumerWidget {
+  const _FilesMargin({
+    required this.project,
+    required this.worktree,
+    required this.path,
+    required this.notes,
+    required this.focused,
+    required this.rects,
+    required this.rested,
+    required this.scroll,
+    required this.offsetOf,
+    required this.composer,
+    required this.onClose,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+  final String path;
+  final List<ChatThread> notes;
+  final ChatThreadId? focused;
+  final ValueNotifier<Map<String, Rect>> rects;
+  final ValueNotifier<String?> rested;
+  final ScrollController scroll;
+  final double? Function(int line) offsetOf;
+  final FilesComposer? composer;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final places = ref.read(filesPlaceProvider(project).notifier);
+    double scrolled() => scroll.hasClients ? scroll.offset : 0;
+    Rect? elementOf(String key) {
+      final thread = notes
+          .where((each) => 'thread:${each.id.value}' == key)
+          .firstOrNull;
+      final lines = thread?.lines;
+      if (lines == null) return null;
+      final top = offsetOf(lines.first);
+      if (top == null) return null;
+      return Rect.fromLTWH(
+        0,
+        marginHead + top - scrolled(),
+        0,
+        (lines.last - lines.first + 1) * codeLineHeight,
+      );
+    }
+
+    final cards = [
+      for (final thread in notes)
+        MarginCard(
+          'thread:${thread.id.value}',
+          (resting) => MentionsFor(
+            chat: thread.chat,
+            child: ThreadCard(
+              chat: thread.chat,
+              thread: thread,
+              // Open while the thread is, its words in sight beside
+              // their lines, as a page's notes are; whole once focused
+              // or rested on.
+              look: thread.id == focused || resting
+                  ? ThreadCardLook.whole
+                  : thread.open
+                  ? ThreadCardLook.open
+                  : ThreadCardLook.line,
+              focused: thread.id == focused,
+              raised: resting && thread.id != focused,
+              onFocus: () => places.focus(thread.id),
+              onUnfocus: () => places.focus(null),
+              under: FilesOnLines(path: path, lines: thread.lines),
+              foot: AnswersLine(
+                chat: thread.chat,
+                own: thread.chat == worktree.answers,
+              ),
+            ),
+          ),
+        ),
+    ];
+    final composer = this.composer;
+    final composerTop = composer == null
+        ? null
+        : offsetOf(composer.lines.first);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: "The file's margin",
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: PixelBorder.of(
+            context,
+            left: BorderSide(color: palette.line),
+          ),
+        ),
+        child: ColoredBox(
+          color: palette.surface,
+          child: ReadSelection(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MarginCards(
+                  top: marginHead + marginGap,
+                  elementOf: elementOf,
+                  levels: (path, notes),
+                  relayout: scroll,
+                  rects: rects,
+                  resting: rested,
+                  cards: cards,
+                  whole: switch (focused) {
+                    final id? => 'thread:${id.value}',
+                    null => null,
+                  },
+                  onTapAround: focused == null
+                      ? null
+                      : () => places.focus(null),
+                  composer: composer == null || composerTop == null
+                      ? null
+                      : (
+                          top: marginHead + composerTop - scrolled(),
+                          child: Grow(
+                            open: composer.open,
+                            onGone: composer.onGone,
+                            child: FileNoteCard(
+                              project: project,
+                              worktree: worktree,
+                              path: path,
+                              lines: composer.lines,
+                              focus: composer.focus,
+                              onClose: composer.onClose,
+                              onSent: composer.onSent,
+                            ),
+                          ),
+                        ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  height: marginHead,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      border: PixelBorder.of(
+                        context,
+                        bottom: BorderSide(color: palette.line),
+                      ),
+                    ),
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        Text(
+                          'Threads',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                        ),
+                        Text(
+                          '${notes.length}',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          ),
+                        ),
+                        const Spacer(),
+                        Tip(
+                          tip: 'Put the threads away',
+                          child: IconButtonGhost(
+                            glyph: Glyphs.x,
+                            label: 'Put the threads away',
+                            color: palette.ink3,
+                            onPressed: onClose,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a note's card says it's on (`.mc .on`): "Your note · socket_path.dart
+/// 7–13".
+class FilesOnLines extends StatelessWidget {
+  const FilesOnLines({super.key, required this.path, required this.lines});
+
+  final String path;
+  final FilesLines? lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final lines = this.lines;
+    if (lines == null) return const SizedBox.shrink();
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: 'Your note · '),
+          TextSpan(
+            text: filesLinesLabel(path, lines.first, lines.last),
+            style: TextStyle(fontFamily: Fonts.code, color: palette.ink2),
+          ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    );
+  }
+}
+
+/// Who answers a note (`.mc .ans`; A118's answers 1 and 2): the chat's
+/// face and name, then "answers, as it works here" for the worktree's own
+/// chat ([own]), or "answers" for one you named. With [onPick], before the
+/// note is sent, a chevron opens a menu of [chats] to pick another; with
+/// no chat yet, it asks you to pick one.
+class AnswersLine extends ConsumerWidget {
+  const AnswersLine({
+    super.key,
+    required this.chat,
+    required this.own,
+    this.chats = const [],
+    this.onPick,
+  });
+
+  final ChatId? chat;
+  final bool own;
+  final List<Chat> chats;
+  final ValueChanged<ChatId>? onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final id = chat;
+    final row = id == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (all) => all.value?.where((each) => each.id == id).firstOrNull,
+            ),
+          );
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final onPick = this.onPick;
+    final words = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        if (row != null) ...[
+          ChatAvatar(chat: row, size: 16, dot: false),
+          Flexible(
+            child: Text(
+              row.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                fontWeight: FontWeight.w600,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          Text(own ? 'answers, as it works here' : 'answers', style: small),
+        ] else
+          Text('Pick the chat that answers', style: small),
+        if (onPick != null)
+          Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3),
+      ],
+    );
+    if (onPick == null) {
+      return Semantics(
+        label: row == null ? null : '${row.name} answers',
+        child: words,
+      );
+    }
+    return Semantics(
+      button: true,
+      label: row == null
+          ? 'Pick the chat that answers'
+          : '${row.name} answers: pick another',
+      excludeSemantics: true,
+      child: Popover(
+        anchor: (context, toggle) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: toggle,
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: words),
+        ),
+        panel: (context, close) => MenuPanel(
+          sheetTitle: const SheetTitle(title: Text('Who answers')),
+          children: [
+            for (final each in chats)
+              MenuItem(
+                key: ValueKey(each.id),
+                label: each.name,
+                chosen: each.id == id,
+                lead: (size) => ChatAvatar(chat: each, size: size, dot: false),
+                onTap: () {
+                  close();
+                  onPick(each.id);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The chats a note on [worktree] can go to, those working there first,
+/// the latest first, then the project's others, by name.
+List<Chat> answeringChats(
+  List<Chat> chats,
+  ProjectId project,
+  FilesWorktree worktree,
+) {
+  final working = {for (final (at, id) in worktree.chats.indexed) id: at};
+  final ofProject = [
+    for (final chat in chats)
+      if (chat.projectId == project) chat,
+  ];
+  return [
+    for (final id in worktree.chats)
+      ?ofProject.where((each) => each.id == id).firstOrNull,
+    ...[
+      for (final chat in ofProject)
+        if (!working.containsKey(chat.id)) chat,
+    ]..sort((a, b) => a.name.compareTo(b.name)),
+  ];
+}
+
+/// A new note's card (`.mc`, A118's answers 1 and 2), as the threads' new
+/// one is ([ReplyCard]): a title you can leave empty, the lines it's on,
+/// the box, and who answers it, the worktree's own chat until you pick
+/// another; with none, Send waits for your pick. Enter sends it to the
+/// chat it names, a thread of that chat's, which then shows in its card;
+/// Escape closes it. Its box's @ offers that chat's team first.
+class FileNoteCard extends HookConsumerWidget {
+  const FileNoteCard({
+    super.key,
+    required this.project,
+    required this.worktree,
+    required this.path,
+    required this.lines,
+    required this.focus,
+    required this.onClose,
+    required this.onSent,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+  final String path;
+  final CodeLines lines;
+  final FocusNode focus;
+  final VoidCallback onClose;
+  final ValueChanged<ChatThread> onSent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = useTextEditingController();
+    final titleFocus = useFocusNode();
+    final picked = useState<ChatId?>(null);
+    final answers = picked.value ?? worktree.answers;
+    final chats = answeringChats(
+      ref.watch(chatsProvider).value ?? const <Chat>[],
+      project,
+      worktree,
+    );
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      // Its mentions name the team of the chat that answers it first, as
+      // a thread's box does (mentions.md, Build notes).
+      child: MentionsFor(
+        chat: answers,
+        child: Semantics(
+          container: true,
+          label: 'A new note',
+          child: CardGround(
+            focused: true,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  NewThreadTitle(
+                    controller: title,
+                    focus: titleFocus,
+                    onSubmitted: focus.requestFocus,
+                  ),
+                  FilesOnLines(
+                    path: path,
+                    lines: (
+                      folder: worktree.path,
+                      path: path,
+                      first: lines.first,
+                      last: lines.last,
+                    ),
+                  ),
+                  MessageBox(
+                    draft: ('files note', worktree.path, path),
+                    look: BoxLook.card,
+                    send: BoxSend.whileWritten,
+                    growsUp: false,
+                    focus: focus,
+                    hint: 'Write a note…',
+                    ready: () => answers != null,
+                    onSend: (text, images) async {
+                      final topic = title.text.trim();
+                      final thread = await ref
+                          .read(backendProvider)
+                          .filesNote(
+                            project,
+                            worktree.path,
+                            path,
+                            lines.first,
+                            lines.last,
+                            text,
+                            topic: topic.isEmpty ? null : topic,
+                            // The chat its card names, though another
+                            // wrote there since it opened.
+                            chat: answers,
+                            images: images,
+                          );
+                      // Once its card is gone, as Files is left, the note
+                      // went all the same.
+                      if (context.mounted) onSent(thread);
+                    },
+                  ),
+                  AnswersLine(
+                    chat: answers,
+                    own: picked.value == null,
+                    chats: chats,
+                    onPick: (chat) => picked.value = chat,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
