@@ -153,6 +153,10 @@ namespace flutter_inappwebview_plugin
     if (has_frame && frame_available_) {
       frame_available_();
     }
+    // Ruddr (L177): a new frame of the page, not a canvas asked for again.
+    if (has_frame && frame_shown_) {
+      frame_shown_();
+    }
   }
 
   bool TextureBridge::ShouldDropFrame()

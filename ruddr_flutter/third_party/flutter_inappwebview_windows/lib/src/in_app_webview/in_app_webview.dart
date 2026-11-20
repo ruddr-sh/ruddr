@@ -8,6 +8,7 @@ import '../find_interaction/find_interaction_controller.dart';
 import 'in_app_webview_controller.dart';
 
 import 'custom_platform_view.dart';
+import 'frames.dart';
 
 /// Object specifying creation parameters for creating a [PlatformInAppWebViewWidget].
 ///
@@ -334,6 +335,8 @@ class WindowsInAppWebViewWidget extends PlatformInAppWebViewWidget {
       viewId = params.headlessWebView?.id;
     }
     viewId = params.keepAlive?.id ?? viewId ?? id;
+    // Ruddr (L177): its frames go by the id its controller gives.
+    WebViewFrames.internalName(id, viewId);
     _windowsHeadlessInAppWebView?.internalDispose();
     _controller = WindowsInAppWebViewController(
         PlatformInAppWebViewControllerCreationParams(

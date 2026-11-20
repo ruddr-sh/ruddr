@@ -46,6 +46,8 @@ import 'page_web.dart' show handedKeys;
 ///   itself, as a wheel or a touchpad over the app's margin moves it, and
 ///   `bar(shows)` hides the page's own scrollbar while the app draws one
 ///   at the margin's end; `ruddrPlaces` tells how tall the page is too.
+/// - **Its images** load as the page does, never lazily as you scroll near
+///   them (L177), so that one with no size given moves nothing mid-scroll.
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
@@ -301,6 +303,17 @@ const _script = r'''
   const soon = () => { if (!placing) placing = requestAnimationFrame(place); };
   addEventListener('scroll', soon, { capture: true, passive: true });
   addEventListener('resize', soon);
+  // Every image loads as the page does (L177): one the page loads lazily,
+  // as you scroll near it, with no size given, moved all under it by its
+  // height as it came, the margin's cards with it, mid-scroll.
+  const eager = (node) => {
+    if (node.nodeType !== 1) return;
+    const lazy = node.localName === 'img' ? [node] : node.querySelectorAll('img[loading=lazy]');
+    for (const img of lazy) if (img.loading === 'lazy') img.loading = 'eager';
+  };
+  new MutationObserver((records) => {
+    for (const r of records) for (const node of r.addedNodes) eager(node);
+  }).observe(document, { subtree: true, childList: true });
   // The page's own changes move what the layer shows; those to what it holds
   // or says, or to an id, may change which element is whose.
   new MutationObserver((records) => {

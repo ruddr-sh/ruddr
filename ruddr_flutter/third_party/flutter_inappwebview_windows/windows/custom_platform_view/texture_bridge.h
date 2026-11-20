@@ -36,6 +36,13 @@ namespace flutter_inappwebview_plugin
       frame_available_ = std::move(callback);
     }
 
+    // Ruddr (L177): told as each frame of the page lands, for what the app
+    // draws beside the page to move with the frame that shows it.
+    void SetOnFrameShown(FrameAvailableCallback callback)
+    {
+      frame_shown_ = std::move(callback);
+    }
+
     void SetOnSurfaceSizeChanged(SurfaceSizeChangedCallback callback)
     {
       surface_size_changed_ = std::move(callback);
@@ -56,6 +63,8 @@ namespace flutter_inappwebview_plugin
     std::optional<FrameDuration> frame_duration_ = std::nullopt;
 
     FrameAvailableCallback frame_available_;
+    // Ruddr (L177).
+    FrameAvailableCallback frame_shown_;
     SurfaceSizeChangedCallback surface_size_changed_;
     std::atomic<bool> needs_update_ = false;
     winrt::com_ptr<ID3D11Texture2D> last_frame_;

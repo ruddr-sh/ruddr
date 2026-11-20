@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import '_static_channel.dart';
+import 'frames.dart';
 import 'wheel.dart';
 import 'whole_pixels.dart';
 
@@ -139,6 +140,10 @@ class CustomPlatformViewController
         case 'cursorChanged':
           _cursorStreamController.add(_getCursorByName(map['value']));
           break;
+        // Ruddr (L177): a frame of the page landed.
+        case 'frame':
+          WebViewFrames.internalShown(_textureId);
+          break;
       }
     });
 
@@ -159,6 +164,8 @@ class CustomPlatformViewController
     if (!_isDisposed) {
       _isDisposed = true;
       await _eventStreamSubscription?.cancel();
+      // Ruddr (L177).
+      WebViewFrames.internalForget(_textureId);
       await _pluginChannel.invokeMethod('dispose', {"id": _textureId});
     }
     super.dispose();

@@ -150,6 +150,14 @@ namespace flutter_inappwebview_plugin
     texture_id_ = texture_registrar->RegisterTexture(flutter_texture_.get());
     texture_bridge_->SetOnFrameAvailable(
       [this]() { texture_registrar_->MarkTextureFrameAvailable(texture_id_); });
+    // Ruddr (L177): each frame of the page as it lands, to the view's
+    // events, on the platform thread the frame pool tells it on.
+    texture_bridge_->SetOnFrameShown([this]()
+      {
+        EmitEvent(flutter::EncodableValue(flutter::EncodableMap{ {
+            flutter::EncodableValue(kEventType),
+            flutter::EncodableValue("frame") } }));
+      });
     // texture_bridge_->SetOnSurfaceSizeChanged([this](Size size) {
     //  view->SetSurfaceSize(size.width, size.height);
     //});

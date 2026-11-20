@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
+import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
+    show WebViewFrames, WindowsInAppWebViewPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
 
@@ -694,6 +696,49 @@ Map<String, JavaScriptHandlerCallback> renderHandlers(void Function() ready) =>
       },
     };
 
+/// Where the page's notes and questions stand, told on as the frame that
+/// shows them lands, not ahead of it (L177): the page tells its places at
+/// each of its own frames, and WebView2 hands the app the frame that shows
+/// them later, every other frame of the page at times, more often beside a
+/// heavy drawing, so that the margin's cards, following the places, ran
+/// ahead of the page as it shows. Each frame that lands tells on the
+/// latest places held; places held [longest] with no frame, which nothing
+/// the page shows changed with, are told on then.
+class PlacesOnFrames {
+  PlacesOnFrames(this._tell);
+
+  /// How long places wait for their frame: three of a 60 Hz screen's.
+  static const longest = Duration(milliseconds: 50);
+
+  final void Function(PagePlaces places) _tell;
+  PagePlaces? _held;
+  Timer? _waiting;
+
+  /// The page told [places]: they wait for the next frame.
+  void place(PagePlaces places) {
+    _held = places;
+    _waiting ??= Timer(longest, _release);
+  }
+
+  /// A frame of the page landed: the latest places held go with it.
+  void frame() => _release();
+
+  void _release() {
+    _waiting?.cancel();
+    _waiting = null;
+    final held = _held;
+    _held = null;
+    if (held != null) _tell(held);
+  }
+
+  /// Drops what it holds.
+  void dispose() {
+    _waiting?.cancel();
+    _waiting = null;
+    _held = null;
+  }
+}
+
 /// A page on WebView2, its script in the page's world.
 class _WebSurface implements PageSurface {
   _WebSurface(this._environment);
@@ -703,6 +748,13 @@ class _WebSurface implements PageSurface {
   final _gone = StreamController<void>.broadcast();
   final _controller = Completer<PlatformInAppWebViewController>();
   Completer<void>? _ready;
+
+  /// On WebView2, the page's places, told on with the frame that shows
+  /// them (L177).
+  late final _placing = PlacesOnFrames((places) {
+    if (!_events.isClosed) _events.add(places);
+  });
+  StreamSubscription<void>? _frames;
 
   @override
   Stream<PageEvent> get events => _events.stream;
@@ -821,19 +873,30 @@ class _WebSurface implements PageSurface {
         return null;
       },
     );
+    // On WebView2, as the frame that shows them lands (L177).
+    final framed = InAppWebViewPlatform.instance is WindowsInAppWebViewPlatform;
+    if (framed) {
+      unawaited(_frames?.cancel());
+      _frames = WebViewFrames.of(
+        controller.getViewId(),
+      ).listen((_) => _placing.frame());
+    }
     on('ruddrPlaces', (json) {
       Map<String, Rect?> rects(Object? json) => {
         if (json is Map)
           for (final MapEntry(:key, :value) in json.entries)
             '$key': _rectOf(value),
       };
-      return PagePlaces(
+      final places = PagePlaces(
         notes: rects(json['notes']),
         questions: rects(json['questions']),
         viewport: _sizeOf(json['viewport']),
         y: (json['y'] as num?)?.toDouble() ?? 0,
         height: (json['height'] as num?)?.toDouble() ?? 0,
       );
+      if (!framed) return places;
+      _placing.place(places);
+      return null;
     });
   }
 
@@ -942,6 +1005,8 @@ class _WebSurface implements PageSurface {
 
   @override
   void dispose() {
+    unawaited(_frames?.cancel());
+    _placing.dispose();
     unawaited(_events.close());
     unawaited(_gone.close());
   }

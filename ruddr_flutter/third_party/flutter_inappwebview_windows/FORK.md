@@ -2,8 +2,8 @@
 
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)` or `Ruddr (L76)`
-where it is.
+change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`
+or `Ruddr (L177)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -86,3 +86,25 @@ cause.
    releases them as it goes, compositor first, in the window's
    `WM_DESTROY` as the engine shuts down, while COM and the dispatcher
    queue still stand.
+
+Then the owner found that scrolling with the threads' margin open "feels
+weirder when passing aside of images on the page" (L177). A probe of a hidden
+window at the owner's size, its wheel turned over the margin through
+Flutter's own pointer events, read how far down the page each frame WebView2
+handed over showed it, off a ruler the probe drew down the page's edge, and
+found the seventh cause.
+
+7. **What the app draws beside the page moves with the frame that shows
+   it.** The page's script tells where the notes' elements stand at each of
+   the page's own frames, and the margin's cards followed each at once, but
+   WebView2 hands over only some of those frames, every other one at times,
+   more often beside a heavy drawing. So the cards ran ahead of the page as
+   it showed, and stood still while it moved: off its pixels by a median of
+   5 points and 42 at the 95th percentile beside the payments page's
+   drawing, and still in 39 of the 69 frames where it moved. Each frame
+   that lands is now told to the view's events, `frame`, on the platform
+   thread the frame pool tells it on (`SetOnFrameShown`), and the app's
+   page holds its places until the next one (`WebViewFrames`,
+   `frames.dart`): beside the drawing the cards stand off the pixels by a
+   median of 0 points, 4.5 at the 95th percentile, and stand still in 2 of
+   the 22 frames where it moves.
