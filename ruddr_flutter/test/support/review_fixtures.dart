@@ -2,11 +2,13 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/state.dart' show StateView;
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'decision_fixtures.dart';
 import 'fixtures.dart';
 import 'page_fixtures.dart';
+import 'state_page_fixtures.dart';
 
 /// A review of Design pages' branch (A101; round 2 of design page 4): two
 /// files of the app's model picker, made up, the first with two changes
@@ -622,48 +624,22 @@ abstract final class FoldersReview {
 
   /// The review of [folders], [files] and [commits], at its first folder's
   /// ends, as the server says a chat's work's, standing with [marked]
-  /// reviewed and the commits [since] your review by their keys: each file
-  /// and commit to review while a change of it is left, else reviewed.
+  /// reviewed and the commits [since] your review by their keys
+  /// ([reviewInFolders]).
   static Review reviewOf({
     required List<ReviewFolder> folders,
     required List<ReviewFile> files,
     required List<ReviewCommit> commits,
     Set<String> marked = const {},
     List<String> since = const [],
-  }) {
-    ReviewRow rowOf(String key, List<String> changes) => ReviewRow(
-      key: key,
-      group: changes.every(marked.contains)
-          ? ReviewGroup.reviewed
-          : ReviewGroup.toReview,
-      changes: changes.length,
-      marked: changes.where(marked.contains).length,
-    );
-    final first = folders.first;
-    return Review(
-      page: id,
-      branch: first.branch,
-      baseBranch: 'main',
-      base: first.base,
-      head: first.at,
-      folders: folders,
-      files: files,
-      commits: commits,
-      state: ReviewState(
-        head: first.at,
-        seenHead: first.at,
-        marked: marked,
-        since: since,
-        files: [
-          for (final file in files)
-            rowOf(file.path, [for (final change in file.changes) change.id]),
-        ],
-        commits: [
-          for (final commit in commits) rowOf(commit.key, commit.changes),
-        ],
-      ),
-    );
-  }
+  }) => reviewInFolders(
+    page: id,
+    folders: folders,
+    files: files,
+    commits: commits,
+    marked: marked,
+    since: since,
+  );
 
   /// A backend with Design pages' chats and [review] on Design pages'
   /// chat, its card there while [listed], and [view] as its notes; Review
@@ -690,5 +666,145 @@ abstract final class FoldersReview {
     reviewOpens: {chat.id: row},
     reviewFiles: files,
     reviewDefinitions: definitions,
+  );
+}
+
+/// Review [page] of [folders], [files] and [commits], at its first folder's
+/// ends, as the server says a chat's work's, or, with its [units], a
+/// team's of [source] and [title]: standing with [marked] reviewed, the
+/// commits [since] your review by their keys, and the files [waiting] on
+/// you; each file and commit waiting on you while it's one of those, to
+/// review while a change of it is left, else reviewed.
+Review reviewInFolders({
+  required PageId page,
+  required List<ReviewFolder> folders,
+  required List<ReviewFile> files,
+  required List<ReviewCommit> commits,
+  ReviewSource source = ReviewSource.branch,
+  String? title,
+  List<ReviewUnit> units = const [],
+  Set<String> marked = const {},
+  List<String> since = const [],
+  Set<String> waiting = const {},
+}) {
+  ReviewRow rowOf(String key, List<String> changes) => ReviewRow(
+    key: key,
+    group: waiting.contains(key)
+        ? ReviewGroup.waitingOnYou
+        : changes.every(marked.contains)
+        ? ReviewGroup.reviewed
+        : ReviewGroup.toReview,
+    changes: changes.length,
+    marked: changes.where(marked.contains).length,
+  );
+  final first = folders.first;
+  return Review(
+    page: page,
+    source: source,
+    title: title,
+    branch: first.branch,
+    baseBranch: 'main',
+    base: first.base,
+    head: first.at,
+    folders: folders,
+    units: units,
+    files: files,
+    commits: commits,
+    state: ReviewState(
+      head: first.at,
+      seenHead: first.at,
+      marked: marked,
+      since: since,
+      files: [
+        for (final file in files)
+          rowOf(file.path, [for (final change in file.changes) change.id]),
+      ],
+      commits: [
+        for (final commit in commits) rowOf(commit.key, commit.changes),
+      ],
+    ),
+  );
+}
+
+/// A review of Sync v2's team's work (A117; round 3 of design page 4, A
+/// team's, by unit), on its coordinator's chat, made up, nothing of any
+/// repository read: the names its tests give its units' shas, and the
+/// mechanics that make the review and the backend from what each test's
+/// Given says.
+abstract final class TeamReview {
+  static const id = PageId(9);
+
+  /// Sync v2, whose team's work it is, with its reviewer and implementer.
+  static final chat = StatePage.syncV2;
+
+  /// Where what landed on sync-v2 starts, main's commit; and the commit
+  /// that landed.
+  static const base = 'a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0';
+  static const landed = 'a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9';
+
+  /// Each unit's patch's commit, over what landed.
+  static const a110 = 'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1';
+  static const s125 = 'c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2';
+  static const l167 = 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
+  static const s128 = 'c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4';
+  static const s124 = 'c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5';
+
+  /// The review's row on Sync v2's chat.
+  static final row = AgentPage(
+    id: id,
+    project: Projects.pebbleSync.id,
+    topic: 'team-sync-v2',
+    chat: chat.id,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: StatePage.at(16, 0),
+    notes: PageNotes.together,
+  );
+
+  /// Its card in Sync v2's chat.
+  static final card = PageCard(id: 'page:9', at: StatePage.at(16, 0), page: id);
+
+  /// The team's review of [folders], [units], [files] and [commits], The
+  /// team's work, standing with [marked] reviewed and the files [waiting]
+  /// on you ([reviewInFolders]).
+  static Review reviewOf({
+    required List<ReviewFolder> folders,
+    required List<ReviewUnit> units,
+    required List<ReviewFile> files,
+    required List<ReviewCommit> commits,
+    Set<String> marked = const {},
+    Set<String> waiting = const {},
+  }) => reviewInFolders(
+    page: id,
+    source: ReviewSource.team,
+    title: "The team's work",
+    folders: folders,
+    units: units,
+    files: files,
+    commits: commits,
+    marked: marked,
+    waiting: waiting,
+  );
+
+  /// A backend with Sync v2's team and [review] on Sync v2's chat, its
+  /// card there, [view] as its threads and [state] as Sync v2's state; Review
+  /// its work in the chat's ⋮, and Review on a unit's card, open it, listing
+  /// its page then.
+  static FakeBackend backend({
+    required Review review,
+    AgentPageView? view,
+    StateView? state,
+  }) => FakeBackend(
+    chats: [chat, StatePage.reviewer, StatePage.implementer],
+    projects: Projects.all,
+    threads: {
+      chat.id: [card],
+    },
+    pages: [row],
+    pageViews: {id: view ?? AgentPageView(page: id, version: 0, file: '')},
+    reviews: {id: review},
+    reviewOpens: {chat.id: row},
+    states: {chat.id: ?state},
   );
 }

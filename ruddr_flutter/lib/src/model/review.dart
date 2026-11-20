@@ -2,15 +2,17 @@ import 'package:flutter/foundation.dart';
 
 import 'highlight.dart';
 import 'page.dart';
+import 'state.dart' show UnitStatus;
 
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
 // *Built in Ruddr*): a page of its chat, of the review kind, its files and
 // commits read from git between its base and its head, and where it stands,
 // your marks and its list's groups, as they move.
 
-/// What a review reads: a chat's branch against its repository's default
-/// branch, or a pull request on GitHub.
-enum ReviewSource { branch, pr }
+/// What a review reads: a chat's work against its repository's default
+/// branch, a pull request on GitHub, or a coordinator's team's work, its
+/// units not landed and what landed on its branch (S131).
+enum ReviewSource { branch, pr, team }
 
 /// What happened to a review's file.
 enum ReviewFileStatus {
@@ -425,6 +427,56 @@ class ReviewFolder {
       Object.hash(key, name, branch, base, head, uncommitted, started);
 }
 
+/// A unit of a team's review (S131; review.md, *Round 3*, a team's work):
+/// its row on the Units key and its files' group, keyed by its name, as
+/// its files' paths start with it, `S131/lib/x.dart`.
+@immutable
+class ReviewUnit {
+  const ReviewUnit({
+    required this.key,
+    required this.name,
+    required this.title,
+    required this.member,
+    required this.status,
+    required this.round,
+    this.reviewer,
+  });
+
+  /// What its files' and commits' folder is keyed by ([ReviewFolder.key]).
+  final String key;
+
+  /// Its name, as `S131`, and its title.
+  final String name;
+  final String title;
+
+  /// Its member, and its reviewer; none for a light unit, which the
+  /// coordinator's gate passes.
+  final String member;
+  final String? reviewer;
+
+  /// Where it stands now.
+  final UnitStatus status;
+
+  /// The round whose patch the review reads. Its files are read at its
+  /// folder's commits ([Review.endsOf]).
+  final int round;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewUnit &&
+      other.key == key &&
+      other.name == name &&
+      other.title == title &&
+      other.member == member &&
+      other.reviewer == reviewer &&
+      other.status == status &&
+      other.round == round;
+
+  @override
+  int get hashCode =>
+      Object.hash(key, name, title, member, reviewer, status, round);
+}
+
 /// [sha]'s first seven characters, as git shows a commit short.
 String shortSha(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
 
@@ -532,18 +584,41 @@ class Review {
     this.commits = const [],
     this.code = const {},
     this.folders = const [],
+    this.units = const [],
   });
 
   final PageId page;
   final ReviewSource source;
 
   /// A chat's work's folders (S130), the one it started in first, each a
-  /// group of its list; none for a PR's.
+  /// group of its list; a team's (S131), what landed on its coordinator's
+  /// branch, key empty, then each unit's, keyed by its name; none for a
+  /// PR's.
   final List<ReviewFolder> folders;
+
+  /// A team's units (S131), each with a patch and not landed, in the order
+  /// they were added: the Units key's rows.
+  final List<ReviewUnit> units;
 
   /// Whether it is a chat's work in its folders (S130; review.md, *Round
   /// 3*), as its list, its bar and its line in the chat say.
   bool get ofWork => source == ReviewSource.branch && folders.isNotEmpty;
+
+  /// Whether it is a coordinator's team's work (S131), by its units.
+  bool get ofTeam => source == ReviewSource.team;
+
+  /// Its unit keyed [key]; null for none.
+  ReviewUnit? unitOf(String key) =>
+      units.where((unit) => unit.key == key).firstOrNull;
+
+  /// A team's commits that landed on its coordinator's branch beyond its
+  /// default branch, Landed since main's (S131): its folder's keyed empty;
+  /// none for another review.
+  List<ReviewCommit> get landed => [
+    if (ofTeam)
+      for (final commit in commits)
+        if (commit.folderKey.isEmpty && !commit.uncommitted) commit,
+  ];
 
   /// A PR's URL and title; null for a chat's branch.
   final String? url;
@@ -582,6 +657,7 @@ class Review {
     state: state,
     code: code,
     folders: folders,
+    units: units,
   );
 
   /// It with its file at [path]'s [read] code, as a `code` event tells.
@@ -599,6 +675,7 @@ class Review {
     state: state,
     code: Map.unmodifiable({...code, path: read}),
     folders: folders,
+    units: units,
   );
 
   /// It, read again, with the code [before] had while its base and head
@@ -627,6 +704,7 @@ class Review {
       state: state,
       code: Map.unmodifiable(kept),
       folders: folders,
+      units: units,
     );
   }
 
@@ -674,7 +752,8 @@ class Review {
       listEquals(other.commits, commits) &&
       other.state == state &&
       mapEquals(other.code, code) &&
-      listEquals(other.folders, folders);
+      listEquals(other.folders, folders) &&
+      listEquals(other.units, units);
 
   @override
   int get hashCode => Object.hash(
@@ -691,6 +770,7 @@ class Review {
     state,
     Object.hashAllUnordered(code.keys),
     Object.hashAll(folders),
+    Object.hashAll(units),
   );
 }
 

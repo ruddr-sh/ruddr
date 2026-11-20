@@ -17,10 +17,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
+import '../model/chat.dart' show Member;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart';
+import '../model/state.dart' show UnitStatus;
 import '../phone/app_bar.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -2161,6 +2163,14 @@ class _BarLayout extends MultiChildLayoutDelegate {
 String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
 
+/// What [note]'s thread is called for a screen reader, on [element]: your
+/// note on it, or, a unit's reviewer's finding (S131), the reviewer's.
+String threadLabelOf(PageNote note, String element) => switch (note.first) {
+  PageEntry(kind: PageEntryKind.finding, :final by) =>
+    "${by ?? 'Its reviewer'}'s finding on $element",
+  _ => 'Your note on $element',
+};
+
 /// What [note] on page [page] is on, as its card's `On “…”` says it, and
 /// what follows it: its element and its state, or Gone once the page lost
 /// it; a review's note its file and lines, then `changed since` its commit
@@ -3509,7 +3519,10 @@ class SheetThread extends HookConsumerWidget {
               ),
               child: Semantics(
                 container: true,
-                label: 'Your note on ${elementTitleOf(found.text, found.path)}',
+                label: threadLabelOf(
+                  found,
+                  elementTitleOf(found.text, found.path),
+                ),
                 child: _CardThread(
                   page: page,
                   note: found,
@@ -3519,11 +3532,14 @@ class SheetThread extends HookConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
-            child: _NoteField(page: page, note: found.id, open: found.open),
-          ),
+          // A finding's thread is its reviewer's, read-only (S131).
+          if (!found.finding) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+              child: _NoteField(page: page, note: found.id, open: found.open),
+            ),
+          ],
         ],
       ],
     );
@@ -5040,9 +5056,10 @@ class _NoteCard extends HookConsumerWidget {
               ),
               // Rested on alone, it waits for a click into the thread,
               // then opens in under it (L127).
+              // A finding's thread is its reviewer's, read-only (S131).
               Fold(
                 fades: true,
-                child: answers
+                child: answers && !note.finding
                     ? Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
                         child: _NoteField(
@@ -5096,7 +5113,7 @@ class _NoteCard extends HookConsumerWidget {
           );
     return Semantics(
       container: true,
-      label: 'Your note on ${noteOnOf(ref, page, note).element}',
+      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (_) {
@@ -5165,7 +5182,7 @@ class _NoteHead extends HookConsumerWidget {
           // Its action, as an item's are: the thread shows only rested
           // on, clicked or tapped (shell.md, *An item's actions are
           // icons*; L117).
-          if (note.open)
+          if (note.open && !note.finding)
             OwnClick(
               child: _Resolve(page: page, note: note.id),
             ),
@@ -5226,6 +5243,28 @@ class _CardThread extends HookConsumerWidget {
       ),
     );
     final latest = row?.latestVersion;
+    // A finding's reviewer, by its name in the team of the chat whose page
+    // it is (S131), and its unit, by its lines' path.
+    final reviewer = switch (note.first) {
+      PageEntry(kind: PageEntryKind.finding, :final by?) => ref.watch(
+        chatsProvider.select((chats) {
+          final members = chat?.members ?? const <Member>[];
+          final member = members.where((each) => each.name == by).firstOrNull;
+          return chats.value
+              ?.where((each) => each.id == member?.chat)
+              .firstOrNull;
+        }),
+      ),
+      _ => null,
+    };
+    final unit = !note.finding
+        ? null
+        : ref.watch(
+            reviewProvider(page).select(
+              (review) =>
+                  review.value?.unitOf(note.path.split('/').first)?.status,
+            ),
+          );
     bool queued(PageEntry entry) =>
         entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
     // Yours queued one after another share one line, under the last.
@@ -5262,9 +5301,29 @@ class _CardThread extends HookConsumerWidget {
                 unread: unread.contains(entry.id),
                 child: DecisionText(entry.words ?? ''),
               ),
-              PageEntryKind.resolve => const InfoLineRow(
+              // A finding resolves as its unit passes, or once a later
+              // round came (S131).
+              PageEntryKind.resolve => InfoLineRow(
                 glyph: Glyphs.check,
-                what: 'Resolved',
+                what: switch ((note.first, unit)) {
+                  (_, UnitStatus.passed) => 'Passed',
+                  (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
+                    'Fixed in round ${round + 1}',
+                  _ => 'Resolved',
+                },
+              ),
+              // A unit's reviewer's finding (S131): its name and round
+              // over its words, its face its chat's in the team.
+              PageEntryKind.finding => AgentNote(
+                chat: reviewer,
+                name: entry.by,
+                detail: switch (entry.round) {
+                  final round? => 'round $round',
+                  null => null,
+                },
+                at: entry.at,
+                now: now,
+                child: DecisionText(entry.words ?? ''),
               ),
               // Your reads join no thread, and its view's keeps no
               // delete and no send ([AgentPageView.gained]).

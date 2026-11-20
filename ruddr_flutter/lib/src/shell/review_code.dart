@@ -70,11 +70,13 @@ sealed class CodeRow {
 }
 
 /// A file's head in a lens over several files (`.sec-h`): its name and how
-/// many of its changes show.
+/// many of its changes show, and, a unit's file in a team's review (S131),
+/// the round whose patch it is.
 final class CodeHead extends CodeRow {
-  const CodeHead(super.file, this.changes, {this.first});
+  const CodeHead(super.file, this.changes, {this.first, this.round});
 
   final int changes;
+  final int? round;
 
   /// Its first change that shows, whose symbol it names, as no fold stands
   /// above it (A102).
@@ -289,9 +291,16 @@ List<CodeRow> codeRowsOf(
     }
   }
 
-  for (final ReviewSection(:file, :changes) in sections) {
+  for (final ReviewSection(:file, :changes, :round) in sections) {
     if (heads) {
-      rows.add(CodeHead(file, changes.length, first: changes.firstOrNull));
+      rows.add(
+        CodeHead(
+          file,
+          changes.length,
+          first: changes.firstOrNull,
+          round: round,
+        ),
+      );
     }
     ReviewChange? before;
     for (final change in changes) {
@@ -1088,7 +1097,9 @@ class _ReviewCodeState extends State<ReviewCode>
 }
 
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
-/// and how many of its changes show.
+/// and how many of its changes show; a unit's file in a team's review, by
+/// its path in its own repository, not the review's key, with the round
+/// whose patch it is (S131; round 3's `.sec-h`).
 class ReviewHeadRow extends StatelessWidget {
   const ReviewHeadRow(this.head, {super.key, this.symbol});
 
@@ -1107,7 +1118,9 @@ class ReviewHeadRow extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              head.file.path,
+              head.round == null
+                  ? head.file.path
+                  : head.file.folderPath ?? head.file.path,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
@@ -1120,7 +1133,10 @@ class ReviewHeadRow extends StatelessWidget {
             ),
           ),
           Text(
-            changesLabel(head.changes),
+            [
+              changesLabel(head.changes),
+              if (head.round case final round?) "round $round's patch",
+            ].join(' · '),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
           if (symbol case final symbol?) Flexible(child: CodeSymbol(symbol)),

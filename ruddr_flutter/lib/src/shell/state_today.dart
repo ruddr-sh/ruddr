@@ -1,3 +1,5 @@
+import '../widgets/buttons.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -211,6 +213,9 @@ class TodayAndNext extends HookConsumerWidget {
               final id? => state.blockOf(id)?.lines,
               null => null,
             },
+      onReview: reviewsUnit(unit)
+          ? () => ref.read(chatActionsProvider).reviewUnit(chat.id, unit.name)
+          : null,
     );
     // The selector takes a row of its own over the axis: with Next among
     // them, its choices no longer fit the lanes' heads' column, the
@@ -1498,7 +1503,9 @@ String unitStatusWords(StateUnit unit, DateTime now) {
 /// grows down, or opens over what it's of where there's no room under it
 /// (L166). As
 /// the phone's sheet, its words are at the phone's sizes, and its item's
-/// [history] follows them, as a click opens it on the desktop.
+/// [history] follows them, as a click opens it on the desktop. A unit with
+/// a patch not landed has Review at its foot ([onReview]; A117), opening
+/// its row in its team's review.
 class UnitCard extends StatelessWidget {
   const UnitCard({
     super.key,
@@ -1506,6 +1513,7 @@ class UnitCard extends StatelessWidget {
     required this.place,
     required this.now,
     this.history,
+    this.onReview,
   });
 
   final StateUnit unit;
@@ -1516,6 +1524,10 @@ class UnitCard extends StatelessWidget {
 
   /// Its item's history, the latest first, where it shows.
   final List<StateLine>? history;
+
+  /// Opens its row in its team's review; null for a unit with nothing to
+  /// review ([reviewsUnit]).
+  final VoidCallback? onReview;
 
   /// Its width, as the page draws it.
   static const width = 244.0;
@@ -1584,10 +1596,45 @@ class UnitCard extends StatelessWidget {
             now: now,
             titleAt: StateMarker.size + _gap,
           ),
+        if (onReview case final onReview?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Button(
+              label: 'Review',
+              look: ButtonLook.ghost,
+              small: !sheet,
+              glyph: Glyphs.review,
+              onPressed: () {
+                _CardCloses.of(context)?.call();
+                onReview();
+              },
+            ),
+          ),
       ],
     );
   }
 }
+
+/// What closes the card [child] is, where it floats: its Review closes it
+/// as it opens the review (A117).
+class _CardCloses extends InheritedWidget {
+  const _CardCloses({required this.close, required super.child});
+
+  final VoidCallback close;
+
+  static VoidCallback? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CardCloses>()?.close;
+
+  @override
+  bool updateShouldNotify(_CardCloses oldWidget) => oldWidget.close != close;
+}
+
+/// Whether [unit] has something to review in its team's review (S131): a
+/// patch handed in, its done, and not landed or dropped.
+bool reviewsUnit(StateUnit unit) =>
+    unit.status != UnitStatus.landed &&
+    unit.status != UnitStatus.dropped &&
+    unit.steps.any((step) => step.kind == UnitStepKind.done);
 
 /// [child], something of [unit]'s on Today and Next: a rest on it shows
 /// its [card], and a click opens it ([onOpen]). On the phone a tap opens
@@ -1622,7 +1669,8 @@ Widget _ofUnit({
       ),
     );
   },
-  panel: (context, _) => card(unit),
+  // Its Review closes it as it opens the review (A117).
+  panel: (context, close) => _CardCloses(close: close, child: card(unit)),
 );
 
 /// The bar and its words under it for [piece], in a lane [width] wide: a
@@ -2207,11 +2255,16 @@ class _NextHead extends StatelessWidget {
       child: Row(
         spacing: look.nextGap,
         children: [
-          Text(
-            'now ${stampLabel(now, now)}',
-            maxLines: 1,
-            softWrap: false,
-            style: style.copyWith(color: palette.accent),
+          // Cut short too where the chat area narrows, as a page given the
+          // window takes its room.
+          Flexible(
+            child: Text(
+              'now ${stampLabel(now, now)}',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style.copyWith(color: palette.accent),
+            ),
           ),
           Flexible(
             child: Text(
@@ -2484,6 +2537,7 @@ class UnitDots extends StatelessWidget {
     required this.member,
     required this.now,
     required this.onOpen,
+    this.onReview,
   });
 
   final TodayTeam team;
@@ -2494,6 +2548,9 @@ class UnitDots extends StatelessWidget {
 
   /// Opens a unit as the state's item.
   final ValueChanged<StateUnit> onOpen;
+
+  /// Opens a unit's row in its team's review, from its card (A117).
+  final ValueChanged<StateUnit>? onReview;
 
   /// The column's width, as the page draws it.
   static const width = 84.0;
@@ -2552,6 +2609,11 @@ class UnitDots extends StatelessWidget {
                           unit: unit,
                           place: team.placeOf(unit),
                           now: now,
+                          onReview: switch (onReview) {
+                            final onReview? when reviewsUnit(unit) =>
+                              () => onReview(unit),
+                            _ => null,
+                          },
                         ),
                         onOpen: onOpen,
                         child: UnitDot(

@@ -340,11 +340,14 @@ class PageLineView extends ConsumerWidget {
         what: 'Commit ${shortSha(entry.address ?? '')}',
         detail: words.isEmpty ? null : InfoDetail.plain(words),
       ),
+      // A unit's reviewer's finding (S131) stands in its team's review
+      // alone.
       PageEntryKind.reply ||
       PageEntryKind.resolve ||
       PageEntryKind.read ||
       PageEntryKind.delete ||
-      PageEntryKind.send => null,
+      PageEntryKind.send ||
+      PageEntryKind.finding => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run; on the phone, a page opens from its

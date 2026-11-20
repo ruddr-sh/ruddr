@@ -1,3 +1,4 @@
+import 'chat_menu.dart' show chatActionsProvider;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
@@ -553,6 +554,9 @@ class TeamStrip extends HookConsumerWidget {
                   member: teamNameOf(member, coordinator),
                   now: now,
                   onOpen: open,
+                  onReview: (unit) => ref
+                      .read(chatActionsProvider)
+                      .reviewUnit(coordinator.id, unit.name),
                 ),
               ),
             ),

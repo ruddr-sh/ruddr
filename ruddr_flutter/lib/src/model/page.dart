@@ -284,6 +284,14 @@ enum PageEntryKind {
   /// A review's new head (S115), its [PageEntry.address] the commit and its
   /// [PageEntry.words] the subject: its line in the chat says so.
   commit,
+
+  /// A unit's reviewer's finding on lines of its patch, in its team's
+  /// review (S131): its file and lines in [PageEntry.path], the unit's name
+  /// first, at its round's commit, [PageEntry.address]; its words, by its
+  /// reviewer, [PageEntry.by], in its [PageEntry.round]. Its thread is the
+  /// reviewer's, read-only to you, resolved once a later round's findings
+  /// come or the unit passes.
+  finding,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -306,6 +314,8 @@ class PageEntry {
     this.byYou = false,
     this.fromChat,
     this.toChat,
+    this.by,
+    this.round,
   });
 
   final PageEntryKind kind;
@@ -366,6 +376,11 @@ class PageEntry {
   /// says from which chat it came.
   final ChatId? toChat;
 
+  /// A finding's (S131): the unit's reviewer who gave it, as
+  /// `app-reviewer`, and the unit's round it was given in.
+  final String? by;
+  final int? round;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -388,7 +403,9 @@ class PageEntry {
       other.deletes == deletes &&
       other.byYou == byYou &&
       other.fromChat == fromChat &&
-      other.toChat == toChat;
+      other.toChat == toChat &&
+      other.by == by &&
+      other.round == round;
 
   @override
   int get hashCode => Object.hash(
@@ -408,6 +425,8 @@ class PageEntry {
     byYou,
     fromChat,
     toChat,
+    by,
+    round,
   );
 
   @override
@@ -570,6 +589,10 @@ class PageNote {
 
   bool get open => resolvedIn == null;
 
+  /// Whether it is a unit's reviewer's finding (S131), not a note of
+  /// yours: its thread is the reviewer's, read-only to you.
+  bool get finding => first.kind == PageEntryKind.finding;
+
   /// Whether its last word is its agent's: a reply after all of yours, as
   /// a thread that waits on you says it (navigation.md, *Every list in
   /// three groups*).
@@ -664,7 +687,9 @@ List<PageNote> pageNotesOf(
 
   for (final entry in thread) {
     switch (entry.kind) {
-      case PageEntryKind.note:
+      // A unit's reviewer's finding (S131) starts its thread as your note
+      // does, and its reviewer's resolve closes it.
+      case PageEntryKind.note || PageEntryKind.finding:
         final id = entry.note ?? entry.id;
         if (id == null || firsts.containsKey(id)) continue;
         firsts[id] = entry;

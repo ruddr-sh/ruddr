@@ -577,6 +577,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.back => PageEntryKind.back,
     wire.PageEntryKind.move => PageEntryKind.move,
     wire.PageEntryKind.commit => PageEntryKind.commit,
+    wire.PageEntryKind.finding => PageEntryKind.finding,
     _ => null,
   };
   if (kind == null) return null;
@@ -585,7 +586,9 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     kind: kind,
     at: entry.at,
     id: entry.id,
-    note: kind == PageEntryKind.note ? entry.note ?? entry.id : entry.note,
+    note: kind == PageEntryKind.note || kind == PageEntryKind.finding
+        ? entry.note ?? entry.id
+        : entry.note,
     words: entry.text,
     version: entry.version,
     path: entry.path,
@@ -595,6 +598,8 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     opened: List.unmodifiable(entry.questions ?? const <String>[]),
     upTo: entry.upTo,
     byYou: entry.yours ?? false,
+    by: entry.by,
+    round: entry.round,
     fromChat: switch (entry.fromChatId) {
       final chat? => ChatId(chat),
       null => null,
@@ -607,14 +612,17 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
 }
 
 /// [view] of a review as its page draws it (S115), standing where [state]
-/// says ([reviewStateOf]): a chat's work's in its folders (S130). A file of
-/// a status, or a line of a kind, the app doesn't know yet reads as a
-/// changed file's, or as a line around a change.
+/// says ([reviewStateOf]): a chat's work's in its folders (S130), a team's
+/// by its units (S131). A file of a status, or a line of a kind, the app
+/// doesn't know yet reads as a changed file's, or as a line around a
+/// change; a source it doesn't know yet, as a chat's work's.
 Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   page: PageId(view.pageId),
-  source: view.source == wire.ReviewSource.pr
-      ? ReviewSource.pr
-      : ReviewSource.branch,
+  source: switch (view.source) {
+    wire.ReviewSource.pr => ReviewSource.pr,
+    wire.ReviewSource.team => ReviewSource.team,
+    _ => ReviewSource.branch,
+  },
   url: view.url,
   title: view.title,
   branch: view.branch,
@@ -631,6 +639,18 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
         head: folder.head,
         uncommitted: folder.uncommitted,
         started: folder.started,
+      ),
+  ]),
+  units: List.unmodifiable([
+    for (final unit in view.units ?? const <wire.ReviewUnitView>[])
+      ReviewUnit(
+        key: unit.key,
+        name: unit.name,
+        title: unit.title,
+        member: unit.member,
+        reviewer: unit.reviewer,
+        status: unitStatusOf(unit.status),
+        round: unit.round,
       ),
   ]),
   files: List.unmodifiable([
@@ -858,6 +878,12 @@ WorkRow? workRowOf(wire.WorkRow row) {
   );
 }
 
+/// [status] of a unit as the window knows it, one it doesn't know yet as
+/// other: a state's unit's (S102) and a team's review's (S131).
+UnitStatus unitStatusOf(wire.UnitStatus status) =>
+    UnitStatus.values.where((each) => each.name == status.name).firstOrNull ??
+    UnitStatus.other;
+
 /// [unit] of a coordinator's team as its state draws it (S102), a status or
 /// a step the window doesn't know yet as other.
 StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
@@ -870,11 +896,7 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   },
   member: unit.member,
   reviewer: unit.reviewer,
-  status:
-      UnitStatus.values
-          .where((status) => status.name == unit.status.name)
-          .firstOrNull ??
-      UnitStatus.other,
+  status: unitStatusOf(unit.status),
   place: unit.place,
   item: unit.item,
   steps: List.unmodifiable([

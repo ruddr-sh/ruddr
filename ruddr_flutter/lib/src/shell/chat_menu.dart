@@ -31,6 +31,7 @@ import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
+import 'review_state.dart' show reviewPlaceProvider;
 import 'role_menu.dart';
 import 'roles_view.dart';
 import 'save_template.dart';
@@ -142,11 +143,23 @@ class ChatActions {
   }
 
   /// Review its work (A101, A116; review.md, *Round 3*): opens the review
-  /// Review (A101; review.md, *A page of its chat*): opens the review of
-  /// [chat]'s branch in its Pages, given the window, the chat shown first;
-  /// one the server refuses, as a branch with no commit beyond its base,
-  /// says why in the menu's toast, in the server's words.
-  void review(ChatId chat) {
+  /// of [chat]'s work in its Pages, beside the chat, the chat shown first;
+  /// on the phone over it. One the server refuses, as a chat whose folders
+  /// hold no change of its own yet, says why in the menu's toast, in the
+  /// server's words.
+  void review(ChatId chat) => _openReview(chat);
+
+  /// Review on a unit's card in the state strip (A117; review.md, *Round
+  /// 3*, a team's work): opens coordinator [chat]'s team's review, given
+  /// the window on the desktop, over the chat on the phone, on unit
+  /// [unit]'s row, its files in the code, as Review its work opens the
+  /// chat's.
+  void reviewUnit(ChatId chat, String unit) => _openReview(chat, unit: unit);
+
+  /// Opens the review of [chat]'s work, the chat shown first: beside it,
+  /// or given the window on [unit]'s row; one the server refuses says why
+  /// in the menu's toast.
+  void _openReview(ChatId chat, {String? unit}) {
     _ref.read(openChatIdProvider.notifier).open(chat);
     final toast = _ref.read(menuToastProvider.notifier);
     _ask((backend) async {
@@ -163,7 +176,15 @@ class ChatActions {
       }
       // Its row, which says it's a review, comes with the pages' list.
       await _listed(page);
-      _ref.read(sidePanelProvider.notifier).openPage(page);
+      final panel = _ref.read(sidePanelProvider.notifier);
+      if (unit == null) {
+        panel.openPage(page);
+        return;
+      }
+      _ref.read(reviewPlaceProvider(page).notifier).showUnit(unit);
+      panel
+        ..openPage(page)
+        ..expand();
     }, "while opening a chat's review");
   }
 

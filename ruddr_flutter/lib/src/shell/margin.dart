@@ -579,9 +579,10 @@ class YourNote extends StatelessWidget {
 }
 
 /// An agent's words in a margin's card (design page 9's `.rep`, design page
-/// 11's `.nt-a`): [chat]'s face, its name and when, [at], over [child]
-/// beside it, a dot before it while [unread]. Its message's Copy stands
-/// after its name and when, which [stamp], its frame's key, keys.
+/// 11's `.nt-a`): [chat]'s face, its name, or [name] when given, then
+/// [detail], when given, and when, [at], over [child] beside it, a dot
+/// before it while [unread]. Its message's Copy stands after its name and
+/// when, which [stamp], its frame's key, keys.
 class AgentNote extends StatelessWidget {
   const AgentNote({
     super.key,
@@ -591,6 +592,8 @@ class AgentNote extends StatelessWidget {
     required this.child,
     this.unread = false,
     this.stamp,
+    this.name,
+    this.detail,
   });
 
   final Chat? chat;
@@ -600,12 +603,23 @@ class AgentNote extends StatelessWidget {
   final bool unread;
   final GlobalKey? stamp;
 
+  /// What it names the agent by, as a unit's reviewer by its name in its
+  /// team (S131); else its chat's.
+  final String? name;
+
+  /// What follows its name, as a finding's round, `round 2`.
+  final String? detail;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final chat = this.chat;
     final head = Text(
-      '${chat?.memberName ?? 'coordinator'} · ${stampLabel(at, now)}',
+      [
+        name ?? chat?.memberName ?? 'coordinator',
+        ?detail,
+        stampLabel(at, now),
+      ].join(' · '),
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
     return Row(

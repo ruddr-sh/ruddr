@@ -369,9 +369,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _moveMargin();
   }
 
-  /// Escape, a level of the review's own (A79): Since your review back to
-  /// what it lensed over, then, docked, the code back to the list; the
-  /// margin's levels and the page's are the panel's.
+  /// Escape, a level of the review's own (A79): a lens on the bar, Since
+  /// your review or Landed since main, back to what it lensed over, then,
+  /// docked, the code back to the list; the margin's levels and the page's
+  /// are the panel's.
   bool _escape() {
     if (!mounted || !widget.active || _composing) return false;
     // A peek the code draws, not one over what it no longer shows.
@@ -383,8 +384,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return false;
     }
     final place = ref.read(reviewPlaceProvider(widget.page));
-    if (place.shows is ReviewSinceShows ||
-        (!widget.expanded && place.shows != null)) {
+    if (onTheBar(place.shows) || (!widget.expanded && place.shows != null)) {
       ref.read(reviewPlaceProvider(widget.page).notifier).back();
       return true;
     }
@@ -1031,6 +1031,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           );
     final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
     final since = review?.state.since ?? const <String>[];
+    // A team's what landed on its coordinator's branch (S131).
+    final landed = review?.landed ?? const <ReviewCommit>[];
     final bar = PageBar(
       page: page,
       chatName: chatName,
@@ -1054,12 +1056,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toSend: ref.watch(pageNotesToSendProvider(widget.page)),
       title: review == null ? null : reviewTitleOf(review),
       detail: review == null ? '' : reviewHeadOf(review),
-      lens: since.isEmpty
+      lens: since.isEmpty && landed.isEmpty
           ? null
-          : _SinceLens(
-              count: since.length,
-              on: shows is ReviewSinceShows,
-              onTap: places.since,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                if (landed.isNotEmpty)
+                  Flexible(
+                    child: _BarLens(
+                      label: 'Landed since ${review?.baseBranch ?? 'main'}',
+                      count: landed.length,
+                      on: shows is ReviewLandedShows,
+                      onTap: places.landed,
+                    ),
+                  ),
+                if (since.isNotEmpty)
+                  Flexible(
+                    child: _BarLens(
+                      label: 'Since your review',
+                      count: since.length,
+                      on: shows is ReviewSinceShows,
+                      onTap: places.since,
+                    ),
+                  ),
+              ],
             ),
     );
     Widget codeOf(double width) {
@@ -1082,6 +1103,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             "while marking a review's commit",
           ),
         ),
+        onMarkChanges: (changes) => unawaited(_mark(changes, true)),
       );
       final code = Focus(
         focusNode: _codeFocus,
@@ -1289,11 +1311,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? const SizedBox.shrink()
         : ReviewList(
             review: review,
-            keyed: place.key,
+            keyed: place.keyedIn(review),
             shows: shows,
             onKey: places.pick,
             onFile: places.showFile,
             onCommit: places.showCommit,
+            onUnit: places.showUnit,
           );
     final Widget body = LayoutBuilder(
       builder: (context, room) {
@@ -1432,6 +1455,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onBack: null,
           onMarkFile: (_) {},
           onMarkCommit: (_) {},
+          onMarkChanges: (_) {},
         ),
         Expanded(
           child: ReviewPhoneCode(
@@ -1582,16 +1606,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 }
 
-/// Since your review on the bar (round 2's `.lens`): how many commits came
-/// since you last looked; a click makes their changes the lens, its ground
-/// raised while it is, and again turns it off.
-class _SinceLens extends StatelessWidget {
-  const _SinceLens({
+/// A lens on the bar (round 2's `.lens`): Since your review, how many
+/// commits came since you last looked, or a team's Landed since main, how
+/// many landed on its coordinator's branch (S131; round 3); a click makes
+/// their changes the lens, its ground raised while it is, and again turns
+/// it off.
+class _BarLens extends StatelessWidget {
+  const _BarLens({
+    required this.label,
     required this.count,
     required this.on,
     required this.onTap,
   });
 
+  final String label;
   final int count;
   final bool on;
   final VoidCallback onTap;
@@ -1602,7 +1630,7 @@ class _SinceLens extends StatelessWidget {
     return Semantics(
       button: true,
       toggled: on,
-      label: 'Since your review, $count',
+      label: '$label, $count',
       excludeSemantics: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -1623,7 +1651,10 @@ class _SinceLens extends StatelessWidget {
                 // Cut short while the panel grows to the window.
                 Flexible(
                   child: Text(
-                    'Since your review',
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: FontSizes.xs,
                       color: palette.ink2,
@@ -1650,8 +1681,10 @@ class _SinceLens extends StatelessWidget {
 /// The code's head (round 2's `.cd-h`), as tall as the margin's: docked, ‹
 /// back to the list first; a file's path, what happened to it and how many
 /// of its changes are left, with Mark file reviewed while any is; a
-/// commit's subject and sha, with Mark commit reviewed; Since your
-/// review's commits. On the [phone] (A103; round 2's pcode head), 36 tall:
+/// commit's subject and sha, with Mark commit reviewed; a unit's name and
+/// its file, or how many it holds, with Mark unit reviewed (S131; round 3's
+/// `.cd-h`); Since your review's commits, or those Landed since main. On
+/// the [phone] (A103; round 2's pcode head), 36 tall:
 /// the file's name alone, then how many changes it shows, with no button,
 /// a box marking each change.
 class _CodeHead extends StatelessWidget {
@@ -1663,6 +1696,7 @@ class _CodeHead extends StatelessWidget {
     required this.onBack,
     required this.onMarkFile,
     required this.onMarkCommit,
+    required this.onMarkChanges,
     this.language = CodeLanguage.none,
     this.phone = false,
   });
@@ -1678,6 +1712,9 @@ class _CodeHead extends StatelessWidget {
   final VoidCallback? onBack;
   final ValueChanged<String> onMarkFile;
   final ValueChanged<String> onMarkCommit;
+
+  /// Marks the changes it names reviewed, a unit's left (S131).
+  final ValueChanged<List<String>> onMarkChanges;
   final bool phone;
 
   @override
@@ -1737,10 +1774,43 @@ class _CodeHead extends StatelessWidget {
             onPressed: () => onMarkCommit(commit?.key ?? key),
           );
         }
+      case ReviewUnitShows(:final unit):
+        // Its name, then its file, a new one's saying so, or how many it
+        // holds (round 3's `.cd-h`).
+        final files = [for (final section in sections) section.file];
+        what = (
+          name: review?.unitOf(unit)?.name ?? unit,
+          style: strong,
+          rest: [
+            switch (files) {
+              [final file] when file.status == ReviewFileStatus.added =>
+                '${file.name}, new',
+              [final file] => file.name,
+              _ => '${files.length} files',
+            },
+            counts,
+          ].join(' · '),
+        );
+        if (left > 0 && !phone) {
+          action = (
+            label: 'Mark unit reviewed',
+            onPressed: () => onMarkChanges([
+              for (final change in all)
+                if (!marked.contains(change.id)) change.id,
+            ]),
+          );
+        }
       case ReviewSinceShows():
         final count = review?.state.since.length ?? 0;
         what = (
           name: 'Since your review',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
+        );
+      case ReviewLandedShows():
+        final count = review?.landed.length ?? 0;
+        what = (
+          name: 'Landed since ${review?.baseBranch ?? 'main'}',
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
         );

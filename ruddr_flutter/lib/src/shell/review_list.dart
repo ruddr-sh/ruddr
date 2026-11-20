@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart' show chatsProvider;
+import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
@@ -12,15 +15,18 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
+import 'chat_avatar.dart';
 import 'info_run.dart' show FileName, PathTip;
 import 'list_groups.dart';
+import 'pages_state.dart' show agentPageProvider;
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
 
 // A review's list, a column at its code's left (review.md, *Its list, a
 // column at the code's left*; round 2's `.ct`, p2 A): its keys, Files and
 // Commits, then its three groups, as every list in the app; a chat's work's
-// in each of its folders (round 3, *A chat's review holds every folder*).
+// in each of its folders (round 3, *A chat's review holds every folder*); a
+// team's, Units first, a row per unit (round 3, *A team's work*).
 
 /// How wide the list stands beside the code, given the window (`.rv2`).
 const reviewListWidth = 252.0;
@@ -39,8 +45,13 @@ const _phoneFile = 13.5;
 /// commit's subject; then how many of its changes are left, or a dot while
 /// a thread on it is for you. A chat's work's rows stand under each group
 /// by their folder, under its head ([ReviewFolderHead]), and a file not
-/// committed in a folder with commits says so. The row [shows] is
-/// selected, and a click on one shows it, as [onFile] and [onCommit] say.
+/// committed in a folder with commits says so. A team's (S131) has Units
+/// first, a row per unit on two lines: its id and title, then its member,
+/// where it stands and its files, with its member's face
+/// ([ReviewUnitRow]); its Files and Commits stand by folder, what landed
+/// on its coordinator's branch first, then each unit's. The row [shows]
+/// is selected, and a click on one shows it, as [onFile], [onCommit] and
+/// [onUnit] say.
 class ReviewList extends HookWidget {
   const ReviewList({
     super.key,
@@ -50,6 +61,7 @@ class ReviewList extends HookWidget {
     required this.onKey,
     required this.onFile,
     required this.onCommit,
+    required this.onUnit,
   });
 
   final Review review;
@@ -58,26 +70,66 @@ class ReviewList extends HookWidget {
   final ValueChanged<ReviewKey> onKey;
   final ValueChanged<String> onFile;
   final ValueChanged<String> onCommit;
+  final ValueChanged<String> onUnit;
 
   @override
   Widget build(BuildContext context) {
     final reviewedOpen = useState(false);
     // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final rows = keyed == ReviewKey.files
-        ? review.state.files
-        : review.state.commits;
+    final rows = switch (keyed) {
+      ReviewKey.files => review.state.files,
+      ReviewKey.commits => review.state.commits,
+      ReviewKey.units => const <ReviewRow>[],
+    };
     // By the review's own order, the files' git's, the commits' oldest
-    // first, rows of a group the server had no row for standing to review.
+    // first, the units' as they were added, rows of a group the server had
+    // no row for standing to review; a unit's as its files' rows stand.
     final byKey = {for (final row in rows) row.key: row};
-    final keys = keyed == ReviewKey.files
-        ? [for (final file in review.files) file.path]
-        : [for (final commit in review.commits) commit.key];
+    final keys = switch (keyed) {
+      ReviewKey.files => [for (final file in review.files) file.path],
+      ReviewKey.commits => [for (final commit in review.commits) commit.key],
+      ReviewKey.units => [for (final unit in review.units) unit.key],
+    };
+    ReviewGroup groupOf(String key) => switch (review.unitOf(key)) {
+      final unit? when keyed == ReviewKey.units => unitGroupOf(review, unit),
+      _ => byKey[key]?.group ?? ReviewGroup.toReview,
+    };
     final groups = <ReviewGroup, List<String>>{};
     for (final key in keys) {
-      (groups[byKey[key]?.group ?? ReviewGroup.toReview] ??= []).add(key);
+      (groups[groupOf(key)] ??= []).add(key);
     }
     Widget rowOf(String key) {
+      if (keyed == ReviewKey.units) {
+        final unit = review.unitOf(key)!;
+        final group = unitGroupOf(review, unit);
+        return _Row(
+          key: ValueKey(key),
+          label: '${unit.name} ${unit.title}',
+          group: group,
+          left: 0,
+          selected: shows == ReviewUnitShows(key),
+          onTap: () => onUnit(key),
+          sub: Text(unitLineOf(review, unit)),
+          trailing: _UnitFace(page: review.page, member: unit.member),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: unit.name,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: Palette.of(context).ink3,
+                  ),
+                ),
+                TextSpan(text: ' ${unit.title}'),
+              ],
+            ),
+          ),
+        );
+      }
       final row = byKey[key];
       final group = row?.group ?? ReviewGroup.toReview;
       final selected = switch (shows) {
@@ -148,9 +200,12 @@ class ReviewList extends HookWidget {
     }
 
     // A chat's work's rows of a group stand by their folder, in its order,
-    // each folder's under its head (round 3's `.ct-f`); one of a folder it
-    // doesn't name, after them.
-    final folders = review.ofWork ? review.folders : const <ReviewFolder>[];
+    // each folder's under its head (round 3's `.ct-f`), as a team's stand
+    // by what landed and each unit's; one of a folder it doesn't name,
+    // after them. A team's units stand alone.
+    final folders = (review.ofWork || review.ofTeam) && keyed != ReviewKey.units
+        ? review.folders
+        : const <ReviewFolder>[];
     String folderOf(String key) =>
         (keyed == ReviewKey.files
             ? review.fileAt(key)?.folderKey
@@ -195,7 +250,7 @@ class ReviewList extends HookWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Tabs<ReviewKey>(
-                  values: ReviewKey.values,
+                  values: reviewKeysOf(review),
                   chosen: keyed,
                   labelOf: (key) => key.label,
                   onChosen: onKey,
@@ -236,7 +291,9 @@ int _commitsIn(Review review, String folder) => [
 /// `.ct-f`): its name and branch in mono, under a branch's glyph, or a
 /// folder's for one with nothing committed; then, fainter, where it came
 /// from, where the chat started or a worktree it made, how many commits it
-/// holds, and that it holds what isn't committed yet, once it does. Its
+/// holds, and that it holds what isn't committed yet, once it does. In a
+/// team's (S131), what landed on its coordinator's branch says so, and a
+/// unit's group its name, under a commit's glyph, then its title. Its
 /// name keeps its room, the rest cut short first.
 class ReviewFolderHead extends StatelessWidget {
   const ReviewFolderHead({
@@ -255,18 +312,29 @@ class ReviewFolderHead extends StatelessWidget {
     final uncommitted = review.files.any(
       (file) => file.folderKey == folder.key && file.uncommitted,
     );
-    final detail = [
-      folder.started ? 'where it started' : 'a worktree it made',
-      if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
-      if (uncommitted) notCommitted,
-    ].join(' · ');
+    final unit = review.ofTeam ? review.unitOf(folder.key) : null;
+    final detail = switch (unit) {
+      final unit? => unit.title,
+      null => [
+        if (review.ofTeam)
+          'landed since ${review.baseBranch}'
+        else
+          folder.started ? 'where it started' : 'a worktree it made',
+        if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
+        if (uncommitted) notCommitted,
+      ].join(' · '),
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 3),
       child: Row(
         spacing: 6,
         children: [
           Glyph(
-            commits > 0 ? Glyphs.branch : Glyphs.folder,
+            unit != null
+                ? Glyphs.commit
+                : commits > 0
+                ? Glyphs.branch
+                : Glyphs.folder,
             size: 12,
             color: palette.ink3,
           ),
@@ -279,7 +347,7 @@ class ReviewFolderHead extends StatelessWidget {
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: room.maxWidth),
                     child: Text(
-                      '${folder.name} · ${folder.branch}',
+                      unit?.name ?? '${folder.name} · ${folder.branch}',
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -318,6 +386,9 @@ class ReviewFolderHead extends StatelessWidget {
 /// A row of the list (`.ct-r`): its marker, what it is, and how many of its
 /// changes are left, or a dot while a thread on it waits on you; the
 /// raised hover's ground selected, the hover's while the pointer is on it.
+/// A unit's (S131; round 3's `.ct-r.two`) is on two lines, its [child]
+/// wrapping over as many as it takes, then [sub], cut short, with
+/// [trailing], its member's face, in the count's place.
 class _Row extends HookWidget {
   const _Row({
     super.key,
@@ -327,6 +398,8 @@ class _Row extends HookWidget {
     required this.selected,
     required this.onTap,
     required this.child,
+    this.sub,
+    this.trailing,
   });
 
   final String label;
@@ -335,12 +408,20 @@ class _Row extends HookWidget {
   final bool selected;
   final VoidCallback onTap;
   final Widget child;
+  final Widget? sub;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final sub = this.sub;
+    final trailing = this.trailing;
+    final style = TextStyle(
+      fontSize: phone ? _phoneRow : FontSizes.s,
+      color: selected ? palette.ink : palette.ink2,
+    );
     return ListButton(
       hovered: hovered,
       label: label,
@@ -349,8 +430,13 @@ class _Row extends HookWidget {
       child: StateFade(
         on: hovered.value || selected,
         builder: (context, t, _) => Container(
-          height: phone ? 40 : 30,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          height: sub == null ? (phone ? 40 : 30) : null,
+          constraints: sub == null
+              ? null
+              : BoxConstraints(minHeight: phone ? 52 : 44),
+          padding: sub == null
+              ? const EdgeInsets.symmetric(horizontal: 8)
+              : const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: selected
                 ? palette.hoverRaised
@@ -358,29 +444,55 @@ class _Row extends HookWidget {
             borderRadius: BorderRadius.circular(Radii.control),
           ),
           child: Row(
+            crossAxisAlignment: sub == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             spacing: 9,
             children: [
-              StateMarker(
-                kind: StateKind.feature,
-                stand: switch (group) {
-                  ReviewGroup.waitingOnYou => Stand.on,
-                  ReviewGroup.toReview => Stand.next,
-                  ReviewGroup.reviewed => Stand.done,
-                },
-              ),
-              Expanded(
-                child: DefaultTextStyle.merge(
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: phone ? _phoneRow : FontSizes.s,
-                    color: selected ? palette.ink : palette.ink2,
-                  ),
-                  child: child,
+              Padding(
+                padding: EdgeInsets.only(top: sub == null ? 0 : 3),
+                child: StateMarker(
+                  kind: StateKind.feature,
+                  stand: switch (group) {
+                    ReviewGroup.waitingOnYou => Stand.on,
+                    ReviewGroup.toReview => Stand.next,
+                    ReviewGroup.reviewed => Stand.done,
+                  },
                 ),
               ),
-              if (group == ReviewGroup.waitingOnYou)
+              Expanded(
+                child: sub == null
+                    ? DefaultTextStyle.merge(
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                        child: child,
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 2,
+                        children: [
+                          DefaultTextStyle.merge(
+                            style: style.copyWith(height: 1.35),
+                            child: child,
+                          ),
+                          DefaultTextStyle.merge(
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.xs,
+                              color: palette.ink3,
+                            ),
+                            child: sub,
+                          ),
+                        ],
+                      ),
+              ),
+              if (trailing != null)
+                trailing
+              else if (group == ReviewGroup.waitingOnYou)
                 const UnreadDot()
               else if (left > 0)
                 Text(
@@ -396,6 +508,41 @@ class _Row extends HookWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A unit's member's face on its row (round 3's `.ct-r .av.xs`): its
+/// chat's, found by its name in the team of the chat whose review it is;
+/// its room left empty while the window doesn't list it.
+class _UnitFace extends ConsumerWidget {
+  const _UnitFace({required this.page, required this.member});
+
+  final PageId page;
+  final String member;
+
+  /// How big it is.
+  static const _size = 20.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coordinator = ref.watch(agentPageProvider(page))?.chat;
+    final chat = ref.watch(
+      chatsProvider.select((chats) {
+        final all = chats.value ?? const [];
+        final team = all.where((each) => each.id == coordinator).firstOrNull;
+        final id = team?.members
+            .where((each) => each.name == member)
+            .firstOrNull
+            ?.chat;
+        return all.where((each) => each.id == id).firstOrNull;
+      }),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 1),
+      child: chat == null
+          ? const SizedBox.square(dimension: _size)
+          : ChatAvatar(chat: chat, size: _size, dot: false),
     );
   }
 }

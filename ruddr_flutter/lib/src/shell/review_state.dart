@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/state.dart' show UnitStatus;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
 // own*): the review as the server streams it, where you stand in it, and
@@ -16,9 +17,10 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>(
   retry: (_, _) => null,
 );
 
-/// The list's keys (review.md, *Its list*): its files, or its commits.
-/// Chains wait (the owner, 2026-11-15).
+/// The list's keys (review.md, *Its list*): a team's units (S131; round
+/// 3), its files, or its commits. Chains wait (the owner, 2026-11-15).
 enum ReviewKey {
+  units('Units'),
   files('Files'),
   commits('Commits');
 
@@ -26,6 +28,12 @@ enum ReviewKey {
 
   final String label;
 }
+
+/// The keys [review]'s list has: a team's, Units first (round 3, A team's,
+/// by unit); another's, Files and Commits.
+List<ReviewKey> reviewKeysOf(Review review) => review.ofTeam
+    ? ReviewKey.values
+    : const [ReviewKey.files, ReviewKey.commits];
 
 /// What a review's code shows: a file's changes, a commit's changes alone,
 /// or the changes since your review, each a lens but the file.
@@ -65,6 +73,22 @@ final class ReviewCommitShows extends ReviewShows {
   int get hashCode => Object.hash(ReviewCommitShows, commit);
 }
 
+/// A unit's patch in a team's review (S131), from the Units key or its
+/// card in the state strip: its files, each whole.
+final class ReviewUnitShows extends ReviewShows {
+  const ReviewUnitShows(this.unit);
+
+  /// The unit's key ([ReviewUnit.key]).
+  final String unit;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewUnitShows && other.unit == unit;
+
+  @override
+  int get hashCode => Object.hash(ReviewUnitShows, unit);
+}
+
 /// Since your review, on the bar: the changes of the commits since you
 /// last looked, their lines alone bright.
 final class ReviewSinceShows extends ReviewShows {
@@ -77,21 +101,41 @@ final class ReviewSinceShows extends ReviewShows {
   int get hashCode => (ReviewSinceShows).hashCode;
 }
 
-/// Where you stand in a review: the list's key, what the code shows, null
-/// for nothing picked yet (docked, the list alone), what Since your review
-/// took the place of, the change in front of you, and how many times you
-/// went to one, each going there again.
+/// Landed since main, on a team's review's bar (S131; round 3): what
+/// landed on its coordinator's branch beyond its default branch, for a look
+/// before the pull request, its lines alone bright.
+final class ReviewLandedShows extends ReviewShows {
+  const ReviewLandedShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewLandedShows;
+
+  @override
+  int get hashCode => (ReviewLandedShows).hashCode;
+}
+
+/// Whether [shows] is a lens on the bar, Since your review or Landed since
+/// main, which Escape and ‹ turn off first, back to what it took the place
+/// of.
+bool onTheBar(ReviewShows? shows) =>
+    shows is ReviewSinceShows || shows is ReviewLandedShows;
+
+/// Where you stand in a review: the list's key, the review's own until you
+/// pick one ([keyedIn]), what the code shows, null for nothing picked yet
+/// (docked, the list alone), what a lens on the bar took the place of, the
+/// change in front of you, and how many times you went to one, each going
+/// there again.
 @immutable
 class ReviewPlace {
   const ReviewPlace({
-    this.key = ReviewKey.files,
+    this.key,
     this.shows,
     this.before,
     this.at,
     this.goes = 0,
   });
 
-  final ReviewKey key;
+  final ReviewKey? key;
   final ReviewShows? shows;
   final ReviewShows? before;
   final String? at;
@@ -122,6 +166,11 @@ class ReviewPlace {
 
   @override
   int get hashCode => Object.hash(key, shows, before, at, goes);
+
+  /// The key [review]'s list stands on: the one you picked, else a team's
+  /// Units (S131), another's Files.
+  ReviewKey keyedIn(Review review) =>
+      key ?? (review.ofTeam ? ReviewKey.units : ReviewKey.files);
 }
 
 /// Where you stand in review [page], kept while the window runs.
@@ -159,19 +208,36 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     goes: true,
   );
 
+  /// Shows unit [unit]'s patch, its files each whole, the list on its
+  /// units (S131).
+  void showUnit(String unit) => state = state._with(
+    key: ReviewKey.units,
+    shows: ReviewUnitShows(unit),
+    goes: true,
+  );
+
   /// Since your review: makes the changes since your review the lens, or,
   /// on it, turns it off, back to what it took the place of.
-  void since() => state = state.shows is ReviewSinceShows
+  void since() => _lens(const ReviewSinceShows());
+
+  /// Landed since main (S131): makes what landed the lens, or, on it, turns
+  /// it off, back to what it took the place of.
+  void landed() => _lens(const ReviewLandedShows());
+
+  /// Makes [lens], one on the bar, what the code shows, in place of what
+  /// shows, or of what the other lens on the bar took the place of; on it,
+  /// turns it off, back to that.
+  void _lens(ReviewShows lens) => state = state.shows == lens
       ? state._with(shows: state.before, goes: true)
       : state._with(
-          shows: const ReviewSinceShows(),
-          before: state.shows,
+          shows: lens,
+          before: onTheBar(state.shows) ? state.before : state.shows,
           goes: true,
         );
 
-  /// Goes up a level: from Since your review back to what it took the place
+  /// Goes up a level: from a lens on the bar back to what it took the place
   /// of, else to the list alone.
-  void back() => state = state.shows is ReviewSinceShows
+  void back() => state = onTheBar(state.shows)
       ? state._with(shows: state.before, goes: true)
       : state._with(shows: null);
 
@@ -192,15 +258,84 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
 }
 
 /// What review [review]'s code shows from [place]: what you picked, else,
-/// [whole] as given the window, the first file of the list, as its groups
-/// order them; null for nothing, docked with nothing picked.
+/// [whole] as given the window, the first unit of a team's on its Units
+/// (S131), else the first file of the list, as its groups order them; null
+/// for nothing, docked with nothing picked.
 ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (place.shows case final shows?) return shows;
   if (!whole) return null;
+  if (place.keyedIn(review) == ReviewKey.units) {
+    if (unitsInListOrder(review).firstOrNull case final unit?) {
+      return ReviewUnitShows(unit.key);
+    }
+  }
   return switch (filesInListOrder(review).firstOrNull) {
     final file? => ReviewFileShows(file.path),
     null => null,
   };
+}
+
+/// Where unit [unit] of a team's review stands, its row's group (S131), as
+/// its files' rows stand: Waiting on you while one of them does, Reviewed
+/// once each is, else To review.
+ReviewGroup unitGroupOf(Review review, ReviewUnit unit) {
+  final groups = {for (final row in review.state.files) row.key: row.group};
+  final of = [
+    for (final file in review.files)
+      if (file.folderKey == unit.key) groups[file.path] ?? ReviewGroup.toReview,
+  ];
+  if (of.contains(ReviewGroup.waitingOnYou)) return ReviewGroup.waitingOnYou;
+  if (of.isNotEmpty && of.every((group) => group == ReviewGroup.reviewed)) {
+    return ReviewGroup.reviewed;
+  }
+  return ReviewGroup.toReview;
+}
+
+/// [review]'s units in its list's order: Waiting on you, To review, then
+/// Reviewed, each in the order they were added.
+List<ReviewUnit> unitsInListOrder(Review review) => [
+  for (final group in ReviewGroup.values)
+    for (final unit in review.units)
+      if (unitGroupOf(review, unit) == group) unit,
+];
+
+/// How many of [review]'s files unit [unit]'s patch holds.
+int unitFilesOf(Review review, ReviewUnit unit) =>
+    review.files.where((file) => file.folderKey == unit.key).length;
+
+/// Where [unit] stands, as its row's second line says it (round 3's
+/// `.ct-r .sub`): in review, done for a light unit, which no reviewer
+/// reviews, passed, fixing its round's findings, working, parked or held,
+/// with the round whose patch the review reads but while it is worked on.
+String unitStandsOf(ReviewUnit unit) => switch (unit.status) {
+  UnitStatus.review when unit.reviewer == null => 'done, round ${unit.round}',
+  UnitStatus.review => 'in review, round ${unit.round}',
+  UnitStatus.passed => 'passed, round ${unit.round}',
+  UnitStatus.fixing => "fixing round ${unit.round}'s findings",
+  UnitStatus.working => 'working',
+  UnitStatus.parked => 'parked, round ${unit.round}',
+  UnitStatus.held => 'held, round ${unit.round}',
+  UnitStatus.queued => 'up next',
+  UnitStatus.landed => 'landed',
+  UnitStatus.dropped => 'dropped',
+  UnitStatus.other => 'round ${unit.round}',
+};
+
+/// A unit's row's second line (round 3's `.ct-r .sub`): its member, where
+/// it stands, then, in Waiting on you, that your note was answered, else
+/// how many files its patch holds, so far while it's worked on.
+String unitLineOf(Review review, ReviewUnit unit) {
+  final files = unitFilesOf(review, unit);
+  return [
+    unit.member,
+    unitStandsOf(unit),
+    if (unitGroupOf(review, unit) == ReviewGroup.waitingOnYou)
+      'your note answered'
+    else if (unit.status == UnitStatus.working)
+      '${_count(files, 'file')} so far'
+    else
+      _count(files, 'file'),
+  ].join(' · ');
 }
 
 /// [review]'s files in its list's order: Waiting on you, To review, then
@@ -214,35 +349,51 @@ List<ReviewFile> filesInListOrder(Review review) {
   ];
 }
 
-/// A file's part of what the code shows: its changes there, each whole.
+/// A file's part of what the code shows: its changes there, each whole,
+/// and, a unit's file in a team's review (S131), the round whose patch it
+/// is.
 @immutable
 class ReviewSection {
-  const ReviewSection(this.file, this.changes);
+  const ReviewSection(this.file, this.changes, {this.round});
 
   final ReviewFile file;
   final List<ReviewChange> changes;
+  final int? round;
 }
 
 /// What [review]'s code shows for [shows], by file in the review's order:
-/// a file's every change; a commit's, the changes it wrote lines in; Since
-/// your review's, those of the commits since.
+/// a file's every change; a commit's, the changes it wrote lines in; a
+/// unit's, its files' every change (S131); Since your review's, those of
+/// the commits since; Landed since main's, those that landed (S131).
 List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
+  // A unit's file's, the round of its patch the review reads.
+  ReviewSection sectionOf(ReviewFile file, List<ReviewChange> changes) =>
+      ReviewSection(
+        file,
+        changes,
+        round: review.ofTeam ? review.unitOf(file.folderKey)?.round : null,
+      );
   bool Function(ReviewFile, ReviewChange) takes;
   switch (shows) {
     case ReviewFileShows(:final path):
       return switch (review.fileAt(path)) {
-        final file? => [ReviewSection(file, file.changes)],
+        final file? => [sectionOf(file, file.changes)],
         null => const [],
       };
     case ReviewCommitShows(:final commit):
       final changes = {...?review.commitOf(commit)?.changes};
       takes = (_, change) => changes.contains(change.id);
+    case ReviewUnitShows(:final unit):
+      takes = (file, _) => file.folderKey == unit;
     case ReviewSinceShows():
       // By its folder's keys: a commit two folders hold is since your
       // review in the one whose state says so.
       final since = {...review.state.since};
       takes = (file, change) =>
           change.commits.any((sha) => since.contains(file.commitKey(sha)));
+    case ReviewLandedShows():
+      // What landed is its coordinator's folder's, keyed empty.
+      takes = (file, _) => review.ofTeam && file.folderKey.isEmpty;
   }
   return [
     for (final file in review.files)
@@ -251,18 +402,19 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
               if (takes(file, change)) change,
           ]
           case final changes when changes.isNotEmpty)
-        ReviewSection(file, changes),
+        sectionOf(file, changes),
   ];
 }
 
 /// The commits whose lines a lens keeps bright, the others' faded, by
 /// their keys ([ReviewCommit.key]), a line's in its file's folder
-/// ([ReviewFile.commitKey]): a commit's own, or those since your review;
-/// null for a file's, all bright.
+/// ([ReviewFile.commitKey]): a commit's own, those since your review, or
+/// those that landed; null for a file's or a unit's, all bright.
 Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
-  ReviewFileShows() => null,
+  ReviewFileShows() || ReviewUnitShows() => null,
   ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
+  ReviewLandedShows() => {for (final commit in review.landed) commit.key},
 };
 
 /// Where you are among the changes left of [sections] (page 4, rule 6):
@@ -332,9 +484,14 @@ String reviewTitleOf(Review review) =>
     review.ofWork ? 'Its work' : review.title ?? review.branch;
 
 /// What follows its title given the window: a chat's work's folders and
-/// files, as `2 folders · 4 files`; else its head and how many commits, as
-/// `74271bd · 15 commits`.
+/// files, as `2 folders · 4 files`; a team's units and files, as
+/// `4 units in flight · 61 files` (S131); else its head and how many
+/// commits, as `74271bd · 15 commits`.
 String reviewHeadOf(Review review) {
+  if (review.ofTeam) {
+    return '${_count(review.units.length, 'unit')} in flight · '
+        '${_count(review.files.length, 'file')}';
+  }
   if (review.ofWork) {
     return '${foldersLabel(review.folders.length)} · '
         '${_count(review.files.length, 'file')}';
