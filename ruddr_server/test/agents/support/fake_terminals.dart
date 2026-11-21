@@ -31,6 +31,10 @@ final class FakeTerminals {
 
   final records = <String, Map<String, Object?>>{};
 
+  /// The stream channel each `terminal.attach` answers with (S142): the
+  /// frames its viewer gets are the core's `afterReply['terminal.attach']`.
+  static const attachChannel = 7;
+
   /// The writer locks the Codex agents hold, by terminal.
   final _locks = <String, ({String path, RandomAccessFile file})>{};
   var _next = 1;
@@ -301,6 +305,17 @@ final class FakeTerminals {
         final record = records[terminal];
         if (record == null) throw FakeHcError('not_found', 'no $terminal');
         return record;
+      case 'terminal.attach':
+        final record = records[terminal];
+        if (record == null) throw FakeHcError('not_found', 'no $terminal');
+        if (record['state'] != 'live') {
+          throw FakeHcError('finished', '$terminal has finished');
+        }
+        return {
+          'channel': attachChannel,
+          'terminal': record,
+          'resize_notifications': true,
+        };
       case 'terminal.label':
         if (!records.containsKey(terminal)) {
           throw FakeHcError('not_found', 'no $terminal');

@@ -1,0 +1,9 @@
+### What a live terminal's event tells (S142).
+enum: TerminalEventKind
+serialized: byName
+default: unknown
+values:
+  - size
+  - output
+  - ended
+  - unknown

@@ -9,6 +9,7 @@ agents:
   - interrupt:
   - pullQueue:
   - screen:
+  - terminal:
   - keys:
   - stop:
   - pause:

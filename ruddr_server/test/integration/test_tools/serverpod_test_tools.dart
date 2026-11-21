@@ -34,6 +34,8 @@ import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/screen_view.dart'
     as _ie7uk50v;
+import 'package:ruddr_server/src/generated/agents/terminal_event.dart'
+    as _i2j4fsz9;
 import 'package:ruddr_server/src/generated/approvals/approval_answer.dart'
     as _ia09ldd1;
 import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
@@ -712,6 +714,40 @@ class _AgentsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_i2j4fsz9.TerminalEvent> terminal(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    _ida.Stream<int> drawn,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i2j4fsz9.TerminalEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'agents',
+              method: 'terminal',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'agents',
+              methodName: 'terminal',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: ['drawn'],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {'drawn': drawn},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<void> keys(

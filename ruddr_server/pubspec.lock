@@ -340,12 +340,11 @@ packages:
   hc_client:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.1.0"
-      resolved-ref: "4b779728c0653d1f07d18c4dbb962663a0cca74e"
-      url: "https://github.com/marcelomendoncasoares/hc_client"
-    source: git
-    version: "0.1.0"
+      name: hc_client
+      sha256: b75b3e8aff8776853d37a05056dd10a5622e7bfa3a0e2c34e9cd00bd778982fd
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
   hooks:
     dependency: transitive
     description:

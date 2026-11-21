@@ -12,11 +12,9 @@ dependencies:
   # send through FCM's HTTP v1 API.
   googleapis_auth: ^2.3.7
   # hc's client (SPEC §5.3, §7): the framed connection, the gateway and its
-  # mirror, open source in its own package (S135), at a release's tag.
-  hc_client:
-    git:
-      url: https://github.com/marcelomendoncasoares/hc_client
-      ref: v0.1.0
+  # mirror, open source in its own package (S135), from pub.dev since 0.2.0,
+  # which watches a terminal (S142).
+  hc_client: ^0.2.0
   http: ^1.6.0
   # A Markdown page's drawing (S93): the parser the app's chat draws a
   # message's Markdown with (flutter_markdown_plus), GitHub's flavour.

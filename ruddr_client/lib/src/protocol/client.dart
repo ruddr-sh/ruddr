@@ -31,6 +31,8 @@ import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
+import 'package:ruddr_client/src/protocol/agents/terminal_event.dart'
+    as _i5kpgm5v;
 import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
     as _i949cpe1;
 import 'package:ruddr_client/src/protocol/calls/app_place.dart' as _i0vjymfy;
@@ -242,6 +244,34 @@ class EndpointAgents extends _isc.EndpointRef {
         'agents',
         'screen',
         {'agentId': agentId},
+      );
+
+  /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md,
+  /// The agent's live terminal): its size, then its output from the screen
+  /// now on, raw, for a terminal emulator, a new size before the output
+  /// drawn at it, and its end when its program ends. It only watches: what
+  /// you type goes by [keys] and [send], and the agent's terminal is never
+  /// resized.
+  ///
+  /// The app sends in [drawn] how many bytes of output it has drawn, in
+  /// all, as it draws them: past a mebibyte sent and not drawn, the server
+  /// sends no more until it catches up, and hc then paints the screen
+  /// afresh, its output starting with CAN (0x18). Closing the stream lets
+  /// hc's viewer go. Only the app watches: an agent's process is refused,
+  /// as a terminal shows whatever its agent saw (§20, Only the app speaks
+  /// for you).
+  _ida.Stream<_i5kpgm5v.TerminalEvent> terminal(
+    int chatId,
+    _ida.Stream<int> drawn,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i5kpgm5v.TerminalEvent>,
+        _i5kpgm5v.TerminalEvent
+      >(
+        'agents',
+        'terminal',
+        {'chatId': chatId},
+        {'drawn': drawn},
       );
 
   /// Presses one key in the agent's terminal: a character, or `enter`,

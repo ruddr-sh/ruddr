@@ -1,0 +1,19 @@
+### The live terminal's stream's one envelope (SPEC §12.1; S142, shell.md,
+### The agent's live terminal; agents.terminal): its size first, then its
+### output from its current screen on, a new size before the output drawn
+### at it, and its end last when its program ends.
+class: TerminalEvent
+fields:
+  kind: TerminalEventKind
+  ### size: its width and height in cells, which the output after it is
+  ### drawn at.
+  cols: int?
+  rows: int?
+  ### output: the bytes for a terminal emulator, as its program printed
+  ### them, colours and all. The first paints its screen; one that starts
+  ### with CAN (0x18) paints it whole again, in place of what a slow app
+  ### missed.
+  bytes: ByteData?
+  ### ended: why, as hc says it (`exited`, `killed`), and its exit code.
+  reason: String?
+  exitCode: int?

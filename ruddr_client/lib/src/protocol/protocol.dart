@@ -69,6 +69,8 @@ import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
+import 'agents/terminal_event.dart' as _isqvmmse;
+import 'agents/terminal_event_kind.dart' as _ita8ab23;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_end.dart' as _ip0cqfke;
 import 'approvals/approval_kind.dart' as _i3i9x6ws;
@@ -252,6 +254,8 @@ export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
+export 'agents/terminal_event.dart';
+export 'agents/terminal_event_kind.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_end.dart';
 export 'approvals/approval_kind.dart';
@@ -450,6 +454,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_id82vc12.SessionState>,
+          _isc.getType<_isqvmmse.TerminalEvent>,
+          _isc.getType<_ita8ab23.TerminalEventKind>,
           _isc.getType<_ie44jpe2.ApprovalAnswer>,
           _isc.getType<_ip0cqfke.ApprovalEnd>,
           _isc.getType<_i3i9x6ws.ApprovalKind>,
@@ -633,6 +639,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_id82vc12.SessionState?>,
+          _isc.getType<_isqvmmse.TerminalEvent?>,
+          _isc.getType<_ita8ab23.TerminalEventKind?>,
           _isc.getType<_ie44jpe2.ApprovalAnswer?>,
           _isc.getType<_ip0cqfke.ApprovalEnd?>,
           _isc.getType<_i3i9x6ws.ApprovalKind?>,
@@ -910,6 +918,8 @@ class Protocol extends _isc.SerializationManager
           'RunsOn',
           'ScreenView',
           'SessionState',
+          'TerminalEvent',
+          'TerminalEventKind',
           'ApprovalAnswer',
           'ApprovalEnd',
           'ApprovalKind',
@@ -1181,6 +1191,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _id82vc12.SessionState) {
       return _id82vc12.SessionState.fromJson(data) as T;
+    }
+    if (t == _isqvmmse.TerminalEvent) {
+      return _isqvmmse.TerminalEvent.fromJson(data) as T;
+    }
+    if (t == _ita8ab23.TerminalEventKind) {
+      return _ita8ab23.TerminalEventKind.fromJson(data) as T;
     }
     if (t == _ie44jpe2.ApprovalAnswer) {
       return _ie44jpe2.ApprovalAnswer.fromJson(data) as T;
@@ -1740,6 +1756,14 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_id82vc12.SessionState?>()) {
       return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_isqvmmse.TerminalEvent?>()) {
+      return (data != null ? _isqvmmse.TerminalEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ita8ab23.TerminalEventKind?>()) {
+      return (data != null ? _ita8ab23.TerminalEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_ie44jpe2.ApprovalAnswer?>()) {
       return (data != null ? _ie44jpe2.ApprovalAnswer.fromJson(data) : null)
@@ -2869,6 +2893,8 @@ class Protocol extends _isc.SerializationManager
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
+      _isqvmmse.TerminalEvent => 'TerminalEvent',
+      _ita8ab23.TerminalEventKind => 'TerminalEventKind',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
       _i3i9x6ws.ApprovalKind => 'ApprovalKind',
@@ -3097,6 +3123,10 @@ class Protocol extends _isc.SerializationManager
         return 'ScreenView';
       case _id82vc12.SessionState():
         return 'SessionState';
+      case _isqvmmse.TerminalEvent():
+        return 'TerminalEvent';
+      case _ita8ab23.TerminalEventKind():
+        return 'TerminalEventKind';
       case _ie44jpe2.ApprovalAnswer():
         return 'ApprovalAnswer';
       case _ip0cqfke.ApprovalEnd():
@@ -3503,6 +3533,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'SessionState') {
       return deserialize<_id82vc12.SessionState>(data['data']);
+    }
+    if (dataClassName == 'TerminalEvent') {
+      return deserialize<_isqvmmse.TerminalEvent>(data['data']);
+    }
+    if (dataClassName == 'TerminalEventKind') {
+      return deserialize<_ita8ab23.TerminalEventKind>(data['data']);
     }
     if (dataClassName == 'ApprovalAnswer') {
       return deserialize<_ie44jpe2.ApprovalAnswer>(data['data']);

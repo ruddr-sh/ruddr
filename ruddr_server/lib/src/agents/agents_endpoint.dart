@@ -95,6 +95,29 @@ class AgentsEndpoint extends Endpoint {
   Future<ScreenView> screen(Session session, String agentId) =>
       RuddrServices.agents.screen(agentId);
 
+  /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md,
+  /// The agent's live terminal): its size, then its output from the screen
+  /// now on, raw, for a terminal emulator, a new size before the output
+  /// drawn at it, and its end when its program ends. It only watches: what
+  /// you type goes by [keys] and [send], and the agent's terminal is never
+  /// resized.
+  ///
+  /// The app sends in [drawn] how many bytes of output it has drawn, in
+  /// all, as it draws them: past a mebibyte sent and not drawn, the server
+  /// sends no more until it catches up, and hc then paints the screen
+  /// afresh, its output starting with CAN (0x18). Closing the stream lets
+  /// hc's viewer go. Only the app watches: an agent's process is refused,
+  /// as a terminal shows whatever its agent saw (§20, Only the app speaks
+  /// for you).
+  Stream<TerminalEvent> terminal(
+    Session session,
+    int chatId,
+    Stream<int> drawn,
+  ) async* {
+    await RuddrServices.ownerVoice.check(session);
+    yield* RuddrServices.agents.terminal(chatId, drawn);
+  }
+
   /// Presses one key in the agent's terminal: a character, or `enter`,
   /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
   /// `ctrl+c`. As you: an agent's process is refused.

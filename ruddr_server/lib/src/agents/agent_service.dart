@@ -24,6 +24,7 @@ import 'agent_views.dart';
 import 'codex_skills.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
+import 'live_terminal.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'queue_pulls.dart' show claudeBox;
@@ -4120,6 +4121,40 @@ final class AgentService {
     _agent(agentId);
     final screen = await _hc(() => gateway.read(agentId));
     return ScreenView(text: screen.text, readAt: _now().toUtc());
+  }
+
+  /// Chat [chatId]'s live terminal (S142; shell.md, The agent's live
+  /// terminal): its live agent's terminal, watched as [watchTerminal]
+  /// watches it, never typed into or resized, while [drawn] keeps up.
+  ///
+  /// Fails with [AgentException]: `notFound` for a chat this server
+  /// doesn't have, `stopped` for one with no live agent or whose terminal
+  /// finished, `unavailable` while hc isn't connected, or once its
+  /// connection goes.
+  Stream<TerminalEvent> terminal(int chatId, Stream<int> drawn) {
+    if (chat(chatId) == null) {
+      return Stream.error(
+        AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no chat $chatId',
+        ),
+      );
+    }
+    final agent = _liveAgentOf(chatId);
+    if (agent == null) {
+      return Stream.error(
+        AgentException(
+          kind: AgentErrorKind.stopped,
+          message: 'chat $chatId has no live agent',
+        ),
+      );
+    }
+    return watchTerminal(
+      gateway,
+      agent.id,
+      drawn: drawn,
+      failure: (error) => _agentError(error) ?? error,
+    );
   }
 
   /// Presses one [key] in the agent's terminal (`terminal.keys`): a

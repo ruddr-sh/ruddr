@@ -702,6 +702,33 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
               ),
         ),
+        'terminal': _is.MethodStreamConnector(
+          name: 'terminal',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {
+            'drawn': _is.StreamParameterDescription<int>(
+              name: 'drawn',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).terminal(
+                session,
+                params['chatId'],
+                streamParams['drawn']!.cast<int>(),
+              ),
+        ),
       },
     );
     connectors['approvals'] = _is.EndpointConnector(
