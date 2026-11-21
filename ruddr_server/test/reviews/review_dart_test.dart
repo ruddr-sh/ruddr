@@ -46,7 +46,7 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             hold: Duration.zero,
-            languages: Languages.standard,
+            languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'recorder');
           await commitChanges(
@@ -192,7 +192,7 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             hold: Duration.zero,
-            languages: Languages.standard,
+            languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'brakes');
           await commitChanges(
@@ -300,7 +300,7 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             hold: Duration.zero,
-            languages: Languages.standard,
+            languages: const Languages([Languages.dart]),
           );
           final repository = await gitRepository(name: 'sled');
           grip = '${Directory(repository).parent.path}/grip';

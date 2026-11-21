@@ -7,7 +7,8 @@ import 'package:test/test.dart';
 /// This machine as the server finds it at its start (S137; platform.md,
 /// What every machine needs): its data folder, the port, the login shell
 /// and each tool, with settings.yaml's overrides and the variables over
-/// them, and what it couldn't find. Every folder is a scratch one, the
+/// them, and what it couldn't find, and its languages' servers (S149).
+/// Every folder is a scratch one, the
 /// system's own under a scratch root, every program a stand-in, and every
 /// port the system's choice: the owner's machine, shell and ports are never
 /// read.
@@ -911,6 +912,404 @@ void main() {
       );
 
       expect([machine.system, machine.vm], ['macOS 27', null]);
+    },
+  );
+
+  group(
+    'Given dart and yaml-language-server on the login shell\'s PATH, and no other language\'s server anywhere, on Linux,',
+    () {
+      late String folder;
+      late String dart;
+      late String yaml;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        dart = await _program('$folder/shell-bin/dart');
+        yaml = await _program('$folder/shell-bin/yaml-language-server');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+        });
+
+        test(
+          'then its languages are Dart\'s, by that dart\'s `language-server --protocol=lsp`, and YAML\'s, by that program run with --stdio.',
+          () {
+            expect(
+              [
+                for (final language in machine.languages.all)
+                  [language.id, language.command],
+              ],
+              [
+                [
+                  'dart',
+                  [dart, 'language-server', '--protocol=lsp'],
+                ],
+                [
+                  'yaml',
+                  [yaml, '--stdio'],
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then config/sled.yaml and config/sled.yml are both YAML\'s.',
+          () {
+            expect(
+              [
+                machine.languages.of('config/sled.yaml')?.id,
+                machine.languages.of('config/sled.yml')?.id,
+              ],
+              ['yaml', 'yaml'],
+            );
+          },
+        );
+
+        test(
+          'then YAML\'s server starts with the PATH it was found on, the login shell\'s first.',
+          () {
+            expect(
+              machine.languages
+                  .of('config/sled.yaml')
+                  ?.environment['PATH']
+                  ?.split(':')
+                  .first,
+              '$folder/shell-bin',
+            );
+          },
+        );
+
+        test(
+          'then cmd/sled/main.go has no language, and no server of one is missing: Go\'s is left out quietly.',
+          () {
+            expect(
+              [
+                machine.languages.of('cmd/sled/main.go'),
+                _wordsOf(machine.missing, 'languages'),
+              ],
+              [null, isEmpty],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given gopls in ~/go/bin alone, where go install puts it, not on the login shell\'s PATH, on Linux,',
+    () {
+      late String folder;
+      late String gopls;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        gopls = await _program('$folder/home/go/bin/gopls');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+      });
+
+      test(
+        'when the machine is found, '
+        'then cmd/sled/main.go is Go\'s, by that gopls.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.languages.of('cmd/sled/main.go')?.command, [gopls]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given sled-server on the login shell\'s PATH, and a development run whose settings.yaml adds sled, its extensions sled and .sleds, its command `sled-server --stdio` in one line,',
+    () {
+      late String folder;
+      late String sled;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        sled = await _program('$folder/shell-bin/sled-server');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File('$folder/settings.yaml').writeAsString(
+          'languages:\n'
+          '  sled:\n'
+          '    extensions: [sled, .sleds]\n'
+          '    command: sled-server --stdio\n',
+        );
+      });
+
+      test(
+        'when the machine is found, '
+        'then lib/brake.sled and lib/brakes.sleds are sled\'s, by that sled-server, found as a tool is, with --stdio, and bin/bobsled has no language: sled got its dot.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(
+            [
+              for (final path in [
+                'lib/brake.sled',
+                'lib/brakes.sleds',
+                'bin/bobsled',
+              ])
+                [
+                  machine.languages.of(path)?.id,
+                  machine.languages.of(path)?.command,
+                ],
+            ],
+            [
+              [
+                'sled',
+                [sled, '--stdio'],
+              ],
+              [
+                'sled',
+                [sled, '--stdio'],
+              ],
+              [null, null],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given typescript-language-server and deno on the login shell\'s PATH, and a development run whose settings.yaml adds deno, its extension .ts, its command `deno lsp`,',
+    () {
+      late String folder;
+      late String deno;
+      late String typescript;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        deno = await _program('$folder/shell-bin/deno');
+        typescript = await _program(
+          '$folder/shell-bin/typescript-language-server',
+        );
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File('$folder/settings.yaml').writeAsString(
+          'languages:\n'
+          '  deno:\n'
+          '    extensions: [.ts]\n'
+          '    command: deno lsp\n',
+        );
+      });
+
+      test(
+        'when the machine is found, '
+        'then web/sled.ts is deno\'s, before TypeScript\'s, and web/sled.tsx still TypeScript\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(
+            [
+              for (final path in ['web/sled.ts', 'web/sled.tsx'])
+                [
+                  machine.languages.of(path)?.id,
+                  machine.languages.of(path)?.command,
+                ],
+            ],
+            [
+              [
+                'deno',
+                [deno, 'lsp'],
+              ],
+              [
+                'typescript',
+                [typescript, '--stdio'],
+              ],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given yaml-language-server on the login shell\'s PATH, and a development run whose settings.yaml names YAML\'s command [~/tools/yls, --stdio], where one is,',
+    () {
+      late String folder;
+      late String named;
+      late String shell;
+
+      setUp(() async {
+        folder = await _scratch();
+        await _program('$folder/shell-bin/yaml-language-server');
+        named = await _program('$folder/home/tools/yls');
+        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        await File('$folder/settings.yaml').writeAsString(
+          'languages:\n'
+          '  yaml:\n'
+          '    command: [~/tools/yls, --stdio]\n',
+        );
+      });
+
+      test(
+        'when the machine is found, '
+        'then config/sled.yml is still YAML\'s, by the settings\' server, its ~ read as the home.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(
+            [
+              machine.languages.of('config/sled.yml')?.id,
+              machine.languages.of('config/sled.yml')?.command,
+            ],
+            [
+              'yaml',
+              [named, '--stdio'],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a development run whose settings.yaml adds sled, its extension .sled, its command /nowhere/sled-server, where none is,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await _scratch();
+        await File('$folder/settings.yaml').writeAsString(
+          'languages:\n'
+          '  sled:\n'
+          '    extensions: [.sled]\n'
+          '    command: [/nowhere/sled-server]\n',
+        );
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+        });
+
+        test('then lib/brake.sled has no language.', () {
+          expect(machine.languages.of('lib/brake.sled'), isNull);
+        });
+
+        test(
+          'then sled\'s server is missing, as settings.yaml names a path where no program is.',
+          () {
+            expect(_wordsOf(machine.missing, 'languages'), [
+              'Files and reviews read sled with no definitions or hovers: '
+                  'settings.yaml names /nowhere/sled-server for its server, '
+                  'which isn\'t a program here.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a development run whose settings.yaml adds sled with its extension .sled alone, and names Go\'s extensions .go alone, no gopls anywhere,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await _scratch();
+        await File('$folder/settings.yaml').writeAsString(
+          'languages:\n'
+          '  sled:\n'
+          '    extensions: [.sled]\n'
+          '  go:\n'
+          '    extensions: [.go]\n',
+        );
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+        late List<String> logged;
+
+        setUp(() async {
+          logged = [];
+          machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            log: logged.add,
+          );
+        });
+
+        test('then neither lib/brake.sled nor main.go has a language.', () {
+          expect(
+            [
+              machine.languages.of('lib/brake.sled'),
+              machine.languages.of('main.go'),
+            ],
+            [null, null],
+          );
+        });
+
+        test(
+          'then the log names each as naming no command, none found.',
+          () {
+            expect(logged.where((line) => line.contains('`languages: ')), [
+              '$folder/settings.yaml: `languages: sled` names no command, '
+                  'and no server of it was found',
+              '$folder/settings.yaml: `languages: go` names no command, '
+                  'and no server of it was found',
+            ]);
+          },
+        );
+      });
     },
   );
 }

@@ -61,7 +61,7 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             hold: Duration.zero,
-            languages: Languages.standard,
+            languages: const Languages([Languages.dart]),
           );
           repository = await gitRepository(name: 'recorder');
           await commitChanges(

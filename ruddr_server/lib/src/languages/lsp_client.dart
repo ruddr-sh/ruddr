@@ -122,8 +122,9 @@ final class LspClient {
   };
 
   /// Starts [command] in [root], the folder it serves, with [folders] its
-  /// workspace's too, and initializes it with [initializationOptions];
-  /// each call waits for [deadline] unless it says.
+  /// workspace's too, [environment] over the server's own variables, and
+  /// initializes it with [initializationOptions]; each call waits for
+  /// [deadline] unless it says.
   ///
   /// Throws [LspException] for a command that can't start, or a server
   /// that doesn't initialize.
@@ -131,6 +132,7 @@ final class LspClient {
     List<String> command, {
     required String root,
     List<String> folders = const [],
+    Map<String, String> environment = const {},
     Map<String, Object?> initializationOptions = const {},
     Duration deadline = const Duration(seconds: 60),
   }) async {
@@ -140,6 +142,7 @@ final class LspClient {
         command.first,
         command.sublist(1),
         workingDirectory: root,
+        environment: environment.isEmpty ? null : environment,
       );
     } on ProcessException catch (error) {
       throw LspException('${command.first} can\'t start: ${error.message}');

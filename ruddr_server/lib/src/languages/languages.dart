@@ -15,23 +15,39 @@ typedef Untracked =
 
 /// A language a review's code may be in (S116; SPEC §27, D15): its id, as
 /// LSP names it to its server, its files' extensions, and its server: the
-/// command that starts it, spoken to over its stdin and stdout, and the
-/// options its `initialize` carries.
+/// command that starts it, spoken to over its stdin and stdout, the
+/// variables it starts with, and the options its `initialize` carries.
+/// What one server needs of its own stays in its entry, so the client is
+/// the same for every one (S149).
 final class Language {
   const Language({
     required this.id,
     required this.extensions,
     required this.command,
+    this.documentIds = const {},
+    this.environment = const {},
     this.initializationOptions = const {},
     this.untracked = const {},
   });
 
+  /// Its id, as the settings file's `languages` names it, and as LSP names
+  /// its files to its server, but those [documentIds] names.
   final String id;
 
   /// Its files' endings, as `.dart`.
   final List<String> extensions;
 
+  /// The id LSP names a file by, by its ending, where it isn't [id], as
+  /// TypeScript's server reads a `.tsx` file as `typescriptreact`.
+  final Map<String, String> documentIds;
+
   final List<String> command;
+
+  /// The variables its server starts with, over the server's own (S149):
+  /// the PATH it was found on, so a server that's a script, as Node's
+  /// are, finds what runs it as your login shell finds it.
+  final Map<String, String> environment;
+
   final Map<String, Object?> initializationOptions;
 
   /// What its server reads in a file's folder, or one above it, that git
@@ -41,11 +57,27 @@ final class Language {
   /// head's do.
   final Map<String, Untracked> untracked;
 
-  /// This language, its server started by [command] instead.
-  Language withCommand(List<String> command) => Language(
+  /// The id LSP names the file at [path] by: its ending's in
+  /// [documentIds], else [id].
+  String documentIdOf(String path) {
+    for (final MapEntry(key: extension, value: id) in documentIds.entries) {
+      if (path.endsWith(extension)) return id;
+    }
+    return id;
+  }
+
+  /// This language with its files' [extensions], its server's [command]
+  /// or its [environment] instead, each when given.
+  Language copyWith({
+    List<String>? extensions,
+    List<String>? command,
+    Map<String, String>? environment,
+  }) => Language(
     id: id,
-    extensions: extensions,
-    command: command,
+    extensions: extensions ?? this.extensions,
+    command: command ?? this.command,
+    documentIds: documentIds,
+    environment: environment ?? this.environment,
     initializationOptions: initializationOptions,
     untracked: untracked,
   );
@@ -130,19 +162,101 @@ final class Languages {
     return Uri.directory(path).toString();
   }
 
-  /// The server's: Dart's first.
-  static const standard = Languages([dart]);
+  /// YAML, by Red Hat's server (S149).
+  static const yaml = Language(
+    id: 'yaml',
+    extensions: ['.yaml', '.yml'],
+    command: ['yaml-language-server', '--stdio'],
+  );
 
-  /// The server's ([standard]) with Dart's server run by [dart], the full
-  /// path the server found it at (S137): `RUDDR_DART` when it's set, as the
-  /// service's unit sets it to the Dart its install built it with, else
-  /// found as your login shell finds it. None for no Dart: a review's Dart
-  /// file goes without its tokens, symbols, definitions and hovers.
-  static Languages standardWith({required String? dart}) => dart == null
-      ? none
-      : Languages([
-          Languages.dart.withCommand([dart, ...Languages.dart.command.skip(1)]),
-        ]);
+  /// JSON, by VS Code's server, as `vscode-langservers-extracted` installs
+  /// it.
+  static const json = Language(
+    id: 'json',
+    extensions: ['.json', '.jsonc'],
+    command: ['vscode-json-language-server', '--stdio'],
+    documentIds: {'.jsonc': 'jsonc'},
+  );
+
+  /// TypeScript and JavaScript, by one server, which reads each by its id.
+  static const typescript = Language(
+    id: 'typescript',
+    extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
+    command: ['typescript-language-server', '--stdio'],
+    documentIds: {
+      '.tsx': 'typescriptreact',
+      '.js': 'javascript',
+      '.mjs': 'javascript',
+      '.cjs': 'javascript',
+      '.jsx': 'javascriptreact',
+    },
+  );
+
+  /// Python, by Pyright's server.
+  static const python = Language(
+    id: 'python',
+    extensions: ['.py', '.pyi'],
+    command: ['pyright-langserver', '--stdio'],
+  );
+
+  /// Go, by its own server, as `go install` puts it in `~/go/bin`.
+  static const go = Language(id: 'go', extensions: ['.go'], command: ['gopls']);
+
+  /// Rust, by rust-analyzer, as rustup puts it in `~/.cargo/bin`.
+  static const rust = Language(
+    id: 'rust',
+    extensions: ['.rs'],
+    command: ['rust-analyzer'],
+  );
+
+  /// C, C++ and Objective-C, by clangd, which reads each by its id.
+  static const cpp = Language(
+    id: 'cpp',
+    extensions: [
+      '.c',
+      '.h',
+      '.cc',
+      '.cpp',
+      '.cxx',
+      '.hh',
+      '.hpp',
+      '.hxx',
+      '.m',
+      '.mm',
+    ],
+    command: ['clangd'],
+    documentIds: {'.c': 'c', '.m': 'objective-c', '.mm': 'objective-cpp'},
+  );
+
+  /// Swift, by its toolchain's server, as Xcode's puts it in `/usr/bin`.
+  static const swift = Language(
+    id: 'swift',
+    extensions: ['.swift'],
+    command: ['sourcekit-lsp'],
+  );
+
+  /// Shell scripts, by the Bash server.
+  static const shell = Language(
+    id: 'shellscript',
+    extensions: ['.sh', '.bash'],
+    command: ['bash-language-server', 'start'],
+  );
+
+  /// The servers a machine is looked over for (S149; review/p2 A), each by
+  /// its command's program, Dart's first: those found are the server's
+  /// languages, with the settings file's (ThisMachine).
+  static const usual = Languages([
+    dart,
+    yaml,
+    json,
+    typescript,
+    python,
+    go,
+    rust,
+    cpp,
+    swift,
+    shell,
+  ]);
 
   /// The language of the file at [path], by its extension; null for none.
   Language? of(String path) {

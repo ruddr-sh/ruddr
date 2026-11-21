@@ -180,6 +180,12 @@ Future<void> _handle(Map<String, Object?> message) async {
       final document = params!['textDocument'] as Map<String, Object?>;
       _documents[document['uri'] as String] = document['text'] as String;
       _logged('open $pid ${document['uri']} ${document['version']}');
+      // With SLED_LOG_LANGUAGES=1 in its environment, as a test's wrapper
+      // script sets it, the id it's told each document is in too (S149):
+      // `language <pid> <uri> <languageId>`.
+      if (Platform.environment['SLED_LOG_LANGUAGES'] == '1') {
+        _logged('language $pid ${document['uri']} ${document['languageId']}');
+      }
       if (_analyzes case final ms?) {
         unawaited(_analyze(document['uri'] as String, ms));
       }

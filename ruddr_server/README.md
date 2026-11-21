@@ -50,6 +50,15 @@ other part asks that:
   `/usr/local/bin`) on macOS, Linuxbrew's and snap's on Linux, and the
   system's own; then on the server's own PATH; then, on macOS, as an app in
   Applications.
+- **Each language's server** (S149), for Files' and reviews' definitions,
+  hovers and colours, found as a tool is, `~/go/bin` and `~/.cargo/bin`
+  looked in too: Dart's, by the dart found; `yaml-language-server`,
+  `vscode-json-language-server`, `typescript-language-server` (TypeScript
+  and JavaScript), `pyright-langserver`, `gopls`, `rust-analyzer`, `clangd`
+  (C, C++ and Objective-C), `sourcekit-lsp` and `bash-language-server`.
+  One that isn't installed is left out quietly. Each starts with the PATH
+  it was looked for on, so one that's a Node script finds `node` as your
+  login shell does.
 
 What it can't find, it names once in its log (`machine: …`) and in what the
 app reads of the machine (`Machine.missing`), each with what that turns off.
@@ -64,7 +73,17 @@ shell: /usr/bin/zsh
 tools:
   gh: ~/bin/gh
   chromium: /opt/google/chrome/chrome
+languages:
+  lua:                        # another language, by its id
+    extensions: [.lua]
+    command: lua-language-server
+  python:                     # a usual one's server replaced
+    command: [~/.venv/bin/pylsp]
 ```
+
+A language's `command` is a list, or one line split at its spaces; a
+program named alone is found as a tool is. A language of an id of its own
+comes before the usual ones, so it can take one of their extensions.
 
 A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
 `RUDDR_SHELL` for the shell, and `RUDDR_<TOOL>` for a tool, such as

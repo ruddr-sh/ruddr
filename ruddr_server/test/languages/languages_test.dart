@@ -5,14 +5,16 @@ import 'package:test/test.dart';
 
 /// The languages a review's code is read in (S116; SPEC §27, D15): a file's
 /// by its extension, each with its server's command and initialization
-/// options, Dart's first; another language is one entry more.
+/// options, Dart's first; another language is one entry more, and the
+/// usual ones are looked for on the machine (S149), each file named to its
+/// server by its id.
 void main() {
-  group('Given the server\'s languages,', () {
+  group('Given the usual languages,', () {
     test(
       'when the language of lib/src/recorder_context.dart is asked, '
       'then it is Dart\'s, its server `dart language-server --protocol=lsp`, analyzing only the packages of the files open.',
       () {
-        final language = Languages.standard.of(
+        final language = Languages.usual.of(
           'lib/src/recorder_context.dart',
         );
 
@@ -36,7 +38,7 @@ void main() {
       'then it is Dart\'s too.',
       () {
         expect(
-          Languages.standard.of('lib/src/generated/protocol.g.dart')?.id,
+          Languages.usual.of('lib/src/generated/protocol.g.dart')?.id,
           'dart',
         );
       },
@@ -46,7 +48,7 @@ void main() {
       'when the language of README.md is asked, '
       'then it has none.',
       () {
-        expect(Languages.standard.of('README.md'), isNull);
+        expect(Languages.usual.of('README.md'), isNull);
       },
     );
 
@@ -54,104 +56,67 @@ void main() {
       'when the language of a file named .dart alone is asked, '
       'then it has none, as the name is no Dart file\'s.',
       () {
-        expect(Languages.standard.of('lib/.dart'), isNull);
+        expect(Languages.usual.of('lib/.dart'), isNull);
       },
     );
   });
 
-  group(
-    'Given the server\'s languages with the Dart its machine was found to have, /home/owner/fvm/default/bin/dart,',
-    () {
-      late Languages languages;
+  group('Given the usual languages, TypeScript\'s among them,', () {
+    test(
+      'when the language of web/src/sled.tsx is asked, '
+      'then it is TypeScript\'s, its server `typescript-language-server --stdio`, which reads it as typescriptreact.',
+      () {
+        final language = Languages.usual.of('web/src/sled.tsx');
 
-      setUp(() {
-        languages = Languages.standardWith(
-          dart: '/home/owner/fvm/default/bin/dart',
+        expect(
+          [
+            language?.id,
+            language?.command,
+            language?.documentIdOf('web/src/sled.tsx'),
+          ],
+          [
+            'typescript',
+            ['typescript-language-server', '--stdio'],
+            'typescriptreact',
+          ],
         );
-      });
+      },
+    );
 
-      test(
-        'when the language of lib/src/recorder_context.dart is asked, '
-        'then it is Dart\'s, its server started by that dart, with its own options.',
-        () {
-          final language = languages.of('lib/src/recorder_context.dart');
+    test(
+      'when the language of web/src/brake.mjs is asked, '
+      'then it is TypeScript\'s too, whose server reads it as javascript.',
+      () {
+        final language = Languages.usual.of('web/src/brake.mjs');
 
-          expect(
-            [
-              language?.id,
-              language?.command,
-              language
-                  ?.initializationOptions['onlyAnalyzeProjectsWithOpenFiles'],
-            ],
-            [
-              'dart',
-              [
-                '/home/owner/fvm/default/bin/dart',
-                'language-server',
-                '--protocol=lsp',
-              ],
-              true,
-            ],
-          );
-        },
-      );
-    },
-  );
+        expect(
+          [language?.id, language?.documentIdOf('web/src/brake.mjs')],
+          ['typescript', 'javascript'],
+        );
+      },
+    );
 
-  test(
-    'Given the server\'s languages on a machine where no Dart was found, '
-    'when the language of lib/src/recorder_context.dart is asked, '
-    'then it has none, so its review goes on without Dart\'s server.',
-    () {
-      final language = Languages.standardWith(
-        dart: null,
-      ).of('lib/src/recorder_context.dart');
+    test(
+      'when the language of web/src/sled.ts is asked, '
+      'then its server reads it as typescript, its id.',
+      () {
+        expect(
+          Languages.usual
+              .of('web/src/sled.ts')
+              ?.documentIdOf('web/src/sled.ts'),
+          'typescript',
+        );
+      },
+    );
 
-      expect(language, isNull);
-    },
-  );
-
-  group(
-    'Given the server\'s languages and one entry more, TypeScript\'s, for .ts and .tsx, its server `typescript-language-server --stdio`,',
-    () {
-      late Languages languages;
-
-      setUp(() {
-        languages = const Languages([
-          Languages.dart,
-          Language(
-            id: 'typescript',
-            extensions: ['.ts', '.tsx'],
-            command: ['typescript-language-server', '--stdio'],
-          ),
-        ]);
-      });
-
-      test(
-        'when the language of web/src/sled.tsx is asked, '
-        'then it is TypeScript\'s, by its server\'s command.',
-        () {
-          final language = languages.of('web/src/sled.tsx');
-
-          expect(
-            [language?.id, language?.command],
-            [
-              'typescript',
-              ['typescript-language-server', '--stdio'],
-            ],
-          );
-        },
-      );
-
-      test(
-        'when the language of lib/sled.dart is asked, '
-        'then it is still Dart\'s.',
-        () {
-          expect(languages.of('lib/sled.dart')?.id, 'dart');
-        },
-      );
-    },
-  );
+    test(
+      'when the language of lib/sled.dart is asked, '
+      'then it is still Dart\'s.',
+      () {
+        expect(Languages.usual.of('lib/sled.dart')?.id, 'dart');
+      },
+    );
+  });
 
   test(
     'Given the package config pub wrote in /work/sled, whose package sled roots at ../, its package brake at ../packages/brake, grip at ../../grip beside the repository, and meta in the pub cache, '

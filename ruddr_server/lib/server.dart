@@ -39,7 +39,6 @@ import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/github/github_client.dart';
-import 'src/languages/languages.dart';
 import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
@@ -314,8 +313,9 @@ Future<Serverpod> run(List<String> args) async {
       gh: thisMachine[Tool.gh],
       log: (message) => stderr.writeln('github: $message'),
     ),
-    // A review's code, by its languages' servers, Dart's first (S116).
-    languages: Languages.standardWith(dart: thisMachine[Tool.dart]),
+    // A review's code, by its languages' servers, Dart's first (S116):
+    // those this machine has, and the settings file's (S149).
+    languages: thisMachine.languages,
     // Each page version's pictures (S93), by this machine's Chromium, its
     // profile under the home folder; none without either.
     pictures: PagePictures(

@@ -379,6 +379,7 @@ final class LspLanguageServer implements LanguageServer {
       language.command,
       root: root,
       folders: folders,
+      environment: language.environment,
       initializationOptions: language.initializationOptions,
       deadline: deadline,
     );
@@ -419,7 +420,7 @@ final class LspLanguageServer implements LanguageServer {
     return {
       'textDocument': {
         'uri': uri,
-        'languageId': language.id,
+        'languageId': language.documentIdOf(uri),
         'version': document.version,
         'text': document.text,
       },

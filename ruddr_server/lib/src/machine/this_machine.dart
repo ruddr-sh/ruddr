@@ -5,6 +5,7 @@ import 'package:ruddr_client/local_server.dart';
 import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart';
+import '../languages/languages.dart';
 import 'programs.dart';
 
 /// The kind of machine the server runs on, for its data folder and the
@@ -94,8 +95,9 @@ final class MachineException implements Exception {
 ///   system's ([installedDataFolder]): XDG's on Linux, Application Support
 ///   on macOS. A development run's is the server's own folder.
 /// - **Its settings file:** `settings.yaml` there, never needed, holds
-///   overrides alone: the `port`, the `shell` and `tools`, each tool's path
-///   by its name, `~/` for the home. A variable still wins over it.
+///   overrides alone: the `port`, the `shell`, `tools`, each tool's path
+///   by its name, `~/` for the home, and `languages`. A variable still wins
+///   over it.
 /// - **The port:** `SERVERPOD_API_SERVER_PORT`'s, as Serverpod reads it,
 ///   else the settings', else the first free of [serverPorts].
 /// - **The login shell:** `RUDDR_SHELL`, else the settings', else the
@@ -106,6 +108,14 @@ final class MachineException implements Exception {
 ///   has it, as the agents' launches run it; then in the system's usual
 ///   places ([usualPlaces]); then on the server's own PATH; then, on macOS,
 ///   as an app in Applications.
+/// - **Its languages** (S149; review/p2 A): Dart's server by the dart
+///   found, and each of the other usual servers ([Languages.usual]) found
+///   as a tool is, `~/go/bin` and `~/.cargo/bin` looked in too; one not
+///   found is left out, quietly. The settings file's `languages` adds any
+///   other by its id, its files' `extensions` and its `command`, or gives
+///   one of those its own, a `command` found as a tool's is when it names
+///   a program alone. Each server starts with the PATH they were looked
+///   for on.
 ///
 /// What it couldn't find is [missing], each with what it turns off, logged
 /// once and in what the app reads of the machine.
@@ -120,6 +130,7 @@ final class ThisMachine {
     required this.missing,
     required this.claudeHome,
     required this.codexHome,
+    this.languages = Languages.none,
     this.host,
     this.system,
     this.vm,
@@ -167,6 +178,10 @@ final class ThisMachine {
   /// The VM it runs in ([vmOf]): "WSL" inside Windows; null on a machine
   /// of its own.
   final String? vm;
+
+  /// The languages a review's and Files' code is read in, each by its
+  /// server found here (S149).
+  final Languages languages;
 
   /// [tool]'s full path; null when it wasn't found.
   String? operator [](Tool tool) => tools[tool];
@@ -301,6 +316,18 @@ final class ThisMachine {
       }
     }
 
+    final languages = _languagesOf(
+      dart: tools[Tool.dart],
+      folders: {
+        ...folders,
+        ...languagePlaces(home: home),
+      },
+      named: settings.languages,
+      settings: '$dataFolder/$settingsName',
+      missing: missing,
+      log: log,
+    );
+
     for (final gap in missing) {
       log?.call(gap.words);
     }
@@ -308,7 +335,8 @@ final class ThisMachine {
       'its data in $dataFolder, '
       '${port == null ? '$portVariable\'s port' : 'port $port'}, '
       'your shell ${shell ?? 'unknown'}; '
-      '${[for (final MapEntry(:key, :value) in tools.entries) '${key.name} $value'].join(', ')}',
+      '${[for (final MapEntry(:key, :value) in tools.entries) '${key.name} $value'].join(', ')}; '
+      'languages ${[for (final language in languages.all) '${language.id} ${language.command.first}'].join(', ')}',
     );
     return ThisMachine(
       os: on,
@@ -324,6 +352,7 @@ final class ThisMachine {
       codexHome:
           _set(environment['CODEX_HOME']) ??
           (home == null ? null : '$home/.codex'),
+      languages: languages,
       host: Platform.localHostname,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),
@@ -438,22 +467,129 @@ final class ThisMachine {
     '$root/bin',
   ];
 
-  /// [tool] as a full path: in the first of [folders], in their order, that
-  /// holds one of its programs, the first of them there, so a folder that
-  /// comes first wins whichever of them it holds; else its program in an
-  /// app in one of [apps], the Applications folders; null for none.
+  /// The folders a language server is usually put in besides a tool's
+  /// ([usualPlaces]), under [home]: Go's `go install` puts gopls in
+  /// `~/go/bin`, rustup rust-analyzer in `~/.cargo/bin`.
+  static List<String> languagePlaces({String? home}) => [
+    if (home != null) ...['$home/go/bin', '$home/.cargo/bin'],
+  ];
+
+  /// The languages a machine reads (S149): Dart's server run by [dart],
+  /// the dart found, and each other of [Languages.usual] whose program is
+  /// in [folders], by its full path, then [named], the settings file's,
+  /// each in place of the one of its id, or before them all for an id of
+  /// none. Every server starts with [folders] as its PATH. A command
+  /// [named] that's no program here is [missing], and leaves its language
+  /// out; an entry that names too little is logged to [log], by the path
+  /// of the [settings] file.
+  static Languages _languagesOf({
+    required String? dart,
+    required Set<String> folders,
+    required List<_NamedLanguage> named,
+    required String settings,
+    required List<MachineGap> missing,
+    void Function(String message)? log,
+  }) {
+    final environment = {'PATH': folders.join(':')};
+    final found = <String, Language>{};
+    for (final language in Languages.usual.all) {
+      final program = language.id == Languages.dart.id
+          ? dart
+          : programIn([language.command.first], folders);
+      if (program == null) continue;
+      found[language.id] = language.copyWith(
+        command: [program, ...language.command.skip(1)],
+        environment: environment,
+      );
+    }
+    final added = <Language>[];
+    for (final each in named) {
+      final usual = [
+        for (final language in Languages.usual.all)
+          if (language.id == each.id) language,
+      ];
+      var command = found[each.id]?.command;
+      if (each.command case [final program, ...final rest]) {
+        final full = program.contains('/')
+            ? (isRunnable(program) ? program : null)
+            : programIn([program], folders);
+        if (full == null) {
+          found.remove(each.id);
+          missing.add(
+            MachineGap(
+              what: 'languages',
+              words:
+                  'Files and reviews read ${each.id} with no definitions or '
+                  'hovers: $settingsName names $program for its server, '
+                  'which isn\'t a program here.',
+            ),
+          );
+          continue;
+        }
+        command = [full, ...rest];
+      }
+      final extensions =
+          each.extensions ?? (usual.isEmpty ? null : usual.first.extensions);
+      if (command == null || extensions == null) {
+        log?.call(
+          '$settings: `languages: ${each.id}` names '
+          '${command == null ? 'no command, and no server of it was found' : 'no extensions'}',
+        );
+        continue;
+      }
+      final language =
+          (usual.isEmpty
+                  ? Language(
+                      id: each.id,
+                      extensions: extensions,
+                      command: command,
+                    )
+                  : usual.first)
+              .copyWith(
+                extensions: extensions,
+                command: command,
+                environment: environment,
+              );
+      if (usual.isEmpty) {
+        added.add(language);
+      } else {
+        found[each.id] = language;
+      }
+    }
+    return Languages([...added, ...found.values]);
+  }
+
+  /// [tool] as a full path, as [programIn] finds one of its programs, its
+  /// apps in [apps]; null for none.
   static String? search(
     Tool tool,
     Iterable<String> folders, {
     Iterable<String> apps = const [],
+  }) => programIn(
+    tool.programs ?? [tool.name],
+    folders,
+    apps: apps,
+    inApps: tool.apps,
+  );
+
+  /// One of [programs], by name, as a full path, a tool's or a language
+  /// server's (S149): in the first of [folders], in their order, that holds
+  /// one of them, the first of them there, so a folder that comes first
+  /// wins whichever of them it holds; else one of [inApps], a program in
+  /// an app, in one of [apps], the Applications folders; null for none.
+  static String? programIn(
+    Iterable<String> programs,
+    Iterable<String> folders, {
+    Iterable<String> apps = const [],
+    Iterable<String> inApps = const [],
   }) {
     for (final folder in folders) {
-      for (final program in tool.programs ?? [tool.name]) {
+      for (final program in programs) {
         if (isRunnable('$folder/$program')) return '$folder/$program';
       }
     }
     for (final folder in apps) {
-      for (final app in tool.apps) {
+      for (final app in inApps) {
         if (isRunnable('$folder/$app')) return '$folder/$app';
       }
     }
@@ -566,11 +702,17 @@ final class ThisMachine {
 
 /// What the settings file names; nothing when there's none.
 final class _Settings {
-  const _Settings({this.port, this.shell, this.tools = const {}});
+  const _Settings({
+    this.port,
+    this.shell,
+    this.tools = const {},
+    this.languages = const [],
+  });
 
   final int? port;
   final String? shell;
   final Map<Tool, String> tools;
+  final List<_NamedLanguage> languages;
 
   /// The settings file at [path], its paths' `~/` read as [home]. A file
   /// that can't be read counts for nothing, and is [missing]; what it names
@@ -613,6 +755,7 @@ final class _Settings {
     int? port;
     String? shell;
     final tools = <Tool, String>{};
+    final languages = <_NamedLanguage>[];
     for (final MapEntry(:key, :value) in yaml.entries) {
       switch ((key, value)) {
         case ('port', final int number) when number > 0 && number < 65536:
@@ -630,10 +773,91 @@ final class _Settings {
               log?.call('$path: `tools: $key` names no path');
             }
           }
+        case ('languages', final Map named):
+          for (final MapEntry(:key, :value) in named.entries) {
+            if (_NamedLanguage.of(
+                  '$key',
+                  value,
+                  pathOf: pathOf,
+                  log: (why) => log?.call('$path: `languages: $key` $why'),
+                )
+                case final language?) {
+              languages.add(language);
+            }
+          }
         default:
           log?.call('$path: `$key: $value` isn\'t a setting Ruddr reads');
       }
     }
-    return _Settings(port: port, shell: shell, tools: tools);
+    return _Settings(
+      port: port,
+      shell: shell,
+      tools: tools,
+      languages: languages,
+    );
+  }
+}
+
+/// A language the settings file's `languages` names (S149), by its [id]:
+/// its files' [extensions], each with its `.`, and its server's
+/// [command], each null when it names none.
+final class _NamedLanguage {
+  const _NamedLanguage(this.id, {this.extensions, this.command});
+
+  final String id;
+  final List<String>? extensions;
+  final List<String>? command;
+
+  /// The language [entry] names for [id]: its `extensions`, a list or one,
+  /// and its `command`, a list, or a line split at its spaces, its program's
+  /// `~/` read by [pathOf]. Null for one that names neither, or isn't a
+  /// map, said to [log] with what else it names.
+  static _NamedLanguage? of(
+    String id,
+    Object? entry, {
+    required String? Function(Object? value) pathOf,
+    required void Function(String why) log,
+  }) {
+    if (entry is! Map) {
+      log('names no extensions or command');
+      return null;
+    }
+    List<String>? words(Object? value) => switch (value) {
+      final String line => [
+        for (final word in line.trim().split(RegExp(r'\s+')))
+          if (word.isNotEmpty) word,
+      ],
+      final List list when list.every((word) => word is String) => [
+        for (final word in list) '$word',
+      ],
+      _ => null,
+    };
+    List<String>? extensions;
+    List<String>? command;
+    for (final MapEntry(:key, :value) in entry.entries) {
+      switch (key) {
+        case 'extensions':
+          extensions = [
+            for (final each in value is String ? [value] : words(value) ?? [])
+              if (each.isNotEmpty) each.startsWith('.') ? each : '.$each',
+          ];
+          if (extensions.isEmpty) {
+            log('names no extensions');
+            extensions = null;
+          }
+        case 'command':
+          command = words(value);
+          if (command case [final program, ...final rest]) {
+            command = [pathOf(program) ?? program, ...rest];
+          } else {
+            log('names no command');
+            command = null;
+          }
+        default:
+          log('`$key` isn\'t a language\'s setting');
+      }
+    }
+    if (extensions == null && command == null) return null;
+    return _NamedLanguage(id, extensions: extensions, command: command);
   }
 }
