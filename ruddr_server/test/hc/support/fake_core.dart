@@ -3,7 +3,7 @@
 /// as the server's own by default.
 library;
 
-import 'package:hc_client/testing.dart' as hc show terminalRecord;
+import 'package:hc_client/testing.dart' as hc show FakeHcCore, terminalRecord;
 
 export 'package:hc_client/testing.dart' hide terminalRecord;
 
@@ -23,3 +23,14 @@ Map<String, Object?> terminalRecord(
   turn: turn,
   state: state,
 );
+
+/// The calls a test is about, of those [hc.FakeHcCore.calls] holds.
+extension CallsAbout on hc.FakeHcCore {
+  /// hc's calls, less the machine reader's `server.status`: a server
+  /// started whole asks it once a minute (S143), by its own clock, so one
+  /// can fall between any two of a test's reads.
+  List<(String, Map<String, Object?>)> get callsButStatus => [
+    for (final call in calls)
+      if (call.$1 != 'server.status') call,
+  ];
+}

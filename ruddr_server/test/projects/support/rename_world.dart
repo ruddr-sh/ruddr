@@ -34,7 +34,9 @@ import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 /// there, none of yours; a pause world whose chats join their folders'
 /// projects, its fake core loading a resumed session from those homes; and
 /// the renames, which count the server's work in a folder ([work]) of
-/// their own. Stopped after the test or group that started it.
+/// their own. [events] holds what the projects' stream told from its
+/// snapshot on, which comes before the start returns. Stopped after the
+/// test or group that started it.
 final class RenameWorld {
   RenameWorld._(
     this.chats,
@@ -131,6 +133,12 @@ final class RenameWorld {
     final events = <ProjectEvent>[];
     final told = projects.watch().listen(events.add);
     addTearDown(told.cancel);
+    // The stream tells its changes only once its snapshot is out, which
+    // reads every project first: a rename's before then goes untold.
+    await until(
+      () => events.isNotEmpty,
+      what: 'the projects\' snapshot',
+    );
     return RenameWorld._(
       chats,
       projects,

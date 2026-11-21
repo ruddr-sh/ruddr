@@ -1034,11 +1034,11 @@ void main() {
     'when the CLI is called, '
     'then it refuses without asking the server, and exits 1.',
     () async {
-      final calls = core.calls.length;
+      final calls = core.callsButStatus.length;
       final result = await ruddr(['agent', 'ls']);
 
       expect(
-        (result.stdout, result.exitCode, core.calls.length),
+        (result.stdout, result.exitCode, core.callsButStatus.length),
         (
           'refused: no RUDDR_TOKEN: only an agent the app started can '
               'call\n',
