@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
@@ -31,7 +32,9 @@ final class MachineWorld {
   /// ([dfOf]); with no [df], there is none to run. Before it starts, an
   /// agent of each kind in [labelled] runs, in order, its terminal labelled
   /// `ruddr.limits` with its limits. The server's clock reads [now]. What
-  /// the server's start couldn't find on the machine is [missing].
+  /// the server's start couldn't find on the machine is [missing]. Each
+  /// vendor's account is read through [accounts], each [accountsEvery]
+  /// while an agent of its vendor runs; with none, no account is read.
   ///
   /// The system is read by [system], else by Linux's reader of [proc], an
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
@@ -60,6 +63,8 @@ final class MachineWorld {
     int? serverPid,
     ({int core, List<int> holders})? hc,
     Duration every = const Duration(milliseconds: 50),
+    ProviderAccounts? accounts,
+    Duration accountsEvery = const Duration(hours: 1),
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -120,6 +125,8 @@ final class MachineWorld {
           ? ['${folder.path}/no-df']
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
       codexSessions: world.codexSessions,
+      accounts: accounts,
+      accountsEvery: accountsEvery,
       missing: missing,
       system:
           system ??

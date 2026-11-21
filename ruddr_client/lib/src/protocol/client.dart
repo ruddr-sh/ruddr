@@ -1510,7 +1510,7 @@ class EndpointFiles extends _isc.EndpointRef {
 }
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
-/// and the Machine panel.
+/// and the Machine and Providers panels.
 /// {@category Endpoint}
 class EndpointMachine extends _isc.EndpointRef {
   EndpointMachine(_isc.EndpointCaller caller) : super(caller);
@@ -1550,6 +1550,27 @@ class EndpointMachine extends _isc.EndpointRef {
   _ida.Future<void> measureDisk() => caller.callServerEndpoint<void>(
     'machine',
     'measureDisk',
+    {},
+  );
+
+  /// Reads each vendor's account now, as Providers opens (S145): what it
+  /// reads comes through [watch]. Returns once both are read or failed.
+  _ida.Future<void> readProviders() => caller.callServerEndpoint<void>(
+    'machine',
+    'readProviders',
+    {},
+  );
+
+  /// Reset now (S145; machine.md, Providers): has Codex use one of its
+  /// account's resets, for the owner alone, then reads the account again,
+  /// as [watch] then tells.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process,
+  /// `invalid` when the account holds no reset or has no window to reset,
+  /// so none was used, and `unavailable` when Codex's app server fails.
+  _ida.Future<void> resetCodex() => caller.callServerEndpoint<void>(
+    'machine',
+    'resetCodex',
     {},
   );
 }

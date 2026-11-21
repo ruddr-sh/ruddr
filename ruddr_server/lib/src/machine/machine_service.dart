@@ -9,7 +9,9 @@ import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/pager.dart' show ReadBudget, lastLineEnd, linesBefore;
 import 'machine_holders.dart';
+import 'provider_accounts.dart';
 import 'system_reader.dart';
+import 'usage_reading.dart';
 
 /// The machine and each vendor's remaining (SPEC §23; shell.md, The status
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
@@ -39,8 +41,17 @@ import 'system_reader.dart';
 ///   terminals; Codex's from the newest `token_count` of the newest rollout,
 ///   any session's under [codexSessions], as the window is the account's,
 ///   or one of the app's Codex agents' transcripts.
-///   A window past its reset reads 0% used, with no reset, until a newer
-///   reading.
+/// - Each vendor's account (S145; machine.md, Providers), through
+///   [accounts]: read each [accountsEvery] while one of the app's agents of
+///   that vendor runs, and on [readProviders], when Providers opens.
+///   Claude's gives each model's own week, such as Fable's, which its
+///   status line doesn't; Codex's how many resets it holds, one of which
+///   [resetCodex] uses. A vendor's windows are its newest reading's, from
+///   any of its sources, each model's own from the newest that has them; a
+///   read that fails leaves the others' as they were.
+/// - A window past its reset reads 0% used, with no reset, until a newer
+///   reading. Each has its length, and each vendor when it was last read
+///   ([ProviderReading]).
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
 final class MachineService {
@@ -50,6 +61,7 @@ final class MachineService {
     this.meminfo = '/proc/meminfo',
     this.df = defaultDf,
     this.codexSessions,
+    this.accounts,
     this.missing = const [],
     this.host,
     this.os,
@@ -60,6 +72,7 @@ final class MachineService {
     Duration? every,
     Duration? diskEvery,
     Duration? hcEvery,
+    Duration? accountsEvery,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : system = system ?? SystemReader.here(meminfo: meminfo),
@@ -68,6 +81,7 @@ final class MachineService {
        every = every ?? const Duration(seconds: 5),
        diskEvery = diskEvery ?? const Duration(minutes: 1),
        hcEvery = hcEvery ?? const Duration(minutes: 1),
+       accountsEvery = accountsEvery ?? const Duration(minutes: 5),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {}),
        _machine = Machine(remaining: [], missing: missing);
@@ -114,6 +128,13 @@ final class MachineService {
 
   /// Codex's sessions, `$CODEX_HOME/sessions`; null reads no Codex window.
   final String? codexSessions;
+
+  /// Each vendor's account, read through its own program; null reads none.
+  final ProviderAccounts? accounts;
+
+  /// How often a vendor's account is read while one of the app's agents of
+  /// that vendor runs.
+  final Duration accountsEvery;
 
   /// What the server couldn't find on this machine at its start, as
   /// ThisMachine named it (S137): in every [Machine] sent.
@@ -327,6 +348,7 @@ $out.Flush()
   Process? _process;
   Timer? _restart;
   Timer? _timer;
+  Timer? _accountsTimer;
   StreamSubscription<HcChange>? _labels;
 
   /// Windows' figures from the loop's last line, with when it came; null
@@ -335,11 +357,15 @@ $out.Flush()
 
   /// The newest of Claude's readings, from any of the app's Claude
   /// terminals.
-  _Reading? _claude;
+  UsageReading? _claude;
 
   /// The newest of Codex's readings, and the rollout last read for it.
-  _Reading? _codex;
+  UsageReading? _codex;
   String? _codexRead;
+
+  /// Each vendor's account as last read, and the read under way, by vendor.
+  final _accounts = <AgentKind, UsageReading>{};
+  final _accountReads = <AgentKind, Future<void>>{};
 
   /// The machine as last sent, encoded, so an unchanged one isn't sent
   /// again.
@@ -371,6 +397,13 @@ $out.Flush()
       // The loop's lines read the rest with Windows'; without them, this.
       if (_windows == null) unawaited(_tick(turn: true));
     });
+    if (accounts != null) {
+      _accountsTimer = Timer.periodic(accountsEvery, (_) {
+        for (final vendor in [AgentKind.claude, AgentKind.codex]) {
+          if (_runs(vendor)) unawaited(_readAccount(vendor));
+        }
+      });
+    }
     await _tick(turn: true);
     await _startLoop();
   }
@@ -381,9 +414,97 @@ $out.Flush()
     _closed = true;
     _restart?.cancel();
     _timer?.cancel();
+    _accountsTimer?.cancel();
     _process?.kill();
     await _labels?.cancel();
+    await accounts?.close();
     await _changes.close();
+  }
+
+  /// Reads each vendor's account now, as Providers opens, and sends the
+  /// machine once both are read or failed: a read already under way is
+  /// waited for rather than run again.
+  Future<void> readProviders() => Future.wait([
+    _readAccount(AgentKind.claude),
+    _readAccount(AgentKind.codex),
+  ]);
+
+  /// Reset now (machine.md, Providers): has Codex use one of its account's
+  /// resets, then sends the machine with the account read again, its
+  /// windows started over and one reset fewer.
+  ///
+  /// Throws [AgentException] `invalid` when the account holds no reset, or
+  /// has no window to reset, so none was used; `unavailable` when there is
+  /// no Codex here or its app server fails.
+  Future<void> resetCodex() async {
+    final reader = accounts;
+    if (reader == null) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'there\'s no Codex on this machine',
+      );
+    }
+    final CodexReset outcome;
+    try {
+      final (reset, reading) = await reader.resetCodex();
+      outcome = reset;
+      if (reading != null) _keepAccount(AgentKind.codex, reading);
+    } on AccountException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'Codex\'s account couldn\'t be reset: ${error.message}',
+      );
+    }
+    await _tick();
+    switch (outcome) {
+      case CodexReset.reset:
+        return;
+      case CodexReset.noneLeft:
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: 'Codex\'s account has no resets left',
+        );
+      case CodexReset.nothingToReset:
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: 'Codex has no window to reset now: no reset was used',
+        );
+    }
+  }
+
+  /// Whether one of the app's agents of [vendor] runs.
+  bool _runs(AgentKind vendor) => gateway.terminals.values.any(
+    (terminal) =>
+        terminal.live && terminal.labels['ruddr.agent'] == vendor.name,
+  );
+
+  /// Reads [vendor]'s account, unless a read of it is under way, and sends
+  /// the machine if it changed.
+  Future<void> _readAccount(AgentKind vendor) {
+    final reader = accounts;
+    if (reader == null || _closed) return Future.value();
+    return _accountReads[vendor] ??= () async {
+      try {
+        final reading = await switch (vendor) {
+          AgentKind.claude => reader.readClaude(),
+          _ => reader.readCodex(),
+        };
+        if (reading != null) _keepAccount(vendor, reading);
+      } on AccountException {
+        // Its other sources' windows stand: the reader logged why.
+      } finally {
+        unawaited(_accountReads.remove(vendor));
+      }
+      await _tick();
+    }();
+  }
+
+  /// Keeps [reading] of [vendor]'s account unless a newer one is kept.
+  void _keepAccount(AgentKind vendor, UsageReading reading) {
+    final kept = _accounts[vendor];
+    if (kept == null || !kept.at.isAfter(reading.at)) {
+      _accounts[vendor] = reading;
+    }
   }
 
   /// The whole [Machine] now, then at each change.
@@ -514,6 +635,9 @@ $out.Flush()
       used: ramUsed,
       held: held,
     );
+    final claude = UsageReading.merged([_claude, _accounts[AgentKind.claude]]);
+    final codexAccount = _accounts[AgentKind.codex];
+    final codex = UsageReading.merged([_codex, codexAccount]);
     final machine = Machine(
       at: inVm ? windows?.at : (reading == null ? null : now),
       cpu: inVm ? windows?.cpu : systemCpu,
@@ -527,8 +651,18 @@ $out.Flush()
       wslDiskHolds: windows?.wslDisk,
       wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
-        for (final window in [...?_claude?.windows, ...?_codex?.windows])
+        for (final window in [...?claude?.windows, ...?codex?.windows])
           _asOf(window, now),
+      ],
+      providers: [
+        if (claude != null)
+          ProviderReading(vendor: AgentKind.claude, readAt: claude.at),
+        if (codex != null || codexAccount?.resetsLeft != null)
+          ProviderReading(
+            vendor: AgentKind.codex,
+            readAt: codex?.at ?? codexAccount?.at,
+            resetsLeft: codexAccount?.resetsLeft,
+          ),
       ],
       missing: missing,
       host: host,
@@ -556,6 +690,7 @@ $out.Flush()
       kind: window.kind,
       name: window.name,
       usedPercent: 0,
+      minutes: window.minutes,
       readAt: window.readAt,
     );
   }
@@ -615,7 +750,7 @@ $out.Flush()
   /// kept. Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
     if (terminal.labels['ruddr.agent'] != AgentKind.claude.name) return false;
-    final reading = _Reading.ofClaude(terminal.labels[limitsLabel]);
+    final reading = UsageReading.ofClaudeLabel(terminal.labels[limitsLabel]);
     if (reading == null) return false;
     final kept = _claude;
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
@@ -695,7 +830,7 @@ $out.Flush()
 
   /// The windows of [file]'s last `token_count` that carries them, read
   /// from its end, at most 4 MB of it.
-  static Future<_Reading?> _lastCodexReading(File file) async {
+  static Future<UsageReading?> _lastCodexReading(File file) async {
     final raf = await file.open();
     try {
       final budget = ReadBudget(4 * 1024 * 1024);
@@ -706,7 +841,7 @@ $out.Flush()
         budget: budget,
       )) {
         if (text == null || !text.contains('"rate_limits"')) continue;
-        final reading = _Reading.ofCodex(jsonObject(text));
+        final reading = UsageReading.ofCodexRollout(jsonObject(text));
         if (reading != null) return reading;
       }
       return null;
@@ -820,107 +955,4 @@ final class _Windows {
     }
     return WindowsHolders(at: ms, app: app, views: views);
   }
-}
-
-/// A vendor's windows, as read at [at].
-final class _Reading {
-  const _Reading(this.at, this.windows);
-
-  final DateTime at;
-  final List<UsageWindow> windows;
-
-  /// Claude's windows from its status line's label: `{at, five_hour,
-  /// seven_day, model_scoped}`, `at` and the resets in epoch seconds, a
-  /// model's reset as a date. Null for none.
-  static _Reading? ofClaude(String? label) {
-    if (label == null) return null;
-    final json = jsonObject(label);
-    final at = _epoch(json?['at']);
-    if (json == null || at == null) return null;
-    UsageWindow? window(Object? value, UsageWindowKind kind) {
-      if (value is! Map) return null;
-      final used = value['used_percentage'];
-      if (used is! num) return null;
-      return UsageWindow(
-        vendor: AgentKind.claude,
-        kind: kind,
-        usedPercent: used.toDouble(),
-        resetsAt: _epoch(value['resets_at']),
-        readAt: at,
-      );
-    }
-
-    final windows = [
-      ?window(json['five_hour'], UsageWindowKind.fiveHours),
-      ?window(json['seven_day'], UsageWindowKind.week),
-      for (final model in switch (json['model_scoped']) {
-        final List<Object?> models => models,
-        _ => const <Object?>[],
-      })
-        if (model case {
-          'display_name': final String name,
-          'utilization': final num used,
-        })
-          UsageWindow(
-            vendor: AgentKind.claude,
-            kind: UsageWindowKind.model,
-            name: name,
-            usedPercent: used.toDouble(),
-            resetsAt: _date(model['resets_at']),
-            readAt: at,
-          ),
-    ];
-    return windows.isEmpty ? null : _Reading(at, windows);
-  }
-
-  /// Codex's windows from a rollout's `event_msg/token_count` line:
-  /// `rate_limits.primary`, and `secondary` when there is one, each with
-  /// `used_percent`, `window_minutes` and `resets_at` in epoch seconds.
-  /// Null for any other line, or one without them.
-  static _Reading? ofCodex(Map<String, Object?>? line) {
-    final payload = line?['payload'];
-    if (line?['type'] != 'event_msg' ||
-        payload is! Map ||
-        payload['type'] != 'token_count') {
-      return null;
-    }
-    final limits = payload['rate_limits'];
-    final at = _date(line?['timestamp']);
-    if (limits is! Map || at == null) return null;
-    UsageWindow? window(Object? value) {
-      if (value is! Map) return null;
-      final used = value['used_percent'];
-      if (used is! num) return null;
-      return UsageWindow(
-        vendor: AgentKind.codex,
-        kind: switch (value['window_minutes']) {
-          300 => UsageWindowKind.fiveHours,
-          10080 => UsageWindowKind.week,
-          _ => UsageWindowKind.unknown,
-        },
-        usedPercent: used.toDouble(),
-        resetsAt: _epoch(value['resets_at']),
-        readAt: at,
-      );
-    }
-
-    final windows = [
-      ?window(limits['primary']),
-      ?window(limits['secondary']),
-    ];
-    return windows.isEmpty ? null : _Reading(at, windows);
-  }
-
-  static DateTime? _epoch(Object? seconds) => seconds is num
-      ? DateTime.fromMillisecondsSinceEpoch(
-          (seconds * 1000).round(),
-          isUtc: true,
-        )
-      : null;
-
-  static DateTime? _date(Object? value) => switch (value) {
-    final String text => DateTime.tryParse(text)?.toUtc(),
-    final num seconds => _epoch(seconds),
-    _ => null,
-  };
 }

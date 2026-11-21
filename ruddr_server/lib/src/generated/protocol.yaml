@@ -93,6 +93,8 @@ machine:
   - watch:
   - watchDisk:
   - measureDisk:
+  - readProviders:
+  - resetCodex:
 ruddr:
   - identify:
 pages:

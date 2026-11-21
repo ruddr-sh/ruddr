@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
+import '../machine/support/fake_accounts.dart';
 import '../server_start_test.dart' show StartedServer;
 
 /// Each call that speaks or answers for the owner, made by a script on
@@ -92,6 +93,8 @@ Future<void> main(List<String> args) async {
       () => client.decisions.edit(999999, 'n1', 'Hi'),
     );
     await call('chats.seen', () => client.chats.seen(999999));
+    // Reset now spends one of Codex's account's resets (S145).
+    await call('machine.resetCodex', () => client.machine.resetCodex());
     await call('state.ask', () => client.state.ask(999999, 'build', 'Hi'));
     await call(
       'projects.make',
@@ -158,6 +161,7 @@ const spoken = [
   'decisions.delete',
   'decisions.edit',
   'chats.seen',
+  'machine.resetCodex',
   'state.ask',
   'projects.make',
   'projects.setColor',
@@ -175,13 +179,19 @@ const spoken = [
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late StartedServer server;
+  late FakeAccounts accounts;
   late String script;
 
   setUpAll(() async {
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
+    // Codex is its stand-in: Reset now never reaches a real account.
+    accounts = await FakeAccounts.start();
     server = await StartedServer.start(
-      environment: {'HC_SOCKET': core.socketPath},
+      environment: {
+        'HC_SOCKET': core.socketPath,
+        'RUDDR_CODEX': await accounts.codexProgram(),
+      },
     );
     addTearDown(server.stop);
     await until(() => core.connections > 0);
@@ -260,11 +270,21 @@ void main() {
   );
 
   group(
-    'Given the server, when a process with no agent\'s marker, as the app, makes the same calls,',
+    'Given the server, with Codex\'s account holding no reset and its week 80% used, when a process with no agent\'s marker, as the app, makes the same calls,',
     () {
       late Map<String, String> answers;
 
       setUpAll(() async {
+        await accounts.codexHolds(
+          rateLimits: {
+            'primary': codexWindow(
+              used: 80,
+              minutes: 10080,
+              resetsAt: DateTime.utc(2026, 11, 15),
+            ),
+          },
+          resetsLeft: 0,
+        );
         answers = await callsWith({});
       });
 
@@ -284,6 +304,16 @@ void main() {
           expect(
             answers['agents.launch with a task'],
             'invalid: no folder at /s71-none',
+          );
+        },
+      );
+
+      test(
+        'then its Reset now goes on, refused only as Codex\'s account holds no reset.',
+        () {
+          expect(
+            answers['machine.resetCodex'],
+            'invalid: Codex\'s account has no resets left',
           );
         },
       );

@@ -15,8 +15,9 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../machine/usage_window_kind.dart' as _i5itut1t;
 
 /// One of a vendor's usage windows (SPEC §23), as last read: Claude's from
-/// its status line, Codex's from its rollouts. Past its reset it reads 0%
-/// used, with no reset, until a newer reading.
+/// its status line and its account, Codex's from its rollouts and its
+/// account (S145). Past its reset it reads 0% used, with no reset, until a
+/// newer reading.
 abstract class UsageWindow
     implements _is.SerializableModel, _is.ProtocolSerialization {
   UsageWindow._({
@@ -25,6 +26,7 @@ abstract class UsageWindow
     this.name,
     this.usedPercent,
     this.resetsAt,
+    this.minutes,
     this.readAt,
   });
 
@@ -34,6 +36,7 @@ abstract class UsageWindow
     String? name,
     double? usedPercent,
     DateTime? resetsAt,
+    int? minutes,
     DateTime? readAt,
   }) = _UsageWindowImpl;
 
@@ -54,6 +57,7 @@ abstract class UsageWindow
       resetsAt: jsonSerialization['resetsAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['resetsAt']),
+      minutes: jsonSerialization['minutes'] as int?,
       readAt: jsonSerialization['readAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
@@ -72,6 +76,11 @@ abstract class UsageWindow
 
   DateTime? resetsAt;
 
+  /// How long the window runs, in minutes (S145): 300 for the five hours,
+  /// 10080 for a week, a model's own window's too, or what Codex says of
+  /// its own; null when unknown. The app places the pace mark by it.
+  int? minutes;
+
   /// When it was read.
   DateTime? readAt;
 
@@ -84,6 +93,7 @@ abstract class UsageWindow
     String? name,
     double? usedPercent,
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
+    int? minutes,
     DateTime? readAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -95,6 +105,7 @@ abstract class UsageWindow
       if (name != null) 'name': name,
       if (usedPercent != null) 'usedPercent': usedPercent,
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
     };
   }
@@ -108,6 +119,7 @@ abstract class UsageWindow
       if (name != null) 'name': name,
       if (usedPercent != null) 'usedPercent': usedPercent,
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
     };
   }
@@ -127,6 +139,7 @@ class _UsageWindowImpl extends UsageWindow {
     String? name,
     double? usedPercent,
     DateTime? resetsAt,
+    int? minutes,
     DateTime? readAt,
   }) : super._(
          vendor: vendor,
@@ -134,6 +147,7 @@ class _UsageWindowImpl extends UsageWindow {
          name: name,
          usedPercent: usedPercent,
          resetsAt: resetsAt,
+         minutes: minutes,
          readAt: readAt,
        );
 
@@ -147,6 +161,7 @@ class _UsageWindowImpl extends UsageWindow {
     Object? name = _Undefined,
     Object? usedPercent = _Undefined,
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
+    Object? minutes = _Undefined,
     DateTime? readAt = const _is.$UndefinedDateTime(),
   }) {
     return UsageWindow(
@@ -155,6 +170,7 @@ class _UsageWindowImpl extends UsageWindow {
       name: name is String? ? name : this.name,
       usedPercent: usedPercent is double? ? usedPercent : this.usedPercent,
       resetsAt: resetsAt is _is.UndefinedSentinel ? this.resetsAt : resetsAt,
+      minutes: minutes is int? ? minutes : this.minutes,
       readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
     );
   }

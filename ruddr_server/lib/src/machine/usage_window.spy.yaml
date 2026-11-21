@@ -1,6 +1,7 @@
 ### One of a vendor's usage windows (SPEC §23), as last read: Claude's from
-### its status line, Codex's from its rollouts. Past its reset it reads 0%
-### used, with no reset, until a newer reading.
+### its status line and its account, Codex's from its rollouts and its
+### account (S145). Past its reset it reads 0% used, with no reset, until a
+### newer reading.
 class: UsageWindow
 fields:
   vendor: AgentKind?
@@ -10,5 +11,9 @@ fields:
   ### How much of it is used, in percent.
   usedPercent: double?
   resetsAt: DateTime?
+  ### How long the window runs, in minutes (S145): 300 for the five hours,
+  ### 10080 for a week, a model's own window's too, or what Codex says of
+  ### its own; null when unknown. The app places the pace mark by it.
+  minutes: int?
   ### When it was read.
   readAt: DateTime?

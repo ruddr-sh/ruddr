@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -7,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/disk_folders.dart' show machineWith;
+import 'support/fake_accounts.dart';
 import 'support/machine_world.dart';
 
 /// The app's `machine.watch` (S47; SPEC §23): the machine's stream, as the
@@ -110,6 +112,60 @@ void main() {
                   ],
                 );
               },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Codex\'s account reading its week 25% used, resetting on Nov 15, with 2 resets left, the time now Nov 10, '
+      'and the app watching the machine through its endpoint,',
+      () {
+        late List<MachineEvent> events;
+
+        setUpAll(() async {
+          final accounts = await FakeAccounts.start();
+          await accounts.codexHolds(
+            rateLimits: {
+              'primary': codexWindow(
+                used: 25,
+                minutes: 10080,
+                resetsAt: DateTime.utc(2026, 11, 15),
+              ),
+            },
+            resetsLeft: 2,
+          );
+          final world = await MachineWorld.start(
+            accounts: ProviderAccounts(codex: accounts.codex),
+            now: () => DateTime.utc(2026, 11, 10, 9),
+          );
+          RuddrServices.machine = world.machine;
+          addTearDown(() => RuddrServices.machine = null);
+          events = <MachineEvent>[];
+          final subscription = endpoints.machine
+              .watch(sessionBuilder)
+              .listen(events.add);
+          addTearDown(subscription.cancel);
+          await until(() => events.isNotEmpty);
+        });
+
+        test(
+          'when Providers opens through its endpoint, '
+          'then the watch tells Codex\'s week, 25% used, and its 2 resets left.',
+          () async {
+            await endpoints.machine.readProviders(sessionBuilder);
+            await until(
+              () => events.last.machine!.providers!.isNotEmpty,
+              what: 'Codex\'s reading to be told',
+            );
+
+            expect(
+              [
+                events.last.machine!.remaining!.single.usedPercent,
+                events.last.machine!.providers!.single.resetsLeft,
+              ],
+              [25.0, 2],
             );
           },
         );

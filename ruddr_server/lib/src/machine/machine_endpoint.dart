@@ -6,7 +6,7 @@ import '../generated/protocol.dart';
 import '../services.dart';
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
-/// and the Machine panel.
+/// and the Machine and Providers panels.
 class MachineEndpoint extends Endpoint {
   /// The whole machine now, then at each change: Windows' CPU, RAM and C:,
   /// WSL's use, who holds the memory and the CPU (S143), the machine's
@@ -21,5 +21,22 @@ class MachineEndpoint extends Endpoint {
   /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
   Future<void> measureDisk(Session session) async {
     unawaited(RuddrServices.disk.measure());
+  }
+
+  /// Reads each vendor's account now, as Providers opens (S145): what it
+  /// reads comes through [watch]. Returns once both are read or failed.
+  Future<void> readProviders(Session session) =>
+      RuddrServices.machine.readProviders();
+
+  /// Reset now (S145; machine.md, Providers): has Codex use one of its
+  /// account's resets, for the owner alone, then reads the account again,
+  /// as [watch] then tells.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process,
+  /// `invalid` when the account holds no reset or has no window to reset,
+  /// so none was used, and `unavailable` when Codex's app server fails.
+  Future<void> resetCodex(Session session) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.machine.resetCodex();
   }
 }

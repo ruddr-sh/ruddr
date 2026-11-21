@@ -1,0 +1,11 @@
+### A vendor's last reading (S145; machine.md, Providers): when the server
+### last heard its windows, from any of its sources, and what its account
+### holds besides them. A vendor with no reading has none.
+class: ProviderReading
+fields:
+  vendor: AgentKind?
+  ### When its newest windows were read, for the panel's "read 2 min ago".
+  readAt: DateTime?
+  ### How many resets Codex's account holds, as its last read said; null
+  ### for Claude, or before Codex's account was read.
+  resetsLeft: int?

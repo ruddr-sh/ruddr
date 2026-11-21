@@ -137,6 +137,7 @@ import 'machine/machine_group.dart' as _ifvsg2r5;
 import 'machine/machine_holder.dart' as _ittzhzmj;
 import 'machine/machine_holder_kind.dart' as _i9zybpsg;
 import 'machine/project_disk.dart' as _i6czu3bj;
+import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
@@ -331,6 +332,7 @@ export 'machine/machine_group.dart';
 export 'machine/machine_holder.dart';
 export 'machine/machine_holder_kind.dart';
 export 'machine/project_disk.dart';
+export 'machine/provider_reading.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
@@ -540,6 +542,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ittzhzmj.MachineHolder>,
           _isc.getType<_i9zybpsg.MachineHolderKind>,
           _isc.getType<_i6czu3bj.ProjectDisk>,
+          _isc.getType<_inj1xnrb.ProviderReading>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
           _isc.getType<_izod2o0p.WorktreeDisk>,
@@ -734,6 +737,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ittzhzmj.MachineHolder?>,
           _isc.getType<_i9zybpsg.MachineHolderKind?>,
           _isc.getType<_i6czu3bj.ProjectDisk?>,
+          _isc.getType<_inj1xnrb.ProviderReading?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
           _isc.getType<_izod2o0p.WorktreeDisk?>,
@@ -864,6 +868,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
+          _isc.getType<List<_inj1xnrb.ProviderReading>>,
+          _isc.getType<List<_inj1xnrb.ProviderReading>?>,
           _isc.getType<List<_i2lzizib.MachineGap>>,
           _isc.getType<List<_i2lzizib.MachineGap>?>,
           _isc.getType<List<_ittzhzmj.MachineHolder>>,
@@ -1024,6 +1030,7 @@ class Protocol extends _isc.SerializationManager
           'MachineHolder',
           'MachineHolderKind',
           'ProjectDisk',
+          'ProviderReading',
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
@@ -1442,6 +1449,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i6czu3bj.ProjectDisk) {
       return _i6czu3bj.ProjectDisk.fromJson(data) as T;
+    }
+    if (t == _inj1xnrb.ProviderReading) {
+      return _inj1xnrb.ProviderReading.fromJson(data) as T;
     }
     if (t == _i8oxjd3o.UsageWindow) {
       return _i8oxjd3o.UsageWindow.fromJson(data) as T;
@@ -2067,6 +2077,10 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i6czu3bj.ProjectDisk?>()) {
       return (data != null ? _i6czu3bj.ProjectDisk.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_inj1xnrb.ProviderReading?>()) {
+      return (data != null ? _inj1xnrb.ProviderReading.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_i8oxjd3o.UsageWindow?>()) {
       return (data != null ? _i8oxjd3o.UsageWindow.fromJson(data) : null) as T;
     }
@@ -2608,6 +2622,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_inj1xnrb.ProviderReading>) {
+      return (data as List)
+              .map((e) => deserialize<_inj1xnrb.ProviderReading>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_inj1xnrb.ProviderReading>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_inj1xnrb.ProviderReading>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i2lzizib.MachineGap>) {
       return (data as List)
               .map((e) => deserialize<_i2lzizib.MachineGap>(e))
@@ -3076,6 +3104,7 @@ class Protocol extends _isc.SerializationManager
       _ittzhzmj.MachineHolder => 'MachineHolder',
       _i9zybpsg.MachineHolderKind => 'MachineHolderKind',
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
+      _inj1xnrb.ProviderReading => 'ProviderReading',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
@@ -3383,6 +3412,8 @@ class Protocol extends _isc.SerializationManager
         return 'MachineHolderKind';
       case _i6czu3bj.ProjectDisk():
         return 'ProjectDisk';
+      case _inj1xnrb.ProviderReading():
+        return 'ProviderReading';
       case _i8oxjd3o.UsageWindow():
         return 'UsageWindow';
       case _ipmz32v8.UsageWindowKind():
@@ -3879,6 +3910,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ProjectDisk') {
       return deserialize<_i6czu3bj.ProjectDisk>(data['data']);
+    }
+    if (dataClassName == 'ProviderReading') {
+      return deserialize<_inj1xnrb.ProviderReading>(data['data']);
     }
     if (dataClassName == 'UsageWindow') {
       return deserialize<_i8oxjd3o.UsageWindow>(data['data']);

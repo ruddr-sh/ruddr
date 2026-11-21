@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/machine_holder.dart' as _ifhearcp;
+import '../machine/provider_reading.dart' as _i2o193py;
 import '../machine/usage_window.dart' as _iig8yivk;
 
 /// The machine's figures and each vendor's remaining (SPEC §23; shell.md,
@@ -36,6 +37,7 @@ abstract class Machine
     this.wslDiskHolds,
     this.wslDiskUses,
     this.remaining,
+    this.providers,
     this.missing,
     this.host,
     this.os,
@@ -56,6 +58,7 @@ abstract class Machine
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
+    List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
     String? host,
     String? os,
@@ -82,6 +85,11 @@ abstract class Machine
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
               jsonSerialization['remaining'],
+            ),
+      providers: jsonSerialization['providers'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i2o193py.ProviderReading>>(
+              jsonSerialization['providers'],
             ),
       missing: jsonSerialization['missing'] == null
           ? null
@@ -140,6 +148,9 @@ abstract class Machine
   /// Each vendor's windows, as last read.
   List<_iig8yivk.UsageWindow>? remaining;
 
+  /// Each vendor's last reading, one for each vendor with windows (S145).
+  List<_i2o193py.ProviderReading>? providers;
+
   /// What the server couldn't find on this machine at its start (S137),
   /// each with what that turns off, in words; empty when it found all.
   List<_itqw3mvr.MachineGap>? missing;
@@ -179,6 +190,8 @@ abstract class Machine
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining =
         const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+    List<_i2o193py.ProviderReading>? providers =
+        const _isc.$UndefinedList<_i2o193py.ProviderReading>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
     String? host,
@@ -204,6 +217,8 @@ abstract class Machine
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
         'remaining': remaining?.toJson(valueToJson: (v) => v.toJson()),
+      if (providers != null)
+        'providers': providers?.toJson(valueToJson: (v) => v.toJson()),
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJson()),
       if (host != null) 'host': host,
@@ -231,6 +246,10 @@ abstract class Machine
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
         'remaining': remaining?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
+      if (providers != null)
+        'providers': providers?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
         ),
       if (missing != null)
@@ -265,6 +284,7 @@ class _MachineImpl extends Machine {
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
+    List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
     String? host,
     String? os,
@@ -283,6 +303,7 @@ class _MachineImpl extends Machine {
          wslDiskHolds: wslDiskHolds,
          wslDiskUses: wslDiskUses,
          remaining: remaining,
+         providers: providers,
          missing: missing,
          host: host,
          os: os,
@@ -308,6 +329,8 @@ class _MachineImpl extends Machine {
     Object? wslDiskUses = _Undefined,
     List<_iig8yivk.UsageWindow>? remaining =
         const _isc.$UndefinedList<_iig8yivk.UsageWindow>(),
+    List<_i2o193py.ProviderReading>? providers =
+        const _isc.$UndefinedList<_i2o193py.ProviderReading>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
     Object? host = _Undefined,
@@ -333,6 +356,9 @@ class _MachineImpl extends Machine {
       remaining: remaining is _isc.UndefinedSentinel
           ? this.remaining?.map((e0) => e0.copyWith()).toList()
           : remaining,
+      providers: providers is _isc.UndefinedSentinel
+          ? this.providers?.map((e0) => e0.copyWith()).toList()
+          : providers,
       missing: missing is _isc.UndefinedSentinel
           ? this.missing?.map((e0) => e0.copyWith()).toList()
           : missing,

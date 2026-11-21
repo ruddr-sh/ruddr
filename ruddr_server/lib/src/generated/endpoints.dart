@@ -2373,6 +2373,26 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .measureDisk(session),
         ),
+        'readProviders': _is.MethodConnector(
+          name: 'readProviders',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .readProviders(session),
+        ),
+        'resetCodex': _is.MethodConnector(
+          name: 'resetCodex',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .resetCodex(session),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {},

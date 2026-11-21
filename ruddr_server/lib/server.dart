@@ -9,6 +9,7 @@ import 'src/agents/agent_service.dart';
 import 'src/agents/codex_hooks.dart';
 import 'src/agents/codex_skills.dart';
 import 'src/agents/found_agents.dart';
+import 'src/agents/launch_recipe.dart';
 import 'src/agents/model_lists.dart';
 import 'src/agents/outside_sessions.dart';
 import 'src/agents/own_defaults.dart';
@@ -46,6 +47,7 @@ import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/machine_service.dart';
+import 'src/machine/provider_accounts.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
@@ -352,12 +354,31 @@ Future<Serverpod> run(List<String> args) async {
   final wslDistro = WslDistro.find(environment);
   // Windows' figures from its own PowerShell, WSL's, and each vendor's
   // windows: Claude's from its status line's label, Codex's from its
-  // rollouts, read only (§23). Who holds the memory and the CPU, from this
-  // system's processes and Windows' (S143), under the machine's own name.
+  // rollouts, read only (§23), and both from their accounts (S145), each
+  // read by its own program through your login shell, as the agents
+  // launch. Who holds the memory and the CPU, from this system's processes
+  // and Windows' (S143), under the machine's own name.
+  List<String>? accountOf(Tool tool, List<String> flags) =>
+      switch (thisMachine[tool]) {
+        final program? => [...LaunchRecipe.loginShell, program, ...flags],
+        null => null,
+      };
+  final accounts = ProviderAccounts(
+    claude: accountOf(Tool.claude, ProviderAccounts.claudeFlags),
+    codex: accountOf(Tool.codex, ProviderAccounts.codexFlags),
+    log: (message) => stderr.writeln('machine: $message'),
+  );
+  // The server's shutdown ends the reads under way and removes their
+  // folder, once it takes no more calls.
+  pod.experimental.shutdownTasks.addTask(
+    'Provider accounts',
+    accounts.close,
+  );
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     loop: MachineService.defaultLoop(distro: wslDistro),
     codexSessions: codexHome == null ? null : '$codexHome/sessions',
+    accounts: accounts,
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,
