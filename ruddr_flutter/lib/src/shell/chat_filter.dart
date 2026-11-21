@@ -1,0 +1,170 @@
+import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/project.dart';
+import '../theme/form_factor.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/tip.dart';
+import '../widgets/toggle_switch.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
+import 'decision_view.dart' show ChoiceMark;
+import 'projects_rail.dart' show ProjectDot;
+import 'rail_choices.dart';
+
+/// The list's filter (design page 1, *Filter and group*, notes 1 and 2): a
+/// button in the rail's header, and in the phone's app bar over Home,
+/// whose popover is titled Projects, with how many of them show, then
+/// each project with its colour and its tick, in the order they were made,
+/// then Group by project. The ticks narrow the list of chats in Chats to
+/// their projects, and Group by project splits it by them; Needs you always
+/// shows everything, and Projects stays the focused view of one project.
+/// Adding a project stays in +, and its colour in its Overview (the owner,
+/// on the page).
+class ChatFilter extends StatelessWidget {
+  const ChatFilter({super.key, this.small = true});
+
+  /// Whether it is the small icon button, as in the rail's header.
+  final bool small;
+
+  /// Its title, and its button's words.
+  static const label = 'Filter and group';
+
+  /// The popover's width, as the page draws it.
+  static const width = 236.0;
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    anchor: (context, toggle) => Tip(
+      tip: label,
+      child: IconButtonGhost(
+        glyph: Glyphs.tune,
+        label: label,
+        small: small,
+        onPressed: toggle,
+      ),
+    ),
+    panel: (context, close) => const _FilterPanel(),
+  );
+}
+
+class _FilterPanel extends ConsumerWidget {
+  const _FilterPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+    final choices = ref.watch(railChoicesProvider);
+    final kept = ref.read(railChoicesProvider.notifier);
+    final line = PixelLine(
+      color: palette.line,
+      margin: const EdgeInsets.symmetric(vertical: 2),
+    );
+    return PopPanel(
+      width: ChatFilter.width,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            const Expanded(
+              child: Text(
+                'Projects',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              shownLabel(projects, choices),
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+          ],
+        ),
+        for (final project in projects)
+          _Tick(
+            project: project,
+            ticked: !choices.hidden.contains(project.id),
+            onTap: () => kept.tick(project.id),
+          ),
+        line,
+        ToggleSwitch(
+          on: choices.grouped,
+          label: 'Group by project',
+          wordsFirst: true,
+          onChanged: kept.group,
+        ),
+      ],
+    );
+  }
+}
+
+/// How many of [projects] the list shows by [choices], as the filter's
+/// title says it: all shown, none shown, or how many of them.
+String shownLabel(List<Project> projects, RailChoices choices) {
+  final shown = projects
+      .where((project) => !choices.hidden.contains(project.id))
+      .length;
+  return shown == projects.length
+      ? 'all shown'
+      : shown == 0
+      ? 'none shown'
+      : '$shown of ${projects.length} shown';
+}
+
+/// A project in the filter (app.css's `.opt-l` with its `.pdot`): its tick,
+/// its colour and its name, which a tap anywhere on ticks or unticks.
+class _Tick extends StatelessWidget {
+  const _Tick({
+    required this.project,
+    required this.ticked,
+    required this.onTap,
+  });
+
+  final Project project;
+  final bool ticked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return TouchTarget(
+      child: Semantics(
+        checked: ticked,
+        label: project.name,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Row(
+              spacing: 8,
+              children: [
+                SizedBox.square(
+                  dimension: phone ? 16 : 14,
+                  child: ChoiceMark(several: true, picked: ticked),
+                ),
+                ProjectDot(project.palette),
+                Expanded(
+                  child: Text(
+                    project.name,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

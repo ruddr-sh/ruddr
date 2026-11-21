@@ -18,6 +18,7 @@ import 'src/shell/flags_fold.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/pc_presence.dart';
+import 'src/shell/rail_choices.dart';
 import 'src/shell/reopen.dart';
 import 'src/shell/side_widths.dart';
 import 'src/shell/system_notifications.dart';
@@ -82,6 +83,9 @@ Future<void> main(List<String> args) async {
   // The projects whose Flags you left open under their notes (A130).
   final flagsFold = FlagsFoldFile.here();
   final flagsOpenAtStart = await flagsFold?.read();
+  // How you left the list's filter and grouping on this device (L202).
+  final railChoices = RailChoicesFile.here();
+  final railChoicesAtStart = await railChoices?.read();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
@@ -125,6 +129,10 @@ Future<void> main(List<String> args) async {
         searchEngineAtStartProvider.overrideWithValue(engineAtStart),
         flagsFoldFileProvider.overrideWithValue(flagsFold),
         flagsOpenAtStartProvider.overrideWithValue(flagsOpenAtStart ?? {}),
+        railChoicesFileProvider.overrideWithValue(railChoices),
+        railChoicesAtStartProvider.overrideWithValue(
+          railChoicesAtStart ?? const RailChoices(),
+        ),
       ],
       child: const RuddrApp(),
     ),

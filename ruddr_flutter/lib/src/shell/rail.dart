@@ -20,6 +20,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'bring_in.dart';
+import 'chat_filter.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
 import 'decisions_state.dart';
@@ -31,6 +32,7 @@ import 'new_team.dart';
 import 'projects_rail.dart';
 import 'quick_note.dart'
     show QuickNoteSheet, quickNoteAskProvider, quickNoteProvider;
+import 'rail_choices.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'whats_new.dart';
@@ -38,11 +40,11 @@ import 'window_bar.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
 
-/// The rail: its header, with its two views, Chats and Projects, and + for a
-/// new chat (the bell and the filter come with what backs them), which a
-/// desktop's window moves into a row of its bar over them, after its mark
-/// and name; then the view it shows, around its one list of chats
-/// ([_Views]).
+/// The rail: its header, with its two views, Chats and Projects, the list's
+/// filter ([ChatFilter]) and + for a new chat (the bell comes with what
+/// backs it), + moving into a row of a desktop's window's bar over them,
+/// after its mark and name; then the view it shows, around its one list of
+/// chats ([_Views]).
 class Rail extends ConsumerWidget {
   const Rail({super.key});
 
@@ -91,7 +93,9 @@ class Rail extends ConsumerWidget {
               child: Row(
                 children: [
                   const ViewLinks(),
-                  if (!bar) ...[const Spacer(), newChat],
+                  const Spacer(),
+                  const ChatFilter(),
+                  if (!bar) newChat,
                 ],
               ),
             ),
@@ -388,13 +392,13 @@ class _Views extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value;
     if (chats == null) return const SizedBox.shrink();
     final project = ref.watch(openProjectProvider);
-    // The chats it lists: every one in Chats, the open project's in
-    // Projects.
-    final listed = [
-      for (final chat in chats)
-        if (!projects || (project != null && chat.projectId == project.id))
-          chat,
-    ];
+    final choices = ref.watch(railChoicesProvider);
+    final listed = listedIn(
+      chats,
+      projects: projects,
+      project: project,
+      choices: choices,
+    );
     final decisions = ref.watch(listedDecisionsProvider);
     // A page's questions are one row, the page's (decisions.md, *Questions
     // as decisions on the page*).
@@ -454,6 +458,7 @@ class _Views extends HookConsumerWidget {
                             chats: listed,
                             project: projects ? project?.id : null,
                             selecting: !projects || rail.page == null,
+                            grouped: !projects && choices.grouped,
                           ),
                         ),
                         AnimatedSwitcher(

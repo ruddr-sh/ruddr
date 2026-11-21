@@ -28,6 +28,8 @@ import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'projects_rail.dart' show ProjectDot;
+import 'rail_state.dart' show railProvider;
 import 'team.dart';
 import 'time.dart';
 import 'warm_chat.dart';
@@ -43,12 +45,21 @@ import 'warm_chat.dart';
 /// chat in it, and their rows leave the project's name out (the shell page,
 /// project, note 3); while the chat area shows one of the project's views
 /// instead of a chat, none is [selecting].
+///
+/// [grouped], it splits into a group for each project under its name and
+/// colour, which opens the project in Projects, and the project's name
+/// leaves the rows (design page 1, *Filter and group*, note 3). The groups
+/// stand where their first rows would, so they move only as the list
+/// does; a new chat's row stays on top. As it groups, its rows glide to
+/// their groups and each group's name opens in over its first row, and the
+/// reverse as it stops (motion.md, *Lists*).
 class ChatList extends ConsumerWidget {
   const ChatList({
     super.key,
     required this.chats,
     this.project,
     this.selecting = true,
+    this.grouped = false,
   });
 
   final List<Chat> chats;
@@ -58,6 +69,9 @@ class ChatList extends ConsumerWidget {
 
   /// Whether the open chat's row is selected.
   final bool selecting;
+
+  /// Whether it splits by project.
+  final bool grouped;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,6 +94,20 @@ class ChatList extends ConsumerWidget {
                 final chat? => listedChatOf(chat, chats),
                 null => null,
               };
+    Widget rowOf(Chat chat) => ChatRow(
+      key: keyOf(chat),
+      chat: chat,
+      showsProject: project == null && !grouped,
+      selected: identical(chat, selected),
+      working: [
+        for (final member in membersOf(chat, chats))
+          if (member.atWork) member,
+      ],
+    );
+    // An archived chat waits at the list's foot instead ([ArchivedChats]).
+    final rows = listedChats(
+      workingFirst(chats),
+    ).where((chat) => !chat.archived);
     // Leaving the list brings your chat back, even with Ctrl held, which
     // holds a preview between its rows (L141).
     final list = GlideColumn(
@@ -89,26 +117,100 @@ class ChatList extends ConsumerWidget {
       children: [
         // A new chat's row opens at the top, where you made it, until its
         // chat comes and takes its place.
-        // An archived chat waits at the list's foot instead ([ArchivedChats]).
-        for (final chat in [
-          ?drafted,
-          ...listedChats(workingFirst(chats)).where((chat) => !chat.archived),
-        ])
-          ChatRow(
-            key: keyOf(chat),
-            chat: chat,
-            showsProject: project == null,
-            selected: identical(chat, selected),
-            working: [
-              for (final member in membersOf(chat, chats))
-                if (member.atWork) member,
-            ],
-          ),
+        if (drafted != null) rowOf(drafted),
+        if (grouped)
+          for (final group in byProject(rows)) ...[
+            if (group.first.project.isNotEmpty)
+              ProjectGroupName(
+                key: ValueKey((
+                  'group',
+                  group.first.projectId,
+                  group.first.project,
+                )),
+                chat: group.first,
+              ),
+            for (final chat in group) rowOf(chat),
+          ]
+        else
+          for (final chat in rows) rowOf(chat),
       ],
     );
     return MouseRegion(
       onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
       child: list,
+    );
+  }
+}
+
+/// [rows] split by project, in their order: each group where its first row
+/// stands, its rows in theirs. Those in no project yet go by their folder.
+List<List<Chat>> byProject(Iterable<Chat> rows) {
+  final groups = <Object?, List<Chat>>{};
+  for (final chat in rows) {
+    groups.putIfAbsent(chat.projectId ?? chat.project, () => []).add(chat);
+  }
+  return [...groups.values];
+}
+
+/// A group's name in the list split by project (app.css's `.lgrp`): the
+/// project's colour and its name, in the third ink, and in ink while the
+/// pointer rests on it. A tap opens the project in Projects, on its
+/// Overview, as its name in a chat's header does (design page 1, *Filter
+/// and group*, note 3).
+class ProjectGroupName extends HookConsumerWidget {
+  const ProjectGroupName({super.key, required this.chat});
+
+  /// Its first chat, whose project it names.
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    final project = chat.projectId;
+    return TouchTarget(
+      active: project != null,
+      child: MouseRegion(
+        cursor: project != null ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: project == null
+              ? null
+              : () => ref.read(railProvider.notifier).openProject(project),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              Sizes.of(context).rowPadding.left,
+              10,
+              Sizes.of(context).rowPadding.right,
+              3,
+            ),
+            child: Row(
+              spacing: 8,
+              children: [
+                ProjectDot(chat.palette),
+                Expanded(
+                  child: StateFade(
+                    on: hovered.value && project != null,
+                    builder: (context, t, _) => Text(
+                      chat.project,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Sizes.of(context).rowText,
+                        fontWeight: FontWeight.w600,
+                        color: Color.lerp(palette.ink3, palette.ink, t),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

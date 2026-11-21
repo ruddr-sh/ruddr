@@ -7,22 +7,28 @@ import 'touch_target.dart';
 /// A switch and its words, which a tap anywhere on turns (app.css's
 /// `input.ui.switch` in an `.opt-l`): the knob on the left on grey while
 /// off, on the right on the accent while on. Its knob slides across, and
-/// its ground fades, as a value that changes (motion.md).
+/// its ground fades, as a value that changes (motion.md). [wordsFirst],
+/// its words come first and it ends the room it's given, as Group by
+/// project in the list's filter (design page 1, *Filter and group*).
 class ToggleSwitch extends StatelessWidget {
   const ToggleSwitch({
     super.key,
     required this.on,
     required this.label,
     required this.onChanged,
+    this.wordsFirst = false,
   });
 
   final bool on;
 
-  /// Its words, after it.
+  /// Its words, after it, or before it [wordsFirst].
   final String label;
 
   /// Takes what it turns to.
   final ValueChanged<bool> onChanged;
+
+  /// Whether its words come first, it at the end of the room it's given.
+  final bool wordsFirst;
 
   /// Its track, and the knob on it (`input.ui.switch`).
   static const _width = 30.0;
@@ -33,6 +39,29 @@ class ToggleSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final track = AnimatedContainer(
+      duration: motion.short,
+      curve: Motion.curve,
+      width: _width,
+      height: _height,
+      padding: const EdgeInsets.all((_height - _knob) / 2),
+      alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: on ? palette.accent : palette.ink4,
+        borderRadius: BorderRadius.circular(_height / 2),
+      ),
+      child: Container(
+        width: _knob,
+        height: _knob,
+        decoration: BoxDecoration(color: palette.knob, shape: BoxShape.circle),
+      ),
+    );
+    final words = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
     return TouchTarget(
       child: Semantics(
         toggled: on,
@@ -45,38 +74,10 @@ class ToggleSwitch extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: () => onChanged(!on),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: motion.short,
-                  curve: Motion.curve,
-                  width: _width,
-                  height: _height,
-                  padding: const EdgeInsets.all((_height - _knob) / 2),
-                  alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                    color: on ? palette.accent : palette.ink4,
-                    borderRadius: BorderRadius.circular(_height / 2),
-                  ),
-                  child: Container(
-                    width: _knob,
-                    height: _knob,
-                    decoration: BoxDecoration(
-                      color: palette.knob,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+              mainAxisSize: wordsFirst ? MainAxisSize.max : MainAxisSize.min,
+              children: wordsFirst
+                  ? [Expanded(child: words), const SizedBox(width: 8), track]
+                  : [track, const SizedBox(width: 8), Flexible(child: words)],
             ),
           ),
         ),

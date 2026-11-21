@@ -130,6 +130,26 @@ class ProjectViews extends ConsumerWidget {
   }
 }
 
+/// A project's colour, the one its avatars are drawn in, as a dot
+/// (app.css's `.pdot`): before its name in the projects at the rail's foot,
+/// in the list's filter and over its group (design page 1, *Filter and
+/// group*).
+class ProjectDot extends StatelessWidget {
+  const ProjectDot(this.palette, {super.key});
+
+  final ProjectPalette palette;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(
+      color: AvatarPalettes.dotOf(palette),
+      shape: BoxShape.circle,
+    ),
+  );
+}
+
 /// A selected row's ground in the rail's Projects view: a list row's, the
 /// rail's raised hover, or the page's on the phone (app.css's `.prow.sel`,
 /// `.prj.sel` and `.phone .prj.sel`).
@@ -419,14 +439,7 @@ class ProjectRow extends HookConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: AvatarPalettes.dotOf(project.palette),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+                    ProjectDot(project.palette),
                     SizedBox(width: sizes.projectRowSpacing),
                     Expanded(
                       child: Row(

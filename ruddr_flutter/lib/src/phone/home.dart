@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../shell/chat_filter.dart';
 import '../shell/chat_list.dart';
 import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
@@ -15,6 +16,7 @@ import '../shell/needs_you.dart';
 import '../shell/chat_menu.dart';
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
+import '../shell/rail_choices.dart';
 import '../shell/rail_state.dart';
 import '../shell/whats_new.dart';
 import '../theme/motion.dart';
@@ -36,11 +38,11 @@ import 'machine_foot.dart';
 /// views, each opening as a screen, then its chats, with every project at
 /// its foot, under your thumb (the shell page's phone, notes 1 to 3). Going
 /// from one to the other moves as the rail's views do (motion.md, *Rail
-/// views*). Its app bar holds Chats and Projects and + for a new chat, in
-/// the open project in Projects, as the desktop's rail does, then ⋮ with
-/// What's new, the door to Changes (design page 13): the bell and the
-/// filter come with what backs them. After an update, What's new rises
-/// over it once.
+/// views*). Its app bar holds Chats and Projects, the list's filter
+/// ([ChatFilter]) and + for a new chat, in the open project in Projects, as
+/// the desktop's rail does, then ⋮ with What's new, the door to Changes
+/// (design page 13): the bell comes with what backs it. After an update,
+/// What's new rises over it once.
 class Home extends HookConsumerWidget {
   const Home({super.key});
 
@@ -61,6 +63,9 @@ class Home extends HookConsumerWidget {
           PhoneAppBar(
             title: const ViewLinks(),
             actions: [
+              // The filter, its sheet holding the projects' ticks and Group
+              // by project (the shell page's phone, note 3).
+              const ChatFilter(small: false),
               // +, its sheet holding New chat and Bring in… (design page
               // 17's phone).
               const PlusMenu(small: false),
@@ -98,6 +103,7 @@ class Home extends HookConsumerWidget {
                     pages: ref.watch(agentPagesProvider).value ?? const [],
                     projects: projects,
                     project: project,
+                    choices: ref.watch(railChoicesProvider),
                   ),
           ),
           // At its foot, the machine in Chats, and in Projects every
@@ -180,6 +186,7 @@ class _HomeList extends HookWidget {
     required this.pages,
     required this.projects,
     required this.project,
+    required this.choices,
   });
 
   final List<Chat> chats;
@@ -196,6 +203,9 @@ class _HomeList extends HookWidget {
   /// The project open in Projects, while it shows Projects and one is.
   final Project? project;
 
+  /// How the list shows in Chats.
+  final RailChoices choices;
+
   /// How far the list fades out at its foot, which is also the room it leaves
   /// under its last row, so that the row can rest clear of the fade.
   static const _fade = 28.0;
@@ -205,13 +215,12 @@ class _HomeList extends HookWidget {
     final motion = Motion.of(context);
     final palette = Palette.of(context);
     final project = this.project;
-    // The chats it lists: every one in Chats, the open project's in
-    // Projects.
-    final listed = [
-      for (final chat in chats)
-        if (!projects || (project != null && chat.projectId == project.id))
-          chat,
-    ];
+    final listed = listedIn(
+      chats,
+      projects: projects,
+      project: project,
+      choices: choices,
+    );
     final scroll = useViewsScroll(
       projects ? RailView.projects : RailView.chats,
     );
@@ -265,7 +274,11 @@ class _HomeList extends HookWidget {
                           ],
                         ),
                 ),
-                ChatList(chats: listed, project: project?.id),
+                ChatList(
+                  chats: listed,
+                  project: project?.id,
+                  grouped: !projects && choices.grouped,
+                ),
                 // The list ends in the archived, as the rail's does (A89a's
                 // answers); in Projects, the open project's (the owner,
                 // 2026-11-15, L143), folded again in each.
