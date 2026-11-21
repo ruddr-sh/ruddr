@@ -86,13 +86,18 @@ class StatusBar extends HookConsumerWidget {
     // The machine's figures, then past a line Pause all, which ends the
     // bar (shell.md, *The status bar*), the bar's room after it; the
     // Machine panel stands over the whole end, on the tile of the figure
-    // that opened it (machine.md, *Two panels*).
+    // that opened it (machine.md, *Two panels*). Open on another tile, a
+    // figure swaps it to its own and leaves it open; on its own, it closes
+    // it (L200).
+    final machineOpen = useRef(false);
     void Function() opens(MachineTile tile, VoidCallback toggle) => () {
+      final shown = machineOpen.value ? ref.read(machineTileProvider) : null;
       ref.read(machineTileProvider.notifier).pick(tile);
-      toggle();
+      if (shown == null || shown == tile) toggle();
     };
     final machineEnd = Popover(
       over: true,
+      onOpen: (open) => machineOpen.value = open,
       anchor: (context, toggle) => Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

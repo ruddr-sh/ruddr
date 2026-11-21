@@ -1960,7 +1960,7 @@ final agentNameProvider = Provider.family<String, ChatId>((ref, id) {
       .value
       ?.where((each) => each.id == id)
       .firstOrNull;
-  return chat == null ? 'its agent' : chat.memberName ?? chat.name;
+  return chat == null ? 'its agent' : chat.shownName;
 });
 
 /// Your latest answer in [view]'s thread, as its decision's options and

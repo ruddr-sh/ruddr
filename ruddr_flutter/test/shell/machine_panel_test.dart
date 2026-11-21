@@ -645,6 +645,178 @@ void main() {
     },
   );
 
+  group(
+    "Given This PC with WSL, Retry fix's agent alone holding 2 GB of its 80 GB, and Machine open on CPU's tile,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: ChatState.atRest,
+          machine: agentsHolding(retryFix: 2, search: null),
+        );
+      });
+
+      testWidgets('when you click RAM on the status bar, '
+          "then Machine stays open, on Memory's tile.", (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, barFigure(Glyphs.cpu));
+
+        await tester.tap(barFigure(Glyphs.ram));
+        await settle(tester);
+
+        expect(machinePanel, findsOneWidget);
+        expect(pickedTile(tester), 'Memory');
+      });
+
+      testWidgets('when you click RAM on the status bar and then RAM again, '
+          'then Machine closes.', (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, barFigure(Glyphs.cpu));
+
+        await tester.tap(barFigure(Glyphs.ram));
+        await settle(tester);
+        await tester.tap(barFigure(Glyphs.ram));
+        await settle(tester);
+
+        expect(machinePanel, findsNothing);
+      });
+
+      testWidgets('when you click RAM on the status bar, '
+          "then one frame later the panel's height is gliding.", (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, barFigure(Glyphs.cpu));
+
+        await tester.tap(barFigure(Glyphs.ram));
+        await tester.pump();
+
+        expect(moving(tester), isTrue);
+      });
+
+      testWidgets(
+        'when you click RAM on the status bar, '
+        "then halfway the panel's height lies between CPU's and Memory's taller one.",
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openMachinePanel(tester, barFigure(Glyphs.cpu));
+          final onCpu = tester.getRect(machinePanel).height;
+
+          await tester.tap(barFigure(Glyphs.ram));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final halfway = tester.getRect(machinePanel).height;
+          await settle(tester);
+          final onMemory = tester.getRect(machinePanel).height;
+
+          expect(halfway, inExclusiveRange(onCpu, onMemory));
+        },
+      );
+
+      testWidgets(
+        'when you click RAM on the status bar, '
+        "then halfway and once it settles the panel's foot stands where it stood on CPU.",
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openMachinePanel(tester, barFigure(Glyphs.cpu));
+          final onCpu = tester.getRect(machinePanel).bottom;
+
+          await tester.tap(barFigure(Glyphs.ram));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final halfway = tester.getRect(machinePanel).bottom;
+          await settle(tester);
+          final onMemory = tester.getRect(machinePanel).bottom;
+
+          expect(halfway, moreOrLessEquals(onCpu));
+          expect(onMemory, moreOrLessEquals(onCpu));
+        },
+      );
+
+      testWidgets(
+        'when you click RAM on the status bar, '
+        "then the panel's height settles at Memory's within motion.md's limit.",
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openMachinePanel(tester, barFigure(Glyphs.cpu));
+
+          await tester.tap(barFigure(Glyphs.ram));
+          await tester.pump();
+          final moved = await settle(tester);
+
+          expect(moved, lessThanOrEqualTo(motionLimit));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given reduced motion, This PC with WSL, Retry fix's agent alone holding 2 GB of its 80 GB, and Machine open on CPU's tile, "
+    'when you click RAM on the status bar, '
+    "then one frame takes the panel to Memory's height, and nothing moves.",
+    (tester) async {
+      setReducedMotion(tester);
+      await showDesktop(
+        tester,
+        FakeBackend(
+          chats: ChatState.atRest,
+          machine: agentsHolding(retryFix: 2, search: null),
+        ),
+      );
+      await openMachinePanel(tester, barFigure(Glyphs.cpu));
+      final onCpu = tester.getRect(machinePanel);
+
+      await tester.tap(barFigure(Glyphs.ram));
+      await tester.pump();
+      final first = tester.getRect(machinePanel);
+      final moves = moving(tester);
+      await tester.pump(motionLimit);
+
+      expect(first.height, isNot(onCpu.height));
+      expect(first, tester.getRect(machinePanel));
+      expect(moves, isFalse);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's CPU busy with Search's implementer, a member whose chat its first prompt titles Implement the empty state, "
+    'when you click CPU, '
+    "then where it's busy names its row implementer.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          chats: TeamState.chats,
+          machine: Machine(
+            cpu: 9,
+            os: 'Windows 11',
+            vm: 'WSL',
+            holders: [
+              MachineDrawn.agent(
+                TeamState.implementer.id,
+                memory: 1.2,
+                cpu: 5,
+                processes: 7,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await openMachinePanel(tester, barFigure(Glyphs.cpu));
+
+      expect(
+        machineWordsBetween(tester, "Where it's busy", 'REMAINING'),
+        contains('implementer'),
+      );
+      expect(
+        inMachinePanel(find.textContaining('Implement the empty state')),
+        findsNothing,
+      );
+    },
+  );
+
   group("Given This PC's disk measured five minutes before,", () {
     late FakeBackend backend;
 

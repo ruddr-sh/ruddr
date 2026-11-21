@@ -550,6 +550,10 @@ class Chat {
   /// numbered when taken (SPEC §20).
   final String? memberName;
 
+  /// Its name as people read it: a member's [memberName], else its [name]
+  /// (L200), never a member's first prompt, which titles its chat.
+  String get shownName => memberName ?? name;
+
   /// Its members, when it is a coordinator, the oldest first, ended ones
   /// too.
   final List<Member> members;

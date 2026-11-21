@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 
 import 'app.dart';
@@ -110,6 +111,16 @@ Future<void> openMachinePanel(WidgetTester tester, Finder finder) async {
   await tester.pump(motionLimit);
   await tester.pump();
 }
+
+/// [glyph]'s figure in the status bar itself, outside the Machine panel
+/// over it, whose tiles draw the same marks.
+Finder barFigure(GlyphData glyph) => find.byElementPredicate(
+  (element) =>
+      element.widget is Glyph &&
+      (element.widget as Glyph).data == glyph &&
+      element.findAncestorWidgetOfExactType<StatusBar>() != null &&
+      element.findAncestorWidgetOfExactType<MachinePanel>() == null,
+);
 
 /// Taps Home's foot, and lets the Machine panel's sheet it opens rise to
 /// its end.

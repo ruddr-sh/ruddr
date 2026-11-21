@@ -14,6 +14,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -102,13 +103,20 @@ class MachinePanel extends HookConsumerWidget {
       onPick: ref.read(machineTileProvider.notifier).pick,
     );
     // Keyed by its tile: a picked tile swaps it at once, a project it
-    // opened closing with it (motion.md, *Nothing else moves*).
-    final detail = _Detail(
-      key: ValueKey(tile),
-      tile: tile,
-      machine: machine,
-      disk: disk,
-      now: now,
+    // opened closing with it (motion.md, *Nothing else moves*), and the
+    // panel's height glides to the new one's, its foot staying where it
+    // stands (L200). What changes within a tile's own, a project opening
+    // or ‹ back, a row as a reading comes, glides as its own motion says.
+    final detail = GlideSize(
+      alignment: Alignment.topCenter,
+      glidesOn: tile,
+      child: _Detail(
+        key: ValueKey(tile),
+        tile: tile,
+        machine: machine,
+        disk: disk,
+        now: now,
+      ),
     );
     final remaining = _Section(
       name: 'Remaining',
@@ -727,7 +735,7 @@ class _Detail extends HookConsumerWidget {
             [agent],
             id: agent.chat,
             mark: _Face(chat),
-            name: chat.name,
+            name: chat.shownName,
             fact: processes([agent]),
             group: MachineGroup.work,
           ),
