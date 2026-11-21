@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -1192,6 +1193,66 @@ void main() {
         });
       },
     );
+    group(
+      'Given a working Claude chat whose record holds your message "Plan the parser." and its reply "Planned.", its newest page not built yet, and a call of yours working, begun just now,',
+      () {
+        final reads = Reads();
+        late ChatWorld world;
+        late CallTiming call;
+
+        setUpAll(() async {
+          world = await worldOf(reads);
+          await chatOf(
+            world,
+            [
+              claudePrompt(
+                'p1',
+                'Plan the parser.',
+                DateTime.utc(2026, 11, 20, 9),
+              ),
+              claudeReply(
+                'r1',
+                'Planned.',
+                DateTime.utc(2026, 11, 20, 9, 1),
+                tokens: 1000,
+              ),
+            ],
+            last: 'Planned.',
+            kind: AgentKind.claude,
+            state: 'working',
+          );
+          reads.count = 0;
+          call = CallTiming()..begin();
+          addTearDown(call.end);
+        });
+
+        group(
+          'when the warming starts while your call works, and your call ends after,',
+          () {
+            late int readWhileWorking;
+
+            setUpAll(() async {
+              world.warming.start();
+              await pumpEventQueue();
+              readWhileWorking = reads.count;
+              call.end();
+              await until(
+                () => reads.count > 0,
+                what: 'the warming to read the chat',
+              );
+            });
+
+            test(
+              'then the warming reads the chat\'s transcript only once your call ended.',
+              () {
+                expect((readWhileWorking, reads.count > 0), (0, true));
+              },
+            );
+          },
+        );
+      },
+    );
+
     group(
       'Given, on a clock at 12:00 on 20 November, a Claude chat whose agent ended, its record your message "Plan the parser." and its reply "Planned.", last written at 09:00, and the server stopped,',
       () {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
+import '../timing/call_timing.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
 
@@ -18,14 +19,13 @@ final class ChatWarming {
     required this.transcripts,
     Future<void> Function()? pace,
     void Function(String message)? log,
-  }) : _pace = pace ?? _yield,
+  }) : _pace = pace ?? spare,
        _log = log ?? ((_) {});
 
   final ChatList list;
   final TranscriptService transcripts;
 
-  /// What the warming waits for before each chat: a turn of the event
-  /// loop, so what the server was asked meanwhile goes first.
+  /// What the warming waits for before each chat: [spare] unless given.
   final Future<void> Function() _pace;
   final void Function(String message) _log;
 
@@ -43,7 +43,14 @@ final class ChatWarming {
   Future<void> get warmed => _warmed.future;
   final _warmed = Completer<void>();
 
-  static Future<void> _yield() => Future<void>.delayed(Duration.zero);
+  /// The server's spare time (S155): a turn of the event loop, then no
+  /// call working ([CallTiming.idle]), so what the server was asked
+  /// meanwhile goes first, and nothing the warming builds goes ahead of a
+  /// call.
+  static Future<void> spare() async {
+    await Future<void>.delayed(Duration.zero);
+    await CallTiming.idle;
+  }
 
   /// Whether chat [chatId] keeps its current turn (S151): every chat but
   /// an archived one.

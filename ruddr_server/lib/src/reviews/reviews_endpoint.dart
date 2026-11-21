@@ -15,10 +15,10 @@ class ReviewsEndpoint extends Endpoint {
   /// work on it (S130), every folder holding changes of its own, or brings
   /// back the one open. Returns its page. An
   /// agent's process is refused (§20, Only the app speaks for you).
-  Future<Page> open(Session session, int chatId) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.reviews.openForChat(chatId);
-  }
+  Future<Page> open(Session session, int chatId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.openForChat(chatId);
+      });
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
   /// or with none of the caller's work, on the caller's chat, and asks you
@@ -46,10 +46,9 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     List<String> changes,
     bool marked,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.reviews.mark(pageId, changes, marked: marked);
-  }
+  });
 
   /// Marks each change of the file at [path] in review [pageId], as [mark]
   /// does. An agent's process is refused.
@@ -58,10 +57,9 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String path,
     bool marked,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.reviews.markFile(pageId, path, marked: marked);
-  }
+  });
 
   /// Marks each change of review [pageId] that commit [sha] wrote lines
   /// in, as [mark] does. An agent's process is refused.
@@ -70,10 +68,9 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String sha,
     bool marked,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.reviews.markCommit(pageId, sha, marked: marked);
-  }
+  });
 
   /// Seen: review [pageId]'s head is the one you last looked at, so the
   /// commits since your review start after it.

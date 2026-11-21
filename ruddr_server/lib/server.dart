@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_client/local_server.dart';
+import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 
 import 'src/agents/agent_service.dart';
@@ -69,6 +70,9 @@ import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
 import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
+import 'src/timing/call_times.dart';
+import 'src/timing/call_timing.dart';
+import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 
@@ -99,10 +103,15 @@ Future<Serverpod> run(List<String> args) async {
     await stderr.flush();
     exit(1);
   }
+  // Every call's time, kept a day in the data folder (S155).
+  final callTimes = CallTimes(
+    folder: '${thisMachine.dataFolder}/call-times',
+    log: (message) => stderr.writeln('timing: $message'),
+  );
   final pod = Serverpod(
     args,
     Protocol(),
-    Endpoints(),
+    _TimedEndpoints(callTimes),
     serverDirectory: Directory(thisMachine.dataFolder),
     configOverride: (config) => switch (thisMachine.port) {
       final port? => config.copyWith(
@@ -127,14 +136,16 @@ Future<Serverpod> run(List<String> args) async {
     requiredFeatures: ServerHc.requiredFeatures,
     log: (message) => stderr.writeln('hc: $message'),
   );
-  Future<T> withSession<T>(Future<T> Function(Session) action) async {
-    final session = await pod.createSession(enableLogging: false);
-    try {
-      return await action(session);
-    } finally {
-      await session.close();
-    }
-  }
+  // Its time counts as the call's database time (S155).
+  Future<T> withSession<T>(Future<T> Function(Session) action) =>
+      CallTiming.timed(CallPart.database, () async {
+        final session = await pod.createSession(enableLogging: false);
+        try {
+          return await action(session);
+        } finally {
+          await session.close();
+        }
+      });
 
   final home = thisMachine.home;
   // Each tool by the full path the machine found it at (S137); git by its
@@ -290,7 +301,8 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
     worktrees: ReviewWorktrees(git: git),
-    landing: Landing(git: git),
+    // A land's commands at a low CPU weight (S155).
+    landing: Landing(git: git, lowered: await Landing.lowFound()),
     settings: TeamSettings(
       path: '${pod.serverDirectory.path}/team.yaml',
       log: (message) => stderr.writeln('units: $message'),
@@ -375,6 +387,8 @@ Future<Serverpod> run(List<String> args) async {
     'Provider accounts',
     accounts.close,
   );
+  // The calls' times that wait are written as the server stops (S155).
+  pod.experimental.shutdownTasks.addTask('Call times', callTimes.close);
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     loop: MachineService.defaultLoop(distro: wslDistro),
@@ -650,6 +664,9 @@ Future<Serverpod> run(List<String> args) async {
     ..chatName = ((chatId) => chatList.rowOf(chatId)?.name);
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
+  // Serverpod's own log tells each call of 100 ms or more, with where its
+  // time went (S155; timeCalls).
+  await pod.updateRuntimeSettings(_slowFrom100ms(pod.runtimeSettings));
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
   transcripts.start();
   approvals.start();
@@ -729,6 +746,25 @@ String _runModeOf(List<String> args, Map<String, String> environment) {
 /// Writes [port], the one the server serves on, in [folder]'s
 /// [portFileName], whole or not at all, for the agents' CLI and the app's
 /// local connection (S137; local_server.dart).
+/// The generated endpoints, each call timed (S155; [timeCalls]).
+final class _TimedEndpoints extends Endpoints {
+  _TimedEndpoints(this.times);
+
+  final CallTimes times;
+
+  @override
+  void initializeEndpoints(Server server) {
+    super.initializeEndpoints(server);
+    timeCalls(this, times);
+  }
+}
+
+/// [settings], a session slow from 100 ms (S155).
+serverpod.RuntimeSettings _slowFrom100ms(serverpod.RuntimeSettings settings) =>
+    settings.copyWith(
+      logSettings: settings.logSettings.copyWith(slowSessionDuration: 0.1),
+    );
+
 Future<void> _writePort(String folder, int port) async {
   final part = File('$folder/.$portFileName.part');
   try {

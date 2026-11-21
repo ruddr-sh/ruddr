@@ -14,13 +14,14 @@ class AgentsEndpoint extends Endpoint {
   /// with a session, resumes it in the new chat (§8.5). One with a first
   /// task, your first message, or its images (S72), refuses an agent's
   /// process (§20, Only the app speaks for you).
-  Future<AgentView> launch(Session session, LaunchRequest request) async {
-    if ((request.task?.trim().isNotEmpty ?? false) ||
-        (request.images?.isNotEmpty ?? false)) {
-      await RuddrServices.ownerVoice.check(session);
-    }
-    return RuddrServices.agents.launch(request);
-  }
+  Future<AgentView> launch(Session session, LaunchRequest request) =>
+      (request.task?.trim().isNotEmpty ?? false) ||
+          (request.images?.isNotEmpty ?? false)
+      ? RuddrServices.ownerVoice.speak(
+          session,
+          () => RuddrServices.agents.launch(request),
+        )
+      : RuddrServices.agents.launch(request);
 
   /// Brings [request]'s session in (§8.5), again as often as it's asked:
   /// into a new chat, or the chat that holds it, its agent there already
@@ -42,12 +43,11 @@ class AgentsEndpoint extends Endpoint {
   Future<BringInStart> bringInFound(
     Session session,
     LaunchRequest request,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return request.coordinatorChatId == null
         ? RuddrServices.agents.beginBringIn(request)
         : RuddrServices.team.bringInDropped(request);
-  }
+  });
 
   /// The sessions of [kind] in [folder] that no chat holds, newest first,
   /// at most 20, for `bring_in.dart --list` (§8.5).
@@ -65,20 +65,19 @@ class AgentsEndpoint extends Endpoint {
     String agentId,
     String text, {
     bool? interrupt,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.agents.send(
       agentId,
       text,
       interrupt: interrupt ?? false,
     );
-  }
+  });
 
   /// Presses the agent's stop key, as you: an agent's process is refused.
-  Future<void> interrupt(Session session, String agentId) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.agents.interrupt(agentId);
-  }
+  Future<void> interrupt(Session session, String agentId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.agents.interrupt(agentId);
+      });
 
   /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box
   /// (S57): answers your messages that came back, oldest first, joined with
@@ -121,10 +120,10 @@ class AgentsEndpoint extends Endpoint {
   /// Presses one key in the agent's terminal: a character, or `enter`,
   /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
   /// `ctrl+c`. As you: an agent's process is refused.
-  Future<void> keys(Session session, String agentId, String key) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.agents.keys(agentId, key);
-  }
+  Future<void> keys(Session session, String agentId, String key) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.agents.keys(agentId, key);
+      });
 
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>
@@ -210,19 +209,19 @@ class AgentsEndpoint extends Endpoint {
   /// from now. Answers once its row says when. Your voice: an agent's
   /// process is refused (§20, Only the app speaks for you); a chat with no
   /// interruption is refused as invalid.
-  Future<void> resumeInterrupted(Session session, int chatId) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.autoResume.resumeNow(chatId);
-  }
+  Future<void> resumeInterrupted(Session session, int chatId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.autoResume.resumeNow(chatId);
+      });
 
   /// Resume all now (S146; agents.md, One place for all of them): tries
   /// every interrupted agent now, those of one cause a minute apart, those
   /// past their 6 hours too. Answers their chats, in the order they're
   /// tried, once their rows say when. Your voice, as [resumeInterrupted].
-  Future<List<int>> resumeAllInterrupted(Session session) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.autoResume.resumeAll();
-  }
+  Future<List<int>> resumeAllInterrupted(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.autoResume.resumeAll();
+      });
 
   /// Each agent's models and efforts, for a chat's card (S85; picker.md,
   /// The lists): the server's settings' (config/models.yaml), each model
@@ -245,10 +244,9 @@ class AgentsEndpoint extends Endpoint {
     int chatId,
     String model,
     String effort,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.picks.pick(chatId, model: model, effort: effort);
-  }
+  });
 
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
   /// live and nothing waits, as [send]; else kept until it takes it, after
@@ -268,15 +266,14 @@ class AgentsEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     bool? keepsDraft,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.agents.sendToChat(
       chatId,
       text,
       images: images ?? const [],
       keepsDraft: keepsDraft ?? false,
     );
-  }
+  });
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
   /// has, before it is marked going in (§21).

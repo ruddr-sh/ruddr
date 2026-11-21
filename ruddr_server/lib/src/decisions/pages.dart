@@ -748,12 +748,16 @@ final class PageService {
               seenVersion: row.seenVersion,
               unread: _unreadIn(thread, row),
             );
-            if (cancelled) return;
-            controller.add(snapshot);
-            changes = _views.stream
-                .where((told) => told.pageId == pageId)
-                .map((told) => told.event)
-                .listen(controller.add, onDone: controller.close);
+            // In the order its watchers are told (S155): what a write
+            // before its snapshot tells is in the snapshot, never told it.
+            _decisions._inOrder.tell(() {
+              if (cancelled) return;
+              controller.add(snapshot);
+              changes = _views.stream
+                  .where((told) => told.pageId == pageId)
+                  .map((told) => told.event)
+                  .listen(controller.add, onDone: controller.close);
+            });
           });
         } on Object catch (error, stack) {
           controller.addError(error, stack);
@@ -1797,16 +1801,18 @@ final class PageService {
 
   /// Tells the chats' streams [line], of the chat that holds [row], or of
   /// chat [into] when given.
-  void _tellChat(Page row, ChatItem line, {int? into}) {
-    if (!_decisions._chatLines.isClosed) {
-      _decisions._chatLines.add((chatId: into ?? row.chatId, line: line));
-    }
-  }
+  void _tellChat(Page row, ChatItem line, {int? into}) =>
+      _decisions._inOrder.tell(() {
+        if (!_decisions._chatLines.isClosed) {
+          _decisions._chatLines.add((chatId: into ?? row.chatId, line: line));
+        }
+      });
 
-  /// Tells [get]'s streams of [row] [event].
-  void _tell(Page row, PageViewEvent event) {
+  /// Tells [get]'s streams of [row] [event], after your reply and in the
+  /// order the writes stored it (S155; ToldInOrder).
+  void _tell(Page row, PageViewEvent event) => _decisions._inOrder.tell(() {
     if (!_views.isClosed) _views.add((pageId: row.id!, event: event));
-  }
+  });
 
   /// [row]'s thread, its lines in order, each of your notes and writes as
   /// your last edit of it left it (S136); none before its first.
@@ -1854,7 +1860,11 @@ final class PageService {
       if (!waits) _decisions._noteCame(row.chatId);
     }
     // A review's groups and notes changed since read its thread (S115).
-    if (row.kind == PageKind.review) _decisions.reviews._threadMoved(row.id!);
+    if (row.kind == PageKind.review) {
+      _decisions._inOrder.tell(
+        () => _decisions.reviews._threadMoved(row.id!),
+      );
+    }
     return added;
   }
 

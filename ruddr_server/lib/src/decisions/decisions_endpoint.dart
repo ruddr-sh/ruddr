@@ -199,8 +199,7 @@ class DecisionsEndpoint extends Endpoint {
     String? address,
     int? pageVersion,
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.note(
       decisionId,
       version: version,
@@ -212,7 +211,7 @@ class DecisionsEndpoint extends Endpoint {
       pageVersion: pageVersion,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Your answer to decision [decisionId]: [options] of [version], the
   /// version you saw, with [note] or none, and its [images], kept as a
@@ -231,8 +230,7 @@ class DecisionsEndpoint extends Endpoint {
     String? note, {
     List<ChatImage>? images,
     bool? withNotes,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.answer(
       decisionId,
       version: version,
@@ -241,16 +239,16 @@ class DecisionsEndpoint extends Endpoint {
       images: images ?? const [],
       withNotes: withNotes ?? false,
     );
-  }
+  });
 
   /// Deletes your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S81), or
   /// your answer while it waits with them (S136). An agent's process is
   /// refused (§20, Only the app speaks for you).
-  Future<void> delete(Session session, int decisionId, String note) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.decisions.delete(decisionId, note);
-  }
+  Future<void> delete(Session session, int decisionId, String note) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.decisions.delete(decisionId, note);
+      });
 
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S136): its
@@ -263,15 +261,14 @@ class DecisionsEndpoint extends Endpoint {
     String note,
     String text, {
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.edit(
       decisionId,
       note,
       text: text,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've

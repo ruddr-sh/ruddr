@@ -27,6 +27,7 @@ import 'left_out.dart';
 import 'live_terminal.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
+import 'owner_voice.dart';
 import 'queue_pulls.dart' show claudeBox;
 import 'screen_keys.dart';
 
@@ -1282,7 +1283,10 @@ final class AgentService {
       // Only the time: any other write may have changed the row meanwhile.
       if (_chats[chatId] case final current?) {
         _chats[chatId] = current.copyWith(seenAt: at);
-        _announce(_chats[chatId]!);
+        // Told after your reply (S155).
+        await OwnerVoice.afterReply(() {
+          if (_chats[chatId] case final now?) _announce(now);
+        });
       }
     });
     final tracked = _seens[chatId] = marked.then<void>(

@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../generated/protocol.dart';
+import '../timing/call_timing.dart';
 import 'approval_lines.dart';
 import 'pending_approvals.dart';
 
@@ -240,11 +241,14 @@ final class ApprovalService {
       }
       // The call's answer may be ahead of the events: check it too.
       _check(waiter, after);
-      return await waiter.answer.timeout(
-        ackWait,
-        onTimeout: () => ApprovalAnswer(
-          outcome: ApprovalOutcome.answering,
-          allow: allow,
+      // Waiting for its hook's ack, the call works no more (S155).
+      return await CallTiming.waiting(
+        () => waiter.answer.timeout(
+          ackWait,
+          onTimeout: () => ApprovalAnswer(
+            outcome: ApprovalOutcome.answering,
+            allow: allow,
+          ),
         ),
       );
     } finally {

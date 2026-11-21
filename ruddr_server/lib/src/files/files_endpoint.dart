@@ -111,8 +111,7 @@ class FilesEndpoint extends Endpoint {
     String? topic,
     int? chatId,
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.files.note(
       projectId,
       worktree,
@@ -124,7 +123,7 @@ class FilesEndpoint extends Endpoint {
       chatId: chatId,
       images: images ?? const [],
     );
-  }
+  });
 
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.

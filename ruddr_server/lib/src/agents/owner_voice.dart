@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -5,6 +6,8 @@ import 'dart:typed_data';
 import 'package:serverpod/serverpod.dart' show Session;
 
 import '../generated/protocol.dart';
+import '../serial.dart';
+import '../timing/call_timing.dart';
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for
 /// you; D18): the calls that speak or answer for them, a message, keys, a
@@ -35,6 +38,24 @@ final class OwnerVoice {
   static const refusal =
       'that\'s the owner\'s voice: use `ruddr agent send chat:<n>`';
 
+  /// The one path of every call that writes in your voice (S155): refuses
+  /// it when an agent's process made it ([check]), then runs [write], whose
+  /// refusals all come before its reply, and replies once what it writes
+  /// is stored. What it hands on with [afterReply], what can't refuse it,
+  /// as summing a row again and telling its watchers, or following a main,
+  /// runs after that reply, after what earlier calls handed on, in order;
+  /// one that fails is logged.
+  Future<T> speak<T>(Session session, Future<T> Function() write) async {
+    await check(session);
+    final after = _After(_log);
+    try {
+      return await runZoned(write, zoneValues: {_After.key: after});
+    } finally {
+      // What it stored before a later failure is told too.
+      after.handOn();
+    }
+  }
+
   /// Refuses [session]'s call when an agent's process made it, its peer
   /// read once, for this call alone. A call with no connection, as a
   /// test's, is the app's.
@@ -43,10 +64,13 @@ final class OwnerVoice {
   Future<void> check(Session session) async {
     final info = session.request?.connectionInfo;
     if (info == null) return;
-    if (await fromAgent(
-      remote: info.remote.address.bytes,
-      remotePort: info.remote.port,
-      localPort: info.localPort,
+    if (await CallTiming.timed(
+      CallPart.voice,
+      () => fromAgent(
+        remote: info.remote.address.bytes,
+        remotePort: info.remote.port,
+        localPort: info.localPort,
+      ),
     )) {
       _log('refused a call that speaks for the owner from an agent\'s process');
       throw AgentException(kind: AgentErrorKind.unauthorized, message: refusal);
@@ -77,6 +101,29 @@ final class OwnerVoice {
     }
   }
 
+  /// Runs [job] after the reply of the call in your voice running now
+  /// (S155; [speak]), in the turn of [serial] when given, as a service's
+  /// lock; outside one, as for an agent's call, it runs now, and is done
+  /// when the returned future is, in the turn the caller holds already.
+  /// So does a job of work the call started that goes on after its reply,
+  /// as a review following its branch: its reply went already.
+  static Future<void> afterReply(
+    FutureOr<void> Function() job, {
+    Serial? serial,
+  }) {
+    final after = Zone.current[_After.key] as _After?;
+    if (after == null || after.handed) return Future.sync(job);
+    after.jobs.add(serial == null ? job : () => serial.run(() async => job()));
+    return Future.value();
+  }
+
+  /// The reply of the call in your voice running now, while it hasn't
+  /// gone ([speak]); null outside one, and once it has.
+  static Future<void>? get _replying {
+    final after = Zone.current[_After.key] as _After?;
+    return after == null || after.handed ? null : after.replied;
+  }
+
   static bool _isLoopback(Uint8List bytes) {
     final List<int> v4;
     if (bytes.length == 4) {
@@ -90,6 +137,90 @@ final class OwnerVoice {
       return InternetAddress.fromRawAddress(bytes).isLoopback;
     }
     return v4[0] == 127;
+  }
+}
+
+/// What a call in your voice hands on to run after its reply (S155).
+final class _After {
+  _After(this._log);
+
+  static const key = #ruddr.afterReply;
+
+  /// What the calls handed on, one after another, in the order they came.
+  static final _queue = Serial();
+
+  final void Function(String message) _log;
+  final jobs = <FutureOr<void> Function()>[];
+
+  /// Whether its call has replied: what its zone hands on from then, as
+  /// work it started that goes on, runs at once.
+  var handed = false;
+
+  final _replied = Completer<void>();
+
+  /// Done once its call's reply has gone.
+  Future<void> get replied => _replied.future;
+
+  /// Starts what was handed on once the reply has gone: on the event
+  /// loop's next turn, outside the call's zone.
+  void handOn() {
+    handed = true;
+    final due = [...jobs];
+    jobs.clear();
+    Zone.root.run(() {
+      Timer.run(() {
+        _replied.complete();
+        for (final job in due) {
+          unawaited(
+            _queue.run(() async {
+              try {
+                await job();
+              } on Object catch (error, stack) {
+                _log('could not finish after a reply: $error\n$stack');
+              }
+            }),
+          );
+        }
+      });
+    });
+  }
+}
+
+/// What a service tells its watchers of its writes (S155), in the order
+/// they were stored: a write in your voice tells once its call has replied
+/// ([OwnerVoice.speak]); any other at once, unless what a write before it
+/// tells still waits, and then after that. A watcher joining, its snapshot
+/// read in the writes' turn, joins in the same order: it's told each write
+/// its snapshot doesn't hold, and none it does.
+final class ToldInOrder {
+  ToldInOrder({void Function(String message)? log}) : _log = log ?? ((_) {});
+
+  final void Function(String message) _log;
+  Future<void> _last = Future.value();
+  var _waiting = 0;
+
+  /// Runs [tell] in its place in the order: now, or once what's before it
+  /// was told and, in your voice, once its call has replied. One that
+  /// fails later is logged.
+  void tell(void Function() tell) {
+    final replied = OwnerVoice._replying;
+    if (replied == null && _waiting == 0) {
+      tell();
+      return;
+    }
+    _waiting++;
+    final before = _last;
+    _last = Zone.root.run(() async {
+      try {
+        await before;
+        await replied;
+        tell();
+      } on Object catch (error, stack) {
+        _log('could not tell the watchers: $error\n$stack');
+      } finally {
+        _waiting--;
+      }
+    });
   }
 }
 

@@ -15,6 +15,7 @@ import 'review_worktrees.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
 import 'unit_files.dart';
+import '../serial.dart';
 
 /// A step written with a unit's row: its kind, who took it, its text, its
 /// patch's sha256, and a done's base and the units it was checked over
@@ -184,7 +185,7 @@ final class Units implements OwedLines, TeamUnits {
 
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
-  var _writing = Future<void>.value();
+  final _writes = Serial();
   var _closed = false;
 
   /// The units a land under way takes, by their rows' ids, and the lands
@@ -299,7 +300,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     _gathers.clear();
     _stallTimer?.cancel();
-    await _writing;
+    await _writes.idle;
     await _owed.close();
     await _unitChanges.close();
   }
@@ -2800,11 +2801,7 @@ final class Units implements OwedLines, TeamUnits {
     });
   }
 
-  Future<T> _locked<T>(Future<T> Function() write) {
-    final done = _writing.then((_) => write());
-    _writing = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
+  Future<T> _locked<T>(Future<T> Function() write) => _writes.run(write);
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);

@@ -31,10 +31,10 @@ class ChatsEndpoint extends Endpoint {
   /// calls off one waiting. Answers once the role waits on its row. An
   /// agent's process is refused (§20, Only the app speaks for you): a
   /// role's instructions are words its agent follows.
-  Future<void> setRole(Session session, int chatId, String? role) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.agents.setRole(chatId, role);
-  }
+  Future<void> setRole(Session session, int chatId, String? role) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.agents.setRole(chatId, role);
+      });
 
   /// Delete (S101; agents.md, A chat's menu, Delete): Ruddr forgets chat
   /// [chatId], any chat, archived or not, and a coordinator's members with
@@ -43,19 +43,19 @@ class ChatsEndpoint extends Endpoint {
   /// its agent ends, its session never deleted: Claude's or Codex's still,
   /// which Bring in can find again. Answers once it's forgotten. An agent's
   /// process is refused (§20, Only the app speaks for you).
-  Future<void> delete(Session session, int chatId) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.deletes.delete(chatId);
-  }
+  Future<void> delete(Session session, int chatId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.deletes.delete(chatId);
+      });
 
   /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
   /// it stops showing it: its row's seenAt takes the server's clock, kept
   /// across restarts, on every device. An agent's process is refused (§20,
   /// Only the app speaks for you).
-  Future<void> seen(Session session, int chatId) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.agents.seen(chatId);
-  }
+  Future<void> seen(Session session, int chatId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.agents.seen(chatId);
+      });
 
   /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has
   /// ended and nothing waits, at once when that is so already. Its line

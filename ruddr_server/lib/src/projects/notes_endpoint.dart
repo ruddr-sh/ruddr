@@ -46,10 +46,9 @@ class NotesEndpoint extends Endpoint {
     String noteId,
     String title,
     String body,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.projects.postIssue(noteId, title, body);
-  }
+  });
 
   /// The bytes of note [noteId]'s image [imageId], as its `images` names
   /// it (L114): from the note's own folder, since a note has no chat for

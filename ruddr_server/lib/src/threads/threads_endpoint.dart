@@ -34,8 +34,7 @@ class ThreadsEndpoint extends Endpoint {
     String? topic,
     String? fromItem,
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.begin(
       chatId,
       text,
@@ -43,7 +42,7 @@ class ThreadsEndpoint extends Endpoint {
       fromItem: fromItem,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Your [text] and its [images] in thread [threadId], sent to its agent
   /// tagged with it, the chat's draft kept; a resolved thread opens again.
@@ -53,29 +52,28 @@ class ThreadsEndpoint extends Endpoint {
     int threadId,
     String text, {
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.write(
       threadId,
       text,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Resolves thread [threadId]. Returns it. An agent's process is refused
   /// (§20).
-  Future<ChatThread> resolve(Session session, int threadId) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.threads.resolve(threadId);
-  }
+  Future<ChatThread> resolve(Session session, int threadId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.threads.resolve(threadId);
+      });
 
   /// Your read of thread [threadId], once the app showed it whole: its
   /// agent's messages up to its latest are no longer unread. Returns it.
   /// An agent's process is refused (§20).
-  Future<ChatThread> read(Session session, int threadId) async {
-    await RuddrServices.ownerVoice.check(session);
-    return RuddrServices.threads.read(threadId);
-  }
+  Future<ChatThread> read(Session session, int threadId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.threads.read(threadId);
+      });
 
   /// Your [title] for thread [threadId]; blank, its first message's first
   /// words again (L165). Its watchers are told; its number, which its tag
@@ -85,10 +83,9 @@ class ThreadsEndpoint extends Endpoint {
     Session session,
     int threadId,
     String title,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.retitle(threadId, title);
-  }
+  });
 
   /// `ruddr thread open`: starts a thread on [topic] in the caller's chat,
   /// its first message [markdown]. Returns the CLI's line, as

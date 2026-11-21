@@ -10,6 +10,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import 'repositories.dart';
+import '../serial.dart';
 
 /// A project as it's made (S126; [ProjectService.made]), and what a
 /// clone's remotes name when it's a clone of the project's repository
@@ -145,7 +146,7 @@ final class ProjectService {
   Future<void> _finding = Future.value();
 
   /// The writes of notes, one at a time, in the order they came.
-  Future<void> _writing = Future.value();
+  final _writes = Serial();
 
   /// Whether the projects kept were read: every call waits for it, so one
   /// that comes as the server starts never finds a project missing.
@@ -1105,11 +1106,7 @@ final class ProjectService {
             t.deletedAt.equals(null),
       );
 
-  Future<T> _write<T>(Future<T> Function() write) {
-    final done = _writing.then((_) => write());
-    _writing = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
+  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
 
   Project _project(int projectId) =>
       _projects.where((p) => p.id == projectId).firstOrNull ??

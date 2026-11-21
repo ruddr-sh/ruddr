@@ -63,10 +63,9 @@ class PagesEndpoint extends Endpoint {
     Session session,
     int pageId,
     String note,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.resolveYours(pageId, note);
-  }
+  });
 
   /// Every page's pointer row, then each change.
   Stream<PageEvent> watch(Session session) => RuddrServices.pages.watch();
@@ -122,8 +121,7 @@ class PagesEndpoint extends Endpoint {
     String? address,
     String text, {
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.note(
       pageId,
       version: version,
@@ -133,7 +131,7 @@ class PagesEndpoint extends Endpoint {
       text: text,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Your [text] in [note]'s thread on page [pageId], with its [images]
   /// (S84), as [note] takes them. Returns its entry. An agent's process is
@@ -144,40 +142,39 @@ class PagesEndpoint extends Endpoint {
     String note,
     String text, {
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.write(
       pageId,
       note,
       text,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Sets how your notes on page [pageId] and its questions reach its
   /// agent (S81): [notes] together keeps them until [sendNotes]; at once
   /// sends what waits. An agent's process is refused (§20, Only the app
   /// speaks for you).
-  Future<void> setNotes(Session session, int pageId, PageNotes notes) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.pages.setNotes(pageId, notes);
-  }
+  Future<void> setNotes(Session session, int pageId, PageNotes notes) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.pages.setNotes(pageId, notes);
+      });
 
   /// Send notes (S81): what waits of your notes on page [pageId] and its
   /// questions reaches its agent, in one watch line. An agent's process is
   /// refused (§20, Only the app speaks for you).
-  Future<void> sendNotes(Session session, int pageId) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.pages.sendNotes(pageId);
-  }
+  Future<void> sendNotes(Session session, int pageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.pages.sendNotes(pageId);
+      });
 
   /// Deletes [note], a note or a write of yours on page [pageId], as `n3`,
   /// while it waits to be sent (S81); a note's writes go with it. An
   /// agent's process is refused (§20, Only the app speaks for you).
-  Future<void> delete(Session session, int pageId, String note) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.pages.delete(pageId, note);
-  }
+  Future<void> delete(Session session, int pageId, String note) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.pages.delete(pageId, note);
+      });
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
   /// while it waits to be sent (S136): its words [text] and its [images]
@@ -189,15 +186,14 @@ class PagesEndpoint extends Endpoint {
     String note,
     String text, {
     List<ChatImage>? images,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.edit(
       pageId,
       note,
       text,
       images: images ?? const [],
     );
-  }
+  });
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at, keeps the newest you have, never

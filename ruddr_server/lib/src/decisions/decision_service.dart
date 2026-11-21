@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:serverpod/serverpod.dart' show Column;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../agents/owner_voice.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
@@ -30,6 +31,8 @@ import 'code_lines.dart';
 import 'decision_markdown.dart';
 import 'ref_follow.dart';
 import 'thread_file.dart';
+import '../serial.dart';
+import '../timing/call_timing.dart';
 
 part 'pages.dart';
 part 'reviews.dart';
@@ -212,6 +215,10 @@ final class DecisionService {
     sync: true,
   );
 
+  /// The order the decisions' and the pages' watchers are told in, and
+  /// join in (S155): after your reply, as the writes stored it.
+  late final _inOrder = ToldInOrder(log: _log);
+
   /// Each chat's watch calls held now.
   final _watchCalls = <int, int>{};
 
@@ -265,7 +272,7 @@ final class DecisionService {
   final _linesOwed = <StreamSubscription<int>>[];
 
   /// The writes, one at a time, in the order the server took them.
-  Future<void> _writing = Future.value();
+  final _writes = Serial();
 
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
@@ -661,11 +668,7 @@ final class DecisionService {
 
   /// Runs [write] after the writes before it, in the order the server
   /// took them.
-  Future<T> _write<T>(Future<T> Function() write) {
-    final written = _writing.then((_) => write());
-    _writing = written.then<void>((_) {}, onError: (Object _) {});
-    return written;
-  }
+  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
 
   /// Writes [draft]'s folder with [markdown] as its v1.md, its code
   /// references' [lines] before it, and the page's note [copied] as its
@@ -751,14 +754,15 @@ final class DecisionService {
 
   /// Writes [text] to [path] whole, through a part file beside it, once:
   /// a version already there is never changed.
-  static Future<void> _writeOnce(String path, String text) async {
-    if (await File(path).exists()) {
-      throw StateError('$path is written already');
-    }
-    final part = File('$path.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(path);
-  }
+  static Future<void> _writeOnce(String path, String text) =>
+      CallTiming.timed(CallPart.files, () async {
+        if (await File(path).exists()) {
+          throw StateError('$path is written already');
+        }
+        final part = File('$path.part');
+        await part.writeAsString(text, flush: true);
+        await part.rename(path);
+      });
 
   /// Writes the [lines] of version [version]'s code references, as
   /// `v<N>.code.json` in [folder], whole, before its `v<N>.md`: one a
@@ -1235,7 +1239,10 @@ final class DecisionService {
             return given;
           });
           if (given.isNotEmpty || expired.isCompleted) return given;
-          await Future.any([arrived.future, expired.future]);
+          // Waiting for your note, its call works no more (S155).
+          await CallTiming.waiting(
+            () => Future.any([arrived.future, expired.future]),
+          );
           if (!arrived.isCompleted) return '';
         } finally {
           await waiting?.cancel();
@@ -1320,11 +1327,11 @@ final class DecisionService {
 
   /// One of your notes on chat [chatId]'s decisions or pages came: its
   /// watch gives it, else it's typed in.
-  void _noteCame(int chatId) {
+  void _noteCame(int chatId) => _inOrder.tell(() {
     if (!_noted.isClosed) _noted.add(chatId);
     // With no watch waiting for it, typed in.
     unawaited(_typeOwed(chatId));
-  }
+  });
 
   /// Done once no notes go into chat [chatId]'s agent typed, hc's answer
   /// kept.
@@ -1645,12 +1652,16 @@ final class DecisionService {
               ],
               seenVersion: row.seenVersion,
             );
-            if (cancelled) return;
-            controller.add(snapshot);
-            changes = _views.stream
-                .where((told) => told.decisionId == decisionId)
-                .map((told) => told.event)
-                .listen(controller.add, onDone: controller.close);
+            // In the order its watchers are told (S155): what a write
+            // before its snapshot tells is in the snapshot, never told it.
+            _inOrder.tell(() {
+              if (cancelled) return;
+              controller.add(snapshot);
+              changes = _views.stream
+                  .where((told) => told.decisionId == decisionId)
+                  .map((told) => told.event)
+                  .listen(controller.add, onDone: controller.close);
+            });
           });
         } on Object catch (error, stack) {
           controller.addError(error, stack);
@@ -1808,7 +1819,7 @@ final class DecisionService {
         },
         'text': words,
       });
-      await _toldIfMoved(row);
+      await _toldAfter(row.id!, ifMoved: true);
       return added;
     });
   }
@@ -1909,7 +1920,7 @@ final class DecisionService {
       if (!_serverChecksAnswered.isClosed) _serverChecksAnswered.add(row.id!);
       return added;
     }
-    await _told(_rows[row.id]!);
+    await _toldAfter(row.id!);
     return added;
   });
 
@@ -1942,7 +1953,7 @@ final class DecisionService {
       );
     }
     await _takeBack(row, yours);
-    await _toldIfMoved(row);
+    await _toldAfter(row.id!, ifMoved: true);
   });
 
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
@@ -2545,9 +2556,9 @@ final class DecisionService {
   }
 
   /// Tells [get]'s streams of [row] [event].
-  void _tell(Decision row, DecisionViewEvent event) {
+  void _tell(Decision row, DecisionViewEvent event) => _inOrder.tell(() {
     if (!_views.isClosed) _views.add((decisionId: row.id!, event: event));
-  }
+  });
 
   /// Tells [get]'s streams of [row] its captures' names now.
   Future<void> _tellCaptures(Decision row) async => _tell(
@@ -2567,6 +2578,23 @@ final class DecisionService {
       (session) => Decision.db.updateRow(session, row, columns: columns),
     ),
   );
+
+  /// Keeps row [id] with what its folder holds now, and tells the
+  /// watchers of it ([_told]), or, [ifMoved], only when that moved it
+  /// ([_toldIfMoved]): after your reply, in the writes' turn, when the
+  /// write is yours (S155; OwnerVoice.afterReply), else now; either way
+  /// from the row as it is then, which a later write may have kept since,
+  /// as an agent's patch.
+  Future<void> _toldAfter(int id, {bool ifMoved = false}) =>
+      OwnerVoice.afterReply(() async {
+        final row = _rows[id];
+        if (row == null) return;
+        if (ifMoved) {
+          await _toldIfMoved(row);
+        } else {
+          await _told(row);
+        }
+      }, serial: _writes);
 
   /// Keeps [row] with what its folder holds now ([_summed]), and tells the
   /// watchers of it.
@@ -2840,9 +2868,7 @@ final class DecisionService {
       _took('decision:${row.id}:${added.id}');
       _lastNoted[row.id!] = _numberOf(added.id);
       if (waits) return added;
-      if (!_noted.isClosed) _noted.add(row.chatId);
-      // With no watch waiting for it, typed in.
-      unawaited(_typeOwed(row.chatId));
+      _noteCame(row.chatId);
     }
     return added;
   }
@@ -2891,11 +2917,11 @@ final class DecisionService {
   }
 
   /// Tells [chatLines] [line], of [row]'s chat.
-  void _tellChat(Decision row, ChatItem line) {
+  void _tellChat(Decision row, ChatItem line) => _inOrder.tell(() {
     if (!_chatLines.isClosed) {
       _chatLines.add((chatId: row.chatId, line: line));
     }
-  }
+  });
 
   /// A line of a thread, as the app gets it.
   static DecisionEntry _entryOf(Map<String, Object?> line) => DecisionEntry(
@@ -3178,7 +3204,10 @@ final class DecisionService {
     if (version < 1 || version > row.latestVersion) {
       throw _notFound('${_idOf(row)} has no v$version');
     }
-    return File('$directory/${row.folder}/v$version.md').readAsString();
+    return CallTiming.timed(
+      CallPart.files,
+      () => File('$directory/${row.folder}/v$version.md').readAsString(),
+    );
   }
 
   /// [row]'s version [version], in blocks.

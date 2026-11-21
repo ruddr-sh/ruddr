@@ -11,6 +11,7 @@ import '../transcripts/adapter.dart' show oneLine;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
 import '../transcripts/transcript_service.dart';
+import '../serial.dart';
 
 /// The place Files' note on lines is on (S132): its worktree, by its full
 /// path, its file from there, its first and last line, from 1, and their
@@ -95,7 +96,7 @@ final class ThreadService implements ThreadIndex {
   final _gone = StreamController<Set<String>>.broadcast(sync: true);
   final _read = Completer<void>();
   StreamSubscription<({int chatId, TailEvent event})>? _tail;
-  var _writing = Future<void>.value();
+  final _writes = Serial();
 
   /// Reads the threads and their spans, then follows the chats' tails.
   /// Call it after the chats load and before the rail's rows start: a
@@ -154,11 +155,11 @@ final class ThreadService implements ThreadIndex {
 
   /// Completes once what the threads were told so far is kept: the tails'
   /// spans and their agent's words, and the calls under way.
-  Future<void> get written => _writing;
+  Future<void> get written => _writes.idle;
 
   Future<void> close() async {
     await _tail?.cancel();
-    await _writing;
+    await _writes.idle;
     await _changes.close();
     await _chatLines.close();
     await _gone.close();
@@ -991,11 +992,7 @@ final class ThreadService implements ThreadIndex {
   }
 
   /// Runs [write] after the writes before it, one at a time.
-  Future<T> _write<T>(Future<T> Function() write) {
-    final written = _writing.then((_) => write());
-    _writing = written.then<void>((_) {}, onError: (Object _) {});
-    return written;
-  }
+  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
 
   /// [write] in its turn, its failure logged.
   void _inTurn(Future<void> Function() write) {

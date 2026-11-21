@@ -68,10 +68,10 @@ class ChatEndpoint extends Endpoint {
   /// Removes the link to [url] from the chat's Pages (S103), on every
   /// device, until it goes by in the chat again. An agent's process is
   /// refused (§20, Only the app speaks for you).
-  Future<void> removeLink(Session session, int chatId, String url) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.agents.removeLink(chatId, url);
-  }
+  Future<void> removeLink(Session session, int chatId, String url) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.agents.removeLink(chatId, url);
+      });
 
   /// `resync` first, then live items, status and turns.
   Stream<ChatEvent> watch(Session session, int chatId) async* {

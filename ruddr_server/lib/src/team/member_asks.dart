@@ -3,6 +3,7 @@ import 'dart:async';
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 
 /// One of a member's items as the calls see it (S51's key): an Allow?, by
 /// its id, or a stop, by its episode, with what its line says it asks.
@@ -51,7 +52,7 @@ final class MemberAsks implements OwedLines {
 
   final _owed = StreamController<int>.broadcast(sync: true);
   final _changes = StreamController<int>.broadcast(sync: true);
-  var _writing = Future<void>.value();
+  final _writes = Serial();
 
   /// The coordinators' chats owed a new line, as it comes: their watch
   /// gives it, else it's typed in.
@@ -70,7 +71,7 @@ final class MemberAsks implements OwedLines {
   }
 
   Future<void> close() async {
-    await _writing;
+    await _writes.idle;
     await _owed.close();
     await _changes.close();
   }
@@ -253,11 +254,7 @@ final class MemberAsks implements OwedLines {
   }
 
   /// Runs [write] after the writes before it.
-  Future<T> _locked<T>(Future<T> Function() write) {
-    final done = _writing.then((_) => write());
-    _writing = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
+  Future<T> _locked<T>(Future<T> Function() write) => _writes.run(write);
 
   static String _keyOf(CallType type, String item) => '${type.name} $item';
 }

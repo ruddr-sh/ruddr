@@ -34,10 +34,9 @@ class ProjectsEndpoint extends Endpoint {
     String folder,
     String name, {
     String? color,
-  }) async {
-    await RuddrServices.ownerVoice.check(session);
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.projects.make(folder, name: name, color: color);
-  }
+  });
 
   /// Gives project [projectId] [color], `#rrggbb`, every avatar of its
   /// agents redrawn in it, and answers it as it is now. An agent's process
@@ -46,10 +45,9 @@ class ProjectsEndpoint extends Endpoint {
     Session session,
     int projectId,
     String color,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.projects.setColor(projectId, color);
-  }
+  });
 
   /// Renames project [projectId] to [name], its folder's new name in the
   /// same parent, its agents pausing while it moves and resuming there as
@@ -62,10 +60,9 @@ class ProjectsEndpoint extends Endpoint {
     Session session,
     int projectId,
     String name,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.renames.rename(projectId, name);
-  }
+  });
 
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.

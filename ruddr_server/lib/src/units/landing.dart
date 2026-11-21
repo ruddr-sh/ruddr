@@ -22,9 +22,46 @@ typedef LandRun = ({int exit, String tail});
 /// its branch's tip, the commit, the branch moved only from the tip it
 /// checked, the index of the tree that has the branch taking the commit's
 /// files, the push, and a command run through a login shell, as agents
-/// launch, its output kept to a log.
+/// launch, its output kept to a log, at a low CPU weight ([lowered]).
 final class Landing {
-  Landing({this.git = 'git', this.environment});
+  Landing({this.git = 'git', this.environment, this.lowered = const []});
+
+  /// What each command runs under, so the server and your devices go first
+  /// (S155; [lowFound]): none by default.
+  final List<String> lowered;
+
+  /// A scope of the user's systemd with a CPU weight of 20, as the tests'
+  /// guard runs its own in.
+  static const inScope = [
+    'systemd-run',
+    '--user',
+    '--scope',
+    '--quiet',
+    '-p',
+    'CPUWeight=20',
+    '--',
+  ];
+
+  /// `nice`'s 10, where systemd's user manager doesn't run, as on a Mac.
+  static const niced = ['nice', '-n', '10'];
+
+  /// What this machine runs a land's commands under (S155), found once as
+  /// the server starts: [inScope] where the user's systemd starts a scope,
+  /// else [niced], else none.
+  static Future<List<String>> lowFound() async {
+    for (final (lowered, probe) in [
+      (inScope, ['systemd-run', '--user', '--scope', '--quiet', 'true']),
+      (niced, [...niced, 'true']),
+    ]) {
+      try {
+        final ran = await Process.run(probe.first, probe.skip(1).toList());
+        if (ran.exitCode == 0) return lowered;
+      } on ProcessException {
+        continue;
+      }
+    }
+    return const [];
+  }
 
   /// The git to run.
   final String git;
@@ -198,10 +235,12 @@ final class Landing {
     List<String> args, {
     String? log,
   }) async {
-    final [program, flags, ...] = LaunchRecipe.loginShell;
+    final [shell, flags, ...] = LaunchRecipe.loginShell;
+    final [program, ...lowering] = [...lowered, shell];
     final process = await Process.start(
       program,
       [
+        ...lowering,
         flags,
         "printf '%s\\n' '$_starts'; printf '%s\\n' '$_starts' >&2; "
             r'exec "$0" "$@"',

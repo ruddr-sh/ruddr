@@ -136,10 +136,9 @@ class StateEndpoint extends Endpoint {
     int chatId,
     String block,
     String text,
-  ) async {
-    await RuddrServices.ownerVoice.check(session);
+  ) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.state.ask(chatId, block, text);
-  }
+  });
 
   /// Chat [chatId]'s state: a snapshot of its items, each with what
   /// changed on it since you read it, and of when you last read it whole,

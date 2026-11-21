@@ -10,6 +10,7 @@ import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
 import '../team/team_service.dart';
+import '../serial.dart';
 import '../transcripts/adapter.dart' show typedNote;
 
 /// The chats' state (quiet.md, The state; design page 8, What the agent
@@ -179,7 +180,7 @@ final class StateService {
   final _toldWaits = <int, StateWait?>{};
 
   /// The writes, one at a time, in the order the server took them.
-  Future<void> _writing = Future.value();
+  final _writes = Serial();
 
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
@@ -1602,11 +1603,7 @@ final class StateService {
 
   /// Runs [write] after the writes before it, in the order the server
   /// took them.
-  Future<T> _write<T>(Future<T> Function() write) {
-    final written = _writing.then((_) => write());
-    _writing = written.then<void>((_) {}, onError: (Object _) {});
-    return written;
-  }
+  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
 
   /// Writes block [block]'s next version, [markdown] as sent, in [row]'s
   /// folder, or a new one of [caller]'s chat for no [row], as [item] has

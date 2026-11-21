@@ -35,8 +35,8 @@ class MachineEndpoint extends Endpoint {
   /// Throws [AgentException] `unauthorized` for an agent's process,
   /// `invalid` when the account holds no reset or has no window to reset,
   /// so none was used, and `unavailable` when Codex's app server fails.
-  Future<void> resetCodex(Session session) async {
-    await RuddrServices.ownerVoice.check(session);
-    await RuddrServices.machine.resetCodex();
-  }
+  Future<void> resetCodex(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.machine.resetCodex();
+      });
 }
