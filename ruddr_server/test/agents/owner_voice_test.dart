@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:ruddr_server/src/agents/owner_voice.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+
 /// A process of its own, with only [environment], holding a connection to
 /// [port] on loopback: bash's `/dev/tcp`, waiting on it. Returns the end the
 /// listener [server] accepted; the process stops after the test.
@@ -25,7 +27,7 @@ Future<Socket> heldBy(ServerSocket server, Map<String, String> environment) {
       return process.exitCode;
     });
   }());
-  return accepted.timeout(const Duration(seconds: 10));
+  return accepted.timeout(hangAfter);
 }
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

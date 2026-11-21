@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+
 void main() {
   group(
     'Given the real permission hook in a folder with spaces and quotes and hc replying on its second poll,',
@@ -310,7 +312,7 @@ else:
       }),
     );
     await process.stdin.close();
-    final code = await process.exitCode.timeout(const Duration(seconds: 5));
+    final code = await process.exitCode.timeout(hangAfter);
     ended = true;
     final output = await stdout;
     final errors = await stderr;
@@ -349,7 +351,7 @@ else:
       }),
     );
     await process.stdin.close();
-    await process.exitCode.timeout(const Duration(seconds: 5));
+    await process.exitCode.timeout(hangAfter);
     final errors = await stderr;
     if (errors.isNotEmpty) throw StateError(errors);
     return (jsonDecode(await File('${root.path}/labels').readAsString()) as Map)

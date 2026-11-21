@@ -468,7 +468,7 @@ final class UnitWorld {
     List<String>? found() => watchesOf(
       teammate,
     ).where((lines) => lines.any((line) => line.startsWith(start))).firstOrNull;
-    await until(() => found() != null, within: const Duration(seconds: 15));
+    await until(() => found() != null);
     return found()!;
   }
 

@@ -521,7 +521,7 @@ void main() {
                 coordinator.chatId,
                 'First: ask @reviewer',
               );
-              await removing.future.timeout(const Duration(seconds: 5));
+              await removing.future.timeout(hangAfter);
               await world.agents.sendToChat(
                 coordinator.chatId,
                 'Second: follow up',
@@ -570,7 +570,7 @@ void main() {
 
             setUpAll(() async {
               final first = world.agents.sendToChat(old.chatId, 'First');
-              await removing.future.timeout(const Duration(seconds: 5));
+              await removing.future.timeout(hangAfter);
               await world.agents.sendToChat(old.chatId, 'Second');
               let.complete();
               await first;
@@ -610,7 +610,7 @@ void main() {
 
           setUpAll(() async {
             await world.agents.sendToChat(old.chatId, 'Go on');
-            await running.future.timeout(const Duration(seconds: 5));
+            await running.future.timeout(hangAfter);
             stored = (await Chat.db.findById(builder.build(), old.chatId))!;
             let.complete();
           });

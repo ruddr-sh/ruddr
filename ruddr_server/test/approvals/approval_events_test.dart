@@ -218,7 +218,7 @@ void main() {
           final resync = await world.streams
               .watch(agent.chatId)
               .first
-              .timeout(const Duration(seconds: 5));
+              .timeout(hangAfter);
 
           expect(
             (resync.kind, resync.screenText),
@@ -258,7 +258,7 @@ void main() {
           final resync = await world.streams
               .watch(agent.chatId)
               .first
-              .timeout(const Duration(seconds: 5));
+              .timeout(hangAfter);
 
           expect(resync.screenText, questionScreen);
           expect(resync.approvals, isEmpty);

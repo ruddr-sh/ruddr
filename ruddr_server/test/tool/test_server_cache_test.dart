@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+
 void main() {
   late _Project project;
 
@@ -311,7 +313,7 @@ class _Project {
   }
 
   Future<void> _waitFor(String name) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    final deadline = DateTime.now().add(hangAfter);
     while (!await file(name).exists()) {
       if (DateTime.now().isAfter(deadline)) {
         throw StateError('The fixture did not reach $name');

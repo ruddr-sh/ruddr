@@ -315,7 +315,7 @@ void main() {
           final first = await endpoints.chat
               .watch(sessionBuilder, agent.chatId)
               .first
-              .timeout(const Duration(seconds: 5));
+              .timeout(hangAfter);
 
           expect(first.kind, ChatEventKind.resync);
         },

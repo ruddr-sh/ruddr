@@ -105,6 +105,7 @@ void main() {
                   () =>
                       (after.agentOf(implementer.id!)?.live ?? false) &&
                       (after.agentOf(reviewer.id!)?.live ?? false),
+                  within: absentFor,
                 );
               } on TimeoutException {
                 // A wake intention must not disappear with the server.

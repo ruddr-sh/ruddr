@@ -168,6 +168,7 @@ void main() {
                 try {
                   await until(
                     () => after.typedInto(agent.id).contains('/compact'),
+                    within: absentFor,
                   );
                 } on TimeoutException {
                   // The dropped rule waits until the next idle stretch.

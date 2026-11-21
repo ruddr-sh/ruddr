@@ -158,9 +158,7 @@ void main() {
         'when a second message is sent, '
         'then hc types it at once, without waiting for the first.',
         () async {
-          await agents
-              .send(agent.id, 'Second')
-              .timeout(const Duration(seconds: 2));
+          await agents.send(agent.id, 'Second').timeout(hangAfter);
 
           expect(typed(), ['First', 'Second']);
         },

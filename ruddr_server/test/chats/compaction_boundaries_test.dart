@@ -168,7 +168,10 @@ void main() {
               () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
             );
             try {
-              await until(() => after.typedInto(agent.id).length > 1);
+              await until(
+                () => after.typedInto(agent.id).length > 1,
+                within: absentFor,
+              );
             } on TimeoutException {
               // A second idle compact is forbidden in the same stretch.
             }
@@ -242,7 +245,10 @@ void main() {
               release.complete();
               await recorded.future;
               try {
-                await until(() => world.typedInto(agent.id).isNotEmpty);
+                await until(
+                  () => world.typedInto(agent.id).isNotEmpty,
+                  within: absentFor,
+                );
               } on TimeoutException {
                 // The idle rule must re-check its switch before typing.
               }

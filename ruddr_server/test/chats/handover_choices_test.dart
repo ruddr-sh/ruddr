@@ -159,7 +159,7 @@ void main() {
                 return handler(method, params);
               };
               final ending = world.agents.endForPause(agent.chatId);
-              await writing.future.timeout(const Duration(seconds: 5));
+              await writing.future.timeout(hangAfter);
               // A core round trip while storage is held exposes a kill
               // that got ahead of the write, without a timing delay.
               await world.agents.gateway.get(agent.id);

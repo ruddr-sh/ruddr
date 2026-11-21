@@ -253,9 +253,9 @@ final class StateWorld {
 
   /// Waits until the row of [caller]'s block [block] keeps [number] as the
   /// latest of your questions typed in, as 1 for q1, checking every 10 ms
-  /// for up to 5 s.
+  /// for up to [hangAfter].
   Future<void> typedUpTo(Teammate caller, String block, int number) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    final deadline = DateTime.now().add(hangAfter);
     while ((await rowsOf(
           caller,
         )).where((row) => row.block == block).single.typedUpTo !=

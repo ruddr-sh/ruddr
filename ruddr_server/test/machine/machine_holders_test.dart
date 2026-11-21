@@ -43,7 +43,6 @@ void main() {
           events = world.watching();
           await until(
             () => agentOf(events.lastOrNull?.machine, 5) != null,
-            within: const Duration(seconds: 20),
           );
         });
 
@@ -69,13 +68,11 @@ void main() {
           final events = world.watching();
           await until(
             () => agentOf(events.lastOrNull?.machine, 5)?.processes == 3,
-            within: const Duration(seconds: 20),
           );
 
           Process.killPid(tree.grandchild);
           await until(
             () => agentOf(events.last.machine, 5)?.processes == 2,
-            within: const Duration(seconds: 20),
           );
 
           expect(
@@ -122,7 +119,6 @@ void main() {
                   inVm: true,
                 )?.processes ==
                 5,
-            within: const Duration(seconds: 20),
           );
 
           expect(

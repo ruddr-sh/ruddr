@@ -122,7 +122,7 @@ Future<List<(ChatItemKind, String?)>> _pageOnce(
   int chatId, {
   required int length,
 }) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  final deadline = DateTime.now().add(hangAfter);
   while (true) {
     final items = (await world.streams.page(chatId)).items;
     if (items.length >= length) {

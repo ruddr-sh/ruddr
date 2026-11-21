@@ -212,7 +212,7 @@ final class ApprovalWorld {
 
   /// Waits until chat [chatId]'s page shows the line of the approval [id].
   Future<ChatItem> lineOnce(int chatId, String id) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    final deadline = DateTime.now().add(hangAfter);
     while (true) {
       final line = (await approvalLinesOf(
         chatId,

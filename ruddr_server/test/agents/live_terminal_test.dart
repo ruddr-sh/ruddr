@@ -39,9 +39,9 @@ void main() {
   });
 
   /// The screen of the terminal at [address] once it shows [text], waited
-  /// for up to 10 s.
+  /// for up to [hangAfter].
   Future<String> screenShows(String address, String text) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    final deadline = DateTime.now().add(hangAfter);
     while (true) {
       final screen = (await gateway.read(address, lines: 0)).text;
       if (screen.contains(text)) return screen;

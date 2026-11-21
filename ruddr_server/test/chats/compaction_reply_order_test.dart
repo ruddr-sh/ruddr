@@ -74,6 +74,7 @@ void main() {
               try {
                 await until(
                   () => world.typedInto(agent.id).contains('/compact'),
+                  within: absentFor,
                 );
               } on TimeoutException {
                 // The accepted second send still needs its turn to end.

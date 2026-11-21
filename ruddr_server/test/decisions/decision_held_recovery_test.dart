@@ -118,7 +118,7 @@ void main() {
                     after.agents.heldOf(agent.chatId).isEmpty ||
                     before.typedInto(agent.id).length > 1,
               );
-              final deadline = DateTime.now().add(const Duration(seconds: 5));
+              final deadline = DateTime.now().add(hangAfter);
               do {
                 held = await heldOnDisk(builder, agent.chatId);
                 if (!held.any((m) => m.$2 == HeldState.going)) break;

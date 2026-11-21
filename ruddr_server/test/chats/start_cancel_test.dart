@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 
 void main() {
@@ -86,11 +87,11 @@ void main() {
               final cancellingChat = chatWatch.cancel().then((_) => true);
               final cancellingList = listWatch.cancel().then((_) => true);
               chatCancelled = await cancellingChat.timeout(
-                const Duration(seconds: 2),
+                hangAfter,
                 onTimeout: () => false,
               );
               listCancelled = await cancellingList.timeout(
-                const Duration(seconds: 2),
+                hangAfter,
                 onTimeout: () => false,
               );
               // A slow startup cannot hold a disconnected client's cancellation.

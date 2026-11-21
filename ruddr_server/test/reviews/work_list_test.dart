@@ -603,7 +603,6 @@ void main() {
             await git.release();
             await until(
               () => latestOf(events, coordinator.chatId) != null,
-              within: const Duration(seconds: 15),
             );
             final row = latestOf(events, coordinator.chatId)!;
 
@@ -681,7 +680,6 @@ void main() {
           // app's index, picker's ref and main's.
           await until(
             () => watches.started == 3,
-            within: const Duration(seconds: 15),
           );
           // The first call naming sled's commit last is its folder's read.
           await git.holdLast(steer);
@@ -707,13 +705,11 @@ void main() {
             );
             await until(
               () => watches.held,
-              within: const Duration(seconds: 15),
             );
             await git.release();
             // The read told its row, app-sled in it.
             await until(
               () => latestOf(events, coordinator.chatId)?.folders.length == 2,
-              within: const Duration(seconds: 15),
             );
             watches.release();
 

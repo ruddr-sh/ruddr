@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import 'server_process.dart';
 
 void main() {
@@ -28,7 +29,6 @@ void main() {
           child.process,
           output: () => '',
           count: 2,
-          within: const Duration(seconds: 5),
         );
         final first = await child.bind();
         // A completed scan with the first socket present, before the next
@@ -64,7 +64,6 @@ void main() {
           await untilListening(
             child.process,
             output: () => 'fixture exited',
-            within: const Duration(seconds: 5),
           );
         } catch (error) {
           failure = error;
@@ -116,7 +115,7 @@ for line in sys.stdin:
   Future<int> bind() async {
     process.stdin.writeln('bind');
     await process.stdin.flush();
-    if (!await lines.moveNext().timeout(const Duration(seconds: 5))) {
+    if (!await lines.moveNext().timeout(hangAfter)) {
       throw StateError('The socket fixture exited: ${await errors}');
     }
     return int.parse(lines.current);

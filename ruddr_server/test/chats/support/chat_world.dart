@@ -270,7 +270,7 @@ final class ChatWorld {
     final path = '${folder.path}/$session.jsonl';
     await File(path).writeAsString(lines.map((line) => '$line\n').join());
     await labelSession(agent.id, sessionId: session, path: path);
-    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    final deadline = DateTime.now().add(hangAfter);
     while (!(await transcripts.transcriptsOf(
       agent.chatId,
     )).any((row) => row.path == path)) {

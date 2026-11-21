@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 
 void main() {
@@ -94,8 +95,8 @@ void main() {
               );
               await agents.start();
               list.start();
-              await rejected.future.timeout(const Duration(seconds: 5));
-              await shown.timeout(const Duration(seconds: 5));
+              await rejected.future.timeout(hangAfter);
+              await shown.timeout(hangAfter);
               persisted = (await Chat.db.findById(builder.build(), chat.id!))!;
               remembered = agents.chat(chat.id!)!;
               failureLogs = List.of(logs);
@@ -126,7 +127,7 @@ void main() {
                 (row) => row.id == chat.id && row.endedAt != null,
               );
               await restarted.start();
-              await written.timeout(const Duration(seconds: 5));
+              await written.timeout(hangAfter);
               afterRestart = (await Chat.db.findById(
                 builder.build(),
                 chat.id!,

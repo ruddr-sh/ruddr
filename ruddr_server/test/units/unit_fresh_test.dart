@@ -617,7 +617,7 @@ Future<Teammate> _freshOf(UnitWorld world, Teammate teammate) async {
             agent.live,
       )
       .firstOrNull;
-  await until(() => fresh() != null, within: const Duration(seconds: 15));
+  await until(() => fresh() != null);
   return (
     agent: fresh()!,
     chatId: teammate.chatId,

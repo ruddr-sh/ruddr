@@ -198,10 +198,10 @@ void main() {
             final pending = agents.launch(
               LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
             );
-            await endWaiting.future.timeout(const Duration(seconds: 2));
-            final launched = await pending.timeout(const Duration(seconds: 2));
+            await endWaiting.future.timeout(hangAfter);
+            final launched = await pending.timeout(hangAfter);
             releaseEnd.complete();
-            await endWritten.future.timeout(const Duration(seconds: 2));
+            await endWritten.future.timeout(hangAfter);
             final chat = await eventually(
               () => Chat.db.findById(sessionBuilder.build(), launched.chatId),
               (chat) => chat?.endedAt != null,

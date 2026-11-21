@@ -103,7 +103,7 @@ void main() {
               );
               await world.chats.agents
                   .sendToChat(world.agent.chatId, 'Next')
-                  .timeout(const Duration(seconds: 10));
+                  .timeout(hangAfter);
             });
 
             test(
@@ -230,7 +230,7 @@ void main() {
               );
               await world.chats.agents
                   .sendToChat(world.agent.chatId, 'Next')
-                  .timeout(const Duration(seconds: 10));
+                  .timeout(hangAfter);
             });
 
             test('then no Enter is pressed again, and "Next" goes in.', () {
@@ -292,7 +292,7 @@ void main() {
                   '<ruddr-watch>\nnote n1\n</ruddr-watch>',
                 );
                 typed = await note.timeout(
-                  const Duration(seconds: 2),
+                  hangAfter,
                   onTimeout: () => false,
                 );
                 answer.complete();
@@ -463,7 +463,7 @@ void main() {
                 ended = await Future.wait<Object?>([second, send])
                     .then((_) => true)
                     .timeout(
-                      const Duration(seconds: 2),
+                      hangAfter,
                       onTimeout: () => false,
                     );
               });
@@ -642,7 +642,7 @@ void main() {
                   ),
                 ]);
                 typed = await note.timeout(
-                  const Duration(seconds: 2),
+                  hangAfter,
                   onTimeout: () => false,
                 );
                 await note;
@@ -730,7 +730,7 @@ void main() {
                   ),
                 ]);
                 typed = await note.timeout(
-                  const Duration(seconds: 2),
+                  hangAfter,
                   onTimeout: () => false,
                 );
                 await note;

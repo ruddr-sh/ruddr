@@ -75,7 +75,6 @@ void main() {
     /// Waits until [chatIds] are paused, as their pauses go on.
     Future<void> untilPaused(PauseWorld world, List<int> chatIds) => until(
       () => chatIds.every((chatId) => world.chatOf(chatId).pausedAt != null),
-      within: const Duration(seconds: 20),
     );
 
     group(

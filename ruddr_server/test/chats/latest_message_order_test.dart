@@ -60,7 +60,7 @@ void main() {
                 await appendLines(path, [
                   _user('earlier', 'Written at 14:00:02', '14:00:02'),
                 ]);
-                await told.timeout(const Duration(seconds: 5));
+                await told.timeout(hangAfter);
                 await appendLines(path, [
                   _user('newest', 'Written at 14:00:04', '14:00:04'),
                 ]);

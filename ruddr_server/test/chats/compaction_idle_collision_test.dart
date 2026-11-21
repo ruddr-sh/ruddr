@@ -93,7 +93,10 @@ void main() {
                 () => after.list.rowOf(agent.chatId)?.lastTurnEndedAt != null,
               );
               try {
-                await until(() => after.typedInto(agent.id).length > 1);
+                await until(
+                  () => after.typedInto(agent.id).length > 1,
+                  within: absentFor,
+                );
               } on TimeoutException {
                 // The timer already had its attempt in this idle stretch.
               }

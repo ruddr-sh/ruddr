@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 
+import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// [chatId]'s messages waiting for its agent on disk, oldest first: their
@@ -19,13 +20,13 @@ Future<List<(String, HeldState)>> heldOnDisk(
 ];
 
 /// Waits until [chatId]'s messages on disk are [held], checking every
-/// 10 ms, for up to 5 s.
+/// 10 ms, for up to [hangAfter].
 Future<void> untilHeld(
   TestSessionBuilder sessionBuilder,
   int chatId,
   List<(String, HeldState)> held,
 ) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  final deadline = DateTime.now().add(hangAfter);
   while (!_same(await heldOnDisk(sessionBuilder, chatId), held)) {
     if (DateTime.now().isAfter(deadline)) {
       throw TimeoutException('the held messages never were $held');

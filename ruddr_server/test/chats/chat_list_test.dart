@@ -309,7 +309,7 @@ void main() {
           final snapshot = await endpoints.chats
               .watchList(sessionBuilder)
               .first
-              .timeout(const Duration(seconds: 5));
+              .timeout(hangAfter);
           final ids = [for (final row in snapshot.rows!) row.chatId];
 
           expect(

@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
+import '../../hc/support/waits.dart';
+
 /// Scratch homes for Claude and Codex, with sessions and records the test
 /// writes (AGENTS.md, Transcripts): never the owner's. Removed after the
 /// test or group that made them.
@@ -254,7 +256,7 @@ while True:
     await process.stdout
         .transform(systemEncoding.decoder)
         .first
-        .timeout(const Duration(seconds: 5));
+        .timeout(hangAfter);
     return outside;
   }
 

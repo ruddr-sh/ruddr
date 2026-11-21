@@ -297,7 +297,7 @@ void main() {
             );
             try {
               await Future.wait([joining, waiting]).timeout(
-                const Duration(seconds: 5),
+                hangAfter,
               );
             } on TimeoutException {
               // Capture a pause that never interrupts or completes.

@@ -57,7 +57,7 @@ void main() {
           setUpAll(() async {
             world.terminals.status(agent.id, 'idle');
             try {
-              await pausing.timeout(const Duration(seconds: 5));
+              await pausing.timeout(hangAfter);
             } on Object catch (error) {
               failed = error;
             }

@@ -1007,7 +1007,7 @@ void main() {
           // The first call naming a working tree's index is its follow's.
           await git.holdLast('index');
           pageId = (await world.reviews.openForChat(first.chatId)).id!;
-          await until(() => git.held, within: const Duration(seconds: 15));
+          await until(() => git.held);
         });
 
         test(
@@ -1027,7 +1027,6 @@ void main() {
             final following = await world.reviewViewing(pageId);
             await until(
               () => following.any((event) => event.view?.head == fix),
-              within: const Duration(seconds: 15),
             );
 
             expect(
@@ -1092,7 +1091,6 @@ void main() {
           // app's index, picker's ref and main's.
           await until(
             () => watches.started == 3,
-            within: const Duration(seconds: 15),
           );
           // The next call naming a working tree's index is app-sled's
           // follow's.
@@ -1115,14 +1113,12 @@ void main() {
             );
             await until(
               () => watches.held,
-              within: const Duration(seconds: 15),
             );
             await git.release();
             // app-sled's index, sled's ref and main's, started, then
             // stopped as the server stops.
             await until(
               () => watches.started == 6 && watches.ended == 3,
-              within: const Duration(seconds: 15),
             );
             watches.release();
 

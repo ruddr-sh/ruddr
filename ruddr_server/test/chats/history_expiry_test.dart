@@ -760,7 +760,7 @@ void main() {
               final first = await endpoints.chat
                   .watch(sessionBuilder, chat.id!)
                   .first
-                  .timeout(const Duration(seconds: 5));
+                  .timeout(hangAfter);
 
               expect(
                 (first.kind, first.historyExpiresAt),

@@ -918,8 +918,8 @@ void main() {
               sessionId: session,
               procStart: outside.procStart,
             );
-            agent = await launching.timeout(const Duration(seconds: 10));
-            await streamEnded.future.timeout(const Duration(seconds: 5));
+            agent = await launching.timeout(hangAfter);
+            await streamEnded.future.timeout(hangAfter);
             world.terminals.status(agent.id, 'idle', turn: 1);
             await until(
               () =>

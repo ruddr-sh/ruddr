@@ -192,7 +192,7 @@ Future<List<(String, HeldState)>> _settledHeld(
   TestSessionBuilder builder,
   int chatId,
 ) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  final deadline = DateTime.now().add(hangAfter);
   while (true) {
     final held = await heldOnDisk(builder, chatId);
     if (!held.any((message) => message.$2 == HeldState.going)) return held;

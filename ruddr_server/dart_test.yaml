@@ -1,3 +1,9 @@
+# A test's limit detects a hang; it measures no speed. The guard's runs yield
+# to the server and to each other, so at load 23 a passing review test takes
+# 20 to 26 s: twice the default, 60 s, keeps them passing. A file with its own
+# @Timeout keeps it.
+timeout: 2x
+
 tags:
   integration: {}
   # Tests that start a scratch hc core of their own: run them with

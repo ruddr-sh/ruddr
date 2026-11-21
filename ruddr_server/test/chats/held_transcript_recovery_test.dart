@@ -163,6 +163,7 @@ void main() {
                   () => before.core.calls
                       .skip(callsBefore)
                       .any((call) => call.$1 == 'terminal.send'),
+                  within: absentFor,
                 );
               } on TimeoutException {
                 // A transcript-confirmed message is never sent again.

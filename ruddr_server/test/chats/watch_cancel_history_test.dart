@@ -86,7 +86,7 @@ void main() {
             late bool leftRunning;
 
             setUpAll(() async {
-              await watch.cancel().timeout(const Duration(seconds: 10));
+              await watch.cancel().timeout(hangAfter);
               releaseHistory.complete();
               await until(() => recheck != null);
               await until(() => !recheck!.isActive);

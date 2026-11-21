@@ -86,7 +86,7 @@ void main() {
                         avatarSeed: 'a1b2',
                       ),
                     )
-                    .timeout(const Duration(seconds: 10));
+                    .timeout(hangAfter);
               } finally {
                 reply.complete();
               }

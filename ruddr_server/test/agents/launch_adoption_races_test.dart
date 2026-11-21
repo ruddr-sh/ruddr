@@ -85,7 +85,7 @@ void main() {
         );
         addTearDown(agents.close);
         await agents.start();
-        await failed.future.timeout(const Duration(seconds: 5));
+        await failed.future.timeout(hangAfter);
         afterFailure = (await row(chat.id!))!;
       });
 

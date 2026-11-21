@@ -295,7 +295,7 @@ final class PauseWorld {
       }
     });
     try {
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      final deadline = DateTime.now().add(hangAfter);
       while (!read.isCompleted) {
         if (DateTime.now().isAfter(deadline)) {
           throw TimeoutException('chat $chatId\'s tail never read $path');

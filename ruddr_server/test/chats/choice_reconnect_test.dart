@@ -47,7 +47,7 @@ void main() {
               if (!release.isCompleted) release.complete();
             });
             relaunch = world.agents.relaunch(old.chatId, ready: () => true);
-            await reading.future.timeout(const Duration(seconds: 5));
+            await reading.future.timeout(hangAfter);
           });
 
           group(

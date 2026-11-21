@@ -96,8 +96,8 @@ void main() {
 
           setUp(() async {
             await core.down();
-            launch = await launching.timeout(const Duration(seconds: 5));
-            sessions = await listing.timeout(const Duration(seconds: 5));
+            launch = await launching.timeout(hangAfter);
+            sessions = await listing.timeout(hangAfter);
             alive = process.running;
             beforeRecovery = List.of(fleet);
             core.holdSubscribeReply = false;
@@ -132,9 +132,9 @@ void main() {
 
           setUp(() async {
             await agents.close();
-            launch = await launching.timeout(const Duration(seconds: 5));
-            sessions = await listing.timeout(const Duration(seconds: 5));
-            await fleetEnded.future.timeout(const Duration(seconds: 5));
+            launch = await launching.timeout(hangAfter);
+            sessions = await listing.timeout(hangAfter);
+            await fleetEnded.future.timeout(hangAfter);
             alive = process.running;
             received = List.of(fleet);
             errors = List.of(fleetErrors);

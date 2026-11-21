@@ -656,7 +656,7 @@ void main() {
 /// Waits until chat [chatId]'s newest transcript, as the database keeps
 /// it, is [session]'s.
 Future<void> untilKept(ChatWorld world, int chatId, String session) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  final deadline = DateTime.now().add(hangAfter);
   while (true) {
     final kept = await world.persistedTranscriptsOf(chatId);
     if (kept.isNotEmpty && kept.last.sessionId == session) return;

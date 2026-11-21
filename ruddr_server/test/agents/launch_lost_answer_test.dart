@@ -681,12 +681,13 @@ void main() {
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
-/// [read]'s value once it passes [done], checking every 20 ms for 5 s.
+/// [read]'s value once it passes [done], checking every 20 ms for up to
+/// [hangAfter].
 Future<T> eventually<T>(
   Future<T> Function() read,
   bool Function(T value) done,
 ) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  final deadline = DateTime.now().add(hangAfter);
   var value = await read();
   while (!done(value) && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
