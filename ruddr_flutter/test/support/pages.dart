@@ -40,9 +40,12 @@ import 'phone.dart';
 /// where the page goes, tells what a test has it tell, and keeps what the
 /// window asked of it.
 class FakePageSurface implements PageSurface {
-  FakePageSurface({this.still});
+  FakePageSurface({this.still, this.loadTakes = Duration.zero});
 
   final Uint8List? still;
+
+  /// How long a load takes before the page is ready, as a real page's does.
+  final Duration loadTakes;
 
   /// Where each note's element is in the page's window, by its number, and
   /// each question's, by its decision's id, as the page tells it once the
@@ -63,6 +66,14 @@ class FakePageSurface implements PageSurface {
 
   /// How far down the page is.
   double y = 0;
+
+  /// How far down its view draws the page: at its top as it loads, as far
+  /// as the window takes it, and as far as it scrolls.
+  double drawnAt = 0;
+
+  /// Whether it is suspended, and how many times it woke.
+  var paused = false;
+  var resumes = 0;
 
   /// How tall the page is, scrolled whole, in its own pixels; none for one
   /// that tells no height.
@@ -126,6 +137,8 @@ class FakePageSurface implements PageSurface {
   @override
   Future<void> load(Uri url) async {
     loads.add(url);
+    drawnAt = 0;
+    if (loadTakes > Duration.zero) await Future<void>.delayed(loadTakes);
     final address = url.hasFragment ? '#${url.fragment}' : '';
     tell(PageReady(address: address, name: stateNames[address]));
   }
@@ -188,6 +201,7 @@ class FakePageSurface implements PageSurface {
   /// page tells where each is now.
   void scrollBy(double dy) {
     y += dy;
+    drawnAt += dy;
     for (final places in [notePlaces, questionPlaces]) {
       places.updateAll((_, rect) => rect.translate(0, -dy));
     }
@@ -221,7 +235,23 @@ class FakePageSurface implements PageSurface {
   Future<double> scrollY() async => y;
 
   @override
-  Future<void> scrollTo(double y) async => scrolledTo.add(y);
+  Future<void> scrollTo(double y) async {
+    scrolledTo.add(y);
+    drawnAt = y;
+  }
+
+  @override
+  Future<void> drawn() async {}
+
+  @override
+  void pause() => paused = true;
+
+  @override
+  void resume() {
+    if (!paused) return;
+    paused = false;
+    resumes++;
+  }
 
   @override
   Future<void> scrollDown(double by, {required bool glides}) async =>
@@ -375,6 +405,9 @@ class FakePageWeb implements PageWeb {
   /// The still each new surface draws.
   Uint8List? still = pageStill(1);
 
+  /// How long each new surface takes over a load.
+  Duration loadTakes = Duration.zero;
+
   /// The names of the page's states, which each new surface's tabs say.
   final stateNames = <String, String>{
     '#d-card': 'From the card',
@@ -416,7 +449,7 @@ class FakePageWeb implements PageWeb {
 
   @override
   PageSurface surface() {
-    final surface = FakePageSurface(still: still)
+    final surface = FakePageSurface(still: still, loadTakes: loadTakes)
       ..stateNames.addAll(stateNames)
       ..goneNotes.addAll(goneNotes)
       ..notePlaces.addAll(notePlaces)

@@ -338,6 +338,21 @@ abstract class PageSurface {
   /// Scrolls the page to [y].
   Future<void> scrollTo(double y);
 
+  /// Completes once the view shows what the page draws now, as after
+  /// [scrollTo]: on WebView2, once its next frame lands, or after a quarter
+  /// of a second when none comes, as for a page that didn't move; at once
+  /// elsewhere, where the view tells no frames (L192).
+  Future<void> drawn();
+
+  /// Suspends the page while its chat is away, its view kept: it runs
+  /// nothing, and gives back what memory it can (WebView2's TrySuspend), as
+  /// a site's does (L192).
+  void pause();
+
+  /// Wakes the page as its chat shows again, or warms, from where [pause]
+  /// left it.
+  void resume();
+
   /// Scrolls the page itself [by] its pixels down, whatever is under the
   /// pointer: easing it in as Edge eases a wheel's notch when it [glides],
   /// or at once, as fingers on a touchpad move it (L95).
@@ -744,15 +759,33 @@ class PlacesOnFrames {
   }
 }
 
-/// A page on WebView2, its script in the page's world.
+/// A page on WebView2, its script in the page's world. Its view is kept
+/// alive from one build to the next, as a site's is, through the plugin's
+/// InAppWebViewKeepAlive, so that a pane that takes it after another shows
+/// the page as that one left it, and goes as the surface does (L192).
 class _WebSurface implements PageSurface {
   _WebSurface(this._environment);
 
   final Future<PlatformWebViewEnvironment?> _environment;
   final _events = StreamController<PageEvent>.broadcast();
   final _gone = StreamController<void>.broadcast();
-  final _controller = Completer<PlatformInAppWebViewController>();
+  final _keepAlive = InAppWebViewKeepAlive();
+
+  /// The view's controller as it was last built, and once it first was.
+  PlatformInAppWebViewController? _view;
+  final _created = Completer<void>();
+
+  /// How many of its builds are in the window, which its view goes with
+  /// once it is disposed.
+  var _built = 0;
+  var _paused = false;
+  var _disposed = false;
   Completer<void>? _ready;
+
+  Future<PlatformInAppWebViewController> get _controller async {
+    await _created.future;
+    return _view!;
+  }
 
   /// On WebView2, the page's places, told on with the frame that shows
   /// them (L177).
@@ -777,15 +810,52 @@ class _WebSurface implements PageSurface {
           }
           return _WebView(
             environment: environment.data,
-            onCreated: (controller) {
-              _listen(controller);
-              if (!_controller.isCompleted) _controller.complete(controller);
-            },
+            keepAlive: _keepAlive,
+            onCreated: _createdAgain,
+            onBuilt: _builtNow,
             onPan: _pans.add,
             onGone: _lost,
           );
         },
       );
+
+  void _createdAgain(PlatformInAppWebViewController controller) {
+    final again = _created.isCompleted;
+    _view = controller;
+    _listen(controller);
+    if (!again) {
+      _created.complete();
+    } else if (!_paused) {
+      // Built again, awake: it wakes from where it was left.
+      _WebSite._quietly(controller.resume);
+    }
+  }
+
+  void _builtNow(bool built) {
+    _built += built ? 1 : -1;
+    if (_disposed && _built == 0) _letGo();
+  }
+
+  /// At once, while its view is still built, as a site's ([_WebSite.pause]).
+  @override
+  void pause() {
+    if (_paused) return;
+    _paused = true;
+    if (_view case final view? when _built > 0) _WebSite._quietly(view.pause);
+  }
+
+  @override
+  void resume() {
+    if (!_paused) return;
+    _paused = false;
+    if (_view case final view? when _built > 0) _WebSite._quietly(view.resume);
+  }
+
+  void _letGo() {
+    if (_view case final view?) {
+      _WebSite._quietly(() => view.disposeKeepAlive(_keepAlive));
+    }
+  }
 
   /// Its renderer went: a page loading waits no more, and it tells.
   void _lost() {
@@ -925,7 +995,7 @@ class _WebSurface implements PageSurface {
     String body, [
     Map<String, Object?> arguments = const {},
   ]) async {
-    final controller = await _controller.future;
+    final controller = await _controller;
     final result = await controller.callAsyncJavaScript(
       functionBody: 'return window.__ruddr ? await __ruddr.$body : null;',
       arguments: arguments,
@@ -936,7 +1006,7 @@ class _WebSurface implements PageSurface {
 
   @override
   Future<void> load(Uri url) async {
-    final controller = await _controller.future;
+    final controller = await _controller;
     final ready = _ready = Completer<void>();
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
     await ready.future.timeout(const Duration(seconds: 30));
@@ -1002,18 +1072,31 @@ class _WebSurface implements PageSurface {
   Future<void> scrollTo(double y) => _call('scrollTo(y)', {'y': y});
 
   @override
+  Future<void> drawn() async {
+    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+    final controller = await _controller;
+    await WebViewFrames.of(
+      controller.getViewId(),
+    ).first.timeout(const Duration(milliseconds: 250), onTimeout: () {});
+  }
+
+  @override
   Future<void> scrollDown(double by, {required bool glides}) =>
       _call('scrollDown(by, glides)', {'by': by, 'glides': glides});
 
   @override
   Future<void> ownBar(bool shows) => _call('bar(shows)', {'shows': shows});
 
+  /// Its view goes once no build of it is in the window.
   @override
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     unawaited(_frames?.cancel());
     _placing.dispose();
     unawaited(_events.close());
     unawaited(_gone.close());
+    if (_built == 0) _letGo();
   }
 }
 

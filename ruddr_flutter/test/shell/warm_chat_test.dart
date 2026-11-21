@@ -149,17 +149,24 @@ void main() {
         expect(threadOf(_designPages), findsOneWidget);
       });
 
-      testWidgets("when the pointer rests on Design pages' row, "
-          'then its decisions page loads again, in a web view of its own.', (
-        tester,
-      ) async {
-        final mouse = await searchOverDesignPages(tester, backend, web);
+      testWidgets(
+        "when the pointer rests on Design pages' row, "
+        'then its decisions page shows in the web view it was left in, awake, loading nothing anew.',
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
 
-        await restOn(tester, mouse, _designPages);
+          await restOn(tester, mouse, _designPages);
 
-        expect(web.surfaces, hasLength(2));
-        expect(web.shown.loads, hasLength(1));
-      });
+          expect(
+            (
+              views: web.surfaces.length,
+              loads: web.shown.loads.length,
+              paused: web.shown.paused,
+            ),
+            (views: 1, loads: 1, paused: false),
+          );
+        },
+      );
 
       testWidgets(
         "when the pointer passes over Design pages' row on its way to Observações's, resting there, "
@@ -214,7 +221,7 @@ void main() {
 
       testWidgets(
         "when the pointer rests on Design pages' row and then leaves it, "
-        "then its thread's reads and its page's web view are let go.",
+        "then its thread's reads are let go.",
         (tester) async {
           final mouse = await searchOverDesignPages(tester, backend, web);
 
@@ -226,9 +233,25 @@ void main() {
             appIn(tester).read(threadProvider(_designPages).exists),
             isFalse,
           );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on Design pages' row and then leaves it, "
+        "then its page's web view is kept as it was left, suspended.",
+        (tester) async {
+          final mouse = await searchOverDesignPages(tester, backend, web);
+
+          await restOn(tester, mouse, _designPages);
+          await mouse.moveTo(tester.getCenter(find.byType(ChatArea)));
+          await settle(tester);
+
           expect(
-            [for (final surface in web.surfaces) surface.disposed],
-            [true, true],
+            [
+              for (final surface in web.surfaces)
+                (disposed: surface.disposed, paused: surface.paused),
+            ],
+            [(disposed: false, paused: true)],
           );
         },
       );

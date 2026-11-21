@@ -66,6 +66,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart';
 import 'open_item.dart';
+import 'page_views.dart';
 import 'page_web.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
@@ -139,6 +140,12 @@ import '../widgets/primary_key.dart';
 /// Back puts the sheet away first. Nothing outlines what changed. Should
 /// Android end its view's renderer, it opens again from the server's copy
 /// where it stood (A93).
+///
+/// Back in a chat the window keeps, its page shows as you left it, its view
+/// kept while you were away ([PageViews]; L192). Anywhere else a page that
+/// opens down from its top, as Reopen hands it over or a new version came
+/// meanwhile, shows the panel's well until it stands where you left it,
+/// never its top first.
 class PagePane extends ConsumerStatefulWidget {
   const PagePane({
     super.key,
@@ -150,7 +157,12 @@ class PagePane extends ConsumerStatefulWidget {
     this.active = true,
     this.onBack,
     this.spot,
+    this.owner,
   });
+
+  /// What its panel belongs to ([panelOwnerProvider]): its view is kept as
+  /// a chat's while the chat is away (L192).
+  final Object? owner;
 
   final PageId page;
 
@@ -198,6 +210,17 @@ class _PagePaneState extends ConsumerState<PagePane>
   late StreamSubscription<void> _goneHeard;
   late final PageSpots _spots;
 
+  /// Where its view comes from, kept or new, and goes (L192).
+  late final PageViews _views;
+
+  /// Whether its view was kept as another pane left it, until the page's
+  /// first view comes, which may be a version newer than it shows.
+  var _kept = false;
+
+  /// Whether it has built once, after which a change of what it shows
+  /// builds again.
+  var _built = false;
+
   /// Whether it tells [_spots] where the page stands: once it shows, not
   /// while it warms out of sight (A65).
   var _told = false;
@@ -208,6 +231,11 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Where it opens, as it was handed over ([PagePane.spot]).
   PageSpot? _handed;
+
+  /// Whether the panel's well stands in the page's place: while a page
+  /// handed over as far down loads and goes there, so that the first frame
+  /// it shows in shows it where you left it, never its top first (L192).
+  bool _covered = false;
 
   /// Where the page is, as it last told.
   String _address = '';
@@ -319,6 +347,8 @@ class _PagePaneState extends ConsumerState<PagePane>
     // Handed over where it stood, it opens there, not at what it shows.
     _handed = widget.spot;
     if (_handed != null) _wentFor = widget.goes;
+    _covered = _downIn(_handed);
+    _views = ref.read(pageViewsProvider);
     _makeSurface();
     // It tells where the page stands once it shows, not while it warms
     // out of sight (A65), below.
@@ -326,6 +356,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       if (next.value case final view?) {
+        // A version that came while its view was kept loads where you
+        // were under the well, as one that opens down the page does.
+        if (_kept) {
+          _kept = false;
+          if (view.version != _shown) _cover();
+        }
         _loadIfNew(view);
         _forgetDeleted(last?.value, view);
       }
@@ -408,11 +444,74 @@ class _PagePaneState extends ConsumerState<PagePane>
     _moveMargin();
   }
 
-  /// Makes the page's surface, and hears it.
+  /// Takes the page's surface, the one kept as the last pane of it in its
+  /// panel left it, or a new one, and hears it.
   void _makeSurface() {
-    _surface = ref.read(pageWebProvider).surface();
+    final (surface, left) = _views.take(widget.owner, widget.page);
+    _surface = surface;
     _heard = _surface.events.listen(_hear);
     _goneHeard = _surface.gone.listen((_) => _reopen());
+    if (left is _Left) _takeUp(left);
+  }
+
+  /// Takes up the page as the pane before left it, its view kept: it shows
+  /// that version, where it stood, with its layer, its colours and its
+  /// places, nothing loading, nothing going anywhere.
+  void _takeUp(_Left left) {
+    _kept = true;
+    _covered = false;
+    _wentFor = widget.goes;
+    _shown = left.version;
+    _address = left.address;
+    _y = left.y;
+    _themed = left.themed;
+    _put = left.put;
+    _ownBarShows = left.ownBar;
+    _noting = left.noting;
+    _viewport = left.viewport;
+    _places.value = left.places;
+    _showingNotes = left.showingNotes;
+    _showingQuestions = left.showingQuestions;
+    _scroll.value = left.scroll;
+    // Warm, out of sight, it tells it shows, as a page that loaded does
+    // (A65), once the frame it builds in is done.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (WarmScope.here(context) case final warm?) {
+        ref.read(warmChatProvider.notifier).pageShows(warm);
+      }
+    });
+  }
+
+  /// What the pane has of the page as it goes, for the next pane of it to
+  /// take up with its view, once it shows a version.
+  _Left? _left() => switch (_shown) {
+    final version? => _Left(
+      version: version,
+      address: _address,
+      y: _y,
+      themed: _themed,
+      put: _put,
+      ownBar: _ownBarShows,
+      noting: _noting,
+      viewport: _viewport,
+      places: _places.value,
+      showingNotes: _showingNotes,
+      showingQuestions: _showingQuestions,
+      scroll: _scroll.value,
+    ),
+    null => null,
+  };
+
+  /// Puts the panel's well in the page's place until it loads where you
+  /// were.
+  void _cover() {
+    if (_covered) return;
+    if (_built) {
+      setState(() => _covered = true);
+    } else {
+      _covered = true;
+    }
   }
 
   /// The view's renderer went, as Android ends it under memory pressure
@@ -424,13 +523,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     unawaited(_heard.cancel());
     unawaited(_goneHeard.cancel());
     _handed = _spotHere();
+    _views.release(gone, null);
     _makeSurface();
-    gone.dispose();
     setState(() {
       _shown = null;
       _loading = null;
       _put = null;
       _ctrl = false;
+      _covered = _downIn(_handed);
     });
     if (ref.read(pageViewProvider(widget.page)).value case final view?) {
       unawaited(_load(view));
@@ -444,7 +544,8 @@ class _PagePaneState extends ConsumerState<PagePane>
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     unawaited(_goneHeard.cancel());
-    _surface.dispose();
+    // Kept while its chat is away, or let go (L192).
+    _views.release(_surface, _composing ? null : _left());
     _focus.dispose();
     _places.dispose();
     _cards.dispose();
@@ -512,17 +613,24 @@ class _PagePaneState extends ConsumerState<PagePane>
         await surface.scrollTo(y);
         _y = y;
       }
+      // Covered, it shows once the view draws it there.
+      if (_covered) await surface.drawn();
       if (!mounted || stale()) return;
       setState(() {
         _shown = view.version;
         _put = null;
+        _covered = false;
       });
       // Warm, out of sight, it tells once it shows (A65).
       if (WarmScope.here(context) case final warm? when first) {
         ref.read(warmChatProvider.notifier).pageShows(warm);
       }
     } catch (error, stack) {
-      if (!stale()) _report(error, stack, 'while loading a page');
+      if (!stale()) {
+        _report(error, stack, 'while loading a page');
+        // What it shows of it shows, where it stands.
+        if (_covered) setState(() => _covered = false);
+      }
     } finally {
       if (_loading == view.version && !stale()) _loading = null;
     }
@@ -552,6 +660,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_shown == null) return _handed;
     return PageSpot(address: _address, y: _y, listOpen: _listOpen);
   }
+
+  /// Whether [spot] stands down the page, which it loads at its top.
+  static bool _downIn(PageSpot? spot) => (spot?.y ?? 0) > 0;
 
   /// Where the page opens for [shows]: a note's state or a question's, else
   /// its own start.
@@ -1081,6 +1192,7 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   @override
   Widget build(BuildContext context) {
+    _built = true;
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
     // Dropped as it shows, it takes no more notes: Note turns off, and a
@@ -1301,10 +1413,23 @@ class _PagePaneState extends ConsumerState<PagePane>
                           at.width * scale,
                           at.height * scale,
                         );
-                  // A new view once its renderer went ([_reopen]).
-                  final surface = KeyedSubtree(
-                    key: ObjectKey(_surface),
-                    child: _surface.build(context),
+                  // A new view once its renderer went ([_reopen]), under the
+                  // panel's well until it stands where you left it (L192).
+                  final surface = Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ExcludeSemantics(
+                        excluding: _covered,
+                        child: IgnorePointer(
+                          ignoring: _covered,
+                          child: KeyedSubtree(
+                            key: ObjectKey(_surface),
+                            child: _surface.build(context),
+                          ),
+                        ),
+                      ),
+                      if (_covered) ColoredBox(color: palette.well),
+                    ],
                   );
                   final pageView = ColoredBox(
                     color: palette.well,
@@ -4312,6 +4437,42 @@ class PageScroll {
 
   @override
   int get hashCode => Object.hash(y, height, viewport);
+}
+
+/// What a page's pane had of its page as it went, kept with its view while
+/// its chat is away, for the next pane of it to take up (L192): the version
+/// it showed, its state, as far down, the colours and the layer it gave it,
+/// its scrollbar and Note, and where the page last told its notes and
+/// questions are.
+@immutable
+class _Left {
+  const _Left({
+    required this.version,
+    required this.address,
+    required this.y,
+    required this.themed,
+    required this.put,
+    required this.ownBar,
+    required this.noting,
+    required this.viewport,
+    required this.places,
+    required this.showingNotes,
+    required this.showingQuestions,
+    required this.scroll,
+  });
+
+  final int version;
+  final String address;
+  final double y;
+  final Map<String, String>? themed;
+  final PageLayer? put;
+  final bool ownBar;
+  final bool noting;
+  final Size viewport;
+  final PagePlaces? places;
+  final Set<String> showingNotes;
+  final Set<String> showingQuestions;
+  final PageScroll scroll;
 }
 
 /// The page's margin, [child], with the page's one scrollbar at its end

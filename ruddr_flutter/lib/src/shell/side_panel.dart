@@ -1457,6 +1457,7 @@ class SidePanelView extends HookConsumerWidget {
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
                         pagesBack: pagesBack,
+                        owner: owner,
                       ),
                     ),
                   if (shown.hasDecisions)
@@ -1557,9 +1558,14 @@ class _PagesShows extends ConsumerWidget {
     required this.shown,
     required this.active,
     required this.pagesBack,
+    required this.owner,
   });
 
   final SidePanel shown;
+
+  /// What its panel belongs to, whose page's view is kept while it's away
+  /// (L192).
+  final Object? owner;
 
   /// Whether it shows, in a panel that isn't on its way out.
   final bool active;
@@ -1623,6 +1629,7 @@ class _PagesShows extends ConsumerWidget {
             // (L115), once the panel is back to its width (L167).
             onBack: pagesBack ? () => panel.collapseOr(panel.leave) : null,
             spot: shown.spot,
+            owner: owner,
           ),
         ),
         (null, final chat?) => PanelPages(

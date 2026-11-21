@@ -265,6 +265,7 @@ class PageScreen extends ConsumerWidget {
       goes: panel.pageGoes,
       active: decision == null,
       spot: panel.spot,
+      owner: ref.watch(panelOwnerProvider),
     );
   }
 }

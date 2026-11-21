@@ -1,11 +1,14 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
+import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/pages_state.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
@@ -106,20 +109,29 @@ void main() {
           await letPageSettle(tester);
         }
 
-        testWidgets('then its page loads at its Try it state.', (tester) async {
-          await comeBack(tester);
+        testWidgets(
+          'then its page stands at its Try it state, in the view it was left in.',
+          (tester) async {
+            await comeBack(tester);
 
-          expect(web.shown.loads, [
-            Uri.parse('http://page.test/p1/v2/${PagesPage.file}#d-tryit'),
-          ]);
-        });
+            expect(
+              (
+                views: web.surfaces.length,
+                at: ProviderScope.containerOf(
+                  tester.element(find.byType(RuddrApp)),
+                ).read(pageSpotsProvider).here(PagesPage.id)?.address,
+              ),
+              (views: 1, at: '#d-tryit'),
+            );
+          },
+        );
 
         testWidgets('then its page stands 300 px down, as it stood.', (
           tester,
         ) async {
           await comeBack(tester);
 
-          expect(web.shown.scrolledTo, [300]);
+          expect(web.shown.drawnAt, 300);
         });
       });
     },
