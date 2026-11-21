@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
@@ -11,6 +12,7 @@ import 'package:test/test.dart';
 /// (AGENTS.md).
 void main() {
   late Directory root;
+  var made = 0;
 
   setUpAll(() async {
     root = await Directory.systemTemp.createTemp('service.');
@@ -873,7 +875,9 @@ WantedBy=default.target
         File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
         published = scripts.publishedContents();
         scripts.clearCalls();
-        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('new binary'));
         await scripts.failHookCopy();
       });
 
@@ -932,7 +936,9 @@ WantedBy=default.target
         File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
         published = scripts.publishedContents();
         scripts.clearCalls();
-        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('new binary'));
         await scripts.failHookSwap();
       });
 
@@ -1039,12 +1045,16 @@ WantedBy=default.target
 
       setUpAll(() async {
         scripts = await _Scripts.create(root, 'failed-start');
-        await File('${scripts.root}/build-version').writeAsString('old binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('old binary'));
         await File('${scripts.root}/cli-version').writeAsString('old cli');
         await scripts.run('install_service.sh');
         published = scripts.publishedContents();
         scripts.clearCalls();
-        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('new binary'));
         await File('${scripts.root}/cli-version').writeAsString('new cli');
         await scripts.failRestartOnce(31);
       });
@@ -1280,10 +1290,14 @@ exec /usr/bin/mv "$@"
 
       setUpAll(() async {
         scripts = await _Scripts.create(root, 'interrupted-server');
-        await File('${scripts.root}/build-version').writeAsString('old binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('old binary'));
         await scripts.run('install_service.sh');
         published = scripts.publishedContents();
-        await File('${scripts.root}/build-version').writeAsString('new binary');
+        await File(
+          '${scripts.root}/build-version',
+        ).writeAsString(_server('new binary'));
         await scripts.killInstallAfterMove(from: '/ruddr/build.new/bundle');
         interrupted = await scripts.run('install_service.sh');
         await File('${scripts.root}/bin/mv').delete();
@@ -1507,7 +1521,9 @@ exec /usr/bin/mv "$@"
       published = scripts.publishedContents();
       cli = File('${scripts.binHome}/ruddr').readAsStringSync();
       scripts.clearCalls();
-      await File('${scripts.root}/build-version').writeAsString('new binary');
+      await File(
+        '${scripts.root}/build-version',
+      ).writeAsString(_server('new binary'));
       await File('${scripts.root}/fail-cli').writeAsString('fail');
     });
 
@@ -2277,7 +2293,722 @@ fi
       },
     );
   });
+
+  group(
+    'Given WSL running without systemd, its /etc/wsl.conf holding an [automount] section, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'wsl ${made++}');
+        await scripts.onWsl(
+          systemd: false,
+          wslConf: '[automount]\nenabled = true\n',
+        );
+        await scripts.standInMachine(const {});
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        scripts.clearCalls();
+      });
+
+      group('when it\'s installed and you decline turning systemd on,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle, answers: ['n']);
+        });
+
+        test('then it stops, saying what to do.', () {
+          expect(
+            [installed.exitCode, installed.stderr],
+            [
+              1,
+              'install.sh: Ruddr\'s service runs on systemd, which this WSL '
+                  'runs without; nothing changed. To turn it on, put [boot] '
+                  'and systemd=true in /etc/wsl.conf on two lines, run '
+                  'wsl.exe --shutdown in Windows, open WSL again, and run '
+                  'this install again.\n',
+            ],
+          );
+        });
+
+        test(
+          'then /etc/wsl.conf is as it was, and nothing ran through sudo.',
+          () {
+            expect(
+              [scripts.wslConf(), scripts.sudoCalls()],
+              [
+                '[automount]\nenabled = true\n',
+                <String>[],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then nothing of the service is installed, and systemd wasn\'t asked.',
+          () {
+            expect(
+              [
+                Directory(scripts.serviceDir).existsSync(),
+                scripts.unit.existsSync(),
+                scripts.systemctlCalls(),
+              ],
+              [false, false, <String>[]],
+            );
+          },
+        );
+      });
+
+      group('when it\'s installed and you take turning systemd on,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle, answers: ['y']);
+        });
+
+        test('then it asked first, saying what that takes.', () {
+          expect(_Scripts.offers(installed.stdout as String), [
+            'WSL runs without systemd, which Ruddr\'s service runs on. Turn '
+                'it on? That writes [boot] systemd=true in /etc/wsl.conf, '
+                'which takes sudo, and then WSL needs a restart, which ends '
+                'every program running in it. [y/N] y',
+          ]);
+        });
+
+        test(
+          'then /etc/wsl.conf keeps its [automount] section and turns systemd on in [boot], written beside it through sudo and moved over it.',
+          () {
+            final conf = '${scripts.systemRoot}/etc/wsl.conf';
+
+            expect(
+              [scripts.wslConf(), scripts.sudoCalls()],
+              [
+                '[automount]\nenabled = true\n\n[boot]\nsystemd=true\n',
+                ['tee $conf.ruddr.new', 'mv -f $conf.ruddr.new $conf'],
+              ],
+            );
+          },
+        );
+
+        test('then it stops, saying to restart WSL.', () {
+          expect(
+            [installed.exitCode, installed.stderr],
+            [
+              1,
+              'install.sh: systemd is on in /etc/wsl.conf from WSL\'s next '
+                  'start; nothing else changed. Restart WSL: run wsl.exe '
+                  '--shutdown in Windows, open WSL again, and run this '
+                  'install again.\n',
+            ],
+          );
+        });
+
+        test(
+          'then WSL wasn\'t restarted, and nothing of the service is installed.',
+          () {
+            expect(
+              [
+                scripts.wslCalls(),
+                Directory(scripts.serviceDir).existsSync(),
+                scripts.systemctlCalls(),
+              ],
+              [<String>[], false, <String>[]],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given WSL running without systemd, its /etc/wsl.conf holding an [automount] section, a write through sudo that fails partway, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'wsl ${made++}');
+        await scripts.onWsl(
+          systemd: false,
+          wslConf: '[automount]\nenabled = true\n',
+        );
+        await scripts.standInMachine(const {});
+        await scripts.failTeePartway();
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      group('when it\'s installed and you take turning systemd on,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle, answers: ['y']);
+        });
+
+        test(
+          'then /etc/wsl.conf is as it was, with nothing of the write left beside it.',
+          () {
+            expect(
+              [
+                scripts.wslConf(),
+                File(
+                  '${scripts.systemRoot}/etc/wsl.conf.ruddr.new',
+                ).existsSync(),
+              ],
+              ['[automount]\nenabled = true\n', false],
+            );
+          },
+        );
+
+        test('then it stops, saying the write failed and what to do.', () {
+          expect(
+            [installed.exitCode, installed.stderr],
+            [
+              1,
+              'install.sh: writing /etc/wsl.conf failed; nothing changed. Put '
+                  '[boot] and systemd=true in it on two lines, run wsl.exe '
+                  '--shutdown in Windows, open WSL again, and run this install '
+                  'again.\n',
+            ],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given WSL running without systemd, its /etc/wsl.conf\'s [boot] section turning systemd off before another setting, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'wsl ${made++}');
+        await scripts.onWsl(
+          systemd: false,
+          wslConf:
+              '[boot]\nsystemd=false\ncommand = echo hi\n[user]\n'
+              'default = you\n',
+        );
+        await scripts.standInMachine(const {});
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      test(
+        'when it\'s installed and you take turning systemd on, '
+        'then systemd=true takes the place of systemd=false, and the rest stays.',
+        () async {
+          await scripts.install(bundle, answers: ['y']);
+
+          expect(
+            scripts.wslConf(),
+            '[boot]\nsystemd=true\ncommand = echo hi\n[user]\ndefault = you\n',
+          );
+        },
+      );
+    },
+  );
+
+  group('Given WSL running with systemd, and a bundle,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'wsl ${made++}');
+      await scripts.onWsl(systemd: true);
+      await scripts.standInMachine(const {});
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+      scripts.clearCalls();
+    });
+
+    test(
+      'when it\'s installed, '
+      'then it asks nothing of systemd, and the service runs.',
+      () async {
+        final installed = await scripts.install(bundle, answers: const []);
+
+        expect(
+          [
+            _Scripts.offers(installed.stdout as String),
+            installed.exitCode,
+            scripts.systemctlCalls().last,
+          ],
+          [<String>[], 0, '--user restart ruddr-server.service'],
+        );
+      },
+    );
+  });
+
+  group('Given a machine with no hc, claude there, and a bundle,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'tools ${made++}');
+      await scripts.standInMachine({
+        'hc': Tool.hc.off,
+        'claude': Tool.claude.off,
+      });
+      await scripts.has('claude');
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+    });
+
+    group('when it\'s installed and you take hc\'s offer,', () {
+      late ProcessResult installed;
+
+      setUp(() async {
+        installed = await scripts.install(bundle, answers: ['y']);
+      });
+
+      test(
+        'then it asked, naming what hc\'s absence turns off and hc\'s own installer.',
+        () {
+          expect(_Scripts.offers(installed.stdout as String), [
+            'hc is missing: ${Tool.hc.off}. Install it with its official '
+                'installer, curl -fsSL '
+                'https://releases.herdr.dev/core/install.sh | sh? [y/N] y',
+          ]);
+        },
+      );
+
+      test('then hc\'s own installer ran.', () {
+        expect(scripts.curlCalls(), [
+          '-fsSL https://releases.herdr.dev/core/install.sh',
+        ]);
+      });
+
+      test(
+        'then hc\'s core was started with the hc it installed, as nothing answered on its socket.',
+        () {
+          expect(scripts.hcCalls(), ['server start']);
+        },
+      );
+
+      test('then the service runs, with nothing left lacking.', () {
+        expect(
+          [installed.exitCode, _Scripts.lacks(installed.stdout as String)],
+          [0, <String>[]],
+        );
+      });
+    });
+  });
+
+  group(
+    'Given hc there, its core silent, and a bundle, installed from an agent\'s session, whose RUDDR_AGENT, CLAUDECODE and HC_SESSION are set,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'core ${made++}');
+        await scripts.standInMachine({'hc': Tool.hc.off});
+        await scripts.has('hc');
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      group('when it\'s installed,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(
+            bundle,
+            environment: {
+              'RUDDR_AGENT': '1',
+              'CLAUDECODE': '1',
+              'HC_SESSION': 'agent',
+            },
+          );
+        });
+
+        test(
+          'then it started hc\'s core with hc\'s own command, in your login shell.',
+          () {
+            expect(
+              [scripts.loginShellCalls(), scripts.hcCalls()],
+              [
+                ['-l -c exec "\$@" sh ${scripts.programs}/hc server start'],
+                ['server start'],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then the core started with your home and runtime folder, and none of the agent\'s variables.',
+          () {
+            final environment = scripts.hcEnvironment();
+
+            expect(
+              {
+                for (final name in [
+                  'HOME',
+                  'XDG_RUNTIME_DIR',
+                  'RUDDR_AGENT',
+                  'CLAUDECODE',
+                  'HC_SESSION',
+                ])
+                  name: environment[name],
+              },
+              {
+                'HOME': '${scripts.root}/home',
+                'XDG_RUNTIME_DIR': scripts.runtime,
+                'RUDDR_AGENT': null,
+                'CLAUDECODE': null,
+                'HC_SESSION': null,
+              },
+            );
+          },
+        );
+
+        test('then the service runs, with nothing left lacking.', () {
+          expect(
+            [installed.exitCode, _Scripts.lacks(installed.stdout as String)],
+            [0, <String>[]],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given hc there, its core silent, a start of it that fails, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'core ${made++}');
+        await scripts.standInMachine({'hc': Tool.hc.off});
+        await scripts.has('hc');
+        await scripts.failCoreStart();
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      group('when it\'s installed,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle);
+        });
+
+        test('then it says the start failed, and installs the service.', () {
+          expect(
+            [installed.exitCode, installed.stderr],
+            [
+              0,
+              'install.sh: starting hc\'s core failed; the install goes on.\n',
+            ],
+          );
+        });
+
+        test(
+          'then it ends saying hc\'s core doesn\'t run, and how to start it.',
+          () {
+            expect(_Scripts.lacks(installed.stdout as String), [
+              '- hc\'s core doesn\'t run, so agents can\'t start: run '
+                  '${scripts.programs}/hc server start in a terminal of yours.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given hc there, its core silent, the server\'s check finding your login shell as settings.yaml names it, SHELL and RUDDR_SHELL naming another, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String configured;
+      late String other;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'core ${made++}');
+        await scripts.standInMachine({'hc': Tool.hc.off});
+        await scripts.has('hc');
+        configured = '${scripts.root}/fakes/configured-shell';
+        other = '${scripts.root}/fakes/other-shell';
+        await scripts.loginShell(configured);
+        await scripts.loginShell(other);
+        await scripts.checkFindsShell(configured);
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      test(
+        'when it\'s installed, '
+        'then hc\'s core starts through the shell the check found, and not the other.',
+        () async {
+          await scripts.install(
+            bundle,
+            environment: {'SHELL': other, 'RUDDR_SHELL': other},
+          );
+
+          expect(
+            [scripts.callsOf(configured), scripts.callsOf(other)],
+            [
+              ['-l -c exec "\$@" sh ${scripts.programs}/hc server start'],
+              <String>[],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given hc there, its core answering, and a bundle,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'core ${made++}');
+      await scripts.standInMachine({'hc': Tool.hc.off}, coreRuns: true);
+      await scripts.has('hc');
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+    });
+
+    test(
+      'when it\'s installed, '
+      'then hc is asked to start nothing.',
+      () async {
+        await scripts.install(bundle);
+
+        expect(
+          [scripts.loginShellCalls(), scripts.hcCalls()],
+          [
+            <String>[],
+            <String>[],
+          ],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given claude and git missing on Debian, hc there with its core answering, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'tools ${made++}');
+        await scripts.onSystem('debian');
+        await scripts.standInMachine({
+          'hc': Tool.hc.off,
+          'claude': Tool.claude.off,
+          'git': Tool.git.off,
+        }, coreRuns: true);
+        await scripts.has('hc');
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      group('when it\'s installed and you take both offers,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle, answers: ['y', 'y']);
+        });
+
+        test(
+          'then each was offered in turn, with what it turns off and its installer, git\'s saying it takes sudo.',
+          () {
+            expect(_Scripts.offers(installed.stdout as String), [
+              'claude is missing: ${Tool.claude.off}. Install it with its '
+                  'official installer, curl -fsSL https://claude.ai/install.sh '
+                  '| bash? [y/N] y',
+              'git is missing: ${Tool.git.off}. Install it with your '
+                  'system\'s packages, which takes sudo, sudo apt-get install '
+                  '-y git? [y/N] y',
+            ]);
+          },
+        );
+
+        test(
+          'then claude came from its own installer, and git from apt through sudo.',
+          () {
+            expect(
+              [scripts.curlCalls(), scripts.sudoCalls(), scripts.aptCalls()],
+              [
+                ['-fsSL https://claude.ai/install.sh'],
+                ['apt-get install -y git'],
+                ['install -y git'],
+              ],
+            );
+          },
+        );
+
+        test('then the service runs, with nothing left lacking.', () {
+          expect(
+            [installed.exitCode, _Scripts.lacks(installed.stdout as String)],
+            [0, <String>[]],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given hc, claude, codex, git, gh, Chromium and orca missing on Ubuntu, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'tools ${made++}');
+        await scripts.onSystem('ubuntu');
+        await scripts.standInMachine({
+          for (final tool in [
+            Tool.hc,
+            Tool.claude,
+            Tool.codex,
+            Tool.git,
+            Tool.gh,
+            Tool.orca,
+            Tool.chromium,
+          ])
+            tool.name: tool.off,
+        });
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        scripts.clearCalls();
+      });
+
+      group('when it\'s installed and you decline every offer,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(
+            bundle,
+            answers: ['n', 'n', 'n', 'n', 'n', 'n'],
+          );
+        });
+
+        test(
+          'then each tool with an installer was offered in turn, Chromium as Ubuntu\'s snap, and orca not.',
+          () {
+            expect(_Scripts.offers(installed.stdout as String), [
+              'hc is missing: ${Tool.hc.off}. Install it with its official '
+                  'installer, curl -fsSL '
+                  'https://releases.herdr.dev/core/install.sh | sh? [y/N] n',
+              'claude is missing: ${Tool.claude.off}. Install it with its '
+                  'official installer, curl -fsSL https://claude.ai/install.sh '
+                  '| bash? [y/N] n',
+              'codex is missing: ${Tool.codex.off}. Install it with its '
+                  'official installer, curl -fsSL '
+                  'https://chatgpt.com/codex/install.sh | sh? [y/N] n',
+              'git is missing: ${Tool.git.off}. Install it with your '
+                  'system\'s packages, which takes sudo, sudo apt-get install '
+                  '-y git? [y/N] n',
+              'gh is missing: ${Tool.gh.off}. Install it with your system\'s '
+                  'packages, which takes sudo, sudo apt-get install -y gh? '
+                  '[y/N] n',
+              'chromium is missing: ${Tool.chromium.off}. Install it with your '
+                  'system\'s packages, which takes sudo, sudo snap install '
+                  'chromium? [y/N] n',
+            ]);
+          },
+        );
+
+        test('then nothing was installed, nor run through sudo.', () {
+          expect(
+            [
+              scripts.curlCalls(),
+              scripts.sudoCalls(),
+              scripts.aptCalls(),
+              scripts.snapCalls(),
+            ],
+            [<String>[], <String>[], <String>[], <String>[]],
+          );
+        });
+
+        test('then the service is installed all the same.', () {
+          expect(
+            [installed.exitCode, scripts.systemctlCalls()],
+            [
+              0,
+              [
+                '--user daemon-reload',
+                '--user enable ruddr-server.service',
+                '--user restart ruddr-server.service',
+              ],
+            ],
+          );
+        });
+
+        test(
+          'then it ends with what\'s still lacking, each with what it turns off and its installer.',
+          () {
+            expect(_Scripts.lacks(installed.stdout as String), [
+              '- ${Tool.hc.off}: there\'s no hc here.',
+              '  Its installer: curl -fsSL '
+                  'https://releases.herdr.dev/core/install.sh | sh',
+              '- ${Tool.claude.off}: there\'s no claude here.',
+              '  Its installer: curl -fsSL https://claude.ai/install.sh | bash',
+              '- ${Tool.codex.off}: there\'s no codex here.',
+              '  Its installer: curl -fsSL '
+                  'https://chatgpt.com/codex/install.sh | sh',
+              '- ${Tool.git.off}: there\'s no git here.',
+              '  Its installer: sudo apt-get install -y git',
+              '- ${Tool.gh.off}: there\'s no gh here.',
+              '  Its installer: sudo apt-get install -y gh',
+              '- ${Tool.orca.off}: there\'s no orca here.',
+              '- ${Tool.chromium.off}: there\'s no chromium here.',
+              '  Its installer: sudo snap install chromium',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group('Given claude missing, and a bundle,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'tools ${made++}');
+      await scripts.standInMachine({'claude': Tool.claude.off});
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+    });
+
+    group('when it\'s installed with no terminal to ask in,', () {
+      late ProcessResult installed;
+
+      setUp(() async {
+        installed = await scripts.install(bundle);
+      });
+
+      test('then nothing is asked, nor installed.', () {
+        expect(
+          [_Scripts.offers(installed.stdout as String), scripts.curlCalls()],
+          [<String>[], <String>[]],
+        );
+      });
+
+      test('then it ends naming claude, with its installer.', () {
+        expect(_Scripts.lacks(installed.stdout as String), [
+          '- ${Tool.claude.off}: there\'s no claude here.',
+          '  Its installer: curl -fsSL https://claude.ai/install.sh | bash',
+        ]);
+      });
+    });
+  });
 }
+
+/// A stand-in for a build of the server named [name]: a program, as the
+/// install runs the bundle's server for its check (S139), that checks
+/// nothing.
+String _server(String name) => '#!/bin/sh\n# $name\n';
 
 /// Who runs the tests, as the install asks `loginctl` of: `id -un`.
 final String _user = (Process.runSync('id', ['-un']).stdout as String).trim();
@@ -2311,6 +3042,8 @@ final class _Scripts {
       '$root/$dataFolder',
       '$root/config home',
       '$root/run',
+      '$root/fakes/programs',
+      '$root/system',
     ]) {
       await Directory(folder).create(recursive: true);
     }
@@ -2447,30 +3180,50 @@ esac
 
   /// Installs the bundle at [bundle], a folder or a `.tar.gz`, with the
   /// checkout's tool/install.sh, from a shell with no Dart, as on a machine
-  /// that has only the bundle.
-  Future<ProcessResult> install(String bundle) => runAt(
-    '$source/tool/install.sh',
-    arguments: [bundle],
-    withDart: false,
-  );
+  /// that has only the bundle, and [environment] besides. Its offers are
+  /// answered with [answers], in turn; with none, there's no terminal to
+  /// ask in.
+  Future<ProcessResult> install(
+    String bundle, {
+    List<String>? answers,
+    Map<String, String> environment = const {},
+  }) async {
+    if (answers != null) {
+      await File('$root/answers').writeAsString('${answers.join('\n')}\n');
+    }
+    return runAt(
+      '$source/tool/install.sh',
+      arguments: [bundle],
+      withDart: false,
+      environment: {
+        if (answers != null) 'ANSWERS': '$root/answers',
+        ...environment,
+      },
+    );
+  }
 
   /// Runs [executable] with [arguments] in a clean environment, with
   /// XDG_DATA_HOME naming [dataFolder] unless [withDataHome] is false, and
   /// the fake Dart and the fake commands on PATH unless [withDart] is false,
-  /// when only the fakes for systemd and logins are named.
+  /// when only the fakes for systemd and logins are named. The machine's
+  /// stand-ins ([standInMachine]) are on PATH first, its system's own files
+  /// are under [systemRoot], and [environment] comes last.
   Future<ProcessResult> runAt(
     String executable, {
     List<String> arguments = const [],
     bool withDataHome = true,
     bool withDart = true,
     String? workingDirectory,
+    Map<String, String> environment = const {},
   }) => Process.run(
     executable,
     arguments,
     workingDirectory: workingDirectory,
     environment: {
       'HOME': '$root/home',
-      'PATH': withDart ? '$root/bin:/usr/bin:/bin' : '/usr/bin:/bin',
+      'PATH': withDart
+          ? '$root/fakes:$root/bin:/usr/bin:/bin'
+          : '$root/fakes:/usr/bin:/bin',
       if (withDataHome) 'XDG_DATA_HOME': '$root/$dataFolder',
       'XDG_CONFIG_HOME': '$root/config home',
       if (withDart) 'DART': '$root/bin/dart',
@@ -2480,6 +3233,9 @@ esac
       'LOGINCTL': '$root/bin/loginctl',
       'LOGS': root,
       'SERVICE_DIR': serviceDir,
+      'INSTALL_ROOT': systemRoot,
+      'XDG_RUNTIME_DIR': runtime,
+      ...environment,
     },
     includeParentEnvironment: false,
   );
@@ -2541,6 +3297,218 @@ esac
   List<String> systemctlCalls() => _lines('$root/systemctl.log');
 
   List<String> loginctlCalls() => _lines('$root/loginctl.log');
+
+  /// The folder the install reads the system's own files under: /proc,
+  /// /run and /etc.
+  String get systemRoot => '$root/system';
+
+  /// The runtime folder hc's socket is in, `XDG_RUNTIME_DIR`.
+  String get runtime => '$root/run';
+
+  /// The folder the installers put their programs in, as Claude's does:
+  /// `~/.local/bin`.
+  String get programs => '$root/home/.local/bin';
+
+  /// This machine as a WSL whose systemd is on when [systemd] says, with
+  /// [wslConf] as its /etc/wsl.conf when given.
+  Future<void> onWsl({required bool systemd, String? wslConf}) async {
+    await File(
+          '$systemRoot/proc/sys/kernel/osrelease',
+        )
+        .create(recursive: true)
+        .then(
+          (file) => file.writeAsString('6.6.87.2-microsoft-standard-WSL2\n'),
+        );
+    if (systemd) {
+      await Directory('$systemRoot/run/systemd/system').create(recursive: true);
+    }
+    if (wslConf != null) {
+      await File(
+        '$systemRoot/etc/wsl.conf',
+      ).create(recursive: true).then((file) => file.writeAsString(wslConf));
+    }
+  }
+
+  /// /etc/wsl.conf as it is now.
+  String wslConf() => File('$systemRoot/etc/wsl.conf').readAsStringSync();
+
+  /// This machine's system as os-release names it: `ubuntu`, `debian`…
+  Future<void> onSystem(String id) => File('$systemRoot/etc/os-release')
+      .create(recursive: true)
+      .then((file) => file.writeAsString('NAME="$id"\nID=$id\n'));
+
+  /// Stand-ins for the machine the install checks, for the bundles built
+  /// from now on, as the server's check finds it: each of [tools], by its
+  /// name, with what it turns off, is found when it's in [programs] and
+  /// missing when it isn't, your login shell is the stand-in's, or the one
+  /// [checkFindsShell] names, and hc's core answers once its `server start`
+  /// has run, or from the start when [coreRuns].
+  ///
+  /// On PATH, first, each logging its calls: `curl`, which hands out the
+  /// installers of hc, Claude and Codex, each putting its program in
+  /// [programs]; `sudo`, which runs only these stand-ins and the system's
+  /// `tee`, `mv` and `rm`, and refuses anything else; `apt-get` and `snap`,
+  /// which put the package's program there; `wsl.exe`; and the login shell,
+  /// which runs what it's given with `sh`. hc's program logs its calls and
+  /// its environment. Nothing reaches the owner's machine, packages or
+  /// core.
+  Future<void> standInMachine(
+    Map<String, String> tools, {
+    bool coreRuns = false,
+  }) async {
+    await File('$root/check-tools').writeAsString(
+      tools.entries.map((tool) => '${tool.key}\t${tool.value}\n').join(),
+    );
+    if (coreRuns) await File('$root/core-runs').writeAsString('');
+    await checkFindsShell('$root/fakes/login-shell');
+    await File('$root/build-version').writeAsString(r'''
+#!/bin/sh
+[ "$1" = --check ] || exit 0
+tab=$(printf '\t')
+while IFS="$tab" read -r name off; do
+  if [ -x "$HOME/.local/bin/$name" ]; then
+    printf 'found\t%s\t%s\n' "$name" "$HOME/.local/bin/$name"
+  else
+    printf "missing\t%s\t%s\t%s: there's no %s here.\n" "$name" "$off" "$off" "$name"
+  fi
+done < "$LOGS/check-tools"
+printf 'shell\t%s\n' "$(cat "$LOGS/check-shell")"
+if [ -e "$LOGS/core-runs" ]; then state=answers; else state=silent; fi
+printf 'core\t%s\t%s\n' "$state" "$XDG_RUNTIME_DIR/herdr-core/default.sock"
+''');
+    await _script('$root/fakes/programs/any', '#!/bin/sh\nexit 0\n');
+    // hc runs in a clean environment, so its logs are named whole.
+    await _script(
+      '$root/fakes/programs/hc',
+      '#!/bin/sh\n'
+          "printf '%s\\n' \"\$*\" >> '$root/hc.log'\n"
+          'case "\$*" in\n'
+          "  'server start')\n"
+          "    if [ -e '$root/fail-core-start' ]; then exit 1; fi\n"
+          "    env > '$root/hc-env.log'; : > '$root/core-runs' ;;\n"
+          'esac\n',
+    );
+    await _script('$root/fakes/curl', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/curl.log"
+for url; do :; done
+case $url in
+  https://releases.herdr.dev/core/install.sh) tool=hc ;;
+  https://claude.ai/install.sh) tool=claude ;;
+  https://chatgpt.com/codex/install.sh) tool=codex ;;
+  *) exit 22 ;;
+esac
+program=any
+if [ "$tool" = hc ]; then program=hc; fi
+printf 'mkdir -p "$HOME/.local/bin" && cp "%s" "$HOME/.local/bin/%s"\n' \
+  "$LOGS/fakes/programs/$program" "$tool"
+''');
+    await _script('$root/fakes/sudo', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/sudo.log"
+case $(command -v "$1") in
+  "$LOGS"/fakes/*) exec "$@" ;;
+esac
+case $1 in tee | mv | rm) exec "$@" ;; esac
+printf 'sudo: %s has no stand-in here\n' "$1" >&2
+exit 1
+''');
+    for (final manager in ['apt-get', 'snap']) {
+      await _script('$root/fakes/$manager', '''
+#!/bin/sh
+printf '%s\\n' "\$*" >> "\$LOGS/$manager.log"
+for package; do :; done
+mkdir -p "\$HOME/.local/bin" &&
+  cp "\$LOGS/fakes/programs/any" "\$HOME/.local/bin/\$package"
+''');
+    }
+    await _script('$root/fakes/wsl.exe', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/wsl.log"
+''');
+    await _script(
+      '$root/fakes/login-shell',
+      '#!/bin/sh\n'
+          "printf '%s\\n' \"\$*\" >> '$root/login-shell.log'\n"
+          '[ "\$1" = -l ] && shift\n'
+          'exec /bin/sh "\$@"\n',
+    );
+  }
+
+  /// Makes the server's check find your login shell at [path], as
+  /// settings.yaml or the system names it.
+  Future<void> checkFindsShell(String path) =>
+      File('$root/check-shell').writeAsString(path);
+
+  /// A login shell at [path] that logs its calls to [loginShellCalls]'s
+  /// file of its own name, and runs what it's given with `sh`.
+  Future<void> loginShell(String path) => _script(
+    path,
+    '#!/bin/sh\n'
+    "printf '%s\\n' \"\$*\" >> '$path.log'\n"
+    '[ "\$1" = -l ] && shift\n'
+    'exec /bin/sh "\$@"\n',
+  );
+
+  /// The calls the login shell at [path], made by [loginShell], logged.
+  List<String> callsOf(String path) => _lines('$path.log');
+
+  /// Makes a write through `tee` fail partway: it writes the start of
+  /// what it's given, then fails.
+  Future<void> failTeePartway() => _script('$root/fakes/tee', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/tee.log"
+head -c 6 > "$1"
+exit 1
+''');
+
+  /// Makes hc's `server start` fail, as a core that can't start makes it.
+  Future<void> failCoreStart() =>
+      File('$root/fail-core-start').writeAsString('');
+
+  /// Puts the stand-in for [tool] in [programs], as its installer would.
+  Future<void> has(String tool) async {
+    await Directory(programs).create(recursive: true);
+    await File(
+      '$root/fakes/programs/${tool == 'hc' ? 'hc' : 'any'}',
+    ).copy('$programs/$tool');
+    await Process.run('chmod', ['755', '$programs/$tool']);
+  }
+
+  List<String> curlCalls() => _lines('$root/curl.log');
+
+  List<String> sudoCalls() => _lines('$root/sudo.log');
+
+  List<String> aptCalls() => _lines('$root/apt-get.log');
+
+  List<String> snapCalls() => _lines('$root/snap.log');
+
+  List<String> wslCalls() => _lines('$root/wsl.log');
+
+  List<String> hcCalls() => _lines('$root/hc.log');
+
+  List<String> loginShellCalls() => _lines('$root/login-shell.log');
+
+  /// The environment hc's `server start` ran with, by name.
+  Map<String, String> hcEnvironment() => {
+    for (final line in _lines('$root/hc-env.log'))
+      if (line.indexOf('=') case final at when at > 0)
+        line.substring(0, at): line.substring(at + 1),
+  };
+
+  /// The offers an install's [stdout] asked, each with its answer.
+  static List<String> offers(String stdout) => [
+    for (final line in stdout.split('\n'))
+      if (line.contains(' [y/N] ')) line,
+  ];
+
+  /// What an install's [stdout] ends with as still lacking: its lines after
+  /// "What this machine still lacks:"; none when it says nothing lacks.
+  static List<String> lacks(String stdout) {
+    final lines = stdout.trimRight().split('\n');
+    final at = lines.indexOf('What this machine still lacks:');
+    return at < 0 ? const [] : lines.sublist(at + 1);
+  }
 
   void clearCalls() {
     for (final log in ['dart.log', 'systemctl.log', 'loginctl.log']) {

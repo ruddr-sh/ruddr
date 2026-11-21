@@ -50,7 +50,30 @@
 # The agents' CLI, ruddr (SPEC §20), goes on PATH as ~/.local/bin/ruddr, the
 # one file the install writes there.
 #
-# SYSTEMCTL and LOGINCTL name other commands to run, for tests.
+# What the machine needs comes first (S139; platform.md, What every machine
+# needs), each asked of you before it changes anything:
+#
+# - On WSL running without systemd, which the service runs on, it offers to
+#   turn systemd on in /etc/wsl.conf, which takes sudo and a restart of
+#   WSL. Either way it stops there, with nothing else changed and what to
+#   do next said: it never restarts WSL itself, as that ends every program
+#   running in it, agents too.
+# - The bundle's server, run as its check (--check), names what this
+#   machine lacks, as the server finds it at each start (S137). Each tool
+#   missing is offered with its own official installer, asked one at a
+#   time, and sudo only where the question says it takes it. The install
+#   goes on without any you decline.
+# - hc's core is made sure to run: when nothing answers on its socket, hc's
+#   own `hc server start` runs in a login shell of yours with a clean
+#   environment, never this shell's, which may be an agent's (SPEC §9.1).
+#
+# It ends with what's still missing, each with what it turns off and what
+# to do. Offers are asked only in a terminal, and with none, each is named
+# with its command instead.
+#
+# SYSTEMCTL and LOGINCTL name other commands to run, for tests; ANSWERS a
+# file of answers to the offers, a line each, and INSTALL_ROOT the folder
+# the system's own files (/proc, /run, /etc) are read under.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -74,6 +97,9 @@ unit_dir=$config_home/systemd/user
 unit=ruddr-server.service
 systemctl=${SYSTEMCTL:-systemctl}
 loginctl=${LOGINCTL:-loginctl}
+system_root=${INSTALL_ROOT:-}
+user=$(id -un)
+tab=$(printf '\t')
 
 # systemd refuses quotes, backslashes and control characters in the path of
 # the program it runs (ExecStart), so such a folder can't hold the service.
@@ -98,6 +124,91 @@ fail() {
 # double quotes takes a backslash and a quote escaped too.
 unit_path() { printf '%s' "$1" | sed 's/%/%%/g'; }
 unit_quoted() { printf '%s' "$1" | sed -e 's/%/%%/g' -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+
+# The offers are asked in your terminal, or of the file ANSWERS names; with
+# neither, nothing is offered.
+asks=""
+if [ -n "${ANSWERS:-}" ]; then
+  exec 3< "$ANSWERS"
+  asks=1
+elif [ -t 0 ] && [ -t 1 ]; then
+  exec 3<&0
+  asks=1
+fi
+
+# Asks the question $1: yes only for y or yes; no where nothing can ask.
+ask() {
+  [ -n "$asks" ] || return 1
+  printf '%s [y/N] ' "$1"
+  answer=""
+  read -r answer <&3 || :
+  [ -t 0 ] || printf '%s\n' "$answer"
+  case $answer in [Yy] | [Yy][Ee][Ss]) return 0 ;; esac
+  return 1
+}
+
+# The service runs on systemd, which WSL can run without. Turning it on
+# takes sudo and a restart of WSL, which ends every program in it: the
+# install asks, and stops either way, before anything else changes.
+wsl_conf=$system_root/etc/wsl.conf
+
+# /etc/wsl.conf as it is, with systemd=true in its [boot] section, which is
+# added when there's none: printed.
+with_systemd() {
+  if [ ! -f "$wsl_conf" ]; then
+    printf '[boot]\nsystemd=true\n'
+    return
+  fi
+  awk '
+    function add() { if (!done) { print "systemd=true"; done = 1 } }
+    /^[[:space:]]*\[/ {
+      if (boot) add()
+      boot = $0 ~ /^[[:space:]]*\[boot\][[:space:]]*$/
+      print
+      next
+    }
+    boot && /^[[:space:]]*systemd[[:space:]]*=/ { add(); next }
+    { print }
+    END {
+      if (boot) add()
+      if (!done) {
+        if (NR > 0) print ""
+        print "[boot]"
+        print "systemd=true"
+      }
+    }
+  ' "$wsl_conf"
+}
+
+# Writes /etc/wsl.conf with systemd on, through sudo, whole or not at all:
+# beside it first, then moved over it, so a write that fails leaves it as
+# it was.
+systemd_on() {
+  conf=$(mktemp) || return 1
+  if with_systemd > "$conf" &&
+    sudo tee "$wsl_conf.ruddr.new" < "$conf" > /dev/null &&
+    sudo mv -f "$wsl_conf.ruddr.new" "$wsl_conf"; then
+    rm -f "$conf"
+    return 0
+  fi
+  sudo rm -f "$wsl_conf.ruddr.new" || :
+  rm -f "$conf"
+  return 1
+}
+
+if grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null &&
+  [ ! -d "$system_root/run/systemd/system" ]; then
+  if ask "WSL runs without systemd, which Ruddr's service runs on. Turn it on? That writes [boot] systemd=true in /etc/wsl.conf, which takes sudo, and then WSL needs a restart, which ends every program running in it."; then
+    if systemd_on; then
+      printf '%s\n' "install.sh: systemd is on in /etc/wsl.conf from WSL's next start; nothing else changed. Restart WSL: run wsl.exe --shutdown in Windows, open WSL again, and run this install again." >&2
+    else
+      printf '%s\n' "install.sh: writing /etc/wsl.conf failed; nothing changed. Put [boot] and systemd=true in it on two lines, run wsl.exe --shutdown in Windows, open WSL again, and run this install again." >&2
+    fi
+    exit 1
+  fi
+  printf '%s\n' "install.sh: Ruddr's service runs on systemd, which this WSL runs without; nothing changed. To turn it on, put [boot] and systemd=true in /etc/wsl.conf on two lines, run wsl.exe --shutdown in Windows, open WSL again, and run this install again." >&2
+  exit 1
+fi
 
 mkdir -p "$service_dir" "$unit_dir"
 
@@ -167,6 +278,135 @@ for need in $parts; do
   [ -d "$bundle/$need" ] ||
     fail "$from is no bundle of Ruddr's: it has no $need/"
 done
+
+# What this machine lacks, as the bundle's server finds it at each start:
+# its check's lines (lib/src/machine/machine_check.dart), fields split by
+# tabs. A check that fails knows nothing missing, and says so.
+report=""
+check() {
+  report=$("$bundle/bundle/bin/main" --check 2> /dev/null) || {
+    report=""
+    printf '%s\n' "install.sh: the server's check of this machine failed, so what it lacks isn't known; the install goes on." >&2
+  }
+}
+
+# How many tools and settings the check found missing.
+gaps() {
+  printf '%s\n' "$report" |
+    awk -F "$tab" '$1 == "missing" { n++ } END { print n + 0 }'
+}
+
+# The field $2 of the check's $1th missing line: 2 for what's missing, 3 for
+# what that turns off, 4 for its words.
+gap() {
+  printf '%s\n' "$report" |
+    awk -F "$tab" -v n="$1" -v f="$2" '$1 == "missing" && ++i == n { print $f; exit }'
+}
+
+# The full path the check found the tool $1 at; none when it's missing.
+found_at() {
+  printf '%s\n' "$report" |
+    awk -F "$tab" -v what="$1" '$1 == "found" && $2 == what { print $3; exit }'
+}
+
+# Your login shell, as the check found it, the server's own way: none when
+# it knows none.
+shell_found() {
+  printf '%s\n' "$report" | awk -F "$tab" '$1 == "shell" { print $2; exit }'
+}
+
+# Whether hc's core answered the check on its socket.
+core_answers() {
+  printf '%s\n' "$report" | awk -F "$tab" '$1 == "core" { print $2; exit }' |
+    grep -qx answers
+}
+
+# The system's id, as os-release names it: ubuntu, debian, fedora…
+system_id() {
+  sed -n 's/^ID=//p' "$system_root/etc/os-release" 2> /dev/null |
+    tr -d '"' | head -n 1
+}
+
+# The command that installs the tool $1 with its own official installer:
+# hc's, Claude's and Codex's own scripts; git, gh and Chromium from the
+# system's packages, through sudo. None for any other.
+installer_of() {
+  case $1 in
+    hc) printf '%s\n' 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh' ;;
+    claude) printf '%s\n' 'curl -fsSL https://claude.ai/install.sh | bash' ;;
+    codex) printf '%s\n' 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' ;;
+    git | gh | chromium)
+      # Ubuntu's Chromium is a snap: apt's only installs that.
+      if [ "$1" = chromium ] && [ "$(system_id)" = ubuntu ] &&
+        command -v snap > /dev/null 2>&1; then
+        printf '%s\n' 'sudo snap install chromium'
+      elif command -v apt-get > /dev/null 2>&1; then
+        printf 'sudo apt-get install -y %s\n' "$1"
+      elif command -v dnf > /dev/null 2>&1; then
+        printf 'sudo dnf install -y %s\n' "$1"
+      elif command -v pacman > /dev/null 2>&1; then
+        case $1 in gh) package=github-cli ;; *) package=$1 ;; esac
+        printf 'sudo pacman -S --noconfirm %s\n' "$package"
+      elif command -v zypper > /dev/null 2>&1; then
+        printf 'sudo zypper --non-interactive install %s\n' "$1"
+      else
+        return 1
+      fi
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# Runs $@ in your login shell, as the check found it (sh when it found
+# none), with a clean environment: your home, your name, a bare PATH and
+# the runtime folder hc keeps its socket in go in, and your profile adds
+# the rest. Nothing of this shell's, which may be an agent's, reaches it.
+in_own_shell() {
+  login_shell=$(shell_found)
+  [ -n "$login_shell" ] || login_shell=/bin/sh
+  case $login_shell in
+    *fish) set -- -l -c 'exec $argv' "$@" ;;
+    *) set -- -l -c 'exec "$@"' sh "$@" ;;
+  esac
+  env -i HOME="$HOME" USER="$user" LOGNAME="$user" PATH=/usr/bin:/bin \
+    ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
+    "$login_shell" "$@"
+}
+
+# Each tool missing, offered one at a time with its installer; the check
+# runs again after any you take, for what's still missing.
+check
+took=""
+i=1
+count=$(gaps)
+while [ "$i" -le "$count" ]; do
+  what=$(gap "$i" 2)
+  if how=$(installer_of "$what"); then
+    case $how in
+      sudo\ *) by="your system's packages, which takes sudo" ;;
+      *) by="its official installer" ;;
+    esac
+    if ask "$what is missing: $(gap "$i" 3). Install it with $by, $how?"; then
+      sh -c "$how" ||
+        printf '%s\n' "install.sh: installing $what failed; the install goes on without it." >&2
+      took=1
+    fi
+  fi
+  i=$((i + 1))
+done
+if [ -n "$took" ]; then check; fi
+
+# hc's core: asked on its socket by the check, and when it's silent, started
+# by hc's own command in a login shell of yours.
+hc=$(found_at hc)
+if [ -n "$hc" ] && ! core_answers; then
+  printf '%s\n' "Starting hc's core with $hc server start, in a login shell of yours"
+  if in_own_shell "$hc" server start > /dev/null; then
+    check
+  else
+    printf '%s\n' "install.sh: starting hc's core failed; the install goes on." >&2
+  fi
+fi
 
 printf '%s\n' "Staging $from in $stage"
 mkdir "$stage" || fail "making $stage failed"
@@ -417,9 +657,27 @@ rm -rf "$unpacked"
 
 # Lingering keeps the service running with no session of yours open, after a
 # reboot too. Turning it on for yourself takes no sudo.
-user=$(id -un)
 if [ "$("$loginctl" show-user "$user" --property=Linger --value 2>/dev/null)" != yes ] &&
   ! "$loginctl" enable-linger "$user"; then
   printf '%s\n' "install.sh: turning lingering on for $user failed, so ruddr-server runs only while you're logged in. Run loginctl enable-linger $user to keep it running." >&2
 fi
 printf '%s\n' "ruddr-server runs; its database is $service_dir/ruddr.db"
+
+# What's still missing, each with what it turns off and what to do.
+count=$(gaps)
+silent=""
+if [ -n "$hc" ] && ! core_answers; then silent=1; fi
+if [ "$count" -gt 0 ] || [ -n "$silent" ]; then
+  printf '%s\n' "What this machine still lacks:"
+  i=1
+  while [ "$i" -le "$count" ]; do
+    printf -- '- %s\n' "$(gap "$i" 4)"
+    if how=$(installer_of "$(gap "$i" 2)"); then
+      printf '  Its installer: %s\n' "$how"
+    fi
+    i=$((i + 1))
+  done
+  if [ -n "$silent" ]; then
+    printf -- '- %s\n' "hc's core doesn't run, so agents can't start: run $hc server start in a terminal of yours."
+  fi
+fi

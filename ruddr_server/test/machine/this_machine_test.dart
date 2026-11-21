@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
+import 'support/scratch_machine.dart';
+
 /// This machine as the server finds it at its start (S137; platform.md,
 /// What every machine needs): its data folder, the port, the login shell
 /// and each tool, with settings.yaml's overrides and the variables over
@@ -17,7 +19,7 @@ void main() {
     late String home;
 
     setUp(() async {
-      home = await _scratch();
+      home = await machineScratch();
     });
 
     test(
@@ -40,7 +42,7 @@ void main() {
     late String folder;
 
     setUp(() async {
-      folder = await _scratch();
+      folder = await machineScratch();
     });
 
     test(
@@ -63,7 +65,7 @@ void main() {
     late List<int> ports;
 
     setUp(() async {
-      folder = await _scratch();
+      folder = await machineScratch();
       ports = await _freePorts();
       await _hold(ports[0]);
     });
@@ -91,7 +93,7 @@ void main() {
       late List<int> ports;
 
       setUp(() async {
-        folder = await _scratch();
+        folder = await machineScratch();
         ports = await _freePorts();
         await _hold(ports[0]);
         await _hold(ports[1]);
@@ -119,7 +121,7 @@ void main() {
     late List<int> ports;
 
     setUp(() async {
-      folder = await _scratch();
+      folder = await machineScratch();
       ports = await _freePorts();
       for (final port in ports) {
         await _hold(port);
@@ -159,7 +161,7 @@ void main() {
       late List<int> ports;
 
       setUp(() async {
-        folder = await _scratch();
+        folder = await machineScratch();
         ports = await _freePorts();
         await File('$folder/settings.yaml').writeAsString('port: 9341\n');
       });
@@ -208,9 +210,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        homebrew = await _program('$folder/opt/homebrew/bin/gh');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        homebrew = await stubProgram('$folder/opt/homebrew/bin/gh');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -241,10 +246,13 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/opt/homebrew/bin/gh');
-        own = await _program('$folder/shell-bin/gh');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        await stubProgram('$folder/opt/homebrew/bin/gh');
+        own = await stubProgram('$folder/shell-bin/gh');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -275,10 +283,13 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        chrome = await _program('$folder/shell-bin/google-chrome');
-        await _program('$folder/opt/homebrew/bin/chromium');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        chrome = await stubProgram('$folder/shell-bin/google-chrome');
+        await stubProgram('$folder/opt/homebrew/bin/chromium');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -309,9 +320,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        claude = await _program('$folder/home/.local/bin/claude');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        claude = await stubProgram('$folder/home/.local/bin/claude');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -342,11 +356,14 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        chrome = await _program(
+        folder = await machineScratch();
+        chrome = await stubProgram(
           '$folder/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
         );
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -378,11 +395,14 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/shell-bin/gh');
-        named = await _program('$folder/home/tools/gh');
-        third = await _program('$folder/variable-bin/gh');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        await stubProgram('$folder/shell-bin/gh');
+        named = await stubProgram('$folder/home/tools/gh');
+        third = await stubProgram('$folder/variable-bin/gh');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File(
           '$folder/settings.yaml',
         ).writeAsString('tools:\n  gh: ~/tools/gh\n');
@@ -434,9 +454,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/shell-bin/gh');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        await stubProgram('$folder/shell-bin/gh');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File(
           '$folder/settings.yaml',
         ).writeAsString('tools:\n  gh: /nowhere/gh\n');
@@ -481,8 +504,11 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       group('when the machine is found,', () {
@@ -532,9 +558,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/shell-bin/gh');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        await stubProgram('$folder/shell-bin/gh');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File('$folder/settings.yaml').writeAsString('port: [9341\n');
       });
 
@@ -571,9 +600,9 @@ void main() {
       late String variable;
 
       setUp(() async {
-        folder = await _scratch();
-        system = await _loginShell('$folder/system-shell', path: []);
-        variable = await _loginShell('$folder/variable-shell', path: []);
+        folder = await machineScratch();
+        system = await stubLoginShell('$folder/system-shell', path: []);
+        variable = await stubLoginShell('$folder/variable-shell', path: []);
       });
 
       test(
@@ -602,8 +631,8 @@ void main() {
     late String variable;
 
     setUp(() async {
-      folder = await _scratch();
-      variable = await _loginShell('$folder/variable-shell', path: []);
+      folder = await machineScratch();
+      variable = await stubLoginShell('$folder/variable-shell', path: []);
     });
 
     test(
@@ -634,10 +663,10 @@ void main() {
       late String variable;
 
       setUp(() async {
-        folder = await _scratch();
-        system = await _loginShell('$folder/system-shell', path: []);
-        named = await _loginShell('$folder/named-shell', path: []);
-        variable = await _loginShell('$folder/variable-shell', path: []);
+        folder = await machineScratch();
+        system = await stubLoginShell('$folder/system-shell', path: []);
+        named = await stubLoginShell('$folder/named-shell', path: []);
+        variable = await stubLoginShell('$folder/variable-shell', path: []);
         await File('$folder/settings.yaml').writeAsString('shell: $named\n');
       });
 
@@ -684,8 +713,8 @@ void main() {
       late String orca;
 
       setUp(() async {
-        folder = await _scratch();
-        orca = await _program('$folder/home/tools/orca/bin/orca');
+        folder = await machineScratch();
+        orca = await stubProgram('$folder/home/tools/orca/bin/orca');
         await File('$folder/home/.profile').writeAsString(
           'echo "Welcome back"\nPATH="\$HOME/tools/orca/bin:\$PATH"\n',
         );
@@ -718,8 +747,8 @@ void main() {
       late String orca;
 
       setUp(() async {
-        folder = await _scratch();
-        orca = await _program('$folder/home/.local/bin/orca');
+        folder = await machineScratch();
+        orca = await stubProgram('$folder/home/.local/bin/orca');
         await File('$folder/home/.profile').writeAsString('exec sleep 600\n');
       });
 
@@ -762,8 +791,8 @@ void main() {
       late String folder;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/home/tools/orca/bin/orca');
+        folder = await machineScratch();
+        await stubProgram('$folder/home/tools/orca/bin/orca');
         await File('$folder/home/.profile').writeAsString(
           'sleep 600 &\necho \$! > "\$HOME/child.pid"\n'
           'PATH="\$HOME/tools/orca/bin:\$PATH"\n',
@@ -838,7 +867,7 @@ void main() {
     'when the machine is found, '
     'then its system is Ubuntu 24.04, with no VM, and its name the host\'s.',
     () async {
-      final folder = await _scratch();
+      final folder = await machineScratch();
       await File('$folder/etc/os-release').create(recursive: true);
       await File('$folder/etc/os-release').writeAsString(
         'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\n',
@@ -868,7 +897,7 @@ void main() {
     'when the machine is found, '
     'then its VM is WSL, and its system is left to Windows\' loop.',
     () async {
-      final folder = await _scratch();
+      final folder = await machineScratch();
       await File('$folder/etc/os-release').create(recursive: true);
       await File(
         '$folder/etc/os-release',
@@ -893,7 +922,7 @@ void main() {
     'when the machine is found, '
     'then its system is macOS 27, with no VM.',
     () async {
-      final folder = await _scratch();
+      final folder = await machineScratch();
       final plist = File(
         '$folder/System/Library/CoreServices/SystemVersion.plist',
       );
@@ -924,10 +953,13 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        dart = await _program('$folder/shell-bin/dart');
-        yaml = await _program('$folder/shell-bin/yaml-language-server');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        dart = await stubProgram('$folder/shell-bin/dart');
+        yaml = await stubProgram('$folder/shell-bin/yaml-language-server');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       group('when the machine is found,', () {
@@ -1018,9 +1050,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        gopls = await _program('$folder/home/go/bin/gopls');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        gopls = await stubProgram('$folder/home/go/bin/gopls');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
       });
 
       test(
@@ -1051,9 +1086,12 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        sled = await _program('$folder/shell-bin/sled-server');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        sled = await stubProgram('$folder/shell-bin/sled-server');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File('$folder/settings.yaml').writeAsString(
           'languages:\n'
           '  sled:\n'
@@ -1114,12 +1152,15 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        deno = await _program('$folder/shell-bin/deno');
-        typescript = await _program(
+        folder = await machineScratch();
+        deno = await stubProgram('$folder/shell-bin/deno');
+        typescript = await stubProgram(
           '$folder/shell-bin/typescript-language-server',
         );
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File('$folder/settings.yaml').writeAsString(
           'languages:\n'
           '  deno:\n'
@@ -1174,10 +1215,13 @@ void main() {
       late String shell;
 
       setUp(() async {
-        folder = await _scratch();
-        await _program('$folder/shell-bin/yaml-language-server');
-        named = await _program('$folder/home/tools/yls');
-        shell = await _loginShell('$folder/shell', path: ['$folder/shell-bin']);
+        folder = await machineScratch();
+        await stubProgram('$folder/shell-bin/yaml-language-server');
+        named = await stubProgram('$folder/home/tools/yls');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
         await File('$folder/settings.yaml').writeAsString(
           'languages:\n'
           '  yaml:\n'
@@ -1220,7 +1264,7 @@ void main() {
       late String folder;
 
       setUp(() async {
-        folder = await _scratch();
+        folder = await machineScratch();
         await File('$folder/settings.yaml').writeAsString(
           'languages:\n'
           '  sled:\n'
@@ -1264,7 +1308,7 @@ void main() {
       late String folder;
 
       setUp(() async {
-        folder = await _scratch();
+        folder = await machineScratch();
         await File('$folder/settings.yaml').writeAsString(
           'languages:\n'
           '  sled:\n'
@@ -1348,38 +1392,6 @@ List<String> _wordsOf(List<MachineGap> missing, String what) => [
   for (final gap in missing)
     if (gap.what == what) gap.words,
 ];
-
-/// A scratch folder, removed after the test that made it.
-Future<String> _scratch() async {
-  final folder = await Directory.systemTemp.createTemp('machine.');
-  addTearDown(() => folder.delete(recursive: true));
-  return folder.path;
-}
-
-/// A program at [path] that does nothing, its folders made; its path.
-Future<String> _program(String path) async {
-  await File(path).create(recursive: true);
-  await File(path).writeAsString('#!/bin/sh\nexit 0\n');
-  final made = await Process.run('chmod', ['755', path]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
-  return path;
-}
-
-/// A login shell at [file] whose PATH is [path]: it runs the command it's
-/// given after its flags, as `sh -c` does, with that PATH. Its path.
-Future<String> _loginShell(String file, {required List<String> path}) async {
-  await File(file).create(recursive: true);
-  await File(file).writeAsString(
-    '#!/bin/sh\n'
-    "PATH='${path.join(':')}'\n"
-    'export PATH\n'
-    'shift\n'
-    'exec /bin/sh -c "\$1"\n',
-  );
-  final made = await Process.run('chmod', ['755', file]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
-  return file;
-}
 
 /// Three ports free now on 127.0.0.1, none of Serverpod's defaults nor the
 /// owner's server's.

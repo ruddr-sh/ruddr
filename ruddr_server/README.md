@@ -116,6 +116,28 @@ roles Ruddr ships (`roles/`), `team.yaml`, and `install.sh` and
 `uninstall.sh`. An archive holds the same in a folder named `ruddr`.
 `build_bundle.sh` builds it beside where it goes and moves it there whole.
 
+Before it changes anything, `install.sh` makes sure of what the machine
+needs (S139), asking you first:
+
+- **WSL without systemd,** which the service runs on: it offers to write
+  `[boot] systemd=true` in `/etc/wsl.conf`, which takes sudo, and stops
+  either way, with nothing else changed. WSL then needs a restart
+  (`wsl.exe --shutdown` in Windows), which ends every program in it, so it
+  never restarts WSL itself.
+- **The tools,** as the server finds them at each start: the bundle's
+  server run as its check (`bundle/bin/main --check`) names each one
+  missing with what that turns off. Each is offered with its own installer,
+  one at a time: hc's, Claude's and Codex's own scripts, and git, gh and
+  Chromium from the system's packages, which takes sudo and says so. The
+  install goes on without any you decline.
+- **hc's core:** when nothing answers on its socket, `hc server start` runs
+  in a login shell of yours with a clean environment, so an install run
+  from an agent's session passes none of its variables to the core.
+
+It ends with what's still missing, each with what it turns off and its
+installer. With no terminal to ask in, nothing is offered: each is named
+with its installer instead.
+
 From a checkout, the developer's way does both:
 
 ```sh
@@ -246,7 +268,10 @@ built for real into scratch folders with fakes for `systemctl` and
 `loginctl`, and the unit's command run as systemd would start it, on a free
 port. The scripts' own tests use fakes for `dart`, `systemctl` and
 `loginctl` and check the unit with an offline `systemd-analyze verify`;
-nothing reaches your systemd or your login.
+the install's checks have stand-ins for the server's check, the
+installers, `sudo`, the package managers, hc, `wsl.exe` and the login
+shell. Nothing reaches your systemd, your login, your packages or your hc
+core.
 
 `dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc
 core of their own (the package's `ScratchCore`,

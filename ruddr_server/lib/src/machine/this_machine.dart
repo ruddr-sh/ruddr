@@ -148,7 +148,8 @@ final class ThisMachine {
   String get settingsFile => '$dataFolder/$settingsName';
 
   /// The API's port; null when `SERVERPOD_API_SERVER_PORT` names it,
-  /// which Serverpod reads itself.
+  /// which Serverpod reads itself, or for the installer's check, which
+  /// serves nothing and asks for none (S139).
   final int? port;
 
   /// The login shell, a full path; null for none known.
@@ -202,7 +203,8 @@ final class ThisMachine {
   /// Finds this machine for a server run with [environment] from
   /// [serverFolder], [installed] or a development run, on [os], this
   /// machine's when it isn't given. The port is the first free of
-  /// [ports]; the system's own folders are under [root], and the user's
+  /// [ports], none when they're empty, as for the installer's check (S139);
+  /// the system's own folders are under [root], and the user's
   /// shell is [systemShell]'s, the system's when it isn't given; the login
   /// shell has [shellWait] to answer. Each gap is logged once to [log].
   ///
@@ -237,6 +239,8 @@ final class ThisMachine {
       port = null;
     } else if (settings.port case final named?) {
       port = named;
+    } else if (ports.isEmpty) {
+      port = null;
     } else {
       port =
           await firstFree(ports) ??

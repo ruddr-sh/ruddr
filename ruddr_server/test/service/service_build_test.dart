@@ -11,15 +11,18 @@ import 'package:test/test.dart';
 
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
-/// with fakes for `systemctl` and `loginctl`,
+/// with fakes for `systemctl` and `loginctl`, and a stand-in for hc, which
+/// the install's check finds and starts its core with (S139),
 /// then the unit's command run as systemd would: `dart test -P service`.
-/// It never reaches the owner's systemd, folders or port 8740 (AGENTS.md).
+/// It never reaches the owner's systemd, folders, hc or port 8740
+/// (AGENTS.md).
 void main() {
   group('Given the service installed from this checkout into scratch folders,', () {
     late Directory root;
     late String serviceDir;
     late Map<String, String> unit;
     late Map<String, String> unitEnvironment;
+    late File hc;
 
     setUpAll(() async {
       root = await Directory.systemTemp.createTemp('service.');
@@ -32,6 +35,13 @@ void main() {
       final loginctl = File('${bin.path}/loginctl');
       await loginctl.writeAsString('#!/bin/sh\necho yes\n');
       await Process.run('chmod', ['755', loginctl.path]);
+      // hc, as the install's check finds it, logs what it's asked to do,
+      // whatever environment it runs in.
+      hc = File('${bin.path}/hc');
+      await hc.writeAsString(
+        "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> '${root.path}/hc.log'\n",
+      );
+      await Process.run('chmod', ['755', hc.path]);
       final installed = await Process.run(
         'tool/install_service.sh',
         [],
@@ -47,6 +57,7 @@ void main() {
           'XDG_CONFIG_HOME': '${root.path}/config',
           'SYSTEMCTL': systemctl.path,
           'LOGINCTL': loginctl.path,
+          'RUDDR_HC': hc.path,
           'DART': Platform.resolvedExecutable,
         },
         includeParentEnvironment: false,
@@ -73,6 +84,16 @@ void main() {
             ..._pairOf(jsonDecode(line.substring('Environment='.length))),
       };
     });
+
+    test(
+      'when the install ran, '
+      'then the bundle\'s server, as its check, found hc and its core silent, and hc\'s own command started it.',
+      () {
+        expect(File('${root.path}/hc.log').readAsLinesSync(), [
+          'server start',
+        ]);
+      },
+    );
 
     group(
       'when the unit\'s command runs with a clean environment and a free port,',
