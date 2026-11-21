@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/code_grammar.dart';
 import '../model/files.dart';
 import '../model/highlight.dart';
 import '../model/project.dart';
@@ -345,13 +346,14 @@ class OpenInVsCode extends ConsumerWidget {
         ? null
         : ref
               .watch(
-                filesFileProvider((
+                filesShownProvider((
                   project: project,
                   worktree: worktree.path,
                   path: path,
                 )),
               )
-              .value;
+              .value
+              ?.file;
     if (file == null) return const SizedBox.shrink();
     final line = place.line ?? 1;
     return Tip(
@@ -601,9 +603,10 @@ class FilesRow extends StatelessWidget {
 
 /// The tree of [worktree] (`.rv3 .ct`): each folder's folders, then its
 /// files, a folder's held open by a click on it, its rows opening under
-/// it, one step in, an open one holding one folder alone standing as one row with
-/// it, as `lib/src`; a click on a file opens it, its row chosen; a file
-/// with an open thread on its lines has a dot.
+/// it, one step in, from the tree held whole, with no call (A129), an open
+/// one holding one folder alone standing as one row with it, as `lib/src`;
+/// a click on a file opens it, its row chosen; a file with an open thread
+/// on its lines has a dot.
 class FilesTreeList extends ConsumerWidget {
   const FilesTreeList({
     super.key,
@@ -632,17 +635,14 @@ class FilesTreeList extends ConsumerWidget {
         if (thread.open) ?thread.lines?.path,
     };
     final rows = <Widget>[];
-    List<FilesEntry>? entriesOf(String folder) => ref
-        .watch(
-          filesTreeProvider((
-            project: project,
-            worktree: worktree.path,
-            folder: folder,
-          )),
-        )
+    // The whole tree, which each folder opens from with no call (A129).
+    final tree = ref
+        .watch(filesTreeProvider((project: project, worktree: worktree.path)))
         .value;
+    if (tree == null) return const SizedBox.shrink();
+    List<FilesEntry> entriesOf(String folder) => tree.under(folder);
     void rowsOf(String folder, int depth) {
-      for (final entry in entriesOf(folder) ?? const <FilesEntry>[]) {
+      for (final entry in entriesOf(folder)) {
         final open = place.open.contains(entry.path);
         // An open folder holding one folder alone stands as one row with
         // it, as `lib/src`, its rows those of the last.
@@ -651,9 +651,7 @@ class FilesTreeList extends ConsumerWidget {
         if (entry.folder && open) {
           while (true) {
             final inner = entriesOf(under);
-            if (inner == null || inner.length != 1 || !inner.single.folder) {
-              break;
-            }
+            if (inner.length != 1 || !inner.single.folder) break;
             label = '$label/${inner.single.name}';
             under = inner.single.path;
           }
@@ -679,7 +677,6 @@ class FilesTreeList extends ConsumerWidget {
 
     // Its top's rows take their places at once as they first come, as what
     // a list's start brings does; a folder's open in under it.
-    if (entriesOf('') == null) return const SizedBox.shrink();
     rowsOf('', 0);
     return Semantics(
       container: true,
@@ -822,6 +819,16 @@ List<CodeRow> fileRowsOf(String path, List<String> lines) {
   ];
 }
 
+/// What the code's language reads of the file at [path] as [read] shows
+/// it: its tokens as its grammar reads them, refined by its language's
+/// server's once they come (A129).
+CodeLanguage filesLanguageOf(String path, FilesShown? read) => read == null
+    ? CodeLanguage.none
+    : CodeLanguage(
+        code: {path: ReviewFileCode(head: read.tokens)},
+        grammar: {path: ReviewFileCode(head: read.colours)},
+      );
+
 /// [thread]'s lines as the code rings them.
 CodeLines? fileLinesOf(ChatThread thread) => switch (thread.lines) {
   final lines? => (
@@ -917,7 +924,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// ([fileHeadOf]); then the peek as it grew and as it settled when the
   /// rows last took it. A build makes them again only once these change,
   /// not for each frame of another motion.
-  FilesFile? _readFor;
+  FilesShown? _readFor;
   List<CodeRow> _plain = const [];
   List<double> _plainOffsets = const [codeTop + codeFoot];
   CodeLanguage _language = CodeLanguage.none;
@@ -928,20 +935,19 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// What no peek is: rows not laid out yet.
   static const _unlaid = Object();
 
-  /// Lays the rows out for [read], the file as it's read, with the peek
+  /// Lays the rows out for [read], the file as it's shown, with the peek
   /// as it grows, [grown], and as it settles, [settled]: what changed
-  /// alone.
-  void _layOut(FilesFile? read, CodePeekDrawn? grown, CodePeekDrawn? settled) {
+  /// alone, its rows again only for another text.
+  void _layOut(FilesShown? read, CodePeekDrawn? grown, CodePeekDrawn? settled) {
     if (!identical(read, _readFor) || identical(_grownFor, _unlaid)) {
+      final text = read?.file.text;
+      if (read == null || text != _readFor?.file.text || _plain.isEmpty) {
+        _plain = fileRowsOf(widget.path, read?.file.lines ?? const []);
+        _plainOffsets = codeOffsetsOf(_plain);
+      }
       _readFor = read;
-      _plain = fileRowsOf(widget.path, read?.lines ?? const []);
-      _plainOffsets = codeOffsetsOf(_plain);
-      _head = read == null ? null : fileHeadOf(read);
-      _language = read == null
-          ? CodeLanguage.none
-          : CodeLanguage(
-              code: {widget.path: ReviewFileCode(head: read.tokens)},
-            );
+      _head = read == null ? null : fileHeadOf(read.file);
+      _language = filesLanguageOf(widget.path, read);
       _grownFor = _settledFor = _unlaid;
     }
     if (grown != _grownFor) {
@@ -1046,57 +1052,93 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ref.read(codeShowsProvider(widget.project)) == CodeShows.files;
 
   /// Opens the definition of [name], on [row]'s line, in a peek under it
-  /// (A102): its lines around it when it's in the worktree, one of the
-  /// SDK's its one line.
-  Future<void> _openPeek(CodeLine row, CodeToken name) async {
+  /// (A102): at once when Ctrl+hover read it ahead (A129).
+  Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
+    row.id,
+    (asked) => _peekOf(row, name, asked),
+    key: _peekKeyOf(row, name),
+    onShown: () => revealPeek(_settled, _settledOffsets, _scroll),
+  );
+
+  /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
+  /// its definition, and the file it's in, which Files keeps.
+  void _readPeekAhead(CodeLine row, CodeToken name) => readPeekAhead(
+    _peekKeyOf(row, name),
+    () => _peekOf(row, name, () => mounted),
+  );
+
+  /// What [name]'s peek on [row]'s line is read for: where the name stands
+  /// on its line, whatever kind it reads as, in the file's text as it
+  /// shows, so that one read ahead before the file changed is read again.
+  Object _peekKeyOf(CodeLine row, CodeToken name) =>
+      (row.id, name.start, name.length, _readFor?.file.hash);
+
+  /// The definition of [name], on [row]'s line, as its peek shows it: its
+  /// lines around it, coloured, when it's in the worktree, its file read
+  /// as Files keeps it; one of the SDK's its one line; none for no
+  /// definition, or once [asked] says no longer.
+  Future<({CodePeekRead read, String at})?> _peekOf(
+    CodeLine row,
+    CodeToken name,
+    bool Function() asked,
+  ) async {
     final number = row.line.newLine;
-    if (number == null) return;
+    if (number == null) return null;
     final backend = ref.read(backendProvider);
+    final kept = ref.read(filesKeptProvider);
     final worktree = widget.worktree.path;
-    await askPeek(row.id, (asked) async {
-      final places = await backend.filesDefinition(
-        widget.project,
-        worktree,
-        widget.path,
-        number,
-        name.start,
+    final places = await backend.filesDefinition(
+      widget.project,
+      worktree,
+      widget.path,
+      number,
+      name.start,
+    );
+    final place = places.firstOrNull;
+    if (place == null || !asked()) return null;
+    final inWorktree = placeInRepository(place);
+    final ({int first, List<String> lines, CodeTokens tokens}) shown;
+    if (inWorktree) {
+      final at = (
+        project: widget.project,
+        worktree: worktree,
+        path: place.path,
       );
-      final place = places.firstOrNull;
-      if (place == null || !asked()) return null;
-      final inWorktree = placeInRepository(place);
-      final ({int first, List<String> lines, CodeTokens tokens}) shown;
-      if (inWorktree) {
-        final file = await backend.filesFile(
-          widget.project,
-          worktree,
-          place.path,
-        );
-        final all = file.lines;
-        final first = math.max(1, place.line - _peekAbove);
-        final last = math.min(all.length, place.line + _peekBelow);
-        shown = (
-          first: first,
-          lines: last < first ? const [] : all.sublist(first - 1, last),
-          tokens: {
-            for (var line = first; line <= last; line++)
-              line: ?file.tokens[line],
-          },
-        );
-      } else {
-        shown = (first: place.line, lines: [place.text], tokens: const {});
-      }
-      return (
-        read: (
-          place: place,
-          first: shown.first,
-          lines: shown.lines,
-          tokens: shown.tokens,
-          inReview: inWorktree,
-          inDiff: false,
-        ),
-        at: widget.path,
+      final read = kept.of(at) ?? await kept.read(backend, at);
+      final all = read.file.lines;
+      final first = math.max(1, place.line - _peekAbove);
+      final last = math.min(all.length, place.line + _peekBelow);
+      shown = (
+        first: first,
+        lines: last < first ? const [] : all.sublist(first - 1, last),
+        tokens: {
+          for (var line = first; line <= last; line++)
+            if (refinedBy(
+                  read.colours[line] ?? const [],
+                  read.tokens[line] ?? const [],
+                )
+                case final tokens when tokens.isNotEmpty)
+              line: tokens,
+        },
       );
-    }, onShown: () => revealPeek(_settled, _settledOffsets, _scroll));
+    } else {
+      shown = (
+        first: place.line,
+        lines: [place.text],
+        tokens: await linesRead(place.path, place.line, [place.text]),
+      );
+    }
+    return (
+      read: (
+        place: place,
+        first: shown.first,
+        lines: shown.lines,
+        tokens: shown.tokens,
+        inReview: inWorktree,
+        inDiff: false,
+      ),
+      at: widget.path,
+    );
   }
 
   /// How many lines a peek shows above its definition's, and under it.
@@ -1174,7 +1216,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final file = ref.watch(filesFileProvider(_at));
+    final file = ref.watch(filesShownProvider(_at));
     final notes = notesOnFile(
       ref
               .watch(
@@ -1269,7 +1311,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               ],
             ),
           ),
-          if (read?.language case final language? when language.isNotEmpty)
+          if (read?.file.language case final language? when language.isNotEmpty)
             Text(
               '${languageLabel(language)} · its language server',
               style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
@@ -1289,7 +1331,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final Widget body;
     if (read == null) {
       body = const SizedBox.shrink();
-    } else if (read.text == null) {
+    } else if (read.file.text == null) {
       body = Center(
         child: Text(
           "It can't be read here: Open in VS Code reads it",
@@ -1328,6 +1370,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               _codeFocus.requestFocus();
               unawaited(_openPeek(row, name));
             },
+            onLink: _readPeekAhead,
             onRest: (on) => restName = on,
             hoverOf: _hoverOf,
             peekOf: (peek) => ReviewPeek(

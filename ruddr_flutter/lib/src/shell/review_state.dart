@@ -1,20 +1,154 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/code_grammar.dart';
+import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
-// own*): the review as the server streams it, where you stand in it, and
-// what its code shows from there.
+// own*): the review as the server streams it, its changes read by their
+// grammars before its page draws it (A129), where you stand in it, and what
+// its code shows from there.
 
-/// Review [page] as its page draws it, while something shows it. A review
-/// the server refuses fails it, and it stays failed.
-final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>(
+/// Review [page] as the server sends it, while something shows it, as its
+/// card reads it, with no wait. A review the server refuses fails it, and
+/// it stays failed.
+final reviewSentProvider = StreamProvider.autoDispose.family<Review, PageId>(
   (ref, page) => ref.watch(backendProvider).watchReview(page),
   retry: (_, _) => null,
+);
+
+/// Review [page] as its page draws it, while something shows it: each of
+/// its versions as the server sends it ([reviewSentProvider]) once its
+/// changes are read by their grammars, so that its code's first frame has
+/// their colours (A129), the one before standing meanwhile; one sent while
+/// another is read, and then another, is passed by. A review the server
+/// refuses fails it, and it stays failed.
+final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
+  ref,
+  page,
+) {
+  final grammar = ref.watch(changesGrammarProvider);
+  final read = StreamController<Review>();
+  ref.onDispose(read.close);
+  var reading = Future<void>.value();
+  Review? latest;
+  ref.listen(reviewSentProvider(page), (_, sent) {
+    switch (sent) {
+      case AsyncData(:final value):
+        latest = value;
+        reading = reading.then((_) async {
+          if (!identical(latest, value)) return;
+          await grammar.readFiles(value.files);
+          if (identical(latest, value) && !read.isClosed) read.add(value);
+        });
+      case AsyncError(:final error, :final stackTrace):
+        latest = null;
+        reading = reading.then((_) {
+          if (!read.isClosed) read.addError(error, stackTrace);
+        });
+      case AsyncLoading():
+    }
+  }, fireImmediately: true);
+  return read.stream;
+}, retry: (_, _) => null);
+
+/// What a review's code reads of its files' changes with their grammars
+/// (A129), as [CodeLanguage.grammar] holds it: each file's lines at each
+/// end, in runs of lines that follow on, each run read as one, before the
+/// review that holds them comes ([reviewProvider]), never as it's drawn.
+class ChangesGrammar {
+  /// Each file as it was read.
+  final _files = Expando<ReviewFileCode>();
+
+  /// [file]'s changes' lines at each end, as their grammar read them; none
+  /// for a file not read.
+  ReviewFileCode of(ReviewFile file) => _files[file] ?? const ReviewFileCode();
+
+  /// Reads [files]' changes' lines, those not read yet, in runs: all of
+  /// them now while they're short, else on a thread of their own
+  /// ([CodeGrammar.readAllSoon]). One that fails leaves them plain, to be
+  /// read again as they next come.
+  Future<void> readFiles(Iterable<ReviewFile> files) async {
+    final unread = [
+      for (final file in files)
+        if (_files[file] == null) file,
+    ];
+    if (unread.isEmpty) return;
+    final runs =
+        <({int file, bool head, int first, String text, String path})>[];
+    for (final (at, file) in unread.indexed) {
+      final head = <int, String>{};
+      final base = <int, String>{};
+      for (final change in file.changes) {
+        for (final line in change.lines) {
+          if (line.newLine case final number?) head[number] = line.text;
+          if (line.oldLine case final number?) base[number] = line.text;
+        }
+      }
+      for (final (lines, isHead, path) in [
+        (head, true, file.path),
+        (base, false, file.from ?? file.path),
+      ]) {
+        final numbers = lines.keys.toList()..sort();
+        var from = 0;
+        while (from < numbers.length) {
+          var to = from;
+          while (to + 1 < numbers.length &&
+              numbers[to + 1] == numbers[to] + 1) {
+            to++;
+          }
+          runs.add((
+            file: at,
+            head: isHead,
+            first: numbers[from],
+            text: [
+              for (var each = from; each <= to; each++) lines[numbers[each]]!,
+            ].join('\n'),
+            path: path,
+          ));
+          from = to + 1;
+        }
+      }
+    }
+    final List<CodeTokens> read;
+    try {
+      read = await CodeGrammar.shared.readAllSoon([
+        for (final run in runs) (run.text, grammarOf(run.path)),
+      ]);
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while reading a review's colours"),
+        ),
+      );
+      return;
+    }
+    final heads = [for (final _ in unread) <int, List<CodeToken>>{}];
+    final bases = [for (final _ in unread) <int, List<CodeToken>>{}];
+    for (final (at, run) in runs.indexed) {
+      final into = run.head ? heads[run.file] : bases[run.file];
+      for (final MapEntry(:key, :value) in read[at].entries) {
+        into[run.first + key - 1] = value;
+      }
+    }
+    for (final (at, file) in unread.indexed) {
+      _files[file] = ReviewFileCode(head: heads[at], base: bases[at]);
+    }
+  }
+}
+
+/// What the window's reviews' changes read by their grammars, for its life.
+final changesGrammarProvider = Provider<ChangesGrammar>(
+  (_) => ChangesGrammar(),
 );
 
 /// The list's keys (review.md, *Its list*): a team's units (S131; round

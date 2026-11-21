@@ -56,11 +56,12 @@ Future<void> showHerdrFiles(
 Finder codeSwitchTo(String label) =>
     find.descendant(of: find.byType(CodeSwitch), matching: find.text(label));
 
-/// Clicks line [number] of Files' code, reading [text], with Ctrl held,
-/// and waits out what it moves.
+/// Clicks the line of Files' code reading [text] with Ctrl held, on its
+/// first `(`, which names nothing, as its grammar reads its names (A129),
+/// and stands in sight beside the margin, and waits out what it moves.
 Future<void> ctrlClickLine(WidgetTester tester, String text) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-  await tester.tap(filesLineText(text));
+  await tester.tapAt(wordIn(tester, filesLineText(text), '('));
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await letPageSettle(tester);
 }

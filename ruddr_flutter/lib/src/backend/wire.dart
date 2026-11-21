@@ -853,9 +853,8 @@ FilesWorktree filesWorktreeOf(wire.FilesWorktree worktree) => FilesWorktree(
 FilesEntry filesEntryOf(wire.FilesEntry entry) =>
     (name: entry.name, path: entry.path, folder: entry.folder);
 
-/// [file] of a worktree as Files reads it (S132), its tokens by their
-/// lines' numbers as a review's code has them, and WSL's distro the server
-/// runs in, which Open in VS Code reaches it through (S141).
+/// [file] of a worktree as Files reads it (S132), and WSL's distro the
+/// server runs in, which Open in VS Code reaches it through (S141).
 FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
   worktree: file.worktree,
   path: file.path,
@@ -863,7 +862,6 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
   size: file.size,
   text: file.text,
   language: file.language,
-  tokens: codeTokensOf(file.tokens),
   wslDistro: file.wslDistro,
 );
 

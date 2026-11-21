@@ -36,6 +36,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.kind4,
     required this.me,
     required this.code,
+    required this.codeInks,
     required this.scrim,
     required this.shadow1,
     required this.shadow2,
@@ -76,6 +77,7 @@ class Palette extends ThemeExtension<Palette> {
     kind4: const Color(0xFF8A9A2B),
     me: const Color(0xFFE8E8EB),
     code: const Color(0xFF1F64C8),
+    codeInks: CodeInks.light,
     scrim: const Color.fromRGBO(25, 26, 30, .32),
     shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(25, 26, 30, .08))],
     shadow2: [
@@ -119,6 +121,7 @@ class Palette extends ThemeExtension<Palette> {
     kind4: const Color(0xFFB3C24A),
     me: const Color(0xFF222328),
     code: const Color(0xFF82B4F2),
+    codeInks: CodeInks.dark,
     scrim: const Color.fromRGBO(0, 0, 0, .6),
     shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(0, 0, 0, .4))],
     shadow2: [
@@ -209,6 +212,9 @@ class Palette extends ThemeExtension<Palette> {
   /// `--code`).
   final Color code;
 
+  /// Code's own inks, as VS Code draws code (A129).
+  final CodeInks codeInks;
+
   /// What lies under a sheet.
   final Color scrim;
 
@@ -263,6 +269,7 @@ class Palette extends ThemeExtension<Palette> {
     Color? kind4,
     Color? me,
     Color? code,
+    CodeInks? codeInks,
     Color? scrim,
     List<BoxShadow>? shadow1,
     List<BoxShadow>? shadow2,
@@ -302,6 +309,7 @@ class Palette extends ThemeExtension<Palette> {
       kind4: kind4 ?? this.kind4,
       me: me ?? this.me,
       code: code ?? this.code,
+      codeInks: codeInks ?? this.codeInks,
       scrim: scrim ?? this.scrim,
       shadow1: shadow1 ?? this.shadow1,
       shadow2: shadow2 ?? this.shadow2,
@@ -348,6 +356,7 @@ class Palette extends ThemeExtension<Palette> {
       kind4: mix(kind4, other.kind4),
       me: mix(me, other.me),
       code: mix(code, other.code),
+      codeInks: codeInks.lerp(other.codeInks, t),
       scrim: mix(scrim, other.scrim),
       shadow1: BoxShadow.lerpList(shadow1, other.shadow1, t)!,
       shadow2: BoxShadow.lerpList(shadow2, other.shadow2, t)!,
@@ -371,4 +380,133 @@ BoxShadow _cssShadow(double x, double y, double blur, Color color) {
     blurRadius: (blur / 2 - 0.5) / 0.57735,
     color: color,
   );
+}
+
+/// Code's inks, as VS Code's Dark+ and Light+ themes draw code (A129; as
+/// knot does): its plain text, then each kind's colour
+/// (theme/highlight.dart), and a link's, as Ctrl+hover shows a name.
+@immutable
+class CodeInks {
+  const CodeInks({
+    required this.ink,
+    required this.keyword,
+    required this.control,
+    required this.type,
+    required this.function,
+    required this.variable,
+    required this.constant,
+    required this.string,
+    required this.number,
+    required this.comment,
+    required this.regexp,
+    required this.escape,
+    required this.tag,
+    required this.key,
+    required this.value,
+    required this.link,
+  });
+
+  /// Light+'s.
+  static const light = CodeInks(
+    ink: Color(0xFF000000),
+    keyword: Color(0xFF0000FF),
+    control: Color(0xFFAF00DB),
+    type: Color(0xFF267F99),
+    function: Color(0xFF795E26),
+    variable: Color(0xFF001080),
+    constant: Color(0xFF0070C1),
+    string: Color(0xFFA31515),
+    number: Color(0xFF098658),
+    comment: Color(0xFF008000),
+    regexp: Color(0xFF811F3F),
+    escape: Color(0xFFEE0000),
+    tag: Color(0xFF800000),
+    key: Color(0xFF0451A5),
+    value: Color(0xFF0000FF),
+    link: Color(0xFF0000FF),
+  );
+
+  /// Dark+'s.
+  static const dark = CodeInks(
+    ink: Color(0xFFD4D4D4),
+    keyword: Color(0xFF569CD6),
+    control: Color(0xFFC586C0),
+    type: Color(0xFF4EC9B0),
+    function: Color(0xFFDCDCAA),
+    variable: Color(0xFF9CDCFE),
+    constant: Color(0xFF4FC1FF),
+    string: Color(0xFFCE9178),
+    number: Color(0xFFB5CEA8),
+    comment: Color(0xFF6A9955),
+    regexp: Color(0xFFD16969),
+    escape: Color(0xFFD7BA7D),
+    tag: Color(0xFF569CD6),
+    key: Color(0xFF9CDCFE),
+    value: Color(0xFFCE9178),
+    link: Color(0xFF4E94CE),
+  );
+
+  /// Plain code, which no kind colours: operators, punctuation.
+  final Color ink;
+
+  /// Keywords and modifiers, annotations too.
+  final Color keyword;
+
+  /// Keywords of control flow.
+  final Color control;
+
+  /// Types and namespaces.
+  final Color type;
+
+  /// Functions and methods.
+  final Color function;
+
+  /// Variables, parameters and properties.
+  final Color variable;
+
+  /// Constants and enums' values.
+  final Color constant;
+  final Color string;
+  final Color number;
+  final Color comment;
+  final Color regexp;
+
+  /// Escapes in a string.
+  final Color escape;
+
+  /// Tags, as YAML's keys and HTML's elements, and Markdown's headings.
+  final Color tag;
+
+  /// Keys of data, as JSON's.
+  final Color key;
+
+  /// Values of data written as words, as YAML's: a string's colour in
+  /// Dark+, the keywords' in Light+.
+  final Color value;
+
+  /// A name Ctrl+hover shows as a link, as an editor's active link.
+  final Color link;
+
+  /// Mixes two sets of inks as the theme turns.
+  CodeInks lerp(CodeInks other, double t) {
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return CodeInks(
+      ink: mix(ink, other.ink),
+      keyword: mix(keyword, other.keyword),
+      control: mix(control, other.control),
+      type: mix(type, other.type),
+      function: mix(function, other.function),
+      variable: mix(variable, other.variable),
+      constant: mix(constant, other.constant),
+      string: mix(string, other.string),
+      number: mix(number, other.number),
+      comment: mix(comment, other.comment),
+      regexp: mix(regexp, other.regexp),
+      escape: mix(escape, other.escape),
+      tag: mix(tag, other.tag),
+      key: mix(key, other.key),
+      value: mix(value, other.value),
+      link: mix(link, other.link),
+    );
+  }
 }

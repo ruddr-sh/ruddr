@@ -1,0 +1,254 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/code_grammar.dart';
+import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show CodeTokens;
+
+// Every file's colours at once (A129; review/p1 A): VS Code's grammars read
+// each file by its name, each scope taking the kind Dark+ and Light+ colour
+// it by; a language server's tokens refine them.
+
+/// What [tokens] give [text]'s lines, each token as `word=kind`, a line's
+/// tokens apart by spaces, lines with none left out, the others apart by
+/// ` / `.
+String kindsIn(String text, CodeTokens tokens) {
+  final lines = text.split('\n');
+  return [
+    for (final (at, line) in lines.indexed)
+      if (tokens[at + 1] case final read?)
+        read
+            .map(
+              (token) =>
+                  '${line.substring(token.start, token.end)}='
+                  '${token.kind.name}',
+            )
+            .join(' '),
+  ].join(' / ');
+}
+
+/// What the grammar of the file at [path] reads of [text], as [kindsIn]
+/// writes it.
+String readOf(String path, String text) =>
+    kindsIn(text, CodeGrammar.shared.read(text, grammarOf(path)));
+
+void main() {
+  test(
+    "Given pubspec.yaml's name, a comment, its version, a flag and a count, "
+    'when its grammar reads it, '
+    'then its keys read as tags, its values as values of data, its comment as a comment, its flag as a keyword and its count as a number.',
+    () {
+      final read = readOf(
+        'ruddr_flutter/pubspec.yaml',
+        'name: ruddr_flutter\n'
+            '# A comment.\n'
+            'version: 1.0.0+1\n'
+            'flag: true\n'
+            'count: 3\n',
+      );
+
+      expect(
+        read,
+        'name=tag ruddr_flutter=value / # A comment.=comment / '
+        'version=tag 1.0.0+1=value / flag=tag true=keyword / '
+        'count=tag 3=number',
+      );
+    },
+  );
+
+  test(
+    'Given a Dart method with a doc comment, an if, a return and a string holding a name and an escape, '
+    'when its grammar reads it, '
+    'then its keywords, control flow, types, functions, strings, escape, number and comment read as their kinds, and the name its comment brackets as a variable.',
+    () {
+      final read = readOf(
+        'lib/greeter.dart',
+        '/// Says [name] back.\n'
+            'Widget build(BuildContext context) {\n'
+            '  if (name.isEmpty) return const SizedBox.shrink();\n'
+            "  final said = 'Hello, \$name\\n';\n"
+            '  return Text(said.trim(), maxLines: 1);\n'
+            '}\n',
+      );
+
+      expect(
+        read,
+        '/// Says =comment [name]=variable  back.=comment / '
+        'Widget=type build=method BuildContext=type / '
+        'if=control return=control const=keyword SizedBox=type '
+        'shrink=method / '
+        "final=keyword 'Hello, =string name=variable \\n=escape '=string / "
+        'return=control Text=type trim=method 1=number',
+      );
+    },
+  );
+
+  test(
+    'Given a Markdown page with a heading, bold, italic and inline code, a list and a fenced Dart line, '
+    'when its grammar reads it, '
+    'then each reads as its kind, and the fenced line as Dart does.',
+    () {
+      final read = readOf(
+        'docs/features/review.md',
+        '# A heading\n'
+            '\n'
+            'Some **bold** and *italic* text with `code`.\n'
+            '\n'
+            '- a list item\n'
+            '\n'
+            '```dart\n'
+            'final a = 1;\n'
+            '```\n',
+      );
+
+      expect(
+        read,
+        '# A heading=heading / '
+        '**bold**=strong *italic*=emphasis `code`=string / -=keyword / '
+        'final=keyword 1=number',
+      );
+    },
+  );
+
+  test(
+    "Given a Serverpod protocol file's class and its fields, "
+    "when Serverpod's grammar reads it, "
+    'then its keys read as tags, its fields as variables and their types as types.',
+    () {
+      final read = readOf(
+        'ruddr_server/lib/src/files/files_entry.spy.yaml',
+        'class: FilesEntry\n'
+            'fields:\n'
+            '  name: String\n'
+            '  folder: bool\n',
+      );
+
+      expect(
+        read,
+        'class=tag FilesEntry=type / fields=tag / name=variable String=type / '
+        'folder=variable bool=type',
+      );
+    },
+  );
+
+  test(
+    "Given a JSON object's keys and values, "
+    'when its grammar reads it, '
+    'then its keys read as keys, its string a string, its number a number and its flag a keyword.',
+    () {
+      final read = readOf(
+        'ruddr_server/hooks/claude-settings.json',
+        '{"type": "command", "n": 3, "ok": true}\n',
+      );
+
+      expect(
+        read,
+        '"type"=key "command"=string "n"=key 3=number "ok"=key true=keyword',
+      );
+    },
+  );
+
+  test(
+    'Given a shell script with a for loop over its arguments, '
+    'when its grammar reads it, '
+    'then its loop reads as control flow, its commands as functions and its variables as variables.',
+    () {
+      final read = readOf(
+        'tool/run.sh',
+        'for f in "\$@"; do echo "\$f"; done\n',
+      );
+
+      expect(
+        read,
+        'for=control f=variable in=control "=string \$@=variable "=string '
+        'do=control echo=method "=string \$f=variable "=string done=control',
+      );
+    },
+  );
+
+  test(
+    'Given a protocol file, a Dockerfile, a script and a licence, '
+    'when their grammars are picked by their names, '
+    "then the protocol file takes Serverpod's, the Dockerfile Docker's, the script the shell's, and the licence none.",
+    () {
+      expect(
+        [
+          grammarOf('ruddr_server/lib/src/files/files_file.spy.yaml'),
+          grammarOf('tool/Dockerfile'),
+          grammarOf('tool/run.sh'),
+          grammarOf('LICENSE'),
+        ],
+        ['serverpod', 'docker', 'shellscript', null],
+      );
+    },
+  );
+
+  test(
+    "Given a Dart line `if (ok) return picked;` as its grammar reads it, and its language's server reading its return as a keyword and picked as a variable, "
+    "when the server's tokens refine the grammar's, "
+    'then picked takes the variable, and the return stays control flow.',
+    () {
+      const line = 'if (ok) return picked;';
+      final grammar = CodeGrammar.shared.read(line, 'dart')[1]!;
+      const server = [
+        CodeToken(8, 6, CodeKind.keyword),
+        CodeToken(15, 6, CodeKind.variable),
+      ];
+
+      final refined = refinedBy(grammar, server);
+
+      expect(
+        kindsIn(line, {1: refined}),
+        'if=control return=control picked=variable',
+      );
+    },
+  );
+
+  test('Given a Dart file longer than the window reads on its own thread, '
+      'when it is read soon, '
+      'then each of its lines reads as it does alone, now.', () async {
+    final text = [
+      for (var line = 1; line <= 800; line++)
+        "  final value$line = 'line $line'; // Its line $line.",
+    ].join('\n');
+
+    final soon = await CodeGrammar.shared.readSoon(text, 'dart');
+
+    expect(soon, {
+      for (var line = 1; line <= 800; line++)
+        line: CodeGrammar.shared.read(
+          "  final value$line = 'line $line'; // Its line $line.",
+          'dart',
+        )[1],
+    });
+  });
+
+  test(
+    'Given two Dart texts of 10 KB each, 20 KB in all, more than the window reads at once, '
+    'when they are read soon together, '
+    'then each line of each reads as it does alone, now.',
+    () async {
+      final texts = [
+        for (final name in ['first', 'second'])
+          [
+            for (var line = 1; line <= 240; line++)
+              "  final $name$line = 'line $line'; // Its line.",
+          ].join('\n'),
+      ];
+
+      final soon = await CodeGrammar.shared.readAllSoon([
+        (texts[0], 'dart'),
+        (texts[1], 'dart'),
+      ]);
+
+      expect(soon, [
+        for (final name in ['first', 'second'])
+          {
+            for (var line = 1; line <= 240; line++)
+              line: CodeGrammar.shared.read(
+                "  final $name$line = 'line $line'; // Its line.",
+                'dart',
+              )[1],
+          },
+      ]);
+    },
+  );
+}

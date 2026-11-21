@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
-import 'review.dart' show CodeTokens, tokensEqual;
 
-// A project's repository as Code's Files reads it (A118; S132; review.md,
-// *Round 3*, Files): its worktrees, what a folder of one holds, a file of
-// it as it stands, with its language's tokens, and what Find finds there.
+// A project's repository as Code's Files reads it (A118; S132; S148;
+// review.md, *Round 3*, Files): its worktrees, what each holds, a file of
+// it as it stands, its language's tokens asked after it, and what Find
+// finds there.
 
 /// What a worktree of a project's repository is, as Files' picker lists it:
 /// one of the repository's, Ruddr's own under `.ruddr/`, or a member's
@@ -73,17 +73,17 @@ class FilesWorktree {
   String toString() => 'FilesWorktree($name, $branch)';
 }
 
-/// What a folder of a worktree holds (S132's `FilesEntry`): a folder, or a
-/// file git tracks or doesn't ignore, by its own name and its path from the
+/// What a worktree holds (S132's `FilesEntry`): a folder, or a file git
+/// tracks or doesn't ignore, by its own name and its path from the
 /// worktree's top.
 typedef FilesEntry = ({String name, String path, bool folder});
 
 /// A file of a worktree as it stands there (S132's `FilesFile`): its
 /// worktree and its path from there, its full path, its size in bytes; its
-/// text, none for a binary file or one over 4 MB; its language's id, as
-/// `dart`, none for none; its tokens by their lines' numbers; and WSL's
-/// distro the server runs in, which Open in VS Code reaches it through,
-/// none outside WSL (S141).
+/// text, none for a binary file or one over 4 MB; its text's hash, which
+/// its language's tokens are asked by (S148); its language's id, as
+/// `dart`, none for none; and WSL's distro the server runs in, which Open
+/// in VS Code reaches it through, none outside WSL (S141).
 @immutable
 class FilesFile {
   const FilesFile({
@@ -92,8 +92,8 @@ class FilesFile {
     required this.full,
     this.size = 0,
     this.text,
+    this.hash,
     this.language,
-    this.tokens = const {},
     this.wslDistro,
   });
 
@@ -102,8 +102,8 @@ class FilesFile {
   final String full;
   final int size;
   final String? text;
+  final String? hash;
   final String? language;
-  final CodeTokens tokens;
   final String? wslDistro;
 
   /// Its lines, as its numbers count them from 1; none for no text.
@@ -120,21 +120,13 @@ class FilesFile {
       other.full == full &&
       other.size == size &&
       other.text == text &&
+      other.hash == hash &&
       other.language == language &&
-      tokensEqual(other.tokens, tokens) &&
       other.wslDistro == wslDistro;
 
   @override
-  int get hashCode => Object.hash(
-    worktree,
-    path,
-    full,
-    size,
-    text,
-    language,
-    Object.hashAllUnordered(tokens.keys),
-    wslDistro,
-  );
+  int get hashCode =>
+      Object.hash(worktree, path, full, size, text, hash, language, wslDistro);
 }
 
 /// [text]'s lines, as a file's numbers count them: the last one ending in

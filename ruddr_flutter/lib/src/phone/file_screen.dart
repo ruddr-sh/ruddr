@@ -8,7 +8,6 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 
 import '../model/chat_thread.dart';
 import '../model/project.dart';
-import '../model/review.dart';
 import '../theme/palette.dart';
 import '../widgets/glide_column.dart';
 import '../shell/chat_threads.dart';
@@ -51,28 +50,28 @@ class FilesFileScreen extends HookConsumerWidget {
     final path = place.file;
     // The go to a line it went for last.
     final wentFor = useRef(place.goes - 1);
-    final read = worktree == null || path == null
+    final shown = worktree == null || path == null
         ? null
         : ref
               .watch(
-                filesFileProvider((
+                filesShownProvider((
                   project: project,
                   worktree: worktree.path,
                   path: path,
                 )),
               )
               .value;
-    // Its rows and language, made once for each read of it.
+    final read = shown?.file;
+    // Its rows, made once for each text of it, and its language, once for
+    // each read.
     final rows = useMemoized(
       () => fileRowsOf(path ?? '', read?.lines ?? const []),
-      [path, read],
+      [path, read?.text],
     );
-    final language = useMemoized(
-      () => read == null || path == null
-          ? CodeLanguage.none
-          : CodeLanguage(code: {path: ReviewFileCode(head: read.tokens)}),
-      [path, read],
-    );
+    final language = useMemoized(() => filesLanguageOf(path ?? '', shown), [
+      path,
+      shown,
+    ]);
     if (worktree == null || path == null) return const SizedBox.shrink();
     // A found line's go takes the code there, a third down, once its lines
     // are here, as the desktop's does.

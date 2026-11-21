@@ -57,9 +57,12 @@ class PageCardView extends ConsumerWidget {
     final page = ref.watch(agentPageProvider(card.page));
     if (page == null) return const SizedBox.shrink();
     // A review's card (A101) reads what it reviews from the review itself,
-    // and waits for it, which says whether it's a chat's work; one the
-    // server refuses keeps its card.
-    final read = page.review ? ref.watch(reviewProvider(card.page)) : null;
+    // as the server sends it, and waits for it, which says whether it's a
+    // chat's work; one the server refuses keeps its card. Meanwhile the
+    // review is read as its page draws it, its colours too, so that it
+    // opens from the card at once (A129).
+    final read = page.review ? ref.watch(reviewSentProvider(card.page)) : null;
+    if (page.review) ref.listen(reviewProvider(card.page), (_, _) {});
     if (read != null && !read.hasValue && !read.hasError) {
       return const SizedBox.shrink();
     }

@@ -173,6 +173,35 @@ Color? colourOf(WidgetTester tester, Finder line, String word) {
   return found;
 }
 
+/// The decoration [word], its first, is drawn with, in the text [line]
+/// finds, as an underline: its own span's, else the nearest around it that
+/// has one.
+TextDecoration? decorationOf(WidgetTester tester, Finder line, String word) {
+  final root = tester.widget<RichText>(line).text;
+  final at = root.toPlainText().indexOf(word);
+  TextDecoration? found;
+  var reached = false;
+  var offset = 0;
+  void walk(InlineSpan span, TextDecoration? around) {
+    if (reached || span is! TextSpan) return;
+    final decoration = span.style?.decoration ?? around;
+    if (span.text case final text?) {
+      if (at >= offset && at < offset + text.length) {
+        found = decoration;
+        reached = true;
+        return;
+      }
+      offset += text.length;
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      walk(child, decoration);
+    }
+  }
+
+  walk(root, null);
+  return found;
+}
+
 /// The middle of [word], its first, in the text [line] finds, on the
 /// screen.
 Offset wordIn(WidgetTester tester, Finder line, String word) {

@@ -10,6 +10,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
 
 import '../backend/backend.dart';
+import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
@@ -138,9 +139,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   late final _marginInCurved = Motion.curved(_marginIn);
   bool _marginInSet = false;
 
-  /// The folds opened, their lines by their keys, and the head they were
-  /// read at; those being read; and the last opened, growing open (S117;
-  /// motion.md, as a fold opens).
+  /// The folds opened, their lines by their keys, the head they were read
+  /// at, and their tokens, as their language's server and their grammar
+  /// read them (A129); those being read; and the last opened, growing open
+  /// (S117; motion.md, as a fold opens).
   final _opened =
       <
         String,
@@ -150,6 +152,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           String path,
           CodeSide side,
           CodeTokens tokens,
+          CodeTokens colours,
         })
       >{};
   final _reading = <String>{};
@@ -396,63 +399,106 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// around it, its own marked, or, for one outside the review's
   /// repository, as the SDK's are, its one line. A name with no definition
   /// opens none.
-  Future<void> _openPeek(CodeLine row, CodeToken name) async {
+  Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
+    row.id,
+    (asked) => _peekOf(row, name, asked),
+    key: _peekKeyOf(row, name),
+    onShown: () => revealPeek(_settled, _settledOffsets, _scroll),
+  );
+
+  /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
+  void _readPeekAhead(CodeLine row, CodeToken name) => readPeekAhead(
+    _peekKeyOf(row, name),
+    () => _peekOf(row, name, () => mounted),
+  );
+
+  /// What [name]'s peek on [row]'s line is read for: where the name stands
+  /// on its line, whatever kind it reads as, at its file's head, over what
+  /// the code shows, so that a peek read ahead at another head, or over
+  /// another lens, is read again.
+  Object _peekKeyOf(CodeLine row, CodeToken name) => (
+    row.id,
+    name.start,
+    name.length,
+    ref.read(reviewProvider(widget.page)).value?.endsOf(row.file.path).head,
+    _shown,
+  );
+
+  /// The definition of [name], on [row]'s line, as its peek shows it, its
+  /// lines coloured by their grammar and their language's server; none for
+  /// no definition, or once [asked] says no longer.
+  Future<({CodePeekRead read, _PeekAt at})?> _peekOf(
+    CodeLine row,
+    CodeToken name,
+    bool Function() asked,
+  ) async {
     final review = ref.read(reviewProvider(widget.page)).value;
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
-    if (review == null || number == null) return;
+    if (review == null || number == null) return null;
     final backend = ref.read(backendProvider);
     final shows = _shown;
-    await askPeek(row.id, (asked) async {
-      final places = await backend.reviewDefinition(
+    final places = await backend.reviewDefinition(
+      widget.page,
+      pathAt(row.file, side),
+      side,
+      number,
+      name.start,
+    );
+    final place = places.firstOrNull;
+    if (place == null || !asked()) return null;
+    final ({int first, List<String> lines, CodeTokens tokens}) shown;
+    if (placeInRepository(place)) {
+      final read = await backend.reviewLines(
         widget.page,
-        pathAt(row.file, side),
-        side,
-        number,
-        name.start,
+        place.path,
+        place.side,
+        math.max(1, place.line - _peekAbove),
+        place.line + _peekBelow,
       );
-      final place = places.firstOrNull;
-      if (place == null || !asked()) return null;
-      final ({int first, List<String> lines, CodeTokens tokens}) shown;
-      if (placeInRepository(place)) {
-        final read = await backend.reviewLines(
-          widget.page,
+      shown = (
+        first: read.first,
+        lines: read.lines,
+        tokens: await linesRead(
           place.path,
-          place.side,
-          math.max(1, place.line - _peekAbove),
-          place.line + _peekBelow,
-        );
-        shown = (first: read.first, lines: read.lines, tokens: read.tokens);
-      } else {
-        shown = (first: place.line, lines: [place.text], tokens: const {});
-      }
-      final file = review.files
-          .where((file) => pathAt(file, place.side) == place.path)
-          .firstOrNull;
-      final inDiff =
-          file != null &&
-          file.changes.any(
-            (change) => change.lines.any(
-              (line) => numberAt(line, place.side) == place.line,
-            ),
-          );
-      return (
-        read: (
-          place: place,
-          first: shown.first,
-          lines: shown.lines,
-          tokens: shown.tokens,
-          inReview: file != null,
-          inDiff: inDiff,
-        ),
-        at: (
-          asked: row.file.path,
-          head: review.endsOf(row.file.path).head,
-          shows: shows,
-          file: file,
+          read.first,
+          read.lines,
+          server: read.tokens,
         ),
       );
-    }, onShown: () => revealPeek(_settled, _settledOffsets, _scroll));
+    } else {
+      shown = (
+        first: place.line,
+        lines: [place.text],
+        tokens: await linesRead(place.path, place.line, [place.text]),
+      );
+    }
+    final file = review.files
+        .where((file) => pathAt(file, place.side) == place.path)
+        .firstOrNull;
+    final inDiff =
+        file != null &&
+        file.changes.any(
+          (change) => change.lines.any(
+            (line) => numberAt(line, place.side) == place.line,
+          ),
+        );
+    return (
+      read: (
+        place: place,
+        first: shown.first,
+        lines: shown.lines,
+        tokens: shown.tokens,
+        inReview: file != null,
+        inDiff: inDiff,
+      ),
+      at: (
+        asked: row.file.path,
+        head: review.endsOf(row.file.path).head,
+        shows: shows,
+        file: file,
+      ),
+    );
   }
 
   /// How many lines a peek shows above its definition's, and under it, as
@@ -774,6 +820,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             fold.from,
             fold.to,
           );
+      // Its lines as their grammar reads them, before they open.
+      final colours = await linesRead(
+        pathAt(fold.file, fold.side),
+        fold.from,
+        read.lines,
+      );
       if (!mounted) return;
       final review = ref.read(reviewProvider(widget.page)).value;
       setState(() {
@@ -787,6 +839,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           path: fold.file.path,
           side: fold.side,
           tokens: read.tokens,
+          colours: colours,
         );
         _growing = key;
       });
@@ -935,16 +988,26 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // What the code's language reads of it: the review's files' code, and
     // the tokens of the folds opened at their file's head (A102).
     final openedTokens = <(String, CodeSide), CodeTokens>{};
+    final openedColours = <(String, CodeSide), CodeTokens>{};
     for (final value in _opened.values) {
-      if (value.head != review?.endsOf(value.path).head ||
-          value.tokens.isEmpty) {
-        continue;
-      }
+      if (value.head != review?.endsOf(value.path).head) continue;
       (openedTokens[(value.path, value.side)] ??= {}).addAll(value.tokens);
+      (openedColours[(value.path, value.side)] ??= {}).addAll(value.colours);
     }
+    final grammar = ref.read(changesGrammarProvider);
     final language = review == null
         ? CodeLanguage.none
-        : CodeLanguage(code: review.code, opened: openedTokens);
+        : CodeLanguage(
+            code: review.code,
+            opened: openedTokens,
+            // Its changes' lines as their grammars read them before the
+            // review came (A129).
+            grammar: {
+              for (final section in sections)
+                section.file.path: grammar.of(section.file),
+            },
+            grammarOpened: openedColours,
+          );
     _language = language;
     // The definition's peek, while it stands at its file's head over what
     // it was asked on; once the code shows another, it goes.
@@ -1153,6 +1216,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               _codeFocus.requestFocus();
               unawaited(_openPeek(row, name));
             },
+            onLink: _readPeekAhead,
             onRest: (on) => restName = on,
             hoverOf: _hoverOf,
             peekOf: (peek) => ReviewPeek(

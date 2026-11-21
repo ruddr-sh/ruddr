@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
+import 'package:ruddr_flutter/src/model/review.dart'
+    show CodeSide, ReviewChange, ReviewFile, ReviewLine, ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewHeadRow;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
@@ -70,19 +72,22 @@ void main() {
 
       setUp(() => backend = ReviewPage.backend());
 
-      testWidgets("when it opens, "
-          "then line 12 draws its keyword in code's own ink.", (tester) async {
-        await openPicker(tester, backend);
+      testWidgets(
+        "when it opens, "
+        "then line 12 draws its keyword in the keywords' colour already, as Dart's grammar reads it.",
+        (tester) async {
+          await openPicker(tester, backend);
 
-        expect(
-          colourOf(tester, codeTextOf(line12), 'final'),
-          paletteOf(tester).ink,
-        );
-      });
+          expect(
+            colourOf(tester, codeTextOf(line12), 'final'),
+            codeColorOf(CodeKind.keyword, paletteOf(tester)),
+          );
+        },
+      );
 
       testWidgets(
         "when its language's code comes, "
-        "then line 12 draws its keyword in the keywords' colour at the head, and the removed line 12 its type in the types' colour at the base.",
+        "then line 12 draws its variable picked in the variables' colour at the head, and the removed line 12 its variable models at the base, which Dart's grammar leaves in code's own ink.",
         (tester) async {
           await openPicker(tester, backend);
 
@@ -96,12 +101,12 @@ void main() {
           final palette = paletteOf(tester);
           expect(
             (
-              head: colourOf(tester, codeTextOf(line12), 'final'),
-              base: colourOf(tester, codeTextOf(removedLine), 'ModelList'),
+              head: colourOf(tester, codeTextOf(line12), 'picked'),
+              base: colourOf(tester, codeTextOf(removedLine), 'models'),
             ),
             (
-              head: codeColorOf(CodeKind.keyword, palette),
-              base: codeColorOf(CodeKind.type, palette),
+              head: codeColorOf(CodeKind.variable, palette),
+              base: codeColorOf(CodeKind.variable, palette),
             ),
           );
         },
@@ -192,6 +197,54 @@ void main() {
               "// The picker's line 20.",
             ),
             codeColorOf(CodeKind.comment, paletteOf(tester)),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the review comes at its third commit with an 800-line Dart change to the picker, '
+        "then the first frame that draws the change draws its first line's keyword final in the keywords' colour.",
+        (tester) async {
+          await openPicker(tester, backend);
+          const first = "final value1 = 'line 1'; // A new value.";
+          final lines = [
+            for (var number = 1; number <= 800; number++)
+              ReviewLine(
+                kind: ReviewLineKind.added,
+                newLine: number,
+                text: "final value$number = 'line $number'; // A new value.",
+              ),
+          ];
+
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewFile(
+                  path: ReviewPage.picker,
+                  changes: [
+                    ReviewChange(
+                      id: 'c9',
+                      newStart: 1,
+                      newCount: 800,
+                      lines: lines,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+          // Its colours are read on a thread of their own, whose replies
+          // come in the machine's time, not the test's: until it's drawn,
+          // each frame comes once the machine has handled what came
+          // meanwhile, with no wait of its own.
+          while (codeTextOf(first).evaluate().isEmpty) {
+            await tester.runAsync(() => Future<void>(() {}));
+            await tester.pump();
+          }
+
+          expect(
+            colourOf(tester, codeTextOf(first), 'final'),
+            paletteOf(tester).codeInks.keyword,
           );
         },
       );
@@ -295,6 +348,91 @@ void main() {
           findsOneWidget,
         );
       });
+
+      testWidgets(
+        'when the pointer rests on model on line 42 and Ctrl goes down, '
+        'then model is underlined as a link, and its definition is read ahead of a click.',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(wordIn(tester, codeTextOf(line42), 'model'));
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              link: decorationOf(tester, codeTextOf(line42), 'model'),
+              asked: backend.reviewDefinitionsAsked.length,
+              at: backend.reviewDefinitionsAsked.firstOrNull,
+            ),
+            (link: TextDecoration.underline, asked: 1, at: modelAt),
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        },
+      );
+
+      testWidgets(
+        'when Ctrl goes down and up over model on line 42, the review comes at its third commit, and model is clicked with Ctrl held, '
+        'then its definition opens under the line, picker.dart’s line 41 marked.',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line42, 'model');
+          addTearDown(mouse.removePointer);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          backend.tellReview(
+            ReviewPage.atThird().withCode(
+              ReviewPage.picker,
+              ReviewPage.pickerCode,
+            ),
+          );
+          await letPageSettle(tester);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await mouse.down(wordIn(tester, codeTextOf(line42), 'model'));
+          await mouse.up();
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+
+          expect(
+            definitionLines(tester),
+            contains('@41 void pick(Model model) {'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Ctrl goes down over model on line 42, its definition’s read ahead fails, and model is clicked with Ctrl held once its language answers again, '
+        'then its definition opens under the line, picker.dart’s line 41 marked.',
+        (tester) async {
+          final failing = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = failing.future;
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line42, 'model');
+          addTearDown(mouse.removePointer);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+          failing.completeError(StateError('The connection dropped.'));
+          await tester.pump();
+          backend.reviewLanguageHeld.remove(modelAt);
+
+          await mouse.down(wordIn(tester, codeTextOf(line42), 'model'));
+          await mouse.up();
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+
+          expect(
+            definitionLines(tester),
+            contains('@41 void pick(Model model) {'),
+          );
+        },
+      );
 
       testWidgets('when line 42 is clicked with Ctrl held on its if, no name, '
           'then a new note opens on it, and no definition.', (tester) async {

@@ -52,19 +52,58 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     peekIn.dispose();
   }
 
-  /// Asks for the peek under the row [under]: [read] reads it, given
-  /// whether this ask is still the last, the pane still there; none, or an
-  /// error, opens none. It grows open from under the line, and [onShown]
-  /// runs once it's laid out, as the code glides to it.
+  /// The peek read ahead, by what it was read for, as Ctrl+hover showed its
+  /// name as a link (A129).
+  ({Object key, Future<({CodePeekRead read, A at})?> read})? _ahead;
+
+  /// Reads the peek for [key], a name on its line, ahead with [read], as
+  /// Ctrl+hover shows it as a link, so that the click on it opens it at
+  /// once ([askPeek]); one read ahead already for it is kept, while it
+  /// hasn't failed.
+  void readPeekAhead(
+    Object key,
+    Future<({CodePeekRead read, A at})?> Function() read,
+  ) {
+    if (_ahead?.key == key) return;
+    final reading = read();
+    _ahead = (key: key, read: reading);
+    // A read that fails is let go, so that the next asks again.
+    reading.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_ahead?.read, reading)) _ahead = null;
+      },
+    );
+  }
+
+  /// Asks for the peek under the row [under]: what was read ahead for
+  /// [key], else what [read] reads, given whether this ask is still the
+  /// last, the pane still there, as it does too once what was read ahead
+  /// failed; none, or an error, opens none. It grows open from under the
+  /// line, and [onShown] runs once it's laid out, as the code glides to it.
   Future<void> askPeek(
     Object under,
     Future<({CodePeekRead read, A at})?> Function(bool Function() asked) read, {
     required VoidCallback onShown,
+    Object? key,
   }) async {
     final ask = ++_peekAsks;
     bool asked() => mounted && ask == _peekAsks;
+    Future<({CodePeekRead read, A at})?> readAgainOnFailure(
+      Future<({CodePeekRead read, A at})?> ahead,
+    ) async {
+      try {
+        return await ahead;
+      } catch (_) {
+        return asked() ? read(asked) : null;
+      }
+    }
+
     try {
-      final shown = await read(asked);
+      final ahead = _ahead;
+      final shown = await (key != null && ahead?.key == key
+          ? readAgainOnFailure(ahead!.read)
+          : read(asked));
       if (shown == null || !asked()) return;
       setState(() => peekHeld = (under: under, read: shown.read, at: shown.at));
       unawaited(peekIn.forward(from: 0));

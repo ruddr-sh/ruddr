@@ -679,17 +679,27 @@ abstract interface class Backend {
   /// Project [project]'s repository's worktrees, its main one first.
   Future<List<FilesWorktree>> filesWorktrees(ProjectId project);
 
-  /// What [folder] of [worktree] holds, empty for its top: its folders,
-  /// then its files.
-  Future<List<FilesEntry>> filesTree(
+  /// Everything [worktree] holds, whole (S148's files.watchTree): each of
+  /// its folders and files by its path from its top, in no order, as the
+  /// server keeps them, then all of them again after each change, as a
+  /// file comes or goes. A kind of change the server adds later changes
+  /// nothing.
+  Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree);
+
+  /// The file at [path] of [worktree] as it stands, with its text's hash,
+  /// and no tokens: [filesTokens] gives them.
+  Future<FilesFile> filesFile(ProjectId project, String worktree, String path);
+
+  /// The tokens of the file at [path] of [worktree] whose text has [hash],
+  /// by their lines' numbers, as its language's server reads them (S148's
+  /// files.tokens), once it has; none for a file of no language, or for a
+  /// hash that's no longer its text's.
+  Future<CodeTokens> filesTokens(
     ProjectId project,
     String worktree,
-    String folder,
+    String path,
+    String hash,
   );
-
-  /// The file at [path] of [worktree] as it stands, with its language's
-  /// tokens.
-  Future<FilesFile> filesFile(ProjectId project, String worktree, String path);
 
   /// What the language's server says of the name at [start] of line [line]
   /// of the file at [path] of [worktree], as Markdown; null for nothing.

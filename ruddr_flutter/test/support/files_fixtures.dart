@@ -96,12 +96,12 @@ abstract final class CodeFiles {
       '\n'
       'final socket = hcSocketPath(environment);\n';
 
-  /// [path] of [worktree] holding [text], in Dart.
+  /// [path] of [worktree] holding [text], in Dart, its text's hash made up
+  /// from it.
   static FilesFile dart(
     String path,
     String text, {
     String worktree = herdr,
-    CodeTokens tokens = const {},
     String? wslDistro,
   }) => FilesFile(
     worktree: worktree,
@@ -109,10 +109,14 @@ abstract final class CodeFiles {
     full: '$worktree/$path',
     size: text.length,
     text: text,
+    hash: hashOf(text),
     language: 'dart',
-    tokens: tokens,
     wslDistro: wslDistro,
   );
+
+  /// A text's hash as the fixtures make it up.
+  static String hashOf(String text) =>
+      '${text.length}-${text.hashCode.toRadixString(16)}';
 
   /// socket_path.dart's names, as Dart's server reads them: its function,
   /// its keywords and StateError.
@@ -132,8 +136,8 @@ abstract final class CodeFiles {
   /// holding a file so that it lists, made up past socket_path.dart and
   /// gateway.dart.
   static final files = [
-    dart(socketPath, socketPathText, tokens: socketPathTokens),
-    dart(gateway, gatewayText, tokens: gatewayTokens),
+    dart(socketPath, socketPathText),
+    dart(gateway, gatewayText),
     dart('ruddr_server/lib/src/hc/connection.dart', 'class Connection {}\n'),
     dart('ruddr_server/lib/src/hc/terminal.dart', 'class Terminal {}\n'),
     dart('ruddr_server/lib/src/agents/agents.dart', 'class Agents {}\n'),
@@ -152,6 +156,12 @@ abstract final class CodeFiles {
       worktree: optimizer,
     ),
   ];
+
+  /// What Dart's server reads of herdr's socket_path.dart and gateway.dart.
+  static const tokens = {
+    (herdr, socketPath): socketPathTokens,
+    (herdr, gateway): gatewayTokens,
+  };
 
   /// Your note on socket_path.dart 7–13, a thread of Design pages', which
   /// works in herdr, with your words as its first message.
@@ -173,14 +183,15 @@ abstract final class CodeFiles {
         'where its socket is?',
   );
 
-  /// herdr's Code on [chats], its [worktrees] and their [files], with
-  /// [notes] on their lines and each note's messages, [said], what Dart's
-  /// server says of names, [hovers], and where they're defined,
-  /// [definitions].
+  /// herdr's Code on [chats], its [worktrees] and their [files], with what
+  /// Dart's server reads of them, [tokens], [notes] on their lines and each
+  /// note's messages, [said], what Dart's server says of names, [hovers],
+  /// and where they're defined, [definitions].
   static FakeBackend backend({
     required List<Chat> chats,
     required List<FilesWorktree> worktrees,
     required List<FilesFile> files,
+    Map<(String, String), CodeTokens> tokens = tokens,
     List<ChatThread> notes = const [],
     Map<ChatThreadId, List<ThreadItem>> said = const {},
     Map<FilesPosition, String> hovers = const {},
@@ -191,6 +202,7 @@ abstract final class CodeFiles {
       projects: Projects.all,
       worktrees: {Projects.herdr.id: worktrees},
       files: files,
+      filesTokens: tokens,
       filesHovers: hovers,
       filesDefinitions: definitions,
       chatThreads: {

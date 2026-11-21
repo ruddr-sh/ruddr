@@ -71,6 +71,7 @@ class FakeBackend implements Backend {
     Map<ReviewPosition, String> reviewHovers = const {},
     Map<ProjectId, List<FilesWorktree>> worktrees = const {},
     List<FilesFile> files = const [],
+    Map<(String, String), CodeTokens> filesTokens = const {},
     Map<FilesPosition, String> filesHovers = const {},
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     this._machine = const Machine(),
@@ -120,6 +121,7 @@ class FakeBackend implements Backend {
            key: List.unmodifiable(value),
        },
        _files = {for (final file in files) (file.worktree, file.path): file},
+       _filesTokens = {...filesTokens},
        _filesHovers = {...filesHovers},
        _filesDefinitions = {...filesDefinitions},
        _threads = {
@@ -4412,15 +4414,22 @@ class FakeBackend implements Backend {
   final Map<ProjectId, List<FilesWorktree>> _worktrees;
 
   /// Each worktree's files by their worktree and path, which its tree, Find
-  /// and its reads take.
+  /// and its reads take, and their tokens as Dart's server reads them.
   final Map<(String, String), FilesFile> _files;
+  final Map<(String, String), CodeTokens> _filesTokens;
+
+  /// Each file that came or changed, by its worktree, which the trees
+  /// watched hear.
+  final _filesCame = StreamController<String>.broadcast();
   final Map<FilesPosition, String> _filesHovers;
   final Map<FilesPosition, List<ReviewDefinition>> _filesDefinitions;
 
-  /// What Files asked for, in order: each folder's tree, each file, each
-  /// hover and definition, each Find, each note.
-  final filesTreesAsked = <(String, String)>[];
+  /// What Files asked for, in order: each worktree's tree it watched, each
+  /// file, each file's tokens, each hover and definition, each Find, each
+  /// note.
+  final filesTreesWatched = <String>[];
   final filesAsked = <(String, String)>[];
+  final filesTokensAsked = <(String, String)>[];
   final filesHoversAsked = <FilesPosition>[];
   final filesDefinitionsAsked = <FilesPosition>[];
   final filesFindsAsked = <(String, String)>[];
@@ -4438,50 +4447,58 @@ class FakeBackend implements Backend {
       >[];
 
   /// What a held file's read waits for, by its worktree and path, as a
-  /// language's server still reading it.
+  /// slow connection; and what its tokens wait for, as its language's
+  /// server still reading it.
   final filesHeld = <(String, String), Future<void>>{};
+  final filesTokensHeld = <(String, String), Future<void>>{};
 
   /// What your notes on a file's lines wait for before the server takes
   /// them, when set, as over a slow connection.
   Future<void>? filesNotedAfter;
 
   /// The file at [path] of [worktree], with its text, or bytes alone for
-  /// a binary one.
-  void tellFile(FilesFile file) => _files[(file.worktree, file.path)] = file;
+  /// a binary one, and its [tokens]: its tree's watchers hear it.
+  void tellFile(FilesFile file, {CodeTokens tokens = const {}}) {
+    _files[(file.worktree, file.path)] = file;
+    _filesTokens[(file.worktree, file.path)] = tokens;
+    _filesCame.add(file.worktree);
+  }
 
   @override
   Future<List<FilesWorktree>> filesWorktrees(ProjectId project) async =>
       _worktrees[project] ?? const [];
 
-  /// Its folders, then its files, each by its name, as git lists the files
-  /// under [folder].
+  /// Each of its folders and files, in their paths' order, as git lists
+  /// the files, then again as one comes or changes ([tellFile]).
   @override
-  Future<List<FilesEntry>> filesTree(
-    ProjectId project,
-    String worktree,
-    String folder,
-  ) async {
-    filesTreesAsked.add((worktree, folder));
-    final under = folder.isEmpty ? '' : '$folder/';
-    final folders = <String>{};
-    final files = <String>{};
-    for (final (top, path) in _files.keys) {
-      if (top != worktree || !path.startsWith(under)) continue;
-      final rest = path.substring(under.length);
-      final slash = rest.indexOf('/');
-      if (slash < 0) {
-        files.add(rest);
-      } else {
-        folders.add(rest.substring(0, slash));
-      }
-    }
-    return [
-      for (final name in folders.toList()..sort())
-        (name: name, path: '$under$name', folder: true),
-      for (final name in files.toList()..sort())
-        (name: name, path: '$under$name', folder: false),
-    ];
-  }
+  Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree) =>
+      Stream.multi((listener) {
+        filesTreesWatched.add(worktree);
+        List<FilesEntry> tree() {
+          final folders = <String>{};
+          final files = <String>[];
+          for (final (top, path) in _files.keys) {
+            if (top != worktree) continue;
+            files.add(path);
+            final parts = path.split('/')..removeLast();
+            for (var at = 1; at <= parts.length; at++) {
+              folders.add(parts.take(at).join('/'));
+            }
+          }
+          return [
+            for (final folder in folders.toList()..sort())
+              (name: folder.split('/').last, path: folder, folder: true),
+            for (final file in files..sort())
+              (name: file.split('/').last, path: file, folder: false),
+          ];
+        }
+
+        listener.add(tree());
+        final changes = _filesCame.stream
+            .where((each) => each == worktree)
+            .listen((_) => listener.add(tree()));
+        listener.onCancel = changes.cancel;
+      });
 
   @override
   Future<FilesFile> filesFile(
@@ -4492,6 +4509,20 @@ class FakeBackend implements Backend {
     filesAsked.add((worktree, path));
     await filesHeld[(worktree, path)];
     return _files[(worktree, path)] ?? (throw Refused('no file $path'));
+  }
+
+  /// Its tokens, while [hash] is still its text's.
+  @override
+  Future<CodeTokens> filesTokens(
+    ProjectId project,
+    String worktree,
+    String path,
+    String hash,
+  ) async {
+    filesTokensAsked.add((worktree, path));
+    await filesTokensHeld[(worktree, path)];
+    if (_files[(worktree, path)]?.hash != hash) return const {};
+    return _filesTokens[(worktree, path)] ?? const {};
   }
 
   @override

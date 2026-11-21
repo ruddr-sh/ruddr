@@ -1,15 +1,21 @@
 import 'package:flutter/foundation.dart';
 
-// Code as the app highlights it (A102; review.md, *An abstract LSP*): a
-// review's tokens, as its language's server reads them (S116), and later a
-// message's code blocks. The theme gives each kind its colour
-// (theme/highlight.dart).
+// Code as the app highlights it (A102; A129; review.md, *An abstract LSP*):
+// every file's tokens as its grammar reads them, at once (code_grammar.dart),
+// then a review's or a file's as its language's server reads them (S116,
+// S148), which refine them; and later a message's code blocks. The theme
+// gives each kind its colour (theme/highlight.dart).
 
-/// What a piece of code is, as the app highlights it, from a language
-/// server's token types.
+/// What a piece of code is, as the app highlights it: a language server's
+/// token types, and the kinds VS Code's Dark+ and Light+ colour a grammar's
+/// scopes by.
 enum CodeKind {
   /// A keyword or a modifier, `true` and `false` too.
   keyword,
+
+  /// A keyword of control flow, as `if`, `return` and `await`, which Dark+
+  /// colours apart from the others.
+  control,
 
   /// A type: a class, an enum, an interface, a type parameter.
   type,
@@ -25,19 +31,51 @@ enum CodeKind {
   /// A namespace, as an import's prefix.
   namespace,
 
+  /// A constant's name, or an enum's value, as a grammar reads it.
+  constant,
+
   /// A string, a regular expression's too.
   string,
   number,
   comment,
 
   /// An annotation or a decorator.
-  annotation;
+  annotation,
+
+  /// A regular expression's parts, as a grammar reads them.
+  regexp,
+
+  /// An escape in a string, as `\n`.
+  escape,
+
+  /// A tag: a YAML key, an HTML element's name.
+  tag,
+
+  /// A key of data: a JSON object's, an attribute's name.
+  key,
+
+  /// A value of data written as words, as YAML's and an attribute's, which
+  /// Light+ colours apart from other strings.
+  value,
+
+  /// A Markdown heading, bold.
+  heading,
+
+  /// Markdown's bold text, and its italic.
+  strong,
+  emphasis;
 
   /// Whether it's a name, which Ctrl+click goes to the definition of, as an
   /// editor's go to definition does, and resting on shows what its language
   /// says of.
   bool get isName => switch (this) {
-    type || method || variable || parameter || property || namespace => true,
+    type ||
+    method ||
+    variable ||
+    parameter ||
+    property ||
+    namespace ||
+    constant => true,
     _ => false,
   };
 }
@@ -77,3 +115,41 @@ class CodeToken {
 CodeToken? nameAt(List<CodeToken> tokens, int offset) => tokens
     .where((token) => token.kind.isName && token.holds(offset))
     .firstOrNull;
+
+/// A line's tokens as its grammar reads them, [grammar], refined by its
+/// language's server's, [server], as an editor's semantic colours refine
+/// its grammar's: each of the server's in its place, and what of the
+/// grammar's they leave. A keyword the grammar reads as control flow stays
+/// so, as the server's tokens don't tell it. Both stand in order along the
+/// line, and so does what it gives.
+List<CodeToken> refinedBy(List<CodeToken> grammar, List<CodeToken> server) {
+  if (server.isEmpty) return grammar;
+  if (grammar.isEmpty) return server;
+  final tokens = <CodeToken>[];
+  for (final token in server) {
+    final control =
+        token.kind == CodeKind.keyword &&
+        grammar.any(
+          (each) =>
+              each.kind == CodeKind.control &&
+              each.start <= token.start &&
+              each.end >= token.end,
+        );
+    tokens.add(
+      control ? CodeToken(token.start, token.length, CodeKind.control) : token,
+    );
+  }
+  for (final token in grammar) {
+    // What of it no token of the server's covers.
+    var at = token.start;
+    for (final over in server) {
+      if (over.end <= at || over.start >= token.end) continue;
+      if (over.start > at) {
+        tokens.add(CodeToken(at, over.start - at, token.kind));
+      }
+      at = over.end > at ? over.end : at;
+    }
+    if (at < token.end) tokens.add(CodeToken(at, token.end - at, token.kind));
+  }
+  return tokens..sort((a, b) => a.start.compareTo(b.start));
+}

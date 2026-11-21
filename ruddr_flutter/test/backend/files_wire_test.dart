@@ -70,51 +70,45 @@ void main() {
     },
   );
 
-  group(
-    "Given herdr's socket_path.dart on the server in WSL's Ubuntu, Dart's server reading its line 1's type,",
-    () {
-      late FakeApi api;
+  group("Given herdr's socket_path.dart on the server in WSL's Ubuntu,", () {
+    late FakeApi api;
 
-      setUp(() {
-        api = FakeApi()
-          ..filesFiles[(3, herdr, 'lib/socket_path.dart')] = wire.FilesFile(
-            worktree: herdr,
-            path: 'lib/socket_path.dart',
-            full: '$herdr/lib/socket_path.dart',
-            size: 52,
-            text: 'String hcSocketPath(Map<String, String> environment) {\n',
-            language: 'dart',
-            wslDistro: 'Ubuntu',
-            tokens: [
-              wire.ReviewToken(
-                line: 1,
-                start: 0,
-                length: 6,
-                kind: wire.ReviewTokenKind.type,
-              ),
-            ],
-          );
-      });
+    setUp(() {
+      api = FakeApi()
+        ..filesFiles[(3, herdr, 'lib/socket_path.dart')] = wire.FilesFile(
+          worktree: herdr,
+          path: 'lib/socket_path.dart',
+          full: '$herdr/lib/socket_path.dart',
+          size: 52,
+          text: 'String hcSocketPath(Map<String, String> environment) {\n',
+          language: 'dart',
+          wslDistro: 'Ubuntu',
+          tokens: [
+            wire.ReviewToken(
+              line: 1,
+              start: 0,
+              length: 6,
+              kind: wire.ReviewTokenKind.type,
+            ),
+          ],
+        );
+    });
 
-      test(
-        'when it is read, '
-        'then the app has its text, its language, its type on line 1 and its distro.',
-        () async {
-          final file = await backendOver(
-            api,
-          ).filesFile(const ProjectId(3), herdr, 'lib/socket_path.dart');
+    test('when it is read, '
+        'then the app has its text, its language and its distro.', () async {
+      final file = await backendOver(
+        api,
+      ).filesFile(const ProjectId(3), herdr, 'lib/socket_path.dart');
 
-          expect(
-            '${file.full} ${file.language} ${file.lines.join()} '
-                '${file.tokens[1]} ${file.wslDistro}',
-            '$herdr/lib/socket_path.dart dart '
-                'String hcSocketPath(Map<String, String> environment) { '
-                '[type 0+6] Ubuntu',
-          );
-        },
+      expect(
+        '${file.full} ${file.language} ${file.lines.join()} '
+            '${file.wslDistro}',
+        '$herdr/lib/socket_path.dart dart '
+            'String hcSocketPath(Map<String, String> environment) { '
+            'Ubuntu',
       );
-    },
-  );
+    });
+  });
 
   group(
     'Given the server finding socket in herdr: socket_path.dart by its name, and its line 5 by its words, more found,',

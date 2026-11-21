@@ -1716,17 +1716,11 @@ final class ServerBackend implements Backend {
     ],
   );
 
+  // A129 WIRES THESE ONCE S148'S CLIENT LANDS: files.watchTree's envelope
+  // and files.tokens.
   @override
-  Future<List<FilesEntry>> filesTree(
-    ProjectId project,
-    String worktree,
-    String folder,
-  ) => _files(
-    () async => [
-      for (final entry in await _api.filesTree(project.value, worktree, folder))
-        filesEntryOf(entry),
-    ],
-  );
+  Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree) =>
+      throw UnimplementedError('S148');
 
   @override
   Future<FilesFile> filesFile(
@@ -1737,6 +1731,14 @@ final class ServerBackend implements Backend {
     () async =>
         filesFileOf(await _api.filesFile(project.value, worktree, path)),
   );
+
+  @override
+  Future<CodeTokens> filesTokens(
+    ProjectId project,
+    String worktree,
+    String path,
+    String hash,
+  ) => throw UnimplementedError('S148');
 
   @override
   Future<String?> filesHover(

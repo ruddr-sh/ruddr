@@ -1,16 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat_thread.dart';
+import '../model/code_grammar.dart';
 import '../model/files.dart';
 import '../model/project.dart';
+import '../model/review.dart' show CodeTokens;
 import 'find_field.dart';
 
-// Code's Files in the window (A118; review.md, *Round 3*, Files; round 3 of
-// design page 4, `#d-files`): which worktree of the project's repository it
-// reads, the file open and the line in front of you there, the tree's open
-// folders, and what the server tells of each, read while Files shows.
+// Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
+// round 3 of design page 4, `#d-files`): which worktree of the project's
+// repository it reads, the file open and the line in front of you there,
+// the tree's open folders, what the server tells of each, read while Files
+// shows, and the files read, kept.
 
 /// Where project [ProjectId]'s Files stands (A118's answer 10): the
 /// worktree picked, by its full path, none for the main one; the file
@@ -157,27 +162,205 @@ final filesWorktreeProvider = Provider.autoDispose
       return shownWorktreeOf(worktrees, ref.watch(filesPlaceProvider(project)));
     });
 
-/// A folder of a project's worktree, its top for the empty path.
-typedef FilesFolder = ({ProjectId project, String worktree, String folder});
+/// A project's worktree, whose tree Files holds whole.
+typedef FilesTreeAt = ({ProjectId project, String worktree});
 
-/// What [FilesFolder] holds, its folders first.
-final filesTreeProvider = FutureProvider.autoDispose
-    .family<List<FilesEntry>, FilesFolder>(
+/// Everything a worktree holds, as Files' tree lists it (A129): each
+/// folder's folders, then its files, each by its name, case aside, then by
+/// case, as the server lists them; so that a folder opens with no call.
+@immutable
+class FilesTree {
+  FilesTree(Iterable<FilesEntry> entries) {
+    final under = <String, List<FilesEntry>>{};
+    for (final entry in entries) {
+      final cut = entry.path.lastIndexOf('/');
+      (under[cut < 0 ? '' : entry.path.substring(0, cut)] ??= []).add(entry);
+    }
+    for (final MapEntry(key: folder, value: entries) in under.entries) {
+      _under[folder] = List.unmodifiable(
+        entries..sort((a, b) {
+          if (a.folder != b.folder) return a.folder ? -1 : 1;
+          final aside = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return aside != 0 ? aside : a.name.compareTo(b.name);
+        }),
+      );
+    }
+  }
+
+  final _under = <String, List<FilesEntry>>{};
+
+  /// What [folder] holds, its top for the empty path; none for one it
+  /// doesn't hold.
+  List<FilesEntry> under(String folder) => _under[folder] ?? const [];
+}
+
+/// What [FilesTreeAt] holds, whole, as the server keeps it, then again as a
+/// file comes or goes.
+final filesTreeProvider = StreamProvider.autoDispose
+    .family<FilesTree, FilesTreeAt>(
       (ref, at) => ref
           .watch(backendProvider)
-          .filesTree(at.project, at.worktree, at.folder),
+          .watchFilesTree(at.project, at.worktree)
+          .map(FilesTree.new),
       retry: (_, _) => null,
     );
 
 /// A file of a project's worktree, by its path from the worktree's top.
 typedef FilesAt = ({ProjectId project, String worktree, String path});
 
-/// The file at [FilesAt], as it stands, with its language's tokens.
-final filesFileProvider = FutureProvider.autoDispose.family<FilesFile, FilesAt>(
-  (ref, at) =>
-      ref.watch(backendProvider).filesFile(at.project, at.worktree, at.path),
-  retry: (_, _) => null,
-);
+/// A file of a worktree as Files shows it (A129): as it stands, its tokens
+/// as its grammar reads them ([CodeGrammar]), and as its language's server
+/// reads them once they come, which refine them.
+@immutable
+class FilesShown {
+  const FilesShown(
+    this.file, {
+    this.colours = const {},
+    this.tokens = const {},
+  });
+
+  final FilesFile file;
+  final CodeTokens colours;
+  final CodeTokens tokens;
+
+  /// It with its language's server's [tokens].
+  FilesShown withTokens(CodeTokens tokens) =>
+      FilesShown(file, colours: colours, tokens: tokens);
+}
+
+/// The files Files read, the latest [most] of them, kept as long as the
+/// window runs (A129): one you open again, or one a Ctrl+hover read ahead,
+/// shows at once, as an editor's open files do, then is read again in case
+/// it changed.
+class FilesKept {
+  /// How many it keeps.
+  static const most = 32;
+
+  /// Each by the order it was last asked for, the latest last.
+  final _kept = <FilesAt, FilesShown>{};
+  final _reading = <FilesAt, Future<FilesShown>>{};
+
+  /// [at] as it was last read; none for one not read yet, or let go.
+  FilesShown? of(FilesAt at) {
+    final had = _kept.remove(at);
+    if (had != null) _kept[at] = had;
+    return had;
+  }
+
+  /// Keeps [shown] for [at], letting the one asked for longest ago go once
+  /// it holds more than [most].
+  void keep(FilesAt at, FilesShown shown) {
+    _kept.remove(at);
+    _kept[at] = shown;
+    while (_kept.length > most) {
+      _kept.remove(_kept.keys.first);
+    }
+  }
+
+  /// Reads [at] from [backend], coloured by its grammar, and keeps it: the
+  /// one kept, with its tokens, while its text is the same; one being read
+  /// is read once.
+  Future<FilesShown> read(Backend backend, FilesAt at) =>
+      _reading[at] ??= _read(backend, at).whenComplete(() {
+        _reading.remove(at);
+      });
+
+  Future<FilesShown> _read(Backend backend, FilesAt at) async {
+    final file = await backend.filesFile(at.project, at.worktree, at.path);
+    final had = _kept[at];
+    if (had != null && file.hash != null && had.file.hash == file.hash) {
+      keep(at, had);
+      return had;
+    }
+    final shown = FilesShown(
+      file,
+      colours: await CodeGrammar.shared.readSoon(
+        file.text ?? '',
+        grammarOf(at.path),
+      ),
+    );
+    keep(at, shown);
+    return shown;
+  }
+}
+
+/// The files Files read, for the window's life.
+final filesKeptProvider = Provider<FilesKept>((_) => FilesKept());
+
+/// The file at [FilesAt] as Files shows it: at once when it's kept, then
+/// again if it changed; else once it's read and coloured, so that its
+/// first frame has its colours; then with its language's server's tokens,
+/// once they come.
+final filesShownProvider = AsyncNotifierProvider.autoDispose
+    .family<FilesShowing, FilesShown, FilesAt>(
+      FilesShowing.new,
+      retry: (_, _) => null,
+    );
+
+/// Shows a file of a worktree, as [filesShownProvider].
+class FilesShowing extends AsyncNotifier<FilesShown> {
+  FilesShowing(this.at);
+
+  final FilesAt at;
+
+  @override
+  FutureOr<FilesShown> build() {
+    final backend = ref.watch(backendProvider);
+    final kept = ref.read(filesKeptProvider);
+    if (kept.of(at) case final had?) {
+      unawaited(_again(backend, kept, had));
+      return had;
+    }
+    return kept.read(backend, at).then((shown) {
+      unawaited(_tokens(backend, kept, shown));
+      return shown;
+    });
+  }
+
+  /// Reads the file again, [had] showing meanwhile, and shows it if it
+  /// changed; then its tokens.
+  Future<void> _again(Backend backend, FilesKept kept, FilesShown had) async {
+    final FilesShown shown;
+    try {
+      shown = await kept.read(backend, at);
+    } catch (_) {
+      // What was read stands.
+      return _tokens(backend, kept, had);
+    }
+    if (!ref.mounted) return;
+    if (!identical(shown, had)) state = AsyncData(shown);
+    return _tokens(backend, kept, shown);
+  }
+
+  /// Asks for [shown]'s language's server's tokens, if it has none yet,
+  /// and shows them once they come, while it still shows.
+  Future<void> _tokens(
+    Backend backend,
+    FilesKept kept,
+    FilesShown shown,
+  ) async {
+    final hash = shown.file.hash;
+    if (hash == null || shown.file.language == null) return;
+    if (shown.tokens.isNotEmpty) return;
+    final CodeTokens tokens;
+    try {
+      tokens = await backend.filesTokens(
+        at.project,
+        at.worktree,
+        at.path,
+        hash,
+      );
+    } catch (_) {
+      // No tokens leaves its grammar's colours.
+      return;
+    }
+    if (tokens.isEmpty) return;
+    final refined = shown.withTokens(tokens);
+    if (identical(kept.of(at), shown)) kept.keep(at, refined);
+    if (!ref.mounted || !identical(state.value, shown)) return;
+    state = AsyncData(refined);
+  }
+}
 
 /// What Find looks for in a project's worktree.
 typedef FilesWords = ({ProjectId project, String worktree, String words});

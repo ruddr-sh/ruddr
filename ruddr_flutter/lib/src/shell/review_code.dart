@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
+import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
@@ -408,28 +409,43 @@ List<double> codeOffsetsOf(List<CodeRow> rows) {
   return offsets;
 }
 
-/// What the code's language reads of it (A102): each file's tokens at both
-/// ends and its changes' symbols, as its language's server read them, and
-/// the tokens of the lines its folds opened, by their file's path and end.
+/// What the code's language reads of it (A102; A129): each file's tokens
+/// at both ends and its changes' symbols, as its language's server read
+/// them, and the tokens of the lines its folds opened, by their file's path
+/// and end; and the same as their grammars read them, at once
+/// ([CodeGrammar]), which the server's refine ([refinedBy]).
 @immutable
 class CodeLanguage {
-  const CodeLanguage({this.code = const {}, this.opened = const {}});
+  const CodeLanguage({
+    this.code = const {},
+    this.opened = const {},
+    this.grammar = const {},
+    this.grammarOpened = const {},
+  });
 
   final Map<String, ReviewFileCode> code;
   final Map<(String, CodeSide), CodeTokens> opened;
+  final Map<String, ReviewFileCode> grammar;
+  final Map<(String, CodeSide), CodeTokens> grammarOpened;
 
   /// None read yet: the code draws plain.
   static const none = CodeLanguage();
 
-  /// [line]'s tokens in [file], at the end it's noted at; none for one not
-  /// read, or of no language.
+  /// [line]'s tokens in [file], at the end it's noted at: its grammar's,
+  /// refined by its language's server's; none for one not read, or of no
+  /// grammar and no language.
   List<CodeToken> tokensOf(ReviewFile file, ReviewLine line) {
     final side = sideOf(line);
     final number = numberAt(line, side);
     if (number == null) return const [];
-    return code[file.path]?.at(side, number) ??
-        opened[(file.path, side)]?[number] ??
-        const [];
+    return refinedBy(
+      grammar[file.path]?.at(side, number) ??
+          grammarOpened[(file.path, side)]?[number] ??
+          const [],
+      code[file.path]?.at(side, number) ??
+          opened[(file.path, side)]?[number] ??
+          const [],
+    );
   }
 
   /// [change]'s enclosing symbol in [file], as `lockUserClock`; none for
@@ -541,6 +557,11 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// whole in Files (A118), puts the line in front of you, [onLine]. A click
 /// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line at the head is noted there; a line a
 /// change removed, at the base.
+///
+/// With Ctrl held, ⌘ on macOS, the name under the pointer is a link, as an
+/// editor shows it (A129): underlined in the link's ink, the pointer a
+/// hand, and [onLink] told, so that its definition is read ahead of the
+/// click that opens it.
 class ReviewCode extends StatefulWidget {
   const ReviewCode({
     super.key,
@@ -560,6 +581,7 @@ class ReviewCode extends StatefulWidget {
     this.onRinged,
     this.language = CodeLanguage.none,
     this.onName,
+    this.onLink,
     this.onRest,
     this.hoverOf,
     this.peekOf,
@@ -571,6 +593,10 @@ class ReviewCode extends StatefulWidget {
 
   /// Ctrl+click on a name of a line: its definition's peek (A102).
   final void Function(CodeLine row, CodeToken name)? onName;
+
+  /// A name of a line Ctrl+hover shows as a link, which a click would open
+  /// with [onName] (A129).
+  final void Function(CodeLine row, CodeToken name)? onLink;
 
   /// Where the pointer rests: a name of a line, which F12 takes to its
   /// definition; none off every name.
@@ -604,8 +630,7 @@ class ReviewCode extends StatefulWidget {
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-class _ReviewCodeState extends State<ReviewCode>
-    with SingleTickerProviderStateMixin {
+class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   /// Where a drag down the gutter started and where it is, by the rows'
   /// indexes, while it goes.
   int? _from;
@@ -629,10 +654,69 @@ class _ReviewCodeState extends State<ReviewCode>
   late final _hoverGrowth = AnimationController(vsync: this);
   late final _hoverGrowing = Motion.curved(_hoverGrowth);
 
+  /// Where the pointer is over the code, while it is; and the name it
+  /// shows as a link while Ctrl is held over it, by its row's id (A129).
+  Offset? _pointer;
+  ({Object row, CodeToken name})? _link;
+
+  /// How far [_link] was shown as it became the link, which it comes on
+  /// from; the names shown as links before it, each fading back from as far
+  /// as it was shown then; and how far the motion between has gone, their
+  /// colours turning over Motion.short (motion.md: what changes moves from
+  /// where it was).
+  double _linkFrom = 0;
+  List<({({Object row, CodeToken name}) link, double from})> _linksFading =
+      const [];
+  late final _linkShowing = AnimationController(vsync: this, value: 1)
+    ..addListener(_linkMoved);
+  late final _linkShown = Motion.curved(_linkShowing);
+
+  void _linkMoved() {
+    if (mounted) setState(() {});
+  }
+
+  /// How far [link] is shown as a link now: [_link] coming on, one fading
+  /// back, else none.
+  double _shownOf(({Object row, CodeToken name})? link) {
+    if (link == null) return 0;
+    final moved = _linkShown.value;
+    if (_sameName(link, _link)) return _linkFrom + (1 - _linkFrom) * moved;
+    for (final fading in _linksFading) {
+      if (_sameName(link, fading.link)) return fading.from * (1 - moved);
+    }
+    return 0;
+  }
+
+  /// [link] shows as the link from now on, coming on from as far as it's
+  /// shown, as the one before it, and those still fading, fade back from
+  /// where they are.
+  void _showLink(({Object row, CodeToken name})? link) {
+    final from = _shownOf(link);
+    final fading = [
+      for (final was in [?_link, for (final each in _linksFading) each.link])
+        if (!_sameName(was, link) && _shownOf(was) > 0)
+          (link: was, from: _shownOf(was)),
+    ];
+    _link = link;
+    _linkFrom = from;
+    _linksFading = fading;
+    unawaited(_linkShowing.forward(from: 0));
+  }
+
+  /// The links [row]'s line shows, each as far as it's shown.
+  List<CodeLinkShown> _linksOf(CodeLine row) => [
+    if (_link case final link? when link.row == row.id)
+      (name: link.name, shown: _shownOf(link)),
+    for (final fading in _linksFading)
+      if (fading.link.row == row.id)
+        (name: fading.link.name, shown: _shownOf(fading.link)),
+  ];
+
   @override
   void initState() {
     super.initState();
     widget.scroll.addListener(_scrolled);
+    HardwareKeyboard.instance.addHandler(_keyed);
   }
 
   @override
@@ -642,21 +726,52 @@ class _ReviewCodeState extends State<ReviewCode>
       oldWidget.scroll.removeListener(_scrolled);
       widget.scroll.addListener(_scrolled);
     }
+    // What the code reads of its names may have changed under a pointer
+    // held still with Ctrl down, as its language's tokens come: the link
+    // follows, as this build draws it, and is read ahead once it's drawn.
+    final link = _linkFor(_pointer);
+    if (_sameName(link?.link, _link)) {
+      // The same name, read as another kind: it stays as far as it's shown.
+      _link = link?.link;
+    } else {
+      _showLink(link?.link);
+      if (link != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _link == link.link) {
+            widget.onLink?.call(link.row, link.link.name);
+          }
+        });
+      }
+    }
   }
+
+  /// Whether [a] and [b] are the same name on the same row, of whatever
+  /// kind each reads it as.
+  static bool _sameName(
+    ({Object row, CodeToken name})? a,
+    ({Object row, CodeToken name})? b,
+  ) =>
+      a?.row == b?.row &&
+      a?.name.start == b?.name.start &&
+      a?.name.length == b?.name.length;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _hoverGrowth.duration = Motion.of(context).short;
+    _linkShowing.duration = Motion.of(context).short;
   }
 
   @override
   void dispose() {
     widget.scroll.removeListener(_scrolled);
+    HardwareKeyboard.instance.removeHandler(_keyed);
     _resting?.cancel();
     _leaving?.cancel();
     _hoverGrowing.dispose();
     _hoverGrowth.dispose();
+    _linkShown.dispose();
+    _linkShowing.dispose();
     super.dispose();
   }
 
@@ -664,10 +779,39 @@ class _ReviewCodeState extends State<ReviewCode>
   /// name as it goes, and what the pointer rests on is read again as it
   /// moves.
   void _scrolled() {
+    _linkAt(_pointer);
     if (_restingOn == null && _hover == null) return;
     _restOn(null);
     _putHoverAway();
     if (_hover != null) setState(() {});
+  }
+
+  /// Ctrl went down or up, ⌘ on macOS: the name under the pointer shows as
+  /// a link, or no longer does.
+  bool _keyed(KeyEvent event) {
+    if (isPrimary(event.logicalKey)) _linkAt(_pointer);
+    return false;
+  }
+
+  /// The name at [at], by its row's id, and its line, while Ctrl is held
+  /// there; none off every name, or with Ctrl up.
+  ({CodeLine row, ({Object row, CodeToken name}) link})? _linkFor(Offset? at) {
+    if (at == null || !primaryHeld() || widget.onName == null) return null;
+    final index = _rowAt(at.dy);
+    final row = index == null ? null : widget.rows[index];
+    if (row is! CodeLine) return null;
+    final name = _nameAt(row, at.dx);
+    return name == null ? null : (row: row, link: (row: row.id, name: name));
+  }
+
+  /// The name at [at] shows as a link while Ctrl is held, and its
+  /// definition is read ahead; none off every name, or with Ctrl up.
+  void _linkAt(Offset? at) {
+    if (!mounted) return;
+    final link = _linkFor(at);
+    if (_sameName(link?.link, _link)) return;
+    setState(() => _showLink(link?.link));
+    if (link != null) widget.onLink?.call(link.row, link.link.name);
   }
 
   /// [row]'s text laid out as it's drawn, to tell where a point of it is.
@@ -728,10 +872,19 @@ class _ReviewCodeState extends State<ReviewCode>
   }
 
   void _hovered(PointerHoverEvent event) {
+    _pointer = event.localPosition;
     final at = _rowAt(event.localPosition.dy);
     final row = at == null ? null : widget.rows[at];
     final name = row is CodeLine ? _nameAt(row, event.localPosition.dx) : null;
     _restOn(name == null || row == null ? null : (row: row.id, name: name));
+    _linkAt(_pointer);
+  }
+
+  /// The pointer left the code: no name rests under it, and none is a link.
+  void _left(PointerExitEvent event) {
+    _pointer = null;
+    _restOn(null);
+    _linkAt(null);
   }
 
   /// The line the code shows as row [id]; none once it's gone, as when its
@@ -931,6 +1084,7 @@ class _ReviewCodeState extends State<ReviewCode>
       ringed: isIn(row, widget.ringed),
       taken: isIn(row, taken),
       tokens: widget.language.tokensOf(row.file, row.line),
+      links: _linksOf(row),
       onMark: (marked) {
         if (change != null) widget.onMark(change, marked);
       },
@@ -969,7 +1123,10 @@ class _ReviewCodeState extends State<ReviewCode>
         onPointerCancel: _cancel,
         child: MouseRegion(
           onHover: _hovered,
-          onExit: (_) => _restOn(null),
+          onExit: _left,
+          // A name shown as a link takes a link's hand, as an editor's
+          // does (A129).
+          cursor: _link == null ? MouseCursor.defer : SystemMouseCursors.click,
           child: Stack(
             children: [
               Unselected(
@@ -1258,6 +1415,7 @@ class ReviewLineRow extends StatelessWidget {
     required this.onMark,
     required this.onTap,
     this.tokens = const [],
+    this.links = const [],
   });
 
   final CodeLine row;
@@ -1272,6 +1430,10 @@ class ReviewLineRow extends StatelessWidget {
   /// Its text's tokens, which draw it highlighted (A102); none draws it
   /// plain.
   final List<CodeToken> tokens;
+
+  /// The names of it Ctrl+hover shows as links (A129), each as far as it's
+  /// shown.
+  final List<CodeLinkShown> links;
 
   /// How much of their light a reviewed change's lines keep (`.cl.done`).
   static const reviewedLight = .45;
@@ -1364,6 +1526,7 @@ class ReviewLineRow extends StatelessWidget {
                   tokens,
                   codeLineStyle(palette),
                   palette,
+                  links: links,
                 ),
                 maxLines: 1,
                 softWrap: false,
@@ -1403,12 +1566,12 @@ class ReviewLineRow extends StatelessWidget {
 }
 
 /// A desktop line's text (`.cl .t`): the code's type at 12, a line's
-/// height, in code's own ink.
+/// height, in code's own ink, as VS Code draws code (A129).
 TextStyle codeLineStyle(Palette palette) => TextStyle(
   fontFamily: Fonts.code,
   fontSize: 12,
   height: codeLineHeight / 12,
-  color: palette.ink,
+  color: palette.codeInks.ink,
 );
 
 /// A definition's peek under the line that names it (A102; page 4's
@@ -2149,7 +2312,7 @@ class ReviewPhoneLine extends StatelessWidget {
                               height:
                                   ReviewPhoneCode._lineHeight /
                                   ReviewPhoneCode._size,
-                              color: palette.ink,
+                              color: palette.codeInks.ink,
                             ),
                             palette,
                             // Under its own indent, past its spaces.

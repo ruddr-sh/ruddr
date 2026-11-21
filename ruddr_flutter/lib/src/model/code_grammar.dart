@@ -1,0 +1,541 @@
+import 'dart:convert';
+
+import 'package:shiki_flutter/engine.dart' as shiki;
+import 'package:shiki_flutter/langs.dart' as shiki;
+
+import 'grammars/serverpod.dart';
+import 'highlight.dart';
+import 'review.dart' show CodeTokens;
+
+// Every file's colours at once (A129; review/p1 A): VS Code's TextMate
+// grammars, read by Shiki's tokenizer as shiki_flutter ports it to Dart,
+// as the first design colours code with Shiki. Each scope takes the kind VS Code's
+// Dark+ and Light+ themes colour it by, through a theme of the kinds
+// themselves ([_kindScopes]), so that one read serves both themes and the
+// palette gives the colours (theme/highlight.dart). A language server's
+// tokens refine them as they come ([refinedBy]).
+
+/// The grammars the app reads files with, by their ids: those knot
+/// colours, with Serverpod's for its protocol files.
+final _grammars = <String, shiki.CodeLanguage>{
+  for (final language in [
+    shiki.CodeLanguages.css,
+    shiki.CodeLanguages.dart,
+    shiki.CodeLanguages.diff,
+    shiki.CodeLanguages.docker,
+    shiki.CodeLanguages.groovy,
+    shiki.CodeLanguages.html,
+    shiki.CodeLanguages.ini,
+    shiki.CodeLanguages.javascript,
+    shiki.CodeLanguages.json,
+    shiki.CodeLanguages.kotlin,
+    shiki.CodeLanguages.make,
+    _markdown,
+    shiki.CodeLanguages.proto,
+    _serverpod,
+    shiki.CodeLanguages.shellscript,
+    shiki.CodeLanguages.sql,
+    shiki.CodeLanguages.swift,
+    shiki.CodeLanguages.toml,
+    shiki.CodeLanguages.typescript,
+    shiki.CodeLanguages.xml,
+    shiki.CodeLanguages.yaml,
+  ])
+    language.id: language,
+};
+
+/// Markdown's grammar, its fenced code read by the grammars the app reads
+/// files with, not by every one Shiki bundles.
+final _markdown = shiki.CodeLanguage(
+  id: 'markdown',
+  scopeName: shiki.CodeLanguages.markdown.scopeName,
+  displayName: 'Markdown',
+  json: shiki.CodeLanguages.markdown.json,
+  embeddedLanguages: _fenced,
+);
+
+List<shiki.CodeLanguage> _fenced() => [
+  for (final language in _grammars.values)
+    if (language.id != 'markdown') language,
+];
+
+/// Serverpod's protocol files' grammar (grammars/serverpod.dart).
+const _serverpod = shiki.CodeLanguage(
+  id: 'serverpod',
+  scopeName: 'source.serverpod',
+  displayName: 'Serverpod',
+  json: serverpodGrammar,
+);
+
+/// The grammar of the file at [path], by its id, as the first design picks one: by
+/// its name, else by its extension; none for plain text.
+String? grammarOf(String path) {
+  final name = path.substring(path.lastIndexOf('/') + 1);
+  final lower = name.toLowerCase();
+  if (RegExp(r'\.spy(\.ya?ml)?$').hasMatch(lower)) return 'serverpod';
+  switch (name) {
+    case 'Dockerfile':
+      return 'docker';
+    case 'Makefile':
+      return 'make';
+  }
+  final dot = lower.lastIndexOf('.');
+  if (dot < 0) return null;
+  return switch (lower.substring(dot + 1)) {
+    'dart' => 'dart',
+    'yaml' || 'yml' => 'yaml',
+    'json' || 'arb' => 'json',
+    'md' => 'markdown',
+    'sql' => 'sql',
+    'sh' || 'bash' || 'zsh' => 'shellscript',
+    'js' || 'mjs' || 'cjs' => 'javascript',
+    'ts' || 'mts' => 'typescript',
+    'html' || 'htm' => 'html',
+    'css' => 'css',
+    'xml' || 'plist' => 'xml',
+    'kt' || 'kts' => 'kotlin',
+    'swift' => 'swift',
+    'proto' => 'proto',
+    'toml' => 'toml',
+    'gradle' || 'groovy' => 'groovy',
+    'diff' || 'patch' => 'diff',
+    'ini' || 'cfg' || 'properties' => 'ini',
+    _ => null,
+  };
+}
+
+/// Reads code with the app's grammars: each line's tokens, by kind.
+class CodeGrammar {
+  CodeGrammar._();
+
+  /// The app's one: its grammars compile once, as each is first read with.
+  static final shared = CodeGrammar._();
+
+  final _shiki = shiki.ShikiHighlighter();
+
+  /// How long a text is read on the window's own thread, at most, in UTF-16
+  /// code units; a longer one is read on a thread of its own, so that the
+  /// window doesn't stall.
+  static const readsNow = 16 * 1024;
+
+  /// A line this long or longer, as a minified file's, is left plain, as
+  /// knot leaves it.
+  static const _longest = 2000;
+
+  shiki.TokenizeOptions _loaded(shiki.CodeLanguage language) {
+    _shiki.ensureShikiTheme(_kinds);
+    _shiki.ensureLanguage(language);
+    return shiki.TokenizeOptions(
+      lang: language.id,
+      theme: _kinds.id,
+      tokenizeMaxLineLength: _longest,
+    );
+  }
+
+  /// Each text's tokens as last read, by its grammar's id and its text, the
+  /// latest of them, no more than [_most] and [_mostUnits] code units in all:
+  /// a file opened again, or a review's change at a new head, reads nothing
+  /// again.
+  final _read = <(String, String), CodeTokens>{};
+  var _units = 0;
+  static const _most = 4096;
+  static const _mostUnits = 8 << 20;
+
+  CodeTokens? _had((String, String) key) {
+    final had = _read.remove(key);
+    if (had != null) _read[key] = had;
+    return had;
+  }
+
+  CodeTokens _keep((String, String) key, CodeTokens tokens) {
+    if (_read.remove(key) == null) _units += key.$2.length;
+    _read[key] = tokens;
+    while (_read.length > _most || _units > _mostUnits) {
+      final oldest = _read.keys.first;
+      _read.remove(oldest);
+      _units -= oldest.$2.length;
+    }
+    return tokens;
+  }
+
+  /// [text]'s tokens by its lines' numbers from 1, as [grammar]'s reads
+  /// them ([grammarOf]), now; none for no grammar.
+  CodeTokens read(String text, String? grammar) {
+    final language = _grammars[grammar];
+    if (language == null || text.isEmpty) return const {};
+    final key = (language.id, text);
+    return _had(key) ??
+        _keep(key, _tokensOf(_shiki.codeToTokens(text, _loaded(language))));
+  }
+
+  /// [text]'s tokens as [read] gives them: now for a text no longer than
+  /// [readsNow], else from a thread of their own once read there.
+  Future<CodeTokens> readSoon(String text, String? grammar) async =>
+      (await readAllSoon([(text, grammar)])).single;
+
+  /// Each of [texts]' tokens, a text with the grammar named beside it, as
+  /// [read] gives them: now while those not read yet come to no more than
+  /// [readsNow] in all, else each from a thread of its own once read there,
+  /// so that the window never stalls on all of them at once.
+  Future<List<CodeTokens>> readAllSoon(List<(String, String?)> texts) async {
+    var unread = 0;
+    for (final (text, grammar) in texts) {
+      final language = _grammars[grammar];
+      if (language != null && !_read.containsKey((language.id, text))) {
+        unread += text.length;
+      }
+    }
+    if (unread <= readsNow) {
+      return [for (final (text, grammar) in texts) read(text, grammar)];
+    }
+    return Future.wait([
+      for (final (text, grammar) in texts) _readApart(text, grammar),
+    ]);
+  }
+
+  /// [text]'s tokens as [read] gives them, read on a thread of their own.
+  Future<CodeTokens> _readApart(String text, String? grammar) async {
+    final language = _grammars[grammar];
+    if (language == null || text.isEmpty) return const {};
+    final key = (language.id, text);
+    if (_had(key) case final had?) return had;
+    final lines = await _shiki.codeToTokensAsync(text, _loaded(language));
+    return _keep(key, _tokensOf(lines));
+  }
+
+  /// Each line's tokens of [lines], by kind, those of no kind left out, a
+  /// kind's run as one.
+  static CodeTokens _tokensOf(List<List<shiki.ThemedToken>> lines) {
+    final tokens = <int, List<CodeToken>>{};
+    for (final (at, line) in lines.indexed) {
+      final kinds = <CodeToken>[];
+      var start = 0;
+      for (final token in line) {
+        final length = token.content.length;
+        final kind = _kindOf(token.color);
+        if (kind != null && length > 0) {
+          final last = kinds.lastOrNull;
+          if (last != null && last.kind == kind && last.end == start) {
+            kinds.last = CodeToken(last.start, last.length + length, kind);
+          } else {
+            kinds.add(CodeToken(start, length, kind));
+          }
+        }
+        start += length;
+      }
+      if (kinds.isNotEmpty) tokens[at + 1] = kinds;
+    }
+    return tokens;
+  }
+}
+
+/// [lines] of the file at [path] from its line [first] on, as a peek or a
+/// fold shows them: read by its grammar as one run ([CodeGrammar.readSoon]),
+/// each line's tokens refined by its language's server's, [server], by
+/// their numbers in the file.
+Future<CodeTokens> linesRead(
+  String path,
+  int first,
+  List<String> lines, {
+  CodeTokens server = const {},
+}) async {
+  final read = await CodeGrammar.shared.readSoon(
+    lines.join('\n'),
+    grammarOf(path),
+  );
+  return {
+    for (var at = 0; at < lines.length; at++)
+      if (refinedBy(read[at + 1] ?? const [], server[first + at] ?? const [])
+          case final tokens when tokens.isNotEmpty)
+        first + at: tokens,
+  };
+}
+
+/// The kind a token of [_kinds] stands for, by its colour; none for code's
+/// own ink.
+CodeKind? _kindOf(String? colour) {
+  if (colour == null || colour.length != 7) return null;
+  final at = (int.tryParse(colour.substring(1), radix: 16) ?? 0) - 1;
+  return at >= 0 && at < CodeKind.values.length ? CodeKind.values[at] : null;
+}
+
+/// The colour that stands for [kind] in [_kinds]: its index, one up, as
+/// black is code's own ink.
+String _colourOf(CodeKind kind) =>
+    '#${(kind.index + 1).toRadixString(16).padLeft(6, '0')}';
+
+/// A theme of kinds: each of [_kindScopes]'s scopes in the colour that
+/// stands for its kind, every other in black.
+final _kinds = shiki.ShikiTheme(
+  id: 'ruddr-kinds',
+  type: 'dark',
+  json: jsonEncode({
+    'name': 'ruddr-kinds',
+    'type': 'dark',
+    'colors': {'editor.foreground': '#000000', 'editor.background': '#ffffff'},
+    'tokenColors': [
+      {
+        'settings': {'foreground': '#000000'},
+      },
+      for (final (kind, scopes) in _kindScopes)
+        {
+          'scope': scopes,
+          'settings': {
+            'foreground': kind == null ? '#000000' : _colourOf(kind),
+          },
+        },
+    ],
+  }),
+);
+
+/// The scopes VS Code's Dark+ and Light+ colour, by the kind of their
+/// colours, as both themes set them; none for those they keep in code's own
+/// ink, which a broader scope would colour otherwise.
+const _kindScopes = <(CodeKind?, List<String>)>[
+  (
+    CodeKind.keyword,
+    [
+      'constant.character',
+      'constant.language',
+      'constant.other.option',
+      'entity.name.function.preprocessor',
+      'keyword',
+      'keyword.operator.alignas',
+      'keyword.operator.alignof',
+      'keyword.operator.cast',
+      'keyword.operator.expression',
+      'keyword.operator.instanceof',
+      'keyword.operator.logical.python',
+      'keyword.operator.new',
+      'keyword.operator.noexcept',
+      'keyword.operator.sizeof',
+      'keyword.operator.typeid',
+      'keyword.operator.wordlike',
+      'markup.changed',
+      'meta.diff.header',
+      'meta.preprocessor',
+      'punctuation.definition.list.begin.markdown',
+      'punctuation.definition.template-expression.begin',
+      'punctuation.definition.template-expression.end',
+      'punctuation.section.embedded',
+      'storage',
+      'storage.modifier',
+      'storage.type',
+      'variable.language',
+    ],
+  ),
+  (
+    CodeKind.control,
+    [
+      'entity.name.operator',
+      'keyword.control',
+      'keyword.operator.delete',
+      'keyword.other.directive.using',
+      'keyword.other.operator',
+      'keyword.other.using',
+      'source.cpp keyword.operator.delete',
+      'source.cpp keyword.operator.new',
+    ],
+  ),
+  (
+    CodeKind.type,
+    [
+      'entity.name.class',
+      'entity.name.scope-resolution',
+      'entity.name.type',
+      'entity.other.attribute',
+      'entity.other.inherited-class',
+      'meta.type.cast.expr',
+      'meta.type.new.expr',
+      'punctuation.separator.namespace.ruby',
+      'storage.type.annotation.groovy',
+      'storage.type.annotation.java',
+      'storage.type.boolean.go',
+      'storage.type.byte.go',
+      'storage.type.cs',
+      'storage.type.error.go',
+      'storage.type.generic.cs',
+      'storage.type.generic.groovy',
+      'storage.type.generic.java',
+      'storage.type.groovy',
+      'storage.type.java',
+      'storage.type.modifier.cs',
+      'storage.type.numeric.go',
+      'storage.type.object.array.groovy',
+      'storage.type.object.array.java',
+      'storage.type.parameters.groovy',
+      'storage.type.primitive.array.groovy',
+      'storage.type.primitive.array.java',
+      'storage.type.primitive.groovy',
+      'storage.type.primitive.java',
+      'storage.type.rune.go',
+      'storage.type.string.go',
+      'storage.type.token.java',
+      'storage.type.uintptr.go',
+      'storage.type.variable.cs',
+      'support.class',
+      'support.constant.dom',
+      'support.constant.json',
+      'support.constant.math',
+      'support.type',
+    ],
+  ),
+  (CodeKind.namespace, ['entity.name.namespace']),
+  (
+    CodeKind.method,
+    [
+      'entity.name.function',
+      'entity.name.operator.custom-literal',
+      'source.powershell variable.other.member',
+      'support.constant.handlebars',
+      'support.function',
+    ],
+  ),
+  (
+    CodeKind.variable,
+    [
+      'constant.other.placeholder',
+      'entity.name.variable',
+      'meta.definition.variable.name',
+      'meta.object-literal.key',
+      'support.variable',
+      'variable',
+    ],
+  ),
+  (CodeKind.constant, ['variable.other.constant', 'variable.other.enummember']),
+  (
+    CodeKind.string,
+    [
+      'constant.other.color.rgb-value',
+      'constant.other.rgb-value',
+      'markup.deleted',
+      'markup.inline.raw',
+      'meta.embedded.assembly',
+      'meta.preprocessor.string',
+      'string',
+      'string.tag',
+      'string.value',
+      'support.constant.color',
+      'support.constant.font-name',
+      'support.constant.media',
+      'support.constant.media-type',
+      'support.constant.property-value',
+    ],
+  ),
+  (
+    CodeKind.number,
+    [
+      'constant.numeric',
+      'constant.sha.git-rebase',
+      'keyword.operator.minus.exponent',
+      'keyword.operator.plus.exponent',
+      'keyword.other.unit',
+      'markup.inserted',
+      'meta.preprocessor.numeric',
+    ],
+  ),
+  (
+    CodeKind.comment,
+    ['comment', 'punctuation.definition.quote.begin.markdown'],
+  ),
+  (
+    CodeKind.regexp,
+    [
+      'constant.character.character-class.regexp',
+      'constant.character.set.regexp',
+      'constant.other.character-class.regexp',
+      'constant.other.character-class.set.regexp',
+      'constant.regexp',
+      'keyword.operator.negation.regexp',
+      'punctuation.character.set.begin.regexp',
+      'punctuation.character.set.end.regexp',
+      'punctuation.definition.character-class.regexp',
+      'punctuation.definition.group.assertion.regexp',
+      'punctuation.definition.group.regexp',
+      'string.regexp',
+      'support.other.parenthesis.regexp',
+    ],
+  ),
+  (
+    CodeKind.escape,
+    [
+      'constant.character.escape',
+      'keyword.control.anchor.regexp',
+      'keyword.operator.or.regexp',
+      'keyword.operator.quantifier.regexp',
+    ],
+  ),
+  (
+    CodeKind.tag,
+    [
+      'entity.name.selector',
+      'entity.name.tag',
+      'entity.name.tag.css',
+      'entity.name.tag.less',
+      'entity.other.attribute-name.class.css',
+      'entity.other.attribute-name.id.css',
+      'entity.other.attribute-name.parent-selector.css',
+      'entity.other.attribute-name.parent.less',
+      'entity.other.attribute-name.pseudo-element.css',
+      'entity.other.attribute-name.scss',
+      'punctuation.section.embedded.begin.php',
+      'punctuation.section.embedded.end.php',
+      'source.css entity.other.attribute-name.class',
+      'source.css entity.other.attribute-name.pseudo-class',
+      'source.css.less entity.other.attribute-name.id',
+    ],
+  ),
+  (
+    CodeKind.key,
+    [
+      'entity.other.attribute-name',
+      'meta.structure.dictionary.key.python',
+      'source.css variable',
+      'support.function.git-rebase',
+      'support.type.property-name',
+      'support.type.property-name.json',
+      'support.type.vendored.property-name',
+    ],
+  ),
+  (
+    CodeKind.value,
+    [
+      'string.comment.buffered.block.pug',
+      'string.interpolated.pug',
+      'string.quoted.double.handlebars',
+      'string.quoted.double.html',
+      'string.quoted.double.xml',
+      'string.quoted.pug',
+      'string.quoted.single.handlebars',
+      'string.quoted.single.html',
+      'string.quoted.single.xml',
+      'string.quoted.single.yaml',
+      'string.unquoted.block.yaml',
+      'string.unquoted.cdata.xml',
+      'string.unquoted.html',
+      'string.unquoted.plain.in.yaml',
+      'string.unquoted.plain.out.yaml',
+    ],
+  ),
+  (CodeKind.heading, ['header', 'markup.heading']),
+  (CodeKind.strong, ['markup.bold', 'strong']),
+  (CodeKind.emphasis, ['emphasis', 'markup.italic']),
+  (
+    null,
+    [
+      'entity.name.label',
+      'invalid',
+      'keyword.operator',
+      'meta.embedded',
+      'meta.template.expression',
+      'punctuation.definition.tag',
+      'source.coffee.embedded',
+      'source.groovy.embedded',
+      'storage.modifier.import.java',
+      'storage.modifier.package.java',
+      'string meta.image.inline.markdown',
+      'variable.language.wildcard.java',
+      'variable.legacy.builtin.python',
+    ],
+  ),
+];
