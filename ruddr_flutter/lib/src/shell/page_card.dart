@@ -347,7 +347,8 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.read ||
       PageEntryKind.delete ||
       PageEntryKind.send ||
-      PageEntryKind.finding => null,
+      PageEntryKind.finding ||
+      PageEntryKind.edit => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run; on the phone, a page opens from its

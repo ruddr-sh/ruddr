@@ -546,12 +546,15 @@ class DecisionLineView extends ConsumerWidget {
             'v${entry.version} · ${blockLabel(entry.block)}',
           ),
         );
+      // An edit never comes into the chat: the note it edits comes once
+      // it's sent, as edited (S136).
       case DecisionEntryKind.reply ||
           DecisionEntryKind.settle ||
           DecisionEntryKind.link ||
           DecisionEntryKind.delete ||
           DecisionEntryKind.send ||
-          DecisionEntryKind.withdraw:
+          DecisionEntryKind.withdraw ||
+          DecisionEntryKind.edit:
         return const SizedBox.shrink();
     }
   }

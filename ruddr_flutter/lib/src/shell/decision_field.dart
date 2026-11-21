@@ -105,14 +105,17 @@ class DecisionFoot extends HookConsumerWidget {
     // a check's Done, which take a click.
     final enterGives =
         giving != null && (giving.note || giving.options.isNotEmpty);
+    // A check's Done waits with its page's notes once given, Delete in its
+    // thread taking it back (S136).
+    final given = locked || decision.answerWaits;
     final buttons = check
         ? [
             _FootButton(
               label: 'Send',
-              look: locked ? ButtonLook.primary : ButtonLook.plain,
+              look: given ? ButtonLook.primary : ButtonLook.plain,
               onPressed: giving?.note ?? false ? give : null,
             ),
-            if (!locked) ...[
+            if (!given) ...[
               const SizedBox(width: 8),
               _FootButton(
                 label: decision.checkAnswer.word,
@@ -263,8 +266,9 @@ class DecisionFoot extends HookConsumerWidget {
 /// page's `.why`): the chat that lists its agent's, [chat], or, while it
 /// goes on meanwhile, with what; while it waits on its agent, called
 /// [agent], that it has your answer or your note (design page 2's round
-/// 2). While the newest of yours is on its way, [queued] says so instead,
-/// as its thread does (L96; [queuedFor]).
+/// 2), or that your answer waits for Send notes while it waits with its
+/// page's notes (S136). While the newest of yours is on its way, [queued]
+/// says so instead, as its thread does (L96; [queuedFor]).
 String whoWaitsFor(
   Decision decision,
   String chat, {
@@ -272,6 +276,7 @@ String whoWaitsFor(
   String? queued,
 }) => switch (decision) {
   _ when queued != null => queued,
+  Decision(answerWaits: true) => 'Your answer waits for Send notes',
   Decision(onAgent: true, answered: _?) => '$agent has your answer',
   Decision(onAgent: true) => '$agent has your note',
   Decision(state: DecisionState.waiting) => '$chat waits for it',

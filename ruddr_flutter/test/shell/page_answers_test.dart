@@ -1,0 +1,482 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show agentPagesProvider;
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show PageNoteShows;
+import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import '../support/app.dart';
+import '../support/decision_panel.dart' hide wordsIn;
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import 'decision_passing_test.dart' show answerWith;
+import 'page_margin_test.dart' show webWith;
+import 'page_notes_test.dart'
+    show inSendNotes, restOn, sendNotes, waitsLine, wordsIn;
+
+// A page's answers waiting with its notes (S136; decisions.md, *An answer
+// waits with them*): on a page whose notes go together, your answer to its
+// question waits for Send notes, counted with them, yours to change or take
+// back meanwhile, its question out of Needs you; and a note that waits
+// edited in the box it was written in (*A note that waits can be edited*).
+
+/// P9's options' titles, as its panel lists them.
+const p9A = 'An overlay with its own instance';
+const p9B = 'In the App tab';
+
+/// Opens P9 in the side panel, as its row does, and lets it come.
+Future<void> openP9(WidgetTester tester) async {
+  openDecision(tester, PagesPage.p9.id);
+  await tester.pump();
+  await settle(tester);
+}
+
+/// P9's row as the backend has it now.
+Decision p9Of(FakeBackend backend) =>
+    backend.decisions.firstWhere((each) => each.id == PagesPage.p9.id);
+
+/// The letters of the options P9's row holds as answered, none while it
+/// holds no answer.
+List<String> p9Answered(FakeBackend backend) => [
+  for (final option in p9Of(backend).answered ?? const <TitledOption>[])
+    option.id,
+];
+
+/// The icon [label], Edit or Delete, beside what [what] finds of yours
+/// waiting, in the page or the panel, where it can be clicked.
+Finder actionOf(Finder what, String label) => find
+    .descendant(
+      of: find.ancestor(of: what, matching: find.byType(WaitingToSend)).first,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is IconButtonGhost && widget.label == label,
+      ),
+    )
+    .first
+    .hitTestable();
+
+/// Any Edit, wherever it is drawn.
+Finder get anyEdit => find.byWidgetPredicate(
+  (widget) => widget is IconButtonGhost && widget.label == 'Edit',
+);
+
+/// The box your words that wait are edited in.
+Finder get editBox => find.descendant(
+  of: find.byType(NoteEditBox),
+  matching: find.byType(EditableText),
+);
+
+/// Your words [words] as they are drawn, past the box they're edited in.
+Finder drawnWords(String words) => find.descendant(
+  of: find.byType(WaitingToSend),
+  matching: find.textContaining(words, findRichText: true),
+  skipOffstage: false,
+);
+
+/// The rows of Needs you that name the decisions page or P9's question.
+int p9NeedsYou() => find
+    .descendant(
+      of: find.byType(NeedRow),
+      matching: find.textContaining(
+        RegExp('${PagesPage.p9Question}|Decisions page'),
+      ),
+    )
+    .evaluate()
+    .length;
+
+void main() {
+  group(
+    'Given the decisions page going together beside Design pages, n4 and your write in it, n5, waiting, and P9 open on it waiting on you,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Waiting,
+          questions: [PagesPage.p9],
+        ),
+      );
+
+      testWidgets(
+        'when P9 is answered with A in the panel, '
+        "then the page's Send notes counts 3, and P9 waits for Send notes, kept with the notes, Design pages given nothing of it.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+
+          await answerWith(tester, title: p9A, option: 'A');
+          await openPageIn(tester);
+
+          expect(inSendNotes('3'), findsOneWidget);
+          expect(backend.answeredWithNotes, [PagesPage.p9.id]);
+          expect(
+            (
+              waits: p9Of(backend).answerWaits,
+              given: p9Of(backend).watchedUpTo,
+            ),
+            (waits: true, given: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when P9 is answered with A in the panel and the page's Send notes then clicked, "
+        'then the three go, P9 waiting on Design pages with A, nothing left to send.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await openPageIn(tester);
+
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          expect(backend.notesSent, [PagesPage.id]);
+          expect(p9Answered(backend), ['A']);
+          expect(
+            (
+              onAgent: p9Of(backend).onAgent,
+              toSend: sendNotes.evaluate().length,
+            ),
+            (onAgent: true, toSend: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when P9 is answered with A in the panel, the page's Send notes clicked and P9 opened again, "
+        'then its answer reads as sent, with nothing waiting.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await openPageIn(tester);
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          await openP9(tester);
+
+          expect(
+            (
+              answer: inThread(find.text('answered A')).evaluate().length,
+              waits: inThread(find.text(WaitingToSend.line)).evaluate().length,
+            ),
+            (answer: 1, waits: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when P9 is answered with A in the panel, opened again and answered with B, '
+        'then its thread holds your answer B alone, waiting, the server keeping B in place of A.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+
+          await openP9(tester);
+          await answerWith(tester, title: p9B, option: 'B');
+          await openP9(tester);
+
+          expect(
+            (
+              a: inThread(find.text('answered A')).evaluate().length,
+              b: inThread(find.text('answered B')).evaluate().length,
+              waits: inThread(find.text(WaitingToSend.line)).evaluate().length,
+            ),
+            (a: 0, b: 1, waits: 1),
+          );
+          expect(p9Answered(backend), ['B']);
+        },
+      );
+
+      testWidgets(
+        "when P9 is answered with A in the panel, opened again and its answer's Delete clicked, "
+        'then the server takes it back, and P9 waits on you again, its thread holding no answer.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await openP9(tester);
+          await restOn(tester, inThread(find.text('answered A')));
+
+          await tester.tap(
+            actionOf(inThread(find.text('answered A')), 'Delete'),
+          );
+          await letPageSettle(tester);
+
+          expect(backend.decisionNotesDeleted, [(PagesPage.p9.id, 'n2')]);
+          expect(
+            (
+              onYou: p9Of(backend).onYou,
+              answer: inThread(find.text('answered A')).evaluate().length,
+            ),
+            (onYou: true, answer: 0),
+          );
+        },
+      );
+
+      testWidgets('when P9 is answered with A in the panel, '
+          'then it leaves Needs you, where it stood before.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        final before = p9NeedsYou();
+        await openP9(tester);
+
+        await answerWith(tester, title: p9A, option: 'A');
+        await letPageSettle(tester);
+
+        expect((before: before, after: p9NeedsYou()), (before: 1, after: 0));
+      });
+
+      testWidgets(
+        "when n4's Edit is clicked given the window, its words changed to Only who opened it. and Enter pressed, "
+        'then the server keeps them, and n4 reads them, still waiting.',
+        (tester) async {
+          // Enter sends from a desktop's keyboard: in a desktop window.
+          await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+          await restOn(tester, wordsIn(PagesPage.n4.words!));
+          await tester.tap(actionOf(wordsIn(PagesPage.n4.words!), 'Edit'));
+          await letPageSettle(tester);
+
+          await tester.enterText(editBox, 'Only who opened it.');
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await letPageSettle(tester);
+
+          expect(backend.pageNotesEdited, [
+            (PagesPage.id, 'n4', 'Only who opened it.'),
+          ]);
+          expect(
+            (
+              box: editBox.evaluate().length,
+              reads: drawnWords('Only who opened it.').evaluate().length,
+              old: drawnWords(PagesPage.n4.words!).evaluate().length,
+              waits: waitsLine.evaluate().isNotEmpty,
+            ),
+            (box: 0, reads: 1, old: 0, waits: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's Edit is clicked given the window, its words changed to Only who opened it. and Escape pressed, "
+        'then n4 reads its words as they were, the server asked nothing.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+          await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+          await restOn(tester, wordsIn(PagesPage.n4.words!));
+          await tester.tap(actionOf(wordsIn(PagesPage.n4.words!), 'Edit'));
+          await letPageSettle(tester);
+
+          await tester.enterText(editBox, 'Only who opened it.');
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+
+          expect(backend.pageNotesEdited, isEmpty);
+          expect(
+            (
+              box: editBox.evaluate().length,
+              reads: drawnWords(PagesPage.n4.words!).evaluate().length,
+            ),
+            (box: 0, reads: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when n1 shows whole given the window and the pointer rests on its words, '
+        'then it has no Edit, as it was sent.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageExpanded(tester, shows: const PageNoteShows('n1'));
+
+          await restOn(tester, wordsIn(PagesPage.note.words!));
+
+          expect(anyEdit.hitTestable(), findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together, P9 open on it with your note on its option A waiting, n2,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        )..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted),
+      );
+
+      testWidgets(
+        "when P9 opens in the panel, your note's Edit is clicked, its words changed to Would it keep its size? and Enter pressed, "
+        "then the server keeps them, and P9's thread reads them.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+          await openP9(tester);
+          final note = inThread(find.text(PagesPage.p9Note.text!));
+          await tester.ensureVisible(note);
+          await settle(tester);
+          await restOn(tester, note);
+          await tester.tap(actionOf(note, 'Edit'));
+          await letPageSettle(tester);
+
+          await tester.enterText(editBox, 'Would it keep its size?');
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await letPageSettle(tester);
+
+          expect(backend.decisionNotesEdited, [
+            (PagesPage.p9.id, 'n2', 'Would it keep its size?'),
+          ]);
+          expect(
+            inThread(drawnWords('Would it keep its size?')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together, P9 on it a check waiting on you,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final p9 = PagesPage.p9;
+        final check = Decision(
+          id: p9.id,
+          project: p9.project,
+          topic: p9.topic,
+          code: p9.code,
+          chat: p9.chat,
+          state: DecisionState.waiting,
+          kind: DecisionKind.check,
+          latestVersion: 1,
+          openedAt: p9.openedAt,
+          pageAt: p9.pageAt,
+          pageOn: p9.pageOn,
+          fromNote: p9.fromNote,
+          watchedUpTo: 1,
+        );
+        backend =
+            PagesPage.backend(
+              row: PagesPage.together,
+              view: PagesPage.v1Talked,
+              questions: [check],
+            )..tellView(
+              p9.id,
+              // A check: its question and its context, and no options.
+              DecisionView(
+                version: 1,
+                thread: PagesPage.p9View.thread,
+                blocks: [
+                  for (final block in PagesPage.p9View.blocks)
+                    if (block.id == 'q' || block.id == 'ctx') block,
+                ],
+              ),
+            );
+      });
+
+      testWidgets('when P9 opens in the panel and its Done is clicked, '
+          'then the Done waits with the notes, and the field holds no Done.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith());
+        await openP9(tester);
+
+        await clickFoot(tester, 'Done');
+        await openP9(tester);
+
+        expect(backend.answeredWithNotes, [PagesPage.p9.id]);
+        expect(p9Of(backend).answerWaits, isTrue);
+        expect(footButton('Done'), findsNothing);
+      });
+    },
+  );
+
+  group(
+    "Given the decisions page going together beside Design pages, n4 and your write in it, n5, waiting, P9 open on it waiting on you, and the window's list of pages not come yet,",
+    () {
+      late FakeBackend backend;
+      late StreamController<List<AgentPage>> pages;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Waiting,
+          questions: [PagesPage.p9],
+        );
+        pages = StreamController<List<AgentPage>>();
+      });
+
+      tearDown(() => pages.close());
+
+      testWidgets(
+        'when P9 is answered with A in the panel, and the list comes after, the page going together in it, '
+        'then the answer waits with the notes, Design pages given nothing of it.',
+        (tester) async {
+          await startWithPage(
+            tester,
+            backend,
+            webWith(),
+            overrides: [agentPagesProvider.overrideWith((ref) => pages.stream)],
+          );
+          await openP9(tester);
+
+          await answerWith(tester, title: p9A, option: 'A');
+          pages.add([PagesPage.together]);
+          await letPageSettle(tester);
+
+          expect(backend.answeredWithNotes, [PagesPage.p9.id]);
+          expect(p9Of(backend).answerWaits, isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going at once beside Design pages, P9 open on it waiting on you,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.atOnce,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        ),
+      );
+
+      testWidgets(
+        'when P9 is answered with A in the panel, '
+        'then it goes at once, not with the notes: P9 waits on Design pages with A.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+
+          await answerWith(tester, title: p9A, option: 'A');
+
+          expect(backend.answeredWithNotes, isEmpty);
+          expect(p9Answered(backend), ['A']);
+          expect(p9Of(backend).onAgent, isTrue);
+        },
+      );
+    },
+  );
+}

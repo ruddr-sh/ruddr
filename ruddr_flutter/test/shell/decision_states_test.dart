@@ -61,6 +61,7 @@ class HeldAnswersBackend extends FakeBackend {
     required int version,
     required List<String> options,
     String? note,
+    bool withNotes = false,
   }) async {
     if (asked++ > 0) {
       await _taken.future;
@@ -74,6 +75,7 @@ class HeldAnswersBackend extends FakeBackend {
       version: version,
       options: options,
       note: note,
+      withNotes: withNotes,
     );
     _taken.complete();
     return entry;

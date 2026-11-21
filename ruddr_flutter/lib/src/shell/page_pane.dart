@@ -5521,6 +5521,17 @@ class _CardThread extends HookConsumerWidget {
                 queued: queued(entry) ? queuedLabel(chat) : null,
                 saysQueued: !sharing.contains(entry),
                 onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+                // Its words back in the box, in their bubble's place (S136).
+                edit: switch (entry.id) {
+                  final id? => (
+                    draft: ('page note edit', page, id),
+                    words: entry.words ?? '',
+                    keep: (words) =>
+                        ref.read(backendProvider).editPageNote(page, id, words),
+                    shows: (box) => box,
+                  ),
+                  null => null,
+                },
                 child: YourNote(children: [MessageText(entry.words ?? '')]),
               ),
               PageEntryKind.reply => AgentNote(
@@ -5555,12 +5566,13 @@ class _CardThread extends HookConsumerWidget {
                 child: DecisionText(entry.words ?? ''),
               ),
               // Your reads join no thread, and its view's keeps no
-              // delete and no send ([AgentPageView.gained]).
+              // delete, no send and no edit ([AgentPageView.gained]).
               // A drop, a coming back, a move or a review's commit is the
               // page's, no note's.
               PageEntryKind.read ||
               PageEntryKind.delete ||
               PageEntryKind.send ||
+              PageEntryKind.edit ||
               PageEntryKind.drop ||
               PageEntryKind.commit ||
               PageEntryKind.back ||
@@ -5785,7 +5797,10 @@ class _QuestionCard extends ConsumerWidget {
                             Glyph(
                               Glyphs.decide,
                               size: 13,
-                              color: question.onAgent || !question.open
+                              color:
+                                  question.onAgent ||
+                                      question.answerWaits ||
+                                      !question.open
                                   ? palette.ink3
                                   : palette.accent,
                             ),
@@ -5852,7 +5867,7 @@ Widget? _questionMore(
   );
   const bold = TextStyle(fontWeight: FontWeight.w600);
   final List<Widget> lines;
-  if (question.onAgent) {
+  if (question.onAgent || question.answerWaits) {
     final answered = question.answered;
     lines = [
       if (answered != null && question.kind == DecisionKind.check)
@@ -5877,7 +5892,11 @@ Widget? _questionMore(
           ),
         ),
       Text(
-        answered == null ? 'Waits on $agent.' : 'Waits on $agent to settle it.',
+        question.answerWaits
+            ? 'Waits for Send notes.'
+            : answered == null
+            ? 'Waits on $agent.'
+            : 'Waits on $agent to settle it.',
         style: by,
       ),
     ];

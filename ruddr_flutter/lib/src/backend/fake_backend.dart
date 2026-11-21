@@ -2877,7 +2877,7 @@ class FakeBackend implements Backend {
     int? pageVersion,
   }) => _take(
     id,
-    (number) => DecisionEntry(
+    (number, _) => DecisionEntry(
       id: 'n$number',
       kind: DecisionEntryKind.note,
       at: _clock.now(),
@@ -2891,37 +2891,51 @@ class FakeBackend implements Backend {
     ),
   );
 
+  /// Each decision the window answered with its page's notes, as a
+  /// question of a page whose notes go together, in order (S136).
+  final answeredWithNotes = <DecisionId>[];
+
   @override
   Future<DecisionEntry> answerDecision(
     DecisionId id, {
     required int version,
     required List<String> options,
     String? note,
-  }) => _take(
-    id,
-    (number) => DecisionEntry(
-      id: 'n$number',
-      kind: DecisionEntryKind.answer,
-      at: _clock.now(),
-      version: version,
-      options: List.unmodifiable(options),
-      text: switch (note?.trim()) {
-        final words? when words.isNotEmpty => words,
-        _ => null,
-      },
-    ),
-  );
+    bool withNotes = false,
+  }) {
+    if (withNotes) answeredWithNotes.add(id);
+    return _take(
+      id,
+      (number, replaces) => DecisionEntry(
+        id: 'n$number',
+        kind: DecisionEntryKind.answer,
+        at: _clock.now(),
+        version: version,
+        options: List.unmodifiable(options),
+        text: switch (note?.trim()) {
+          final words? when words.isNotEmpty => words,
+          _ => null,
+        },
+        deletes: replaces,
+      ),
+      withNotes: withNotes,
+    );
+  }
 
   /// Takes the entry [made] makes as the server does, once [decidedAfter]
   /// lets it, numbered after decision [id]'s talk, the notes you deleted
-  /// included: its view's thread gains it, and its chat a line for it. On a
-  /// page's question whose page's notes go together, a note waits, with no
-  /// line and no turn to its agent, and an answer sends what waits before
-  /// it (S81). One [refusals] names is refused.
+  /// included, and given your answer that waits with its page's notes, if
+  /// any, which an answer replaces: its view's thread gains it, and its
+  /// chat a line for it. On a page's question whose page's notes go
+  /// together, a note waits, with no line and no turn to its agent, and so
+  /// does an answer [withNotes], the decision waiting on no one with it
+  /// (S136); an answer without sends what waits before it (S81). One
+  /// [refusals] names is refused.
   Future<DecisionEntry> _take(
     DecisionId id,
-    DecisionEntry Function(int number) made,
-  ) async {
+    DecisionEntry Function(int number, String? replaces) made, {
+    bool withNotes = false,
+  }) async {
     await decidedAfter;
     if (refusals[id] case final reason?) throw Refused(reason);
     var decision = _decisions.where((each) => each.id == id).firstOrNull;
@@ -2929,10 +2943,12 @@ class FakeBackend implements Backend {
     if (decision == null || view == null) {
       throw Refused('no decision ${id.value}');
     }
-    final number = _nextInDecision(id, view);
-    final entry = made(number);
     final together = _pageOfQuestion(decision)?.notes == PageNotes.together;
-    if (together && entry.kind == DecisionEntryKind.answer) {
+    final waiting = together ? _waitingAnswerIn(decision, view) : null;
+    final number = _nextInDecision(id, view);
+    final entry = made(number, waiting?.id);
+    final waits = together && withNotes;
+    if (together && entry.kind == DecisionEntryKind.answer && !waits) {
       _sendQuestionNotes(decision, upTo: number);
       decision = _decisions.firstWhere((each) => each.id == id);
     }
@@ -2941,6 +2957,27 @@ class FakeBackend implements Backend {
     if (together &&
         entry.kind == DecisionEntryKind.note &&
         decision.unsent(number)) {
+      return entry;
+    }
+    // Your answer that waits with the page's notes: the decision waits on
+    // no one, with it, until Send notes.
+    if (waits && entry.kind == DecisionEntryKind.answer) {
+      final titles = {
+        for (final option in view.options) option.id: option.title ?? '',
+      };
+      decisions = [
+        for (final each in _decisions)
+          each.id == id
+              ? each.copyWith(
+                  waitsOn: () => null,
+                  waitsSince: () => null,
+                  answered: () => [
+                    for (final option in entry.options)
+                      TitledOption(option, titles[option] ?? ''),
+                  ],
+                )
+              : each,
+      ];
       return entry;
     }
     // An open decision waits on its agent from then on, with your answer
@@ -3006,9 +3043,10 @@ class FakeBackend implements Backend {
   /// Each note of yours on a decision the window deleted, in order.
   final decisionNotesDeleted = <(DecisionId, String)>[];
 
-  /// Deletes [note] as the server does while it waits with its page's
-  /// notes (S81): its view's thread loses it. One that doesn't wait is
-  /// refused, in the server's words.
+  /// Deletes [note], a note or an answer, as the server does while it
+  /// waits with its page's notes (S81, S136): its view's thread loses it,
+  /// and an answer taken back leaves the decision waiting on you again.
+  /// One that doesn't wait is refused, in the server's words.
   @override
   Future<void> deleteDecisionNote(DecisionId id, String note) async {
     decisionNotesDeleted.add((id, note));
@@ -3023,6 +3061,21 @@ class FakeBackend implements Backend {
         '${decision.path}/$note went to its agent: only one that waits is '
         'deleted',
       );
+    }
+    final answer = view.thread.any(
+      (entry) => entry.id == note && entry.kind == DecisionEntryKind.answer,
+    );
+    if (answer) {
+      decisions = [
+        for (final each in _decisions)
+          each.id == id
+              ? each.copyWith(
+                  waitsOn: () => WaitsOn.you,
+                  answered: () => null,
+                  waitsSince: () => _clock.now(),
+                )
+              : each,
+      ];
     }
     _highestInDecision[id] = math.max(
       _highestInDecision[id] ?? 0,
@@ -3039,6 +3092,57 @@ class FakeBackend implements Backend {
       ),
     );
   }
+
+  /// Each note of yours on a decision the window edited, in order, with
+  /// its new words (S136).
+  final decisionNotesEdited = <(DecisionId, String, String)>[];
+
+  /// Edits [note] as the server does while it waits with its page's notes
+  /// (S136): its view's thread shows it with [text]. One that doesn't wait,
+  /// or no note of yours, is refused, in the server's words.
+  @override
+  Future<void> editDecisionNote(DecisionId id, String note, String text) async {
+    decisionNotesEdited.add((id, note, text));
+    final decision = _decisions.where((each) => each.id == id).firstOrNull;
+    final view = _views[id];
+    if (decision == null || view == null) {
+      throw Refused('no decision ${id.value}');
+    }
+    if (!view.thread.any(
+      (entry) => entry.id == note && entry.kind == DecisionEntryKind.note,
+    )) {
+      throw Refused('${decision.path} has no note $note');
+    }
+    if (_pageOfQuestion(decision)?.notes != PageNotes.together ||
+        !decision.unsent(entryNumberOf(note))) {
+      throw Refused(
+        '${decision.path} $note went to its agent: only one that waits is '
+        'edited',
+      );
+    }
+    tellView(
+      id,
+      view.gained(
+        DecisionEntry(
+          kind: DecisionEntryKind.edit,
+          at: _clock.now(),
+          edits: note,
+          text: text.trim(),
+        ),
+      ),
+    );
+  }
+
+  /// Your answer on [decision], in its [view], that waits with its page's
+  /// notes (S136); null for none.
+  DecisionEntry? _waitingAnswerIn(Decision decision, DecisionView view) => view
+      .thread
+      .where(
+        (entry) =>
+            entry.kind == DecisionEntryKind.answer &&
+            decision.unsent(entryNumberOf(entry.id)),
+      )
+      .lastOrNull;
 
   /// The highest number decision [id]'s thread gave, a deleted note's
   /// included, as the server never gives one twice.
@@ -3070,15 +3174,17 @@ class FakeBackend implements Backend {
             .firstOrNull
       : null;
 
-  /// Sends what waits of your notes on [question] up to [upTo], as Send
-  /// notes or an answer does (S81): each that waited its chat's line now,
-  /// the row's sentUpTo at [upTo], and the question waiting on its agent
-  /// once one did.
+  /// Sends what waits of your notes on [question] up to [upTo], your
+  /// answer that waits with them too (S136), as Send notes or an answer
+  /// does (S81): each that waited its chat's line now, the row's sentUpTo
+  /// at [upTo], and the question waiting on its agent once one did, with
+  /// your answer, if it waited.
   void _sendQuestionNotes(Decision question, {required int upTo}) {
     final view = _views[question.id];
     final waited = [
       for (final entry in view?.thread ?? const <DecisionEntry>[])
-        if (entry.kind == DecisionEntryKind.note &&
+        if ((entry.kind == DecisionEntryKind.note ||
+                entry.kind == DecisionEntryKind.answer) &&
             question.unsent(entryNumberOf(entry.id)) &&
             entryNumberOf(entry.id) <= upTo)
           entry,
@@ -3284,12 +3390,12 @@ class FakeBackend implements Backend {
   /// entry it made.
   final pageNotes = <(PageId, PageEntry)>[];
 
-  /// Why the server refuses your notes on each page, in its words; none is
-  /// refused unless named.
+  /// Why the server refuses your notes, and your edits of them, on each
+  /// page, in its words; none is refused unless named.
   final pageRefusals = <PageId, String>{};
 
-  /// What your notes wait for before the server takes them, when set, as
-  /// over a slow connection.
+  /// What your notes, and your edits of them, wait for before the server
+  /// takes them, when set, as over a slow connection.
   Future<void>? notedAfter;
 
   @override
@@ -3466,7 +3572,11 @@ class FakeBackend implements Backend {
     for (final question in _decisions.toList()) {
       if (_pageOfQuestion(question)?.id != page.id) continue;
       final noted = (_views[question.id]?.thread ?? const <DecisionEntry>[])
-          .where((entry) => entry.kind == DecisionEntryKind.note)
+          .where(
+            (entry) =>
+                entry.kind == DecisionEntryKind.note ||
+                entry.kind == DecisionEntryKind.answer,
+          )
           .fold(0, (last, entry) => math.max(last, entryNumberOf(entry.id)));
       if (noted <= question.sentUpTo) continue;
       if (together) {
@@ -3565,7 +3675,8 @@ class FakeBackend implements Backend {
                       page.notes == PageNotes.together,
                 );
             return switch (entry.kind) {
-              DecisionEntryKind.note when together && decision.unsent(number) =>
+              DecisionEntryKind.note || DecisionEntryKind.answer
+                  when together && decision.unsent(number) =>
                 last,
               DecisionEntryKind.note ||
               DecisionEntryKind.answer => math.max(last, number),
@@ -3601,6 +3712,41 @@ class FakeBackend implements Backend {
       id,
       view.gained(
         PageEntry(kind: PageEntryKind.delete, at: _clock.now(), deletes: note),
+      ),
+    );
+  }
+
+  /// Each note or write of yours on a page the window edited, in order,
+  /// with its new words (S136).
+  final pageNotesEdited = <(PageId, String, String)>[];
+
+  /// Edits [note], a note or a write of yours on page [id], as the server
+  /// does while it waits to be sent (S136): its view's thread shows it with
+  /// [words]. One that doesn't wait is refused, in the server's words, and
+  /// so is any on a page [pageRefusals] names, once [notedAfter] lets it go.
+  @override
+  Future<void> editPageNote(PageId id, String note, String words) async {
+    pageNotesEdited.add((id, note, words));
+    await notedAfter;
+    if (pageRefusals[id] case final reason?) throw Refused(reason);
+    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final view = _pageViews[id];
+    if (page == null || view == null) throw Refused('no page ${id.value}');
+    if (!page.waits(entryNumberOf(note))) {
+      throw Refused(
+        '${page.topic}/$note went to its agent: only one that waits is '
+        'edited',
+      );
+    }
+    tellPage(
+      id,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.edit,
+          at: _clock.now(),
+          edits: note,
+          words: words.trim(),
+        ),
       ),
     );
   }

@@ -433,20 +433,33 @@ abstract interface class Backend {
   /// Your answer to decision [id]: [options] of [version], the one you saw,
   /// as its kind takes them (one of one choice; any of several, none
   /// included; none for a check's Done), with [note] or none. Returns its
-  /// entry; another before its agent settles stands in its place. One the
-  /// server refuses, as for a decision settled meanwhile, is [Refused].
+  /// entry; another before its agent settles stands in its place. [withNotes],
+  /// as the window answers a question of a page whose notes go together,
+  /// keeps it with them until Send notes, your answer that waited before it
+  /// replaced (S136); without, it goes at once. One the server refuses, as
+  /// for a decision settled meanwhile, is [Refused].
   Future<DecisionEntry> answerDecision(
     DecisionId id, {
     required int version,
     required List<String> options,
     String? note,
+    bool withNotes = false,
   });
 
   /// Deletes your [note], as `n3`, on decision [id], a page's question,
   /// while it waits to be sent with its page's notes (S81's
-  /// decisions.delete): it never reaches its agent, and the decision's view
-  /// loses it. One the server refuses, as one already sent, is [Refused].
+  /// decisions.delete), or your answer while it waits with them (S136): it
+  /// never reaches its agent, and the decision's view loses it; an answer
+  /// taken back leaves the decision waiting on you again. One the server
+  /// refuses, as one already sent, is [Refused].
   Future<void> deleteDecisionNote(DecisionId id, String note);
+
+  /// Edits your [note], as `n3`, on decision [id], a page's question, while
+  /// it waits to be sent with its page's notes (S136's decisions.edit):
+  /// [text] in place of its words, which its agent gets once it's sent. The
+  /// decision's view shows the note as edited. One the server refuses, as
+  /// one sent meanwhile, is [Refused].
+  Future<void> editDecisionNote(DecisionId id, String note, String text);
 
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
   /// does once it shows you the decision, and with [version], the version it
@@ -536,6 +549,12 @@ abstract interface class Backend {
   /// neither reaches its agent; the page's thread loses them. One the
   /// server refuses, as one already sent, is [Refused].
   Future<void> deletePageNote(PageId id, String note);
+
+  /// Edits your [note], a note or a write as `n3`, on page [id] while it
+  /// waits to be sent (S136's pages.edit): [words] in place of its own,
+  /// which its agent gets once it's sent. The page's thread shows it as
+  /// edited. One the server refuses, as one sent meanwhile, is [Refused].
+  Future<void> editPageNote(PageId id, String note, String words);
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
   /// [version], Seen's, keeps it as the newest you've seen, never moved

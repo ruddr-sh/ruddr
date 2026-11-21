@@ -21,6 +21,7 @@ import '../shell/message_text.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
+import '../shell/pages_state.dart' show answersWithNotes;
 import '../shell/phone_decision.dart';
 import '../shell/thread_landing.dart';
 import '../shell/time.dart';
@@ -228,11 +229,13 @@ void _passOn(
   }
   openOnPhoneWith(container.read, next.id);
   // Once it shows, as the line goes once another does.
+  final pages = container.read(agentPagesProvider).value;
   container.read(passedOnProvider.notifier).state = PassedOn(
     answered: answered,
     answer: answer,
     to: next.id,
-    left: leftOnYou(place, answered, container.read(agentPagesProvider).value),
+    left: leftOnYou(place, answered, pages),
+    withNotes: answersWithNotes(pages ?? const [], answered),
   );
 }
 
@@ -268,6 +271,12 @@ class _Title extends ConsumerWidget {
       }),
     );
     final stands = switch (decision) {
+      // Your answer waits with its page's notes (S136).
+      Decision(answerWaits: true) => switch (answerOf(decision)) {
+        final given? when decision.kind == DecisionKind.check =>
+          '${given.toLowerCase()}, waits for Send notes',
+        _ => 'answered, waits for Send notes',
+      },
       Decision(onAgent: true) => switch (answerOf(decision)) {
         final given? when decision.kind == DecisionKind.check =>
           '${given.toLowerCase()}, waits on $agent',
@@ -529,8 +538,9 @@ class _QuestionPage extends HookConsumerWidget {
           if (passed != null && passed.to == decision.id)
             _AnswerBand(
               '${passed.answered.codeLabel} answered with ${passed.answer}, '
-              'and it waits on '
-              '${ref.watch(agentNameProvider(passed.answered.chat))}.',
+              'and it waits '
+              // With its page's notes, for Send notes (S136).
+              '${passed.withNotes ? 'for Send notes' : 'on ${ref.watch(agentNameProvider(passed.answered.chat))}'}.',
             ),
           if (decision.locked)
             _AnswerBand(switch (decision.answered!) {
@@ -1066,7 +1076,10 @@ class _QuestionFoot extends HookConsumerWidget {
           onEnter: send,
         ),
         if (refusal != null) _NotSent(refusal),
-        if (decision.kind == DecisionKind.check && !decision.locked)
+        // Given, while it waits with its page's notes too (S136).
+        if (decision.kind == DecisionKind.check &&
+            !decision.locked &&
+            !decision.answerWaits)
           Button(
             label: decision.checkAnswer.word,
             look: ButtonLook.primary,

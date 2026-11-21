@@ -1074,19 +1074,34 @@ final class ServerBackend implements Backend {
     ),
   );
 
-  /// The server's refusal comes as [Refused], in its words.
+  /// The server's refusal comes as [Refused], in its words. Without
+  /// [withNotes], it goes as an app before S136 sent it, naming none.
   @override
   Future<DecisionEntry> answerDecision(
     DecisionId id, {
     required int version,
     required List<String> options,
     String? note,
-  }) => _taken(() => _api.answerDecision(id.value, version, options, note));
+    bool withNotes = false,
+  }) => _taken(
+    () => _api.answerDecision(
+      id.value,
+      version,
+      options,
+      note,
+      withNotes: withNotes ? true : null,
+    ),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> deleteDecisionNote(DecisionId id, String note) =>
       _refusedIn(() => _api.deleteDecisionNote(id.value, note));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<void> editDecisionNote(DecisionId id, String note, String text) =>
+      _refusedIn(() => _api.editDecisionNote(id.value, note, text));
 
   @override
   Future<void> seeDecision(DecisionId id, {int? version}) =>
@@ -1256,6 +1271,11 @@ final class ServerBackend implements Backend {
   @override
   Future<void> deletePageNote(PageId id, String note) =>
       _refusedIn(() => _api.deletePageNote(id.value, note));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<void> editPageNote(PageId id, String note, String words) =>
+      _refusedIn(() => _api.editPageNote(id.value, note, words));
 
   @override
   Future<void> seeAgentPage(PageId id, {int? version}) =>

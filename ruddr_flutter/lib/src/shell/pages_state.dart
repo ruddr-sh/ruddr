@@ -45,6 +45,13 @@ AgentPage? pageOfQuestion(List<AgentPage> pages, Decision decision) =>
           .firstOrNull
     : null;
 
+/// Whether an answer to [decision] waits with its page's notes for Send
+/// notes (S136; decisions.md, *An answer waits with them*): it is a
+/// question of a page of [pages] whose notes go together. At once, or on
+/// no page, it goes as it's given.
+bool answersWithNotes(List<AgentPage> pages, Decision decision) =>
+    pageOfQuestion(pages, decision)?.notes == PageNotes.together;
+
 /// Page [id]'s open questions (decisions.md, *Questions as decisions on the
 /// page*): its project's decisions of its topic pinned to it, waiting or
 /// not blocking, in the order they were opened.
@@ -84,33 +91,32 @@ final pageSettledQuestionsProvider = Provider.autoDispose
     });
 
 /// Whether your [entry] on decision [question]'s thread waits to be sent with
-/// the notes of [page], the page it is a question of (S81): a note, while
-/// the page's notes go together, that its agent wasn't given.
-bool questionNoteWaits(
-  Decision question,
-  AgentPage? page,
-  DecisionEntry entry,
-) =>
-    entry.kind == DecisionEntryKind.note &&
+/// the notes of [page], the page it is a question of: a note (S81), or your
+/// answer (S136), while the page's notes go together, that its agent
+/// wasn't given.
+bool waitsWithNotes(Decision question, AgentPage? page, DecisionEntry entry) =>
+    (entry.kind == DecisionEntryKind.note ||
+        entry.kind == DecisionEntryKind.answer) &&
     page?.notes == PageNotes.together &&
     question.unsent(entryNumberOf(entry.id));
 
 /// Whether your [entry] on [decision]'s thread went to its agent, which
 /// wasn't given it yet (L96): a note that doesn't wait with the notes of
-/// [page], the page it is a question of, if any ([questionNoteWaits]).
+/// [page], the page it is a question of, if any ([waitsWithNotes]).
 bool decisionNoteQueued(
   Decision decision,
   AgentPage? page,
   DecisionEntry entry,
 ) =>
     entry.kind == DecisionEntryKind.note &&
-    !questionNoteWaits(decision, page, entry) &&
+    !waitsWithNotes(decision, page, entry) &&
     !decision.given(entryNumberOf(entry.id));
 
 /// Whether the newest of your notes and answers on [decision], in its
 /// [view]'s thread, went to its agent, which wasn't given it yet (L96): a
 /// note as [decisionNoteQueued] has it, with the notes of [page], the page
-/// it is a question of, if any; an answer, which never waits.
+/// it is a question of, if any; an answer that doesn't wait with them
+/// ([waitsWithNotes]).
 bool newestQueued(Decision decision, AgentPage? page, DecisionView view) =>
     switch (view.thread
         .where(
@@ -125,7 +131,9 @@ bool newestQueued(Decision decision, AgentPage? page, DecisionView view) =>
         page,
         note,
       ),
-      final answer => !decision.given(entryNumberOf(answer.id)),
+      final answer =>
+        !waitsWithNotes(decision, page, answer) &&
+            !decision.given(entryNumberOf(answer.id)),
     };
 
 /// Page [id]'s questions, open or settled: its project's decisions of its
@@ -148,8 +156,9 @@ final _everyQuestionProvider = Provider.autoDispose
 /// How many of your notes wait to be sent on page [id] (S81; decisions.md,
 /// *A page's notes go together or at once*): its notes and writes, and your
 /// notes on its questions, a settled one's too, which waits with them as
-/// the server holds it, each one line its agent gets with Send notes. None
-/// while its notes go at once.
+/// the server holds it, and your answers to its questions that wait with
+/// them (S136), each one line its agent gets with Send notes. None while
+/// its notes go at once.
 final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
   ref,
   id,
@@ -163,7 +172,7 @@ final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
         ref.watch(decisionViewProvider(question.id)).value?.thread ??
         const <DecisionEntry>[];
     waiting += thread
-        .where((entry) => questionNoteWaits(question, page, entry))
+        .where((entry) => waitsWithNotes(question, page, entry))
         .length;
   }
   return waiting;

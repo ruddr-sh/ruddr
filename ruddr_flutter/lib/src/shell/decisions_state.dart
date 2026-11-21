@@ -810,11 +810,13 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     // It goes back where the one you answered would have (L175).
     open(next.id, keepList: true);
     // Once the panel shows it, as the band goes once it shows another.
+    final pages = ref.read(agentPagesProvider).value;
     passed.state = PassedOn(
       answered: answered,
       answer: answer,
       to: next.id,
-      left: leftOnYou(place, answered, ref.read(agentPagesProvider).value),
+      left: leftOnYou(place, answered, pages),
+      withNotes: answersWithNotes(pages ?? const [], answered),
     );
   }
 
@@ -1464,10 +1466,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
 
   /// Gives [decision] at [view], the version you see, what [givingOf] says
   /// the field holds: it clears at once, and comes back with the server's
-  /// reason if it refuses. An answer while another is on its way sends
-  /// nothing, and leaves the field as it is. Answers, once the server takes
-  /// it, what an answer answered with, as `A`, `none` or a check's word,
-  /// `Done` or `Approve`; null for a note, or for what didn't go.
+  /// reason if it refuses. An answer to a question of a page whose notes go
+  /// together waits with them for Send notes ([withPageNotes]). An answer
+  /// while another is on its way sends nothing, and leaves the field as it
+  /// is. Answers, once the server takes it, what an answer answered with,
+  /// as `A`, `none` or a check's word, `Done` or `Approve`; null for a
+  /// note, or for what didn't go.
   Future<String?> give(
     Decision decision,
     DecisionView view, {
@@ -1492,6 +1496,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           version: view.version,
           options: giving.options,
           note: giving.words.isEmpty ? null : giving.words,
+          withNotes: await withPageNotes(decision),
         ),
       };
       return switch (giving) {
@@ -1520,7 +1525,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
 
   /// Gives [check] its one answer, Done or Approve, at [view], the version
   /// you see, with no note, whatever the field holds, as its card's button
-  /// does, unless another answer to it is on its way. Answers its word, as
+  /// does, unless another answer to it is on its way; on a page whose
+  /// notes go together, it waits with them ([withPageNotes]). Answers its word, as
   /// `Done`, once the server takes it; null for what didn't go: one the
   /// server refuses, as one settled meanwhile, leaves the check as it
   /// stands.
@@ -1530,7 +1536,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     try {
       await ref
           .read(backendProvider)
-          .answerDecision(id, version: view.version, options: const []);
+          .answerDecision(
+            id,
+            version: view.version,
+            options: const [],
+            withNotes: await withPageNotes(check),
+          );
       return check.checkAnswer.word;
     } on Refused {
       return null;
@@ -1547,6 +1558,23 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     } finally {
       _answering = false;
     }
+  }
+
+  /// Whether an answer to [decision] waits with its page's notes for Send
+  /// notes (S136; decisions.md, *An answer waits with them*): it is a
+  /// question of a page whose notes go together, as the window has the
+  /// page now, or, before the window's list of pages first comes, once it
+  /// comes: until then, the answer can't tell, and waits too. At once, or on
+  /// no page, it goes as it's given.
+  Future<bool> withPageNotes(Decision decision) async {
+    if (!decision.onPage) return false;
+    final List<AgentPage> pages;
+    if (ref.read(agentPagesProvider).value case final had?) {
+      pages = had;
+    } else {
+      pages = await ref.read(agentPagesProvider.future);
+    }
+    return answersWithNotes(pages, decision);
   }
 
   /// Puts back [given], what didn't go, with [reason]: its words ahead of
@@ -1940,10 +1968,16 @@ String? answerOf(Decision decision) => switch (decision.answered) {
 /// [agent]: Waits on you, with who replied once its agent [replied] to
 /// you; answered, with the answer, as `Answered A · waits on coordinator`
 /// or a check's `Done · waits on coordinator` or `Approved · waits on
-/// coordinator`; or, for a note alone, `Waits on coordinator`. Null for one
-/// settled, or that goes on without you.
+/// coordinator`, or `Answered A · waits for Send notes` while your answer
+/// waits with its page's notes (S136); or, for a note alone, `Waits on
+/// coordinator`. Null for one settled, or that goes on without you.
 String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
     switch (decision) {
+      Decision(answerWaits: true) => switch (answerOf(decision)) {
+        final given? when decision.kind == DecisionKind.check =>
+          '$given · waits for Send notes',
+        final answer => 'Answered $answer · waits for Send notes',
+      },
       Decision(onAgent: true) => switch (answerOf(decision)) {
         final given? when decision.kind == DecisionKind.check =>
           '$given · waits on $agent',
@@ -1960,7 +1994,9 @@ String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
 /// round 2, p2): the decision you [answered], with what, [answer], as `A`;
 /// the one it passed [to]; and how many were on you there as it did,
 /// [left], where you answered it, a page's questions counted once, or on
-/// its page, [onPage]. Its band stands over [to] while it shows.
+/// its page, [onPage]; and whether your answer waits with its page's notes
+/// for Send notes, [withNotes] (S136). Its band stands over [to] while it
+/// shows.
 @immutable
 class PassedOn {
   const PassedOn({
@@ -1969,6 +2005,7 @@ class PassedOn {
     required this.to,
     required this.left,
     this.onPage = false,
+    this.withNotes = false,
   });
 
   final Decision answered;
@@ -1976,6 +2013,7 @@ class PassedOn {
   final DecisionId to;
   final int left;
   final bool onPage;
+  final bool withNotes;
 }
 
 /// What the side panel last passed on from, as you answered ([PassedOn]);

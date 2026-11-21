@@ -30,11 +30,11 @@ enum Standing {
 }
 
 /// Where [decision] stands: waiting while it waits on you, a Not blocking
-/// one too, answered while it waits on its agent, and settled once it
-/// settled or was built.
+/// one too, answered while it waits on its agent or your answer waits with
+/// its page's notes (S136), and settled once it settled or was built.
 Standing standingOf(Decision decision) => decision.onYou
     ? Standing.waiting
-    : decision.onAgent
+    : decision.onAgent || decision.answerWaits
     ? Standing.answered
     : Standing.settled;
 

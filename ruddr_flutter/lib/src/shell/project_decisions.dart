@@ -679,8 +679,8 @@ List<Widget> _byPage(
             label: page.topicLabel,
             info:
                 '${page.file} · ${questions.length} '
-                '${questions.length == 1 ? 'waits' : 'wait'} on '
-                '${question.onAgent ? ref.watch(agentNameProvider(question.chat)) : 'you'}',
+                '${questions.length == 1 ? 'waits' : 'wait'} '
+                '${question.answerWaits ? 'for Send notes' : 'on ${question.onAgent ? ref.watch(agentNameProvider(question.chat)) : 'you'}'}',
             onTap: () => ref.read(sidePanelProvider.notifier).open(question.id),
           ),
         row(question, indent: _underPage),
@@ -883,6 +883,15 @@ enum _Mark { recommended, goesOn, answered, settled, built, withdrawn }
 /// (design page 2's round 2). Null where there's none to say, and nothing
 /// of what the server doesn't say, as one before S46.
 (_Mark, String)? _answerOf(Decision decision, {String agent = ''}) {
+  // Your answer waits with its page's notes (S136).
+  if (decision.answerWaits) {
+    return (
+      _Mark.answered,
+      decision.kind == DecisionKind.check
+          ? 'you ${decision.checkAnswer.youGave} · waits for Send notes'
+          : 'you answered ${answerOf(decision)} · waits for Send notes',
+    );
+  }
   if (decision.onAgent) {
     return (
       _Mark.answered,

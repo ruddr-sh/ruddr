@@ -224,7 +224,8 @@ class DecisionHistory extends HookConsumerWidget {
             DecisionEntryKind.link ||
             DecisionEntryKind.delete ||
             DecisionEntryKind.send ||
-            DecisionEntryKind.withdraw:
+            DecisionEntryKind.withdraw ||
+            DecisionEntryKind.edit:
           continue;
       }
     }

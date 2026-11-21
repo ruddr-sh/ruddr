@@ -257,16 +257,25 @@ abstract interface class ServerApi {
     int? pageVersion,
   });
 
-  /// `decisions.answer(decisionId, version, options, note)`: its entry.
+  /// `decisions.answer(decisionId, version, options, note, withNotes:)`:
+  /// its entry.
   Future<wire.DecisionEntry> answerDecision(
     int decisionId,
     int version,
     List<String> options,
-    String? note,
-  );
+    String? note, {
+    bool? withNotes,
+  });
 
   /// `decisions.delete(decisionId, note)`.
   Future<void> deleteDecisionNote(int decisionId, String note);
+
+  /// `decisions.edit(decisionId, note, text)`: its entry.
+  Future<wire.DecisionEntry> editDecisionNote(
+    int decisionId,
+    String note,
+    String text,
+  );
 
   /// `decisions.seen(decisionId, version:)`.
   Future<void> seen(int decisionId, {int? version});
@@ -318,6 +327,9 @@ abstract interface class ServerApi {
 
   /// `pages.delete(pageId, note)`.
   Future<void> deletePageNote(int pageId, String note);
+
+  /// `pages.edit(pageId, note, text)`: its entry.
+  Future<wire.PageEntry> editPageNote(int pageId, String note, String text);
 
   /// `pages.seen(pageId, version:)`.
   Future<void> seenPage(int pageId, {int? version});
@@ -909,12 +921,26 @@ class ClientApi implements ServerApi {
     int decisionId,
     int version,
     List<String> options,
-    String? note,
-  ) => client.decisions.answer(decisionId, version, options, note);
+    String? note, {
+    bool? withNotes,
+  }) => client.decisions.answer(
+    decisionId,
+    version,
+    options,
+    note,
+    withNotes: withNotes,
+  );
 
   @override
   Future<void> deleteDecisionNote(int decisionId, String note) =>
       client.decisions.delete(decisionId, note);
+
+  @override
+  Future<wire.DecisionEntry> editDecisionNote(
+    int decisionId,
+    String note,
+    String text,
+  ) => client.decisions.edit(decisionId, note, text);
 
   @override
   Future<void> seen(int decisionId, {int? version}) =>
@@ -973,6 +999,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> deletePageNote(int pageId, String note) =>
       client.pages.delete(pageId, note);
+
+  @override
+  Future<wire.PageEntry> editPageNote(int pageId, String note, String text) =>
+      client.pages.edit(pageId, note, text);
 
   @override
   Future<void> seenPage(int pageId, {int? version}) =>

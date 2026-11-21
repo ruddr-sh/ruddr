@@ -471,11 +471,13 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     wire.DecisionEntryKind.delete => DecisionEntryKind.delete,
     wire.DecisionEntryKind.send => DecisionEntryKind.send,
     wire.DecisionEntryKind.withdraw => DecisionEntryKind.withdraw,
+    wire.DecisionEntryKind.edit => DecisionEntryKind.edit,
     _ => null,
   };
   if (kind == null) return null;
   return DecisionEntry(
     deletes: entry.deletes,
+    edits: entry.edits,
     id: entry.id,
     kind: kind,
     at: entry.at,
@@ -589,11 +591,13 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.move => PageEntryKind.move,
     wire.PageEntryKind.commit => PageEntryKind.commit,
     wire.PageEntryKind.finding => PageEntryKind.finding,
+    wire.PageEntryKind.edit => PageEntryKind.edit,
     _ => null,
   };
   if (kind == null) return null;
   return PageEntry(
     deletes: entry.deletes,
+    edits: entry.edits,
     kind: kind,
     at: entry.at,
     id: entry.id,

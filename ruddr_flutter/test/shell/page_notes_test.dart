@@ -601,14 +601,16 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page going together, P9 open on it with your answer A after the note it came from, '
+    'Given the decisions page going together, P9 open on it with your answer A after the note it came from, sent at once, '
     'when P9 opens beside the page, '
     'then your answer is drawn as it is, gone at once, with nothing waiting.',
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.together,
         view: PagesPage.v1Talked,
-        questions: [PagesPage.p9],
+        // As the server leaves it once an answer went at once: sent up to
+        // it (S81).
+        questions: [PagesPage.p9.copyWith(sentUpTo: 2)],
       )..tellView(PagesPage.p9.id, PagesPage.p9ViewAnswered);
       await startWithPage(tester, backend, webWith());
 

@@ -219,11 +219,12 @@ class Decision {
   /// the server doesn't say, as one before S76, which then waits on you.
   final WaitsOn? waitsOn;
 
-  /// While it waits on its agent with your answer: the options you picked,
-  /// in your order; none for a check's Done, or for several answered with
-  /// none. Null while it waits on you, on its agent for a note alone, and
-  /// once settled. Its options take no other pick until its agent replies
-  /// (the owner's note n3 on design page 2).
+  /// While it waits on its agent with your answer, or your answer waits
+  /// with its page's notes (S136): the options you picked, in your order;
+  /// none for a check's Done, or for several answered with none. Null while
+  /// it waits on you, on its agent for a note alone, and once settled. With
+  /// its agent, its options take no other pick until it replies (the
+  /// owner's note n3 on design page 2).
   final List<TitledOption>? answered;
 
   /// When it last came to wait on you (S82): as its agent opened it, or as
@@ -263,8 +264,15 @@ class Decision {
       state == DecisionState.waiting || state == DecisionState.notBlocking;
 
   /// Whether it is open and waits on you: as it opened, or since its agent
-  /// replied (design page 2's round 2).
-  bool get onYou => open && waitsOn != WaitsOn.agent;
+  /// replied (design page 2's round 2); not while your answer waits with
+  /// its page's notes, since what waits then is your Send ([answerWaits]).
+  bool get onYou => open && waitsOn != WaitsOn.agent && !answerWaits;
+
+  /// Whether your answer to it, a page's question, waits with its page's
+  /// notes for Send notes (S136; decisions.md, *An answer waits with
+  /// them*): open, it waits on no one, with your answer. Its options stay
+  /// yours meanwhile: another answer replaces it, and Delete takes it back.
+  bool get answerWaits => open && waitsOn == null && answered != null;
 
   /// Whether it is open and waits on its agent, with your answer or your
   /// note, until it replies.
@@ -545,8 +553,9 @@ enum DecisionEntryKind {
   link,
 
   /// Your delete of a note of yours on a page's question while it waited to
-  /// be sent (S81): it never reaches its agent. A view's thread keeps
-  /// neither it nor the note ([DecisionView.gained]).
+  /// be sent (S81), or of your answer while it waited with them (S136): it
+  /// never reaches its agent. A view's thread keeps neither it nor what it
+  /// deletes ([DecisionView.gained]).
   delete,
 
   /// On a page's question, the Send notes, the turn to at once or the
@@ -557,6 +566,12 @@ enum DecisionEntryKind {
   /// Its agent's withdraw (S83), with its reason as its text: `ruddr
   /// decision withdraw`, or its page's drop, which gives none.
   withdraw,
+
+  /// Your edit of a note of yours on a page's question while it waits to be
+  /// sent (S136): its words in place of the note's, which its agent gets
+  /// as edited. A view's thread keeps the note as edited, not the edit
+  /// ([DecisionView.gained]).
+  edit,
 }
 
 /// One entry of a decision's thread, in the order the server took it.
@@ -577,6 +592,7 @@ class DecisionEntry {
     this.block,
     this.commits = const [],
     this.deletes,
+    this.edits,
   });
 
   /// A note's, an answer's or a reply's id, as `n2`.
@@ -619,8 +635,32 @@ class DecisionEntry {
   /// A link's commits.
   final List<String> commits;
 
-  /// A delete's: the note it deletes, as `n3`.
+  /// A delete's: the note or the answer it deletes, as `n3`. An answer's
+  /// that replaced your answer that waited with its page's notes (S136):
+  /// that answer's, gone with it.
   final String? deletes;
+
+  /// An edit's: the note it edits, as `n3` (S136).
+  final String? edits;
+
+  /// It with [text] as its words, as an edit leaves a note (S136).
+  DecisionEntry withText(String? text) => DecisionEntry(
+    id: id,
+    kind: kind,
+    at: at,
+    pin: pin,
+    path: path,
+    element: element,
+    address: address,
+    pageVersion: pageVersion,
+    version: version,
+    text: text,
+    options: options,
+    block: block,
+    commits: commits,
+    deletes: deletes,
+    edits: edits,
+  );
 
   /// Whether it is talk, as a thread counts it: your note or answer, or its
   /// agent's reply.
@@ -633,7 +673,8 @@ class DecisionEntry {
     DecisionEntryKind.link ||
     DecisionEntryKind.delete ||
     DecisionEntryKind.send ||
-    DecisionEntryKind.withdraw => false,
+    DecisionEntryKind.withdraw ||
+    DecisionEntryKind.edit => false,
   };
 
   @override
@@ -652,7 +693,8 @@ class DecisionEntry {
       listEquals(other.options, options) &&
       other.block == block &&
       listEquals(other.commits, commits) &&
-      other.deletes == deletes;
+      other.deletes == deletes &&
+      other.edits == edits;
 
   @override
   int get hashCode => Object.hash(
@@ -670,6 +712,7 @@ class DecisionEntry {
     block,
     Object.hashAll(commits),
     deletes,
+    edits,
   );
 }
 
@@ -838,18 +881,37 @@ class DecisionView {
       blocks.where((block) => block.id == id).firstOrNull;
 
   /// It with [entry], the next of its thread, as the server streams it. Your
-  /// delete takes the note it deletes out of the thread, and is kept no
-  /// more than a send is (S81).
+  /// delete takes the note or the answer it deletes out of the thread, and
+  /// is kept no more than a send is (S81, S136); so does an answer that
+  /// replaced yours that waited, coming after it. Your edit puts its words
+  /// in its note's place, and isn't kept either (S136).
   DecisionView gained(DecisionEntry entry) => switch (entry) {
     DecisionEntry(kind: DecisionEntryKind.delete, :final deletes) => copyWith(
+      thread: List.unmodifiable(_without(deletes)),
+    ),
+    DecisionEntry(kind: DecisionEntryKind.edit, :final edits) => copyWith(
       thread: List.unmodifiable([
         for (final each in thread)
-          if (each.id != deletes || each.kind != DecisionEntryKind.note) each,
+          each.id == edits && each.kind == DecisionEntryKind.note
+              ? each.withText(entry.text)
+              : each,
       ]),
     ),
     DecisionEntry(kind: DecisionEntryKind.send) => this,
+    DecisionEntry(kind: DecisionEntryKind.answer, :final deletes?) => copyWith(
+      thread: List.unmodifiable([..._without(deletes), entry]),
+    ),
     _ => copyWith(thread: List.unmodifiable([...thread, entry])),
   };
+
+  /// Its thread without your note or answer [id].
+  List<DecisionEntry> _without(String? id) => [
+    for (final each in thread)
+      if (each.id != id ||
+          (each.kind != DecisionEntryKind.note &&
+              each.kind != DecisionEntryKind.answer))
+        each,
+  ];
 
   /// It with each of [entries] after its thread, in their order, as
   /// [gained] takes each.

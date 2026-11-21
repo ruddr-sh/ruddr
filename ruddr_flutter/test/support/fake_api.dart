@@ -755,14 +755,23 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Its call names [withNotes] after the note, when the app sends it.
   @override
   Future<wire.DecisionEntry> answerDecision(
     int decisionId,
     int version,
     List<String> options,
-    String? note,
-  ) async {
-    calls.add(['answer', decisionId, version, options, note]);
+    String? note, {
+    bool? withNotes,
+  }) async {
+    calls.add([
+      'answer',
+      decisionId,
+      version,
+      options,
+      note,
+      if (withNotes != null) 'withNotes: $withNotes',
+    ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
       id: 'n2',
@@ -778,6 +787,22 @@ class FakeApi implements ServerApi {
   Future<void> deleteDecisionNote(int decisionId, String note) async {
     calls.add(['deleteDecisionNote', decisionId, note]);
     if (decisionRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<wire.DecisionEntry> editDecisionNote(
+    int decisionId,
+    String note,
+    String text,
+  ) async {
+    calls.add(['editDecisionNote', decisionId, note, text]);
+    if (decisionRefusal case final refusal?) throw refusal;
+    return wire.DecisionEntry(
+      kind: wire.DecisionEntryKind.edit,
+      at: DateTime.utc(2026, 11, 6, 17, 48),
+      edits: note,
+      text: text,
+    );
   }
 
   @override
@@ -932,6 +957,22 @@ class FakeApi implements ServerApi {
   Future<void> deletePageNote(int pageId, String note) async {
     calls.add(['deletePageNote', pageId, note]);
     if (pageRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<wire.PageEntry> editPageNote(
+    int pageId,
+    String note,
+    String text,
+  ) async {
+    calls.add(['editPageNote', pageId, note, text]);
+    if (pageRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      kind: wire.PageEntryKind.edit,
+      at: DateTime.utc(2026, 11, 6, 17, 48),
+      edits: note,
+      text: text,
+    );
   }
 
   @override

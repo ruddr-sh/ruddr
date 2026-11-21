@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -22,6 +23,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
+import 'composer.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'info_run.dart';
@@ -121,21 +123,42 @@ class DecisionThread extends HookConsumerWidget {
         if (queued(entries[at].$2) && queued(entries[at + 1].$2))
           entries[at].$2,
     };
-    Widget entryOf(DecisionEntry entry) {
-      final drawn = _EntryOf(
-        decision: decision,
-        view: view,
-        entry: entry,
-        chat: chat,
-        now: now,
-      );
+    Widget entryOf(DecisionEntry entry, {Widget? box}) => _EntryOf(
+      decision: decision,
+      view: view,
+      entry: entry,
+      chat: chat,
+      now: now,
+      box: box,
+    );
+
+    Widget waitingOf(DecisionEntry entry) {
+      final drawn = entryOf(entry);
       return switch (entry) {
         DecisionEntry(kind: DecisionEntryKind.note, :final id?) =>
           WaitingToSend(
-            waits: questionNoteWaits(decision, page, entry),
+            waits: waitsWithNotes(decision, page, entry),
             queued: queued(entry) ? queuedLabel(chat) : null,
             saysQueued: !sharing.contains(entry),
             // Under the words, past who wrote them ([ThreadTalk]).
+            indent: 28,
+            onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
+            // Its words back in the box, under who wrote them (S136).
+            edit: (
+              draft: ('decision note edit', decision.id, id),
+              words: entry.text ?? '',
+              keep: (words) => ref
+                  .read(backendProvider)
+                  .editDecisionNote(decision.id, id, words),
+              shows: (box) => entryOf(entry, box: box),
+            ),
+            child: drawn,
+          ),
+        // Your answer that waits with its page's notes, as a note that
+        // waits shows, with Delete; another pick replaces it (S136).
+        DecisionEntry(kind: DecisionEntryKind.answer, :final id?) =>
+          WaitingToSend(
+            waits: waitsWithNotes(decision, page, entry),
             indent: 28,
             onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
             child: drawn,
@@ -191,7 +214,7 @@ class DecisionThread extends HookConsumerWidget {
         for (final (_, entry) in entries)
           KeyedSubtree(
             key: ValueKey(entry.id ?? (entry.kind, entry.at)),
-            child: entryOf(entry),
+            child: waitingOf(entry),
           ),
       ],
     );
@@ -206,8 +229,9 @@ class DecisionThread extends HookConsumerWidget {
   }
 }
 
-/// Deletes your [note] on decision [id] as it waits with its page's notes
-/// (S81): one the server refuses, as one sent meanwhile, is reported.
+/// Deletes your [note], a note or an answer, on decision [id] as it waits
+/// with its page's notes (S81, S136): one the server refuses, as one sent
+/// meanwhile, is reported.
 Future<void> _deleteNote(WidgetRef ref, DecisionId id, String note) async {
   try {
     await ref.read(backendProvider).deleteDecisionNote(id, note);
@@ -231,11 +255,15 @@ class _EntryOf extends StatelessWidget {
     required this.entry,
     required this.chat,
     required this.now,
+    this.box,
   });
 
   final Decision decision;
   final DecisionView view;
   final DecisionEntry entry;
+
+  /// The box a note's words are edited in, in their place (S136).
+  final Widget? box;
 
   /// The decision's chat, whose agent replies.
   final Chat? chat;
@@ -270,6 +298,7 @@ class _EntryOf extends StatelessWidget {
           null => null,
         },
         words: entry.text,
+        box: box,
         yours: true,
       ),
       DecisionEntryKind.answer => ThreadTalk(
@@ -321,11 +350,12 @@ class _EntryOf extends StatelessWidget {
           ),
         },
       ),
-      // A view's thread keeps no delete and no send
+      // A view's thread keeps no delete, no send and no edit
       // ([DecisionView.gained]).
       DecisionEntryKind.link ||
       DecisionEntryKind.delete ||
-      DecisionEntryKind.send => const SizedBox.shrink(),
+      DecisionEntryKind.send ||
+      DecisionEntryKind.edit => const SizedBox.shrink(),
     };
   }
 }
@@ -375,6 +405,7 @@ class ThreadTalk extends StatelessWidget {
     this.saw,
     this.on,
     this.words,
+    this.box,
     this.yours = false,
     this.unread = false,
   });
@@ -393,6 +424,10 @@ class ThreadTalk extends StatelessWidget {
 
   /// The words, Markdown; none for an answer with no note.
   final String? words;
+
+  /// What stands in the words' place while you edit them: the box they
+  /// were written in (S136; [WaitingToSend]).
+  final Widget? box;
 
   final bool yours;
 
@@ -447,7 +482,9 @@ class ThreadTalk extends StatelessWidget {
                 ],
               ),
               ?on,
-              if (text != null)
+              if (box case final box?)
+                box
+              else if (text != null)
                 yours
                     ? Container(
                         padding: const EdgeInsets.symmetric(
@@ -470,27 +507,47 @@ class ThreadTalk extends StatelessWidget {
   }
 }
 
+/// How words of yours that wait for Send notes are edited (S136): the
+/// box's place among the drafts, [draft]; the words it starts with,
+/// [words]; how the edit is kept, [keep], the server's refusal coming as
+/// [Refused]; and what stands in the words' place while you edit them,
+/// given the box, [shows].
+typedef NoteEdit = ({
+  Object draft,
+  String words,
+  Future<void> Function(String words) keep,
+  Widget Function(Widget box) shows,
+});
+
 /// Your words in a thread, a page's note or write or a note on a decision,
-/// on their way to its agent: [child], dimmed as a message you queued is
-/// ([PendingDim]), over a line [indent] in that says where they are. While
-/// they wait for their page's Send notes (S81; decisions.md, *A page's
-/// notes go together or at once*), it says so, with Delete, an icon with
-/// its tip, shown on hover or once you click or tap them (shell.md, *An
-/// item's actions are icons*); once they went, it says [queued] until
-/// their agent is given them (L96), as a message the agent hasn't taken
-/// says Queued, one line under the last of yours queued one after another
-/// ([saysQueued]). Given, the dim lifts and the line folds away; then it
-/// is [child] as it was.
-class WaitingToSend extends HookWidget {
+/// or your answer to a page's question, on their way to its agent:
+/// [child], dimmed as a message you queued is ([PendingDim]), over a line
+/// [indent] in that says where they are. While they wait for their page's
+/// Send notes (S81, S136; decisions.md, *A page's notes go together or at
+/// once*), it says so, with Delete, and Edit beside it for words [edit]
+/// takes, icons with their tips, shown on hover or once you click or tap
+/// them (shell.md, *An item's actions are icons*). Edit puts the words back
+/// in the box they were written in, in their place ([NoteEditBox]): Enter
+/// keeps the edit, and Escape leaves them as they were. Once they went, it
+/// says [queued] until their agent is given them (L96), as a message the
+/// agent hasn't taken says Queued, one line under the last of yours queued
+/// one after another ([saysQueued]). Given, the dim lifts and the line
+/// folds away; then it is [child] as it was.
+class WaitingToSend extends HookConsumerWidget {
   const WaitingToSend({
     super.key,
     required this.waits,
     required this.onDelete,
     required this.child,
+    this.edit,
     this.queued,
     this.saysQueued = true,
     this.indent = 0,
   });
+
+  /// How Edit takes them; none for what it doesn't, as your answer, which
+  /// another pick replaces.
+  final NoteEdit? edit;
 
   /// Whether they wait for their page's Send notes.
   final bool waits;
@@ -515,17 +572,42 @@ class WaitingToSend extends HookWidget {
   static const line = 'Waits for Send notes';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final tapped = useState(false);
+    final editing = useState(false);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    Widget tipped(String tip, Widget button) =>
+        phone ? button : Tooltip(message: tip, child: button);
     final delete = IconButtonGhost(
       glyph: Glyphs.trash,
       label: 'Delete',
       onPressed: onDelete,
     );
-    final dims = waits || queued != null;
+    final edit = this.edit;
+    // Edited only while they wait: once they went, they stand as sent.
+    final edits = editing.value && waits && edit != null;
+    final dims = !edits && (waits || queued != null);
     final said = waits ? line : (saysQueued ? queued : null);
+    void leave() {
+      if (edit != null) {
+        ref.read(composerDraftsProvider.notifier).write(edit.draft, '');
+      }
+      editing.value = false;
+    }
+
+    // Words that went while you edited them stand as sent: the box goes,
+    // with what it held.
+    useEffect(() {
+      if (!waits && editing.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) leave();
+        });
+      }
+      return null;
+    }, [waits]);
+
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -536,7 +618,21 @@ class WaitingToSend extends HookWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PendingDim(on: dims, child: child),
+            PendingDim(
+              on: dims,
+              child: edits
+                  ? edit.shows(
+                      NoteEditBox(
+                        draft: edit.draft,
+                        onKeep: (words) async {
+                          await edit.keep(words);
+                          if (context.mounted) editing.value = false;
+                        },
+                        onLeave: leave,
+                      ),
+                    )
+                  : child,
+            ),
             Fold(
               child: said == null
                   ? null
@@ -562,10 +658,30 @@ class WaitingToSend extends HookWidget {
                           ),
                           if (waits)
                             ShownFade(
-                              shown: hovered.value || tapped.value,
-                              child: FormFactor.of(context) == FormFactor.phone
-                                  ? delete
-                                  : Tooltip(message: 'Delete', child: delete),
+                              shown: !edits && (hovered.value || tapped.value),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 2,
+                                children: [
+                                  if (edit != null)
+                                    tipped(
+                                      'Edit',
+                                      IconButtonGhost(
+                                        glyph: Glyphs.rename,
+                                        label: 'Edit',
+                                        onPressed: () {
+                                          ref
+                                              .read(
+                                                composerDraftsProvider.notifier,
+                                              )
+                                              .write(edit.draft, edit.words);
+                                          editing.value = true;
+                                        },
+                                      ),
+                                    ),
+                                  tipped('Delete', delete),
+                                ],
+                              ),
                             ),
                         ],
                       ),
@@ -573,6 +689,100 @@ class WaitingToSend extends HookWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Your words that wait for Send notes back in the box they were written
+/// in, in their place (S136; decisions.md, *A note that waits can be
+/// edited*): the one composer, its words [draft]'s, which hold the words
+/// as Edit put them there, focused, its caret at their end. Enter keeps
+/// them, through [onKeep], the server's refusal saying why under it, the
+/// words staying; Escape, or leaving it with nothing in it, leaves them as
+/// they were, [onLeave]. While an edit is on its way, the box stays, though
+/// Send emptied it and, on the phone, took the keyboard down with it.
+class NoteEditBox extends HookWidget {
+  const NoteEditBox({
+    super.key,
+    required this.draft,
+    required this.onKeep,
+    required this.onLeave,
+  });
+
+  final Object draft;
+  final Future<void> Function(String words) onKeep;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final focus = useFocusNode();
+    final refusal = useState<String?>(null);
+    // Whether an edit is on its way: the box it went from stays for what
+    // comes back.
+    final keeping = useRef(false);
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focus.requestFocus();
+      });
+      return null;
+    }, const []);
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onLeave},
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Consumer(
+            builder: (context, ref, _) => Focus(
+              skipTraversal: true,
+              canRequestFocus: false,
+              onFocusChange: (focused) {
+                if (!focused &&
+                    !keeping.value &&
+                    (ref.read(composerDraftsProvider)[draft] ?? '')
+                        .trim()
+                        .isEmpty) {
+                  onLeave();
+                }
+              },
+              child: MessageBox(
+                draft: draft,
+                look: BoxLook.card,
+                takesImages: false,
+                send: BoxSend.whileWritten,
+                growsUp: false,
+                focus: focus,
+                hint: 'Your note',
+                onSend: (words, _) async {
+                  refusal.value = null;
+                  keeping.value = true;
+                  try {
+                    await onKeep(words.trim());
+                  } finally {
+                    keeping.value = false;
+                  }
+                },
+                onNotSent: (reason) {
+                  if (context.mounted) refusal.value = reason;
+                },
+              ),
+            ),
+          ),
+          if (refusal.value case final reason?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Not kept: $reason',
+                style: TextStyle(
+                  fontSize: FontSizes.xs,
+                  height: 1.35,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -159,11 +159,12 @@ class DecisionPane extends HookConsumerWidget {
       decisionFieldProvider(id).select((field) => field.picked),
     );
     // Its options take a pick while it is open, until your answer locks
-    // them, and a check has none.
+    // them, and a check has none. Your answer that waits with its page's
+    // notes leaves them yours: another pick replaces it (S136).
     final picks =
         !readOnly &&
         decision.open &&
-        decision.answered == null &&
+        (decision.answered == null || decision.answerWaits) &&
         decision.kind != DecisionKind.check;
     final agent = ref.watch(agentNameProvider(decision.chat));
     // Your latest answer, and what of yours its agent replied to last
@@ -1180,6 +1181,11 @@ Widget decisionBackOf(WidgetRef ref) => BackButtonGhost(
     stands: question.kind == DecisionKind.check ? answer : 'Answered $answer',
     after: 'waits on $agent',
   ),
+  // Your answer waits with the page's notes (S136).
+  final answer? when question.answerWaits => (
+    stands: question.kind == DecisionKind.check ? answer : 'Answered $answer',
+    after: 'waits for Send notes',
+  ),
   _ => (stands: standsOf(question, agent: agent).$1, after: null),
 };
 
@@ -1223,9 +1229,18 @@ String? settledTitleOf(Decision decision) => switch (decision) {
 /// Where [decision] stands, as its pill says it, and how the pill looks:
 /// its header's, and its card's and its row's beside a page (L47). Open, it
 /// says whom it waits on (design page 2's round 2): you, or its agent,
-/// called [agent], once you answer it or write to it.
+/// called [agent], once you answer it or write to it; or, while your answer
+/// waits with its page's notes, that it waits for Send notes (S136).
 (String, DecisionStands) standsOf(Decision decision, {String agent = ''}) =>
     switch (decision) {
+      Decision(answerWaits: true, kind: DecisionKind.check) => (
+        '${decision.checkAnswer.given} · waits for Send notes',
+        DecisionStands.answered,
+      ),
+      Decision(answerWaits: true) => (
+        'Answered · waits for Send notes',
+        DecisionStands.answered,
+      ),
       Decision(onAgent: true, kind: DecisionKind.check, answered: _?) => (
         '${decision.checkAnswer.given} · waits on $agent',
         DecisionStands.answered,
@@ -1581,11 +1596,15 @@ class _PassedBand extends ConsumerWidget {
     final answered = passed.answered;
     final code = answered.codeLabel;
     final left = passed.left;
+    // Your answer waits for Send notes with its page's notes (S136), else
+    // on its agent.
+    final waits = passed.withNotes
+        ? 'for Send notes'
+        : 'on ${ref.watch(agentNameProvider(answered.chat))}';
     final words = passed.onPage
         ? '$code answered with ${passed.answer}. Next here, '
               '${left == 1 ? 'the one left' : '1 of the $left left'}.'
-        : '$code answered with ${passed.answer}, and it waits on '
-              '${ref.watch(agentNameProvider(answered.chat))}. Next, '
+        : '$code answered with ${passed.answer}, and it waits $waits. Next, '
               '${left == 1 ? 'the one left here' : 'the oldest of the $left left here'}.';
     // In the same panel, as passing on kept you where you answered it
     // (navigation.md, *Your answer passes on where you opened it*), going

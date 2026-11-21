@@ -292,6 +292,12 @@ enum PageEntryKind {
   /// reviewer's, read-only to you, resolved once a later round's findings
   /// come or the unit passes.
   finding,
+
+  /// Your edit of a note or a write of yours while it waits to be sent
+  /// (S136): its words in place of the ones it had, which its agent gets as
+  /// edited. A view's thread keeps the note or write as edited, not the
+  /// edit ([AgentPageView.gained]).
+  edit,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -311,6 +317,7 @@ class PageEntry {
     this.opened = const [],
     this.upTo,
     this.deletes,
+    this.edits,
     this.byYou = false,
     this.fromChat,
     this.toChat,
@@ -363,6 +370,9 @@ class PageEntry {
   /// A delete's: the note or write it deletes, as `n3`.
   final String? deletes;
 
+  /// An edit's: the note or write it edits, as `n3` (S136).
+  final String? edits;
+
   /// A resolve's: whether you made it, from its card's head (L117), which
   /// closes every word of yours in its thread; else its agent's
   /// `ruddr note resolve`.
@@ -385,6 +395,30 @@ class PageEntry {
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
 
+  /// It with [words] as its words, as an edit leaves a note or a write
+  /// (S136).
+  PageEntry withWords(String? words) => PageEntry(
+    kind: kind,
+    at: at,
+    id: id,
+    note: note,
+    words: words,
+    version: version,
+    path: path,
+    text: text,
+    address: address,
+    answers: answers,
+    opened: opened,
+    upTo: upTo,
+    deletes: deletes,
+    edits: edits,
+    byYou: byYou,
+    fromChat: fromChat,
+    toChat: toChat,
+    by: by,
+    round: round,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is PageEntry &&
@@ -401,6 +435,7 @@ class PageEntry {
       listEquals(other.opened, opened) &&
       other.upTo == upTo &&
       other.deletes == deletes &&
+      other.edits == edits &&
       other.byYou == byYou &&
       other.fromChat == fromChat &&
       other.toChat == toChat &&
@@ -422,6 +457,7 @@ class PageEntry {
     Object.hashAll(opened),
     upTo,
     deletes,
+    edits,
     byYou,
     fromChat,
     toChat,
@@ -473,7 +509,9 @@ class AgentPageView {
   /// reply marks its note as one with a reply you haven't read, and a read
   /// of yours that reaches the note's latest reply clears the mark. Your
   /// delete takes the note or write it deletes out of the thread, a note's
-  /// writes with it, and is kept no more than a send is (S81).
+  /// writes with it, and is kept no more than a send is (S81). Your edit
+  /// puts its words in the note's or the write's place, and isn't kept
+  /// either (S136).
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
     var thread = [...this.thread];
@@ -493,7 +531,14 @@ class AgentPageView {
               each,
         ];
         unread.remove(deletes);
-      case PageEntry(kind: PageEntryKind.delete || PageEntryKind.send):
+      case PageEntry(kind: PageEntryKind.edit, :final edits?):
+        thread = [
+          for (final each in thread)
+            each.id == edits && each.yours ? each.withWords(entry.words) : each,
+        ];
+      case PageEntry(
+        kind: PageEntryKind.delete || PageEntryKind.send || PageEntryKind.edit,
+      ):
         break;
       default:
         thread.add(entry);
@@ -716,11 +761,12 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
-      // A view's thread keeps neither ([AgentPageView.gained]), and a
-      // drop, a coming back, a move or a review's commit is the page's, no
-      // note's.
+      // A view's thread keeps none of these ([AgentPageView.gained]), and
+      // a drop, a coming back, a move or a review's commit is the page's,
+      // no note's.
       case PageEntryKind.delete ||
           PageEntryKind.send ||
+          PageEntryKind.edit ||
           PageEntryKind.drop ||
           PageEntryKind.back ||
           PageEntryKind.move ||
