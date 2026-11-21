@@ -663,7 +663,7 @@ class StripRow extends HookConsumerWidget {
     );
     final step = switch (member) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-        stopReason(stop, kind),
+        stopReason(stop, kind, interruption: member.interruption),
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
       // What waits on you: its unit, and its item's question.

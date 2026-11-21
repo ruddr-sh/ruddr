@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
+import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
 import '../shell/pause_all.dart';
@@ -29,7 +30,8 @@ import '../widgets/whole_pixels.dart';
 /// leaves Home's foot*; L129): the foot keeps the machine's line alone. While
 /// Pause all pauses, holds or resumes, what the bar says of it takes a line
 /// of its own over them, opening and folding there (the owner's answer on
-/// A86, 1).
+/// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
+/// them opening Pause all's panel at them.
 class MachineFoot extends ConsumerWidget {
   const MachineFoot({super.key});
 
@@ -212,14 +214,37 @@ class _PauseAllFoot extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final all = ref.watch(pauseAllProvider);
+    final interrupted = ref.watch(interruptedProvider);
     final pausedAt = all.pausedAt;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => all.step == PauseAllStep.paused && pausedAt != null
           ? stampLabelChanges(pausedAt, now)
+          : interrupted.isNotEmpty
+          ? nextMidnight(now)
           : null,
     );
     final words = pauseAllWords(all, now);
+    // How many agents are interrupted, and the next try, on a line of its
+    // own, a tap on which opens Pause all's panel at them (S146).
+    final interruptedLine = switch (interruptedWords(interrupted, now)) {
+      final words? => TouchTarget(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: pulls.interrupted,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 8),
+            child: Text(
+              words,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+            ),
+          ),
+        ),
+      ),
+      null => null,
+    };
     final Widget? line = switch (words) {
       final words? => Padding(
         padding: const EdgeInsets.only(left: 2, bottom: 8),
@@ -245,6 +270,7 @@ class _PauseAllFoot extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Fold(fades: true, child: interruptedLine),
         Fold(
           fades: true,
           child: switch (line) {

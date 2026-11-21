@@ -680,7 +680,7 @@ class TreeRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     final step = switch (chat) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-        stopReason(stop, kind),
+        stopReason(stop, kind, interruption: chat.interruption),
         style: muted,
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now), style: muted),

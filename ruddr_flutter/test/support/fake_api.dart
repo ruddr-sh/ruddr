@@ -191,6 +191,16 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<void> resumeInterrupted(int chatId) async =>
+      calls.add(['resumeInterrupted', chatId]);
+
+  @override
+  Future<List<int>> resumeAllInterrupted() async {
+    calls.add(['resumeAllInterrupted']);
+    return const [];
+  }
+
+  @override
   Future<void> interrupt(String agentId) async =>
       calls.add(['interrupt', agentId]);
 

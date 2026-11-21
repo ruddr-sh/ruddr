@@ -222,6 +222,13 @@ class ThreadView extends HookConsumerWidget {
         chat.underway != null && chat.state != AgentState.stopped;
     final underway = useRef(underwayOf(chat));
     if (atEnd()) underway.value = underwayOf(chat);
+    // So does its turn that ended short, while Ruddr resumes it, saying why
+    // and when it tries again (S146; agents.md, *Auto resume*); past its 6
+    // hours its stop's card says it instead.
+    bool interruptedOf(Chat chat) =>
+        chat.interrupted?.waitsForYou == false && chat.state == AgentState.idle;
+    final interrupted = useRef(interruptedOf(chat));
+    if (atEnd()) interrupted.value = interruptedOf(chat);
     // What the oldest page holds is drawn at once as the page says its turns
     // stand (A64); from a server that doesn't say, a turn whose start is on
     // a page not read yet waits for it, undrawn, while the thread reads on
@@ -234,6 +241,7 @@ class ThreadView extends HookConsumerWidget {
       working: working.value && !farHere,
       background: background.value && !farHere,
       underway: underway.value && !farHere,
+      interrupted: interrupted.value && !farHere,
       fromStart: thread.atStart,
       waitsForStart: thread.waitsForStart,
       lead: thread.lead,

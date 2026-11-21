@@ -14,6 +14,7 @@ import 'chat_avatar.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
 import 'info_run.dart';
+import 'interrupted.dart';
 import 'message_text.dart';
 import 'time.dart';
 
@@ -86,17 +87,25 @@ class LiveLine extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final underway = chat.underway;
+    // Its turn that ended short, while Ruddr resumes it and its agent
+    // rests (S146): why, and when it tries again, untimed.
+    final interruption = underway == null && chat.state == AgentState.idle
+        ? chat.interrupted
+        : null;
     final thinking = underway == null && this.thinking;
     final command = thinking || underway != null ? null : this.command;
     final call = command == null ? null : this.call;
     final since = switch (underway) {
+      _ when interruption != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
       _ when command != null => commandSince,
       _ => chat.since,
     };
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => since == null ? null : elapsedLabelChanges(since, now),
+      (now) => since == null
+          ? interruptionWordsChange(interruption, now)
+          : elapsedLabelChanges(since, now),
     );
     // Its Stop, while the agent works on a turn: not while a pause or a
     // compaction is underway, nor for a command left in the background once
@@ -147,6 +156,9 @@ class LiveLine extends HookConsumerWidget {
           // file's folder giving way first.
           Expanded(
             child: switch ((underway, thinking, call, command)) {
+              _ when interruption != null => words(
+                interruptionWords(interruption, chat.kind, now),
+              ),
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),
               ),

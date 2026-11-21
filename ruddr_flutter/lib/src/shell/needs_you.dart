@@ -532,10 +532,7 @@ class NeedRow extends HookConsumerWidget {
         chat.name,
         need.notBlocking ? goesOnWords(need) : needsWords(need),
       ),
-      (null, _) => (
-        stopReason(chat.stop ?? AgentStop.error, chat.kind),
-        'Stopped · $listed',
-      ),
+      (null, _) => (stopReasonOf(chat), 'Stopped · $listed'),
       (Approval(kind: ApprovalKind.dialog, :final summary), _) => (
         summary,
         "Allow?, at Claude's dialog · $listed",

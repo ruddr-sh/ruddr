@@ -213,6 +213,82 @@ enum AgentStop {
 
   /// Claude showed its own dialog after an Allow? went unanswered.
   ownDialog,
+
+  /// Ruddr tried to resume its interruption for 6 hours without getting
+  /// through ([Interruption.waitsForYouSince]; agents.md, *Auto resume*):
+  /// it waits for your Resume.
+  interrupted,
+}
+
+/// Why an agent's turn ended short, as the server read it from its
+/// transcript (S146; agents.md, *Auto resume*): each one Ruddr resumes on
+/// its own.
+enum InterruptionCause {
+  /// The agent couldn't reach its API, or lost it.
+  connection,
+
+  /// The provider at capacity.
+  capacity,
+
+  /// The account's own usage limit, until its reset.
+  usageLimit,
+
+  /// The login the API refused.
+  login,
+
+  /// One a newer server tells that this app doesn't know.
+  other,
+}
+
+/// An agent's turn that ended short and that Ruddr resumes (S146;
+/// agents.md, *Auto resume*), from its end until a later turn gets through:
+/// why, since when, how many tries went in, and when the next goes.
+@immutable
+class Interruption {
+  const Interruption({
+    required this.cause,
+    this.since,
+    this.attempt = 0,
+    this.nextTryAt,
+    this.resetsAt,
+    this.waitsForYouSince,
+  });
+
+  final InterruptionCause cause;
+
+  /// When the first end of this run of them was read.
+  final DateTime? since;
+
+  /// How many resumes Ruddr typed in since [since]: 0 before the first.
+  final int attempt;
+
+  /// When Ruddr tries next; null while it waits for your login, or for
+  /// you.
+  final DateTime? nextTryAt;
+
+  /// A usage limit's reset; null for the other causes, or none known.
+  final DateTime? resetsAt;
+
+  /// When it came to wait for you: 6 hours of tries without getting
+  /// through. Null before.
+  final DateTime? waitsForYouSince;
+
+  /// Whether it waits for your Resume, past its 6 hours.
+  bool get waitsForYou => waitsForYouSince != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Interruption &&
+      other.cause == cause &&
+      other.since == since &&
+      other.attempt == attempt &&
+      other.nextTryAt == nextTryAt &&
+      other.resetsAt == resetsAt &&
+      other.waitsForYouSince == waitsForYouSince;
+
+  @override
+  int get hashCode =>
+      Object.hash(cause, since, attempt, nextTryAt, resetsAt, waitsForYouSince);
 }
 
 /// What you're writing in a chat, as the server keeps it for every device
@@ -365,6 +441,7 @@ class Chat {
     this.archivedAt,
     this.comingIn,
     this.hasArtifacts = false,
+    this.interruption,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -592,6 +669,16 @@ class Chat {
   /// read it, and from a server before it.
   final bool hasArtifacts;
 
+  /// Its agent's turn that ended short, which Ruddr resumes (S146), as its
+  /// row tells it; null for none.
+  final Interruption? interruption;
+
+  /// Its [interruption] as the chat shows it: none while its agent is
+  /// paused, pausing or held by Pause all, or its chat archived, which
+  /// calls every resume off.
+  Interruption? get interrupted =>
+      paused || pausing || inPauseAll || archived ? null : interruption;
+
   /// Whether it is archived.
   bool get archived => archivedAt != null;
 
@@ -711,6 +798,7 @@ class Chat {
     Object? comingIn = _same,
     List<Member>? members,
     bool? hasArtifacts,
+    Object? interruption = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -776,6 +864,9 @@ class Chat {
         ? this.comingIn
         : comingIn as ComingIn?,
     hasArtifacts: hasArtifacts ?? this.hasArtifacts,
+    interruption: identical(interruption, _same)
+        ? this.interruption
+        : interruption as Interruption?,
   );
 
   /// This chat with its agent at work again, as after you answered what

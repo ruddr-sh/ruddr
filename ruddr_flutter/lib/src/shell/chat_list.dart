@@ -23,6 +23,7 @@ import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
+import 'interrupted.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'new_chat.dart';
@@ -115,9 +116,10 @@ class ChatList extends ConsumerWidget {
 /// What a chat's row says under its name, on one line in [style]: how its
 /// session is coming, while it comes in (S100), from [from], where it was
 /// found, and after [coordinator], the chat it waits for, else why its
-/// agent stopped, while it is stopped, else which thread has news for you
-/// until you read it (threads.md, *The list's dot*; the coordinator's p5)
-/// while that news is newer than its latest message (L187), else its
+/// agent stopped, while it is stopped, else why its turn ended short and
+/// when Ruddr tries again, while it resumes it (S146), else which thread
+/// has news for you until you read it (threads.md, *The list's dot*; the
+/// coordinator's p5) while that news is newer than its latest message (L187), else its
 /// latest message, as its bubble reads it (A69), each chat
 /// [chats] lists written by its number `@name` (L181), and before its
 /// first, where it came in from, once in (page 17's Bringing in).
@@ -135,11 +137,16 @@ Widget latestOf(
     style: style,
   ),
   Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-    '${stopReason(stop, kind)}.',
+    '${stopReason(stop, kind, interruption: chat.interruption)}.',
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
   ),
+  // Its turn that ended short, while Ruddr resumes it (S146): why, and when
+  // it tries again, as its working line says it.
+  Chat(state: AgentState.idle, interrupted: final interruption?, :final kind)
+      when !interruption.waitsForYou =>
+    InterruptionText(interruption: interruption, kind: kind, style: style),
   Chat(:final newsThread?, :final memberName)
       when _threadIsNewest(newsThread, chat.latestWrittenAt) =>
     Text(

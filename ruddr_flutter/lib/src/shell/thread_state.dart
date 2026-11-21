@@ -2345,8 +2345,9 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
       :final screen,
       :final forward,
       :final went,
+      :final interruption,
     ) =>
-      (id, at, stop, screen, forward, went),
+      (id, at, stop, screen, forward, went, interruption),
     _ => piece.id,
   };
 
@@ -2376,6 +2377,7 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
                     stop: chat.stop ?? AgentStop.error,
                     screen: chat.attention,
                     forward: chat.stopForward,
+                    interruption: chat.interruption,
                   )
                 : Stopped(
                     id: item.id,
@@ -2384,6 +2386,7 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
                     screen: item.screen,
                     forward: item.forward,
                     went: true,
+                    interruption: item.interruption,
                   ),
           _ => item,
         },
@@ -2398,10 +2401,11 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
       next.add(
         Stopped(
           id: id,
-          at: chat.since ?? now,
+          at: chat.interruption?.waitsForYouSince ?? chat.since ?? now,
           stop: chat.stop ?? AgentStop.error,
           screen: chat.attention,
           forward: chat.stopForward,
+          interruption: chat.interruption,
         ),
       );
     }

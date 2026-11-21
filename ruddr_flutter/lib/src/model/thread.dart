@@ -493,6 +493,7 @@ final class Stopped extends ThreadItem {
     this.screen,
     this.forward,
     this.went = false,
+    this.interruption,
   });
 
   final AgentStop stop;
@@ -505,6 +506,10 @@ final class Stopped extends ThreadItem {
 
   /// Whether the agent runs again, whoever restarted it.
   final bool went;
+
+  /// The interruption Ruddr gave up on, for [AgentStop.interrupted] (S146),
+  /// which its card and its line word it by.
+  final Interruption? interruption;
 }
 
 /// A decision its agent opened in this chat, at its open time, from the
@@ -974,6 +979,9 @@ final class NowLine extends ThreadEntry {
 /// While a pause or a compaction of the agent is [underway], the line says
 /// that over all else (S50), working or not: it names no call and no
 /// thinking, and a call it runs joins its run as one that ended does.
+/// While its turn that ended short is [interrupted], and Ruddr resumes it
+/// (S146; agents.md, *Auto resume*), the line shows too, saying why and
+/// when it tries again.
 ///
 /// Only your words and the agent's replies to them are bubbles (quiet.md,
 /// *Whose turn it is*): in a turn you didn't start, its words are lines of
@@ -1028,6 +1036,7 @@ List<ThreadEntry> entriesOf(
   bool working = false,
   bool background = false,
   bool underway = false,
+  bool interrupted = false,
   bool fromStart = false,
   bool waitsForStart = false,
   PageLead? lead,
@@ -1163,7 +1172,7 @@ List<ThreadEntry> entriesOf(
       items.any((item) => item is ToolCall && !item.at.isBefore(commandSince));
   return [
     ...entries,
-    if (underway)
+    if (underway || (interrupted && !working))
       const NowLine()
     else if (working || background)
       NowLine(

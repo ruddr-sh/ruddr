@@ -46,12 +46,20 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
       blockKind != 'permission' || row.agentKind != wire.AgentKind.claude,
     _ => false,
   };
+  final interruption = interruptionOf(row.interruption);
   final stop = switch (row.stopped) {
     wire.AgentStop.exited => AgentStop.exited,
     wire.AgentStop.noStatus => AgentStop.noStatus,
     wire.AgentStop.ownDialog => AgentStop.ownDialog,
     wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
     null when dialog || blocked => AgentStop.ownDialog,
+    // Past its 6 hours, its interruption waits for your Resume, as a stop
+    // does (S146).
+    null
+        when (interruption?.waitsForYou ?? false) &&
+            row.pausedAt == null &&
+            row.archivedAt == null =>
+      AgentStop.interrupted,
     null => null,
   };
   return Chat(
@@ -164,6 +172,8 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     hasArtifacts: row.hasArtifacts ?? false,
     // Brought in, how its session is coming until its agent is in (S100).
     comingIn: comingInOf(row.comingIn),
+    // Its turn that ended short, which Ruddr resumes (S146).
+    interruption: interruption,
     // The thread its line names while its agent's message there is one
     // you haven't read (S94; threads.md, *The list's dot*).
     newsThread: switch (row.newsThread) {
@@ -172,6 +182,27 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
     },
   );
 }
+
+/// [interruption], a row's (S146; agents.md, *Auto resume*), as the window
+/// holds it: a cause this app doesn't know reads as [InterruptionCause.other].
+Interruption? interruptionOf(wire.Interruption? interruption) =>
+    switch (interruption) {
+      final interruption? => Interruption(
+        cause: switch (interruption.cause) {
+          wire.InterruptionCause.connection => InterruptionCause.connection,
+          wire.InterruptionCause.capacity => InterruptionCause.capacity,
+          wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
+          wire.InterruptionCause.login => InterruptionCause.login,
+          wire.InterruptionCause.unknown || null => InterruptionCause.other,
+        },
+        since: interruption.since,
+        attempt: interruption.attempt ?? 0,
+        nextTryAt: interruption.nextTryAt,
+        resetsAt: interruption.resetsAt,
+        waitsForYouSince: interruption.waitsForYouSince,
+      ),
+      null => null,
+    };
 
 /// [thread] as the window holds a chat's thread (S94): where it stands, as
 /// the server reads it from its row each time it sends it.

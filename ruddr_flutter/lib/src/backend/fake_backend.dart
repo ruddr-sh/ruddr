@@ -2394,6 +2394,73 @@ class FakeBackend implements Backend {
     return [for (final chat in held) chat.id];
   }
 
+  /// Each chat Resume tried now (S146), in order.
+  final resumedInterrupted = <ChatId>[];
+
+  /// How many times Resume all now was asked (S146).
+  var resumeAllsInterrupted = 0;
+
+  /// [chat]'s agent's turn ended short, as the server reads it (S146): its
+  /// row carries [interruption], and past its 6 hours
+  /// ([Interruption.waitsForYouSince]) its agent reads stopped, as the
+  /// server's row then does.
+  void endsShort(ChatId chat, Interruption interruption) => chats = [
+    for (final each in _chats)
+      each.id == chat
+          ? each.copyWith(
+              state: interruption.waitsForYou
+                  ? AgentState.stopped
+                  : AgentState.idle,
+              stop: interruption.waitsForYou ? AgentStop.interrupted : null,
+              running: false,
+              word: 'idle',
+              interruption: interruption,
+            )
+          : each,
+  ];
+
+  /// Resume (S146): the server tries [chat]'s agent at once here, its 6
+  /// hours counted again, its next try a minute on, as one that failed
+  /// again would read.
+  @override
+  Future<void> resumeInterrupted(ChatId chat) async {
+    resumedInterrupted.add(chat);
+    _tryAgain(chat);
+  }
+
+  /// Resume all now (S146): every interrupted chat tried at once, in the
+  /// list's order.
+  @override
+  Future<List<ChatId>> resumeAllInterrupted() async {
+    resumeAllsInterrupted++;
+    final tried = [
+      for (final chat in _chats)
+        if (chat.interruption != null) chat.id,
+    ];
+    tried.forEach(_tryAgain);
+    return tried;
+  }
+
+  void _tryAgain(ChatId chat) {
+    final now = _clock.now();
+    chats = [
+      for (final each in _chats)
+        if (each.interruption case final interruption? when each.id == chat)
+          each.copyWith(
+            state: AgentState.idle,
+            interruption: Interruption(
+              cause: interruption.cause,
+              since: now,
+              attempt: interruption.attempt + 1,
+              nextTryAt: now.add(const Duration(minutes: 1)),
+              resetsAt: interruption.resetsAt,
+            ),
+          )
+        else
+          each,
+    ];
+  }
+
   /// Takes [message] back from [chat]'s thread, as the server deletes it.
   @override
   Future<void> cancel(ChatId chat, String message) async {

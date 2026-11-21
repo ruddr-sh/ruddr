@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -14,6 +16,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'info_run.dart';
+import 'interrupted.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -21,13 +24,30 @@ import 'thread_state.dart';
 import 'time.dart';
 
 /// Why [kind]'s agent stopped, as its card, its chat's row and Needs you
-/// say it (the shell page, failed).
-String stopReason(AgentStop stop, AgentKind kind) => switch (stop) {
+/// say it (the shell page, failed); an interruption Ruddr gave up on after
+/// its 6 hours, in its [interruption]'s words (S146; [waitsForYouWords]).
+String stopReason(
+  AgentStop stop,
+  AgentKind kind, {
+  Interruption? interruption,
+}) => switch (stop) {
   AgentStop.ownDialog => "Blocked at ${kind.label}'s own dialog",
   AgentStop.error => 'Stopped on an error',
   AgentStop.exited => 'Its program exited',
   AgentStop.noStatus => 'No status 20 s after launch',
+  AgentStop.interrupted => switch (interruption) {
+    final interruption? => waitsForYouWords(interruption, kind),
+    null => 'Interrupted for 6 hours',
+  },
 };
+
+/// Why [chat]'s agent stopped, as [stopReason] says it, with its
+/// interruption.
+String stopReasonOf(Chat chat) => stopReason(
+  chat.stop ?? AgentStop.error,
+  chat.kind,
+  interruption: chat.interruption,
+);
 
 /// An option of a dialog on an agent's screen: its number, after the
 /// cursor (❯) when it is on it.
@@ -146,18 +166,24 @@ class AttentionPiece extends StatelessWidget {
         :final forward,
         :final went,
         :final at,
+        :final interruption,
       ) =>
         _CardOrLine(
           card: went
               ? null
               : _ScreenCard(
-                  title: stopReason(stop, chat.kind),
+                  title: stopReason(
+                    stop,
+                    chat.kind,
+                    interruption: interruption,
+                  ),
                   screen: switch (screen) {
                     final screen? => tailOf(screen),
                     null => null,
                   },
                   chat: chat,
                   forward: forward,
+                  resumes: stop == AgentStop.interrupted,
                   at: at,
                   now: now,
                 ),
@@ -165,7 +191,7 @@ class AttentionPiece extends StatelessWidget {
               ? InfoLineRow(
                   glyph: Glyphs.alert,
                   warn: true,
-                  what: stopReason(stop, chat.kind),
+                  what: stopReason(stop, chat.kind, interruption: interruption),
                   when: stampLabel(at, now),
                 )
               : null,
@@ -336,6 +362,7 @@ class _ScreenCard extends StatelessWidget {
     required this.now,
     this.approval,
     this.forward,
+    this.resumes = false,
   });
 
   final String title;
@@ -347,6 +374,9 @@ class _ScreenCard extends StatelessWidget {
 
   /// Why a member's dialog or stop reaches you, once it does.
   final String? forward;
+
+  /// Whether it offers Resume: an interruption Ruddr gave up on (S146).
+  final bool resumes;
 
   final DateTime at;
   final DateTime now;
@@ -441,6 +471,7 @@ class _ScreenCard extends StatelessWidget {
                 at: at,
                 now: now,
                 screen: true,
+                resumes: resumes,
               ),
             ],
           ),
@@ -461,6 +492,7 @@ class _CardFoot extends ConsumerWidget {
     required this.at,
     required this.now,
     this.forward,
+    this.resumes = false,
     this.screen = false,
   });
 
@@ -471,6 +503,9 @@ class _CardFoot extends ConsumerWidget {
 
   /// Why a member's reaches you, once its coordinator forwarded it.
   final String? forward;
+
+  /// Whether it offers Resume: an interruption Ruddr gave up on (S146).
+  final bool resumes;
 
   /// Whether it offers Open screen.
   final bool screen;
@@ -534,6 +569,28 @@ class _CardFoot extends ConsumerWidget {
               onPressed: answerable
                   ? () => answer(approval, allow: false)
                   : null,
+            ),
+            const SizedBox(width: 8),
+          ],
+          // Resume tries its agent again now, its 6 hours counted again
+          // (S146; agents.md, *Auto resume*).
+          if (resumes) ...[
+            Button(
+              label: 'Resume',
+              look: ButtonLook.primary,
+              small: true,
+              onPressed: () => unawaited(
+                ref
+                    .read(backendProvider)
+                    .resumeInterrupted(chat.id)
+                    .catchError(
+                      (Object error, StackTrace stack) => _report(
+                        error,
+                        stack,
+                        'while resuming an interrupted agent',
+                      ),
+                    ),
+              ),
             ),
             const SizedBox(width: 8),
           ],
@@ -630,3 +687,14 @@ class _Forward extends ConsumerWidget {
     );
   }
 }
+
+/// Reports [error], met [doing], as the app reports a call that failed.
+void _report(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );

@@ -276,6 +276,16 @@ abstract interface class Backend {
   /// resumes go on.
   Future<List<ChatId>> resumeAll();
 
+  /// Resume (S146; agents.md, *Auto resume*): tries [chat]'s interrupted
+  /// agent now, "Continue where you stopped.", one past its 6 hours too,
+  /// whose hours count again from now. Answered once its row says when.
+  Future<void> resumeInterrupted(ChatId chat);
+
+  /// Resume all now (S146; agents.md, *One place for all of them*): tries
+  /// every interrupted agent now, those of one cause a minute apart.
+  /// Answers their chats, in the order they're tried.
+  Future<List<ChatId>> resumeAllInterrupted();
+
   /// Takes back [message], a message of [chat]'s the server keeps until an
   /// agent is up (SPEC §21), before it goes in.
   Future<void> cancel(ChatId chat, String message);

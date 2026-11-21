@@ -15,6 +15,7 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_panel.dart';
+import 'interrupted.dart';
 import 'machine_state.dart';
 import 'pause_all.dart';
 import 'quick_note.dart';
@@ -340,7 +341,9 @@ class _Item extends HookWidget {
 /// pausing and paused states' `.sb-it`): Pause all, held for a second to
 /// pull it; while it pauses, how many have stopped, a click on which shows
 /// its sheet again; once paused, when and what it paused, and Resume all,
-/// held as long; while it resumes, how many are back ([pauseAllWords]).
+/// held as long; while it resumes, how many are back ([pauseAllWords]);
+/// and before them, while any agent is interrupted, how many, and the next
+/// try, which opens its panel at them ([interruptedWords]).
 class _PauseAllEnd extends HookConsumerWidget {
   const _PauseAllEnd({required this.pulls});
 
@@ -350,14 +353,18 @@ class _PauseAllEnd extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final all = ref.watch(pauseAllProvider);
+    final interrupted = ref.watch(interruptedProvider);
     final pausedAt = all.pausedAt;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => all.step == PauseAllStep.paused && pausedAt != null
           ? stampLabelChanges(pausedAt, now)
+          : interrupted.isNotEmpty
+          ? nextMidnight(now)
           : null,
     );
     final words = pauseAllWords(all, now);
+    final interruptedLine = interruptedWords(interrupted, now);
     final style = TextStyle(
       fontSize: FontSizes.s,
       height: 1,
@@ -367,6 +374,15 @@ class _PauseAllEnd extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
+        // How many agents are interrupted, and Ruddr's next try, which
+        // opens Pause all's panel at them (S146; agents.md, *One place for
+        // all of them*).
+        if (interruptedLine != null)
+          _Item(
+            tip: 'Show the agents interrupted',
+            onTap: pulls.interrupted,
+            children: [Text(interruptedLine, style: style)],
+          ),
         if (words != null)
           switch (all.step) {
             PauseAllStep.pausing => _Item(

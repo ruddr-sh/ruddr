@@ -801,6 +801,16 @@ final class ServerBackend implements Backend {
     for (final chat in await _api.resumeAll()) ChatId(chat),
   ];
 
+  /// Answered once its row says when: the rows say the rest (S146).
+  @override
+  Future<void> resumeInterrupted(ChatId chat) =>
+      _api.resumeInterrupted(chat.value);
+
+  @override
+  Future<List<ChatId>> resumeAllInterrupted() async => [
+    for (final chat in await _api.resumeAllInterrupted()) ChatId(chat),
+  ];
+
   @override
   Future<void> cancel(ChatId chat, String message) =>
       _api.cancel(chat.value, message);

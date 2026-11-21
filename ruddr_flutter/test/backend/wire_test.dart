@@ -365,6 +365,70 @@ void main() {
     expect((chat.state, chat.stop), (AgentState.stopped, AgentStop.error));
   });
 
+  test("Given a row whose agent's turn ended short on capacity, its 2nd try "
+      'due at 14:36, '
+      'when the app maps it, '
+      'then its chat carries the interruption, its agent at rest.', () {
+    final chat = chatOf(
+      retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+        interruption: wire.Interruption(
+          cause: wire.InterruptionCause.capacity,
+          since: DateTime(2026, 11, 6, 14, 30),
+          attempt: 1,
+          nextTryAt: DateTime(2026, 11, 6, 14, 36),
+        ),
+      ),
+    );
+
+    expect(
+      (chat.state, chat.interruption),
+      (
+        AgentState.idle,
+        Interruption(
+          cause: InterruptionCause.capacity,
+          since: DateTime(2026, 11, 6, 14, 30),
+          attempt: 1,
+          nextTryAt: DateTime(2026, 11, 6, 14, 36),
+        ),
+      ),
+    );
+  });
+
+  test(
+    "Given a row whose agent's interruption waits for you, past its 6 hours, "
+    'when the app maps it, '
+    'then its agent stopped, interrupted.',
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.connection,
+            since: DateTime(2026, 11, 6, 8, 30),
+            waitsForYouSince: DateTime(2026, 11, 6, 14, 30),
+          ),
+        ),
+      );
+
+      expect(
+        (chat.state, chat.stop),
+        (AgentState.stopped, AgentStop.interrupted),
+      );
+    },
+  );
+
+  test("Given a row whose agent's interruption is of a cause the app doesn't "
+      'know, '
+      'when the app maps it, '
+      'then it reads as another cause.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        interruption: wire.Interruption(cause: wire.InterruptionCause.unknown),
+      ),
+    );
+
+    expect(chat.interruption?.cause, InterruptionCause.other);
+  });
+
   test('Given a row whose agent is done, with a screen from before, '
       'when the app maps it, '
       'then its agent rests, and no screen needs you.', () {
