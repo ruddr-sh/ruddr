@@ -388,7 +388,7 @@ trap 'exit 143' TERM
 printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tcpu_cap\tdisk_mb\tdisk_room_mb\n' > "$mem_log"
 cap=()
 if systemd-run --user --scope --quiet true 2>/dev/null; then
-  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%")
+  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p CPUWeight=20)
   echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
 else
   echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
