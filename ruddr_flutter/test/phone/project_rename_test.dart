@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/project.dart' show ProjectRenaming;
+import 'package:ruddr_flutter/src/model/project.dart'
+    show FolderWork, FolderWorkKind, ProjectRenaming;
 import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/project_rename.dart';
@@ -177,6 +180,83 @@ void main() {
                 )
                 .right,
         isTrue,
+      );
+    },
+  );
+
+  group(
+    "Given pebble_sync's Overview on the phone, the server slow to rename it,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> moved;
+
+      setUp(() => backend = ProjectOfYourOwn.backend());
+
+      testWidgets(
+        'when its name under Overview is renamed sync_engine and the sheet\'s Rename tapped, '
+        'then its screen says Renaming….',
+        (tester) async {
+          moved = Completer();
+          backend.renamesWait.add(moved.future);
+          await showAgentsPageOnPhone(tester, backend);
+          await showProject(tester, Projects.pebbleSync.id);
+          await settle(tester);
+          await renameUnderOverview(tester, 'sync_engine');
+
+          await clickInSheet(tester, 'Rename');
+          await deliver(tester);
+
+          expect(
+            find
+                .descendant(
+                  of: find.byType(ProjectScreen),
+                  matching: find.text('Renaming…'),
+                )
+                .evaluate()
+                .length,
+            1,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given pebble_sync's Overview on the phone, the server's rename of it waiting for S148's review,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> reviewed;
+
+      setUp(() => backend = ProjectOfYourOwn.backend());
+
+      testWidgets(
+        'when its name under Overview is renamed sync_engine and the sheet\'s Rename tapped, '
+        "then its screen says Renaming once S148's review ends.",
+        (tester) async {
+          reviewed = Completer();
+          backend.renamesWaitForWork.add((
+            const FolderWork(FolderWorkKind.review, ['S148']),
+            reviewed.future,
+          ));
+          await showAgentsPageOnPhone(tester, backend);
+          await showProject(tester, Projects.pebbleSync.id);
+          await settle(tester);
+          await renameUnderOverview(tester, 'sync_engine');
+
+          await clickInSheet(tester, 'Rename');
+          await deliver(tester);
+
+          expect(
+            find
+                .descendant(
+                  of: find.byType(ProjectScreen),
+                  matching: find.text("Renaming once S148's review ends"),
+                )
+                .evaluate()
+                .length,
+            1,
+          );
+        },
       );
     },
   );

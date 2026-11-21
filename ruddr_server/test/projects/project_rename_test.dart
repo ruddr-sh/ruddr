@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart' show FakeHcError;
@@ -1126,7 +1127,13 @@ void main() {
           });
           final worktree = '${world.folder}/.fidelity/s1-wt';
           await Directory(worktree).create(recursive: true);
-          unawaited(world.work.run(worktree, () => land.future));
+          unawaited(
+            world.work.run(
+              worktree,
+              ReviewWorktrees.landOf(const ['S1']),
+              () => land.future,
+            ),
+          );
         });
 
         group(

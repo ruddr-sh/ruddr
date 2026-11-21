@@ -5,5 +5,8 @@ fields:
   ### The name it takes, its folder's too.
   name: String
   ### Whether it waits for a land or a review running in the project to
-  ### end, before anything else.
+  ### end, before anything else; kept for the builds before waitsFor.
   waiting: bool
+  ### The work it waits for while it does (L199): the one running longest
+  ### in its folders, the next once that one ends.
+  waitsFor: FolderWorkView?

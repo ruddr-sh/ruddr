@@ -1,0 +1,8 @@
+### The server's work in a project's folder, as a rename that waits for it
+### names it (L199): a land and its units, or a unit's review.
+class: FolderWorkView
+fields:
+  kind: FolderWorkKind
+  ### Its units' ids, as A126, in the order the land or review names them;
+  ### none for a review of a PR or a branch.
+  units: List<String>

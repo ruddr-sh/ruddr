@@ -295,6 +295,15 @@ Project projectOfView(wire.ProjectView view) => Project(
     final renaming? => ProjectRenaming(
       name: renaming.name,
       waiting: renaming.waiting,
+      // What it waits for (L199): none from a server before it, or for a
+      // kind this build doesn't know.
+      waitsFor: switch (renaming.waitsFor) {
+        wire.FolderWorkView(kind: wire.FolderWorkKind.land, :final units) =>
+          FolderWork(FolderWorkKind.land, units),
+        wire.FolderWorkView(kind: wire.FolderWorkKind.review, :final units) =>
+          FolderWork(FolderWorkKind.review, units),
+        _ => null,
+      },
     ),
     null => null,
   },

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -54,7 +55,13 @@ void main() {
             addTearDown(() {
               if (!land.isCompleted) land.complete();
             });
-            unawaited(world.work.run(world.folder, () => land.future));
+            unawaited(
+              world.work.run(
+                world.folder,
+                ReviewWorktrees.landOf(const ['S1']),
+                () => land.future,
+              ),
+            );
           });
 
           group(
@@ -138,7 +145,13 @@ void main() {
             addTearDown(() {
               if (!land.isCompleted) land.complete();
             });
-            unawaited(world.work.run(world.folder, () => land.future));
+            unawaited(
+              world.work.run(
+                world.folder,
+                ReviewWorktrees.landOf(const ['S1']),
+                () => land.future,
+              ),
+            );
           });
 
           group(
@@ -284,7 +297,13 @@ void main() {
             addTearDown(() {
               if (!land.isCompleted) land.complete();
             });
-            unawaited(world.work.run(light, () => land.future));
+            unawaited(
+              world.work.run(
+                light,
+                ReviewWorktrees.landOf(const ['S1']),
+                () => land.future,
+              ),
+            );
           });
 
           group(

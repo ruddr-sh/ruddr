@@ -330,9 +330,11 @@ class RenameSheet extends ConsumerWidget {
 
 /// Renaming…, muted, in [style], where a project's rename shows while it
 /// runs (agents.md, *Rename*): its row at the rail's foot, its chats' heads
-/// and its Overview's head. Once it has shown [onItsWayAfter], a face in
-/// the project's colour works at the words' end, as New project's does
-/// while its folders are on their way, fading in.
+/// and its Overview's head; while it waits for the server's work in its
+/// folder, what it waits for instead ([renamingWords], L199). Once it has
+/// shown [onItsWayAfter], a face in the project's colour works at the
+/// words' end, as New project's does while its folders are on their way,
+/// fading in.
 class RenamingWords extends HookConsumerWidget {
   const RenamingWords({super.key, required this.project, required this.style});
 
@@ -354,6 +356,15 @@ class RenamingWords extends HookConsumerWidget {
             ?.palette,
       ),
     );
+    final waitsFor = ref.watch(
+      projectsProvider.select(
+        (projects) => projects.value
+            ?.where((each) => each.id == project)
+            .firstOrNull
+            ?.renaming
+            ?.waitsFor,
+      ),
+    );
     final size = (style.fontSize ?? FontSizes.s) + 4;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -361,7 +372,7 @@ class RenamingWords extends HookConsumerWidget {
       children: [
         Flexible(
           child: Text(
-            'Renaming…',
+            renamingWords(waitsFor),
             maxLines: 1,
             softWrap: false,
             overflow: TextOverflow.ellipsis,
@@ -381,6 +392,27 @@ class RenamingWords extends HookConsumerWidget {
       ],
     );
   }
+}
+
+/// What a rename says while it runs: what it waits for, as "Renaming once
+/// A126's land ends", "Renaming once A126 and L190's land ends" or
+/// "Renaming once S148's review ends" (L199); Renaming… while it waits for
+/// nothing, or before the server says.
+String renamingWords(FolderWork? waitsFor) {
+  if (waitsFor == null) return 'Renaming…';
+  final kind = switch (waitsFor.kind) {
+    FolderWorkKind.land => 'land',
+    FolderWorkKind.review => 'review',
+  };
+  final units = waitsFor.units;
+  final whose = switch (units.length) {
+    0 => 'a $kind',
+    1 => "${units.single}'s $kind",
+    _ =>
+      "${units.sublist(0, units.length - 1).join(', ')} and "
+          "${units.last}'s $kind",
+  };
+  return 'Renaming once $whose ends';
 }
 
 /// A chat's project by its name, in [style], as the chat's head shows it,

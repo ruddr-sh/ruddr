@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
 
 /// What git said when a unit's patches didn't apply, or its worktree
@@ -56,12 +57,14 @@ final class ReviewWorktrees {
 
   /// Null when [patches] apply in order on [cwd]'s HEAD, or on the commit
   /// [at], else git's words, tried on a scratch index: nothing in [cwd]
-  /// changes.
+  /// changes. It's counted as [what]: a unit's done, its review's, or a
+  /// land's.
   Future<String?> check(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
-  }) => _locked(cwd, () async {
+    required FolderWorkView what,
+  }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
       final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
@@ -91,7 +94,7 @@ final class ReviewWorktrees {
     String cwd,
     String unit,
     List<String> patches,
-  ) => _locked(cwd, () async {
+  ) => _locked(cwd, reviewOf([unit]), () async {
     final head = await headOf(cwd);
     final path = await _prepare(
       cwd,
@@ -102,26 +105,28 @@ final class ReviewWorktrees {
     return (path: path, head: head);
   });
 
-  /// The worktree land [name] checks and commits in (S80), as
-  /// `<repository>/.ruddr/land-<name>`, made or reset detached at [at],
+  /// The worktree the land of [units] checks and commits in (S80), as
+  /// `<repository>/.ruddr/land-<units>`, made or reset detached at [at],
   /// with [patches] applied in order to its files and its index, so a
   /// commit there takes them alone. Returns its path.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<String> prepareLand(
     String cwd,
-    String name,
+    List<String> units,
     String at,
     List<String> patches,
   ) => _locked(
     cwd,
-    () => _prepare(cwd, 'land-${name.toLowerCase()}', at, patches, index: true),
+    landOf(units),
+    () => _prepare(cwd, _landTree(units), at, patches, index: true),
   );
 
   /// The worktree a PR's review reads its code in (S115), as
   /// `<repository>/.ruddr/<name>` in the server's clone [cwd], made or
   /// reset detached at [at], with [patches] applied in order to its files,
-  /// as a team's review's unit's is (S131). Returns its path.
+  /// as a team's review's unit's is (S131). Returns its path. It's counted
+  /// as [what]: a review, of its unit when it has one.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<String> prepareAt(
@@ -129,16 +134,33 @@ final class ReviewWorktrees {
     String name,
     String at, {
     List<String> patches = const [],
-  }) => _locked(cwd, () => _prepare(cwd, name, at, patches));
+    required FolderWorkView what,
+  }) => _locked(cwd, what, () => _prepare(cwd, name, at, patches));
 
   /// Removes the worktree [name] of [cwd]'s repository, as [prepareAt]
-  /// made it, if any (S131).
-  Future<void> removeAt(String cwd, String name) =>
-      _locked(cwd, () => _remove(cwd, name));
+  /// made it, if any (S131), counted as [what].
+  Future<void> removeAt(
+    String cwd,
+    String name, {
+    required FolderWorkView what,
+  }) => _locked(cwd, what, () => _remove(cwd, name));
 
-  /// Removes land [name]'s worktree of [cwd]'s repository, if any.
-  Future<void> removeLand(String cwd, String name) =>
-      _locked(cwd, () => _remove(cwd, 'land-${name.toLowerCase()}'));
+  /// Removes the worktree of the land of [units] in [cwd]'s repository, if
+  /// any.
+  Future<void> removeLand(String cwd, List<String> units) =>
+      _locked(cwd, landOf(units), () => _remove(cwd, _landTree(units)));
+
+  /// The name of the worktree the land of [units] runs in: `land-a126-l190`.
+  static String _landTree(List<String> units) =>
+      'land-${units.join('-').toLowerCase()}';
+
+  /// The work of a review of [units], as a rename names it (L199).
+  static FolderWorkView reviewOf(List<String> units) =>
+      FolderWorkView(kind: FolderWorkKind.review, units: units);
+
+  /// The work of the land of [units], as a rename names it (L199).
+  static FolderWorkView landOf(List<String> units) =>
+      FolderWorkView(kind: FolderWorkKind.land, units: units);
 
   /// The worktree [name] of [cwd]'s repository, made or reset detached at
   /// [at], with [patches] applied in order, to its index too with [index].
@@ -196,8 +218,11 @@ final class ReviewWorktrees {
   }
 
   /// Removes unit [unit]'s review worktree of [cwd]'s repository, if any.
-  Future<void> remove(String cwd, String unit) =>
-      _locked(cwd, () => _remove(cwd, 'review-${unit.toLowerCase()}'));
+  Future<void> remove(String cwd, String unit) => _locked(
+    cwd,
+    reviewOf([unit]),
+    () => _remove(cwd, 'review-${unit.toLowerCase()}'),
+  );
 
   Future<void> _remove(String cwd, String name) async {
     final String repository;
@@ -241,14 +266,17 @@ final class ReviewWorktrees {
     );
   }
 
-  /// [run], once git's work before it ended, counted in [cwd] from the
-  /// call on.
-  Future<T> _locked<T>(String cwd, Future<T> Function() run) =>
-      work.run(cwd, () {
-        final done = _last.then((_) => run());
-        _last = done.then<void>((_) {}, onError: (Object _) {});
-        return done;
-      });
+  /// [run], once git's work before it ended, counted in [cwd] as [what]
+  /// from the call on.
+  Future<T> _locked<T>(
+    String cwd,
+    FolderWorkView what,
+    Future<T> Function() run,
+  ) => work.run(cwd, what, () {
+    final done = _last.then((_) => run());
+    _last = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  });
 
   Future<ProcessResult> _git(
     String cwd,

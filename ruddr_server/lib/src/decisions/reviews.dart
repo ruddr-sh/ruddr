@@ -526,7 +526,12 @@ final class ReviewService {
     }
     final worktree = await _inClone(
       folder,
-      () => _worktrees.prepareAt(folder, 'review-$topic', head),
+      () => _worktrees.prepareAt(
+        folder,
+        'review-$topic',
+        head,
+        what: ReviewWorktrees.reviewOf(const []),
+      ),
     );
     return _openOn(
       caller,
@@ -1521,7 +1526,11 @@ final class ReviewService {
       );
       for (final unit in gone) {
         try {
-          await _worktrees.removeAt(row.folder, _unitTree(pageId, unit.unit));
+          await _worktrees.removeAt(
+            row.folder,
+            _unitTree(pageId, unit.unit),
+            what: ReviewWorktrees.reviewOf([unit.unit]),
+          );
         } on Object catch (error) {
           _decisions._log(
             'review $pageId: ${unit.unit}\'s worktree not removed: $error',
@@ -1552,6 +1561,7 @@ final class ReviewService {
         _unitTree(row.pageId, unit.name),
         at,
         patches: patches,
+        what: ReviewWorktrees.reviewOf([unit.name]),
       );
       final read = ReviewUnit(
         id: was?.id,
@@ -2191,7 +2201,12 @@ final class ReviewService {
       final page = _pages._rows[pageId]!;
       await _inClone(
         row.folder,
-        () => _worktrees.prepareAt(row.folder, 'review-${page.topic}', head),
+        () => _worktrees.prepareAt(
+          row.folder,
+          'review-${page.topic}',
+          head,
+          what: ReviewWorktrees.reviewOf(const []),
+        ),
       );
     }
     final moved = _rows[pageId] = await _updated(

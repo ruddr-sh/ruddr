@@ -2664,8 +2664,9 @@ class FakeBackend implements Backend {
   final projectRenames = <(ProjectId, String)>[];
 
   /// What each next rename waits for before anything moves, in order, its
-  /// project waiting meanwhile, as for a land or a review running in it.
-  final renamesWaitForWork = <Future<void>>[];
+  /// project waiting meanwhile, as for a land or a review running in it:
+  /// the work its view names (L199), until its future completes.
+  final renamesWaitForWork = <(FolderWork, Future<void>)>[];
 
   /// What each next rename waits for while it moves, in order, its project
   /// renaming meanwhile, as from a server with agents to pause.
@@ -2691,10 +2692,13 @@ class FakeBackend implements Backend {
     final to = '${from.substring(0, from.lastIndexOf('/'))}/$named';
     if (to == from) return now();
     if (renamesWaitForWork.isNotEmpty) {
+      final (work, ends) = renamesWaitForWork.removeAt(0);
       tell(
-        now().renamed(renaming: ProjectRenaming(name: named, waiting: true)),
+        now().renamed(
+          renaming: ProjectRenaming(name: named, waiting: true, waitsFor: work),
+        ),
       );
-      await renamesWaitForWork.removeAt(0);
+      await ends;
     }
     tell(now().renamed(renaming: ProjectRenaming(name: named)));
     try {

@@ -918,10 +918,12 @@ final class Units implements OwedLines, TeamUnits {
     } on ReviewWorktreeException {
       base = null;
     }
-    final words = await worktrees.check(place.folder, [
-      ..._patchesOf(chain),
-      patch,
-    ], at: base ?? 'HEAD');
+    final words = await worktrees.check(
+      place.folder,
+      [..._patchesOf(chain), patch],
+      at: base ?? 'HEAD',
+      what: ReviewWorktrees.reviewOf([named.name]),
+    );
     if (words != null) {
       throw _invalid(
         '${named.name}\'s patch doesn\'t apply on ${place.head}'
@@ -1217,7 +1219,15 @@ final class Units implements OwedLines, TeamUnits {
       }
       patches.add(patch);
     }
-    final words = await worktrees.check(cwd, patches, at: tip);
+    final landed = ReviewWorktrees.landOf([
+      for (final unit in units) unit.name,
+    ]);
+    final words = await worktrees.check(
+      cwd,
+      patches,
+      at: tip,
+      what: landed,
+    );
     if (words != null) {
       throw _invalid(
         '${_namesOf(units)} ${units.length > 1 ? 'don\'t' : 'doesn\'t'} '
@@ -1233,6 +1243,7 @@ final class Units implements OwedLines, TeamUnits {
     // project waits for (S129).
     final done = worktrees.work.run(
       cwd,
+      landed,
       () => _lands.then(
         (_) => _landRun(
           teamId,
@@ -1423,7 +1434,7 @@ final class Units implements OwedLines, TeamUnits {
           (throw LandException('$cwd has no branch ${land.branch} now'));
       final String worktree;
       try {
-        worktree = await worktrees.prepareLand(cwd, name, tip, patches);
+        worktree = await worktrees.prepareLand(cwd, names, tip, patches);
       } on ReviewWorktreeException catch (error) {
         throw LandException(
           '${units.length > 1 ? 'they don\'t' : 'it doesn\'t'} apply on '
@@ -1500,7 +1511,7 @@ final class Units implements OwedLines, TeamUnits {
       });
       final made = commit!;
       final short = made.substring(0, 7);
-      await worktrees.removeLand(cwd, name);
+      await worktrees.removeLand(cwd, names);
       await _deleteIfThere(log);
       if (unsynced case final words?) {
         // What it leaves you: what didn't run, then what to do.

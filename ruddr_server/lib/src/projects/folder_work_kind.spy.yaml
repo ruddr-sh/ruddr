@@ -1,0 +1,12 @@
+### What the server's work in a project's folder is (L199), which a rename
+### of the project waits for.
+enum: FolderWorkKind
+serialized: byName
+default: unknown
+values:
+  ### A land of units, from its call to its end, its check included.
+  - land
+  ### git's work on a unit's review: its done's check, or its review
+  ### worktree made or removed; or a PR's or a branch's review worktree.
+  - review
+  - unknown

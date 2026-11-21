@@ -69,6 +69,37 @@ void main() {
       );
     });
 
+    test(
+      'when its stream says it waits to rename to sync_engine once A126 and L190\'s land ends, '
+      'then the app has it waiting for that land.',
+      () async {
+        final told = projects.next;
+        await api.tellProjects(
+          projectChanged(
+            pebbleSyncView().copyWith(
+              renaming: wire.ProjectRenaming(
+                name: 'sync_engine',
+                waiting: true,
+                waitsFor: wire.FolderWorkView(
+                  kind: wire.FolderWorkKind.land,
+                  units: ['A126', 'L190'],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          (await told).single.renaming,
+          const ProjectRenaming(
+            name: 'sync_engine',
+            waiting: true,
+            waitsFor: FolderWork(FolderWorkKind.land, ['A126', 'L190']),
+          ),
+        );
+      },
+    );
+
     test('when it is renamed sync_engine here, '
         'then the server is asked to rename project 5 sync_engine.', () async {
       api.renamedViews[5] = syncEngineView();

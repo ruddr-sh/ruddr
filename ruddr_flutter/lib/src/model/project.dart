@@ -80,27 +80,63 @@ class ProjectFolder {
   String toString() => 'ProjectFolder($name, $folder)';
 }
 
+/// What the server's work in a project's folder is (L199).
+enum FolderWorkKind { land, review }
+
+/// The server's work in a project's folder that its rename waits for
+/// (L199): a land and its units, or a unit's review; a review of a PR or a
+/// branch names no unit.
+@immutable
+class FolderWork {
+  const FolderWork(this.kind, this.units);
+
+  final FolderWorkKind kind;
+
+  /// Its units' ids, as A126, in the order the land or review names them.
+  final List<String> units;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FolderWork &&
+      other.kind == kind &&
+      listEquals(other.units, units);
+
+  @override
+  int get hashCode => Object.hash(kind, Object.hashAll(units));
+
+  @override
+  String toString() => 'FolderWork(${kind.name}, $units)';
+}
+
 /// A project's rename while it runs (S129; agents.md, *Rename*): the name
 /// it takes, its folder's too, and whether it waits for a land or a review
-/// running in it to end before anything moves.
+/// running in it to end before anything moves, and which ([waitsFor],
+/// L199) when the server says.
 @immutable
 class ProjectRenaming {
-  const ProjectRenaming({required this.name, this.waiting = false});
+  const ProjectRenaming({
+    required this.name,
+    this.waiting = false,
+    this.waitsFor,
+  });
 
   final String name;
   final bool waiting;
+  final FolderWork? waitsFor;
 
   @override
   bool operator ==(Object other) =>
       other is ProjectRenaming &&
       other.name == name &&
-      other.waiting == waiting;
+      other.waiting == waiting &&
+      other.waitsFor == waitsFor;
 
   @override
-  int get hashCode => Object.hash(name, waiting);
+  int get hashCode => Object.hash(name, waiting, waitsFor);
 
   @override
-  String toString() => 'ProjectRenaming($name, waiting: $waiting)';
+  String toString() =>
+      'ProjectRenaming($name, waiting: $waiting, waitsFor: $waitsFor)';
 }
 
 /// A project (SPEC §19): a folder its chats run in, named after it, with its

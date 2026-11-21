@@ -338,27 +338,57 @@ final class ProjectRenames {
   }
 
   /// Waits until none of the server's work runs in any of [folders],
-  /// project [projectId]'s, its view saying it waits meanwhile.
+  /// project [projectId]'s, its view naming the work it waits for
+  /// meanwhile (L199): the one running longest, then, once that ends, the
+  /// next, such as a land queued behind it.
   Future<void> _untilQuiet(
     int projectId,
     String name,
     Set<String> folders,
   ) async {
-    String? busy() => folders.where(work.busyIn).firstOrNull;
-    if (busy() == null) return;
-    await projects.renaming(
-      projectId,
-      ProjectRenaming(name: name, waiting: true),
-    );
-    _log('project $projectId\'s rename waits for the work in ${busy()}');
-    for (var folder = busy(); folder != null; folder = busy()) {
-      await work.untilIdleIn(folder);
+    var running = work.oldestIn(folders);
+    if (running == null) return;
+    FolderWorkView? told;
+    for (; running != null; running = work.oldestIn(folders)) {
+      final what = running.what;
+      if (told == null ||
+          what.kind != told.kind ||
+          !_same(what.units, told.units)) {
+        await projects.renaming(
+          projectId,
+          ProjectRenaming(name: name, waiting: true, waitsFor: what),
+        );
+        _log(
+          'project $projectId\'s rename waits for ${_named(what)} in '
+          '${running.folder}',
+        );
+        told = what;
+      }
+      await running.ended;
     }
     await projects.renaming(
       projectId,
       ProjectRenaming(name: name, waiting: false),
     );
   }
+
+  /// [what] as the log names it: `A126 and L190's land`, `S148's review`,
+  /// or `a review` with no unit.
+  static String _named(FolderWorkView what) {
+    final kind = what.kind == FolderWorkKind.land ? 'land' : 'review';
+    final units = what.units;
+    return switch (units.length) {
+      0 => 'a $kind',
+      1 => '${units.single}\'s $kind',
+      _ =>
+        '${units.sublist(0, units.length - 1).join(', ')} and '
+            '${units.last}\'s $kind',
+    };
+  }
+
+  static bool _same(List<String> a, List<String> b) =>
+      a.length == b.length &&
+      Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 
   /// Step 5: [project], its folder moved to [to], points there, named
   /// [name], and so do its chats in it, Files' notes on lines in it (S132)

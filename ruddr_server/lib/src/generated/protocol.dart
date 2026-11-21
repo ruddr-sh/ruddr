@@ -169,6 +169,8 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'pages/pages_style_choice.dart' as _ixninb5k;
+import 'projects/folder_work_kind.dart' as _i36s2wkv;
+import 'projects/folder_work_view.dart' as _iarn4dbw;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_author.dart' as _i2vbbbi4;
 import 'projects/note_view.dart' as _ihroa95k;
@@ -383,6 +385,8 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'pages/pages_style_choice.dart';
+export 'projects/folder_work_kind.dart';
+export 'projects/folder_work_view.dart';
 export 'projects/note.dart';
 export 'projects/note_author.dart';
 export 'projects/note_view.dart';
@@ -611,6 +615,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind>,
           _is.getType<_iv05v7cv.PagesStyle>,
           _is.getType<_ixninb5k.PagesStyleChoice>,
+          _is.getType<_i36s2wkv.FolderWorkKind>,
+          _is.getType<_iarn4dbw.FolderWorkView>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_i2vbbbi4.NoteAuthor>,
           _is.getType<_ihroa95k.NoteView>,
@@ -825,6 +831,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind?>,
           _is.getType<_iv05v7cv.PagesStyle?>,
           _is.getType<_ixninb5k.PagesStyleChoice?>,
+          _is.getType<_i36s2wkv.FolderWorkKind?>,
+          _is.getType<_iarn4dbw.FolderWorkView?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_i2vbbbi4.NoteAuthor?>,
           _is.getType<_ihroa95k.NoteView?>,
@@ -1019,222 +1027,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iraysovv.TeamMemberView>>,
         ],
         modules: const [_isp.Protocol.new],
-        classNames: const [
-          'AgentErrorKind',
-          'AgentException',
-          'AgentKind',
-          'AgentModels',
-          'AgentSession',
-          'AgentState',
-          'AgentStatusView',
-          'AgentStop',
-          'AgentView',
-          'ApprovalRequest',
-          'BringInOutcome',
-          'BringInResult',
-          'BringInStart',
-          'ChatFresh',
-          'ChatPause',
-          'ChatPick',
-          'ComingIn',
-          'FleetEvent',
-          'FleetEventKind',
-          'FoundAgent',
-          'FoundPlace',
-          'FoundRepository',
-          'FoundVia',
-          'HeldDequeue',
-          'HeldMessage',
-          'HeldState',
-          'LaunchRequest',
-          'PulledMessages',
-          'RunsOn',
-          'ScreenView',
-          'SessionDefault',
-          'SessionState',
-          'TerminalEvent',
-          'TerminalEventKind',
-          'ApprovalAnswer',
-          'ApprovalEnd',
-          'ApprovalKind',
-          'ApprovalLine',
-          'ApprovalOutcome',
-          'AppPlace',
-          'Call',
-          'CallEvent',
-          'CallEventKind',
-          'CallShow',
-          'CallSince',
-          'CallType',
-          'CallView',
-          'Device',
-          'DevicePlatform',
-          'ServerChange',
-          'ServerChanges',
-          'Chat',
-          'ChatDraft',
-          'ChatEvent',
-          'ChatEventKind',
-          'ChatImage',
-          'ChatListEvent',
-          'ChatListEventKind',
-          'ChatListRow',
-          'Compaction',
-          'Interruption',
-          'InterruptionCause',
-          'ChatDecision',
-          'ChatHistory',
-          'ChatModel',
-          'ChatModelEvent',
-          'ChatModelEventKind',
-          'ChatPageState',
-          'ChatReview',
-          'ChatState',
-          'ChatTurn',
-          'StagedMessage',
-          'TakenRole',
-          'CheckAnswer',
-          'Decision',
-          'DecisionBlock',
-          'DecisionCode',
-          'DecisionCommit',
-          'DecisionEntry',
-          'DecisionEntryKind',
-          'DecisionEvent',
-          'DecisionEventKind',
-          'DecisionKind',
-          'DecisionMatch',
-          'DecisionState',
-          'DecisionVersion',
-          'DecisionViewEvent',
-          'DecisionViewEventKind',
-          'DecisionWaitsOn',
-          'MatchedIn',
-          'TitledOption',
-          'FilesEntry',
-          'FilesFile',
-          'FilesMatch',
-          'FilesMatches',
-          'FilesNames',
-          'FilesTreeEvent',
-          'FilesTreeEventKind',
-          'FilesWorktree',
-          'FilesWorktreeKind',
-          'DiskEvent',
-          'DiskEventKind',
-          'DiskReading',
-          'Machine',
-          'MachineEvent',
-          'MachineEventKind',
-          'MachineGap',
-          'MachineGroup',
-          'MachineHolder',
-          'MachineHolderKind',
-          'ProjectDisk',
-          'ProviderReading',
-          'UsageWindow',
-          'UsageWindowKind',
-          'WorktreeDisk',
-          'Page',
-          'PageEntry',
-          'PageEntryKind',
-          'PageEvent',
-          'PageEventKind',
-          'PageKind',
-          'PageNotes',
-          'PageVersion',
-          'PageViewEvent',
-          'PageViewEventKind',
-          'PagesStyle',
-          'PagesStyleChoice',
-          'Note',
-          'NoteAuthor',
-          'NoteView',
-          'PostedIssue',
-          'Project',
-          'ProjectEvent',
-          'ProjectEventKind',
-          'ProjectFolder',
-          'ProjectPalette',
-          'ProjectRenaming',
-          'ProjectView',
-          'Review',
-          'ReviewChange',
-          'ReviewCode',
-          'ReviewCommit',
-          'ReviewEvent',
-          'ReviewEventKind',
-          'ReviewFile',
-          'ReviewFileStatus',
-          'ReviewFolder',
-          'ReviewFolderView',
-          'ReviewGroup',
-          'ReviewLine',
-          'ReviewLineKind',
-          'ReviewLines',
-          'ReviewMark',
-          'ReviewPlace',
-          'ReviewRow',
-          'ReviewSide',
-          'ReviewSource',
-          'ReviewState',
-          'ReviewToken',
-          'ReviewTokenKind',
-          'ReviewUnit',
-          'ReviewUnitView',
-          'ReviewView',
-          'WorkEvent',
-          'WorkEventKind',
-          'WorkFolder',
-          'WorkRow',
-          'WorkRowKind',
-          'WorkWaits',
-          'AgentRole',
-          'RoleTemplate',
-          'StartsFresh',
-          'TeamTemplate',
-          'TeamTemplateAgent',
-          'TemplatePlace',
-          'StateBlock',
-          'StateBlockView',
-          'StateEntry',
-          'StateEntryKind',
-          'StateEvent',
-          'StateEventKind',
-          'StateItemKind',
-          'StateLine',
-          'StateMember',
-          'StateNews',
-          'StateOpen',
-          'StateSeen',
-          'StateUnit',
-          'StateWait',
-          'MemberAsk',
-          'TeamMember',
-          'TeamMemberView',
-          'ChatThread',
-          'ThreadEvent',
-          'ThreadEventKind',
-          'ThreadSpan',
-          'ThreadSpanKind',
-          'ArtifactLink',
-          'ChatItem',
-          'ChatItemKind',
-          'ChatLink',
-          'ChatLinks',
-          'ChatMap',
-          'ChatPage',
-          'ChatPageLead',
-          'ChatTranscript',
-          'CompactionCause',
-          'MapDay',
-          'MapStretch',
-          'TeamUnit',
-          'UnitLine',
-          'UnitStatus',
-          'UnitStep',
-          'UnitStepKind',
-        ],
       );
 
   static List<_isp.TableDefinition> get targetTableDefinitions => [
@@ -4182,8 +3974,11 @@ class Protocol extends _is.DatabaseSerializationManager
     ..._isp.Protocol.targetTableDefinitions,
   ];
 
-  static String? getClassNameFromObjectJson(dynamic data) =>
-      _is.ProtocolDeserialization.readClassName(data);
+  static String? getClassNameFromObjectJson(dynamic data) {
+    if (data is! Map) return null;
+    final className = data['__className__'] as String?;
+    return className;
+  }
 
   @override
   T deserialize<T>(
@@ -4191,8 +3986,8 @@ class Protocol extends _is.DatabaseSerializationManager
     Type? t,
   ]) {
     t ??= T;
-    final rawDataClassName = _is.ProtocolDeserialization.readClassName(data);
-    final dataClassName = rawDataClassName;
+
+    final dataClassName = getClassNameFromObjectJson(data);
     if (dataClassName != null && dataClassName != getClassNameForType(t)) {
       try {
         return deserializeByClassName({
@@ -4586,6 +4381,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ixninb5k.PagesStyleChoice) {
       return _ixninb5k.PagesStyleChoice.fromJson(data) as T;
+    }
+    if (t == _i36s2wkv.FolderWorkKind) {
+      return _i36s2wkv.FolderWorkKind.fromJson(data) as T;
+    }
+    if (t == _iarn4dbw.FolderWorkView) {
+      return _iarn4dbw.FolderWorkView.fromJson(data) as T;
     }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
@@ -5282,6 +5083,14 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ixninb5k.PagesStyleChoice?>()) {
       return (data != null ? _ixninb5k.PagesStyleChoice.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i36s2wkv.FolderWorkKind?>()) {
+      return (data != null ? _i36s2wkv.FolderWorkKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iarn4dbw.FolderWorkView?>()) {
+      return (data != null ? _iarn4dbw.FolderWorkView.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_iiahb00e.Note?>()) {
@@ -6245,10 +6054,9 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    final modules = deserializationMetadata.modulesForDeserialization(
-      t,
-      className: rawDataClassName,
-    );
+    final modules = dataClassName == null
+        ? deserializationMetadata.modulesForType(t)
+        : deserializationMetadata.modules;
     for (final module in modules) {
       try {
         return module.deserialize<T>(data, t);
@@ -6387,6 +6195,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _ixninb5k.PagesStyleChoice => 'PagesStyleChoice',
+      _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
+      _iarn4dbw.FolderWorkView => 'FolderWorkView',
       _iiahb00e.Note => 'Note',
       _i2vbbbi4.NoteAuthor => 'NoteAuthor',
       _ihroa95k.NoteView => 'NoteView',
@@ -6742,6 +6552,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PagesStyle';
       case _ixninb5k.PagesStyleChoice():
         return 'PagesStyleChoice';
+      case _i36s2wkv.FolderWorkKind():
+        return 'FolderWorkKind';
+      case _iarn4dbw.FolderWorkView():
+        return 'FolderWorkView';
       case _iiahb00e.Note():
         return 'Note';
       case _i2vbbbi4.NoteAuthor():
@@ -7311,6 +7125,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'PagesStyleChoice') {
       return deserialize<_ixninb5k.PagesStyleChoice>(data['data']);
     }
+    if (dataClassName == 'FolderWorkKind') {
+      return deserialize<_i36s2wkv.FolderWorkKind>(data['data']);
+    }
+    if (dataClassName == 'FolderWorkView') {
+      return deserialize<_iarn4dbw.FolderWorkView>(data['data']);
+    }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
@@ -7573,10 +7393,8 @@ class Protocol extends _is.DatabaseSerializationManager
       return deserialize<_ixpy1uf2.UnitStepKind>(data['data']);
     }
     if (dataClassName.startsWith('serverpod.')) {
-      return _isp.Protocol().deserializeByClassName({
-        ...data,
-        'className': dataClassName.substring(10),
-      });
+      data['className'] = dataClassName.substring(10);
+      return _isp.Protocol().deserializeByClassName(data);
     }
     return super.deserializeByClassName(data);
   }

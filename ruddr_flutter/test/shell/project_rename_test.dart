@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/project.dart' show ProjectRenaming;
+import 'package:ruddr_flutter/src/model/project.dart'
+    show FolderWork, FolderWorkKind, ProjectRenaming;
 import 'package:ruddr_flutter/src/shell/history_wait.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ProjectLink;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart' show NameAndDoors;
@@ -599,6 +600,138 @@ void main() {
         tester
                 .getRect(
                   find.descendant(of: head, matching: find.text('Renaming…')),
+                )
+                .left >
+            tester
+                .getRect(
+                  find.descendant(
+                    of: head,
+                    matching: find.text('Run the integration tests'),
+                  ),
+                )
+                .right,
+        isTrue,
+      );
+    },
+  );
+
+  group(
+    "Given pebble_sync's Overview open, the server's rename of it waiting for A126 and L190's land,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> landed;
+
+      setUp(() => backend = ProjectOfYourOwn.backend());
+
+      /// Holds the server's rename on A126 and L190's land until [landed]
+      /// completes, made in the test's own zone; then renames pebble_sync
+      /// to sync_engine from its Overview, through its sheet.
+      Future<void> renameWhileItLands(WidgetTester tester) async {
+        landed = Completer();
+        backend.renamesWaitForWork.add((
+          const FolderWork(FolderWorkKind.land, ['A126', 'L190']),
+          landed.future,
+        ));
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.pebbleSync.id);
+        await renameInHead(tester, 'sync_engine');
+        await clickInSheet(tester, 'Rename');
+        await deliver(tester);
+      }
+
+      testWidgets(
+        'when it is renamed sync_engine through its sheet, '
+        "then its row at the rail's foot and its head say Renaming once A126 and L190's land ends.",
+        (tester) async {
+          await renameWhileItLands(tester);
+
+          expect(
+            (
+              row: inPebbleSyncRow(
+                find.text("Renaming once A126 and L190's land ends"),
+              ).evaluate().length,
+              head: inChatArea(
+                "Renaming once A126 and L190's land ends",
+              ).evaluate().length,
+            ),
+            (row: 1, head: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it is renamed sync_engine through its sheet and Retry fix opened, '
+        "then its head says Renaming once A126 and L190's land ends after the project's name.",
+        (tester) async {
+          await renameWhileItLands(tester);
+
+          await showChat(tester, ChatState.retryFix.id);
+
+          expect(
+            find
+                .descendant(
+                  of: find.byType(ProjectLink),
+                  matching: find.text(
+                    "Renaming once A126 and L190's land ends",
+                  ),
+                )
+                .evaluate()
+                .length,
+            1,
+          );
+        },
+      );
+
+      testWidgets(
+        'when it is renamed sync_engine through its sheet and the land ends, the server still moving it, '
+        "then its row at the rail's foot says Renaming….",
+        (tester) async {
+          final moved = Completer<void>();
+          backend.renamesWait.add(moved.future);
+          await renameWhileItLands(tester);
+
+          landed.complete();
+          await deliver(tester);
+
+          expect(inPebbleSyncRow(find.text('Renaming…')).evaluate().length, 1);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given pebble_sync renaming to sync_engine once S148's review ends, with Retry fix's tester at work in it, "
+    "when the tester's chat opens, "
+    "then its head reads its title, Run the integration tests, followed by Renaming once S148's review ends.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: TeamState.atRest,
+        projects: [
+          for (final project in Projects.all)
+            project.id == Projects.pebbleSync.id
+                ? project.renamed(
+                    renaming: const ProjectRenaming(
+                      name: 'sync_engine',
+                      waiting: true,
+                      waitsFor: FolderWork(FolderWorkKind.review, ['S148']),
+                    ),
+                  )
+                : project,
+        ],
+      );
+      await showAgentsPage(tester, backend);
+
+      await showChat(tester, TeamState.tester.id);
+      await deliver(tester);
+
+      final head = find.byType(NameAndDoors);
+      expect(
+        tester
+                .getRect(
+                  find.descendant(
+                    of: head,
+                    matching: find.text("Renaming once S148's review ends"),
+                  ),
                 )
                 .left >
             tester
