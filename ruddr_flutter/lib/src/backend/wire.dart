@@ -94,6 +94,17 @@ Chat chatOf(wire.ChatListRow row, {String? screen, Project? project}) {
       (final headline?, _?, null) => headline,
       _ => row.latestMessage,
     },
+    // When that came, which a thread's news must pass to hold the row's
+    // line (L187).
+    latestWrittenAt: switch ((
+      row.headline,
+      row.headlineAt,
+      row.latestMessageAt,
+    )) {
+      (_?, final at?, final message?) when at.isAfter(message) => at,
+      (_?, final at?, null) => at,
+      (_, _, final message) => message,
+    },
     latestAt: row.latestLineAt ?? row.latestMessageAt ?? row.createdAt,
     running: row.runningCommand != null,
     command: row.runningCommand,

@@ -335,6 +335,7 @@ class Chat {
     this.state = AgentState.idle,
     this.approvals = const [],
     this.latest,
+    this.latestWrittenAt,
     this.latestAt,
     this.running = false,
     this.command,
@@ -411,6 +412,11 @@ class Chat {
 
   /// The latest message, yours or the agent's; null before the first.
   final String? latest;
+
+  /// When [latest] came: the last bubble's time, or the headline's when
+  /// the headline is the newer; null when unknown. A thread's news holds
+  /// the row's line only while it came after this (L187).
+  final DateTime? latestWrittenAt;
 
   /// When the chat last had something new, a working agent's lines too,
   /// which its row's time and [quietFrom] read; null when unknown. The list
@@ -682,6 +688,7 @@ class Chat {
     AgentState? state,
     List<Approval>? approvals,
     String? latest,
+    DateTime? latestWrittenAt,
     DateTime? latestAt,
     bool? running,
     String? command,
@@ -725,6 +732,7 @@ class Chat {
     state: state ?? this.state,
     approvals: approvals ?? this.approvals,
     latest: latest ?? this.latest,
+    latestWrittenAt: latestWrittenAt ?? this.latestWrittenAt,
     latestAt: latestAt ?? this.latestAt,
     running: running ?? this.running,
     command: command ?? this.command,
@@ -793,6 +801,7 @@ class Chat {
     state: AgentState.working,
     approvals: approvals,
     latest: latest,
+    latestWrittenAt: latestWrittenAt,
     latestAt: latestAt,
     running: running,
     command: command,

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
@@ -115,8 +116,9 @@ class ChatList extends ConsumerWidget {
 /// session is coming, while it comes in (S100), from [from], where it was
 /// found, and after [coordinator], the chat it waits for, else why its
 /// agent stopped, while it is stopped, else which thread has news for you
-/// until you read it (threads.md, *The list's dot*; the coordinator's p5),
-/// else its latest message, as its bubble reads it (A69), each chat
+/// until you read it (threads.md, *The list's dot*; the coordinator's p5)
+/// while that news is newer than its latest message (L187), else its
+/// latest message, as its bubble reads it (A69), each chat
 /// [chats] lists written by its number `@name` (L181), and before its
 /// first, where it came in from, once in (page 17's Bringing in).
 Widget latestOf(
@@ -138,13 +140,15 @@ Widget latestOf(
     overflow: TextOverflow.ellipsis,
     style: style,
   ),
-  Chat(:final newsThread?, :final memberName) => Text(
-    'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
-    '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: style,
-  ),
+  Chat(:final newsThread?, :final memberName)
+      when _threadIsNewest(newsThread, chat.latestWrittenAt) =>
+    Text(
+      'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
+      '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    ),
   Chat(latest: null || '') when from?.place != null => Text(
     'Came in from ${from!.place!.label}',
     maxLines: 1,
@@ -159,6 +163,16 @@ Widget latestOf(
     chats: chats,
   ),
 };
+
+/// Whether [thread]'s news came after the chat's latest message, which
+/// came at [latest] (L187): a message after it takes the row's line, and
+/// the thread keeps its news on Threads. An unknown time leaves it the
+/// line.
+bool _threadIsNewest(ChatThread thread, DateTime? latest) =>
+    switch ((thread.agentAt, latest)) {
+      (final news?, final latest?) => news.isAfter(latest),
+      _ => true,
+    };
 
 /// The selected row's ground, drawn under it.
 class RowSelection extends StatelessWidget {

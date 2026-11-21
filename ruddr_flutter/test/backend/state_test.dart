@@ -136,6 +136,56 @@ void main() {
     expect(chat.latest, headline);
   });
 
+  test(
+    "Given Round 2's row whose headline came at 19:57, after its last bubble at 19:52, "
+    'when the app maps it, '
+    "then the row's latest line came at 19:57.",
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          latestMessageAt: DateTime.utc(2026, 11, 6, 19, 52),
+        ).copyWith(
+          headline: headline,
+          headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+        ),
+      );
+
+      expect(chat.latestWrittenAt, DateTime.utc(2026, 11, 6, 19, 57));
+    },
+  );
+
+  test(
+    "Given Round 2's row whose last bubble came at 19:58, after its headline at 19:57, "
+    'when the app maps it, '
+    "then the row's latest line came at 19:58.",
+    () {
+      final chat = chatOf(
+        retryFixRow(
+          latestMessageAt: DateTime.utc(2026, 11, 6, 19, 58),
+        ).copyWith(
+          headline: headline,
+          headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+        ),
+      );
+
+      expect(chat.latestWrittenAt, DateTime.utc(2026, 11, 6, 19, 58));
+    },
+  );
+
+  test("Given Round 2's row with a headline at 19:57 and no bubble yet, "
+      'when the app maps it, '
+      "then the row's latest line came at 19:57.", () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        latestMessage: null,
+        headline: headline,
+        headlineAt: DateTime.utc(2026, 11, 6, 19, 57),
+      ),
+    );
+
+    expect(chat.latestWrittenAt, DateTime.utc(2026, 11, 6, 19, 57));
+  });
+
   test('Given an Updated line of S24 in the run, '
       'when the app maps it, '
       'then it is an update of s24 with its line.', () {
