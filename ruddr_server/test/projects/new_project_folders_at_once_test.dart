@@ -362,4 +362,7 @@ final class _HeldGit implements Repositories {
     }
     return _git.remotesOf(folder);
   }
+
+  @override
+  Future<String?> gitHubOf(String folder) => _git.gitHubOf(folder);
 }

@@ -147,7 +147,9 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'projects/note.dart' as _iiahb00e;
+import 'projects/note_author.dart' as _i2vbbbi4;
 import 'projects/note_view.dart' as _ihroa95k;
+import 'projects/posted_issue.dart' as _ibn6w34i;
 import 'projects/project.dart' as _il77500d;
 import 'projects/project_event.dart' as _iei4gihb;
 import 'projects/project_event_kind.dart' as _isay0ulr;
@@ -334,7 +336,9 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'projects/note.dart';
+export 'projects/note_author.dart';
 export 'projects/note_view.dart';
+export 'projects/posted_issue.dart';
 export 'projects/project.dart';
 export 'projects/project_event.dart';
 export 'projects/project_event_kind.dart';
@@ -536,7 +540,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz9rjmps.PageViewEventKind>,
           _isc.getType<_iv05v7cv.PagesStyle>,
           _isc.getType<_iiahb00e.Note>,
+          _isc.getType<_i2vbbbi4.NoteAuthor>,
           _isc.getType<_ihroa95k.NoteView>,
+          _isc.getType<_ibn6w34i.PostedIssue>,
           _isc.getType<_il77500d.Project>,
           _isc.getType<_iei4gihb.ProjectEvent>,
           _isc.getType<_isay0ulr.ProjectEventKind>,
@@ -723,7 +729,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz9rjmps.PageViewEventKind?>,
           _isc.getType<_iv05v7cv.PagesStyle?>,
           _isc.getType<_iiahb00e.Note?>,
+          _isc.getType<_i2vbbbi4.NoteAuthor?>,
           _isc.getType<_ihroa95k.NoteView?>,
+          _isc.getType<_ibn6w34i.PostedIssue?>,
           _isc.getType<_il77500d.Project?>,
           _isc.getType<_iei4gihb.ProjectEvent?>,
           _isc.getType<_isay0ulr.ProjectEventKind?>,
@@ -1004,7 +1012,9 @@ class Protocol extends _isc.SerializationManager
           'PageViewEventKind',
           'PagesStyle',
           'Note',
+          'NoteAuthor',
           'NoteView',
+          'PostedIssue',
           'Project',
           'ProjectEvent',
           'ProjectEventKind',
@@ -1436,8 +1446,14 @@ class Protocol extends _isc.SerializationManager
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
     }
+    if (t == _i2vbbbi4.NoteAuthor) {
+      return _i2vbbbi4.NoteAuthor.fromJson(data) as T;
+    }
     if (t == _ihroa95k.NoteView) {
       return _ihroa95k.NoteView.fromJson(data) as T;
+    }
+    if (t == _ibn6w34i.PostedIssue) {
+      return _ibn6w34i.PostedIssue.fromJson(data) as T;
     }
     if (t == _il77500d.Project) {
       return _il77500d.Project.fromJson(data) as T;
@@ -2043,8 +2059,14 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i2vbbbi4.NoteAuthor?>()) {
+      return (data != null ? _i2vbbbi4.NoteAuthor.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_ihroa95k.NoteView?>()) {
       return (data != null ? _ihroa95k.NoteView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ibn6w34i.PostedIssue?>()) {
+      return (data != null ? _ibn6w34i.PostedIssue.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_il77500d.Project?>()) {
       return (data != null ? _il77500d.Project.fromJson(data) : null) as T;
@@ -2994,7 +3016,9 @@ class Protocol extends _isc.SerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _iiahb00e.Note => 'Note',
+      _i2vbbbi4.NoteAuthor => 'NoteAuthor',
       _ihroa95k.NoteView => 'NoteView',
+      _ibn6w34i.PostedIssue => 'PostedIssue',
       _il77500d.Project => 'Project',
       _iei4gihb.ProjectEvent => 'ProjectEvent',
       _isay0ulr.ProjectEventKind => 'ProjectEventKind',
@@ -3304,8 +3328,12 @@ class Protocol extends _isc.SerializationManager
         return 'PagesStyle';
       case _iiahb00e.Note():
         return 'Note';
+      case _i2vbbbi4.NoteAuthor():
+        return 'NoteAuthor';
       case _ihroa95k.NoteView():
         return 'NoteView';
+      case _ibn6w34i.PostedIssue():
+        return 'PostedIssue';
       case _il77500d.Project():
         return 'Project';
       case _iei4gihb.ProjectEvent():
@@ -3797,8 +3825,14 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
+    if (dataClassName == 'NoteAuthor') {
+      return deserialize<_i2vbbbi4.NoteAuthor>(data['data']);
+    }
     if (dataClassName == 'NoteView') {
       return deserialize<_ihroa95k.NoteView>(data['data']);
+    }
+    if (dataClassName == 'PostedIssue') {
+      return deserialize<_ibn6w34i.PostedIssue>(data['data']);
     }
     if (dataClassName == 'Project') {
       return deserialize<_il77500d.Project>(data['data']);

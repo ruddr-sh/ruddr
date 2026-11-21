@@ -1,0 +1,94 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// The issue Post as an issue made of a note (S150; github.md, What Post
+/// sends): its number in the project's repository, and its page.
+abstract class PostedIssue
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  PostedIssue._({
+    required this.number,
+    required this.url,
+  });
+
+  factory PostedIssue({
+    required int number,
+    required String url,
+  }) = _PostedIssueImpl;
+
+  factory PostedIssue.fromJson(Map<String, dynamic> jsonSerialization) {
+    return PostedIssue(
+      number: jsonSerialization['number'] as int,
+      url: jsonSerialization['url'] as String,
+    );
+  }
+
+  int number;
+
+  /// Its page on GitHub, as `https://github.com/acme/app/issues/12`.
+  String url;
+
+  /// Returns a shallow copy of this [PostedIssue]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  PostedIssue copyWith({
+    int? number,
+    String? url,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'PostedIssue',
+      'number': number,
+      'url': url,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'PostedIssue',
+      'number': number,
+      'url': url,
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _PostedIssueImpl extends PostedIssue {
+  _PostedIssueImpl({
+    required int number,
+    required String url,
+  }) : super._(
+         number: number,
+         url: url,
+       );
+
+  /// Returns a shallow copy of this [PostedIssue]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  PostedIssue copyWith({
+    int? number,
+    String? url,
+  }) {
+    return PostedIssue(
+      number: number ?? this.number,
+      url: url ?? this.url,
+    );
+  }
+}

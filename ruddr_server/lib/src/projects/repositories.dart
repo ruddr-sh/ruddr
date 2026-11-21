@@ -74,6 +74,60 @@ interface class Repositories {
     };
   }
 
+  /// [folder]'s repository on GitHub, as `owner/name` (S150), as gh would
+  /// take it: the one `gh repo set-default` chose, kept on a remote as
+  /// `gh-resolved`, `base` for the remote's own repository, or the
+  /// `owner/name` it chose when no remote is that one; else the remote
+  /// named `upstream`, `github`, then `origin`, then the others by name,
+  /// the first of them on github.com. Null for a folder in no repository,
+  /// or one with no remote on GitHub.
+  Future<String?> gitHubOf(String folder) async {
+    final read = await _git(folder, [
+      'config',
+      '--get-regexp',
+      r'^remote\..*\.(url|gh-resolved)$',
+    ], quiet: true);
+    if (read == null) return null;
+    final urls = <String, String>{};
+    final chosen = <String, String>{};
+    for (final line in read.split('\n')) {
+      final match = RegExp(
+        r'^remote\.(.+)\.(url|gh-resolved)\s+(\S.*)$',
+      ).firstMatch(line.trim());
+      if (match == null) continue;
+      final (name, key, value) = (match[1]!, match[2]!, match[3]!.trim());
+      if (key == 'url') {
+        urls.putIfAbsent(name, () => value);
+      } else {
+        chosen.putIfAbsent(name, () => value);
+      }
+    }
+    int rank(String name) => chosen.containsKey(name)
+        ? 0
+        : switch (name) {
+            'upstream' => 1,
+            'github' => 2,
+            'origin' => 3,
+            _ => 4,
+          };
+    final names = urls.keys.toList()
+      ..sort((a, b) {
+        final byRank = rank(a).compareTo(rank(b));
+        return byRank != 0 ? byRank : a.compareTo(b);
+      });
+    final ownerName = RegExp(r'^[^/\s]+/[^/\s]+$');
+    for (final name in names) {
+      final key = remoteKey(urls[name]!);
+      if (!key.startsWith('github.com/')) continue;
+      final repository = switch (chosen[name]) {
+        final chose? when chose != 'base' => chose,
+        _ => key.substring('github.com/'.length),
+      };
+      if (ownerName.hasMatch(repository)) return repository;
+    }
+    return null;
+  }
+
   /// [url], a remote's address, as one key for every way of writing it:
   /// `git@github.com:me/app.git`, `ssh://git@github.com/me/app` and
   /// `https://github.com/me/app.git/` all read `github.com/me/app`; a

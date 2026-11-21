@@ -8,6 +8,7 @@ import 'package:serverpod/serverpod.dart'
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../projects/project_service.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
 
@@ -69,6 +70,12 @@ import '../transcripts/adapter.dart' show typedNote;
 /// is logged (S87; [StateOpen]): when, the items you read in it, and the chat's
 /// context then, which a question to its agent would have had it read
 /// again. [savings] reads the log back for `ruddr savings`.
+///
+/// A flag is also a note of its chat's project (S150; flags.md): each
+/// flag written files its note ([notes]), each taken out takes its note
+/// out, here or by a delete of its note in Notes ([takeOutFlag]), and the
+/// start files the flags standing that have none, the flags from before
+/// S150 among them.
 final class StateService {
   StateService({
     required this.directory,
@@ -77,6 +84,7 @@ final class StateService {
     this.agents,
     this.decisions,
     this.rowOf,
+    this.notes,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -101,6 +109,10 @@ final class StateService {
   /// context its transcript tells and the chat's name, for the log of the
   /// state's opens; without it, an open's context is unknown.
   final ChatListRow? Function(int chatId)? rowOf;
+
+  /// The projects' notes, where each flag is filed as a note of its chat's
+  /// project (S150); without them, a flag stays in its chat's state alone.
+  final ProjectService? notes;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -201,6 +213,11 @@ final class StateService {
             at: row.changedAt,
           );
         }
+      }
+      try {
+        await _fileFlags();
+      } on Object catch (error) {
+        _log('could not file the flags as notes: $error');
       }
       // What an agent was owed, as one paused, goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
@@ -764,6 +781,16 @@ final class StateService {
         members: const [],
         item: (kind: kind, upNext: false, waits: null),
       );
+      if (kind == StateItemKind.flag) {
+        await notes?.fileFlag(
+          projectId: caller.projectId,
+          chatId: caller.chat.id!,
+          block: block,
+          title: named,
+          text: trimmedMarkdown(line),
+          at: written.changedAt,
+        );
+      }
       return kind == StateItemKind.fact
           ? '$block · v${written.latestVersion}'
           : '$block · flag';
@@ -806,8 +833,83 @@ final class StateService {
         dropped: true,
         item: (kind: row.kind, upNext: false, waits: null),
       );
+      if (row.kind == StateItemKind.flag) {
+        await notes?.unfileFlag(row.chatId, block);
+      }
       return '$block · dropped';
     });
+  }
+
+  /// Takes chat [chatId]'s flag [block] out of its panel, as a delete of
+  /// its note in Notes does (S150; flags.md): as `ruddr state drop` does
+  /// with no line, its history kept, and then its note goes. Nothing for
+  /// one out already, or no such flag.
+  Future<void> takeOutFlag(int chatId, String block) => _write(() async {
+    await _read.future;
+    final row = _rowOf(chatId, block);
+    if (row == null ||
+        row.kind != StateItemKind.flag ||
+        row.droppedAt != null) {
+      return;
+    }
+    final chat = await withSession(
+      (session) => Chat.db.findById(session, chatId),
+    );
+    if (chat == null) return;
+    await _writeVersion(
+      (chat: chat, projectId: chat.projectId ?? 0),
+      row,
+      block,
+      '',
+      title: row.title,
+      members: row.members,
+      dropped: true,
+      item: (kind: row.kind, upNext: false, waits: null),
+    );
+    await notes?.unfileFlag(chatId, block);
+  });
+
+  /// Files each flag standing in a chat's panel that has no note standing
+  /// as a note of its chat's project (S150; flags.md): the flags from
+  /// before S150, as they stood, and one whose note a stop lost. A project
+  /// whose fold was never opened counts them as seen, so they come with no
+  /// dot. A note older than its flag's latest version, which a stop kept
+  /// from it, takes that version. Then takes out the note of each flag out
+  /// of its panel, which a stop between the two left. A flag whose chat
+  /// was deleted keeps its note, and one in no project files none.
+  Future<void> _fileFlags() async {
+    final notes = this.notes;
+    if (notes == null) return;
+    final filed = await notes.flagsFiled();
+    final projects = <int>{};
+    for (final row in [..._rows.values]) {
+      if (row.kind != StateItemKind.flag) continue;
+      final noteAt = filed[(row.chatId, row.block)];
+      if (row.droppedAt != null) {
+        if (noteAt != null) await notes.unfileFlag(row.chatId, row.block);
+        continue;
+      }
+      if (noteAt != null && !noteAt.isBefore(row.changedAt)) continue;
+      final chat = await withSession(
+        (session) => Chat.db.findById(session, row.chatId),
+      );
+      final projectId = chat?.projectId;
+      if (projectId == null) continue;
+      await notes.fileFlag(
+        projectId: projectId,
+        chatId: row.chatId,
+        block: row.block,
+        title: row.title ?? row.block,
+        text: trimmedMarkdown(await _markdownOf(row, row.latestVersion)),
+        at: row.changedAt,
+      );
+      if (noteAt == null) projects.add(projectId);
+    }
+    if (projects.isEmpty) return;
+    await notes.flagsSeenWhereNone(projects);
+    _log(
+      'filed the flags standing as notes in projects ${projects.join(', ')}',
+    );
   }
 
   /// Your question [text] on block [block] of chat [chatId], from the app

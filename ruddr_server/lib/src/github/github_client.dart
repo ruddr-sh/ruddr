@@ -97,7 +97,11 @@ final class GitHubPages {
 /// minute doubling while it repeats; the log says so once, and again when
 /// GitHub answers.
 ///
-/// Reads only go to the API's own origin, so the token reaches nothing else.
+/// A write, Post's (S150; github.md, What Post sends), goes once: only a
+/// 401, for which GitHub wrote nothing, sends it again.
+///
+/// Calls only go to the API's own origin, so the token reaches nothing
+/// else.
 final class GitHubClient {
   GitHubClient({
     Uri? api,
@@ -225,20 +229,51 @@ final class GitHubClient {
     return resolved;
   }
 
-  /// [url]'s answer: GitHub's, or the one kept while the poll interval holds.
-  Future<_Kept> _get(Uri url) async {
-    final before = _kept[url];
-    final now = _now();
-    if (before?.pollAfter case final after? when now.isBefore(after)) {
-      return before!;
+  /// Writes [body], as JSON, to [path], a path of the API, with a POST, as
+  /// your gh login (S150; github.md, What Post sends), and returns GitHub's
+  /// answer as JSON. It goes once: a 401, for which GitHub wrote nothing,
+  /// sends it once more when gh's token changed, and nothing else sends it
+  /// again, since GitHub may have taken one it never answered. The rate
+  /// limit holds it as it holds a read.
+  ///
+  /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
+  /// any answer but a 2xx.
+  Future<Object?> post(String path, Map<String, Object?> body) async {
+    final url = _resolve(path);
+    _holdForLimit();
+    final token = await _tokenNow();
+    final json = jsonEncode(body);
+    var response = await _sendWrite(url, token, json);
+    if (response.statusCode == HttpStatus.unauthorized) {
+      final fresh = await _tokenAfterRefusal(token);
+      if (fresh != token) response = await _sendWrite(url, fresh, json);
     }
-    if (_waitUntil case final until? when now.isBefore(until)) {
+    _refuseFor(response);
+    final status = response.statusCode;
+    if (status < 200 || status >= 300) _refused(response);
+    _wentThrough(response.headers);
+    final answer = utf8.decode(response.bodyBytes);
+    return answer.trim().isEmpty ? null : jsonDecode(answer);
+  }
+
+  /// Throws while the rate limit holds every call.
+  void _holdForLimit() {
+    if (_waitUntil case final until? when _now().isBefore(until)) {
       throw GitHubException(
         GitHubFailure.rateLimited,
         'GitHub\'s rate limit holds calls until ${until.toIso8601String()}',
         until: until,
       );
     }
+  }
+
+  /// [url]'s answer: GitHub's, or the one kept while the poll interval holds.
+  Future<_Kept> _get(Uri url) async {
+    final before = _kept[url];
+    if (before?.pollAfter case final after? when _now().isBefore(after)) {
+      return before!;
+    }
+    _holdForLimit();
     final token = await _tokenNow();
     var response = await _send(url, token, before);
     if (response.statusCode == HttpStatus.unauthorized) {
@@ -248,18 +283,40 @@ final class GitHubClient {
     return _answer(url, response);
   }
 
-  Future<http.Response> _send(Uri url, String token, _Kept? kept) async {
-    final headers = {
-      'authorization': 'Bearer $token',
-      'accept': 'application/vnd.github+json',
-      'x-github-api-version': apiVersion,
-      'user-agent': 'ruddr',
-      'if-none-match': ?kept?.etag,
-      if (url.path == '/notifications')
-        'if-modified-since': ?kept?.lastModified,
-    };
+  /// The headers every call sends with [token].
+  static Map<String, String> _headers(String token) => {
+    'authorization': 'Bearer $token',
+    'accept': 'application/vnd.github+json',
+    'x-github-api-version': apiVersion,
+    'user-agent': 'ruddr',
+  };
+
+  Future<http.Response> _send(Uri url, String token, _Kept? kept) => _reaching(
+    () => _http.get(
+      url,
+      headers: {
+        ..._headers(token),
+        'if-none-match': ?kept?.etag,
+        if (url.path == '/notifications')
+          'if-modified-since': ?kept?.lastModified,
+      },
+    ),
+  );
+
+  /// POSTs [json] to [url] with [token].
+  Future<http.Response> _sendWrite(Uri url, String token, String json) =>
+      _reaching(
+        () => _http.post(
+          url,
+          headers: {..._headers(token), 'content-type': 'application/json'},
+          body: json,
+        ),
+      );
+
+  /// [call]'s answer, in time; a failure to reach GitHub as one.
+  Future<http.Response> _reaching(Future<http.Response> Function() call) async {
     try {
-      return await _http.get(url, headers: headers).timeout(_timeout);
+      return await call().timeout(_timeout);
     } on Object catch (error) {
       if (error is! IOException &&
           error is! http.ClientException &&
@@ -273,6 +330,49 @@ final class GitHubClient {
   }
 
   _Kept _answer(Uri url, http.Response response) {
+    final status = response.statusCode;
+    final headers = response.headers;
+    _refuseFor(response);
+    final pollInterval = switch (int.tryParse(
+      headers['x-poll-interval'] ?? '',
+    )) {
+      final seconds? when seconds > 0 => Duration(seconds: seconds),
+      _ => null,
+    };
+    final _Kept answer;
+    if (status == HttpStatus.notModified && _kept[url] != null) {
+      final kept = _kept[url]!;
+      answer = kept.answered(
+        etag: headers['etag'],
+        // A list's 304 names its pages as they are now, except the
+        // notifications', which carry no Link.
+        next: headers.containsKey('link') ? _next(headers['link']) : kept.next,
+        pollInterval: pollInterval,
+        at: _now(),
+      );
+    } else if (status >= 200 && status < 300) {
+      answer = _Kept(
+        body: utf8.decode(response.bodyBytes),
+        etag: headers['etag'],
+        lastModified: headers['last-modified'],
+        next: _next(headers['link']),
+        pollInterval: pollInterval,
+        at: _now(),
+      );
+    } else {
+      _refused(response);
+    }
+    _kept.remove(url);
+    _kept[url] = answer;
+    while (_kept.length > keptReads) {
+      _kept.remove(_kept.keys.first);
+    }
+    _wentThrough(headers);
+    return answer;
+  }
+
+  /// Throws for [response] when it's a 401 or a rate limit's.
+  void _refuseFor(http.Response response) {
     final status = response.statusCode;
     final headers = response.headers;
     if (status == HttpStatus.unauthorized) {
@@ -301,52 +401,26 @@ final class GitHubClient {
         until: until,
       );
     }
-    final pollInterval = switch (int.tryParse(
-      headers['x-poll-interval'] ?? '',
-    )) {
-      final seconds? when seconds > 0 => Duration(seconds: seconds),
-      _ => null,
-    };
-    final _Kept answer;
-    if (status == HttpStatus.notModified && _kept[url] != null) {
-      final kept = _kept[url]!;
-      answer = kept.answered(
-        etag: headers['etag'],
-        // A list's 304 names its pages as they are now, except the
-        // notifications', which carry no Link.
-        next: headers.containsKey('link') ? _next(headers['link']) : kept.next,
-        pollInterval: pollInterval,
-        at: _now(),
-      );
-    } else if (status >= 200 && status < 300) {
-      answer = _Kept(
-        body: utf8.decode(response.bodyBytes),
-        etag: headers['etag'],
-        lastModified: headers['last-modified'],
-        next: _next(headers['link']),
-        pollInterval: pollInterval,
-        at: _now(),
-      );
-    } else {
-      _limitUsedUp(headers);
-      throw GitHubException(
-        GitHubFailure.refused,
-        'GitHub answered $status: ${_message(response)}',
-        status: status,
-      );
-    }
-    _kept.remove(url);
-    _kept[url] = answer;
-    while (_kept.length > keptReads) {
-      _kept.remove(_kept.keys.first);
-    }
+  }
+
+  /// Throws for [response], an answer that's neither a 2xx nor a 304 kept.
+  Never _refused(http.Response response) {
+    _limitUsedUp(response.headers);
+    throw GitHubException(
+      GitHubFailure.refused,
+      'GitHub answered ${response.statusCode}: ${_message(response)}',
+      status: response.statusCode,
+    );
+  }
+
+  /// Notes that GitHub answered, with [headers].
+  void _wentThrough(Map<String, String> headers) {
     _secondaryLimits = 0;
     if (_trouble != null) {
       _trouble = null;
       _log('GitHub answers again');
     }
     _limitUsedUp(headers);
-    return answer;
   }
 
   /// Stops the calls until the rate limit's reset when [headers], an

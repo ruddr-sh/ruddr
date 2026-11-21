@@ -6,7 +6,8 @@ import '../generated/protocol.dart';
 import '../services.dart';
 
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
-/// and some text. Errors are [AgentException]s.
+/// and some text; and the flags its agents left, each a note naming its
+/// chat (S150; flags.md). Errors are [AgentException]s.
 class NotesEndpoint extends Endpoint {
   /// Project [projectId]'s notes, the last updated first.
   Future<List<NoteView>> list(Session session, int projectId) =>
@@ -22,9 +23,33 @@ class NotesEndpoint extends Endpoint {
     List<ChatImage>? images,
   }) => RuddrServices.projects.save(note, images: images ?? const []);
 
-  /// Deletes note [id]; its id is never used again.
+  /// Deletes note [id]; its id is never used again. A flag's goes out of
+  /// its chat's state too (S150).
   Future<void> delete(Session session, String id) =>
       RuddrServices.projects.delete(id);
+
+  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
+  /// filed until now count as seen, on every device, and `projects.watch`
+  /// tells the project with its `flagsSeenAt`. Never moved back.
+  Future<void> openFlags(Session session, int projectId) =>
+      RuddrServices.projects.openFlags(projectId);
+
+  /// Post as an issue (S150; github.md, What Post sends): posts [title] and
+  /// [body] as a new issue of note [noteId]'s project's repository on
+  /// GitHub, as your gh login, then deletes the note, a flag's out of its
+  /// chat's state too. Returns the issue's number and page. A project with
+  /// no repository on GitHub is refused as `invalid`, and GitHub's refusal
+  /// is `failed`, the note kept. An agent's process is refused (§20, Only
+  /// the app speaks for you).
+  Future<PostedIssue> postIssue(
+    Session session,
+    String noteId,
+    String title,
+    String body,
+  ) async {
+    await RuddrServices.ownerVoice.check(session);
+    return RuddrServices.projects.postIssue(noteId, title, body);
+  }
 
   /// The bytes of note [noteId]'s image [imageId], as its `images` names
   /// it (L114): from the note's own folder, since a note has no chat for

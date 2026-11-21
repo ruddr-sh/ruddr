@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../projects/note_author.dart' as _i0ljf0ms;
 
 /// A note as the app shows and saves it (SPEC §19): its id is a UUID v4
 /// the app made for it.
@@ -24,6 +25,7 @@ abstract class NoteView
     required this.text,
     this.images,
     this.updatedAt,
+    this.by,
   });
 
   factory NoteView({
@@ -33,6 +35,7 @@ abstract class NoteView
     required String text,
     List<String>? images,
     DateTime? updatedAt,
+    _i0ljf0ms.NoteAuthor? by,
   }) = _NoteViewImpl;
 
   factory NoteView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +52,11 @@ abstract class NoteView
       updatedAt: jsonSerialization['updatedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['updatedAt']),
+      by: jsonSerialization['by'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i0ljf0ms.NoteAuthor>(
+              jsonSerialization['by'],
+            ),
     );
   }
 
@@ -69,6 +77,10 @@ abstract class NoteView
   /// When the server last saved it; what a save sends is ignored.
   DateTime? updatedAt;
 
+  /// The chat that flagged it, for a flag (S150; flags.md); null for a
+  /// note you wrote. What a save sends is ignored.
+  _i0ljf0ms.NoteAuthor? by;
+
   /// Returns a shallow copy of this [NoteView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -79,6 +91,7 @@ abstract class NoteView
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
+    _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -90,6 +103,7 @@ abstract class NoteView
       'text': text,
       if (images != null) 'images': images?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (by != null) 'by': by?.toJson(),
     };
   }
 
@@ -103,6 +117,7 @@ abstract class NoteView
       'text': text,
       if (images != null) 'images': images?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (by != null) 'by': by?.toJsonForProtocol(),
     };
   }
 
@@ -110,6 +125,11 @@ abstract class NoteView
   String toString() {
     return _is.SerializationManager.encode(this);
   }
+}
+
+class _UndefinedNoteView$by extends _is.UndefinedSentinel
+    implements _i0ljf0ms.NoteAuthor {
+  const _UndefinedNoteView$by();
 }
 
 class _NoteViewImpl extends NoteView {
@@ -120,6 +140,7 @@ class _NoteViewImpl extends NoteView {
     required String text,
     List<String>? images,
     DateTime? updatedAt,
+    _i0ljf0ms.NoteAuthor? by,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -127,6 +148,7 @@ class _NoteViewImpl extends NoteView {
          text: text,
          images: images,
          updatedAt: updatedAt,
+         by: by,
        );
 
   /// Returns a shallow copy of this [NoteView]
@@ -140,6 +162,7 @@ class _NoteViewImpl extends NoteView {
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
+    _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   }) {
     return NoteView(
       id: id ?? this.id,
@@ -152,6 +175,7 @@ class _NoteViewImpl extends NoteView {
       updatedAt: updatedAt is _is.UndefinedSentinel
           ? this.updatedAt
           : updatedAt,
+      by: by is _is.UndefinedSentinel ? this.by?.copyWith() : by,
     );
   }
 }

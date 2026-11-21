@@ -28,6 +28,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.images,
     required this.updatedAt,
     this.deletedAt,
+    this.byChatId,
+    this.byBlock,
+    this.byUnit,
   });
 
   factory Note({
@@ -39,6 +42,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
+    int? byChatId,
+    String? byBlock,
+    String? byUnit,
   }) = _NoteImpl;
 
   factory Note.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,6 +65,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
+      byChatId: jsonSerialization['byChatId'] as int?,
+      byBlock: jsonSerialization['byBlock'] as String?,
+      byUnit: jsonSerialization['byUnit'] as String?,
     );
   }
 
@@ -87,6 +96,19 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// When it was deleted; null for a note that stands.
   DateTime? deletedAt;
 
+  /// The chat that flagged it (S150; flags.md, A flag is a note an agent
+  /// left), with `ruddr state flag`; null for a note you wrote. Its flag
+  /// is that chat's state item [byBlock]: taking either out takes out
+  /// both.
+  int? byChatId;
+
+  /// Its flag's id in that chat's state, as `l179`; null for yours.
+  String? byBlock;
+
+  /// The unit it came from, as `L179`: the first part of [byBlock] that
+  /// is a letter and digits; null for none.
+  String? byUnit;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -102,6 +124,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    int? byChatId,
+    String? byBlock,
+    String? byUnit,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -115,6 +140,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
+      if (byChatId != null) 'byChatId': byChatId,
+      if (byBlock != null) 'byBlock': byBlock,
+      if (byUnit != null) 'byUnit': byUnit,
     };
   }
 
@@ -130,6 +158,9 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (images != null) 'images': images?.toJson(),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
+      if (byChatId != null) 'byChatId': byChatId,
+      if (byBlock != null) 'byBlock': byBlock,
+      if (byUnit != null) 'byUnit': byUnit,
     };
   }
 
@@ -173,6 +204,9 @@ class _NoteImpl extends Note {
     List<String>? images,
     required DateTime updatedAt,
     DateTime? deletedAt,
+    int? byChatId,
+    String? byBlock,
+    String? byUnit,
   }) : super._(
          id: id,
          uuid: uuid,
@@ -182,6 +216,9 @@ class _NoteImpl extends Note {
          images: images,
          updatedAt: updatedAt,
          deletedAt: deletedAt,
+         byChatId: byChatId,
+         byBlock: byBlock,
+         byUnit: byUnit,
        );
 
   /// Returns a shallow copy of this [Note]
@@ -197,6 +234,9 @@ class _NoteImpl extends Note {
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    Object? byChatId = _Undefined,
+    Object? byBlock = _Undefined,
+    Object? byUnit = _Undefined,
   }) {
     return Note(
       id: id is int? ? id : this.id,
@@ -211,6 +251,9 @@ class _NoteImpl extends Note {
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
+      byChatId: byChatId is int? ? byChatId : this.byChatId,
+      byBlock: byBlock is String? ? byBlock : this.byBlock,
+      byUnit: byUnit is String? ? byUnit : this.byUnit,
     );
   }
 }
@@ -255,6 +298,21 @@ class NoteUpdateTable extends _is.UpdateTable<NoteTable> {
         table.deletedAt,
         value,
       );
+
+  _is.ColumnValue<int, int> byChatId(int? value) => _is.ColumnValue(
+    table.byChatId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> byBlock(String? value) => _is.ColumnValue(
+    table.byBlock,
+    value,
+  );
+
+  _is.ColumnValue<String, String> byUnit(String? value) => _is.ColumnValue(
+    table.byUnit,
+    value,
+  );
 }
 
 class NoteTable extends _is.Table<int?> {
@@ -288,6 +346,18 @@ class NoteTable extends _is.Table<int?> {
       'deletedAt',
       this,
     );
+    byChatId = _is.ColumnInt(
+      'byChatId',
+      this,
+    );
+    byBlock = _is.ColumnString(
+      'byBlock',
+      this,
+    );
+    byUnit = _is.ColumnString(
+      'byUnit',
+      this,
+    );
   }
 
   late final NoteUpdateTable updateTable;
@@ -310,6 +380,19 @@ class NoteTable extends _is.Table<int?> {
   /// When it was deleted; null for a note that stands.
   late final _is.ColumnDateTime deletedAt;
 
+  /// The chat that flagged it (S150; flags.md, A flag is a note an agent
+  /// left), with `ruddr state flag`; null for a note you wrote. Its flag
+  /// is that chat's state item [byBlock]: taking either out takes out
+  /// both.
+  late final _is.ColumnInt byChatId;
+
+  /// Its flag's id in that chat's state, as `l179`; null for yours.
+  late final _is.ColumnString byBlock;
+
+  /// The unit it came from, as `L179`: the first part of [byBlock] that
+  /// is a letter and digits; null for none.
+  late final _is.ColumnString byUnit;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -320,6 +403,9 @@ class NoteTable extends _is.Table<int?> {
     images,
     updatedAt,
     deletedAt,
+    byChatId,
+    byBlock,
+    byUnit,
   ];
 }
 

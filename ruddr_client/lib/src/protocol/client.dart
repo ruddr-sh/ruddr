@@ -75,6 +75,8 @@ import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
+import 'package:ruddr_client/src/protocol/projects/posted_issue.dart'
+    as _i85zhc66;
 import 'package:ruddr_client/src/protocol/projects/project_event.dart'
     as _iwurw57w;
 import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
@@ -1888,7 +1890,8 @@ class EndpointPages extends _isc.EndpointRef {
 }
 
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
-/// and some text. Errors are [AgentException]s.
+/// and some text; and the flags its agents left, each a note naming its
+/// chat (S150; flags.md). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointNotes extends _isc.EndpointRef {
   EndpointNotes(_isc.EndpointCaller caller) : super(caller);
@@ -1920,11 +1923,42 @@ class EndpointNotes extends _isc.EndpointRef {
     },
   );
 
-  /// Deletes note [id]; its id is never used again.
+  /// Deletes note [id]; its id is never used again. A flag's goes out of
+  /// its chat's state too (S150).
   _ida.Future<void> delete(String id) => caller.callServerEndpoint<void>(
     'notes',
     'delete',
     {'id': id},
+  );
+
+  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
+  /// filed until now count as seen, on every device, and `projects.watch`
+  /// tells the project with its `flagsSeenAt`. Never moved back.
+  _ida.Future<void> openFlags(int projectId) => caller.callServerEndpoint<void>(
+    'notes',
+    'openFlags',
+    {'projectId': projectId},
+  );
+
+  /// Post as an issue (S150; github.md, What Post sends): posts [title] and
+  /// [body] as a new issue of note [noteId]'s project's repository on
+  /// GitHub, as your gh login, then deletes the note, a flag's out of its
+  /// chat's state too. Returns the issue's number and page. A project with
+  /// no repository on GitHub is refused as `invalid`, and GitHub's refusal
+  /// is `failed`, the note kept. An agent's process is refused (§20, Only
+  /// the app speaks for you).
+  _ida.Future<_i85zhc66.PostedIssue> postIssue(
+    String noteId,
+    String title,
+    String body,
+  ) => caller.callServerEndpoint<_i85zhc66.PostedIssue>(
+    'notes',
+    'postIssue',
+    {
+      'noteId': noteId,
+      'title': title,
+      'body': body,
+    },
   );
 
   /// The bytes of note [noteId]'s image [imageId], as its `images` names

@@ -26,6 +26,7 @@ abstract class Project
     required this.palette,
     this.color,
     required this.createdAt,
+    this.flagsSeenAt,
   });
 
   factory Project({
@@ -36,6 +37,7 @@ abstract class Project
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required DateTime createdAt,
+    DateTime? flagsSeenAt,
   }) = _ProjectImpl;
 
   factory Project.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,11 @@ abstract class Project
       createdAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      flagsSeenAt: jsonSerialization['flagsSeenAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['flagsSeenAt'],
+            ),
     );
   }
 
@@ -81,6 +88,10 @@ abstract class Project
   /// When it was made: projects are listed in that order.
   DateTime createdAt;
 
+  /// When you last opened its flags' fold in Notes (S150; flags.md), on
+  /// any device; null until you do. The flags filed after it are new.
+  DateTime? flagsSeenAt;
+
   /// Returns a shallow copy of this [Project]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -92,6 +103,7 @@ abstract class Project
     _icg83g0k.ProjectPalette? palette,
     String? color,
     DateTime? createdAt,
+    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -104,6 +116,7 @@ abstract class Project
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -118,6 +131,7 @@ abstract class Project
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -138,6 +152,7 @@ class _ProjectImpl extends Project {
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required DateTime createdAt,
+    DateTime? flagsSeenAt,
   }) : super._(
          id: id,
          name: name,
@@ -146,6 +161,7 @@ class _ProjectImpl extends Project {
          palette: palette,
          color: color,
          createdAt: createdAt,
+         flagsSeenAt: flagsSeenAt,
        );
 
   /// Returns a shallow copy of this [Project]
@@ -160,6 +176,7 @@ class _ProjectImpl extends Project {
     _icg83g0k.ProjectPalette? palette,
     Object? color = _Undefined,
     DateTime? createdAt,
+    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   }) {
     return Project(
       id: id is int? ? id : this.id,
@@ -169,6 +186,9 @@ class _ProjectImpl extends Project {
       palette: palette ?? this.palette,
       color: color is String? ? color : this.color,
       createdAt: createdAt ?? this.createdAt,
+      flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
+          ? this.flagsSeenAt
+          : flagsSeenAt,
     );
   }
 }

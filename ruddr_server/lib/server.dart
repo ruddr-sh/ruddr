@@ -159,12 +159,19 @@ Future<Serverpod> run(List<String> args) async {
   // (S72): the service's own folder, or the checkout's for a development
   // run (README). Your notes' are kept there too (L114).
   final images = ChatImages(directory: '${pod.serverDirectory.path}/images');
+  // GitHub as your gh login: a PR's review reads it (S115; §26), and Post
+  // as an issue writes to it (S150).
+  final github = GitHubClient(
+    gh: thisMachine[Tool.gh],
+    log: (message) => stderr.writeln('github: $message'),
+  );
   final projects = RuddrServices.projects = ProjectService(
     withSession: withSession,
     images: images,
     // The folder New project reads `~` as (S106).
     home: home,
     git: git,
+    gitHub: github,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // Where the agents keep their own settings and sessions, as they find it
@@ -310,10 +317,7 @@ Future<Serverpod> run(List<String> args) async {
     images: images,
     git: git,
     // A PR's review reads it as your gh login (S115; §26).
-    github: GitHubClient(
-      gh: thisMachine[Tool.gh],
-      log: (message) => stderr.writeln('github: $message'),
-    ),
+    github: github,
     // A review's code, by its languages' servers, Dart's first (S116):
     // those this machine has, and the settings file's (S149).
     languages: thisMachine.languages,
@@ -338,6 +342,8 @@ Future<Serverpod> run(List<String> args) async {
     // Each open's context and chat, as the rail's rows read them (S87),
     // set up below, before any call comes.
     rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
+    // Each flag is a note of its chat's project too (S150).
+    notes: projects,
     log: (message) => stderr.writeln('state: $message'),
   );
   // The WSL distro the server runs in, found once (S141): the loop below
@@ -597,6 +603,11 @@ Future<Serverpod> run(List<String> args) async {
   units
     ..compactor = compactor
     ..state = state;
+  // A flag's note deleted takes the flag out of its chat's state first, and
+  // names its chat as the rail does (S150).
+  projects
+    ..takeOutFlag = state.takeOutFlag
+    ..chatName = ((chatId) => chatList.rowOf(chatId)?.name);
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // Before the gateway starts, so its first snapshot counts (SPEC §9.1).

@@ -13,3 +13,6 @@ fields:
   images: List<String>?
   ### When the server last saved it; what a save sends is ignored.
   updatedAt: DateTime?
+  ### The chat that flagged it, for a flag (S150; flags.md); null for a
+  ### note you wrote. What a save sends is ignored.
+  by: NoteAuthor?

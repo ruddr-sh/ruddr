@@ -1,0 +1,7 @@
+### The issue Post as an issue made of a note (S150; github.md, What Post
+### sends): its number in the project's repository, and its page.
+class: PostedIssue
+fields:
+  number: int
+  ### Its page on GitHub, as `https://github.com/acme/app/issues/12`.
+  url: String

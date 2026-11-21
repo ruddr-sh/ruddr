@@ -118,6 +118,8 @@ notes:
   - list:
   - save:
   - delete:
+  - openFlags:
+  - postIssue:
   - image:
 projects:
   - list:

@@ -20,6 +20,9 @@ fields:
   color: String?
   ### When it was made: projects are listed in that order.
   createdAt: DateTime
+  ### When you last opened its flags' fold in Notes (S150; flags.md), on
+  ### any device; null until you do. The flags filed after it are new.
+  flagsSeenAt: DateTime?
 indexes:
   project_folder_idx:
     fields: folder

@@ -27,6 +27,8 @@ abstract class ProjectView
     this.color,
     required this.notes,
     this.renaming,
+    this.gitHub,
+    this.flagsSeenAt,
   });
 
   factory ProjectView({
@@ -37,6 +39,8 @@ abstract class ProjectView
     String? color,
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
+    String? gitHub,
+    DateTime? flagsSeenAt,
   }) = _ProjectViewImpl;
 
   factory ProjectView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +57,12 @@ abstract class ProjectView
           ? null
           : _iiuo4gst.Protocol().deserialize<_i51mxicm.ProjectRenaming>(
               jsonSerialization['renaming'],
+            ),
+      gitHub: jsonSerialization['gitHub'] as String?,
+      flagsSeenAt: jsonSerialization['flagsSeenAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['flagsSeenAt'],
             ),
     );
   }
@@ -75,6 +85,15 @@ abstract class ProjectView
   /// Its rename while it runs (S129); null otherwise.
   _i51mxicm.ProjectRenaming? renaming;
 
+  /// Its repository on GitHub, as `owner/name` (S150): the remote gh
+  /// would take, on github.com; null for none, and Post as an issue is
+  /// refused.
+  String? gitHub;
+
+  /// When you last opened its flags' fold (S150; notes.openFlags), on any
+  /// device; null until you do. The flags filed after it are new.
+  DateTime? flagsSeenAt;
+
   /// Returns a shallow copy of this [ProjectView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -87,6 +106,8 @@ abstract class ProjectView
     int? notes,
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
+    String? gitHub,
+    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -99,6 +120,8 @@ abstract class ProjectView
       if (color != null) 'color': color,
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJson(),
+      if (gitHub != null) 'gitHub': gitHub,
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -113,6 +136,8 @@ abstract class ProjectView
       if (color != null) 'color': color,
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJsonForProtocol(),
+      if (gitHub != null) 'gitHub': gitHub,
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -138,6 +163,8 @@ class _ProjectViewImpl extends ProjectView {
     String? color,
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
+    String? gitHub,
+    DateTime? flagsSeenAt,
   }) : super._(
          id: id,
          name: name,
@@ -146,6 +173,8 @@ class _ProjectViewImpl extends ProjectView {
          color: color,
          notes: notes,
          renaming: renaming,
+         gitHub: gitHub,
+         flagsSeenAt: flagsSeenAt,
        );
 
   /// Returns a shallow copy of this [ProjectView]
@@ -161,6 +190,8 @@ class _ProjectViewImpl extends ProjectView {
     int? notes,
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
+    Object? gitHub = _Undefined,
+    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
   }) {
     return ProjectView(
       id: id ?? this.id,
@@ -172,6 +203,10 @@ class _ProjectViewImpl extends ProjectView {
       renaming: renaming is _isc.UndefinedSentinel
           ? this.renaming?.copyWith()
           : renaming,
+      gitHub: gitHub is String? ? gitHub : this.gitHub,
+      flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
+          ? this.flagsSeenAt
+          : flagsSeenAt,
     );
   }
 }

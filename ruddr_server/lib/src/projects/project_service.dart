@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
+import 'package:serverpod/serverpod.dart'
+    show Column, ColumnOrderingOperations, Session, Uuid;
 
 import '../agents/agent_service.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../github/github_client.dart';
 import 'repositories.dart';
 
 /// A project as it's made (S126; [ProjectService.made]), and what a
@@ -40,11 +42,21 @@ typedef MadeProject = ({Project project, Set<String> clonesName});
 /// carries are kept as a message's are (L114, S72), in the note's own
 /// folder of [images], since a note has no chat: one a save leaves out
 /// leaves the disk then, and a deleted note's go with its words.
+///
+/// A flag is a note an agent left (S150; flags.md): `ruddr state flag`
+/// files it on its chat's project ([fileFlag]), naming the chat, the flag's
+/// id in its state and the unit it came from, and its chat's state keeps
+/// the same flag. Taking it out of the state takes its note out
+/// ([unfileFlag]), and deleting its note takes it out of the state first
+/// ([takeOutFlag]). The fold of a project's flags counts as new those
+/// filed after you last opened it ([openFlags]). Any note can go to the
+/// project's repository on GitHub as an issue ([postIssue]).
 final class ProjectService {
   ProjectService({
     required this.withSession,
     this.images,
     this.home,
+    this.gitHub,
     String git = 'git',
     Map<String, String>? environment,
     DateTime Function()? now,
@@ -69,6 +81,20 @@ final class ProjectService {
   /// The server's home folder, which a folder you type reads `~` as; none,
   /// and such a folder is none.
   final String? home;
+
+  /// GitHub, as your gh login, which Post as an issue writes to (S150);
+  /// none, and it's refused.
+  final GitHubClient? gitHub;
+
+  /// Takes chat [chatId]'s flag [block] out of its state (S150), as a
+  /// delete of its note does first: the chats' state's, set as the server
+  /// starts; none, and the note goes alone.
+  Future<void> Function(int chatId, String block)? takeOutFlag;
+
+  /// Chat [chatId]'s name as the rail shows it, for a flag's author
+  /// (S150): the rail's, set as the server starts; none, and none is
+  /// named.
+  String? Function(int chatId)? chatName;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -197,11 +223,11 @@ final class ProjectService {
     await _read.future;
     final colour = _colorOf(color);
     final project = _project(projectId);
-    final kept = await withSession(
-      (session) =>
-          Project.db.updateRow(session, project.copyWith(color: colour)),
+    final kept = await _change(
+      project.id!,
+      (project) => project.copyWith(color: colour),
+      (t) => [t.color],
     );
-    _projects[_projects.indexOf(project)] = kept;
     _log('project ${kept.id} takes $colour');
     final view = await _counted(kept);
     _changes.add(ProjectEvent(kind: ProjectEventKind.changed, project: view));
@@ -352,15 +378,14 @@ final class ProjectService {
     required String name,
   }) => _find(() async {
     await _read.future;
-    final project = _project(projectId);
-    final kept = await withSession(
-      (session) => Project.db.updateRow(
-        session,
-        project.copyWith(folder: folder, gitDir: gitDir, name: name),
-      ),
+    _project(projectId);
+    final kept = await _change(
+      projectId,
+      (project) => project.copyWith(folder: folder, gitDir: gitDir, name: name),
+      (t) => [t.folder, t.gitDir, t.name],
     );
-    _projects[_projects.indexOf(project)] = kept;
     _remotes.remove(projectId);
+    _gitHubs.remove(projectId);
     _log('project $projectId is $name, at $folder');
     _changes.add(
       ProjectEvent(
@@ -453,13 +478,34 @@ final class ProjectService {
   /// (S106): its worktrees and its clones find it by it, after a restart
   /// too. Returns it as kept.
   Future<Project> _adopt(Project project, String gitDir) async {
-    final kept = await withSession(
-      (session) =>
-          Project.db.updateRow(session, project.copyWith(gitDir: gitDir)),
+    final kept = await _change(
+      project.id!,
+      (project) => project.copyWith(gitDir: gitDir),
+      (t) => [t.gitDir],
     );
-    final at = _projects.indexWhere((each) => each.id == kept.id);
-    if (at >= 0) _projects[at] = kept;
     _log('project ${kept.id} is the repository at ${kept.folder} now');
+    return kept;
+  }
+
+  /// Keeps [change] of project [projectId], writing its [columns] alone:
+  /// the project kept here takes [change] over what it holds then, so
+  /// another change made meanwhile stays, as a repository's adoption on a
+  /// read ([_gitHubOf], S150) beside a write of the flags' fold. Returns
+  /// it as kept.
+  Future<Project> _change(
+    int projectId,
+    Project Function(Project project) change,
+    List<Column> Function(ProjectTable t) columns,
+  ) async {
+    await withSession(
+      (session) => Project.db.updateRow(
+        session,
+        change(_project(projectId)),
+        columns: columns,
+      ),
+    );
+    final kept = change(_project(projectId));
+    _projects[_projects.indexWhere((each) => each.id == projectId)] = kept;
     return kept;
   }
 
@@ -533,7 +579,7 @@ final class ProjectService {
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
-        project: _view(project, 0),
+        project: await _view(project, 0),
       ),
     );
     return project.id!;
@@ -572,7 +618,8 @@ final class ProjectService {
       counts[note.projectId] = (counts[note.projectId] ?? 0) + 1;
     }
     return [
-      for (final project in _projects) _view(project, counts[project.id] ?? 0),
+      for (final project in _projects)
+        await _view(project, counts[project.id] ?? 0),
     ];
   }
 
@@ -587,9 +634,9 @@ final class ProjectService {
     return _view(project, notes);
   }
 
-  /// [project] as the app shows it, with [notes] notes, and its rename
-  /// while it runs.
-  ProjectView _view(Project project, int notes) => ProjectView(
+  /// [project] as the app shows it, with [notes] notes, its rename while
+  /// it runs, and its repository on GitHub.
+  Future<ProjectView> _view(Project project, int notes) async => ProjectView(
     id: project.id!,
     name: project.name,
     folder: project.folder,
@@ -597,7 +644,35 @@ final class ProjectService {
     color: project.color,
     notes: notes,
     renaming: _renaming[project.id],
+    gitHub: await _gitHubOf(project),
+    flagsSeenAt: project.flagsSeenAt,
   );
+
+  /// [project]'s repository on GitHub, as `owner/name` (S150), as
+  /// [Repositories.gitHubOf] reads it: kept until its git config changes;
+  /// none for a project outside git. One made of a folder in no
+  /// repository counts once its folder is a repository's top, which it
+  /// then keeps as its own, as [_cloneOf] has it (S106).
+  Future<String?> _gitHubOf(Project project) async {
+    if (project.gitDir == null) {
+      project = await _nowARepository(project) ?? project;
+      if (project.gitDir == null) return null;
+    }
+    final stamp = await _stampOf(File('${project.gitDir}/config'));
+    if (_gitHubs[project.id!] case (
+      stamp: final kept,
+      :final gitHub,
+    ) when kept == stamp) {
+      return gitHub;
+    }
+    final gitHub = await repositories.gitHubOf(project.folder);
+    _gitHubs[project.id!] = (stamp: stamp, gitHub: gitHub);
+    return gitHub;
+  }
+
+  /// Each git project's repository on GitHub, as [_gitHubOf] last read it,
+  /// with its config's stamp then.
+  final _gitHubs = <int, ({String? stamp, String? gitHub})>{};
 
   /// Project [projectId]'s notes, the last updated first.
   ///
@@ -761,36 +836,274 @@ final class ProjectService {
   }
 
   /// Deletes note [id], keeping its id so it is never saved again; nothing
-  /// for one deleted already.
+  /// for one deleted already. A flag's goes out of its chat's state first
+  /// ([takeOutFlag], S150), so a stop between the two leaves the note,
+  /// which the state's start takes out then.
   ///
   /// Throws [AgentException] `notFound` for no note with that id.
-  Future<void> delete(String id) => _write(() async {
-    await _read.future;
-    await withSession((session) async {
-      final kept = await Note.db.findFirstRow(
-        session,
-        where: (t) => t.uuid.equals(id.toLowerCase()),
-      );
-      if (kept == null) {
-        throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'no note $id',
-        );
-      }
-      if (kept.deletedAt != null) return;
-      // Its words go, and its images: only the id stays.
-      await Note.db.updateRow(
-        session,
-        kept.copyWith(
-          title: '',
-          text: '',
-          images: null,
-          deletedAt: _now().toUtc(),
+  Future<void> delete(String id) async {
+    // Read after the saves before it, as they came.
+    final kept = await _write(() async {
+      await _read.future;
+      return withSession(
+        (session) => Note.db.findFirstRow(
+          session,
+          where: (t) => t.uuid.equals(id.toLowerCase()),
         ),
       );
-      await images?.forgetIn(ImageFolder.note(kept.uuid));
+    });
+    if (kept == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no note $id',
+      );
+    }
+    if (kept.deletedAt != null) return;
+    if ((kept.byChatId, kept.byBlock) case (final chatId?, final block?)) {
+      await takeOutFlag?.call(chatId, block);
+    }
+    await _write(() => _deleted(kept.uuid));
+  }
+
+  /// Deletes the note whose id is [uuid], unless it's deleted already: its
+  /// words go, and its images, and only the id stays.
+  Future<void> _deleted(String uuid) => withSession((session) async {
+    final kept = await Note.db.findFirstRow(
+      session,
+      where: (t) => t.uuid.equals(uuid),
+    );
+    if (kept == null || kept.deletedAt != null) return;
+    await Note.db.updateRow(
+      session,
+      kept.copyWith(
+        title: '',
+        text: '',
+        images: null,
+        deletedAt: _now().toUtc(),
+      ),
+    );
+    await images?.forgetIn(ImageFolder.note(kept.uuid));
+  });
+
+  /// Files chat [chatId]'s flag [block] as a note of project [projectId]
+  /// (S150; flags.md, A flag is a note an agent left), as `ruddr state
+  /// flag` writes it: its [title] and its [text], the chat as its author
+  /// and the unit it came from read from [block] ([unitOf]). A flag filed
+  /// already, standing, takes the new words, its time moving to now, or
+  /// [at]; one taken out since is filed anew, under a new id.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<void> fileFlag({
+    required int projectId,
+    required int chatId,
+    required String block,
+    required String title,
+    required String text,
+    DateTime? at,
+  }) => _write(() async {
+    await _read.future;
+    _project(projectId);
+    final time = (at ?? _now()).toUtc();
+    await withSession((session) async {
+      final kept = await _flagIn(session, chatId, block);
+      if (kept == null) {
+        await Note.db.insertRow(
+          session,
+          Note(
+            uuid: const Uuid().v4(),
+            projectId: projectId,
+            title: title,
+            text: text,
+            updatedAt: time,
+            byChatId: chatId,
+            byBlock: block,
+            byUnit: unitOf(block),
+          ),
+        );
+      } else {
+        await Note.db.updateRow(
+          session,
+          kept.copyWith(title: title, text: text, updatedAt: time),
+        );
+      }
     });
   });
+
+  /// Deletes the note of chat [chatId]'s flag [block], as its state takes
+  /// the flag out (S150): nothing for none standing.
+  Future<void> unfileFlag(int chatId, String block) => _write(() async {
+    await _read.future;
+    final kept = await withSession(
+      (session) => _flagIn(session, chatId, block),
+    );
+    if (kept != null) await _deleted(kept.uuid);
+  });
+
+  /// The flags filed and standing, by their chat's id and their id in
+  /// that chat's state, each with its note's time (S150).
+  Future<Map<(int, String), DateTime>> flagsFiled() async {
+    await _read.future;
+    final notes = await withSession(
+      (session) => Note.db.find(
+        session,
+        where: (t) => t.byChatId.notEquals(null) & t.deletedAt.equals(null),
+      ),
+    );
+    return {
+      for (final note in notes)
+        if ((note.byChatId, note.byBlock) case (final chatId?, final block?))
+          (chatId, block): note.updatedAt,
+    };
+  }
+
+  /// The flags' fold of each of [projectIds] counted as seen now, where it
+  /// was never opened (S150): the flags the state's start files from
+  /// before S150 come as they stood, with no dot.
+  Future<void> flagsSeenWhereNone(Set<int> projectIds) => _find(() async {
+    await _read.future;
+    final at = _now().toUtc();
+    for (final project in [..._projects]) {
+      if (!projectIds.contains(project.id) || project.flagsSeenAt != null) {
+        continue;
+      }
+      await _seenFlags(project, at);
+    }
+  });
+
+  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
+  /// filed until now count as seen, on every device, and [watch] tells the
+  /// project as it is now. Never moved back.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<void> openFlags(int projectId) => _find(() async {
+    await _read.future;
+    final project = _project(projectId);
+    final at = _now().toUtc();
+    if (project.flagsSeenAt case final seen? when !at.isAfter(seen)) return;
+    await _seenFlags(project, at);
+  });
+
+  /// Keeps [project]'s flags seen at [at], and tells [watch]'s listeners.
+  Future<void> _seenFlags(Project project, DateTime at) async {
+    final kept = await _change(
+      project.id!,
+      (project) => project.copyWith(flagsSeenAt: at),
+      (t) => [t.flagsSeenAt],
+    );
+    _changes.add(
+      ProjectEvent(
+        kind: ProjectEventKind.changed,
+        project: await _counted(kept),
+      ),
+    );
+  }
+
+  /// Post as an issue (S150; flags.md; github.md, What Post sends): a new
+  /// issue of note [noteId]'s project's repository on GitHub, [title] and
+  /// [body] as you wrote them in Post, by your gh login. Once GitHub has
+  /// it, the note goes as [delete] takes it, a flag's out of its chat's
+  /// state too. Returns the issue's number and page. A Post of a note
+  /// while one of it is under way answers as that one does, so it makes
+  /// one issue.
+  ///
+  /// Throws [AgentException]: `notFound` for no such note, or one deleted;
+  /// `invalid` for a blank [title], or a project with no repository on
+  /// GitHub; `unavailable` with GitHub off on this server; `failed` with
+  /// GitHub's reason when it didn't take the issue, the note kept.
+  Future<PostedIssue> postIssue(String noteId, String title, String body) {
+    final id = noteId.toLowerCase();
+    if (_posting[id] case final under?) return under;
+    final posting = _posting[id] = _post(id, title, body);
+    return posting.whenComplete(() {
+      if (identical(_posting[id], posting)) _posting.remove(id);
+    });
+  }
+
+  /// The Posts as an issue under way, by their note's id.
+  final _posting = <String, Future<PostedIssue>>{};
+
+  Future<PostedIssue> _post(String noteId, String title, String body) async {
+    await _read.future;
+    final note = await withSession(
+      (session) =>
+          Note.db.findFirstRow(session, where: (t) => t.uuid.equals(noteId)),
+    );
+    if (note == null || note.deletedAt != null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no note $noteId',
+      );
+    }
+    final named = title.trim();
+    if (named.isEmpty) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'an issue needs its title',
+      );
+    }
+    final project = _project(note.projectId);
+    final repository =
+        await _gitHubOf(project) ??
+        (throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: '${project.name} has no repository on GitHub',
+        ));
+    final client =
+        gitHub ??
+        (throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'GitHub is off on this server',
+        ));
+    final Object? answer;
+    try {
+      answer = await client.post('/repos/$repository/issues', {
+        'title': named,
+        'body': body,
+      });
+    } on GitHubException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: 'GitHub didn\'t take the issue: ${error.message}',
+      );
+    }
+    if (answer case {
+      'number': final int number,
+      'html_url': final String url,
+    }) {
+      _log('note ${note.uuid} is $repository#$number');
+      try {
+        await delete(note.uuid);
+      } on Object catch (error) {
+        // The issue is GitHub's now: its note stays, said here.
+        _log('could not delete note ${note.uuid}, posted: $error');
+      }
+      return PostedIssue(number: number, url: url);
+    }
+    throw AgentException(
+      kind: AgentErrorKind.failed,
+      message: 'GitHub answered no issue for $repository',
+    );
+  }
+
+  /// The unit a flag [block] came from (S150), as `L179`: the first of its
+  /// `-` parts that is a letter and digits, as `l179`, `f-a101` or
+  /// `fl-a57-l53-s67`'s `a57`, in upper case; null for none.
+  static String? unitOf(String block) {
+    for (final part in block.split('-')) {
+      if (RegExp(r'^[a-z][0-9]+$').hasMatch(part)) return part.toUpperCase();
+    }
+    return null;
+  }
+
+  /// The note of chat [chatId]'s flag [block] standing, if any.
+  static Future<Note?> _flagIn(Session session, int chatId, String block) =>
+      Note.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.byChatId.equals(chatId) &
+            t.byBlock.equals(block) &
+            t.deletedAt.equals(null),
+      );
 
   Future<T> _write<T>(Future<T> Function() write) {
     final done = _writing.then((_) => write());
@@ -805,13 +1118,23 @@ final class ProjectService {
         message: 'no project $projectId',
       ));
 
-  static NoteView _viewOf(Note note) => NoteView(
+  /// [note] as the app shows it, a flag's with its chat as the rail names
+  /// it now.
+  NoteView _viewOf(Note note) => NoteView(
     id: note.uuid,
     projectId: note.projectId,
     title: note.title,
     text: note.text,
     images: note.images,
     updatedAt: note.updatedAt,
+    by: switch (note.byChatId) {
+      final chatId? => NoteAuthor(
+        chatId: chatId,
+        name: chatName?.call(chatId),
+        unit: note.byUnit,
+      ),
+      null => null,
+    },
   );
 
   /// A UUID v4, in lower case.

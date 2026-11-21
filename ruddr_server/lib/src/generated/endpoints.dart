@@ -3017,6 +3017,56 @@ class Endpoints extends _is.EndpointDispatch {
                 params['id'],
               ),
         ),
+        'openFlags': _is.MethodConnector(
+          name: 'openFlags',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).openFlags(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'postIssue': _is.MethodConnector(
+          name: 'postIssue',
+          params: {
+            'noteId': _is.ParameterDescription(
+              name: 'noteId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'body': _is.ParameterDescription(
+              name: 'body',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).postIssue(
+                    session,
+                    params['noteId'],
+                    params['title'],
+                    params['body'],
+                  ),
+        ),
         'image': _is.MethodConnector(
           name: 'image',
           params: {

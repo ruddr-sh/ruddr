@@ -1,0 +1,11 @@
+### The chat that left a note, a flag (S150; flags.md, A flag is a note an
+### agent left): the chat, and the unit the flag came from.
+class: NoteAuthor
+fields:
+  chatId: int
+  ### The chat's name as the rail shows it; null when it shows none, or
+  ### for a chat deleted since.
+  name: String?
+  ### The unit it came from, as `L179`, read from the flag's id; null for
+  ### none.
+  unit: String?

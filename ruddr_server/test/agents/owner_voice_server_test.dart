@@ -16,8 +16,9 @@ import '../server_start_test.dart' show StartedServer;
 /// message, keys, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
 /// waiting one's delete (S81) and edit (S136), a question on the state, a new project and
-/// a project's colour (S106), and a watch of a chat's live terminal, which
-/// shows whatever its agent saw (S142). Then a launch
+/// a project's colour (S106), a watch of a chat's live terminal, which
+/// shows whatever its agent saw (S142), and a note posted as an issue
+/// (S150). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -117,6 +118,14 @@ Future<void> main(List<String> args) async {
       () => client.agents.resumeAllInterrupted(),
     );
     await call(
+      'notes.postIssue',
+      () => client.notes.postIssue(
+        '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4a99',
+        'Hi',
+        'Hi',
+      ),
+    );
+    await call(
       'agents.launch with no task',
       () => client.agents.launch(
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
@@ -156,6 +165,7 @@ const spoken = [
   'agents.terminal',
   'agents.resumeInterrupted',
   'agents.resumeAllInterrupted',
+  'notes.postIssue',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

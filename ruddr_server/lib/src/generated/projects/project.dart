@@ -27,6 +27,7 @@ abstract class Project
     required this.palette,
     this.color,
     required this.createdAt,
+    this.flagsSeenAt,
   });
 
   factory Project({
@@ -37,6 +38,7 @@ abstract class Project
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required DateTime createdAt,
+    DateTime? flagsSeenAt,
   }) = _ProjectImpl;
 
   factory Project.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +54,11 @@ abstract class Project
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      flagsSeenAt: jsonSerialization['flagsSeenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['flagsSeenAt'],
+            ),
     );
   }
 
@@ -84,6 +91,10 @@ abstract class Project
   /// When it was made: projects are listed in that order.
   DateTime createdAt;
 
+  /// When you last opened its flags' fold in Notes (S150; flags.md), on
+  /// any device; null until you do. The flags filed after it are new.
+  DateTime? flagsSeenAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -98,6 +109,7 @@ abstract class Project
     _icg83g0k.ProjectPalette? palette,
     String? color,
     DateTime? createdAt,
+    DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -110,6 +122,7 @@ abstract class Project
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -124,6 +137,7 @@ abstract class Project
       'palette': palette.toJson(),
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
+      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
     };
   }
 
@@ -166,6 +180,7 @@ class _ProjectImpl extends Project {
     required _icg83g0k.ProjectPalette palette,
     String? color,
     required DateTime createdAt,
+    DateTime? flagsSeenAt,
   }) : super._(
          id: id,
          name: name,
@@ -174,6 +189,7 @@ class _ProjectImpl extends Project {
          palette: palette,
          color: color,
          createdAt: createdAt,
+         flagsSeenAt: flagsSeenAt,
        );
 
   /// Returns a shallow copy of this [Project]
@@ -188,6 +204,7 @@ class _ProjectImpl extends Project {
     _icg83g0k.ProjectPalette? palette,
     Object? color = _Undefined,
     DateTime? createdAt,
+    DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
   }) {
     return Project(
       id: id is int? ? id : this.id,
@@ -197,6 +214,9 @@ class _ProjectImpl extends Project {
       palette: palette ?? this.palette,
       color: color is String? ? color : this.color,
       createdAt: createdAt ?? this.createdAt,
+      flagsSeenAt: flagsSeenAt is _is.UndefinedSentinel
+          ? this.flagsSeenAt
+          : flagsSeenAt,
     );
   }
 }
@@ -236,6 +256,12 @@ class ProjectUpdateTable extends _is.UpdateTable<ProjectTable> {
         table.createdAt,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> flagsSeenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.flagsSeenAt,
+        value,
+      );
 }
 
 class ProjectTable extends _is.Table<int?> {
@@ -266,6 +292,10 @@ class ProjectTable extends _is.Table<int?> {
       'createdAt',
       this,
     );
+    flagsSeenAt = _is.ColumnDateTime(
+      'flagsSeenAt',
+      this,
+    );
   }
 
   late final ProjectUpdateTable updateTable;
@@ -292,6 +322,10 @@ class ProjectTable extends _is.Table<int?> {
   /// When it was made: projects are listed in that order.
   late final _is.ColumnDateTime createdAt;
 
+  /// When you last opened its flags' fold in Notes (S150; flags.md), on
+  /// any device; null until you do. The flags filed after it are new.
+  late final _is.ColumnDateTime flagsSeenAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -301,6 +335,7 @@ class ProjectTable extends _is.Table<int?> {
     palette,
     color,
     createdAt,
+    flagsSeenAt,
   ];
 }
 

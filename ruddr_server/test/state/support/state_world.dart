@@ -20,36 +20,50 @@ import '../../transcripts/support/fixtures.dart' show writeLines;
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
 /// directory of its own and a clock the test sets: your questions are
-/// typed into the chats' agents. Stopped after the test or group that
+/// typed into the chats' agents. Each flag is a note of its chat's
+/// project too (S150), as `run` wires it, unless [filesFlags] is off, as
+/// on a server from before S150. Stopped after the test or group that
 /// started it.
 final class StateWorld {
-  StateWorld._(this.chats, this.directory, this._sessionBuilder);
+  StateWorld._(this.chats, this.projects, this.directory, this._sessionBuilder);
 
   /// Starts the services at [clock]'s time, local. The state writes its
   /// rows through [stateSessions] when given, as a test that stops the
   /// server mid-write does. With [withDecisions], the decisions start
   /// first, as `run` starts them, and the items wait on theirs. Its chats
-  /// read the time from [chatsNow] when given.
+  /// read the time from [chatsNow] when given. With [filesFlags] off, the
+  /// state files no flag as a note, as before S150.
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
     WithSession? stateSessions,
     bool withDecisions = false,
     DateTime Function()? chatsNow,
+    bool filesFlags = true,
   }) async {
+    late final StateWorld world;
+    final projects = ProjectService(
+      withSession: <T>(action) => action(sessionBuilder.build()),
+      environment: scratchGit,
+      now: () => world.clock,
+    );
     final chats = await ChatWorld.start(
       sessionBuilder,
       now: chatsNow,
       roles: await teamRoles(),
-      projects: ProjectService(
-        withSession: <T>(action) => action(sessionBuilder.build()),
-        environment: scratchGit,
-      ),
+      projects: projects,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
-    final world = StateWorld._(chats, directory.path, sessionBuilder)
-      ..clock = clock;
+    world = StateWorld._(chats, projects, directory.path, sessionBuilder)
+      ..clock = clock
+      ..filesFlags = filesFlags;
+    // As `run` wires them: a flag's note deleted takes the flag out of its
+    // chat's state first, and names its chat as the rail does.
+    projects
+      ..takeOutFlag = ((chatId, block) =>
+          world.state.takeOutFlag(chatId, block))
+      ..chatName = ((chatId) => world._rail?.rowOf(chatId)?.name);
     if (withDecisions) {
       final decisions = world.decisions = world._decisionsOn();
       await decisions.start();
@@ -68,6 +82,13 @@ final class StateWorld {
   }
 
   final ChatWorld chats;
+
+  /// The projects and their notes, a flag's among them (S150).
+  final ProjectService projects;
+
+  /// Whether the state files each flag as a note (S150): off, as on a
+  /// server from before it.
+  late bool filesFlags;
 
   /// The server's data directory.
   final String directory;
@@ -104,6 +125,7 @@ final class StateWorld {
       decisions: decisions,
       // Its chats' rows, once the rail is up, as `run` reads them.
       rowOf: (chatId) => _rail?.rowOf(chatId),
+      notes: filesFlags ? projects : null,
       now: () => clock,
       log: logLines.add,
     );
@@ -117,14 +139,17 @@ final class StateWorld {
   /// [stateSessions] can hold a write made after that restart. With
   /// [beforeDecisions], the decisions stop too and come back as `run`
   /// starts them: the state first, then [beforeDecisions], as the app
-  /// reconnecting meanwhile, then the decisions.
+  /// reconnecting meanwhile, then the decisions. [filesFlags] turns the
+  /// flags' notes on or off from then on, as S150 coming or going.
   Future<void> restart({
     DateTime? at,
     WithSession? stateSessions,
     Future<void> Function()? beforeDecisions,
+    bool? filesFlags,
   }) async {
     await state.close();
     if (at != null) clock = at;
+    if (filesFlags != null) this.filesFlags = filesFlags;
     if (beforeDecisions != null) {
       await decisions!.close();
       decisions = _decisionsOn();
@@ -154,6 +179,16 @@ final class StateWorld {
   /// [caller]'s project.
   int projectOf(Teammate caller) =>
       chats.agents.chat(caller.chatId)!.projectId!;
+
+  /// [caller]'s project's notes as Notes lists them, its flags' with their
+  /// chats (S150).
+  Future<List<NoteView>> notesOf(Teammate caller) =>
+      projects.notes(projectOf(caller));
+
+  /// [caller]'s project as the app shows it now (S150: when its flags'
+  /// fold was last opened).
+  Future<ProjectView> projectViewOf(Teammate caller) =>
+      projects.view(projectOf(caller));
 
   /// What the app gets of [caller]'s chat's item [block] now, as its
   /// stream's snapshot has it.

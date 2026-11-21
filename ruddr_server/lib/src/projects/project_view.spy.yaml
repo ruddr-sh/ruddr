@@ -13,3 +13,10 @@ fields:
   notes: int
   ### Its rename while it runs (S129); null otherwise.
   renaming: ProjectRenaming?
+  ### Its repository on GitHub, as `owner/name` (S150): the remote gh
+  ### would take, on github.com; null for none, and Post as an issue is
+  ### refused.
+  gitHub: String?
+  ### When you last opened its flags' fold (S150; notes.openFlags), on any
+  ### device; null until you do. The flags filed after it are new.
+  flagsSeenAt: DateTime?

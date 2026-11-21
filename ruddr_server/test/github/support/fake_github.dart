@@ -6,12 +6,23 @@ import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:test/test.dart';
 
-/// A request the fake GitHub got: its method, its path with its query, and
-/// its headers, their names in lower case.
+/// A request the fake GitHub got: its method, its path with its query, its
+/// headers, their names in lower case, and its body as it came.
 typedef GitHubRequest = ({
   String method,
   String path,
   Map<String, String> headers,
+  String body,
+});
+
+/// An issue posted to the fake GitHub (S150): its repository, as
+/// `owner/name`, its number there, and the title and body it was posted
+/// with.
+typedef PostedToGitHub = ({
+  String repository,
+  int number,
+  String title,
+  String body,
 });
 
 /// GitHub's REST API on a loopback port of its own, with made-up content in
@@ -32,6 +43,9 @@ typedef GitHubRequest = ({
 /// - A list put with [putList] pages as GitHub's other lists do, `per_page`
 ///   (30 by default, 100 at most) a page, its Link on a 304 too (the
 ///   server-reviewer's probe of a public repository's comments, S60).
+/// - `POST /repos/{o}/{r}/issues` with a JSON `title` and `body` makes the
+///   repository's next issue, kept in [issues], and answers 201 with its
+///   `number` and `html_url`, as GitHub does (S150).
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -74,6 +88,9 @@ final class FakeGitHub {
 
   /// The notifications, in any order.
   final threads = <Map<String, Object?>>[];
+
+  /// The issues posted, in order.
+  final issues = <PostedToGitHub>[];
 
   /// The notifications' Last-Modified.
   DateTime notificationsModified = DateTime.utc(2026, 11, 10, 20);
@@ -181,8 +198,13 @@ final class FakeGitHub {
     final path = request.uri.hasQuery
         ? '${request.uri.path}?${request.uri.query}'
         : request.uri.path;
-    requests.add((method: request.method, path: path, headers: headers));
-    await request.drain<void>();
+    final body = await utf8.decoder.bind(request).join();
+    requests.add((
+      method: request.method,
+      path: path,
+      headers: headers,
+      body: body,
+    ));
     final response = request.response;
     final canned = _next.indexWhere(
       (next) => next.path == null || next.path == path,
@@ -221,6 +243,10 @@ final class FakeGitHub {
       );
       return response.close();
     }
+    final issuesOf = request.method == 'POST'
+        ? RegExp(r'^/repos/([^/]+/[^/]+)/issues$').firstMatch(path)
+        : null;
+    if (issuesOf != null) return _postIssue(response, issuesOf[1]!, body);
     final answer = request.method != 'GET'
         ? null
         : request.uri.path == '/user'
@@ -291,6 +317,47 @@ final class FakeGitHub {
     _rateLimit(response);
     response.headers.contentType = ContentType.json;
     response.write(answer.body);
+    return response.close();
+  }
+
+  /// Makes [repository]'s next issue of [body], a request's, and answers
+  /// 201 with it; 422 for a body with no title, as GitHub does.
+  Future<void> _postIssue(
+    HttpResponse response,
+    String repository,
+    String body,
+  ) {
+    final fields = jsonDecode(body) as Map<String, Object?>;
+    remaining--;
+    _rateLimit(response);
+    response.headers.contentType = ContentType.json;
+    final title = fields['title'];
+    if (title is! String || title.isEmpty) {
+      response.statusCode = HttpStatus.unprocessableEntity;
+      response.write(
+        '{"message":"Validation Failed","documentation_url":'
+        '"https://docs.github.com/rest","status":"422"}',
+      );
+      return response.close();
+    }
+    final number =
+        issues.where((issue) => issue.repository == repository).length + 1;
+    issues.add((
+      repository: repository,
+      number: number,
+      title: title,
+      body: fields['body'] as String? ?? '',
+    ));
+    response.statusCode = HttpStatus.created;
+    response.write(
+      jsonEncode({
+        'number': number,
+        'html_url': 'https://github.com/$repository/issues/$number',
+        'title': title,
+        'body': fields['body'],
+        'state': 'open',
+      }),
+    );
     return response.close();
   }
 

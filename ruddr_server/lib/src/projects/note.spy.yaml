@@ -16,9 +16,21 @@ fields:
   updatedAt: DateTime
   ### When it was deleted; null for a note that stands.
   deletedAt: DateTime?
+  ### The chat that flagged it (S150; flags.md, A flag is a note an agent
+  ### left), with `ruddr state flag`; null for a note you wrote. Its flag
+  ### is that chat's state item [byBlock]: taking either out takes out
+  ### both.
+  byChatId: int?
+  ### Its flag's id in that chat's state, as `l179`; null for yours.
+  byBlock: String?
+  ### The unit it came from, as `L179`: the first part of [byBlock] that
+  ### is a letter and digits; null for none.
+  byUnit: String?
 indexes:
   note_uuid_idx:
     fields: uuid
     unique: true
   note_project_idx:
     fields: projectId
+  note_flag_idx:
+    fields: byChatId, byBlock
