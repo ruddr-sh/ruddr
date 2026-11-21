@@ -27,6 +27,7 @@ import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
+import 'src/chats/chat_models.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/chat_warming.dart';
 import 'src/chats/claude_windows.dart';
@@ -464,13 +465,12 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     log: (message) => stderr.writeln('chats: $message'),
   );
-  // Every chat but an archived one keeps its current turn (S151), and
-  // the active ones their maps (S140): as the server starts, each is
-  // built in the background.
+  // Every chat but an archived one keeps its current turn (S151): as the
+  // server starts, each one's and its map are built in the background, for
+  // its model (S154).
   final warming = ChatWarming(
     list: chatList,
     transcripts: transcripts,
-    decisions: decisions,
     log: (message) => stderr.writeln('chats: $message'),
   );
   transcripts.keepsNewest = warming.isKept;
@@ -500,8 +500,22 @@ Future<Serverpod> run(List<String> args) async {
     git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
   );
+  // Every listed chat as it stands, one stream per device (S154), built
+  // from the stores above, what moves followed once for every device.
+  final chatModels = RuddrServices.chatModels = ChatModels(
+    agents: agents,
+    list: chatList,
+    transcripts: transcripts,
+    decisions: decisions,
+    threads: threads,
+    state: state,
+    history: history,
+    approvalLines: approvalLines,
+    log: (message) => stderr.writeln('chats: $message'),
+  );
   RuddrServices.chats = ChatStreams(
     agents: agents,
+    models: chatModels,
     transcripts: transcripts,
     history: history,
     list: chatList,
@@ -678,6 +692,8 @@ Future<Serverpod> run(List<String> args) async {
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
   chatList.start();
+  // After the rows, the decisions, the state and the threads it follows.
+  chatModels.start();
   // Each chat's record, read for its artifacts in the background (S113),
   // as its Pages reads and keeps it.
   chatList.readArtifacts();

@@ -1,0 +1,237 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../../chats/chat_draft.dart' as _i0a2u4bq;
+import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
+import '../../chats/model/chat_state.dart' as _iq53ikod;
+import '../../chats/model/chat_turn.dart' as _izwcsi8h;
+import '../../threads/chat_thread.dart' as _iz89nmit;
+import '../../transcripts/chat_map.dart' as _irtejz9b;
+
+/// A listed chat as it stands (S154): all its thread draws in its first
+/// frame, built from the server's stores as they stand, never kept apart
+/// from them.
+abstract class ChatModel
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  ChatModel._({
+    required this.chatId,
+    required this.turn,
+    required this.decisions,
+    required this.pages,
+    required this.draft,
+    required this.map,
+    required this.state,
+    required this.threads,
+    this.screenText,
+    this.historyExpiresAt,
+  });
+
+  factory ChatModel({
+    required int chatId,
+    required _izwcsi8h.ChatTurn turn,
+    required List<_i7j7082w.ChatDecision> decisions,
+    required List<_i6yt8h2b.ChatPageState> pages,
+    required _i0a2u4bq.ChatDraft draft,
+    required _irtejz9b.ChatMap map,
+    required _iq53ikod.ChatState state,
+    required List<_iz89nmit.ChatThread> threads,
+    String? screenText,
+    DateTime? historyExpiresAt,
+  }) = _ChatModelImpl;
+
+  factory ChatModel.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatModel(
+      chatId: jsonSerialization['chatId'] as int,
+      turn: _iiuo4gst.Protocol().deserialize<_izwcsi8h.ChatTurn>(
+        jsonSerialization['turn'],
+      ),
+      decisions: _iiuo4gst.Protocol().deserialize<List<_i7j7082w.ChatDecision>>(
+        jsonSerialization['decisions'],
+      ),
+      pages: _iiuo4gst.Protocol().deserialize<List<_i6yt8h2b.ChatPageState>>(
+        jsonSerialization['pages'],
+      ),
+      draft: _iiuo4gst.Protocol().deserialize<_i0a2u4bq.ChatDraft>(
+        jsonSerialization['draft'],
+      ),
+      map: _iiuo4gst.Protocol().deserialize<_irtejz9b.ChatMap>(
+        jsonSerialization['map'],
+      ),
+      state: _iiuo4gst.Protocol().deserialize<_iq53ikod.ChatState>(
+        jsonSerialization['state'],
+      ),
+      threads: _iiuo4gst.Protocol().deserialize<List<_iz89nmit.ChatThread>>(
+        jsonSerialization['threads'],
+      ),
+      screenText: jsonSerialization['screenText'] as String?,
+      historyExpiresAt: jsonSerialization['historyExpiresAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['historyExpiresAt'],
+            ),
+    );
+  }
+
+  int chatId;
+
+  /// Its foot: its turn's newest page, as the server keeps it (S151).
+  _izwcsi8h.ChatTurn turn;
+
+  /// The decisions whose card or line the turn holds, and the questions
+  /// of its pages, as each stands; exactly those.
+  List<_i7j7082w.ChatDecision> decisions;
+
+  /// The pages whose card or line the turn holds, as each stands; exactly
+  /// those.
+  List<_i6yt8h2b.ChatPageState> pages;
+
+  /// Its draft and its staged messages (SPEC §6; S118).
+  _i0a2u4bq.ChatDraft draft;
+
+  /// Its map (S119), whole.
+  _irtejz9b.ChatMap map;
+
+  /// Its state as its strip and its State panel draw it.
+  _iq53ikod.ChatState state;
+
+  /// Its threads, in the order they were started (threads.watch's
+  /// snapshot).
+  List<_iz89nmit.ChatThread> threads;
+
+  /// What its agent's screen shows while it blocks on what no card
+  /// answers, or on Claude's own dialog; null otherwise.
+  String? screenText;
+
+  /// When Claude starts deleting its transcripts (SPEC §9.1); null for a
+  /// Codex chat, or one with none left.
+  DateTime? historyExpiresAt;
+
+  /// Returns a shallow copy of this [ChatModel]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  ChatModel copyWith({
+    int? chatId,
+    _izwcsi8h.ChatTurn? turn,
+    List<_i7j7082w.ChatDecision>? decisions,
+    List<_i6yt8h2b.ChatPageState>? pages,
+    _i0a2u4bq.ChatDraft? draft,
+    _irtejz9b.ChatMap? map,
+    _iq53ikod.ChatState? state,
+    List<_iz89nmit.ChatThread>? threads,
+    String? screenText,
+    DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatModel',
+      'chatId': chatId,
+      'turn': turn.toJson(),
+      'decisions': decisions.toJson(valueToJson: (v) => v.toJson()),
+      'pages': pages.toJson(valueToJson: (v) => v.toJson()),
+      'draft': draft.toJson(),
+      'map': map.toJson(),
+      'state': state.toJson(),
+      'threads': threads.toJson(valueToJson: (v) => v.toJson()),
+      if (screenText != null) 'screenText': screenText,
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatModel',
+      'chatId': chatId,
+      'turn': turn.toJsonForProtocol(),
+      'decisions': decisions.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'pages': pages.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'draft': draft.toJsonForProtocol(),
+      'map': map.toJsonForProtocol(),
+      'state': state.toJsonForProtocol(),
+      'threads': threads.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (screenText != null) 'screenText': screenText,
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ChatModelImpl extends ChatModel {
+  _ChatModelImpl({
+    required int chatId,
+    required _izwcsi8h.ChatTurn turn,
+    required List<_i7j7082w.ChatDecision> decisions,
+    required List<_i6yt8h2b.ChatPageState> pages,
+    required _i0a2u4bq.ChatDraft draft,
+    required _irtejz9b.ChatMap map,
+    required _iq53ikod.ChatState state,
+    required List<_iz89nmit.ChatThread> threads,
+    String? screenText,
+    DateTime? historyExpiresAt,
+  }) : super._(
+         chatId: chatId,
+         turn: turn,
+         decisions: decisions,
+         pages: pages,
+         draft: draft,
+         map: map,
+         state: state,
+         threads: threads,
+         screenText: screenText,
+         historyExpiresAt: historyExpiresAt,
+       );
+
+  /// Returns a shallow copy of this [ChatModel]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  ChatModel copyWith({
+    int? chatId,
+    _izwcsi8h.ChatTurn? turn,
+    List<_i7j7082w.ChatDecision>? decisions,
+    List<_i6yt8h2b.ChatPageState>? pages,
+    _i0a2u4bq.ChatDraft? draft,
+    _irtejz9b.ChatMap? map,
+    _iq53ikod.ChatState? state,
+    List<_iz89nmit.ChatThread>? threads,
+    Object? screenText = _Undefined,
+    DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
+  }) {
+    return ChatModel(
+      chatId: chatId ?? this.chatId,
+      turn: turn ?? this.turn.copyWith(),
+      decisions:
+          decisions ?? this.decisions.map((e0) => e0.copyWith()).toList(),
+      pages: pages ?? this.pages.map((e0) => e0.copyWith()).toList(),
+      draft: draft ?? this.draft.copyWith(),
+      map: map ?? this.map.copyWith(),
+      state: state ?? this.state.copyWith(),
+      threads: threads ?? this.threads.map((e0) => e0.copyWith()).toList(),
+      screenText: screenText is String? ? screenText : this.screenText,
+      historyExpiresAt: historyExpiresAt is _isc.UndefinedSentinel
+          ? this.historyExpiresAt
+          : historyExpiresAt,
+    );
+  }
+}

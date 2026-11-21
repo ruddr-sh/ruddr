@@ -1,0 +1,29 @@
+### A listed chat as it stands (S154): all its thread draws in its first
+### frame, built from the server's stores as they stand, never kept apart
+### from them.
+class: ChatModel
+fields:
+  chatId: int
+  ### Its foot: its turn's newest page, as the server keeps it (S151).
+  turn: ChatTurn
+  ### The decisions whose card or line the turn holds, and the questions
+  ### of its pages, as each stands; exactly those.
+  decisions: List<ChatDecision>
+  ### The pages whose card or line the turn holds, as each stands; exactly
+  ### those.
+  pages: List<ChatPageState>
+  ### Its draft and its staged messages (SPEC §6; S118).
+  draft: ChatDraft
+  ### Its map (S119), whole.
+  map: ChatMap
+  ### Its state as its strip and its State panel draw it.
+  state: ChatState
+  ### Its threads, in the order they were started (threads.watch's
+  ### snapshot).
+  threads: List<ChatThread>
+  ### What its agent's screen shows while it blocks on what no card
+  ### answers, or on Claude's own dialog; null otherwise.
+  screenText: String?
+  ### When Claude starts deleting its transcripts (SPEC §9.1); null for a
+  ### Codex chat, or one with none left.
+  historyExpiresAt: DateTime?

@@ -48,6 +48,12 @@ import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/chats/model/chat_history.dart'
+    as _ie7vgn7o;
+import 'package:ruddr_client/src/protocol/chats/model/chat_model.dart'
+    as _iiityp90;
+import 'package:ruddr_client/src/protocol/chats/model/chat_model_event.dart'
+    as _icvr3ep7;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -104,6 +110,8 @@ import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
 import 'package:ruddr_client/src/protocol/roles/template_place.dart'
     as _i6uio0ia;
+import 'package:ruddr_client/src/protocol/state/state_block_view.dart'
+    as _igmdkhzp;
 import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
 import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
 import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
@@ -116,6 +124,8 @@ import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
 import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
     as _i5uuxpii;
+import 'package:ruddr_client/src/protocol/transcripts/chat_item.dart'
+    as _ixhwxsf3;
 import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
     as _ih1mcj77;
 import 'package:ruddr_client/src/protocol/transcripts/chat_map.dart'
@@ -661,6 +671,50 @@ class EndpointChat extends _isc.EndpointRef {
     },
   );
 
+  /// Chat [chatId]'s model whole, as `chats.watchModels` sends a chat's
+  /// (S154), read once: for a chat it doesn't list, as an archived one,
+  /// as it opens. Nothing of it follows. `notFound` for a chat the server
+  /// doesn't have.
+  _ida.Future<_iiityp90.ChatModel> model(int chatId) =>
+      caller.callServerEndpoint<_iiityp90.ChatModel>(
+        'chat',
+        'model',
+        {'chatId': chatId},
+      );
+
+  /// The page of chat [chatId]'s history ending at the cursor [before],
+  /// above its current turn (S154): its items cut as its model's are, with
+  /// the decisions and pages its cards and lines hold, each as it stands.
+  /// The first takes its turn's `before`, each next one the page's.
+  _ida.Future<_ie7vgn7o.ChatHistory> history(
+    int chatId,
+    String before,
+  ) => caller.callServerEndpoint<_ie7vgn7o.ChatHistory>(
+    'chat',
+    'history',
+    {
+      'chatId': chatId,
+      'before': before,
+    },
+  );
+
+  /// The item of chat [chatId] whole that [wholeAt] names (S154): one its
+  /// model or its history sent cut, read from its transcript's line as
+  /// it's opened; take its texts, which its line alone tells whole.
+  /// `invalid` for a place the server didn't write, `notFound` for a line
+  /// that no longer holds it.
+  _ida.Future<_ixhwxsf3.ChatItem> item(
+    int chatId,
+    String wholeAt,
+  ) => caller.callServerEndpoint<_ixhwxsf3.ChatItem>(
+    'chat',
+    'item',
+    {
+      'chatId': chatId,
+      'wholeAt': wholeAt,
+    },
+  );
+
   /// The chat's map (S119; scroll.md, Build notes): its history in
   /// stretches of about a page, the oldest first, each with when it ran,
   /// what the thread draws of it (bubbles, folded runs, lines alone) and
@@ -830,6 +884,22 @@ class EndpointChats extends _isc.EndpointRef {
       >(
         'chats',
         'watchList',
+        {},
+        {},
+      );
+
+  /// Every chat not archived as it stands, one stream per device (S154):
+  /// `listed` first, then each chat's model whole, its current turn, the
+  /// decisions and pages it holds, its draft, map, state and threads; then
+  /// only what changes, in order. Each opening, one after a drop included,
+  /// begins again so, for the app to replace what it held.
+  _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_icvr3ep7.ChatModelEvent>,
+        _icvr3ep7.ChatModelEvent
+      >(
+        'chats',
+        'watchModels',
         {},
         {},
       );
@@ -2733,6 +2803,21 @@ class EndpointState extends _isc.EndpointRef {
         {'chatId': chatId},
         {},
       );
+
+  /// Chat [chatId]'s block [block] whole (S154): every line and its
+  /// thread, read as the State panel opens it; a chat's model holds its
+  /// newest line alone. `notFound` for no such block.
+  _ida.Future<_igmdkhzp.StateBlockView> block(
+    int chatId,
+    String block,
+  ) => caller.callServerEndpoint<_igmdkhzp.StateBlockView>(
+    'state',
+    'block',
+    {
+      'chatId': chatId,
+      'block': block,
+    },
+  );
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every

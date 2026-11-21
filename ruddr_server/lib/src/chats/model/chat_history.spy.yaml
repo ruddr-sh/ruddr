@@ -1,0 +1,20 @@
+### A page of a chat's history above its current turn as its model's
+### device draws it (S154; chat.history): its items as a model's are, cut,
+### and the decisions and pages its cards and lines hold, each as it
+### stands, so that a card in history draws in its final form.
+class: ChatHistory
+fields:
+  ### Oldest to newest, as chat.page's, cut as a model's turn is
+  ### (ChatItem.wholeLength), and chat.item reads one whole with the
+  ### cursor this page was read by.
+  items: List<ChatItem>
+  ### The cursor for the next older page; null at the chat's start.
+  before: String?
+  ### What the thread holds as it reaches the first item (S74), as
+  ### chat.page's.
+  lead: ChatPageLead?
+  ### The decisions whose card or line its items hold, and the questions
+  ### of its pages, as each stands.
+  decisions: List<ChatDecision>
+  ### The pages whose card or line its items hold, as each stands.
+  pages: List<ChatPageState>

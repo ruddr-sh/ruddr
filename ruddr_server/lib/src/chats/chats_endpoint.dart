@@ -10,6 +10,14 @@ class ChatsEndpoint extends Endpoint {
   Stream<ChatListEvent> watchList(Session session) =>
       RuddrServices.chatList.watchList();
 
+  /// Every chat not archived as it stands, one stream per device (S154):
+  /// `listed` first, then each chat's model whole, its current turn, the
+  /// decisions and pages it holds, its draft, map, state and threads; then
+  /// only what changes, in order. Each opening, one after a drop included,
+  /// begins again so, for the app to replace what it held.
+  Stream<ChatModelEvent> watchModels(Session session) =>
+      RuddrServices.chatModels.watch();
+
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title
   /// shows again. The last call wins.

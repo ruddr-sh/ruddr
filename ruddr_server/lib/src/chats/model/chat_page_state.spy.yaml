@@ -1,0 +1,20 @@
+### A page as a chat's model holds it (S154): what its card and its lines
+### draw.
+class: ChatPageState
+fields:
+  ### Its row, as pages.watch has it.
+  page: Page
+  ### Its latest version, as pages.get's snapshot has it; null for a
+  ### review, which has none (S115).
+  version: PageVersion?
+  ### Its thread's entries, in order.
+  thread: List<PageEntry>
+  ### The notes with a reply you haven't read, by id, in the thread's
+  ### order, as pages.get's snapshot has them.
+  unread: List<String>
+  ### The decisions asked on it, its project's and topic's, by id: each
+  ### is in the model's decisions.
+  questions: List<int>
+  ### A review's, what its card draws of it; null for any other page, and
+  ### for one git can't read now.
+  review: ChatReview?

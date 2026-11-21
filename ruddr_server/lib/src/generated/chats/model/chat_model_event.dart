@@ -1,0 +1,431 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../../chats/chat_draft.dart' as _i0a2u4bq;
+import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_model.dart' as _i46hvgkb;
+import '../../chats/model/chat_model_event_kind.dart' as _ivb4stvw;
+import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
+import '../../chats/model/chat_turn.dart' as _izwcsi8h;
+import '../../state/state_event.dart' as _i4vfph71;
+import '../../threads/chat_thread.dart' as _iz89nmit;
+import '../../transcripts/chat_item.dart' as _irgn1u0z;
+import '../../transcripts/chat_map.dart' as _irtejz9b;
+
+/// The chats' models' stream's one envelope (SPEC §12.1; S154,
+/// chats.watchModels): one stream per device, of every chat not archived.
+/// Each opening, one after a drop included, begins with `listed`, then
+/// every listed chat's model whole, for the app to replace what it held
+/// with them: no device patches across a gap. Then only what changes, in
+/// the order it happens, one event a change. No event of a chat comes
+/// before its model, and each applies to the turn its chat's last `model`
+/// or `turn` gave.
+abstract class ChatModelEvent
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ChatModelEvent._({
+    required this.kind,
+    this.chatId,
+    this.chatIds,
+    this.model,
+    this.turn,
+    this.items,
+    this.removedIds,
+    this.pulledIds,
+    this.decision,
+    this.page,
+    this.draft,
+    this.map,
+    this.stateChange,
+    this.threads,
+    this.screenText,
+    this.historyExpiresAt,
+  });
+
+  factory ChatModelEvent({
+    required _ivb4stvw.ChatModelEventKind kind,
+    int? chatId,
+    List<int>? chatIds,
+    _i46hvgkb.ChatModel? model,
+    _izwcsi8h.ChatTurn? turn,
+    List<_irgn1u0z.ChatItem>? items,
+    List<String>? removedIds,
+    List<String>? pulledIds,
+    _i7j7082w.ChatDecision? decision,
+    _i6yt8h2b.ChatPageState? page,
+    _i0a2u4bq.ChatDraft? draft,
+    _irtejz9b.ChatMap? map,
+    _i4vfph71.StateEvent? stateChange,
+    List<_iz89nmit.ChatThread>? threads,
+    String? screenText,
+    DateTime? historyExpiresAt,
+  }) = _ChatModelEventImpl;
+
+  factory ChatModelEvent.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatModelEvent(
+      kind: _ivb4stvw.ChatModelEventKind.fromJson(
+        (jsonSerialization['kind'] as String),
+      ),
+      chatId: jsonSerialization['chatId'] as int?,
+      chatIds: jsonSerialization['chatIds'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<int>>(
+              jsonSerialization['chatIds'],
+            ),
+      model: jsonSerialization['model'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i46hvgkb.ChatModel>(
+              jsonSerialization['model'],
+            ),
+      turn: jsonSerialization['turn'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_izwcsi8h.ChatTurn>(
+              jsonSerialization['turn'],
+            ),
+      items: jsonSerialization['items'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_irgn1u0z.ChatItem>>(
+              jsonSerialization['items'],
+            ),
+      removedIds: jsonSerialization['removedIds'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['removedIds'],
+            ),
+      pulledIds: jsonSerialization['pulledIds'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['pulledIds'],
+            ),
+      decision: jsonSerialization['decision'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i7j7082w.ChatDecision>(
+              jsonSerialization['decision'],
+            ),
+      page: jsonSerialization['page'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i6yt8h2b.ChatPageState>(
+              jsonSerialization['page'],
+            ),
+      draft: jsonSerialization['draft'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i0a2u4bq.ChatDraft>(
+              jsonSerialization['draft'],
+            ),
+      map: jsonSerialization['map'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_irtejz9b.ChatMap>(
+              jsonSerialization['map'],
+            ),
+      stateChange: jsonSerialization['stateChange'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i4vfph71.StateEvent>(
+              jsonSerialization['stateChange'],
+            ),
+      threads: jsonSerialization['threads'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iz89nmit.ChatThread>>(
+              jsonSerialization['threads'],
+            ),
+      screenText: jsonSerialization['screenText'] as String?,
+      historyExpiresAt: jsonSerialization['historyExpiresAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['historyExpiresAt'],
+            ),
+    );
+  }
+
+  _ivb4stvw.ChatModelEventKind kind;
+
+  /// Every kind but listed: the chat it tells of.
+  int? chatId;
+
+  /// listed: the chats listed now, the most recently active first, whose
+  /// models follow in that order.
+  List<int>? chatIds;
+
+  /// model: the chat's model whole: after listed, then as a chat comes to
+  /// the list, made, brought in or taken out of the archive.
+  _i46hvgkb.ChatModel? model;
+
+  /// turn: the chat's foot whole, in place of the one held, as it moved
+  /// on: its newest page grew a page past what the server keeps, or its
+  /// transcript switched. The decisions and pages it no longer holds go
+  /// with the old one; those it holds newly came before it.
+  _izwcsi8h.ChatTurn? turn;
+
+  /// items: items appended to the turn, oldest first, or in place of the
+  /// one it holds with the same id: the transcript's, the server's
+  /// records' lines, an Allow?'s line as it goes, and its threads' lines
+  /// and messages, marked with their thread (S94).
+  List<_irgn1u0z.ChatItem>? items;
+
+  /// items: the ids of items that went, as a queued message the agent
+  /// took, or a Codex call that ended.
+  List<String>? removedIds;
+
+  /// items: the ids of queued messages a `popAll` pulled back into
+  /// Claude's input (S57), as ChatEvent.pulledIds.
+  List<String>? pulledIds;
+
+  /// decision: one of the turn's decisions as it stands now: as it
+  /// changes, and before the first items or turn that holds it.
+  _i7j7082w.ChatDecision? decision;
+
+  /// page: one of the turn's pages as it stands now, as decision.
+  _i6yt8h2b.ChatPageState? page;
+
+  /// draft: the chat's draft as stored, from any device: each write,
+  /// clear, stage, bring back and discard. The highest version holds.
+  _i0a2u4bq.ChatDraft? draft;
+
+  /// map: what changed in the chat's map (S119), from its first stretch
+  /// that changed on, as ChatEvent.map.
+  _irtejz9b.ChatMap? map;
+
+  /// state: a change of the chat's state as it happens, as state.watch
+  /// tells it, never the state whole: a block changed, a new one
+  /// included, with its newest line alone (a ChatState's); one gone; the
+  /// seen mark; one of its team's units.
+  _i4vfph71.StateEvent? stateChange;
+
+  /// threads: the chat's threads whole, as one changes or comes.
+  List<_iz89nmit.ChatThread>? threads;
+
+  /// screen: what its agent's screen shows as it blocks on what no card
+  /// answers, or on Claude's own dialog; null once neither holds.
+  String? screenText;
+
+  /// historyExpiry: when Claude starts deleting the chat's transcripts
+  /// now, as ChatEvent.historyExpiresAt.
+  DateTime? historyExpiresAt;
+
+  /// Returns a shallow copy of this [ChatModelEvent]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ChatModelEvent copyWith({
+    _ivb4stvw.ChatModelEventKind? kind,
+    int? chatId,
+    List<int>? chatIds = const _is.$UndefinedList<int>(),
+    _i46hvgkb.ChatModel? model = const _UndefinedChatModelEvent$model(),
+    _izwcsi8h.ChatTurn? turn = const _UndefinedChatModelEvent$turn(),
+    List<_irgn1u0z.ChatItem>? items =
+        const _is.$UndefinedList<_irgn1u0z.ChatItem>(),
+    List<String>? removedIds = const _is.$UndefinedList<String>(),
+    List<String>? pulledIds = const _is.$UndefinedList<String>(),
+    _i7j7082w.ChatDecision? decision =
+        const _UndefinedChatModelEvent$decision(),
+    _i6yt8h2b.ChatPageState? page = const _UndefinedChatModelEvent$page(),
+    _i0a2u4bq.ChatDraft? draft = const _UndefinedChatModelEvent$draft(),
+    _irtejz9b.ChatMap? map = const _UndefinedChatModelEvent$map(),
+    _i4vfph71.StateEvent? stateChange =
+        const _UndefinedChatModelEvent$stateChange(),
+    List<_iz89nmit.ChatThread>? threads =
+        const _is.$UndefinedList<_iz89nmit.ChatThread>(),
+    String? screenText,
+    DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatModelEvent',
+      'kind': kind.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      if (chatIds != null) 'chatIds': chatIds?.toJson(),
+      if (model != null) 'model': model?.toJson(),
+      if (turn != null) 'turn': turn?.toJson(),
+      if (items != null) 'items': items?.toJson(valueToJson: (v) => v.toJson()),
+      if (removedIds != null) 'removedIds': removedIds?.toJson(),
+      if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
+      if (decision != null) 'decision': decision?.toJson(),
+      if (page != null) 'page': page?.toJson(),
+      if (draft != null) 'draft': draft?.toJson(),
+      if (map != null) 'map': map?.toJson(),
+      if (stateChange != null) 'stateChange': stateChange?.toJson(),
+      if (threads != null)
+        'threads': threads?.toJson(valueToJson: (v) => v.toJson()),
+      if (screenText != null) 'screenText': screenText,
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatModelEvent',
+      'kind': kind.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      if (chatIds != null) 'chatIds': chatIds?.toJson(),
+      if (model != null) 'model': model?.toJsonForProtocol(),
+      if (turn != null) 'turn': turn?.toJsonForProtocol(),
+      if (items != null)
+        'items': items?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (removedIds != null) 'removedIds': removedIds?.toJson(),
+      if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
+      if (decision != null) 'decision': decision?.toJsonForProtocol(),
+      if (page != null) 'page': page?.toJsonForProtocol(),
+      if (draft != null) 'draft': draft?.toJsonForProtocol(),
+      if (map != null) 'map': map?.toJsonForProtocol(),
+      if (stateChange != null) 'stateChange': stateChange?.toJsonForProtocol(),
+      if (threads != null)
+        'threads': threads?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (screenText != null) 'screenText': screenText,
+      if (historyExpiresAt != null)
+        'historyExpiresAt': historyExpiresAt?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _UndefinedChatModelEvent$model extends _is.UndefinedSentinel
+    implements _i46hvgkb.ChatModel {
+  const _UndefinedChatModelEvent$model();
+}
+
+class _UndefinedChatModelEvent$turn extends _is.UndefinedSentinel
+    implements _izwcsi8h.ChatTurn {
+  const _UndefinedChatModelEvent$turn();
+}
+
+class _UndefinedChatModelEvent$decision extends _is.UndefinedSentinel
+    implements _i7j7082w.ChatDecision {
+  const _UndefinedChatModelEvent$decision();
+}
+
+class _UndefinedChatModelEvent$page extends _is.UndefinedSentinel
+    implements _i6yt8h2b.ChatPageState {
+  const _UndefinedChatModelEvent$page();
+}
+
+class _UndefinedChatModelEvent$draft extends _is.UndefinedSentinel
+    implements _i0a2u4bq.ChatDraft {
+  const _UndefinedChatModelEvent$draft();
+}
+
+class _UndefinedChatModelEvent$map extends _is.UndefinedSentinel
+    implements _irtejz9b.ChatMap {
+  const _UndefinedChatModelEvent$map();
+}
+
+class _UndefinedChatModelEvent$stateChange extends _is.UndefinedSentinel
+    implements _i4vfph71.StateEvent {
+  const _UndefinedChatModelEvent$stateChange();
+}
+
+class _ChatModelEventImpl extends ChatModelEvent {
+  _ChatModelEventImpl({
+    required _ivb4stvw.ChatModelEventKind kind,
+    int? chatId,
+    List<int>? chatIds,
+    _i46hvgkb.ChatModel? model,
+    _izwcsi8h.ChatTurn? turn,
+    List<_irgn1u0z.ChatItem>? items,
+    List<String>? removedIds,
+    List<String>? pulledIds,
+    _i7j7082w.ChatDecision? decision,
+    _i6yt8h2b.ChatPageState? page,
+    _i0a2u4bq.ChatDraft? draft,
+    _irtejz9b.ChatMap? map,
+    _i4vfph71.StateEvent? stateChange,
+    List<_iz89nmit.ChatThread>? threads,
+    String? screenText,
+    DateTime? historyExpiresAt,
+  }) : super._(
+         kind: kind,
+         chatId: chatId,
+         chatIds: chatIds,
+         model: model,
+         turn: turn,
+         items: items,
+         removedIds: removedIds,
+         pulledIds: pulledIds,
+         decision: decision,
+         page: page,
+         draft: draft,
+         map: map,
+         stateChange: stateChange,
+         threads: threads,
+         screenText: screenText,
+         historyExpiresAt: historyExpiresAt,
+       );
+
+  /// Returns a shallow copy of this [ChatModelEvent]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ChatModelEvent copyWith({
+    _ivb4stvw.ChatModelEventKind? kind,
+    Object? chatId = _Undefined,
+    List<int>? chatIds = const _is.$UndefinedList<int>(),
+    _i46hvgkb.ChatModel? model = const _UndefinedChatModelEvent$model(),
+    _izwcsi8h.ChatTurn? turn = const _UndefinedChatModelEvent$turn(),
+    List<_irgn1u0z.ChatItem>? items =
+        const _is.$UndefinedList<_irgn1u0z.ChatItem>(),
+    List<String>? removedIds = const _is.$UndefinedList<String>(),
+    List<String>? pulledIds = const _is.$UndefinedList<String>(),
+    _i7j7082w.ChatDecision? decision =
+        const _UndefinedChatModelEvent$decision(),
+    _i6yt8h2b.ChatPageState? page = const _UndefinedChatModelEvent$page(),
+    _i0a2u4bq.ChatDraft? draft = const _UndefinedChatModelEvent$draft(),
+    _irtejz9b.ChatMap? map = const _UndefinedChatModelEvent$map(),
+    _i4vfph71.StateEvent? stateChange =
+        const _UndefinedChatModelEvent$stateChange(),
+    List<_iz89nmit.ChatThread>? threads =
+        const _is.$UndefinedList<_iz89nmit.ChatThread>(),
+    Object? screenText = _Undefined,
+    DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+  }) {
+    return ChatModelEvent(
+      kind: kind ?? this.kind,
+      chatId: chatId is int? ? chatId : this.chatId,
+      chatIds: chatIds is _is.UndefinedSentinel
+          ? this.chatIds?.map((e0) => e0).toList()
+          : chatIds,
+      model: model is _is.UndefinedSentinel ? this.model?.copyWith() : model,
+      turn: turn is _is.UndefinedSentinel ? this.turn?.copyWith() : turn,
+      items: items is _is.UndefinedSentinel
+          ? this.items?.map((e0) => e0.copyWith()).toList()
+          : items,
+      removedIds: removedIds is _is.UndefinedSentinel
+          ? this.removedIds?.map((e0) => e0).toList()
+          : removedIds,
+      pulledIds: pulledIds is _is.UndefinedSentinel
+          ? this.pulledIds?.map((e0) => e0).toList()
+          : pulledIds,
+      decision: decision is _is.UndefinedSentinel
+          ? this.decision?.copyWith()
+          : decision,
+      page: page is _is.UndefinedSentinel ? this.page?.copyWith() : page,
+      draft: draft is _is.UndefinedSentinel ? this.draft?.copyWith() : draft,
+      map: map is _is.UndefinedSentinel ? this.map?.copyWith() : map,
+      stateChange: stateChange is _is.UndefinedSentinel
+          ? this.stateChange?.copyWith()
+          : stateChange,
+      threads: threads is _is.UndefinedSentinel
+          ? this.threads?.map((e0) => e0.copyWith()).toList()
+          : threads,
+      screenText: screenText is String? ? screenText : this.screenText,
+      historyExpiresAt: historyExpiresAt is _is.UndefinedSentinel
+          ? this.historyExpiresAt
+          : historyExpiresAt,
+    );
+  }
+}

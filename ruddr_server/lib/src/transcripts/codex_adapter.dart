@@ -189,6 +189,7 @@ final class CodexAdapter implements TranscriptAdapter {
           toName: call.toName,
           result: output.text.trim(),
           truncated: output.truncated,
+          wholeLength: output.whole,
         ),
       );
     }
@@ -205,6 +206,7 @@ final class CodexAdapter implements TranscriptAdapter {
           stateBlock: call.block,
           result: output.text.trim(),
           truncated: output.truncated,
+          wholeLength: output.whole,
         ),
       );
     }
@@ -218,6 +220,7 @@ final class CodexAdapter implements TranscriptAdapter {
         toolSummary: oneLine(script),
         text: output.text,
         truncated: output.truncated,
+        wholeLength: output.whole,
       ),
     );
   }

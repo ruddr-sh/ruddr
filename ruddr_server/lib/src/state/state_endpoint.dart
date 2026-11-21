@@ -148,6 +148,20 @@ class StateEndpoint extends Endpoint {
   Stream<StateEvent> watch(Session session, int chatId) =>
       RuddrServices.state.watch(chatId);
 
+  /// Chat [chatId]'s block [block] whole (S154): every line and its
+  /// thread, read as the State panel opens it; a chat's model holds its
+  /// newest line alone. `notFound` for no such block.
+  Future<StateBlockView> block(
+    Session session,
+    int chatId,
+    String block,
+  ) async =>
+      await RuddrServices.state.blockOf(chatId, block) ??
+      (throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'chat $chatId has no block $block',
+      ));
+
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
   /// device; never moved back. With [opened], an app's call from before

@@ -1,0 +1,17 @@
+### What a review's card draws of it (S154): its view's head and counts,
+### read with no open of it, so neither its open time nor its language
+### servers move.
+class: ChatReview
+fields:
+  source: ReviewSource
+  ### A PR's title; null for a branch's.
+  title: String?
+  branch: String
+  baseBranch: String
+  ### The commit it reads to.
+  head: String
+  ### How many folders, files, units and commits its view holds.
+  folders: int
+  files: int
+  units: int
+  commits: int

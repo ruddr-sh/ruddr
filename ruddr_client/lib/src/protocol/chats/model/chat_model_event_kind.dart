@@ -1,0 +1,72 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+
+/// What a chats' models' event tells (S154).
+enum ChatModelEventKind implements _isc.SerializableModel {
+  listed,
+  model,
+  gone,
+  items,
+  turn,
+  decision,
+  page,
+  draft,
+  map,
+  state,
+  threads,
+  screen,
+  historyExpiry,
+  unknown;
+
+  static ChatModelEventKind fromJson(String name) {
+    switch (name) {
+      case 'listed':
+        return ChatModelEventKind.listed;
+      case 'model':
+        return ChatModelEventKind.model;
+      case 'gone':
+        return ChatModelEventKind.gone;
+      case 'items':
+        return ChatModelEventKind.items;
+      case 'turn':
+        return ChatModelEventKind.turn;
+      case 'decision':
+        return ChatModelEventKind.decision;
+      case 'page':
+        return ChatModelEventKind.page;
+      case 'draft':
+        return ChatModelEventKind.draft;
+      case 'map':
+        return ChatModelEventKind.map;
+      case 'state':
+        return ChatModelEventKind.state;
+      case 'threads':
+        return ChatModelEventKind.threads;
+      case 'screen':
+        return ChatModelEventKind.screen;
+      case 'historyExpiry':
+        return ChatModelEventKind.historyExpiry;
+      case 'unknown':
+        return ChatModelEventKind.unknown;
+      default:
+        return ChatModelEventKind.unknown;
+    }
+  }
+
+  @override
+  String toJson() => name;
+
+  @override
+  String toString() => name;
+}

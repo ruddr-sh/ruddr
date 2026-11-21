@@ -1,0 +1,124 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../../state/state_block_view.dart' as _ilz38d13;
+import '../../state/state_unit.dart' as _i1vql7ot;
+
+/// A chat's state as its model holds it (S154): what its strip and its
+/// State panel draw in their first frame, as state.watch's snapshot has
+/// it but each block's older lines and its thread, which state.block
+/// reads as a block opens.
+abstract class ChatState
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ChatState._({
+    required this.blocks,
+    this.seenAt,
+    required this.units,
+  });
+
+  factory ChatState({
+    required List<_ilz38d13.StateBlockView> blocks,
+    DateTime? seenAt,
+    required List<_i1vql7ot.StateUnit> units,
+  }) = _ChatStateImpl;
+
+  factory ChatState.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ChatState(
+      blocks: _i9eg9cwp.Protocol().deserialize<List<_ilz38d13.StateBlockView>>(
+        jsonSerialization['blocks'],
+      ),
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      units: _i9eg9cwp.Protocol().deserialize<List<_i1vql7ot.StateUnit>>(
+        jsonSerialization['units'],
+      ),
+    );
+  }
+
+  /// Its blocks, facts and flags included, in the order each was first
+  /// written, each with its newest line alone and no thread; a fact
+  /// titled `Released…` with its lines of the last 7 days, for Today.
+  List<_ilz38d13.StateBlockView> blocks;
+
+  /// The time of the newest version you were shown (state.seen), in UTC;
+  /// null for none.
+  DateTime? seenAt;
+
+  /// A coordinator's team's units (S102), whole with their steps: those
+  /// open, and those landed or dropped in the last 7 days; none for a
+  /// chat with no team.
+  List<_i1vql7ot.StateUnit> units;
+
+  /// Returns a shallow copy of this [ChatState]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ChatState copyWith({
+    List<_ilz38d13.StateBlockView>? blocks,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_i1vql7ot.StateUnit>? units,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ChatState',
+      'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      'units': units.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ChatState',
+      'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      'units': units.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _ChatStateImpl extends ChatState {
+  _ChatStateImpl({
+    required List<_ilz38d13.StateBlockView> blocks,
+    DateTime? seenAt,
+    required List<_i1vql7ot.StateUnit> units,
+  }) : super._(
+         blocks: blocks,
+         seenAt: seenAt,
+         units: units,
+       );
+
+  /// Returns a shallow copy of this [ChatState]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ChatState copyWith({
+    List<_ilz38d13.StateBlockView>? blocks,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    List<_i1vql7ot.StateUnit>? units,
+  }) {
+    return ChatState(
+      blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      units: units ?? this.units.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

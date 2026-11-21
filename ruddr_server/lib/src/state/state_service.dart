@@ -263,6 +263,7 @@ final class StateService {
     await _ready?.cancel();
     await _decisionChanges?.cancel();
     await _changes.close();
+    await _numbered.close();
     await _headlineChanges.close();
   }
 
@@ -1093,6 +1094,79 @@ final class StateService {
     );
     return controller.stream;
   }
+
+  /// Chat [chatId]'s state as its model holds it (S154): [watch]'s
+  /// snapshot, its blocks as their first frame draws them
+  /// ([firstFrameOf]), the seen mark and its team's units whole, with
+  /// their steps; taken between two writes as that snapshot is.
+  ///
+  /// With how many changes [changes] told before it: those numbered after
+  /// are what it may not hold.
+  Future<({ChatState state, int told})> stateOf(int chatId) => _write(() async {
+    await _read.future;
+    final told = _told;
+    return (
+      state: ChatState(
+        blocks: [
+          for (final row in _rowsOf(chatId)) firstFrameOf(await _viewOf(row)),
+        ],
+        seenAt: _seen[chatId]?.seenAt,
+        units: await _unitsOf(chatId),
+      ),
+      told: told,
+    );
+  });
+
+  /// How many changes [changes] told.
+  var _told = 0;
+
+  /// Each change of a chat's state as it happens, as [watch] tells it
+  /// (S154): a block changed, a new one included, as its first frame
+  /// draws it ([firstFrameOf]); one gone; the seen mark; one of its team's
+  /// units. Told in turn with the writes, as [watch]'s are, each with its
+  /// number among them, from 1, as [stateOf] counts them.
+  Stream<({int chatId, StateEvent event, int told})> get changes =>
+      _numbered.stream;
+  final _numbered =
+      StreamController<({int chatId, StateEvent event, int told})>.broadcast(
+        sync: true,
+      );
+
+  /// How far back a release's fact keeps its lines in a chat's model
+  /// (S154): Today marks each release on its day, its wheel a week back.
+  static const releasesKept = Duration(days: 7);
+
+  /// [block] as a chat's model holds it (S154), what the strip and the
+  /// State panel draw in their first frame: its newest line alone, the
+  /// first of its lines, with no thread; a fact titled `Released…` its
+  /// lines of the last [releasesKept], for Today. [blockOf] reads the rest
+  /// as it opens.
+  StateBlockView firstFrameOf(StateBlockView block) {
+    final since = _now().toUtc().subtract(releasesKept);
+    final released =
+        block.kind == StateItemKind.fact &&
+        (block.title?.startsWith('Released') ?? false);
+    final lines = [
+      if (released)
+        for (final line in block.lines)
+          if (!line.at.isBefore(since)) line,
+    ];
+    return block.copyWith(
+      lines: lines.isEmpty ? [?block.lines.firstOrNull] : lines,
+      thread: const [],
+    );
+  }
+
+  /// Chat [chatId]'s block [block] whole, as [watch] tells it: every line
+  /// and its thread, read as the State panel opens it (S154). Null for no
+  /// such block.
+  Future<StateBlockView?> blockOf(int chatId, String block) => _write(() async {
+    await _read.future;
+    for (final row in _rowsOf(chatId)) {
+      if (row.block == block) return _viewOf(row);
+    }
+    return null;
+  });
 
   /// How long a landed or dropped unit stays on its coordinator's Today and
   /// Next (S102): a week, for the wheel to scroll back through.
@@ -2221,6 +2295,17 @@ final class StateService {
 
   void _tell(int chatId, StateEvent event) {
     if (!_changes.isClosed) _changes.add((chatId: chatId, event: event));
+    final told = ++_told;
+    if (!_numbered.isClosed) {
+      _numbered.add((
+        chatId: chatId,
+        event: switch (event.block) {
+          final block? => event.copyWith(block: firstFrameOf(block)),
+          null => event,
+        },
+        told: told,
+      ));
+    }
   }
 
   void _tellHeadline(int chatId) {

@@ -1665,6 +1665,67 @@ final class DecisionService {
     return controller.stream;
   }
 
+  /// Decision [decisionId]'s row as [watch] has it now; null for none
+  /// (S154).
+  Decision? rowOf(int decisionId) => _rows[decisionId];
+
+  /// Decision [decisionId] as a chat's model holds it (S154): its row as
+  /// [watch] has it, its latest version as [get]'s snapshot has it, and its
+  /// thread; taken between two writes, as that snapshot is. Null for no
+  /// such decision, and one whose latest version can't be read.
+  Future<ChatDecision?> standing(int decisionId) async {
+    await _read.future;
+    if (!_rows.containsKey(decisionId)) return null;
+    return _write(() async {
+      final row = _rows[decisionId];
+      if (row == null) return null;
+      try {
+        return ChatDecision(
+          decision: row,
+          version: DecisionVersion(
+            decisionId: decisionId,
+            version: row.latestVersion,
+            blocks: await _blocksOf(row, row.latestVersion),
+            captures: await _capturesOf(row),
+            code: await _codeOf(row, row.latestVersion),
+            commits: await _linkedCommitsOf(row),
+          ),
+          thread: [for (final entry in await _threadOf(row)) _entryOf(entry)],
+        );
+      } on FileSystemException catch (error) {
+        _log(
+          'decision ${_idOf(row)} can\'t be read for its chat: '
+          '${error.message}',
+        );
+        return null;
+      }
+    });
+  }
+
+  /// Each decision whose [standing] may have moved, by id, as it moves
+  /// (S154): its row told again, a new entry of its thread, its captures
+  /// and its commits.
+  Stream<int> get moved {
+    late final StreamController<int> controller;
+    final subscriptions = <StreamSubscription<Object?>>[];
+    controller = StreamController<int>.broadcast(
+      sync: true,
+      onListen: () => subscriptions.addAll([
+        _changes.stream.listen((event) {
+          if (event.decision?.id case final id?) controller.add(id);
+        }),
+        _views.stream.listen((told) => controller.add(told.decisionId)),
+      ]),
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        subscriptions.clear();
+      },
+    );
+    return controller.stream;
+  }
+
   /// Your note on decision [decisionId], pinned to [pin]: `q` for the
   /// question, one of the options of [version], the version you saw, or
   /// one of the decision's captures. It takes the decision's next id, as

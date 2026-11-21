@@ -97,6 +97,7 @@ ChatItem chatItem({
   String? messageId,
   String? text,
   bool truncated = false,
+  int? wholeLength,
   String? toolName,
   String? toolCallId,
   String? toolSummary,
@@ -117,6 +118,7 @@ ChatItem chatItem({
   messageId: messageId,
   text: text,
   truncated: truncated,
+  wholeLength: wholeLength,
   toolName: toolName,
   toolCallId: toolCallId,
   toolSummary: toolSummary,
@@ -456,22 +458,27 @@ final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 const toolTextLimit = 4096;
 
 /// A tool's text cut to [limit] bytes at a character's edge, and whether it
-/// was cut; whole when [limit] is null.
-({String text, bool truncated}) toolText(
+/// was cut; whole when [limit] is null. With its whole length in
+/// characters when it was cut (S154: `ChatItem.wholeLength`), else null.
+({String text, bool truncated, int? whole}) toolText(
   String text, {
   int? limit = toolTextLimit,
 }) {
   // A UTF-16 unit is at most three bytes of UTF-8.
   if (limit == null || text.length * 3 <= limit) {
-    return (text: text, truncated: false);
+    return (text: text, truncated: false, whole: null);
   }
   final bytes = utf8.encode(text);
-  if (bytes.length <= limit) return (text: text, truncated: false);
+  if (bytes.length <= limit) return (text: text, truncated: false, whole: null);
   var end = limit;
   while (end > 0 && bytes[end] & 0xC0 == 0x80) {
     end--;
   }
-  return (text: utf8.decode(bytes.sublist(0, end)), truncated: true);
+  return (
+    text: utf8.decode(bytes.sublist(0, end)),
+    truncated: true,
+    whole: text.length,
+  );
 }
 
 /// One line of at most [max] characters: the start of [text]'s first

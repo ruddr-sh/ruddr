@@ -1,0 +1,17 @@
+### A chat's state as its model holds it (S154): what its strip and its
+### State panel draw in their first frame, as state.watch's snapshot has
+### it but each block's older lines and its thread, which state.block
+### reads as a block opens.
+class: ChatState
+fields:
+  ### Its blocks, facts and flags included, in the order each was first
+  ### written, each with its newest line alone and no thread; a fact
+  ### titled `Released…` with its lines of the last 7 days, for Today.
+  blocks: List<StateBlockView>
+  ### The time of the newest version you were shown (state.seen), in UTC;
+  ### null for none.
+  seenAt: DateTime?
+  ### A coordinator's team's units (S102), whole with their steps: those
+  ### open, and those landed or dropped in the last 7 days; none for a
+  ### chat with no team.
+  units: List<StateUnit>

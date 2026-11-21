@@ -21,7 +21,9 @@ import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../../agents/support/fake_terminals.dart';
 import '../../chats/support/chat_world.dart';
+import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart';
@@ -71,8 +73,12 @@ final class DecisionWorld {
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
   /// [work] keep it, when given, else in memory alone; their pages are read
-  /// by what [pager] makes, and their maps kept by [maps], when given. The
-  /// active chats read the decisions, as `run` wires them (S140).
+  /// by what [pager] makes, and their maps kept by [maps], when given.
+  /// [beforeRows] runs once the agents start, before the rail's rows, as
+  /// [ChatWorld.start]'s does. On [core] and its [terminals], with the data
+  /// [directory] a first one left, it is a server started again (S154).
+  /// Each read of a chat's recorded lines waits for [recordedLinesWait]
+  /// first, when given.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -94,17 +100,24 @@ final class DecisionWorld {
     FolderWatch? watch,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     MapKeeper? maps,
+    Future<void> Function(ChatWorld world)? beforeRows,
+    FakeHcCore? core,
+    FakeTerminals? terminals,
+    String? directory,
+    Future<void> Function()? recordedLinesWait,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
     );
-    final directory = await Directory.systemTemp.createTemp('data.');
-    addTearDown(() => directory.delete(recursive: true));
-    final images = ChatImages(directory: '${directory.path}/images', now: now);
+    final data = directory ?? await _dataFolder();
+    final images = ChatImages(directory: '$data/images', now: now);
     final chats = await ChatWorld.start(
       sessionBuilder,
+      core: core,
+      terminals: terminals,
+      beforeRows: beforeRows,
       now: chatsNow,
       projects: projects,
       roles: roles,
@@ -114,15 +127,18 @@ final class DecisionWorld {
       work: work,
       pager: pager,
       maps: maps,
-      recordedLines: (chatId) async => [
-        ...world.chats.agents.pauseLinesOf(chatId),
-        ...await world.decisions.chatLinesOf(chatId),
-      ],
+      recordedLines: (chatId) async {
+        await recordedLinesWait?.call();
+        return [
+          ...world.chats.agents.pauseLinesOf(chatId),
+          ...await world.decisions.chatLinesOf(chatId),
+        ];
+      },
     );
     world = DecisionWorld._(
       chats,
       projects,
-      directory.path,
+      data,
       images,
       sessionBuilder,
       now,
@@ -140,6 +156,14 @@ final class DecisionWorld {
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
     return world;
+  }
+
+  /// A data directory of its own, gone after the test or group that made
+  /// it.
+  static Future<String> _dataFolder() async {
+    final folder = await Directory.systemTemp.createTemp('data.');
+    addTearDown(() => folder.delete(recursive: true));
+    return folder.path;
   }
 
   final ChatWorld chats;
@@ -208,7 +232,6 @@ final class DecisionWorld {
     decisions.chatWork = chats.transcripts.work;
     await decisions.start();
     addTearDown(decisions.close);
-    chats.warmsWith(decisions);
     return decisions;
   }
 

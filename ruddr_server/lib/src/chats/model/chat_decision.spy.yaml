@@ -1,0 +1,10 @@
+### A decision as a chat's model holds it (S154): what its card and its
+### lines draw.
+class: ChatDecision
+fields:
+  ### Its row, as decisions.watch has it.
+  decision: Decision
+  ### Its latest version, as decisions.get's snapshot has it.
+  version: DecisionVersion
+  ### Its thread's entries, in order.
+  thread: List<DecisionEntry>

@@ -8,11 +8,9 @@ import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
-import '../decisions/support/decision_world.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import '../transcripts/support/held_reads.dart';
 import 'support/chat_world.dart';
@@ -1103,134 +1101,26 @@ void main() {
               }
             });
 
-            test('then A\'s and C\'s maps are kept, and B\'s isn\'t.', () {
-              expect(
-                {
-                  for (final MapEntry(key: name, value: agent) in chats.entries)
-                    name: File(
-                      '${kept.path}/${agent.chatId}.json',
-                    ).existsSync(),
-                },
-                {'A': true, 'B': false, 'C': true},
-              );
-            });
+            test(
+              'then A\'s, B\'s and C\'s maps are kept: every chat but an archived one has its map read, as its model holds it.',
+              () {
+                expect(
+                  {
+                    for (final MapEntry(key: name, value: agent)
+                        in chats.entries)
+                      name: File(
+                        '${kept.path}/${agent.chatId}.json',
+                      ).existsSync(),
+                  },
+                  {'A': true, 'B': true, 'C': true},
+                );
+              },
+            );
 
             test(
               'then A\'s, B\'s and C\'s newest pages are read from no transcript: every chat but an archived one keeps its turn.',
               () {
                 expect(read, {'A': 0, 'B': 0, 'C': 0});
-              },
-            );
-          },
-        );
-      },
-    );
-
-    group(
-      'Given, on a clock at 12:00 on 20 November, two idle Claude chats, each in a project of its own, each record your message and its reply, last written at 09:00, pages of two items, each map kept: D\'s decision "Where does the live app\'s window go?" waits on you, and E\'s, answered A, waits on its agent,',
-      () {
-        final clock = DateTime.utc(2026, 11, 20, 12);
-        final reads = Reads();
-        late DecisionWorld world;
-        late Directory kept;
-        late Teammate d;
-        late Teammate e;
-
-        setUpAll(() async {
-          kept = await scratchFolder();
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            chatsNow: () => clock,
-            maps: MapKeeper(directory: kept.path),
-            pager: pagerOf(reads, minItems: 2),
-          );
-          d = await world.coordinatorOf('d');
-          await recordOf(
-            world.chats,
-            d.agent,
-            [
-              claudePrompt('d-p', 'Plan D.', DateTime.utc(2026, 11, 20, 8)),
-              claudeReply(
-                'd-r',
-                'Planned D.',
-                DateTime.utc(2026, 11, 20, 8, 1),
-                tokens: 1000,
-              ),
-            ],
-            session: 'session-d',
-            last: 'Planned D.',
-            state: 'idle',
-            writtenAt: DateTime.utc(2026, 11, 20, 9),
-          );
-          await world.decisions.open(
-            d.token,
-            topic: 'shell',
-            kind: DecisionKind.one,
-            waits: true,
-            markdown: window,
-          );
-          e = await world.coordinatorOf('e');
-          await recordOf(
-            world.chats,
-            e.agent,
-            [
-              claudePrompt('e-p', 'Plan E.', DateTime.utc(2026, 11, 20, 8)),
-              claudeReply(
-                'e-r',
-                'Planned E.',
-                DateTime.utc(2026, 11, 20, 8, 1),
-                tokens: 1000,
-              ),
-            ],
-            session: 'session-e',
-            last: 'Planned E.',
-            state: 'idle',
-            writtenAt: DateTime.utc(2026, 11, 20, 9),
-          );
-          await world.decisions.open(
-            e.token,
-            topic: 'shell',
-            kind: DecisionKind.one,
-            waits: true,
-            markdown: window,
-          );
-          await world.decisions.answer(
-            (await world.rowsOf(e)).single.id!,
-            version: 1,
-            options: ['A'],
-          );
-        });
-
-        group(
-          'when the server warms its chats, and each chat\'s newest page is asked,',
-          () {
-            late Map<String, int> read;
-
-            setUpAll(() async {
-              world.chats.warming.start();
-              await world.chats.warming.warmed;
-              read = {};
-              for (final (name, chat) in [('D', d), ('E', e)]) {
-                reads.count = 0;
-                await world.chats.streams.page(chat.chatId);
-                read[name] = reads.count;
-              }
-            });
-
-            test('then D\'s map is kept, and E\'s isn\'t.', () {
-              expect(
-                {
-                  for (final (name, chat) in [('D', d), ('E', e)])
-                    name: File('${kept.path}/${chat.chatId}.json').existsSync(),
-                },
-                {'D': true, 'E': false},
-              );
-            });
-
-            test(
-              'then D\'s and E\'s newest pages are read from no transcript: every chat but an archived one keeps its turn.',
-              () {
-                expect(read, {'D': 0, 'E': 0});
               },
             );
           },

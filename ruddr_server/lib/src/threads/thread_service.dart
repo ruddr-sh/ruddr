@@ -305,6 +305,13 @@ final class ThreadService implements ThreadIndex {
     });
   }
 
+  /// Done once the threads were read, as [threadsOf] needs them (S154).
+  Future<void> get ready => _read.future;
+
+  /// Each chat whose [threadsOf] moved, as one of its threads changes or
+  /// comes (S154).
+  Stream<int> get moved => _changes.stream.map((change) => change.chatId);
+
   /// Chat [chatId]'s threads now, in the order they were started.
   List<ChatThread> threadsOf(int chatId) => [
     for (final row

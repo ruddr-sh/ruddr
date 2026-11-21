@@ -768,6 +768,80 @@ final class PageService {
     return controller.stream;
   }
 
+  /// Page [pageId] as a chat's model holds it (S154): its row as [watch]
+  /// has it; its latest version, its thread and the notes with a reply you
+  /// haven't read, as [get]'s snapshot has them; the decisions asked on
+  /// it, by id, in the order they were opened; and a review's card's
+  /// ([ReviewService.cardOf]). Taken between two writes, as that snapshot
+  /// is. Null for no such page, and one whose latest version can't be
+  /// read.
+  Future<ChatPageState?> standing(int pageId) async {
+    await _decisions._read.future;
+    if (!_rows.containsKey(pageId)) return null;
+    final state = await _decisions._write(() async {
+      final row = _rows[pageId];
+      if (row == null) return null;
+      try {
+        final thread = await _threadOf(row);
+        return ChatPageState(
+          page: row,
+          // A review has no versions (S115).
+          version: row.kind == PageKind.review
+              ? null
+              : await _versionOf(row, row.latestVersion),
+          thread: [for (final line in thread) _entryOf(line)],
+          unread: _unreadIn(thread, row),
+          questions: [
+            for (final question in _decisions._rows.values)
+              if (_isQuestionOf(question, row)) question.id!,
+          ],
+        );
+      } on Object catch (error) {
+        _decisions._log(
+          'page ${row.topic} can\'t be read for its chat: $error',
+        );
+        return null;
+      }
+    });
+    if (state == null || state.page.kind != PageKind.review) return state;
+    // Its review's reads go beside the decisions' writes, never in them.
+    return state.copyWith(review: await _decisions.reviews.cardOf(pageId));
+  }
+
+  /// Each page whose [standing] may have moved, by id, as it moves (S154):
+  /// its row told again, a new entry of its thread, a version published,
+  /// and a review's new head or state.
+  Stream<int> get moved {
+    late final StreamController<int> controller;
+    final subscriptions = <StreamSubscription<Object?>>[];
+    controller = StreamController<int>.broadcast(
+      sync: true,
+      onListen: () => subscriptions.addAll([
+        _changes.stream.listen((event) {
+          if (event.page?.id case final id?) controller.add(id);
+        }),
+        _views.stream.listen((told) => controller.add(told.pageId)),
+        _decisions.reviews._views.stream
+            .where((told) => told.event.kind != ReviewEventKind.code)
+            .listen((told) => controller.add(told.pageId)),
+      ]),
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        subscriptions.clear();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The page of project [projectId] on [topic] whose question [question]
+  /// is (S154), by id; null for a decision asked on no page.
+  int? pageAsking(Decision question) {
+    if (!DecisionService.isOnPage(question)) return null;
+    return _pageOf(question.projectId, question.topic)?.id;
+  }
+
   /// The bytes of [path], one of the files version [version] of page
   /// [pageId] keeps, as the app serves it to the page.
   ///

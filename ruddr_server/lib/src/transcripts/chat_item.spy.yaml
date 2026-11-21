@@ -11,6 +11,19 @@ fields:
   ### A tool's text is cut at 4 KB, and [truncated] says so.
   text: String?
   truncated: bool
+  ### The whole length of an item's text that came cut (S154): on a page,
+  ### a tool's the adapter cut at 4 KB ([truncated]); in a chat's model
+  ### and its history, any item but your and its agent's words, which go
+  ### whole, whose text, summary or result is over 1,024 characters, cut
+  ### to them, the length the longest has in its transcript. `chat.item`
+  ### reads it whole as it opens. Null for an item sent whole.
+  wholeLength: int?
+  ### Where an item a chat's model and its history cut reads whole (S154),
+  ### opaque: its transcript and its line's byte offset, as a page's
+  ### cursor names them, and its id. `chat.item` takes it, and reads that
+  ### line alone. Null for one they send whole, or one no transcript's
+  ### line holds, which they send whole too.
+  wholeAt: String?
   toolName: String?
   ### Pairs a call with its result.
   toolCallId: String?

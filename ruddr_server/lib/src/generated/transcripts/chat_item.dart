@@ -29,6 +29,8 @@ abstract class ChatItem
     this.messageId,
     this.text,
     required this.truncated,
+    this.wholeLength,
+    this.wholeAt,
     this.toolName,
     this.toolCallId,
     this.toolSummary,
@@ -68,6 +70,8 @@ abstract class ChatItem
     String? messageId,
     String? text,
     required bool truncated,
+    int? wholeLength,
+    String? wholeAt,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -110,6 +114,8 @@ abstract class ChatItem
       messageId: jsonSerialization['messageId'] as String?,
       text: jsonSerialization['text'] as String?,
       truncated: _is.BoolJsonExtension.fromJson(jsonSerialization['truncated']),
+      wholeLength: jsonSerialization['wholeLength'] as int?,
+      wholeAt: jsonSerialization['wholeAt'] as String?,
       toolName: jsonSerialization['toolName'] as String?,
       toolCallId: jsonSerialization['toolCallId'] as String?,
       toolSummary: jsonSerialization['toolSummary'] as String?,
@@ -190,6 +196,21 @@ abstract class ChatItem
   String? text;
 
   bool truncated;
+
+  /// The whole length of an item's text that came cut (S154): on a page,
+  /// a tool's the adapter cut at 4 KB ([truncated]); in a chat's model
+  /// and its history, any item but your and its agent's words, which go
+  /// whole, whose text, summary or result is over 1,024 characters, cut
+  /// to them, the length the longest has in its transcript. `chat.item`
+  /// reads it whole as it opens. Null for an item sent whole.
+  int? wholeLength;
+
+  /// Where an item a chat's model and its history cut reads whole (S154),
+  /// opaque: its transcript and its line's byte offset, as a page's
+  /// cursor names them, and its id. `chat.item` takes it, and reads that
+  /// line alone. Null for one they send whole, or one no transcript's
+  /// line holds, which they send whole too.
+  String? wholeAt;
 
   String? toolName;
 
@@ -317,6 +338,8 @@ abstract class ChatItem
     String? messageId,
     String? text,
     bool? truncated,
+    int? wholeLength,
+    String? wholeAt,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -358,6 +381,8 @@ abstract class ChatItem
       if (messageId != null) 'messageId': messageId,
       if (text != null) 'text': text,
       'truncated': truncated,
+      if (wholeLength != null) 'wholeLength': wholeLength,
+      if (wholeAt != null) 'wholeAt': wholeAt,
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
@@ -401,6 +426,8 @@ abstract class ChatItem
       if (messageId != null) 'messageId': messageId,
       if (text != null) 'text': text,
       'truncated': truncated,
+      if (wholeLength != null) 'wholeLength': wholeLength,
+      if (wholeAt != null) 'wholeAt': wholeAt,
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
@@ -468,6 +495,8 @@ class _ChatItemImpl extends ChatItem {
     String? messageId,
     String? text,
     required bool truncated,
+    int? wholeLength,
+    String? wholeAt,
     String? toolName,
     String? toolCallId,
     String? toolSummary,
@@ -505,6 +534,8 @@ class _ChatItemImpl extends ChatItem {
          messageId: messageId,
          text: text,
          truncated: truncated,
+         wholeLength: wholeLength,
+         wholeAt: wholeAt,
          toolName: toolName,
          toolCallId: toolCallId,
          toolSummary: toolSummary,
@@ -548,6 +579,8 @@ class _ChatItemImpl extends ChatItem {
     Object? messageId = _Undefined,
     Object? text = _Undefined,
     bool? truncated,
+    Object? wholeLength = _Undefined,
+    Object? wholeAt = _Undefined,
     Object? toolName = _Undefined,
     Object? toolCallId = _Undefined,
     Object? toolSummary = _Undefined,
@@ -586,6 +619,8 @@ class _ChatItemImpl extends ChatItem {
       messageId: messageId is String? ? messageId : this.messageId,
       text: text is String? ? text : this.text,
       truncated: truncated ?? this.truncated,
+      wholeLength: wholeLength is int? ? wholeLength : this.wholeLength,
+      wholeAt: wholeAt is String? ? wholeAt : this.wholeAt,
       toolName: toolName is String? ? toolName : this.toolName,
       toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
       toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,

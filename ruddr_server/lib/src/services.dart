@@ -10,6 +10,7 @@ import 'changes/baked_changes.dart';
 import 'chats/auto_resume.dart';
 import 'chats/chat_deletes.dart';
 import 'chats/chat_list.dart';
+import 'chats/chat_models.dart';
 import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
@@ -70,6 +71,15 @@ abstract final class RuddrServices {
       _chats ?? (throw StateError('the chat streams are not running'));
 
   static set chats(ChatStreams? service) => _chats = service;
+
+  static ChatModels? _chatModels;
+
+  /// Every listed chat's model, one stream per device (S154). Throws
+  /// [StateError] before `run` set it up.
+  static ChatModels get chatModels =>
+      _chatModels ?? (throw StateError('the chats\' models are not running'));
+
+  static set chatModels(ChatModels? service) => _chatModels = service;
 
   static ChatList? _chatList;
 

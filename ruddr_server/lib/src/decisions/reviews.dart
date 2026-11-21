@@ -704,6 +704,36 @@ final class ReviewService {
     return controller.stream;
   }
 
+  /// What review [pageId]'s card draws of it (S154): its view's source,
+  /// title, branches and head, and how many folders, files, units and
+  /// commits it holds, as last read, read now when it wasn't since the
+  /// server started. Read with no open of it, unlike [get]: neither its
+  /// open time nor its language servers move. Null for no such review,
+  /// and one git can't read.
+  Future<ChatReview?> cardOf(int pageId) async {
+    await _decisions._read.future;
+    if (!_rows.containsKey(pageId)) return null;
+    try {
+      final view = (await _inReview(pageId, () => _readOf(pageId))).view;
+      return ChatReview(
+        source: view.source,
+        title: view.title,
+        branch: view.branch,
+        baseBranch: view.baseBranch,
+        head: view.head,
+        folders: view.folders?.length ?? 0,
+        files: view.files.length,
+        units: view.units?.length ?? 0,
+        commits: view.commits.length,
+      );
+    } on AgentException catch (error) {
+      _decisions._log(
+        'review $pageId can\'t be read for its card: ${error.message}',
+      );
+      return null;
+    }
+  }
+
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined, at the review's [side]: as its language's server says,
   /// started for it when none runs. None for a file of no language, or

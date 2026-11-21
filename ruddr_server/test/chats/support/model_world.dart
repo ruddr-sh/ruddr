@@ -1,0 +1,177 @@
+import 'dart:async';
+
+import 'package:ruddr_server/src/chats/chat_models.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/state/state_service.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:test/test.dart';
+
+import '../../decisions/support/decision_world.dart';
+import '../../hc/support/waits.dart' as waits;
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart';
+import '../../transcripts/support/fixtures.dart' show scratchFolder;
+import 'chat_world.dart';
+
+/// The chats' models as `run` wires them (S154), on a decision world whose
+/// chats' pages take their decisions' and pages' cards and lines, with the
+/// chats' threads and state beside them. Stopped after the test or group
+/// that started it.
+final class ModelWorld {
+  ModelWorld._(
+    this.world,
+    this.threads,
+    this.state,
+    this.models,
+    this._threadsFolder,
+  );
+
+  /// Starts the services, their decisions' clock [now] and their state's
+  /// [stateNow] when given, the chats' pages read by what [pager] makes
+  /// when given, each read of a chat's recorded lines waiting for
+  /// [recordedLinesWait] first when given; after [after],
+  /// stopped, as a server started again on the hc, the rows and the data
+  /// it left.
+  static Future<ModelWorld> start(
+    TestSessionBuilder sessionBuilder, {
+    ModelWorld? after,
+    DateTime Function()? now,
+    DateTime Function()? stateNow,
+    TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    Future<void> Function()? recordedLinesWait,
+  }) async {
+    final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
+    late final ThreadService threads;
+    final world = await DecisionWorld.start(
+      sessionBuilder,
+      now: now,
+      core: after?.chats.core,
+      terminals: after?.chats.terminals,
+      directory: after?.world.directory,
+      pager: pager,
+      recordedLinesWait: recordedLinesWait,
+      // Before the rows' tails, as `run` starts them.
+      beforeRows: (chats) async {
+        threads = ThreadService(
+          directory: threadsFolder,
+          withSession: chats.withSession,
+          agents: chats.agents,
+          transcripts: chats.transcripts,
+          team: chats.team,
+          list: chats.list,
+        );
+        await threads.start();
+      },
+    );
+    final state = StateService(
+      directory: world.directory,
+      withSession: world.chats.withSession,
+      team: world.chats.team,
+      agents: world.chats.agents,
+      decisions: world.decisions,
+      rowOf: world.chats.list.rowOf,
+      now: stateNow,
+    );
+    await state.start();
+    final models = ChatModels(
+      agents: world.chats.agents,
+      list: world.chats.list,
+      transcripts: world.chats.transcripts,
+      decisions: world.decisions,
+      threads: threads,
+      state: state,
+    )..start();
+    final started = ModelWorld._(world, threads, state, models, threadsFolder);
+    addTearDown(started.close);
+    return started;
+  }
+
+  /// The decisions, their pages, and the chats under them.
+  final DecisionWorld world;
+  final ThreadService threads;
+  final StateService state;
+  final ChatModels models;
+  final String _threadsFolder;
+
+  ChatWorld get chats => world.chats;
+
+  var _closed = false;
+
+  /// Stops this server's services; the rows, the data and hc stay.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await models.close();
+    await state.close();
+    await threads.close();
+    await world.decisions.close();
+    await chats.close();
+  }
+
+  /// A device's stream of the models, what it tells kept in order from
+  /// its first event; cancelled after the test or group that opened it.
+  ModelStream watch() => ModelStream(models.watch());
+
+  /// A coordinator [name] in a project of its own, its record holding
+  /// [lines] once its rail has read them, waited for until its row's latest
+  /// message is [last].
+  Future<Teammate> chatWith(
+    String name,
+    List<String> lines, {
+    required String last,
+  }) async {
+    final chat = await world.coordinatorOf(name);
+    await world.recordFor(chat, lines, session: '$name-session');
+    await waits.until(
+      () => chats.list.rowOf(chat.chatId)?.latestMessage == last,
+      what: 'chat $name\'s row to read "$last"',
+    );
+    return chat;
+  }
+}
+
+/// What one device's stream of the models told, in order.
+final class ModelStream {
+  ModelStream(Stream<ChatModelEvent> stream) {
+    _subscription = stream.listen(events.add, onError: errors.add);
+    addTearDown(cancel);
+  }
+
+  late final StreamSubscription<ChatModelEvent> _subscription;
+
+  /// Every event it told, in order.
+  final events = <ChatModelEvent>[];
+
+  /// What it failed with.
+  final errors = <Object>[];
+
+  Future<void> cancel() => _subscription.cancel();
+
+  /// Waits until [condition] holds of what it told.
+  Future<void> until(
+    bool Function(List<ChatModelEvent> events) condition, {
+    String? what,
+  }) => waits.until(() => condition(events), what: what);
+
+  /// Chat [chatId]'s model as it told it, waited for.
+  Future<ChatModel> modelOf(int chatId) async {
+    await until(
+      (events) => events.any((event) => event.model?.chatId == chatId),
+      what: 'chat $chatId\'s model',
+    );
+    return events.lastWhere((event) => event.model?.chatId == chatId).model!;
+  }
+
+  /// What it told of chat [chatId] after its latest model, in order.
+  List<ChatModelEvent> after(int chatId) {
+    final model = events.lastIndexWhere(
+      (event) => event.model?.chatId == chatId,
+    );
+    return [
+      for (final event in events.skip(model + 1))
+        if (event.chatId == chatId) event,
+    ];
+  }
+}

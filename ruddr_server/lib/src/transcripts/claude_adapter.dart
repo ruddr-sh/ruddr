@@ -222,6 +222,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         toolCallId: stringOf(block['tool_use_id']),
         text: text.text,
         truncated: text.truncated,
+        wholeLength: text.whole,
         artifactUrl: url,
         artifactTitle: url == null ? null : title,
         artifactPath: url == null ? null : path,
@@ -405,6 +406,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         toolCallId: stringOf(block['tool_use_id']),
         text: text.text,
         truncated: text.truncated,
+        wholeLength: text.whole,
       ),
     );
   }

@@ -1,0 +1,59 @@
+### The chats' models' stream's one envelope (SPEC §12.1; S154,
+### chats.watchModels): one stream per device, of every chat not archived.
+### Each opening, one after a drop included, begins with `listed`, then
+### every listed chat's model whole, for the app to replace what it held
+### with them: no device patches across a gap. Then only what changes, in
+### the order it happens, one event a change. No event of a chat comes
+### before its model, and each applies to the turn its chat's last `model`
+### or `turn` gave.
+class: ChatModelEvent
+fields:
+  kind: ChatModelEventKind
+  ### Every kind but listed: the chat it tells of.
+  chatId: int?
+  ### listed: the chats listed now, the most recently active first, whose
+  ### models follow in that order.
+  chatIds: List<int>?
+  ### model: the chat's model whole: after listed, then as a chat comes to
+  ### the list, made, brought in or taken out of the archive.
+  model: ChatModel?
+  ### turn: the chat's foot whole, in place of the one held, as it moved
+  ### on: its newest page grew a page past what the server keeps, or its
+  ### transcript switched. The decisions and pages it no longer holds go
+  ### with the old one; those it holds newly came before it.
+  turn: ChatTurn?
+  ### items: items appended to the turn, oldest first, or in place of the
+  ### one it holds with the same id: the transcript's, the server's
+  ### records' lines, an Allow?'s line as it goes, and its threads' lines
+  ### and messages, marked with their thread (S94).
+  items: List<ChatItem>?
+  ### items: the ids of items that went, as a queued message the agent
+  ### took, or a Codex call that ended.
+  removedIds: List<String>?
+  ### items: the ids of queued messages a `popAll` pulled back into
+  ### Claude's input (S57), as ChatEvent.pulledIds.
+  pulledIds: List<String>?
+  ### decision: one of the turn's decisions as it stands now: as it
+  ### changes, and before the first items or turn that holds it.
+  decision: ChatDecision?
+  ### page: one of the turn's pages as it stands now, as decision.
+  page: ChatPageState?
+  ### draft: the chat's draft as stored, from any device: each write,
+  ### clear, stage, bring back and discard. The highest version holds.
+  draft: ChatDraft?
+  ### map: what changed in the chat's map (S119), from its first stretch
+  ### that changed on, as ChatEvent.map.
+  map: ChatMap?
+  ### state: a change of the chat's state as it happens, as state.watch
+  ### tells it, never the state whole: a block changed, a new one
+  ### included, with its newest line alone (a ChatState's); one gone; the
+  ### seen mark; one of its team's units.
+  stateChange: StateEvent?
+  ### threads: the chat's threads whole, as one changes or comes.
+  threads: List<ChatThread>?
+  ### screen: what its agent's screen shows as it blocks on what no card
+  ### answers, or on Claude's own dialog; null once neither holds.
+  screenText: String?
+  ### historyExpiry: when Claude starts deleting the chat's transcripts
+  ### now, as ChatEvent.historyExpiresAt.
+  historyExpiresAt: DateTime?

@@ -244,6 +244,13 @@ final class ChatList {
     return controller.stream;
   }
 
+  /// Done once the rows are ready, as [watchList]'s snapshot waits for
+  /// them, or once the list closes first: [isReady] tells which (S154).
+  Future<void> get ready => _ready.future;
+
+  /// Whether the rows are ready.
+  bool get isReady => _isReady;
+
   /// [chatId]'s row now, or null.
   ChatListRow? rowOf(int chatId) => _rows[chatId];
 

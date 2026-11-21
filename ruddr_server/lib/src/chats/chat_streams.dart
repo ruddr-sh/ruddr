@@ -13,6 +13,7 @@ import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
+import 'chat_models.dart';
 import 'history_expiry.dart';
 
 /// One chat as the app reads it (SPEC §12.3, §12.4): its history in pages,
@@ -30,6 +31,7 @@ final class ChatStreams {
     this.approvalLines,
     this.pictures,
     this.artifactPictures,
+    this.models,
     this.screenWait = const Duration(seconds: 2),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -59,6 +61,10 @@ final class ChatStreams {
   /// The lines of the Allow?s that went (S31): a resync brings a chat's
   /// newest, and each approvalResolved its own; without it, none.
   final ApprovalLines? approvalLines;
+
+  /// The chats' models (S154), whose one read of a chat's map after each
+  /// change every stream of it shares; without it, each reads its own.
+  final ChatModels? models;
 
   /// The rail's rows, whose context a stream sends (§22); without it, a
   /// stream tells none.
@@ -236,7 +242,7 @@ final class ChatStreams {
         if (cancelled) return;
         final ChatMap now;
         try {
-          now = await transcripts.map(chatId);
+          now = await (models?.readMap(chatId) ?? transcripts.map(chatId));
         } on Object catch (error) {
           _log('could not read chat $chatId\'s map: $error');
           return;
@@ -289,7 +295,7 @@ final class ChatStreams {
           for (final approval in view?.pendingApprovals ?? <ApprovalRequest>[])
             approval.id: approval,
         };
-        var attention = _attentionOf(view);
+        var attention = attentionOf(view);
         // A session coming in: waiting to stop outside, or a bring-in that
         // didn't finish (§8.5); then Claude's own queue, as its transcript
         // records it (§9.4); then what the server holds for a paused agent,
@@ -509,7 +515,7 @@ final class ChatStreams {
                 );
               }
               shown = now;
-              final blocked = _attentionOf(agent);
+              final blocked = attentionOf(agent);
               if (blocked != null && blocked != attention) {
                 send(
                   () async => ChatEvent(
@@ -689,22 +695,23 @@ final class ChatStreams {
     }
   }
 
-  /// The block of [agent] that needs you outside an approval card, told
-  /// apart by its kind and since when: `blocked` on anything but a
-  /// permission, and a permission of an agent other than Claude, whose
-  /// prompt and keys the card doesn't know (§10, §17.1).
-  static String? _attentionOf(AgentView? agent) {
-    final status = agent?.status;
-    if (status == null ||
-        status.state != AgentState.blocked ||
-        (status.blockKind == 'permission' && agent!.kind == AgentKind.claude)) {
-      return null;
-    }
-    return '${status.blockKind} ${status.since?.microsecondsSinceEpoch}';
-  }
-
   static bool _same(AgentStatusView? a, AgentStatusView? b) =>
       jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
+}
+
+/// The block of [agent] that needs you outside an approval card, told
+/// apart by its kind and since when: `blocked` on anything but a
+/// permission, and a permission of an agent other than Claude, whose
+/// prompt and keys the card doesn't know (§10, §17.1). A chat's stream and
+/// its model (S154) bring its screen's text with it.
+String? attentionOf(AgentView? agent) {
+  final status = agent?.status;
+  if (status == null ||
+      status.state != AgentState.blocked ||
+      (status.blockKind == 'permission' && agent!.kind == AgentKind.claude)) {
+    return null;
+  }
+  return '${status.blockKind} ${status.since?.microsecondsSinceEpoch}';
 }
 
 /// What changed in a chat's map from [before] to [now], both whole (S119),

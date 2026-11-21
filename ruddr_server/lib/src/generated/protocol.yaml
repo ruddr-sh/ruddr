@@ -38,6 +38,9 @@ changes:
   - list:
 chat:
   - page:
+  - model:
+  - history:
+  - item:
   - map:
   - links:
   - artifactPicture:
@@ -50,6 +53,7 @@ chat:
   - image:
 chats:
   - watchList:
+  - watchModels:
   - rename:
   - setRole:
   - delete:
@@ -170,6 +174,7 @@ state:
   - reply:
   - ask:
   - watch:
+  - block:
   - seen:
   - opened:
   - savings:

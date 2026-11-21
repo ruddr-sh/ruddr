@@ -51,6 +51,12 @@ import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/chats/model/chat_history.dart'
+    as _ihm8owap;
+import 'package:ruddr_server/src/generated/chats/model/chat_model.dart'
+    as _i9stdk1s;
+import 'package:ruddr_server/src/generated/chats/model/chat_model_event.dart'
+    as _ir54syxz;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -110,6 +116,8 @@ import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
 import 'package:ruddr_server/src/generated/roles/template_place.dart'
     as _ivikbtwv;
+import 'package:ruddr_server/src/generated/state/state_block_view.dart'
+    as _io0kzfp8;
 import 'package:ruddr_server/src/generated/state/state_entry.dart' as _icpaqc6w;
 import 'package:ruddr_server/src/generated/state/state_event.dart' as _isimbvdh;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
@@ -122,6 +130,8 @@ import 'package:ruddr_server/src/generated/threads/thread_event.dart'
     as _ict4g0a8;
 import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
     as _im1p91kr;
+import 'package:ruddr_server/src/generated/transcripts/chat_item.dart'
+    as _iykobcz9;
 import 'package:ruddr_server/src/generated/transcripts/chat_links.dart'
     as _i0euv3o4;
 import 'package:ruddr_server/src/generated/transcripts/chat_map.dart'
@@ -1577,6 +1587,107 @@ class _ChatEndpoint {
     });
   }
 
+  _ida.Future<_i9stdk1s.ChatModel> model(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'model',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'model',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i9stdk1s.ChatModel>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ihm8owap.ChatHistory> history(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String before,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'history',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'history',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'before': before,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ihm8owap.ChatHistory>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iykobcz9.ChatItem> item(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String wholeAt,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'item',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'item',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'wholeAt': wholeAt,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iykobcz9.ChatItem>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ilos77b8.ChatMap> map(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
@@ -1946,6 +2057,38 @@ class _ChatsEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'chats',
               methodName: 'watchList',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_ir54syxz.ChatModelEvent> watchModels(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chats',
+              method: 'watchModels',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chats',
+              methodName: 'watchModels',
               arguments: {},
               requestedInputStreams: [],
               serializationManager: _serializationManager,
@@ -6001,6 +6144,41 @@ class _StateEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_io0kzfp8.StateBlockView> block(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String block,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'state',
+            method: 'block',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'state',
+          methodName: 'block',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'block': block,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_io0kzfp8.StateBlockView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 
   _ida.Future<void> seen(

@@ -12,6 +12,28 @@ class ChatEndpoint extends Endpoint {
   Future<ChatPage> page(Session session, int chatId, {String? before}) =>
       RuddrServices.chats.page(chatId, before: before);
 
+  /// Chat [chatId]'s model whole, as `chats.watchModels` sends a chat's
+  /// (S154), read once: for a chat it doesn't list, as an archived one,
+  /// as it opens. Nothing of it follows. `notFound` for a chat the server
+  /// doesn't have.
+  Future<ChatModel> model(Session session, int chatId) =>
+      RuddrServices.chatModels.model(chatId);
+
+  /// The page of chat [chatId]'s history ending at the cursor [before],
+  /// above its current turn (S154): its items cut as its model's are, with
+  /// the decisions and pages its cards and lines hold, each as it stands.
+  /// The first takes its turn's `before`, each next one the page's.
+  Future<ChatHistory> history(Session session, int chatId, String before) =>
+      RuddrServices.chatModels.historyBefore(chatId, before);
+
+  /// The item of chat [chatId] whole that [wholeAt] names (S154): one its
+  /// model or its history sent cut, read from its transcript's line as
+  /// it's opened; take its texts, which its line alone tells whole.
+  /// `invalid` for a place the server didn't write, `notFound` for a line
+  /// that no longer holds it.
+  Future<ChatItem> item(Session session, int chatId, String wholeAt) =>
+      RuddrServices.chatModels.item(chatId, wholeAt);
+
   /// The chat's map (S119; scroll.md, Build notes): its history in
   /// stretches of about a page, the oldest first, each with when it ran,
   /// what the thread draws of it (bubbles, folded runs, lines alone) and

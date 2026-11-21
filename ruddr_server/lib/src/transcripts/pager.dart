@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
 import 'thread_routing.dart';
+import 'whole_at.dart';
 
 /// What one window of a page tells of the context (§22).
 typedef _WindowContext = ({String? open, bool sets, int? last});
@@ -382,7 +383,11 @@ final class TranscriptPager {
           for (final (:offset, :text) in _linesAt(bytes, first, bytes.length))
             if (adapter.parse(text) case final entry
                 when file.takes(from + offset, entry))
-              placedAt(entry, file.key, from + offset),
+              withWholeAt(
+                placedAt(entry, file.key, from + offset),
+                file.key,
+                from + offset,
+              ),
         ];
         for (final entry in entries) {
           _collectEnds(entry, ended);

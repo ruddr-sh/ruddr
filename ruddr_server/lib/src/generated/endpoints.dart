@@ -934,6 +934,72 @@ class Endpoints extends _is.EndpointDispatch {
                 before: params['before'],
               ),
         ),
+        'model': _is.MethodConnector(
+          name: 'model',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).model(
+                session,
+                params['chatId'],
+              ),
+        ),
+        'history': _is.MethodConnector(
+          name: 'history',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'before': _is.ParameterDescription(
+              name: 'before',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).history(
+                session,
+                params['chatId'],
+                params['before'],
+              ),
+        ),
+        'item': _is.MethodConnector(
+          name: 'item',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'wholeAt': _is.ParameterDescription(
+              name: 'wholeAt',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).item(
+                session,
+                params['chatId'],
+                params['wholeAt'],
+              ),
+        ),
         'map': _is.MethodConnector(
           name: 'map',
           params: {
@@ -1315,6 +1381,20 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
                 Map<String, Stream> streamParams,
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchList(
+                session,
+              ),
+        ),
+        'watchModels': _is.MethodStreamConnector(
+          name: 'watchModels',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchModels(
                 session,
               ),
         ),
@@ -4298,6 +4378,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 params['block'],
                 params['text'],
+              ),
+        ),
+        'block': _is.MethodConnector(
+          name: 'block',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'block': _is.ParameterDescription(
+              name: 'block',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).block(
+                session,
+                params['chatId'],
+                params['block'],
               ),
         ),
         'seen': _is.MethodConnector(

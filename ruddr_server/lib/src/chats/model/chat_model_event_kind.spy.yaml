@@ -1,0 +1,19 @@
+### What a chats' models' event tells (S154).
+enum: ChatModelEventKind
+serialized: byName
+default: unknown
+values:
+  - listed
+  - model
+  - gone
+  - items
+  - turn
+  - decision
+  - page
+  - draft
+  - map
+  - state
+  - threads
+  - screen
+  - historyExpiry
+  - unknown

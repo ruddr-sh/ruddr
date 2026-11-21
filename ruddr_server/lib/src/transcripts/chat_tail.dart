@@ -10,6 +10,7 @@ import 'entry.dart';
 import 'file_tail.dart';
 import 'pager.dart';
 import 'thread_routing.dart';
+import 'whole_at.dart';
 
 /// What the live tail of a chat tells (SPEC §9.3).
 sealed class TailEvent {
@@ -568,7 +569,11 @@ final class ChatTail {
         );
         continue;
       }
-      switch (placedAt(adapter.parse(text), _key, line.offset)) {
+      switch (withWholeAt(
+        placedAt(adapter.parse(text), _key, line.offset),
+        _key,
+        line.offset,
+      )) {
         case ItemEntry(
           :final item,
           :final after,

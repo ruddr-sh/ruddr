@@ -101,6 +101,15 @@ import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
+import 'chats/model/chat_decision.dart' as _i2qdaurv;
+import 'chats/model/chat_history.dart' as _imhwqpuy;
+import 'chats/model/chat_model.dart' as _iea9m5pi;
+import 'chats/model/chat_model_event.dart' as _iha5vow1;
+import 'chats/model/chat_model_event_kind.dart' as _i1ryuxsg;
+import 'chats/model/chat_page_state.dart' as _itdwluik;
+import 'chats/model/chat_review.dart' as _i2ohblrl;
+import 'chats/model/chat_state.dart' as _its2m41i;
+import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
@@ -298,6 +307,15 @@ export 'chats/chat_list_row.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
+export 'chats/model/chat_decision.dart';
+export 'chats/model/chat_history.dart';
+export 'chats/model/chat_model.dart';
+export 'chats/model/chat_model_event.dart';
+export 'chats/model/chat_model_event_kind.dart';
+export 'chats/model/chat_page_state.dart';
+export 'chats/model/chat_review.dart';
+export 'chats/model/chat_state.dart';
+export 'chats/model/chat_turn.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
 export 'decisions/check_answer.dart';
@@ -510,6 +528,15 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction>,
           _isc.getType<_iqz4l3vb.Interruption>,
           _isc.getType<_i5jtqp51.InterruptionCause>,
+          _isc.getType<_i2qdaurv.ChatDecision>,
+          _isc.getType<_imhwqpuy.ChatHistory>,
+          _isc.getType<_iea9m5pi.ChatModel>,
+          _isc.getType<_iha5vow1.ChatModelEvent>,
+          _isc.getType<_i1ryuxsg.ChatModelEventKind>,
+          _isc.getType<_itdwluik.ChatPageState>,
+          _isc.getType<_i2ohblrl.ChatReview>,
+          _isc.getType<_its2m41i.ChatState>,
+          _isc.getType<_i8xqkqti.ChatTurn>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
           _isc.getType<_igyhimbz.TakenRole>,
           _isc.getType<_ijr8bnqw.CheckAnswer>,
@@ -707,6 +734,15 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iyntk669.Compaction?>,
           _isc.getType<_iqz4l3vb.Interruption?>,
           _isc.getType<_i5jtqp51.InterruptionCause?>,
+          _isc.getType<_i2qdaurv.ChatDecision?>,
+          _isc.getType<_imhwqpuy.ChatHistory?>,
+          _isc.getType<_iea9m5pi.ChatModel?>,
+          _isc.getType<_iha5vow1.ChatModelEvent?>,
+          _isc.getType<_i1ryuxsg.ChatModelEventKind?>,
+          _isc.getType<_itdwluik.ChatPageState?>,
+          _isc.getType<_i2ohblrl.ChatReview?>,
+          _isc.getType<_its2m41i.ChatState?>,
+          _isc.getType<_i8xqkqti.ChatTurn?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
           _isc.getType<_igyhimbz.TakenRole?>,
           _isc.getType<_ijr8bnqw.CheckAnswer?>,
@@ -861,6 +897,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_id8excqf.ChatListRow>?>,
           _isc.getType<List<_i6x84fa7.TeamMember>>,
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
+          _isc.getType<List<_iir6lv4h.DecisionEntry>>,
+          _isc.getType<List<_i2qdaurv.ChatDecision>>,
+          _isc.getType<List<_itdwluik.ChatPageState>>,
+          _isc.getType<List<_i57mmuz2.ChatThread>>,
+          _isc.getType<List<int>>,
+          _isc.getType<List<int>?>,
+          _isc.getType<List<_i57mmuz2.ChatThread>?>,
+          _isc.getType<List<_i9jqdasl.PageEntry>>,
+          _isc.getType<List<_ifyec8zy.StateBlockView>>,
+          _isc.getType<List<_i87ijajv.StateUnit>>,
           _isc.getType<List<_iwvx0u37.TitledOption>>,
           _isc.getType<List<_iwvx0u37.TitledOption>?>,
           _isc.getType<List<_ismbzuvx.Decision>>,
@@ -870,13 +916,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ixxvjhbd.DecisionCode>?>,
           _isc.getType<List<_i2g96knl.DecisionCommit>>,
           _isc.getType<List<_i2g96knl.DecisionCommit>?>,
-          _isc.getType<List<_iir6lv4h.DecisionEntry>>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>?>,
           _isc.getType<List<_igzuigd5.ReviewToken>>,
           _isc.getType<List<_ip6ybbfe.FilesMatch>>,
           _isc.getType<List<_i281yib3.FilesEntry>>,
           _isc.getType<List<_i281yib3.FilesEntry>?>,
-          _isc.getType<List<int>>,
           _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
@@ -889,7 +933,6 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_izod2o0p.WorktreeDisk>>,
           _isc.getType<List<_ig0e5iww.Page>>,
           _isc.getType<List<_ig0e5iww.Page>?>,
-          _isc.getType<List<_i9jqdasl.PageEntry>>,
           _isc.getType<List<_i9jqdasl.PageEntry>?>,
           _isc.getType<List<_i9095ikn.ProjectView>>,
           _isc.getType<List<_i9095ikn.ProjectView>?>,
@@ -910,13 +953,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ikcg568c.StateMember>>,
           _isc.getType<List<_ia1gwqkw.StateLine>>,
           _isc.getType<List<_idev2tsj.StateEntry>>,
-          _isc.getType<List<_ifyec8zy.StateBlockView>>,
           _isc.getType<List<_ifyec8zy.StateBlockView>?>,
-          _isc.getType<List<_i87ijajv.StateUnit>>,
           _isc.getType<List<_i87ijajv.StateUnit>?>,
           _isc.getType<List<_ilhkkugp.UnitStep>>,
-          _isc.getType<List<_i57mmuz2.ChatThread>>,
-          _isc.getType<List<_i57mmuz2.ChatThread>?>,
           _isc.getType<List<_i8luflfn.ArtifactLink>>,
           _isc.getType<List<_i2iyzbpy.ChatLink>>,
           _isc.getType<List<_i39r3be9.MapStretch>>,
@@ -1005,6 +1044,15 @@ class Protocol extends _isc.SerializationManager
           'Compaction',
           'Interruption',
           'InterruptionCause',
+          'ChatDecision',
+          'ChatHistory',
+          'ChatModel',
+          'ChatModelEvent',
+          'ChatModelEventKind',
+          'ChatPageState',
+          'ChatReview',
+          'ChatState',
+          'ChatTurn',
           'StagedMessage',
           'TakenRole',
           'CheckAnswer',
@@ -1350,6 +1398,33 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i5jtqp51.InterruptionCause) {
       return _i5jtqp51.InterruptionCause.fromJson(data) as T;
+    }
+    if (t == _i2qdaurv.ChatDecision) {
+      return _i2qdaurv.ChatDecision.fromJson(data) as T;
+    }
+    if (t == _imhwqpuy.ChatHistory) {
+      return _imhwqpuy.ChatHistory.fromJson(data) as T;
+    }
+    if (t == _iea9m5pi.ChatModel) {
+      return _iea9m5pi.ChatModel.fromJson(data) as T;
+    }
+    if (t == _iha5vow1.ChatModelEvent) {
+      return _iha5vow1.ChatModelEvent.fromJson(data) as T;
+    }
+    if (t == _i1ryuxsg.ChatModelEventKind) {
+      return _i1ryuxsg.ChatModelEventKind.fromJson(data) as T;
+    }
+    if (t == _itdwluik.ChatPageState) {
+      return _itdwluik.ChatPageState.fromJson(data) as T;
+    }
+    if (t == _i2ohblrl.ChatReview) {
+      return _i2ohblrl.ChatReview.fromJson(data) as T;
+    }
+    if (t == _its2m41i.ChatState) {
+      return _its2m41i.ChatState.fromJson(data) as T;
+    }
+    if (t == _i8xqkqti.ChatTurn) {
+      return _i8xqkqti.ChatTurn.fromJson(data) as T;
     }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
@@ -1963,6 +2038,36 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i5jtqp51.InterruptionCause.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i2qdaurv.ChatDecision?>()) {
+      return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_imhwqpuy.ChatHistory?>()) {
+      return (data != null ? _imhwqpuy.ChatHistory.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iea9m5pi.ChatModel?>()) {
+      return (data != null ? _iea9m5pi.ChatModel.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iha5vow1.ChatModelEvent?>()) {
+      return (data != null ? _iha5vow1.ChatModelEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i1ryuxsg.ChatModelEventKind?>()) {
+      return (data != null ? _i1ryuxsg.ChatModelEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_itdwluik.ChatPageState?>()) {
+      return (data != null ? _itdwluik.ChatPageState.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i2ohblrl.ChatReview?>()) {
+      return (data != null ? _i2ohblrl.ChatReview.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_its2m41i.ChatState?>()) {
+      return (data != null ? _its2m41i.ChatState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i8xqkqti.ChatTurn?>()) {
+      return (data != null ? _i8xqkqti.ChatTurn.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
           as T;
@@ -2540,6 +2645,65 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_iir6lv4h.DecisionEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i2qdaurv.ChatDecision>) {
+      return (data as List)
+              .map((e) => deserialize<_i2qdaurv.ChatDecision>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_itdwluik.ChatPageState>) {
+      return (data as List)
+              .map((e) => deserialize<_itdwluik.ChatPageState>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i57mmuz2.ChatThread>) {
+      return (data as List)
+              .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == _isc.getType<List<int>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<List<_i57mmuz2.ChatThread>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i9jqdasl.PageEntry>) {
+      return (data as List)
+              .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ifyec8zy.StateBlockView>) {
+      return (data as List)
+              .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i87ijajv.StateUnit>) {
+      return (data as List)
+              .map((e) => deserialize<_i87ijajv.StateUnit>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iwvx0u37.TitledOption>) {
       return (data as List)
               .map((e) => deserialize<_iwvx0u37.TitledOption>(e))
@@ -2602,12 +2766,6 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
-    if (t == List<_iir6lv4h.DecisionEntry>) {
-      return (data as List)
-              .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
-              .toList()
-          as T;
-    }
     if (t == _isc.getType<List<_iir6lv4h.DecisionEntry>?>()) {
       return (data != null
               ? (data as List)
@@ -2641,9 +2799,6 @@ class Protocol extends _isc.SerializationManager
                     .toList()
               : null)
           as T;
-    }
-    if (t == List<int>) {
-      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
     if (t == List<_i6czu3bj.ProjectDisk>) {
       return (data as List)
@@ -2723,12 +2878,6 @@ class Protocol extends _isc.SerializationManager
                     .map((e) => deserialize<_ig0e5iww.Page>(e))
                     .toList()
               : null)
-          as T;
-    }
-    if (t == List<_i9jqdasl.PageEntry>) {
-      return (data as List)
-              .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
-              .toList()
           as T;
     }
     if (t == _isc.getType<List<_i9jqdasl.PageEntry>?>()) {
@@ -2861,24 +3010,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
-    if (t == List<_ifyec8zy.StateBlockView>) {
-      return (data as List)
-              .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
-              .toList()
-          as T;
-    }
     if (t == _isc.getType<List<_ifyec8zy.StateBlockView>?>()) {
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_ifyec8zy.StateBlockView>(e))
                     .toList()
               : null)
-          as T;
-    }
-    if (t == List<_i87ijajv.StateUnit>) {
-      return (data as List)
-              .map((e) => deserialize<_i87ijajv.StateUnit>(e))
-              .toList()
           as T;
     }
     if (t == _isc.getType<List<_i87ijajv.StateUnit>?>()) {
@@ -2893,20 +3030,6 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_ilhkkugp.UnitStep>(e))
               .toList()
-          as T;
-    }
-    if (t == List<_i57mmuz2.ChatThread>) {
-      return (data as List)
-              .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
-              .toList()
-          as T;
-    }
-    if (t == _isc.getType<List<_i57mmuz2.ChatThread>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
-                    .toList()
-              : null)
           as T;
     }
     if (t == List<_i8luflfn.ArtifactLink>) {
@@ -3115,6 +3238,15 @@ class Protocol extends _isc.SerializationManager
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
+      _i2qdaurv.ChatDecision => 'ChatDecision',
+      _imhwqpuy.ChatHistory => 'ChatHistory',
+      _iea9m5pi.ChatModel => 'ChatModel',
+      _iha5vow1.ChatModelEvent => 'ChatModelEvent',
+      _i1ryuxsg.ChatModelEventKind => 'ChatModelEventKind',
+      _itdwluik.ChatPageState => 'ChatPageState',
+      _i2ohblrl.ChatReview => 'ChatReview',
+      _its2m41i.ChatState => 'ChatState',
+      _i8xqkqti.ChatTurn => 'ChatTurn',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
@@ -3387,6 +3519,24 @@ class Protocol extends _isc.SerializationManager
         return 'Interruption';
       case _i5jtqp51.InterruptionCause():
         return 'InterruptionCause';
+      case _i2qdaurv.ChatDecision():
+        return 'ChatDecision';
+      case _imhwqpuy.ChatHistory():
+        return 'ChatHistory';
+      case _iea9m5pi.ChatModel():
+        return 'ChatModel';
+      case _iha5vow1.ChatModelEvent():
+        return 'ChatModelEvent';
+      case _i1ryuxsg.ChatModelEventKind():
+        return 'ChatModelEventKind';
+      case _itdwluik.ChatPageState():
+        return 'ChatPageState';
+      case _i2ohblrl.ChatReview():
+        return 'ChatReview';
+      case _its2m41i.ChatState():
+        return 'ChatState';
+      case _i8xqkqti.ChatTurn():
+        return 'ChatTurn';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
@@ -3851,6 +4001,33 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'InterruptionCause') {
       return deserialize<_i5jtqp51.InterruptionCause>(data['data']);
+    }
+    if (dataClassName == 'ChatDecision') {
+      return deserialize<_i2qdaurv.ChatDecision>(data['data']);
+    }
+    if (dataClassName == 'ChatHistory') {
+      return deserialize<_imhwqpuy.ChatHistory>(data['data']);
+    }
+    if (dataClassName == 'ChatModel') {
+      return deserialize<_iea9m5pi.ChatModel>(data['data']);
+    }
+    if (dataClassName == 'ChatModelEvent') {
+      return deserialize<_iha5vow1.ChatModelEvent>(data['data']);
+    }
+    if (dataClassName == 'ChatModelEventKind') {
+      return deserialize<_i1ryuxsg.ChatModelEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatPageState') {
+      return deserialize<_itdwluik.ChatPageState>(data['data']);
+    }
+    if (dataClassName == 'ChatReview') {
+      return deserialize<_i2ohblrl.ChatReview>(data['data']);
+    }
+    if (dataClassName == 'ChatState') {
+      return deserialize<_its2m41i.ChatState>(data['data']);
+    }
+    if (dataClassName == 'ChatTurn') {
+      return deserialize<_i8xqkqti.ChatTurn>(data['data']);
     }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);

@@ -70,6 +70,10 @@ final class FakeTerminals {
   /// Runs as `terminal.read` reads a screen, before it answers.
   void Function(String terminal)? onRead;
 
+  /// Runs as `terminal.read` reads a screen, after [onRead]; its answer,
+  /// the screen as it was as the read came, waits for what this returns.
+  FutureOr<void> Function(String terminal)? answeringRead;
+
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
 
@@ -329,11 +333,15 @@ final class FakeTerminals {
           throw FakeHcError('not_found', 'no $terminal');
         }
         onRead?.call(terminal!);
-        return {
+        final read = {
           'text': screens[terminal] ?? '',
           'complete': true,
           'how': 'screen',
         };
+        if (answeringRead?.call(terminal!) case final Future<void> answering) {
+          return answering.then((_) => read);
+        }
+        return read;
       case 'terminal.keys':
         final record = records[terminal];
         if (record == null) throw FakeHcError('not_found', 'no $terminal');

@@ -1,0 +1,18 @@
+### A chat's foot as its model holds it (S154): the newest page of the
+### turn the server keeps (S151), with what the thread holds as it reaches
+### it, so that it draws as it would with everything before it.
+class: ChatTurn
+fields:
+  ### Its items, oldest first: the transcript's, the server's records'
+  ### lines among them by their time, then the messages queued now. Any
+  ### but your and its agent's words with a text, a summary or a result
+  ### over 1,024 characters comes cut, its whole length said
+  ### (ChatItem.wholeLength).
+  items: List<ChatItem>
+  ### What the thread holds as it reaches the first item (S74): all it
+  ### draws in its first frame from before it. Null only where the server
+  ### can't tell, a turn longer than the pages it keeps.
+  lead: ChatPageLead?
+  ### `chat.history`'s cursor for the page above it, which the server
+  ### serves from the turn it keeps; null when it starts the chat.
+  before: String?
